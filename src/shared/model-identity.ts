@@ -8,7 +8,7 @@ export function localModel(provider: ModelProvider): boolean {
 
 export type InferenceOrigin = InferenceProvenance['origin'];
 
-export function inferenceOrigin(provider: Provider | undefined): InferenceOrigin {
+export function inferenceOrigin(provider: Pick<Provider, 'id' | 'kind' | 'tag'> | undefined): InferenceOrigin {
     if (!provider) return 'endpoint';
     if (['gemrouter', 'codex', 'antigravity', 'claude-cli'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
     if (localModel(provider)) return 'local';

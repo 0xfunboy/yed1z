@@ -126,6 +126,8 @@ Il menu utente nella barra superiore mostra il nome restituito dal gateway per l
 
 La Home, il selettore della barra laterale e il registro ordinano i server per nome nella lingua dell’interfaccia, con i numeri in ordine naturale. La Home e **Gestisci server** mostrano una sola voce per macchina con il nome del registro. In Gestisci server le altre radici della macchina sono consultabili dai dettagli e le azioni usano i permessi della radice selezionata. In Home **Questo PC** segue l’ordine del suo nome. L’archivio delle conversazioni compare dopo i server. La registrazione scelta identifica il filesystem per la conversazione. Nei client con coordinator precedenti, le viste personali delle cartelle restano disponibili per compatibilità.
 
+Il nome mostrato in Home vale anche per le altre viste della macchina, per il terminale e per la sede dei modelli. Il collegamento tra registrazioni e nodi usa gli ID configurati e l’identità della macchina. Un nodo con associazioni ambigue conserva il proprio nome. Il monitor pubblico usa i nomi delle registrazioni configurate condivise.
+
 Web e VS Code montano la stessa interfaccia dallo stesso bundle. A pari larghezza, lingua, tema e autorizzazioni usano gli stessi controlli, icone, etichette, opzioni e comportamenti. Le differenze di piattaforma riguardano il collegamento al gateway e le integrazioni dell’editor. Ogni finestra mantiene la propria navigazione, mentre progetti, conversazioni, bozze e preferenze applicative seguono l’identità autorizzata.
 
 La barra delle attività ha un separatore verticale visibile in entrambi i temi e usa la stessa altezza di riga della testata secondaria. Alle larghezze in cui la barra non entra, le attività sono raggiungibili dal pannello di navigazione.

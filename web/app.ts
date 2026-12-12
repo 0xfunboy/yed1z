@@ -9,7 +9,7 @@ import { downloadFilename } from './download.ts';
 import { activityView, type ActivityDestination } from './activity.ts';
 import { canEditInferenceAccount, connectionInventory, connectionLabel, mountConnectionWizard } from './connections.ts';
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
-import { activeRegistrationChoices, groupServerChoices, type ServerRootChoice } from './server-groups.ts';
+import { activeRegistrationChoices, groupServerChoices, serverNames, serversByName, type ServerRootChoice } from '../src/shared/server-groups.ts';
 import { createAppearance } from './appearance.ts';
 import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
@@ -45,7 +45,7 @@ import { creationDevelopers, editProjectDevelopers, peopleControls, teamRequestI
 import type { ProjectJourneyThread, ProjectJourneyDetail } from '../src/contracts.ts';
 import { providerAccessNotice } from './provider-access.ts';
 import { appendModelOptions } from './model-option-groups.ts';
-import { catalogSource, inferenceOrigin, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
+import { catalogSource, inferenceOrigin, inferenceServers, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
 import { createIcon, type IconName } from './ui/icons.ts';
 import { controlRoomShell } from './ui/shell.ts';
 import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workbench, type WorkspaceSelection } from './workbench.ts';
@@ -105,6 +105,7 @@ export class ControlRoom {
   private readonly document: Document;
   private readonly win: Window;
   private data?: Bootstrap;
+  private serverNameCache?: { data: Bootstrap; language: string; names: ReturnType<typeof serverNames> };
   private projectId = '';
   private readonly savedWorkspaceSelections = new Set<string>();
   private conversationId = '';
@@ -808,7 +809,7 @@ export class ControlRoom {
     const choices = modelChoices(this.data, routes, () => true, preferred);
     return directory.group(choices, choice => choice.model).flatMap(({section,items}) => items.map(choice => ({
       value: choice.model.id, section,
-      label: [sectionModelLabel(choice.label, section), directory.connectionDetail(choice.model)].filter(Boolean).join(' · ')
+      label: [directory.modelLabel(choice.model, sectionModelLabel(choice.label, section)), directory.connectionDetail(choice.model)].filter(Boolean).join(' · ')
     })));
   }
   private availability(routeId: string, personalInteractive = false) {
@@ -2687,6 +2688,7 @@ export class ControlRoom {
           && conversation.ownerId === this.data?.user.id;
         const key = JSON.stringify([message, restoreTurn, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
+          this.observedRunWorkspace(run),
           message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
@@ -2705,6 +2707,7 @@ export class ControlRoom {
             const element = missionActivity(run,turnReceipts ?? [], {
               ...this.viewControls(), openArtifact:this.openArtifact.bind(this),
               askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
+              targetName:id => this.serverLabels.target(id),
               readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
             },reasoningStarts);
             if (previous) replaceMessagePreservingTables(previous.element,element);
@@ -2835,6 +2838,7 @@ export class ControlRoom {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
+    const servers = inference?.origin === 'local' && provider && this.data ? inferenceServers(this.data, this.document.documentElement.lang) : undefined;
     const run = this.data?.runs.find(item => item.id === message.runId);
     const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : undefined;
     const original = chat?.messages.find(m => m.role === 'user' && m.runId === message.runId);
@@ -2850,9 +2854,10 @@ export class ControlRoom {
       this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
     return renderMessage(message, {
       ...this.viewControls(),
-      modelLabel: inference?.modelLabel ?? route?.label,
-      providerLabel: inference && provider && ['claude-cli', 'codex', 'antigravity'].includes(provider.kind)
-        ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
+      modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
+      providerLabel: inference && provider
+        ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({kind: provider.kind, label: inference.providerLabel})
+        : inference?.providerLabel,
       inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inference.origin) : undefined,
       observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : undefined,
@@ -2869,6 +2874,7 @@ export class ControlRoom {
         this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
       },
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
+      targetName: id => this.serverLabels.target(id),
       askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
@@ -3139,8 +3145,8 @@ export class ControlRoom {
       : this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
     const automatic = this.automaticModel, modelLabel = this.q('#model-label'), modelPicker = this.q('#model-picker');
     const showAccount = this.routing.strategy === 'pinned' && !account?.teamSubscription && provider?.kind !== 'antigravity' && !provider?.claudeSubscription;
-    const selectedModel = route && (showAccount ? [route.label, account?.label].filter(Boolean).join(' · ')
-      : provider ? modelPresentation(route, provider).label : route.label);
+    const modelName = this.inferenceModelLabel(route, route && (showAccount || !provider ? route.label : modelPresentation(route, provider).label));
+    const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(' · ') : modelName;
     modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
     modelPicker.title = modelLabel.textContent;
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
@@ -3159,7 +3165,7 @@ export class ControlRoom {
       : undefined;
     if (activeMissionRoute && (automatic || activeMissionRoute.id !== this.routeId)) {
       const missionProvider = this.provider(activeMissionRoute.providerId);
-      const missionLabel = missionProvider ? modelPresentation(activeMissionRoute, missionProvider).label : activeMissionRoute.label;
+      const missionLabel = this.inferenceModelLabel(activeMissionRoute, missionProvider ? modelPresentation(activeMissionRoute, missionProvider).label : activeMissionRoute.label);
       activeMissionBadge.textContent = (this.english ? 'Active mission: ' : 'Missione attiva: ') + missionLabel;
       activeMissionBadge.title = activeMissionBadge.textContent;
       activeMissionBadge.hidden = false;
@@ -3426,8 +3432,9 @@ export class ControlRoom {
     const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
     if (!spec || !directory) return;
     const serverId = spec.serverScope?.serverId ?? spec.serverId;
-    const label = this.data?.registeredServers?.find(server => server.id === serverId)?.label ??
-      (serverId || this.data?.targets.find(target => target.id === spec.targetId)?.label || spec.targetId || spec.editorWorkspace?.machineIdentity);
+    const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find(server => server.id === serverId)?.label ?? serverId
+      : spec.targetId ? this.serverLabels.target(spec.targetId) ?? this.data?.targets.find(target => target.id === spec.targetId)?.label ?? spec.targetId
+        : spec.editorWorkspace?.machineIdentity;
     return label ? displayWorkspacePart(label) + ' · ' + displayWorkspacePart(directory) : displayWorkspacePart(directory);
   }
 
@@ -3736,6 +3743,14 @@ export class ControlRoom {
 
   private get english(): boolean { return this.document.documentElement.lang === 'en'; }
 
+  private get serverLabels(): ReturnType<typeof serverNames> {
+    const data = this.data, language = this.document.documentElement.lang;
+    if (!data) return serverNames({}, language);
+    if (this.serverNameCache?.data !== data || this.serverNameCache.language !== language)
+      this.serverNameCache = { data, language, names: serverNames(data, language) };
+    return this.serverNameCache.names;
+  }
+
   private editorHostFolder() {
     if (this.host?.workspaceHost === false) return;
     const folders = this.host?.folders?.filter(folder => folder.scheme === 'file' || (this.host?.remoteName && folder.scheme === 'vscode-remote'));
@@ -3748,7 +3763,7 @@ export class ControlRoom {
     const target = execution ? execution.target : this.data?.targets.find(item => item.id === project.targetId);
     if (project.serverId) {
       const server=this.data?.registeredServers?.find(server=>server.id===project.serverId);
-      if (server) return {machine:server.id,server:server.label,kind:server.kind,path:project.serverDirectory?.path ?? execution?.directory,
+      if (server) return {machine:server.id,server:this.serverLabels.registration(server.id) ?? server.label,kind:server.kind,path:project.serverDirectory?.path ?? execution?.directory,
         configured:!!target && execution?.configured!==false && server.state!=='archived' && server.state!=='unavailable'};
     }
     if (!target) {
@@ -3760,7 +3775,7 @@ export class ControlRoom {
     }
     const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
     const machine = target.kind === 'editor' ? 'editor:' + target.label : 'node:' + target.nodeId;
-    return { machine, server: target.label, path, kind: target.kind, configured: execution?.configured };
+    return { machine, server: this.serverLabels.target(target.id) ?? target.label, path, kind: target.kind, configured: execution?.configured };
   }
 
   private workspaceDestination(project: Project, editor: boolean): { kind: 'local' | 'ssh' | 'editor' | 'missing'; text: string; path?: string; machine?: string } {
@@ -3794,15 +3809,14 @@ export class ControlRoom {
     const scope = chat?.serverScope;
     const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
     const registration = serverId ? this.data?.registeredServers?.find(server => server.id === serverId) : this.linkedServer(project);
-    if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registration?.label);
+    const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
+    if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registeredName);
     if (!project) return;
 
     if (serverId || registration) {
-      if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registration?.label);
+      if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registeredName);
       const machineKey = registration.machineKey ?? registration.id;
-      const duplicateName = this.data?.registeredServers?.some(other => other.state !== 'archived' && other.canBrowse &&
-        other.label === registration.label && (other.machineKey ?? other.id) !== machineKey);
-      const machine = duplicateName ? registration.label + ' · ' + registration.id : registration.label;
+      const machine = registeredName ?? registration.label;
       if (registration.state === 'pending' || registration.state === 'unavailable')
         return unavailable(this.t('Server non disponibile'), machine);
       if (!registration.canBrowse) return unavailable(this.t('Accesso ai file riservato'), machine);
@@ -3925,7 +3939,7 @@ export class ControlRoom {
           if (selected.serverId !== serverId) throw new Error(this.t('Il server selezionato non è disponibile.'));
           await save('choose',selected.path);
         }});
-    },{className:'button primary',icon:'folder'});
+    },{className:'button primary chat-folder-change',icon:'folder'});
     actions.append(choose);
     if (local) {
       const create=this.button(this.t('Nuova cartella'),()=>this.formAction(create,error,()=>save('create')),{className:'button subtle',icon:'folderPlus'});
@@ -4309,10 +4323,12 @@ export class ControlRoom {
         return;
       }
       const execution = this.data.executionContexts?.find(item => item.projectId === project.id);
-      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution]);
+      const serverLabel = (project.serverId && this.serverLabels.registration(project.serverId)) ||
+        (project.targetId ? this.serverLabels.target(project.targetId) : undefined);
+      const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel]);
       if (this.workspacePanel?.key !== key) {
         const element = workspaceGitPanel(this.document, this.api, {
-          project, language, execution,
+          project, language, execution, serverLabel,
           onOpenServers: () => this.setView('servers'), onBrowseRepositories: () => this.workbench.openRepositories()
         });
         if(this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
@@ -4629,7 +4645,8 @@ export class ControlRoom {
     head.append(title, this.pill(run.status));
     header.append(meta, head);
     const workspace = run.worktree?.workspace ?? run.spec?.workspace;
-    const target = this.data?.targets.find(entry => entry.id === run.spec?.targetId)?.label ?? run.spec?.targetId;
+    const targetId = run.spec?.targetId;
+    const target = targetId && (this.serverLabels.target(targetId) ?? this.data?.targets.find(entry => entry.id === targetId)?.label ?? targetId);
     if (target || workspace && workspace !== '.') {
       header.append(this.el('p', 'journey-workspace', [target, workspace === '.' ? undefined : workspace].filter(Boolean).join(' · ')));
     }
@@ -5039,8 +5056,11 @@ export class ControlRoom {
 
   private renderInfrastructure(page: HTMLElement): void {
     const data = this.data!;
-    const nodes = data.nodes.filter(node => node.kind !== 'cloud');
-    page.append(this.pageIntro(this.t('Dashboard cluster'), this.english ? 'Node status, shared slots and inference availability.' : 'Stato dei nodi, slot condivisi e disponibilità di inferenza.', ''));
+    const names = this.serverLabels;
+    const nodes = serversByName(data.nodes.filter(node => node.kind !== 'cloud')
+      .map(node => ({...node, label:names.node(node.id) ?? node.label})), this.document.documentElement.lang);
+    const intro = this.pageIntro(this.t('Dashboard cluster'), this.english ? 'Node status, shared slots and inference availability.' : 'Stato dei nodi, slot condivisi e disponibilità di inferenza.', '');
+    intro.classList.add('page-intro-inline');
     const actions = this.el('div', 'row cluster-actions');
     if (this.operator) actions.append(this.button(this.t('Aggiorna telemetria'), async () => { await this.api.request('POST', '/api/telemetry/refresh', {}); await this.refresh(); }, { icon: 'refresh' }), this.button(this.t('Operazioni sui modelli'), () => this.lifecycleDialog(), { icon: 'layers' }));
     const monitor = this.english ? 'Fleet monitor' : 'Monitor flotta';
@@ -5048,7 +5068,8 @@ export class ControlRoom {
     else if (!this.api.native) {
       const link = this.el('a', 'button', monitor); link.href = '/cockpit'; link.prepend(this.icon('activity')); actions.append(link);
     }
-    page.append(actions);
+    if (actions.childElementCount) intro.append(actions);
+    page.append(intro);
     const grid = this.el('div', 'cards-grid');
     for (const node of nodes) {
       const telemetry = data.telemetry.find(item => item.nodeId === node.id);
@@ -5100,7 +5121,7 @@ export class ControlRoom {
     page.append(grid);
     const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Risorse condivise e parallelismo')), this.el('span', 'fine-print', this.t('Un modello distribuito riserva tutti i nodi dichiarati'))); section.append(heading);
     const pools = this.el('div', 'topology');
-    for (const group of data.resourceGroups) { const card = this.el('article', 'pool-card'); card.dataset.resourceGroup = group.id; const title = this.el('h3'); title.append(this.icon('layers'), this.document.createTextNode(group.label)); const used = data.resourceUsage[group.id] ?? 0; card.append(title, this.el('p', 'pool-usage', this.t`${used}/${group.capacity} slot occupati`)); const members = this.el('div', 'pool-nodes'); for (const nodeId of group.nodeIds) members.append(this.pill('unknown', data.nodes.find(item => item.id === nodeId)?.label ?? nodeId)); card.append(members); pools.append(card); }
+    for (const group of data.resourceGroups) { const card = this.el('article', 'pool-card'); card.dataset.resourceGroup = group.id; const title = this.el('h3'); title.append(this.icon('layers'), this.document.createTextNode(group.label)); const used = data.resourceUsage[group.id] ?? 0; card.append(title, this.el('p', 'pool-usage', this.t`${used}/${group.capacity} slot occupati`)); const members = this.el('div', 'pool-nodes'); for (const nodeId of group.nodeIds) members.append(this.pill('unknown', names.node(nodeId) ?? nodeId)); card.append(members); pools.append(card); }
     if (!this.data!.resourceGroups.length) pools.append(this.el('p', 'empty', this.t('Nessun gruppo di risorse configurato.'))); section.append(pools); page.append(section);
     const availability = this.el('section', 'page-section'); availability.id = 'route-availability'; this.renderRouteAvailability(availability); page.append(availability);
     if (data.residency?.length) {
@@ -5111,7 +5132,7 @@ export class ControlRoom {
         const status = service.ready === 'ready' ? (this.english ? 'Resident' : 'Residente') : service.ready === 'standby' ? 'Standby' : (this.english ? 'Unknown' : 'Sconosciuto');
         const mode = service.control === 'guarded' ? (this.english ? 'Automatic switch requires a fresh admission check' : 'Cambio automatico con verifica di ammissione') : service.control === 'observe' ? (this.english ? 'Observe only · automatic eviction disabled' : 'Osservazione · rimozione automatica disabilitata') : (this.english ? 'Configured lifecycle · physical exclusivity unverified' : 'Lifecycle configurato · esclusività fisica non verificata');
         const row = this.el('div', 'cluster-residency-row');
-        row.append(this.el('strong', '', provider?.label ?? service.providerId), this.el('span', 'mono', status), this.el('span', 'fine-print', mode));
+        row.append(this.el('strong', '', provider ? this.inferenceConnectionName(provider) : service.providerId), this.el('span', 'mono', status), this.el('span', 'fine-print', mode));
         residency.append(row);
       }
       page.append(residency);
@@ -5119,7 +5140,7 @@ export class ControlRoom {
     if (data.links.length) {
       const network = this.el('details', 'card cluster-diagnostic'); network.id = 'cluster-links';
       network.append(this.el('summary', '', this.t('Collegamenti di rete')));
-      network.append(this.table([this.t('Da'), this.t('A'), this.t('Collegamento'), this.t('Indirizzo'), this.t('Fonte')], data.links.map(link => [data.nodes.find(node => node.id === link.from)?.label ?? link.from, data.nodes.find(node => node.id === link.to)?.label ?? link.to, link.label, link.address ?? '—', link.status === 'observed' ? this.t('Osservato') : link.status === 'configured' ? this.t('Configurato, da verificare') : this.t('Da verificare')])));
+      network.append(this.table([this.t('Da'), this.t('A'), this.t('Collegamento'), this.t('Indirizzo'), this.t('Fonte')], data.links.map(link => [names.node(link.from) ?? link.from, names.node(link.to) ?? link.to, link.label, link.address ?? '—', link.status === 'observed' ? this.t('Osservato') : link.status === 'configured' ? this.t('Configurato, da verificare') : this.t('Da verificare')])));
       page.append(network);
     }
   }
@@ -5130,7 +5151,7 @@ export class ControlRoom {
     section.append(this.el('div', 'section-heading', this.t('Disponibilità di inferenza')), this.table(
       [this.t('Modello / account'), this.t('Stato'), this.t('Coordinator · attive / in coda'), this.t('Motore · attive / in coda'), this.t('Motivo'), this.t('Fonte')],
       this.data!.routeAvailability!.map(item => [
-        this.route(item.routeId)?.label ?? item.routeId,
+        this.inferenceModelLabel(this.route(item.routeId)) ?? item.routeId,
         ({ available: this.t('Slot libero'), busy: this.t('Occupato'), cooldown: this.t('Quota in attesa'), disabled: this.t('Disabilitato'), unavailable: this.t('Non disponibile'), unknown: this.t('Da verificare') })[item.status],
         `${item.activeCount} / ${item.queueCount}`,
         `${item.externalActiveRequests ?? '—'} / ${item.externalQueuedRequests ?? '—'}`,
@@ -5354,6 +5375,7 @@ export class ControlRoom {
     const routes = data.models.filter(m => !m.archived && m.discoveryStatus !== 'missing' && providers.has(m.providerId) && (guest || this.account(m.accountId)));
     const heading = this.pageIntro(this.t('Catalogo modelli'), guest ? this.t('Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.') : this.english ? 'Choose a model for your project.' : 'Scegli un modello per il progetto.', this.t('INFERENZA'),
       this.button(guest ? this.t('Accedi') : this.t('Gestisci account'), () => guest ? this.showLogin() : this.setView('connections'), { icon: guest ? 'shield' : 'plug' }));
+    heading.classList.add('page-intro-inline');
     page.append(heading);
     const toolbar = this.el('div','catalog-toolbar');
     const search = this.input('search', this.catalogQuery, this.t('Cerca nome, ID, account o capacità'));
@@ -5361,8 +5383,9 @@ export class ControlRoom {
     search.addEventListener('input', () => { this.catalogQuery = search.value; this.renderPage(); });
     const families = directory.group(routes, route => route).map(group => group.section);
     const sourceFilter = this.catalogFamily === 'Claude Code CLI' ? 'Claude Code' : this.catalogFamily;
-    const matchingTitles = families.filter(section => section.title === sourceFilter ||
-      section.detail && `${section.title} · ${section.detail}` === sourceFilter);
+    const matchesSource = (section: ModelSection) => [section.title, ...(section.aliases ?? []),
+      section.detail ? `${section.title} · ${section.detail}` : undefined].includes(sourceFilter);
+    const matchingTitles = families.filter(matchesSource);
     const familyId = matchingTitles.length === 1 ? matchingTitles[0]!.id : sourceFilter;
     const options = families.map(section => ({
       value: section.id,
@@ -5388,7 +5411,7 @@ export class ControlRoom {
       const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
       const text = [source,section.title,section.detail,model.label,model.model,model.id,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
         origin, origin === 'local' ? this.t('Locale') : '', ...model.capabilities].join(' ').toLocaleLowerCase();
-      return (!familyId || (legacySource ? source === familyId || section.title === familyId : section.id === familyId)) && words.every(word => text.includes(word));
+      return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every(word => text.includes(word));
     });
     const groups = directory.group(filtered.sort((a,b) => a.label.localeCompare(b.label)), route => route);
     const identities = new Set(filtered.map(model => providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups)));
@@ -5445,7 +5468,7 @@ export class ControlRoom {
         const action = this.removeProviderAction(provider);
         if (!action) continue;
         const row = this.el('div', 'catalog-coverage');
-        row.append(this.el('span', '', connectionLabel(provider)), action);
+        row.append(this.el('span', '', this.inferenceConnectionName(provider)), action);
         section.append(row);
       }
       const modelsById = new Map<string, ModelRoute[]>();
@@ -5458,7 +5481,7 @@ export class ControlRoom {
         const multiple = members.length > 1;
         if (multiple) {
           const label = modelPresentation(members[0]!,providers.get(members[0]!.providerId)!).label;
-          const name = this.el('h3','catalog-shared-model',sectionModelLabel(label,group));
+          const name = this.el('h3','catalog-shared-model',directory.modelLabel(members[0]!, sectionModelLabel(label,group)));
           name.title = members[0]!.model; section.append(name);
         }
         for (const model of members) {
@@ -5467,7 +5490,7 @@ export class ControlRoom {
           const what = this.el('div','catalog-name');
           const provenance = directory.connectionDetail(model);
           const byline = [provenance, multiple ? account?.label : undefined].filter(Boolean).join(' · ');
-          const title = this.el('strong','',multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model,provider).label,group));
+          const title = this.el('strong','',multiple ? byline || this.inferenceConnectionName(provider) : directory.modelLabel(model, sectionModelLabel(modelPresentation(model,provider).label,group)));
           title.title = model.model;
           what.append(title);
           if (!multiple && byline) what.append(this.el('span','catalog-provenance',byline));
@@ -5721,15 +5744,18 @@ export class ControlRoom {
       if (this.canWrite) card.append(this.button(this.t('Collega un account'),()=>this.connectionDialog(),{className:'button small',icon:'plug'}));
       grid.append(card);
     }
+    const servers = inferenceServers(this.data!, this.document.documentElement.lang);
     for (const { provider, accounts: providerAccounts } of connectionInventory(this.data!)) {
-      const label = connectionLabel(provider);
+      const label = servers.displayLabel(connectionLabel(provider), provider);
+      const location = servers.connectionDetail(label, provider);
       const origin = inferenceOrigin(provider);
-      const providerSearch = [label, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
+      const providerSearch = [label, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter(account => [account.label, this.labels[account.status], this.data!.user.id === account.ownerId ? this.t('personale') : '', account.shared ? this.t('condiviso') : '', ...this.data!.models.filter(model => model.accountId === account.id).flatMap(route => [route.label, route.model, ...route.capabilities])].join(' ').toLocaleLowerCase().includes(query));
       if (query && !accounts.length && !providerSearch.includes(query)) continue;
       const card = this.el('article', 'card connection-card'), heading = this.el('div', 'row'), copy = this.el('div', 'grow');
       const source = this.el('p', 'provider-kind');
       source.append(this.inferenceBadge(origin));
+      if (location) source.append(this.el('span', '', location));
       if (provider.kind !== 'claude-cli') source.append(this.el('span', '', provider.kind));
       copy.append(this.el('h3', '', label), source);
       heading.append(this.el('div', 'provider-logo', initials(label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
@@ -5796,7 +5822,7 @@ export class ControlRoom {
         if (account.quotaDomain && owned) details.append(this.el('p', 'fine-print', this.t`Dominio quota · ${account.quotaDomain}`));
         const tags = this.el('div', 'model-tags');
         const editable = canEditInferenceAccount(this.data, account, provider);
-        for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: 'model-tag', title: editable && this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
+        for (const model of models.filter(item => item.discoveryStatus !== 'missing')) tags.append(this.button(servers.displayLabel(model.label, provider, model), () => this.modelSettingsDialog(model), { className: 'model-tag', title: editable && this.operator ? this.t('Configura capacità del modello') : this.t('Stato e capacità del modello') }));
         details.append(tags);
         if (readiness.length) details.append(this.el('p', 'fine-print', this.t`${readiness.filter(value => value.stage === 'chat' || value.stage === 'tools').length}/${readiness.length} modelli con risposta verificata`));
         const accessNote = providerAccessNotice(this.document, provider, account, this.data!.includedUsageOnly); if (accessNote) details.append(accessNote);
@@ -5832,13 +5858,26 @@ export class ControlRoom {
     if (this.operator) { const section = this.el('section', 'page-section'); const heading = this.el('div', 'section-heading'); heading.append(this.el('h3', '', this.t('Utenti della control room')), this.button(this.t(this.data!.user.role === 'admin' ? 'Gestisci utenti' : 'Vedi utenti'), () => this.usersDialog(), { icon: 'people' })); section.append(heading, this.el('p', 'fine-print', this.t('Identità, accessi e ruoli sono verificati sul server. Le conversazioni personali restano separate.'))); page.append(section); }
   }
 
+  private inferenceConnectionName(provider: Provider): string {
+    const label = connectionLabel(provider);
+    return this.data && inferenceOrigin(provider) === 'local'
+      ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider) : label;
+  }
+
+  private inferenceModelLabel(route: ModelRoute | undefined, label = route?.label): string | undefined {
+    const provider = this.provider(route?.providerId);
+    return this.data && label && provider && inferenceOrigin(provider) === 'local'
+      ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider, route) : label;
+  }
+
   private removeProviderAction(provider: Provider): HTMLButtonElement | undefined {
     if (!this.data?.removableProviderIds?.includes(provider.id) || !this.operator) return;
     const label = this.english ? 'Remove provider' : 'Rimuovi provider';
-    const title = `${label} · ${connectionLabel(provider)}`;
+    const name = this.inferenceConnectionName(provider);
+    const title = `${label} · ${name}`;
     return this.button(label, () => {
       const epoch = this.identityEpoch;
-      this.confirm(this.english ? `Remove ${connectionLabel(provider)}?` : `Rimuovere ${connectionLabel(provider)}?`, this.english
+      this.confirm(this.english ? `Remove ${name}?` : `Rimuovere ${name}?`, this.english
         ? 'This connection and its accounts will leave the catalogue for everyone who uses them. Conversations, missions and evidence stay available.'
         : 'La connessione e i suoi account usciranno dal catalogo di chi li usa. Conversazioni, missioni e prove resteranno disponibili.', async () => {
         if (epoch !== this.identityEpoch) return;
@@ -5861,7 +5900,7 @@ export class ControlRoom {
     const managedClaude = provider.claudeSubscription === true;
     const canReplaceKey = owned && !native && !managedClaude && !this.data?.includedUsageOnly;
     const canEditQuotaDomain = owned && this.operator && provider.kind !== 'antigravity' && !managedClaude;
-    const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), 'account-edit-dialog');
+    const {dialog,body} = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, this.inferenceConnectionName(provider), 'account-edit-dialog');
     const epoch = this.identityEpoch;
     const form = this.el('form'), name = this.input('text',account.label), error = this.el('p','form-error');
     name.required = true; name.maxLength = 120; error.hidden = true; error.setAttribute('role','alert');
@@ -6200,7 +6239,7 @@ export class ControlRoom {
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
-    this.loading = undefined; this.data = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
+    this.loading = undefined; this.data = undefined; this.serverNameCache = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
@@ -6501,7 +6540,7 @@ export class ControlRoom {
     const executionOptions = project ? advanced : this.el('details', 'advanced project-create-execution');
     if (!project) executionOptions.append(this.el('summary', '', this.t('Verifiche e rilascio')));
     const newPersonal=!project && !!this.data.workspaces && this.operator;
-    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.data!.nodes.find(node => node.id === item.nodeId)?.label ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? '');
+    const target = this.select([{ value: '', label:newPersonal ? (this.english?'Personal chat workspace':'Workspace personale per la chat') : this.t('Nessuna esecuzione su filesystem') }, ...this.data.targets.map(item => ({ value: item.id, label: (this.serverLabels.target(item.id) ?? this.serverLabels.node(item.nodeId) ?? item.label) + (item.kind === 'ssh' ? ' · SSH' : ' · coordinator') }))], suggestedTarget ?? project?.targetId ?? '');
     if(newPersonal){
       const choice=this.field(this.english?'Workspace for this project':'Workspace di questo progetto',target,this.english?'Select a server to create an isolated project directory in your personal workspace.':'Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.');
       advanced.append(choice);
@@ -6965,7 +7004,9 @@ export class ControlRoom {
           if (canActivate) option.dataset.activateRouteId=model.id;
           const text=this.el('span','model-choice-text'), head=this.el('span','model-choice-head'), tags=this.el('span','model-choice-tags');
           for (const tag of item.tags.filter(tag => tag !== 'LOCAL')) tags.append(this.el('span','model-choice-tag tag-'+tag.toLowerCase(),tag));
-          head.append(this.el('strong','model-choice-name',item.label),tags); text.append(head);
+          const section = directory.sectionFor(model);
+          const name = inactive ? item.label : sectionModelLabel(item.label, section);
+          head.append(this.el('strong','model-choice-name',directory.modelLabel(model, name)),tags); text.append(head);
           const profile = this.data?.teamModels?.[model.id];
           const facts = [reason || (inactive ? (this.english ? 'Disabled in YED1Z · reported by the provider' : 'Disattivato in YED1Z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
           if (profile) facts.unshift(this.teamModelDetail(profile));
@@ -7037,10 +7078,12 @@ export class ControlRoom {
         const planner = this.route(this.data.defaultMissionPlannerRouteId);
         const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model &&
           base.mayaAbliteration?.baseModel === planner.mayaAbliteration?.baseModel;
-        if (sameDefault) description.append(this.el('small','model-choice-detail',this.english ? `Chat and planning · ${base.label}` : `Chat e pianificazione · ${base.label}`));
-        else {
-          if (base) description.append(this.el('small', 'model-choice-detail', this.t`Conversazioni · base ${base.label}`));
-          if (planner) description.append(this.el('small', 'model-choice-detail', this.t`Pianificazione missioni · preferito ${planner.label}`));
+        if (sameDefault) {
+          const name = directory.modelLabel(base, base.label);
+          description.append(this.el('small','model-choice-detail',this.english ? `Chat and planning · ${name}` : `Chat e pianificazione · ${name}`));
+        } else {
+          if (base) description.append(this.el('small', 'model-choice-detail', this.t`Conversazioni · base ${directory.modelLabel(base, base.label)}`));
+          if (planner) description.append(this.el('small', 'model-choice-detail', this.t`Pianificazione missioni · preferito ${directory.modelLabel(planner, planner.label)}`));
         }
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
@@ -7085,7 +7128,7 @@ export class ControlRoom {
           const quotaSelection = !task && this.quotaLimitedChat(model);
           option.setAttribute('aria-pressed',String(selected)); option.disabled = !chatAccess && !quotaSelection && (!choice.compatible || !choice.eligibleAccounts);
           const text = this.el('span','model-choice-text');
-          const title = this.el('strong','model-choice-name',sectionModelLabel(choice.label,section));
+          const title = this.el('strong','model-choice-name',directory.modelLabel(model, sectionModelLabel(choice.label,section)));
           const tags = this.el('span','model-choice-tags');
           if (sectionOrigins.size > 1) for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
           for (const tag of choice.tags.filter(tag => tag !== 'LOCAL')) {
@@ -7336,7 +7379,11 @@ export class ControlRoom {
       body.append(this.el('p', '', english
         ? 'Run this command in your personal SSH session to open a separate Codex session.'
         : 'Esegui il comando nella tua sessione SSH personale per aprire una sessione Codex separata.'));
-      if (workspace?.directory) body.append(this.el('p', 'fine-print', [workspace.target?.label, workspace.directory].filter(Boolean).join(' · ')));
+      if (workspace?.directory) {
+        const target = workspace.target;
+        const label = target && (this.serverLabels.target(target.id) ?? target.label);
+        body.append(this.el('p', 'fine-print', [label, workspace.directory].filter(Boolean).join(' · ')));
+      }
       body.append(this.el('code', 'provider-url', command));
       const copy = this.button(english ? 'Copy command' : 'Copia comando', () => this.formAction(copy, error, async () => {
         await this.document.defaultView!.navigator.clipboard.writeText(command);
@@ -7350,7 +7397,7 @@ export class ControlRoom {
   private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli'): void {
     if (!this.data || !this.canWrite) return;
     const title = existing
-      ? (this.english ? `Add an account · ${existing.label}` : `Aggiungi account · ${existing.label}`) : this.t('Collega un account');
+      ? (this.english ? 'Add an account · ' : 'Aggiungi account · ') + this.inferenceConnectionName(existing) : this.t('Collega un account');
     const { dialog, body } = this.modal(title, undefined, 'connection-dialog');
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, initialPreset,
       openClaudeSubscription: () => {
@@ -7376,7 +7423,7 @@ export class ControlRoom {
   }
 
   private modelSettingsDialog(model: ModelRoute): void {
-    const { dialog, body } = this.modal(model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
+    const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t('Stato del collegamento, prove osservate e impostazioni del modello.'));
     const identity = this.el('p','catalog-provenance');
     identity.append(this.el('code','',model.model));
     if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? ' · Supported effort ' : ' · Livelli di ragionamento ') + model.supportedReasoningEfforts.map(level => this.reasoningLabel(level)).join(', ')));

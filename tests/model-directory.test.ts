@@ -5,6 +5,53 @@ import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const groups = (node: ParentNode) => [...node.querySelectorAll<HTMLElement>('[data-model-section]')].map(section => section.dataset.modelSection);
 
+for (const native of [false, true]) test(`registered server names reach inference views in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const { state } = api;
+  state.nodes.find(node => node.id === 'cuda')!.label = 'aireward-llm · RTX 3090';
+  state.targets.push({id:'gpu-home',nodeId:'cuda',label:'Old GPU target',kind:'ssh',commands:[],deployments:[]});
+  state.registeredServers = [{
+    id:'gpu-home-reg',targetId:'gpu-home',machineKey:'machine:gpu',label:'Server-Prod-GPU',kind:'ssh',
+    source:'manual',state:'configured',version:1,memberIds:[],canBrowse:true,canBind:true,canManage:true,diagnostics:[],
+  }];
+  const provider = {...state.providers[0]!,id:'cpu',label:'Qwen4 · aireward-llm CPU',tag:'local' as const,
+    nodeIds:[],resourceGroupIds:[],inferenceHostNodeIds:['cuda'],inferenceDevice:'cpu' as const};
+  const account = {...state.accounts[0]!,id:'cpu-account',providerId:provider.id,label:'Team model account'};
+  const route = {...state.models[0]!,id:'cpu-route',accountId:account.id,providerId:provider.id,nodeIds:[],resourceGroupIds:[],
+    model:'qwen38-uncensored-gufo',label:'Qwen3.8 Gufo · Project Maya · aireward-llm'};
+  state.providers.push(provider);
+  state.accounts.push(account);
+  state.models.push(route);
+  state.workbenchFeatures = {workspaceGit:false,catalogRefresh:false,accountRouting:true};
+  const {root,click,buttonText,dom} = await setup(t,api,undefined,'#view=models&source=' + encodeURIComponent('aireward-llm · RTX 3090'));
+  const section = '[data-model-section="machine:cuda"]';
+  assert.equal(root.querySelector<HTMLSelectElement>('#catalog-source')!.value,'machine:cuda');
+  assert.match(root.querySelector(section)!.textContent!,/Server-Prod-GPU.*RTX 3090/);
+  assert.match(root.querySelector('[data-catalog-route="cpu-route"]')!.textContent!,/Qwen3.8 Gufo · Project Maya/);
+  assert.doesNotMatch(root.querySelector(section)!.textContent!,/aireward-llm/);
+  click('[data-view="control"]'); click('#model-picker');
+  const picker = root.querySelector<HTMLDialogElement>('.model-choice-dialog')!;
+  assert.match(picker.querySelector(section)!.textContent!,/Server-Prod-GPU.*RTX 3090/);
+  assert.match(picker.querySelector('[data-route-id="cpu-route"]')!.textContent!,/Qwen3.8 Gufo · Project Maya.*CPU/);
+  picker.close();
+  click('[data-view="connections"]');
+  const connection = [...root.querySelectorAll('.connection-card')].find(card => card.textContent?.includes(account.label))!;
+  assert.equal(connection.querySelector('h3')?.textContent,'Qwen4 · Server-Prod-GPU CPU');
+  buttonText('Quote e priorità').click();
+  const quota = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const gpu = [...quota.querySelectorAll('optgroup')].find(group => group.label.includes('Server-Prod-GPU'))!;
+  assert.equal(gpu.label,'Server-Prod-GPU · RTX 3090');
+  const modelSelect = quota.querySelector<HTMLSelectElement>('#quota-policy-model')!;
+  modelSelect.value = gpu.querySelector('option')!.value;
+  modelSelect.dispatchEvent(new dom.window.Event('change'));
+  assert.match(quota.querySelector('.account-policy-card')!.textContent!,/Team model account.*Server-Prod-GPU CPU/);
+  quota.close();
+  click('[data-view="infrastructure"]');
+  assert.deepEqual([...root.querySelectorAll('.node-title')].map(heading => heading.textContent),
+    ['01-EVO-X3','02-EVO-X3','Server-Prod-GPU']);
+});
+
 for (const native of [false, true]) test(`team operator sees edit and archive actions granted by the gateway in ${native ? 'VS Code' : 'Web'}`,async t => {
   const api = new FixtureApi(); api.native = native;
   const account = api.state.accounts.find(item=>item.providerId==='gemrouter')!;

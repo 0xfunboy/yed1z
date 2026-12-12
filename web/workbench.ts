@@ -6,7 +6,7 @@ import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 import { serversByName } from './language.ts';
-import { groupRegisteredServers } from './server-groups.ts';
+import { groupRegisteredServers, serverNames } from '../src/shared/server-groups.ts';
 import { createTerminalController } from './workbench/terminal-view.ts';
 import type { RunEvent } from '../src/contracts.ts';
 
@@ -78,6 +78,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   };
   const iconButton = (label: string, action: () => void, icon: IconName) => { const node = button(label, action, icon); node.classList.add('wb-icon-button'); return node; };
   let data: Bootstrap | undefined, project: Project | undefined, currentView = 'control', identity = '', epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+  let names = serverNames({}, doc.documentElement.lang);
+  const displayServerName = (server: WorkbenchServer) => names.registration(server.id) ?? server.label;
   let fileServer: WorkbenchServer | undefined, serverRoot: string | undefined;
   let selectedDesktopRoot: string | undefined;
   const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
@@ -144,14 +146,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     doc,
     t,
     copy,
+    serverName: id => names.registration(id),
     openTerminalView: () => {
       layout.activity = 'terminal';
       saveLayout();
       navigate('terminal');
       renderActivity();
-    },
-    onSessionsChanged: () => {
-      if (layout.activity === 'terminal' && shell.classList.contains('sidebar-open')) renderActivity();
     },
   });
   const contextMenu = (anchor: HTMLElement, actions: Array<{ label: string; action(): void }>, x?: number, y?: number) => {
@@ -169,7 +169,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function createEntryDialog(parentPath: string, server: WorkbenchServer, kind: 'folder' | 'file', onCreated?: (createdPath: string) => void): void {
     const captured = epoch;
     const file = kind === 'file';
-    const { dialog: modal, body } = dialog(file ? t('Nuovo file','New file') : t('Nuova cartella', 'New folder'), `${server.label} · ${parentPath}`);
+    const { dialog: modal, body } = dialog(file ? t('Nuovo file','New file') : t('Nuova cartella', 'New folder'), `${displayServerName(server)} · ${parentPath}`);
     const form = el('form', undefined, 'wb-folder-create');
     const name = el('input');
     const label = el('label', file ? t('Nome del file','File name') : t('Nome della nuova cartella', 'New folder name'), 'wb-field');
@@ -427,7 +427,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
     const target = projectExecution()?.target ?? data?.targets.find(item => item.id === project?.targetId);
     const editorFolder = project?.targetId ? undefined : project?.editorFolder;
-    const server = fileServer ? fileServer.label : selectedDesktopRoot ? t('Questo PC','This computer') : target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
+    const server = fileServer ? displayServerName(fileServer) : selectedDesktopRoot ? t('Questo PC','This computer') : target ? `${target.kind === 'ssh' ? 'SSH' : target.kind === 'editor' ? 'VS Code' : t('Locale', 'Local')} · ${names.target(target.id) ?? target.label}` : editorFolder ? 'VS Code' : t('Seleziona server', 'Select server');
     const remote = button(server, () => { if (serverMode()) q('#open-home').click(); else navigate(editorFolder ? 'workspace' : 'servers'); }, 'remote');
     remote.classList.add('wb-remote-status'); remote.title = server; statusBar.append(remote);
     if (project || serverRoot || selectedDesktopRoot) {
@@ -758,7 +758,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     try{
       list=await getServers(); if(!current())return;
       const servers=list.servers.filter(server=>server.canBrowse && !restrictedServerPath(server,server.id === fileServer?.id ? serverRoot : undefined) && (!serverMode() || server.id === fileServer?.id));
-      for(const host of serversByName(servers,doc.documentElement.lang)){const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:''));option.value=host.id;select.append(option);}
+      const directory = serverNames({registeredServers:list.servers}, doc.documentElement.lang);
+      for (const host of namedRegistrations(servers, directory)) {
+        const option=el('option',host.label+(host.rootPath?' · '+host.rootPath:'')); option.value=host.id; select.append(option);
+      }
       if (serverMode()) select.hidden = true;
       if (!servers.length) {info(tree,t('Nessun server accessibile.','No accessible servers.'));return;}
       const path=projectPath();
@@ -831,6 +834,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     renderStatus();
   }
   async function getServers(): Promise<WorkbenchServersView> { const result = await api.request<WorkbenchServersView>('GET', '/api/workbench/servers'); if (!Array.isArray(result.servers)) throw new Error(t('Gestione server non disponibile su questo coordinator.', 'Server management is unavailable on this coordinator.')); return result; }
+  function namedRegistrations(registrations: WorkbenchServer[], directory: ReturnType<typeof serverNames>): WorkbenchServer[] {
+    return serversByName(registrations.map(server => ({...server,label:directory.registration(server.id) ?? server.label})),doc.documentElement.lang);
+  }
   const registryVisible = () => currentView === 'servers' && serverRegistry.isConnected && !!data && data.user.id !== 'guest';
   const registrationKey = () => JSON.stringify([doc.documentElement.lang, data?.user.id, data?.user.role, data?.registeredServers, data?.targets]);
   const registeredTargets = new Map<string,{label:string;path?:string}>();
@@ -1124,7 +1130,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (requested && restrictedServerPath(requested,picker.browse ? undefined : picker.initialPath ?? picker.chatRoot)) { body.append(restrictedRootNotice()); return; }
       const usable = available.servers.filter(item => item.canBrowse && item.state !== 'archived' && (item.id === requestedId || !restrictedServerPath(item)));
       const choices = usable.filter(item => !(picker.chatRoot || picker.browse) || item.id === picker.serverId);
-      for (const server of serversByName(choices,doc.documentElement.lang)) {
+      const directoryNames = serverNames({registeredServers:available.servers},doc.documentElement.lang);
+      for (const server of namedRegistrations(choices,directoryNames)) {
         const kind = server.kind === 'ssh' ? 'SSH' : t('Locale sul coordinator', 'Local on coordinator');
         const option = el('option', [server.label, kind, server.rootPath].filter(Boolean).join(' · '));
         option.value = server.id;
@@ -1135,8 +1142,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         : targetId ? usable.find(item => item.targetId === targetId) : usable[0];
       if (!initial) { info(body, requestedId || targetId ? t('Il server selezionato non è disponibile.', 'The selected server is unavailable.')
         : t('Nessun server esplorabile.', 'No browsable servers.')); body.append(button(t('Gestisci server', 'Manage servers'), () => { modal.close(); openServerRegistry(); })); return; }
-      const initialName = picker.browse ? groupRegisteredServers(available.servers,doc.documentElement.lang)
-        .find(group => group.roots.some(entry => entry.id === initial.id))?.label ?? initial.label : initial.label;
+      const initialName = directoryNames.registration(initial.id) ?? initial.label;
       select.value = initial.id; select.disabled = !!(picker.browse || picker.chatRoot);
       let listing: DirectoryListing | undefined, request = 0, connected = '';
       const selectedServer = () => available.servers.find(item => item.id === select.value)!;
@@ -1206,7 +1212,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (!valid(captured) || !modal.isConnected || sequence !== request) return;
           if (picker.connect && server.kind === 'ssh') {
             connected = server.id;
-            const label = picker.browse ? initialName : server.label;
+            const label = directoryNames.registration(server.id) ?? server.label;
             info(feedback,t(`Connesso via SSH · ${label}`,`Connected via SSH · ${label}`));
           }
           if (result.serverId && result.serverId !== server.id) throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
@@ -1257,7 +1263,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           confirmation = true;
           for (const element of [select,controls,explorer]) element.hidden=true;
           feedback.replaceChildren(el('strong', t('Cartella verificata', 'Folder verified')),
-            el('p',server.label,'wb-binding-server'),el('code', proof.absolutePath));
+            el('p',directoryNames.registration(server.id) ?? server.label,'wb-binding-server'),el('code', proof.absolutePath));
           info(feedback,t('I prossimi lavori di questo progetto useranno questa cartella. Chat e prove restano nel progetto.','Future work for this project uses this folder. Chats and evidence stay in the project.'));
           const back = button(t('Cambia cartella','Change folder'),()=>{
             for (const element of [select,controls,explorer]) element.hidden=false;
@@ -1315,7 +1321,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const path = el('code', editor.path, 'native-binding-path');
       const select = el('select'); select.setAttribute('aria-label', t('Server autorizzato', 'Authorized server'));
       const eligible = available.servers.filter(server => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
-      for (const server of serversByName(eligible,doc.documentElement.lang)) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
+      const directory = serverNames({registeredServers:available.servers},doc.documentElement.lang);
+      for (const server of namedRegistrations(eligible,directory)) { const item = el('option', `${server.label} · ${server.rootPath ?? ''}`); item.value = server.id; select.append(item); }
       const requestedId = picker.serverId ?? data?.projects.find(entry => entry.id === picker.projectId)?.serverId;
       const initial = requestedId ? eligible.find(server => server.id === requestedId)
         : project?.targetId ? eligible.find(server => server.targetId === project?.targetId) : eligible[0];
@@ -1431,7 +1438,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const nextIdentity = JSON.stringify([grants,desktopRoot,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,selectedServer?.rootAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       if (identity && identity !== nextIdentity) { this.clear(); }
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
-      const previousView = currentView; data = next; project = selected; currentView = view; fileServer = selectedServer; serverRoot = rootPath; selectedDesktopRoot = desktopRoot;
+      const previousView = currentView;
+      if (data !== next) names = serverNames(next, doc.documentElement.lang);
+      data = next; project = selected; currentView = view;
+      fileServer = selectedServer && {...selectedServer,label:displayServerName(selectedServer)};
+      serverRoot = rootPath; selectedDesktopRoot = desktopRoot;
       if (previousView === 'servers' && view !== 'servers') { clearServerList(); }
       if (view === 'servers') showServerRegistry();
       const projectSection = ['agents','journey','knowledge','releases'].includes(view);
@@ -1454,7 +1465,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const targetId = serverId ?? fileServer?.id;
       if (!targetId) { activate('terminal'); return; }
       const targetServer = data?.registeredServers?.find(item => item.id === targetId) ?? fileServer;
-      await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer?.label);
+      await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
     },
     openServerQuickActions(anchor: HTMLElement, x?: number, y?: number): boolean {
       if (!fileServer?.canBrowse || restrictedServerPath(fileServer, serverRoot)) return false;

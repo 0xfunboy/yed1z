@@ -62,7 +62,8 @@ function summary(data: Snapshot) {
         if (t?.observedAt) item.append(el('small',new Date(t.observedAt).toLocaleTimeString('it-IT')));
         return item;
     }));
-    field('links').replaceChildren(...data.links.map(l => el('span',l.from + ' ↔ ' + l.to + ' · ' + l.label)));
+    const nodeNames = new Map(data.nodes.map(node => [node.id, node.label]));
+    field('links').replaceChildren(...data.links.map(l => el('span',(nodeNames.get(l.from) ?? l.from) + ' ↔ ' + (nodeNames.get(l.to) ?? l.to) + ' · ' + l.label)));
     const parent = field('engines');
     for (const engine of data.engines) {
         let row = Array.from(parent.children).find(r => (r as HTMLElement).dataset.engine === engine.id) as HTMLElement | undefined;

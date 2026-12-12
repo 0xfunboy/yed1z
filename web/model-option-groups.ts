@@ -21,8 +21,11 @@ export function appendModelOptions<T>(container: HTMLElement, directory: Directo
             const detail = doc.createElement('span'); detail.className = 'fine-print'; detail.textContent = section.detail;
             group.append(detail);
         }
-        for (const item of members) group.append(option(item, name =>
-            [sectionModelLabel(name, section), directory.connectionDetail(routeOf(item))].filter(Boolean).join(' · ')));
+        for (const item of members) {
+            const route = routeOf(item);
+            group.append(option(item, name => [directory.modelLabel(route, sectionModelLabel(name, section)),
+                directory.connectionDetail(route)].filter(Boolean).join(' · ')));
+        }
         container.append(group);
     }
 }

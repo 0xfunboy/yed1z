@@ -26,8 +26,8 @@ export interface TerminalViewOptions {
   doc: Document;
   t: (it: string, en: string) => string;
   copy: (text: string) => Promise<void>;
+  serverName?: (serverId: string) => string | undefined;
   openTerminalView: () => void;
-  onSessionsChanged?: () => void;
 }
 
 export interface TerminalController {
@@ -80,7 +80,7 @@ function keyToSequence(event: KeyboardEvent, appCursorKeys: boolean): string | u
 }
 
 export function createTerminalController(options: TerminalViewOptions): TerminalController {
-  const { api, doc, t, copy, openTerminalView } = options;
+  const { api, doc, t, copy, serverName, openTerminalView } = options;
   const win = doc.defaultView!;
   const sessions = new Map<string, LiveUiSession>();
   let activeId = '';
@@ -97,6 +97,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   let disposed = false;
   let focused = false;
   let controlsKey = '';
+  let sidebarKey = '';
+  let emptyKey = '';
   let lastCols = 100;
   let lastRows = 30;
   let viewError = '';
@@ -121,8 +123,6 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   const element = el('section', 'wb-terminal-page');
   element.setAttribute('aria-label', t('Terminale server', 'Server terminal'));
   const header = el('div', 'wb-terminal-header');
-  const tabsBar = el('div', 'wb-terminal-tabs');
-  tabsBar.setAttribute('role', 'tablist');
   const statusBanner = el('p', 'wb-terminal-status');
   statusBanner.setAttribute('role', 'status');
   const viewport = el('div', 'wb-terminal-viewport');
@@ -136,14 +136,33 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   ime.setAttribute('autocapitalize', 'off');
   ime.setAttribute('autocomplete', 'off');
   ime.setAttribute('spellcheck', 'false');
-  const quickKeys = el('div', 'wb-terminal-quickkeys');
-  const keyMenu = el('details', 'wb-terminal-keys');
-  const keyTrigger = el('summary', 'wb-button wb-icon-button');
-  const keyLabel = t('Tasti rapidi', 'Quick keys');
-  keyTrigger.title = keyLabel;
-  keyTrigger.setAttribute('aria-label', keyLabel);
-  keyTrigger.append(createIcon(doc, 'keyboard'));
-  keyMenu.append(keyTrigger, quickKeys);
+  const createMenu = (kind: 'keys' | 'sessions', icon: IconName) => {
+    const menu = el('details', `wb-terminal-menu wb-terminal-${kind}`);
+    const trigger = el('summary', 'wb-button wb-terminal-menu-trigger');
+    trigger.dataset.terminalControl = kind;
+    trigger.append(createIcon(doc, icon), createIcon(doc, 'down'));
+    const body = el('div', 'wb-terminal-menu-body');
+    menu.append(trigger, body);
+    menu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      menu.open = false;
+      trigger.focus({ preventScroll: true });
+    });
+    menu.addEventListener('focusout', event => {
+      if (event.relatedTarget && !menu.contains(event.relatedTarget as Node)) menu.open = false;
+    });
+    return {menu, trigger, body};
+  };
+  const {menu:keyMenu,trigger:keyTrigger,body:quickKeys} = createMenu('keys','keyboard');
+  const {menu:sessionsMenu,trigger:sessionsTrigger,body:sessionsBody} = createMenu('sessions','layers');
+  const closeMenusOutside = (event: PointerEvent) => {
+    for (const menu of [keyMenu,sessionsMenu]) {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    }
+  };
+  doc.addEventListener('pointerdown', closeMenusOutside);
   viewport.append(probe, screen, ime);
   element.append(header, statusBanner, viewport);
 
@@ -153,6 +172,18 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     return cwd === activeServerPath || cwd.startsWith(root + '/');
   };
   const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
+  const displayName = (id: string, label: string) => serverName?.(id) ?? label;
+  const sessionLabels = (available: LiveUiSession[]) => available.map(({session,closing}) => [
+    session.id, displayName(session.serverId,session.serverLabel), session.cwd, session.status, !!closing,
+  ]);
+  const focusedControl = (container: HTMLElement) => container.contains(doc.activeElement)
+    ? (doc.activeElement as HTMLElement).dataset.terminalControl : undefined;
+  const restoreControl = (container: HTMLElement, previous: string | undefined, fallback?: HTMLElement | null) => {
+    if (!previous) return;
+    const control = [...container.querySelectorAll<HTMLElement>('[data-terminal-control]')]
+      .find(node => node.dataset.terminalControl === previous && !node.hasAttribute('disabled'));
+    (control ?? fallback)?.focus({ preventScroll: true });
+  };
   const activeEntry = () => {
     const entry = sessions.get(activeId);
     return entry && inContext(entry.session.serverId, entry.session.cwd) ? entry : undefined;
@@ -237,17 +268,24 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     resizeObserver.observe(viewport);
   }
 
-  for (const [label, seq] of [['Tab', '\t'], ['Ctrl+C', '\x03'], ['Esc', '\x1b'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C']] as const) {
-    quickKeys.append(button(label, () => {
+  quickKeys.classList.add('wb-terminal-quickkeys');
+  const keyButtons = ([
+    ['Tab','\t','Tab','Tab'], ['Ctrl+C','\x03','Ctrl+C','Ctrl+C'], ['Esc','\x1b','Esc','Esc'],
+    ['↑','\x1b[A','Freccia su','Up arrow'], ['↓','\x1b[B','Freccia giù','Down arrow'],
+    ['←','\x1b[D','Freccia sinistra','Left arrow'], ['→','\x1b[C','Freccia destra','Right arrow'],
+  ] as const).map(([label,seq,it,en]) => {
+    const key = button(t(it,en), () => {
       const current = activeEntry();
-      if (current) {
-        sendInput(current.session.id, label === '↑' || label === '↓' || label === '←' || label === '→'
-          ? (current.emulator.appCursorKeys ? seq.replace('[', 'O') : seq)
-          : seq);
-      }
+      if (!current || !writable(current)) return;
+      keyMenu.open = false;
+      sendInput(current.session.id, current.emulator.appCursorKeys ? seq.replace('[', 'O') : seq);
       ime.focus({ preventScroll: true });
-    }, undefined, 'wb-button wb-term-key'));
-  }
+    }, undefined, 'wb-button wb-term-key');
+    key.dataset.terminalControl = label;
+    key.replaceChildren(el('kbd',undefined,label));
+    quickKeys.append(key);
+    return {key,it,en};
+  });
 
   viewport.addEventListener('mouseup', () => {
     const selection = win.getSelection?.()?.toString() ?? '';
@@ -289,69 +327,113 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     sendInput(current.session.id, payload);
   });
 
+  function sessionList(available: LiveUiSession[]) {
+    const list = el('div', 'wb-terminal-sidebar-list');
+    list.setAttribute('role','group');
+    list.setAttribute('aria-label',t('Sessioni terminale','Terminal sessions'));
+    for (const item of available) {
+      const { id,serverId,serverLabel,cwd } = item.session;
+      const name = displayName(serverId,serverLabel);
+      const folder = cwd === activeServerPath ? cwd.split('/').filter(Boolean).at(-1) || '/' : cwd.slice((activeServerPath ?? '').replace(/\/+$/, '').length + 1);
+      const sameFolder = available.filter(({session}) => session.cwd === cwd);
+      const suffix = sameFolder.length > 1 ? ` · ${sameFolder.indexOf(item) + 1}` : '';
+      const title = `${name} · ${cwd}${suffix}`;
+      const row = el('div', 'wb-terminal-sidebar-row');
+      const select = button(folder + suffix, () => { void selectSession(id); }, 'terminal', 'wb-button wb-terminal-session-choice');
+      select.dataset.terminalSession = id;
+      select.dataset.terminalControl = 'select:' + id;
+      select.title = title;
+      select.setAttribute('aria-label',title);
+      if (id === activeId) select.setAttribute('aria-current','true');
+      select.disabled = !!item.closing;
+      const close = button(t('Chiudi sessione', 'Close session'), () => { void closeSession(id); }, 'close', 'wb-button wb-icon-button');
+      close.dataset.terminalControl = 'close:' + id;
+      close.title += ` · ${title}`;
+      close.setAttribute('aria-description',title);
+      close.disabled = !!item.closing;
+      row.append(select, close);
+      list.append(row);
+    }
+    return list;
+  }
+
   function renderControls(current: LiveUiSession | undefined, available: LiveUiSession[], enabled: boolean) {
-    const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, activeServer?.label, activeServerPath,
-      activeCanOpen, activeId, enabled, current?.session.status,
-      available.map(({session}) => [session.id, session.serverLabel, session.cwd, session.kind])]);
+    const serverLabel = activeServer && displayName(activeServer.id,activeServer.label);
+    const opening = openingRevision === selectionRevision;
+    const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, serverLabel, activeServerPath,
+      activeCanOpen, activeId, enabled, opening, current?.session.kind, sessionLabels(available)]);
     if (key === controlsKey) return;
     controlsKey = key;
-    header.replaceChildren();
-    tabsBar.replaceChildren();
+    const keyFocus = focusedControl(header);
 
     const serverInfo = el('div', 'wb-terminal-server-info');
-    if (current) {
-      const badge = el('span', 'wb-terminal-badge', current.session.serverLabel);
-      const kind = el('span', 'wb-terminal-kind', current.session.kind === 'ssh' ? 'SSH' : t('Locale', 'Local'));
-      const cwd = el('code', 'wb-terminal-cwd', current.session.cwd);
-      cwd.title = t('Cartella iniziale', 'Starting folder') + ' · ' + current.session.cwd;
-      const state = el('span', `wb-terminal-state ${enabled ? 'running' : 'closed'}`, current.session.status === 'closed'
-        ? t('Chiuso', 'Closed') : enabled ? t('Connesso', 'Connected') : t('Input sospeso', 'Input paused'));
-      serverInfo.append(badge, kind, cwd, state);
-    } else if (activeServer) {
-      serverInfo.append(el('span', 'wb-terminal-badge', activeServer.label), el('code', 'wb-terminal-cwd', activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ''));
+    if (activeServer) {
+      const name = current ? displayName(current.session.serverId,current.session.serverLabel) : serverLabel!;
+      const badge = el('span', 'wb-terminal-badge', name);
+      badge.title = name;
+      const kind = current?.session.kind ?? activeServer.kind;
+      const machine = el('span','wb-terminal-machine');
+      machine.append(badge,el('span', 'wb-terminal-kind', kind === 'ssh' ? 'SSH' : t('Locale', 'Local')));
+      const path = current?.session.cwd ?? activeServerPath;
+      const location = el('span', 'wb-terminal-location');
+      if (path) {
+        location.title = t('Cartella iniziale', 'Starting folder') + ' · ' + path;
+        location.append(createIcon(doc,'folder'), el('code','wb-terminal-cwd',path));
+      }
+      serverInfo.append(machine,location);
+      if (current) serverInfo.append(el('span', `wb-terminal-state ${enabled ? 'running' : 'closed'}`, current.session.status === 'closed'
+        ? t('Chiuso','Closed') : enabled ? t('Connesso','Connected') : t('Input sospeso','Input paused')));
     } else {
       serverInfo.append(el('span', 'wb-terminal-kind', t('Nessun server selezionato', 'No server selected')));
     }
 
     const actions = el('div', 'wb-terminal-actions');
-    if (activeServer && activeCanOpen && activeServerPath) {
+    const toolbarButton = (id: string, label: string, action: () => void, icon: IconName, className = '') => {
+      const control = button(label,action,icon,'wb-button wb-icon-button' + className);
+      control.dataset.terminalControl = id;
+      return control;
+    };
+    if (available.length && activeServer && activeCanOpen && activeServerPath) {
       const server = activeServer, path = activeServerPath;
-      const launch = button(t('Nuovo terminale', 'New terminal'), () => { void openSession(server.id, path); }, 'plus', 'wb-button wb-icon-button');
-      launch.title += ` · ${server.label} · ${path}`;
-      actions.append(launch);
+      const launch = toolbarButton('new', t('Nuovo terminale', 'New terminal'), () => { void openSession(server.id, path); }, 'plus', ' wb-terminal-hidden-with-sidebar');
+      launch.title += ` · ${serverLabel} · ${path}`;
+      launch.disabled = opening;
+      sessionsTrigger.title = t('Sessioni terminale','Terminal sessions');
+      sessionsTrigger.setAttribute('aria-label',sessionsTrigger.title);
+      sessionsBody.replaceChildren(sessionList(available));
+      actions.append(launch,sessionsMenu);
+    } else {
+      sessionsMenu.open = false;
+      sessionsBody.replaceChildren();
     }
     if (current) {
+      keyTrigger.title = t('Tasti rapidi','Quick keys');
+      keyTrigger.setAttribute('aria-label',keyTrigger.title);
+      for (const {key,it,en} of keyButtons) {
+        key.title = t(it,en);
+        key.setAttribute('aria-label',key.title);
+      }
       actions.append(
         keyMenu,
-        button(t('Copia percorso iniziale', 'Copy starting path'), () => { void copy(current.session.cwd); }, 'copy', 'wb-button wb-icon-button'),
-        button(t('Pulisci', 'Clear'), () => { current.emulator.clear(); scheduleRender(); ime.focus({ preventScroll: true }); }, 'trash', 'wb-button wb-icon-button'),
-        button(t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id, true); }, 'refresh', 'wb-button wb-icon-button'),
+        toolbarButton('path', t('Copia percorso iniziale', 'Copy starting path'), () => { void copy(current.session.cwd); }, 'copy'),
+        toolbarButton('clear', t('Pulisci', 'Clear'), () => { current.emulator.clear(); scheduleRender(); ime.focus({ preventScroll: true }); }, 'trash'),
+        toolbarButton('reconnect', t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id, true); }, 'refresh'),
       );
     }
-    header.append(serverInfo, tabsBar, actions);
-
-    for (const item of available) {
-      const tabWrap = el('div', 'wb-terminal-tab-wrap');
-      const tab = button(`${item.session.serverLabel} · ${item.session.cwd.split('/').filter(Boolean).at(-1) || '/'}`, () => { void selectSession(item.session.id); }, 'terminal', 'wb-button wb-terminal-tab');
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(item.session.id === activeId));
-      tab.dataset.terminalSession = item.session.id;
-      tab.title = `${item.session.serverLabel} · ${item.session.cwd}`;
-      const closeBtn = button(t('Chiudi scheda', 'Close tab'), () => { void closeSession(item.session.id); }, 'close', 'wb-button wb-icon-button wb-terminal-tab-close');
-      tabWrap.append(tab, closeBtn);
-      tabsBar.append(tabWrap);
-    }
-    tabsBar.hidden = available.length === 0;
+    header.replaceChildren(serverInfo, actions);
+    restoreControl(header, keyFocus, sessionsTrigger.isConnected ? sessionsTrigger : keyTrigger.isConnected ? keyTrigger : null);
   }
 
   function renderMain() {
     renderScheduled = false;
     if (disposed) return;
     const current = activeEntry();
+    const available = contextSessions();
+    const returnToOpen = !available.length && !!focusedControl(header);
     const enabled = !!current && writable(current);
     ime.disabled = !enabled;
-    for (const key of quickKeys.querySelectorAll('button')) key.disabled = !enabled;
-    renderControls(current, contextSessions(), enabled);
+    for (const {key} of keyButtons) key.disabled = !enabled;
+    renderControls(current, available, enabled);
 
     const inputNotice = current?.inputError && current.session.status === 'running' ? t(
       'Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.',
@@ -364,29 +446,36 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (!current) {
       keyMenu.open = false;
       viewport.hidden = true;
-      quickKeys.hidden = true;
       screen.replaceChildren();
+      const name = activeServer && displayName(activeServer.id,activeServer.label);
+      const opening = openingRevision === selectionRevision;
+      const key = JSON.stringify([doc.documentElement.lang,activeServer?.id,name,activeServerPath,activeCanOpen,opening,!!available.length]);
+      if (key === emptyKey) return;
+      emptyKey = key;
       const empty = el('div', 'wb-terminal-empty');
       empty.id = 'wb-terminal-empty';
       empty.append(el('p', undefined, activeServer && activeCanOpen
-        ? t(`Apri una sessione terminale interattiva su ${activeServer.label}.`, `Open an interactive terminal session on ${activeServer.label}.`)
+        ? available.length ? t('Seleziona una sessione.','Select a session.') : t('Nessuna sessione aperta.', 'No open sessions.')
         : t('Seleziona un server con accesso developer per aprire il terminale.', 'Select a server with developer access to open a terminal.')));
       if (activeServer && activeCanOpen && activeServerPath) {
         const server = activeServer, path = activeServerPath;
-        const launch = button(t(`Apri terminale su ${server.label}`, `Open terminal on ${server.label}`), () => {
+        const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
           void openSession(server.id, path);
         }, 'terminal', 'wb-button primary');
+        launch.querySelector('span')!.textContent = t('Apri terminale','Open terminal');
+        launch.disabled = opening;
         launch.dataset.openTerminal = activeServer.id;
         empty.append(launch);
       }
       element.querySelector('#wb-terminal-empty')?.remove();
       statusBanner.after(empty);
+      if (returnToOpen) empty.querySelector('button')?.focus({ preventScroll: true });
       return;
     }
 
     element.querySelector('#wb-terminal-empty')?.remove();
+    emptyKey = '';
     viewport.hidden = false;
-    quickKeys.hidden = false;
     const atBottom = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 28;
     current.emulator.renderInto(screen, doc, focused);
     if (atBottom) screen.scrollTop = screen.scrollHeight;
@@ -404,13 +493,21 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
 
   function renderSidebarList() {
     if (!sidebarContainer || !sidebarContainer.isConnected) return;
-    sidebarContainer.replaceChildren();
     const available = contextSessions();
     const server = activeServer, path = activeServerPath;
+    const opening = openingRevision === selectionRevision;
+    const serverLabel = server && displayName(server.id,server.label);
+    const key = JSON.stringify([doc.documentElement.lang,server?.id,serverLabel,path,activeCanOpen,
+      activeId,opening,!!viewError,sessionLabels(available)]);
+    if (key === sidebarKey) return;
+    sidebarKey = key;
+    const keyFocus = focusedControl(sidebarContainer);
+    const rows = doc.createDocumentFragment();
     const toolbar = el('div', 'wb-panel-toolbar wb-terminal-sidebar-toolbar');
     if (server) {
-      const location = el('code', 'wb-terminal-sidebar-path', path ?? server.label);
-      location.title = location.textContent ?? '';
+      const location = el('span', 'wb-terminal-location');
+      location.title = path ?? serverLabel ?? '';
+      location.append(createIcon(doc,'folder'),el('code', 'wb-terminal-sidebar-path', location.title));
       toolbar.append(location);
     }
     if (server && activeCanOpen && path) {
@@ -418,34 +515,24 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         void openSession(server.id, path);
       }, available.length ? 'plus' : 'terminal', 'wb-button ' + (available.length ? 'wb-icon-button' : 'wb-terminal-sidebar-open'));
       if (!available.length) launch.querySelector('span')!.textContent = t('Apri', 'Open');
-      launch.disabled = openingRevision === selectionRevision;
+      launch.dataset.terminalControl = 'new';
+      launch.disabled = opening;
       toolbar.append(launch);
     }
     if (activeCanOpen && (available.length || viewError)) {
-      toolbar.append(button(t('Aggiorna sessioni', 'Refresh sessions'), () => { void refreshList(); }, 'refresh', 'wb-button wb-icon-button'));
+      const refresh = button(t('Aggiorna sessioni', 'Refresh sessions'), () => { void refreshList(); }, 'refresh', 'wb-button wb-icon-button');
+      refresh.dataset.terminalControl = 'refresh';
+      refresh.disabled = opening;
+      toolbar.append(refresh);
     }
-    if (toolbar.childElementCount) sidebarContainer.append(toolbar);
+    if (toolbar.childElementCount) rows.append(toolbar);
 
-    if (!available.length) {
-      if (!server) sidebarContainer.append(el('p', 'wb-help', t('Seleziona un server.', 'Choose a server.')));
-      else if (!path) sidebarContainer.append(el('p', 'wb-help', t('Cartella iniziale non disponibile.', 'Starting folder unavailable.')));
-      else if (!activeCanOpen) sidebarContainer.append(el('p', 'wb-help', t('Serve l’accesso developer.', 'Developer access required.')));
-      return;
-    }
-
-    const list = el('div', 'wb-terminal-sidebar-list');
-    for (const item of available) {
-      const row = el('div', 'wb-terminal-sidebar-row');
-      const openBtn = button(`${item.session.serverLabel} · ${item.session.cwd.split('/').filter(Boolean).at(-1) || '/'}`, () => {
-        void selectSession(item.session.id);
-      }, 'terminal');
-      openBtn.setAttribute('aria-current', String(item.session.id === activeId));
-      openBtn.title = `${item.session.serverLabel} · ${item.session.cwd}`;
-      const closeBtn = button(t('Chiudi', 'Close'), () => { void closeSession(item.session.id); }, 'close', 'wb-button wb-icon-button');
-      row.append(openBtn, closeBtn);
-      list.append(row);
-    }
-    sidebarContainer.append(list);
+    if (available.length) rows.append(sessionList(available));
+    else if (!server) rows.append(el('p', 'wb-help', t('Seleziona un server.', 'Choose a server.')));
+    else if (!path) rows.append(el('p', 'wb-help', t('Cartella iniziale non disponibile.', 'Starting folder unavailable.')));
+    else if (!activeCanOpen) rows.append(el('p', 'wb-help', t('Serve l’accesso developer.', 'Developer access required.')));
+    sidebarContainer.replaceChildren(rows);
+    restoreControl(sidebarContainer, keyFocus, sidebarContainer.querySelector<HTMLElement>('[data-terminal-session]:not(:disabled), [data-terminal-control="new"]:not(:disabled)'));
   }
 
   async function syncSnapshot(sessionId: string, reconnect = false): Promise<void> {
@@ -529,7 +616,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   }
 
   async function openSession(serverId: string, path = activeServerPath): Promise<void> {
-    if (!path || !inContext(serverId, path)) return;
+    if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
+    sessionsMenu.open = false;
     viewError = '';
     openTerminalView();
     if (!inContext(serverId, path)) return;
@@ -549,7 +637,6 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       }
       sessions.set(created.id, liveSession(created));
       bind(created.id);
-      options.onSessionsChanged?.();
       scheduleRender();
       await syncSnapshot(created.id);
       if (visible && activeId === created.id) ime.focus({ preventScroll: true });
@@ -559,12 +646,15 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       scheduleRender();
     } finally {
       if (openingRevision === selection) openingRevision = undefined;
+      scheduleRender();
     }
   }
 
   async function selectSession(sessionId: string): Promise<void> {
     const item = sessions.get(sessionId);
     if (!item || !inContext(item.session.serverId, item.session.cwd)) return;
+    if (sessionsMenu.open && sessionsMenu.contains(doc.activeElement)) sessionsTrigger.focus({ preventScroll: true });
+    sessionsMenu.open = false;
     openTerminalView();
     if (!inContext(item.session.serverId, item.session.cwd)) return;
     ++listRevision;
@@ -597,7 +687,6 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     ++listRevision;
     sessions.delete(sessionId);
     if (activeId === sessionId) bind('');
-    options.onSessionsChanged?.();
     scheduleRender();
   }
 
@@ -642,6 +731,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     renderSidebar(container, server, canOpenTerminal, activePath) {
       // The host panel is shared with Explorer. Only redraw our own connected subtree.
       sidebarContainer = el('div', 'wb-terminal-sidebar');
+      sidebarKey = '';
       container.replaceChildren(sidebarContainer);
       setContext(server, canOpenTerminal, activePath);
       renderSidebarList();
@@ -655,6 +745,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         ++selectionRevision;
         ++listRevision;
         ime.blur();
+        keyMenu.open = false;
+        sessionsMenu.open = false;
       }
       visible = isVisible;
       setContext(server, canOpen, activePath);
@@ -679,6 +771,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     dispose() {
       disposed = true;
       if (resizeTimer) clearTimeout(resizeTimer);
+      doc.removeEventListener('pointerdown', closeMenusOutside);
       resizeObserver?.disconnect();
       sessions.clear();
     },

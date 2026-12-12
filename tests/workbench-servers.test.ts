@@ -17,6 +17,20 @@ import { previewSshImport } from '../src/workbench-server-import.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
 import { id, now } from '../src/util.ts';
 
+test('public node names follow shared configured registrations and exclude private labels', async t => {
+    const f = await fixture(t);
+    const node = {id:'one',label:'Internal hostname'};
+    assert.deepEqual(f.workbench.publicNodeNames([node]),{one:'local'});
+    const update = await f.api(f.admin.token, '/api/workbench/servers/configured%3Alocal', 'PATCH', {expectedVersion:1,label:'Server-Prod-GPU'});
+    assert.equal(update.status,200);
+    f.store.put('workbench-server', {
+        id:'private', ownerId:f.owner.user.id, memberIds:[], source:'manual', kind:'local', targetId:'local',
+        rootPath:f.root, state:'configured', label:'Private team label', version:1, diagnostics:[]
+    });
+    assert.deepEqual(f.workbench.publicNodeNames([node]),{one:'Server-Prod-GPU'});
+    assert.deepEqual(node,{id:'one',label:'Internal hostname'});
+});
+
 async function fixture(t:test.TestContext) {
     const directory=await mkdtemp(path.join(tmpdir(),'yed1z-workbench-')),root=path.join(directory,'home');await mkdir(root);
     await mkdir(path.join(root,'repo'));await mkdir(path.join(root,'empty'));await mkdir(path.join(root,'.ssh'));await mkdir(path.join(root,'.local'));

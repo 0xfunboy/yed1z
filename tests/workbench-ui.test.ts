@@ -285,8 +285,9 @@ test('Connect opens the exact SSH server through the coordinator and previews it
   });
   f.openServers(); await tick();
   const cards = [...f.root.querySelectorAll('.wb-server-card')];
-  assert.deepEqual(cards.map(card=>card.querySelector('code')?.textContent),[first.rootPath,other.rootPath]);
-  f.button('Apri file',cards[0]).click(); await tick();
+  assert.deepEqual(cards.map(card=>card.querySelector('code')?.textContent),[other.rootPath,first.rootPath]);
+  const selected = f.root.querySelector<HTMLElement>('.wb-server-card[data-server-id="srv"]')!;
+  f.button('Apri file',selected).click(); await tick();
   const dialog=f.root.querySelector('.wb-dialog')!;
   const requests=f.calls.filter(call=>call.path.startsWith('/api/workbench/servers/srv/'));
   assert.equal(requests[0]?.method,'POST');

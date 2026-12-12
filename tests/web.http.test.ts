@@ -607,7 +607,9 @@ test('server Explorer creates entries, pauses conversation creation during previ
   await eventually(() => screen.textContent!.includes('PTY-verified'), 'Reconnect did not restore the full terminal snapshot');
 
   // Close terminal cleanly before test cleanup
-  f.button('Chiudi scheda', f.root.querySelector('#page-view .wb-terminal-page')!).click();
+  const sessions = f.root.querySelector<HTMLDetailsElement>('#page-view .wb-terminal-sessions')!;
+  sessions.open = true;
+  f.button('Chiudi sessione', sessions).click();
   await eventually(() => f.app.terminals.list(f.identity.user).length === 0, 'Terminal did not close');
 });
 

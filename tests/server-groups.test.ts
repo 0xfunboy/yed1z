@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { WorkbenchServer } from '../src/workbench-types.ts';
-import { activeRegistrationChoices, groupRegisteredServers, groupServerChoices } from '../web/server-groups.ts';
+import { activeRegistrationChoices, groupRegisteredServers, groupServerChoices, serverNames } from '../src/shared/server-groups.ts';
 
 function server(id: string, label: string, fields: Partial<WorkbenchServer> = {}): WorkbenchServer {
   return {
@@ -46,18 +46,32 @@ test('a restricted or unbrowsable alias cannot supply permissions to a sibling r
   assert.equal(groupRegisteredServers([pending], 'it')[0].preferred, pending);
 });
 
-test('equal registered names stay exact in management and are disambiguated in Home without merging machines', () => {
+test('equal registered names are disambiguated uniformly without merging machines', () => {
   const records = [
     server('b', 'Dev', { sshAlias: 'shared-alias' }),
     server('a', 'Dev', { sshAlias: 'shared-alias' }),
     server('c', 'Dev', { hostname: 'unique-host' }),
   ];
   const registry = groupRegisteredServers(records, 'en');
-  assert.deepEqual(registry.map(group => group.label), ['Dev', 'Dev', 'Dev']);
+  assert.deepEqual(registry.map(group => group.label), ['Dev · a', 'Dev · b', 'Dev · unique-host']);
   assert.equal(new Set(registry.map(group => group.key)).size, 3);
   assert.deepEqual(groupServerChoices(activeRegistrationChoices(records), 'en').map(group => [group.key, group.label]), [
     ['registration:a', 'Dev · a'], ['registration:b', 'Dev · b'], ['registration:c', 'Dev · unique-host'],
   ]);
+});
+
+test('node and runner labels follow the Home registration without guessing from hostnames', () => {
+  const primary = server('home', 'Server-Prod-GPU', { targetId:'primary', machineKey:'gpu', defaultPath:'/home/dev' });
+  const alternate = server('legacy', 'Old storage label', { targetId:'legacy', machineKey:'gpu', defaultPath:'/home/dev/old' });
+  const other = server('other', 'Dev', { targetId:'other', machineKey:'dev' });
+  const nodes = [{ id:'node', label:'Old display label' }];
+  const targets = ['primary','legacy','other'].map(id => ({id,nodeId:'node'}));
+  const names = serverNames({registeredServers:[alternate,primary],targets,nodes}, 'it');
+  assert.equal(names.registration('legacy'), 'Server-Prod-GPU');
+  assert.equal(names.target('legacy'), 'Server-Prod-GPU');
+  assert.equal(names.node('node'), 'Server-Prod-GPU');
+  assert.equal(names.target('other'), undefined);
+  assert.equal(serverNames({registeredServers:[primary,other],targets,nodes}, 'it').node('node'),'Old display label');
 });
 
 test('Home includes the trusted local device as a separate choice and prefers the shortest authorized root for a tie', () => {

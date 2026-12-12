@@ -26,6 +26,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   openArtifact(id: string, diff?: boolean): Promise<void>;
   askAboutDiff?: TraceAccess['askAboutDiff'];
   readEvidence?: TraceAccess['readEvidence'];
+  targetName?: TraceAccess['targetName'];
   openRun(run: Run): void;
   turnContext?: () => void;
   manageRun?: () => void;
@@ -156,7 +157,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       evidencePanel.append(sources);
     }
     if (ui.run?.mode === 'chat' && ui.readEvidence) {
-      const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff};
+      const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
       const execution = executionDetails(ui.run, access, ui, undefined, true);
       if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
@@ -301,7 +302,7 @@ const actionStates: Record<string, [string, string]> = {
   uncertain: ['error', 'Esito incerto'],
 };
 
-type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'>;
+type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'|'targetName'>;
 interface ToolEntry { action: ChatMessageAction; taskId?: string; taskLabel?: string; }
 
 function toolActivity(entries: ToolEntry[], ui: ActivityControls, runId?: string): HTMLElement {
@@ -330,7 +331,7 @@ function toolActivity(entries: ToolEntry[], ui: ActivityControls, runId?: string
       evidenceOnExpand(details,action.evidenceId,runId,taskId,ui.readEvidence,ui,(proof,body) => {
         const terminal = Array.isArray(proof.details?.execution) && proof.details.execution.find(record => record?.terminal?.command);
         if (terminal) {
-          body.append(terminalRow(terminal.terminal,ui,terminal.targetId));
+          body.append(terminalRow(terminal.terminal,ui,ui.targetName?.(terminal.targetId) ?? terminal.targetId));
           return;
         }
         if (proof.output) body.append(ui.el('pre','trace-output',proof.output.slice(0,4096)));

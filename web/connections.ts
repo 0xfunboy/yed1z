@@ -6,6 +6,8 @@ import type { ClientApi } from './api.ts';
 import { readinessElement } from './readiness.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
+import { inferenceServers } from './catalog-source.ts';
+import { serverNames, serversByName } from '../src/shared/server-groups.ts';
 
 interface WizardOptions {
   body: HTMLElement; dialog: HTMLDialogElement; api: ClientApi; data: Bootstrap; existing?: Provider; existingAccount?: Account; initialPreset?: 'anthropic' | 'claude-cli';
@@ -49,6 +51,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
   const { body, dialog, api, data } = options, document = body.ownerDocument;
   const t = translator(document);
   const english = document.documentElement.lang === 'en';
+  const names = serverNames(data, document.documentElement.lang);
+  const servers = inferenceServers(data, document.documentElement.lang);
   const presets = [
     { id: 'codex', label: 'Codex CLI', detail: t('Accedi con il tuo account'), mark: '>_', url: '' },
     { id: 'antigravity', label: 'Antigravity CLI', detail: t('Collega la CLI ufficiale'), mark: 'A', url: '' },
@@ -77,7 +81,7 @@ export function mountConnectionWizard(options: WizardOptions): void {
   prepareSelectLabel(choice);
   const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
   for (const { provider } of configured) {
-    const option = element('option', '', t`${connectionLabel(provider)} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
+    const option = element('option', '', t`${servers.displayLabel(connectionLabel(provider), provider)} · altro account`); option.value = `existing:${provider.id}`; choice.append(option);
   }
   if (operator) for (const preset of presets) { const option = element('option', '', preset.label); option.value = preset.id; choice.append(option); }
   const choices = element('div', 'provider-tiles'); choices.setAttribute('aria-label', t('Scegli il provider'));
@@ -126,7 +130,8 @@ export function mountConnectionWizard(options: WizardOptions): void {
   if (operator) advanced.append(field(t('Dominio quota condiviso'), quotaDomain, t('Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.')));
   const nodeChecks = element('div', 'resource-checkboxes');
   const groupChecks = element('div', 'resource-checkboxes');
-  for (const node of data.nodes) { const check = input('checkbox'); check.value = node.id; nodeChecks.append(field(node.label, check)); }
+  const nodes = serversByName(data.nodes.map(node => ({id:node.id,label:names.node(node.id) ?? node.label})), document.documentElement.lang);
+  for (const node of nodes) { const check = input('checkbox'); check.value = node.id; nodeChecks.append(field(node.label, check)); }
   for (const group of data.resourceGroups) { const check = input('checkbox'); check.value = group.id; groupChecks.append(field(group.label, check)); }
   if (operator) advanced.append(field(t('Account condiviso con gli utenti autorizzati'), shared), element('p', 'fine-print', t('Nodi di inferenza')), nodeChecks, element('p', 'fine-print', t('Risorse esclusive da prenotare')), groupChecks);
   const error = element('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');

@@ -1,5 +1,7 @@
 import type { Bootstrap, ModelRoute, NodeConfig, Provider } from '../src/contracts.ts';
-import { inferenceNodeIds, inferenceOrigin, localModel } from '../src/model-identity.ts';
+import { inferenceOrigin, localModel } from '../src/model-identity.ts';
+import { inferenceServers } from '../src/shared/inference-display.ts';
+export { inferenceServers } from '../src/shared/inference-display.ts';
 export { inferenceOrigin, type InferenceOrigin } from '../src/model-identity.ts';
 
 export function catalogSource(provider: Provider | undefined, nodes: NodeConfig[]): string {
@@ -19,23 +21,24 @@ export interface ModelSection {
   id: string;
   title: string;
   detail?: string;
+  aliases?: readonly string[];
   order: number;
 }
 
 /** Remove a placement suffix only when the exact same label is already visible
  * alongside the model. Keep variants such as "Project Maya" or "Strata CUDA". */
 export function sectionModelLabel(label: string, section: ModelSection): string {
-  const split = label.lastIndexOf(' · ');
-  if (split < 1) return label;
-  const suffix = label.slice(split + 3).trim().toLowerCase();
-  return section.title.trim().toLowerCase() === suffix ? label.slice(0,split) : label;
+  const suffixes = [section.title, ...(section.aliases ?? [])].map(name => ' · ' + name.trim().toLowerCase());
+  const trimmed = label.trimEnd();
+  const suffix = suffixes.sort((a,b) => b.length - a.length).find(name => trimmed.toLowerCase().endsWith(name));
+  return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label;
 }
 
 /** Presentation order is independent of route selection and admission. A host
  * declared solely for display never becomes a GPU reservation. */
 export function modelDirectory(data: Bootstrap, english: boolean) {
   const providers = new Map(data.providers.map(provider => [provider.id, provider]));
-  const nodes = new Map(data.nodes.map(node => [node.id, node]));
+  const servers = inferenceServers(data, english ? 'en' : 'it');
   const entries = new Map<string, ModelSection>();
   const sections = new Map<string, ModelSection>();
   const deployments = new Map<string, Set<string>>();
@@ -60,14 +63,13 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
     const origin = inferenceOrigin(provider);
     let section: ModelSection = {id: cloudSections.get(provider.id) ?? 'provider:' + provider.id, title: catalogSource(provider, data.nodes), order: ['anthropic', 'claude-cli'].includes(provider.kind) ? 0 : 2};
     if (origin === 'local') {
-      const ids = inferenceNodeIds(route, provider, data.resourceGroups);
-      const hosts = ids.map(id => nodes.get(id));
-      if (hosts.length && hosts.every(host => !!host)) {
+      const hosts = servers.hosts(provider, route);
+      if (hosts.length) {
         const names = hosts.map(host => host.label).join(' + ');
-        const dualStrix = hosts.length === 2 && hosts.every(host => host.kind === 'strix');
-        const [machine, ...hardware] = hosts.length === 1 && hosts[0].kind === 'cuda' ? names.split(' · ') : [names];
-        section = {id: 'machine:' + ids.map(encodeURIComponent).join('+'), order: 1,
-          title: dualStrix ? 'Dual Strix' : machine, detail: dualStrix ? names : hardware.join(' · ') || undefined};
+        const dualStrix = hosts.length === 2 && hosts.every(host => host.node.kind === 'strix');
+        section = {id: 'machine:' + hosts.map(host => encodeURIComponent(host.node.id)).join('+'), order: 1,
+          title: dualStrix ? 'Dual Strix' : names, detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : undefined,
+          aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map(host => host.node.label).join(' + ')]};
       } else {
         section = {id: 'provider:' + provider.id, order: 1, title: provider.label, detail: english ? 'Unassigned machine' : 'Macchina non indicata'};
       }
@@ -108,8 +110,12 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
     const ids = deployments.get(deploymentKey(sectionFor(route), route));
     const details: string[] = [];
     if (ids && ids.size > 1) {
-      const ambiguous = [...ids].some(id => id !== provider.id && providers.get(id)?.label === provider.label);
-      details.push(ambiguous ? provider.label + ' (' + provider.id + ')' : provider.label);
+      const label = servers.displayLabel(provider.label, provider, route);
+      const ambiguous = [...ids].some(id => {
+        const other = providers.get(id);
+        return id !== provider.id && other && servers.displayLabel(other.label, other) === label;
+      });
+      details.push(ambiguous ? label + ' (' + provider.id + ')' : label);
     }
     if (provider.inferenceDevice && inferenceOrigin(provider) === 'local') details.push(provider.inferenceDevice.toUpperCase());
     return details.join(' · ') || undefined;
@@ -130,5 +136,9 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
     return [...groups.values()]
       .sort((a,b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? 'en' : 'it') || a.section.id.localeCompare(b.section.id));
   }
-  return {sectionFor, group, connectionDetail};
+  function modelLabel(route: ModelRoute, label: string): string {
+    const provider = providers.get(route.providerId);
+    return provider ? servers.displayLabel(label, provider, route) : label;
+  }
+  return {sectionFor, group, connectionDetail, modelLabel};
 }

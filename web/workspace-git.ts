@@ -4,7 +4,7 @@ import type { Language } from './language.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 
 type Options = {project?: Project; language: Language;
-    execution?: ProjectExecutionContext; onOpenServers?: () => void; onBrowseRepositories?: () => void};
+    execution?: ProjectExecutionContext; serverLabel?: string; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
 export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
@@ -47,8 +47,9 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         heading.append(el('h2',t('Server e cartella di lavoro','Execution server and working folder')),toolbar);
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value:string){const box=el('div'),valueNode=el('dd',value);valueNode.title=value;box.append(el('dt',label),valueNode);list.append(box);}
-        metric(t('Server di esecuzione','Execution server'),target ? [target.label,target.host].filter(Boolean).join(' · ') :
-            context ? t('Non configurato','Not configured') : project.targetId || t('Non configurato','Not configured'));
+        const label = options.serverLabel ?? (target ? [target.label,target.host].filter(Boolean).join(' · ')
+            : !context ? project.targetId : undefined);
+        metric(t('Server di esecuzione','Execution server'),label ?? t('Non configurato','Not configured'));
         metric(t('Cartella configurata','Configured directory'),context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? '.' : t('Non configurata','Not configured')));
         if(target?.kind==='local')metric(t('Collegamento','Connection'),t('Esecuzione sul coordinator','Execution on the coordinator'));
         else if(target?.kind==='ssh'){

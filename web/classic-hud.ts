@@ -33,6 +33,7 @@ interface NodeReading {
 interface LinkReading { id: string; address?:string; subnet?:string; rttMs?: number; rttObservedAt?: string; rttStatus?: string; speedMbps?: number; speedObservedAt?: string }
 interface Snapshot {
   server_time?: string; in_flight?: number;
+  nodes?: { id: string; label: string }[];
   speculative?: {accepted:number; drafted:number; percent:number; observedAt:string; providerId:string; model?:string; status:string};
   upstreamTelemetry?: NodeReading[]; links?: LinkReading[];
   engines?: {id: string; label: string; nodeIds: string[]; status: string; readinessObservedAt?:string; lastReadiness?:{status:string;observedAt:string}}[];
@@ -79,6 +80,13 @@ function field(id: string, value: string, when: string | undefined, historical: 
 const nodeIds = [['node01', 'strix01'], ['node02', 'strix02'], ['aireward', 'aireward']] as const;
 function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string, pct: number) => void) {
   const l = copy[lang];
+  if (data.nodes?.length) {
+    const names = new Map(data.nodes.map(node => [node.id, node.label]));
+    for (const label of document.querySelectorAll<HTMLElement>('[data-server-node]')) {
+      const name = names.get(label.dataset.serverNode ?? '');
+      if (name && label.textContent !== name) label.textContent = name;
+    }
+  }
   let online = 0;
   for (const [prefix,id] of nodeIds) {
     const n = data.upstreamTelemetry?.find(n => n.nodeId === id);

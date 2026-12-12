@@ -1583,15 +1583,17 @@ try {
             const closedMarker = { drawn:true, nativeMarkerHidden:true, redundantMarker:false, angle:-45 };
             const openMarker = { ...closedMarker, angle:45 };
             const firstGroup = groups.first();
-            const summary = firstGroup.locator('summary');
+            const summary = firstGroup.locator(':scope > summary');
             for (const header of await groups.locator('summary').all())
                 assert.deepEqual(await header.evaluate(modelGroupMarker), closedMarker);
             await summary.press('Enter');
             assert.equal(await firstGroup.getAttribute('open'),'');
+            await settled(page);
             assert.deepEqual(await summary.evaluate(modelGroupMarker), openMarker);
             await layout(page, `picker-model-group-open-${width}`);
             await summary.click();
             assert.equal(await firstGroup.getAttribute('open'),null);
+            await settled(page);
             assert.deepEqual(await summary.evaluate(modelGroupMarker), closedMarker);
             assert.ok(await dialog.locator('.team-auto-option').evaluate((card:HTMLElement)=>{
                 const box=card.getBoundingClientRect();

@@ -889,6 +889,8 @@ export interface Bootstrap {
     conversationDefaults?: { preferredRouteId?: string };
     defaultMissionPlannerRouteId?: string;
     registeredServers?: import('./workbench-types.ts').WorkbenchServer[];
+    /** Public names of nodes backed by centrally registered servers. */
+    nodeDisplayNames?: Record<string, string>;
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];

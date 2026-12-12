@@ -1,7 +1,7 @@
 import type { Account, AccountRoutingPolicy, Bootstrap, ModelRoute, Provider } from '../src/contracts.ts';
 import { providerModelIdentity, modelPresentation } from '../src/model-identity.ts';
 import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal, usesSubscriptionQuota } from '../src/account-routing-policy.ts';
-import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
+import { inferenceServers, modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
 import { canEditInferenceAccount } from './connections.ts';
 import { createIcon } from './ui/icons.ts';
@@ -118,12 +118,15 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     }
     function render() {
         list.replaceChildren();
+        const data = state(), servers = inferenceServers(data, language);
         for(const {route,provider} of availableModels().filter(item=>item.key===select.value)) {
-            const data=state(),account=data.accounts.find(a=>a.id===route.accountId)!;
+            const account=data.accounts.find(a=>a.id===route.accountId)!;
             const card=el('article','account-policy-card'), policy=route.accountRouting;
             const heading=el('header','account-policy-card-header');
             const identity=el('div','account-policy-identity');
-            identity.append(el('h3','',account.label),el('span','account-policy-provider',provider.label));
+            const source = servers.displayLabel(provider.label, provider, route);
+            const placement = servers.connectionDetail(source, provider, route);
+            identity.append(el('h3','',account.label),el('span','account-policy-provider',[source, placement].filter(Boolean).join(' · ')));
             heading.append(identity);
             card.append(heading);
             const reported=routeQuotaSignal(account,route,Date.now(),{provider}), quota=account.quota;
@@ -180,7 +183,7 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     for (const {section, items} of directory.group([...models.values()].sort((a,b) => a.label.localeCompare(b.label, language)), item => item.route)) {
         const group = el('optgroup'); group.label = [section.title, section.detail].filter(Boolean).join(' · ');
         for (const item of items) {
-            const label = [sectionModelLabel(item.label, section), directory.connectionDetail(item.route)].filter(Boolean).join(' · ');
+            const label = [directory.modelLabel(item.route, sectionModelLabel(item.label, section)), directory.connectionDetail(item.route)].filter(Boolean).join(' · ');
             const option = el('option', '', label); option.value = item.key; group.append(option);
         }
         select.append(group);

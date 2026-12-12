@@ -7,6 +7,7 @@ import { diffView } from './diff-view.ts';
 type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time'>;
 export interface TraceAccess {
     askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
+    targetName?(id: string): string | undefined;
     readEvidence(id: string): Promise<Evidence>;
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
@@ -89,7 +90,7 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
     evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
         const records: ExecutionEvidence[] = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
         for (const record of records) {
-            if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, record.targetId));
+            if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, access.targetName?.(record.targetId) ?? record.targetId));
             if (record?.patch?.text && operation.kind === 'write') {
                 const patch = record.patch;
                 body.append(diffView(ui.document,patch.text,access.askAboutDiff && ((first,last)=>access.askAboutDiff!({evidenceId:evidence.id,path:patch.path,first,last}))));

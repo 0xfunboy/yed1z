@@ -492,6 +492,13 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] .control-room-shell .page-intro h2 { line-height: 1.2; }
 :root[data-theme] .control-room-shell .page-intro p { margin-block-start: 5px; max-width: 72ch; }
+:root[data-theme] .control-room-shell .page-intro-inline {
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between;
+  gap: var(--room-gap) 18px;
+}
+.page-intro-inline > div:first-child { flex: 1 1 18rem; }
+.page-intro-inline > .cluster-actions { gap: var(--room-gap); margin: 0; }
+:root[data-theme] .control-room-shell .page-intro-inline p:first-child { margin-block: 0; }
 :root[data-theme] .control-room-shell .page .section-heading {
   justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 6px 12px;
 }
@@ -1121,6 +1128,7 @@ body:has(.control-room-interface) { padding: 0; }
 .chat-folder-icon { display: grid; place-items: center; padding: 6px; color: var(--accent); background: var(--accent-soft); }
 .chat-folder-details { display: grid; gap: 3px; }
 .chat-folder-heading, .chat-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.chat-folder-change { flex: 0 0 100%; justify-content: center; }
 .chat-folder-kind { color: var(--muted); font-size: 11px; }
 .chat-folder-path { overflow-wrap: anywhere; font-size: 12px; }
 .chat-folder-dialog .dialog-body p { margin: 0; }

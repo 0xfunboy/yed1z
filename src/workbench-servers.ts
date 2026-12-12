@@ -14,6 +14,7 @@ import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
 import { canSeeProject } from './project-access.ts';
 import { validFolderName } from './shared/folder-name.ts';
+import { serverNames } from './shared/server-groups.ts';
 import type { ConversationServerScope, DirectoryListing, EditorExecutionScope, EditorWorkspaceContext, ServerAttestation, WorkbenchScan, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceEditorProposal, WorkspaceFile, WorkspaceFileObservation } from './workbench-types.ts';
 
 type ServerRecord = Omit<WorkbenchServer, 'canManage' | 'canBrowse' | 'canBind' | 'machineKey' | 'rootFilesShared'> & { rootFileGrant?: ServerRootFileGrant };
@@ -32,6 +33,12 @@ function configuredMachineKey(target: ExecutionTarget | undefined, record: Serve
 function observedMachineKey(record: ServerRecord): string | undefined {
     const observed = record.observation;
     if (observed?.machineIdentity && observed.targetId === record.targetId) return hash('attested:'+observed.machineIdentity);
+}
+
+function machineKey(record: ServerRecord, target: ExecutionTarget | undefined, verified?: ReadonlyMap<string,string | null>): string {
+    const configured = configuredMachineKey(target,record);
+    const inherited = verified?.get(configured);
+    return observedMachineKey(record) ?? (inherited === null ? hash('registration:'+record.id) : inherited ?? configured);
 }
 
 function operator(user: User): void { assert(['admin','operator'].includes(user.role),403,'OPERATOR_REQUIRED','Operazione riservata a un operatore.'); }
@@ -109,11 +116,9 @@ export class WorkbenchServers {
     private view(user: User, record: ServerRecord, verified?: ReadonlyMap<string,string | null>,
         folders?: (target: ExecutionTarget) => ReadonlySet<string>, projects?: Project[]): WorkbenchServer {
         const target=this.config.targets.find(t=>t.id===record.targetId);
-        const configured = configuredMachineKey(target,record);
-        const inherited = verified?.get(configured);
-        const machineKey = observedMachineKey(record) ?? (inherited === null ? hash('registration:'+record.id) : inherited ?? configured);
+        const key = machineKey(record,target,verified);
         if (!this.visible(user,record)) {
-            return {id:record.id,machineKey,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
+            return {id:record.id,machineKey:key,label:record.label,kind:record.kind,source:record.source,state:record.state,version:record.version,
                 memberIds:[],diagnostics:[],canBrowse:false,canBind:false,canManage:false};
         }
         const defaultPath = defaultDirectory(record,target);
@@ -131,12 +136,10 @@ export class WorkbenchServers {
         const {rootFileGrant,...publicRecord} = record;
         const showRootShare = user.role==='admin' && target && record.state!=='archived' &&
             (rootFileGrant || legacyRootProjects(projects ?? this.store.all<Project>('project'),target.id,this.root(record,target).workspace).length);
-        return {...publicRecord,...(showRootShare ? {rootFilesShared:!!rootFileGrant} : {}),machineKey,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
+        return {...publicRecord,...(showRootShare ? {rootFilesShared:!!rootFileGrant} : {}),machineKey:key,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
-    list(user: User, includeRootAccess = true): WorkbenchServersView {
-        const actor=this.actor(user);
-        const records=this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s));
+    private verifiedMachineKeys(records: ServerRecord[]): ReadonlyMap<string,string | null> {
         const verified=new Map<string,string | null>();
         for (const record of records) {
             const observed=observedMachineKey(record);
@@ -145,6 +148,29 @@ export class WorkbenchServers {
             // A conflicting attestation keeps unverified registrations separate.
             verified.set(configured,verified.has(configured) && verified.get(configured)!==observed ? null : observed);
         }
+        return verified;
+    }
+
+    publicNodeNames(nodes: readonly { id: string; label: string }[]): Record<string, string> {
+        const records = this.records().filter(record => !record.ownerId && record.source === 'configured' &&
+            !!record.targetId && record.id === 'configured:' + record.targetId && record.state !== 'archived');
+        const verified = this.verifiedMachineKeys(records);
+        const registrations = records.map(record => {
+            const target = this.config.targets.find(item => item.id === record.targetId);
+            return {...record, machineKey:machineKey(record,target,verified), defaultPath:defaultDirectory(record,target),
+                sshAlias:undefined, hostname:undefined, canBrowse:!!target, canBind:false, canManage:false};
+        });
+        const names = serverNames({nodes, targets:this.config.targets, registeredServers:registrations},'it');
+        return Object.fromEntries(nodes.flatMap(node => {
+            const label = names.registeredNode(node.id);
+            return label ? [[node.id,label]] : [];
+        }));
+    }
+
+    list(user: User, includeRootAccess = true): WorkbenchServersView {
+        const actor=this.actor(user);
+        const records=this.records().filter(s=>s.state!=='archived' || this.manageable(actor,s));
+        const verified=this.verifiedMachineKeys(records);
         const folders = includeRootAccess ? privateFolderIndex(this.store,this.config,actor) : undefined;
         const projects = actor.role==='admin' ? this.store.all<Project>('project') : undefined;
         return {servers:records.map(s=>this.view(actor,s,verified,folders,projects)),canManage:['admin','operator'].includes(actor.role),sshSource:'coordinator'};

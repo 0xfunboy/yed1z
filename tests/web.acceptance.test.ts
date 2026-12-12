@@ -1010,7 +1010,7 @@ test('Home and the server picker sort displayed machine names naturally in both 
   }
 });
 
-test('the chat badge pins the exact server registration and folder and blocks changed or restricted bindings', async t => {
+test('the chat badge uses the Home name while pinning the exact registration and folder', async t => {
   const api = new FixtureApi();
   api.state.workbenchFeatures = {...api.state.workbenchFeatures,serverConversations:true};
   const registration = (id: string, label: string) => ({
@@ -1029,7 +1029,7 @@ test('the chat badge pins the exact server registration and folder and blocks ch
   const label=f.root.querySelector<HTMLElement>('#workspace-context')!;
   const machine=label.querySelector('#workspace-context-machine')!, path=label.querySelector('#workspace-context-name')!;
   assert.ok(label.hasAttribute('data-chat-workspace'));
-  assert.equal(machine.textContent,'Server B');
+  assert.equal(machine.textContent,'Server A');
   assert.equal(path.textContent,'/home/dev/app');
   assert.doesNotMatch(label.textContent ?? '',/\bWorkspace\b/u);
   assert.equal(label.parentElement?.querySelector('#page-title')?.textContent,chat.title);

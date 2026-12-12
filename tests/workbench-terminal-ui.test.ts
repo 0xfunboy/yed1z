@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JSDOM } from './fixtures/control-room.ts';
+import { createRequire } from 'node:module';
 import { createTerminalController } from '../web/workbench/terminal-view.ts';
 import type { ClientApi } from '../web/api.ts';
 import type { WorkbenchServer, WorkbenchTerminalSnapshot } from '../src/workbench-types.ts';
 
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const home = '/home/test';
 const server = (id: string): WorkbenchServer => ({
   id, label: id, kind: 'ssh', source: 'configured', state: 'verified', memberIds: [], version: 1,
@@ -21,6 +22,7 @@ async function terminal(t: test.TestContext, native = false) {
   const first = snapshot('term_a', 'A');
   const list = [first];
   const writes: Array<[string,string]> = [];
+  const names = new Map<string,string>();
   const hooks: {
     read?: (item: WorkbenchTerminalSnapshot) => Promise<WorkbenchTerminalSnapshot>;
     input?: (text: string) => Promise<void>;
@@ -44,7 +46,7 @@ async function terminal(t: test.TestContext, native = false) {
       return {} as T;
     },
   };
-  const controller = createTerminalController({ api, doc, t:it=>it, copy:async()=>{}, openTerminalView:()=>{} });
+  const controller = createTerminalController({ api, doc, t:it=>it, copy:async()=>{}, openTerminalView:()=>{}, serverName:id=>names.get(id) });
   t.after(() => { controller.dispose(); dom.window.close(); });
   doc.body.append(controller.element);
   const input = doc.querySelector('textarea')!;
@@ -63,7 +65,7 @@ async function terminal(t: test.TestContext, native = false) {
   bind('A');
   await frame();
   assert.equal(screen(), 'one');
-  return {controller, first, list, writes, hooks, doc, key, click, bind, output, frame, screen, status, input};
+  return {controller, first, list, names, writes, hooks, doc, key, click, bind, output, frame, screen, status, input};
 }
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} binds terminal input to the selected server and starting folder`, async t => {
@@ -134,6 +136,44 @@ test('the terminal sidebar offers one open action before the first session and c
   assert.ok(panel.querySelector('[aria-label="Aggiorna sessioni"]'));
   assert.ok(panel.querySelector('.wb-terminal-sidebar-row [aria-current="true"]'));
   assert.equal(panel.querySelector('[aria-label="Apri terminale"]'),null);
+});
+
+test('the toolbar can switch sessions without the sidebar and keeps current server names and shortcut focus', async t => {
+  const f = await terminal(t);
+  const other = snapshot('term_b','A',home + '/second');
+  f.list.push(other);
+  f.names.set('A','Server-Dev-RPC');
+  await f.controller.refreshList(); await f.frame();
+  const header = f.doc.querySelector('.wb-terminal-header')!;
+  assert.equal(header.querySelector('.wb-terminal-badge')?.textContent,'Server-Dev-RPC');
+  assert.equal(header.querySelector('[role="tablist"]'),null);
+  const sessions = header.querySelector<HTMLDetailsElement>('.wb-terminal-sessions')!;
+  const trigger = sessions.querySelector('summary')!;
+  trigger.click();
+  assert.equal(sessions.open,true);
+  const select = sessions.querySelector<HTMLButtonElement>('[data-terminal-session="term_b"]')!;
+  assert.match(select.title,/^Server-Dev-RPC · .*\/second$/);
+  select.click();
+  await f.frame();
+  assert.equal(sessions.open,false);
+  assert.equal(header.querySelector('.wb-terminal-cwd')?.textContent, other.cwd);
+  assert.equal(f.doc.activeElement,f.input);
+
+  const shortcuts = header.querySelector<HTMLDetailsElement>('.wb-terminal-keys')!;
+  const keyTrigger = shortcuts.querySelector('summary')!;
+  keyTrigger.click();
+  shortcuts.querySelector<HTMLButtonElement>('[aria-label="Freccia su"]')!.click();
+  await f.frame();
+  assert.equal(shortcuts.open,false);
+  assert.deepEqual(f.writes,[['term_b','\x1b[A']]);
+  assert.equal(f.doc.activeElement,f.input);
+
+  keyTrigger.click();
+  const arrow = shortcuts.querySelector<HTMLButtonElement>('[aria-label="Freccia su"]')!;
+  arrow.focus();
+  arrow.dispatchEvent(new f.doc.defaultView!.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(shortcuts.open,false);
+  assert.equal(f.doc.activeElement,keyTrigger);
 });
 
 test('a late response cannot reattach a session after a server switch or replace Explorer', async t => {

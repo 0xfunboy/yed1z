@@ -44,6 +44,7 @@ import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
 import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
+import { inferenceServers } from './shared/inference-display.ts';
 import { WorkbenchTerminals } from './workbench-terminal.ts';
 import { FollowupQueues } from './followup-queue.ts';
 import { admitMessage } from './server/admit-message.ts';
@@ -286,7 +287,9 @@ export class Application {
         if (user.id === 'guest') {
             const state=publicBootstrap(VERSION,this.config,this.catalog,this.store);
             const visible=new Set(state.nodes.filter(node=>this.workbench.canBrowseNode(user,node.id)).map(node=>node.id));
-            return {...state,nodes:state.nodes.filter(node=>visible.has(node.id)),telemetry:state.telemetry.filter(value=>visible.has(value.nodeId)),links:state.links.filter(link=>visible.has(link.from)&&visible.has(link.to))};
+            const nodes=state.nodes.filter(node=>visible.has(node.id));
+            const nodeDisplayNames=this.workbench.publicNodeNames(nodes);
+            return {...state,nodes,nodeDisplayNames,telemetry:state.telemetry.filter(value=>visible.has(value.nodeId)),links:state.links.filter(link=>visible.has(link.from)&&visible.has(link.to))};
         }
         const projects = this.store.all<Project>('project').filter(project => canSeeProject(user, project));
         const ids = new Set(projects.map(p => p.id));
@@ -393,10 +396,11 @@ export class Application {
 
     publicDashboard() {
         const state = this.bootstrap(guestUser);
+        const servers = inferenceServers(state,'it');
         return {
             version: VERSION,
             clusterId: 'yed1z',
-            nodes: state.nodes,
+            nodes: state.nodes.map(node=>({...node,label:state.nodeDisplayNames?.[node.id] ?? node.label})),
             links: state.links,
             resourceGroups: state.resourceGroups,
             telemetry: state.telemetry,
@@ -405,8 +409,10 @@ export class Application {
             engines: this.config.providers.filter(p => ['local','cluster'].includes(p.tag ?? '') && p.enabled).map(p => {
                 const status=this.engineStatus(p.id), sample=this.readiness.get(p.id);
                 const observedAt=sample && new Date(sample.observedAt).toISOString();
+                const label = servers.displayLabel(p.label,p);
+                const placement = servers.connectionDetail(label,p);
                 return {
-                    id:p.id,label:p.label,nodeIds:p.nodeIds,switchable:Boolean(p.activation),canStop:Boolean(p.activation?.stop),status,
+                    id:p.id,label:placement ? `${label} · ${placement}` : label,nodeIds:p.nodeIds,switchable:Boolean(p.activation),canStop:Boolean(p.activation?.stop),status,
                     ...(observedAt && sample && (status==='unknown' ? {lastReadiness:{status:sample.ready?'ready':'standby',observedAt}} : {readinessObservedAt:observedAt})),
                     load:this.catalog.loadMonitor.snapshot(this.config.providers).find(l=>l.providerId===p.id)?.status ?? 'unknown'
                 };

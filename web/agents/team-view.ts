@@ -4,6 +4,8 @@ import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { activeRunStatuses, closedRunStatuses, statusTone, taskPaused } from './status.ts';
 import { taskBrowser, taskRoleLabel, taskState } from './task-browser.ts';
+import { serverNames } from '../../src/shared/server-groups.ts';
+import { inferenceNodeIds } from '../../src/model-identity.ts';
 
 export interface AgentViewControls extends ViewControls {
   labels: Record<string, string>;
@@ -34,7 +36,7 @@ interface DetailOptions {
   historical: boolean;
   run?: Run;
   project?: Project;
-  data?: Pick<Bootstrap, 'targets' | 'nodes' | 'evidence'>;
+  data?: Pick<Bootstrap, 'targets' | 'nodes' | 'evidence' | 'registeredServers' | 'providers' | 'resourceGroups'>;
   operator: boolean;
   route(id?: string): ModelRoute | undefined;
   account(id?: string): Account | undefined;
@@ -126,8 +128,13 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   const route = options.route(task.routeId); const account = options.account(route?.accountId); const meta = ui.el('dl', 'detail-meta');
   const coordinatorPlan = task.routeId === 'service';
   const deterministic = coordinatorPlan || ['tester', 'release'].includes(task.role); const targetConfig = options.data?.targets.find(item => item.id === (run.spec?.targetId ?? options.project?.targetId));
-  const nodeNames = route?.nodeIds.map(id => options.data?.nodes.find(item => item.id === id)?.label ?? id).join(', ');
-  for (const [label, text] of [[ui.t('Agente'), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && targetConfig && run.mode === 'mission' ? `${targetConfig.label} · ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? '.'}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
+  const names = serverNames(options.data ?? {}, ui.document.documentElement.lang);
+  const provider = options.data?.providers.find(item => item.id === route?.providerId);
+  const nodes = route && (provider ? inferenceNodeIds(route,provider,options.data?.resourceGroups ?? []) : route.nodeIds);
+  const nodeNames = nodes?.map(id => names.node(id) ?? id).join(', ');
+  const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? options.project?.serverId;
+  const serverLabel = (serverId && names.registration(serverId)) || (targetConfig && (names.target(targetConfig.id) ?? targetConfig.label));
+  for (const [label, text] of [[ui.t('Agente'), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && serverLabel && run.mode === 'mission' ? `${serverLabel} · ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? '.'}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
   if (run.mode === 'mission') meta.append(ui.el('dt','',ui.t('Missione')),ui.el('dd','',run.id));
   const taskWorktree = task.worktree ?? run.worktree;
   if (taskWorktree) {
@@ -212,7 +219,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     if (summary) target.append(summary);
   }
   if (!historical && ['events','changes'].includes(tab) && options.openArtifact && options.readEvidence) {
-    const panel = executionDetails(run, {openArtifact:options.openArtifact, readEvidence:options.readEvidence}, ui, task);
+    const panel = executionDetails(run, {openArtifact:options.openArtifact,readEvidence:options.readEvidence,targetName:names.target}, ui, task);
     if (panel) target.append(panel);
   }
   if (task.attempts?.length) {
