@@ -1,5 +1,5 @@
 import { createIcon, type IconName } from './ui/icons.ts';
-import type { ClientApi } from './api.ts';
+import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -38,7 +38,7 @@ export interface Workbench {
   readonly serverRegistry: HTMLElement;
   readonly terminalView: HTMLElement;
   showServerRegistry(): void;
-  update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string, server?: WorkbenchServer, desktopRoot?: string): void;
+  update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string, server?: WorkbenchServer, desktopRoot?: string, desktopChoiceId?: string): void;
   clear(): void;
   dispose(): void;
   openFolderPicker(options?: FolderPickerOptions): Promise<void>;
@@ -83,6 +83,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const displayServerName = (server: WorkbenchServer) => names.registration(server.id) ?? server.label;
   let fileServer: WorkbenchServer | undefined, serverRoot: string | undefined;
   let selectedDesktopRoot: string | undefined;
+  let desktopTerminal: DesktopTerminalTarget | undefined;
   const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
   function restrictedRootNotice(): HTMLElement {
     const note = el('p',t(restrictedRootMessage,'Access to the starting folder is restricted. You can read conversations you have access to.'),'wb-help');
@@ -155,6 +156,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     t,
     copy,
     serverName: id => names.registration(id),
+    desktopTarget: () => desktopTerminal,
     openTerminalView: () => {
       layout.activity = 'terminal';
       saveLayout();
@@ -273,7 +275,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (activityDisabledReason(activity)) return;
     if (activity === 'terminal') {
       layout.activity = 'terminal'; saveLayout();
-      navigate('terminal');
+      if (!desktopTerminal) navigate('terminal');
       setPanelOpen('sidebar', true);
       renderActivity();
       return;
@@ -473,7 +475,24 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }, 'folder');
     action.title = t('Apri in Explorer di VS Code', 'Open in VS Code Explorer');
     action.setAttribute('aria-label', action.title);
-    toolbar.append(location, action);
+    const target = desktopTerminal;
+    if (target && target.path === path) {
+      const actions = el('div', undefined, 'wb-explorer-actions');
+      actions.setAttribute('role', 'group');
+      actions.setAttribute('aria-label', t('Azioni della cartella', 'Folder actions'));
+      const launch = iconButton(t('Apri terminale qui', 'Open terminal here'), () => {
+        if (!panel.contains(toolbar) || desktopTerminal !== target) return;
+        launch.disabled = true;
+        panel.querySelector('.wb-error')?.remove();
+        void api.openDesktopTerminal!(target).catch(reason => {
+          if (panel.contains(toolbar)) error(panel, reason);
+        }).finally(() => { launch.disabled = false; });
+      }, 'terminal');
+      launch.classList.add('wb-editor-terminal');
+      launch.querySelector('span')?.remove();
+      actions.append(action, launch);
+      toolbar.append(location, actions);
+    } else toolbar.append(location, action);
     return toolbar;
   }
   function renderActivity() {
@@ -1487,12 +1506,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       setPanelOpen('sidebar', false);
       setPanelOpen('team', false);
     },
-    update(next, selected, view, conversationId, selectedServer, desktopRoot) {
+    update(next, selected, view, conversationId, selectedServer, desktopRoot, desktopChoiceId) {
       if (lastUserId && lastUserId !== next.user.id) terminal.resetUser();
       lastUserId = next.user.id;
       const execution = next.executionContexts?.find(item => item.projectId === selected?.id);
       const target = execution?.target ?? next.targets.find(item => item.id === selected?.targetId);
-      const scope = conversationId ? next.conversations.find(chat=>chat.id===conversationId)?.serverScope : undefined;
+      const chat = conversationId ? next.conversations.find(item=>item.id===conversationId) : undefined;
+      const scope = chat?.serverScope;
+      let nativeTarget: DesktopTerminalTarget | undefined;
+      if (desktopRoot && !selectedServer && api.native && api.openDesktopTerminal && ['admin','operator'].includes(next.user.role)) {
+        const userId = next.user.id;
+        if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId &&
+            selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId &&
+            desktopRoot === (chat.editorChatFolder?.path ?? selected.editorFolder.path)) {
+          nativeTarget = { userId, path: desktopRoot, conversationId };
+        } else if (!conversationId && desktopChoiceId) nativeTarget = { userId, path: desktopRoot, choiceId: desktopChoiceId };
+      }
       let rootPath = selectedServer?.defaultPath ?? selectedServer?.rootPath;
       if (selectedServer) {
         if (scope?.serverId === selectedServer.id) rootPath = scope.path;
@@ -1501,8 +1530,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       // Cached previews may have been readable through a grant that has since been withdrawn.
       const grants = selectedServer && next.projects.filter(item=>item.targetId).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
-      const nextIdentity = JSON.stringify([grants,desktopRoot,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,selectedServer?.rootAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
+      const nextIdentity = JSON.stringify([grants,desktopRoot,nativeTarget,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,selectedServer?.rootAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       if (identity && identity !== nextIdentity) { this.clear(); }
+      if (identity !== nextIdentity) desktopTerminal = nativeTarget;
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt; identity = nextIdentity;
       const previousView = currentView;
       if (data !== next) names = serverNames(next, doc.documentElement.lang);
@@ -1524,7 +1554,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       terminal.syncVisible(view === 'terminal', fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
       if (lastChromeKey !== chromeKey()) renderChrome(); else updatePanelToggles(); if (changed || areaChanged || !panel.childNodes.length) { directory = undefined; renderActivity(); }
     },
-    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined; selectedDesktopRoot = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
+    clear() { ++epoch; ++paneRevision; resumeExplorerSearch = undefined; contextMenuState?.close(); clearServerList(); for (const modal of dialogs) { if (typeof modal.close === 'function') modal.close(); modal.remove(); } dialogs.clear(); data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined; selectedDesktopRoot = undefined; desktopTerminal = undefined; directory = undefined; treePages.clear(); expandedFolders.clear(); files.clear(); identity = ''; currentConversationId = undefined; q('#wb-profile-menu')?.remove(); panel.replaceChildren(); showFile(undefined); renderStatus(); },
     dispose() { this.clear(); terminal.dispose(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
     openRepositories: () => activate('git'),

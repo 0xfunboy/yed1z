@@ -5,6 +5,7 @@ import { validateAndRepairPlan } from './orchestration/plan-repair.ts';
 import { admitTaskCalls, remainingTaskSlots, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from './shared/turn-limits.ts';
+import { provisionalTitle, requestTitle } from './shared/conversation-title.ts';
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
@@ -54,7 +55,7 @@ import type { WorkbenchServers } from './workbench-servers.ts';
 import { executeWorkspaceTerminal, resolveTerminalRequest } from './orchestration/workspace-terminal.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
-const requestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
+const legacyRequestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
 // Request the search, optionally repair its format, then answer with the result.
 interface Active {
     run: Run;
@@ -187,8 +188,8 @@ export class Orchestrator {
                 409, 'ACTIVE_RUN', 'Concludi le attività aperte e riconcilia gli effetti incerti prima di modificare la conversazione.');
             replaced = conversation.messages.splice(index);
             conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
-            if (index === 0 && conversation.title === requestTitle(original.text)) {
-                conversation.title = 'Nuova conversazione';
+            if (index === 0 && conversation.automaticTitle === undefined && conversation.title === legacyRequestTitle(original.text)) {
+                conversation.automaticTitle = true;
             }
         }
         const baseProject = this.store.projectFor(user,conversation.projectId);
@@ -427,8 +428,11 @@ export class Orchestrator {
             if (intentRouting || input.routeId || input.routing?.intentRouting === false) conversation.intentRouting = intentRouting;
         }
         conversation.updatedAt = now();
-        if (conversation.messages.length === 0 && conversation.title === 'Nuova conversazione') {
+        const automaticTitle = conversation.automaticTitle ?? (conversation.title === 'Nuova conversazione' && !conversation.messages.length);
+        if (automaticTitle && (!conversation.messages.length || provisionalTitle(conversation.title)
+            || replaced && conversation.messages.every(m => m.role !== 'user' || provisionalTitle(m.text)))) {
             conversation.title = requestTitle(text);
+            conversation.automaticTitle = true;
         }
         conversation.messages.push({ id: sourceMessageId, role: 'user', authorLabel: user.name, text, createdAt: now(), ...(routeId ? { routeId } : {}),
             ...(reasoningEffort ? { reasoningEffort } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });

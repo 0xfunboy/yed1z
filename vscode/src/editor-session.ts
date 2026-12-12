@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
+import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import type { EditorChatFolder, EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
@@ -8,7 +9,7 @@ import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDire
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
 import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/controlled-command.ts';
-import type { Project } from '../../src/contracts.ts';
+import type { Bootstrap, Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
 import { editorMachineIdentity, pickEditorWorkspaceFolder, supportsLocalProjectFolders, chooseLocalProjectFolder } from './workbench-host.ts';
@@ -110,7 +111,7 @@ export class EditorSessions {
         return proof;
     }
 
-    async prepareDesktopConversation(client: GatewayClient, projectId: string, id: unknown) {
+    private async currentDesktopChoice(client: GatewayClient, id: unknown) {
         const choice = this.desktopChoice;
         if (!choice || choice.id !== id || choice.endpoint !== client.endpoint || choice.scope.generation !== this.generation)
             throw new Error('La scelta della cartella è scaduta. Sceglila di nuovo.');
@@ -118,12 +119,63 @@ export class EditorSessions {
         if (scope.device !== choice.scope.device || scope.home !== choice.scope.home ||
             scope.mount.path !== choice.scope.mount.path || scope.mount.directoryIdentity !== choice.scope.mount.directoryIdentity)
             throw new Error('Il computer o la cartella utente sono cambiati. Scegli di nuovo la cartella.');
-        const proof = await this.desktopProof(client,projectId,scope);
+        return {choice,scope};
+    }
+
+    private async checkedDesktopFolder(scope: DesktopScope, choice: DesktopChoice) {
         const folder = await editorChatDirectory(scope.mount,choice.folder.path);
         this.assertDesktop(scope.generation);
         if (this.desktopChoice !== choice || folder.path !== choice.folder.path || folder.directoryIdentity !== choice.folder.directoryIdentity)
             throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+        return folder;
+    }
+
+    async prepareDesktopConversation(client: GatewayClient, projectId: string, id: unknown) {
+        const {choice,scope} = await this.currentDesktopChoice(client,id);
+        const proof = await this.desktopProof(client,projectId,scope);
+        const folder = await this.checkedDesktopFolder(scope,choice);
         return {proof,folder:folder.workspace === '.' ? null : folder};
+    }
+
+    // Only the user controls this VS Code terminal. Never accept shell arguments or commands from the webview.
+    async openDesktopTerminal(client: GatewayClient, value: unknown) {
+        const generation = this.generation;
+        this.assertDesktop(generation);
+        secureEditorEndpoint(client.endpoint);
+        const {userId,path,choiceId,conversationId} = (value ?? {}) as Record<string,unknown>;
+        const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
+        if (!userId || !path || (conversationId === undefined ? !validId(choiceId) : !validId(conversationId) || choiceId !== undefined))
+            throw new Error('Scegli una cartella su Questo PC.');
+        const url = '/api/bootstrap?threads=index&limit=1' + (conversationId ? '&selected=' + conversationId : '');
+        const response = await client.request('GET',url,undefined,AbortSignal.timeout(15000));
+        const data = await boundedJson(response) as Bootstrap;
+        if (!response.ok || data?.user?.id !== userId || !['admin','operator'].includes(data.user.role))
+            throw new Error('Terminale riservato agli operatori. Verifica l’accesso a YED1Z.');
+        this.assertDesktop(generation);
+        let folder: EditorChatFolder;
+        if (conversationId) {
+            // Restored chats may have a different folder from the last native folder picker.
+            const chat = data.conversations.find(item=>item.id === conversationId);
+            const project = data.projects.find(item=>item.id === chat?.projectId);
+            const scope = await this.desktopScope();
+            if (!chat || chat.ownerId !== userId || chat.serverId || chat.serverScope || !project || project.ownerId !== userId ||
+                project.serverId || project.targetId || !project.editorFolder?.deviceRoot || project.editorFolder.device !== scope.device ||
+                project.editorFolder.path !== scope.mount.path)
+                throw new Error('Questa conversazione non appartiene a questo computer.');
+            const saved = chat.editorChatFolder;
+            const directory = saved?.path ?? project.editorFolder.path;
+            if (directory !== path) throw new Error('La cartella della conversazione è cambiata.');
+            await this.desktopProof(client,project.id,scope);
+            folder = await editorChatDirectory(scope.mount,directory);
+            if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
+                throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+        } else {
+            const {choice,scope} = await this.currentDesktopChoice(client,choiceId);
+            folder = await this.checkedDesktopFolder(scope,choice);
+        }
+        this.assertDesktop(generation);
+        if (folder.path !== path) throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+        vscode.window.createTerminal({name:'YED1Z · ' + basename(folder.path),cwd:vscode.Uri.file(folder.path)}).show();
     }
 
     private async device() {

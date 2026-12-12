@@ -193,11 +193,23 @@ test('desktop selection is native, scoped to the current profile and verified ag
     return picked ? [picked] : undefined;
   }});
   const deliveries:Array<{projectId?:string;routeId?:string;desktopChoice?:string;proof:{path:string;key:string};folder:{path:string;workspace:string;directoryIdentity:string}|null}>=[];
+  const terminals:Array<{name:string;cwd:{fsPath:string}}>=[];
+  Object.assign(h.vscode.window,{createTerminal:(options:typeof terminals[number])=>({show(){terminals.push(options);}})});
+  let role = 'operator';
   let mount!:EditorMount;
   const endpoint = await server(t,async(req,res)=>{
     let raw='';
     for await (const chunk of req) raw+=chunk;
     const body = JSON.parse(raw || '{}');
+    if (req.url?.startsWith('/api/bootstrap?')) {
+      const selected=new URL(req.url,'http://fixture').searchParams.get('selected');
+      res.end(JSON.stringify({
+        user:{id:'ada',role},
+        projects:mount?[{id:'mine',ownerId:'ada',editorFolder:{path:mount.path,device:mount.device,deviceRoot:true}}]:[],
+        conversations:selected==='first'?[{id:'first',ownerId:'ada',projectId:'mine',editorChatFolder:deliveries[1]?.folder}]:[],
+      }));
+      return;
+    }
     if (req.url==='/api/projects') {
       mount = body.editorMount;
       res.statusCode=201;
@@ -213,6 +225,8 @@ test('desktop selection is native, scoped to the current profile and verified ag
   h.connect(endpoint);
   let index=0;
   const choose=(action:string)=>h.send({type:'chooseDesktopWorkspace',id:String(++index),action,path:fixture});
+  const terminal=(target:Record<string,unknown>)=>h.send({type:'openDesktopTerminal',id:String(++index),
+    target:{userId:'ada',path:work,...target},shellArgs:['ignored'],command:'ignored'});
   const open=(directory?:string)=>h.send({type:'openDesktopRoot',id:String(++index),path:directory});
   const create=(desktopChoice:string)=>h.send({type:'api',id:String(++index),method:'POST',path:'/api/conversations/editor',
     body:{projectId:'mine',routeId:'route',desktopChoice,proof:{key:'forged'},folder:{path:fixture}}});
@@ -221,6 +235,9 @@ test('desktop selection is native, scoped to the current profile and verified ag
 
   const initial = (await choose('home')).data as {id:string;path:string};
   assert.equal(initial.path,home);
+  assert.equal((await terminal({choiceId:initial.id,path:home})).ok,true);
+  assert.equal(terminals[0]?.cwd.fsPath,home);
+  assert.deepEqual(Object.keys(terminals[0]!).sort(),['cwd','name']);
   assert.deepEqual(Object.keys(initial).sort(),['id','path']);
   assert.equal(dialogs.length,0);
   assert.equal((await choose('choose')).data,undefined);
@@ -254,6 +271,19 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(delivery.folder?.path,work);
   assert.equal(delivery.folder?.workspace,'Mio lavoro');
   assert.ok(delivery.folder?.directoryIdentity);
+  const fromChoice={choiceId:choice.id},fromChat={conversationId:'first'};
+  for (const target of [fromChoice,fromChat]) {
+    assert.equal((await terminal(target)).ok,true);
+    assert.equal(terminals.at(-1)?.cwd.fsPath,work);
+    assert.equal(terminals.at(-1)?.name,'YED1Z · Mio lavoro');
+  }
+  for (const target of [{}, {choiceId:initial.id}, {...fromChat,...fromChoice}, {...fromChat,path:home},
+      {...fromChoice,userId:'other'}, {conversationId:'removed'}]) {
+    assert.equal((await terminal(target)).ok,false);
+  }
+  role='viewer';
+  assert.equal((await terminal(fromChat)).ok,false);
+  role='operator';
   assert.equal((await open(work)).ok,true);
   assert.equal(h.commandCalls.at(-1)?.command,'vscode.openFolder');
   assert.equal((h.commandCalls.at(-1)?.args[0] as {fsPath:string}).fsPath,work);
@@ -272,15 +302,20 @@ test('desktop selection is native, scoped to the current profile and verified ag
   h.connect(endpoint);
   h.vscode.workspace.isTrusted=false;
   assert.equal((await choose('home')).ok,false);
+  assert.equal((await terminal(fromChat)).ok,false);
   assert.equal((await open(work)).ok,false);
   h.vscode.workspace.isTrusted=true;
   h.vscode.env.remoteName='ssh-remote';
   assert.equal((await choose('home')).ok,false);
+  assert.equal((await terminal(fromChoice)).ok,false);
   assert.equal((await open(work)).ok,false);
   assert.equal((await create(choice.id)).ok,false);
   h.vscode.env.remoteName=undefined;
   await rename(work,path.join(home,'prima'));
   await mkdir(work);
+  assert.equal((await terminal(fromChat)).ok,false);
+  assert.equal((await terminal(fromChoice)).ok,false);
+  assert.equal(terminals.length,3);
   assert.equal((await create(choice.id)).ok,false);
   const current=(await choose('home')).data as {id:string};
   await h.send({type:'api',id:'logout',method:'POST',path:'/api/logout'});

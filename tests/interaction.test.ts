@@ -15,6 +15,7 @@ import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import type { Account, Bootstrap, Conversation, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
 import { id, now } from '../src/util.ts';
+import { branchTitle, requestTitle, shortConversationTitle, titleWordCount, validConversationTitle } from '../src/shared/conversation-title.ts';
 
 function answer(text: string, toolCalls: ToolCall[] = []): InferenceResult {
     return { text, toolCalls, finishReason: toolCalls.length ? 'tool_calls' : 'stop', usage: { inputTokens: 40, outputTokens: 12 }, metrics: { totalMs: 4, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: now() } };
@@ -1150,7 +1151,11 @@ test('conversation management checks ownership, conflicts, in-flight operations 
     assert.equal((await rename(' ')).status, 400);
     assert.equal((await rename('x'.repeat(201))).status, 400);
     assert.equal((await f.api(uri, {title: 'Valid', messages: []}, f.owner.token, 'PATCH')).status, 400);
-    const title = 'Indagine sui tempi di risposta · seconda revisione';
+    const tooMany = 'Indagine sui tempi di risposta aggiuntivi';
+    assert.equal((await rename(tooMany)).status,400);
+    assert.equal((await rename('x'.repeat(65))).status,400);
+    assert.equal((await f.api('/api/conversations',{projectId:c.projectId,title:tooMany})).status,400);
+    const title = 'Indagine sui tempi di risposta';
     assert.equal((await rename('  ' + title + '  ', c.title)).data.title, title);
     assert.equal((await rename(title, c.title)).status, 200);
     assert.equal((await rename('Stale', c.title)).status, 409);
@@ -1159,7 +1164,11 @@ test('conversation management checks ownership, conflicts, in-flight operations 
     const completed = await f.done(started.data);
     assert.equal(completed.status, 'succeeded');
     const parent = (await f.api(uri)).data as Conversation;
+    assert.equal(parent.title,title);
+    assert.equal((await f.api(uri + '/branch',{messageId:parent.messages[0].id,title:tooMany})).status,400);
     const branch = (await f.api(uri + '/branch', {messageId:parent.messages[0].id})).data as Conversation;
+    assert.equal(branch.title,'Ramo · Indagine sui tempi');
+    assert.equal(branch.automaticTitle,false);
     const evidence = f.app.store.put('evidence', {id:id('ev'), ownerId:f.owner.user.id, projectId:c.projectId,
         runId:completed.id, kind:'test', title:'Example check', ok:true, output:'PASS', createdAt:now()});
     f.app.store.put('run', {...completed,status:'paused'});
@@ -1231,15 +1240,73 @@ test('deleting a conversation clears only its draft, checkpoint and prompt copy,
     assert.ok(f.app.store.all<{conversationId:string}>('context-checkpoint').every(d => d.conversationId !== c.id));
 });
 
-test('a new conversation keeps a single-line title beyond the sidebar width and a full Unicode character at the limit', async t => {
+test('new chat titles use the first substantive request and preserve the original Unicode message', async t => {
     const f = await fixture(t), c = await f.conversation();
-    const prefix = 'Titolo '.padEnd(199, 'p');
-    const goal = prefix.replace(' ', '\n\n') + '🧪 prova del limite';
+    const uri = '/api/conversations/' + c.id;
+    await f.done((await f.send(c,{mode:'auto',text:'Ciao!'})).data);
+    assert.equal((await f.api(uri)).data.title,'Ciao');
+    const goal = 'Buongiorno!\nPuoi spiegarmi il terminale in VS Code su Windows?\n🧪 prova del limite';
     const result = await f.send(c, {text:goal, mode:'chat'});
     await f.done(result.data);
-    const thread = (await f.api('/api/conversations/' + c.id)).data;
-    assert.equal(thread.title, prefix);
-    assert.equal(thread.messages[0].text, goal);
+    const thread = (await f.api(uri)).data;
+    assert.equal(thread.title,'Terminale in VS Code');
+    assert.equal(thread.messages[2].text,goal);
+    assert.equal(f.calls.length,1,'Naming needs no additional inference');
+    await f.done((await f.send(c,{mode:'chat',text:'Ora affrontiamo un altro argomento.'})).data);
+    const later=(await f.api(uri)).data;
+    assert.equal(later.title,thread.title);
+    const rewrite=await f.api(uri+'/rewrite',{text:'Analizza la pipeline CI/CD.',mode:'chat',messageId:thread.messages[2].id,
+        expectedLastMessageId:later.messages.at(-1).id,expectedHistoryRevision:0});
+    assert.equal(rewrite.status,202);
+    await f.done(rewrite.data);
+    assert.equal((await f.api(uri)).data.title,'Analizza la pipeline CI/CD');
+});
+
+test('automatic titles compact prose and legacy labels without exposing URL details, file parents or code', () => {
+    assert.equal(requestTitle('Hello! Please inspect the new checkout form for mobile devices.'),'Inspect new checkout form');
+    assert.equal(requestTitle('Quando seleziono un progetto, il menu non si apre.'),'Il menu non si apre');
+    assert.equal(requestTitle('Dopo il riavvio il server non si avvia.'),'Il server non si avvia');
+    assert.equal(requestTitle('Se avvio dal mio PC locale non vede il terminale come nei server.'),'Non vede il terminale');
+    assert.equal(requestTitle('## Migrazione delle API\nDettagli della richiesta'),'Migrazione delle API');
+    assert.equal(requestTitle('Apri C:\\Users\\Test\\Progetto\\README.md'),'Apri README.md');
+    assert.equal(requestTitle('Verifica https://example.test/workspace?id=private'),'Verifica example.test');
+    assert.equal(requestTitle('```ts\nconst example = "private";\n```'),'Snippet example');
+    assert.doesNotMatch(requestTitle('Rivedi password=private e configurazione'),/private/);
+    const overlong = '🧪'.repeat(33);
+    assert.equal(requestTitle(overlong),'🧪'.repeat(31)+'…');
+    assert.equal(shortConversationTitle('YGO RPG Project'),'YGO RPG Project');
+    const title = 'Il terminale locale non funziona se apro un progetto dal PC';
+    assert.equal(shortConversationTitle(title),'Terminale locale non funziona');
+    for (const sample of [overlong, title, 'é'.repeat(64), 'Ciao!', 'a '.repeat(10000), '分析服务器性能', '👨‍👨‍👧‍👦'.repeat(20)]) {
+        for (const label of [requestTitle(sample),shortConversationTitle(sample),branchTitle(sample),branchTitle(branchTitle(sample))]) {
+            assert.ok(validConversationTitle(label),label);
+            assert.ok(titleWordCount(label) <= 5 && label.length <= 64 && label.isWellFormed(),label);
+        }
+    }
+});
+
+test('rewriting the first request replaces automatic titles only and renamed history stays canonical',async t=>{
+    const f=await fixture(t), c=await f.conversation(), uri='/api/conversations/'+c.id;
+    await f.done((await f.send(c,{text:'Analizza i log.',mode:'chat'})).data);
+    const rewrite = async (text:string) => {
+        const chat=(await f.api(uri)).data as Conversation;
+        const edit=await f.api(uri+'/rewrite',{text,mode:'chat',messageId:chat.messages[0].id,
+            expectedLastMessageId:chat.messages.at(-1)!.id,expectedHistoryRevision:chat.historyRevision ?? 0});
+        assert.equal(edit.status,202);
+        await f.done(edit.data);
+        return (await f.api(uri)).data as Conversation;
+    };
+    const auto=await rewrite('Puoi verificare la rete del laboratorio?');
+    assert.equal(auto.title,'Verificare la rete del laboratorio');
+    const older='Una lunga etichetta usata molto prima dei limiti sui titoli';
+    f.app.store.put('conversation',{...auto,title:older,automaticTitle:undefined});
+    assert.equal((await f.api(uri)).data.title,older);
+    const rename=(expectedTitle:string)=>f.api(uri,{title:'Ciao',expectedTitle},f.owner.token,'PATCH');
+    assert.equal((await rename(shortConversationTitle(older))).status,409);
+    assert.equal((await rename(older)).status,200);
+    const manual=await rewrite('Nuovo argomento di discussione.');
+    assert.equal(manual.title,'Ciao');
+    assert.equal(manual.automaticTitle,false);
 });
 
 for (const phase of ['before-output','text','tool','reasoning'] as const) {

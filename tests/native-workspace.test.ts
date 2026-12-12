@@ -94,19 +94,24 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   class DesktopApi extends FixtureApi {
     override native = true;
     opened:string[] = [];
+    terminals:unknown[] = [];
     cancelled = true;
+    choices = 0;
+    created = 0;
     onHost(listener:(host:HostContext)=>void) {
       listener({endpoint:'https://yed1z.ai',host:'Desktop',machine:'PC-WORK',trusted:true,localServerRoot:root,localUserHome:home,localDevice:device});
       return ()=>{};
     }
     async chooseDesktopWorkspace(action:string) {
+      this.choices++;
       return this.cancelled ? undefined : {id:'choice',path:action==='choose' ? path : home};
     }
     async openDesktopRoot(folder:string) { this.opened.push(folder); return 'requested' as const; }
+    async openDesktopTerminal(target:unknown) { this.terminals.push(target); }
     override async request<T>(method:string,url:string,body?:any):Promise<T> {
       if (url !== '/api/conversations/editor') return super.request<T>(method,url,body);
       this.calls.push({method,path:url,body});
-      const chat = {...this.state.conversations[0]!,id:'new-local-chat',messages:[],
+      const chat = {...this.state.conversations[0]!,id:'new-local-chat-'+(++this.created),messages:[],
         editorChatFolder:{path,workspace:'Lavoro',directoryIdentity:'one',rootIdentity:'two'}};
       this.state.conversations.push(chat);
       return structuredClone(chat) as T;
@@ -132,12 +137,40 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   f.click('#wb-activitybar [data-activity="explorer"]');
   f.buttonText('Apri',f.root.querySelector('#wb-context-panel')!).click();
   assert.deepEqual(api.opened,[path]);
+  f.click('#wb-context-panel .wb-editor-terminal');
+  await f.flush();
+  assert.deepEqual(api.terminals,[{userId:api.state.user.id,path,choiceId:'choice'}]);
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
   assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations','/api/conversations/editor'].includes(call.path)),false);
   f.click('#home-new-conversation'); await f.flush();
   assert.deepEqual(api.calls.find(call=>call.path==='/api/conversations/editor')?.body,{projectId:project.id,desktopChoice:'choice'});
   assert.equal(api.state.conversations[0]?.editorChatFolder,undefined);
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
+  f.click('#wb-activitybar [data-activity="terminal"]');
+  assert.equal(f.root.querySelector('#wb-context-panel .wb-terminal-sidebar-path')?.textContent,path);
+  f.click('#wb-context-panel .wb-terminal-native-open');
+  await f.flush();
+  assert.deepEqual(api.terminals[1],{userId:api.state.user.id,path,conversationId:'new-local-chat-1'});
+  assert.equal(api.calls.some(call=>call.path.startsWith('/api/workbench/terminals')),false);
+  f.click('#chat-options');
+  f.buttonText('Elimina conversazione').click();
+  f.buttonText('Conferma eliminazione').click(); await f.flush();
+  assert.equal(f.root.querySelector('.desktop-current-folder code')?.textContent,path);
+  assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),'desktop');
+  assert.equal(f.root.querySelector('#history [aria-current]'),null);
+  f.click('#home-new-conversation'); await f.flush();
+  assert.equal(f.root.querySelector(dialog),null);
+  assert.equal(api.choices,2,'Only the initial cancellation and explicit selection open the picker');
+  assert.equal(api.created,2);
+  assert.equal(f.root.querySelector('#workspace-context-name')?.textContent,path);
+  assert.equal(api.state.conversations[0]?.editorChatFolder,undefined);
+  // A deletion from another window follows the same navigation path.
+  api.state.conversations = api.state.conversations.filter(c=>c.id!=='new-local-chat-2');
+  await f.app.refresh();
+  assert.equal(f.root.querySelector('.desktop-current-folder code')?.textContent,path);
+  f.click('#home-new-conversation'); await f.flush();
+  assert.equal(api.created,3);
+  assert.equal(api.choices,2);
 });
 
 test('opening a server project from desktop VS Code asks for its verified folder',async t=>{

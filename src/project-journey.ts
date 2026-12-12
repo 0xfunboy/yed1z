@@ -209,7 +209,7 @@ export function continueJourney(store: Store, user: User, projectId: string, thr
     const count = store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)!;
     assert(Number(count.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
     const createdAt = now();
-    return store.put<Conversation>('conversation', { id: id('conv'), projectId, ownerId: user.id, title: 'Continua il lavoro del team', journeySourceThreadId: threadId, createdAt, updatedAt: createdAt, messages: [] });
+    return store.put<Conversation>('conversation', { id: id('conv'), projectId, ownerId: user.id, title: 'Continua il lavoro del team', automaticTitle: true, journeySourceThreadId: threadId, createdAt, updatedAt: createdAt, messages: [] });
 }
 
 export function journeyContext(store: Store, user: User, conversation: Conversation): JourneyInput[] {

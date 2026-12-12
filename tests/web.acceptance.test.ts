@@ -1,3 +1,4 @@
+import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, createNativeApi, createBrowserApi, type ClientApi, type HostContext } from '../web/api.ts';
@@ -1675,10 +1676,13 @@ test('un collegamento diretto al catalogo richiede l’accesso prima di mostrare
   assert.equal(root.querySelector('.login-dialog'), null);
 });
 
-test('conversation list exposes whole titles and preserves focus while settings follow the opened chat', async t => {
+test('conversation list shows compact titles and preserves focus while settings follow the opened chat', async t => {
   const api = new FixtureApi(); api.state.workbenchFeatures = {workspaceGit:true, catalogRefresh:true, conversationRename:true};
   const second = {...api.state.conversations[0]!, id:'other', title:'Un titolo lungo con mercati, infrastruttura, consegne e <elementi> da presentare al comitato', updatedAt:'2025-10-02'};
-  const originalTitle = second.title; api.state.conversations.push(second);
+  const originalTitle = second.title, compact = shortConversationTitle(originalTitle);
+  assert.notEqual(compact, originalTitle);
+  second.messages = [{...second.messages[0]!, text: originalTitle + ' il mese prossimo'}];
+  api.state.conversations.push(second);
   const current = api.state.conversations[0]!;
   current.title = current.messages[0]!.text;
   const {root, app, dom, click, buttonText, flush} = await setup(t, api);
@@ -1688,16 +1692,20 @@ test('conversation list exposes whole titles and preserves focus while settings 
   const other = root.querySelector<HTMLButtonElement>('[data-conversation-id="other"]')!;
   other.focus();
   other.dispatchEvent(new dom.window.Event('pointerenter'));
-  assert.equal(other.querySelector('strong')?.textContent, second.title);
+  assert.equal(other.querySelector('strong')?.textContent, compact);
   assert.equal(other.querySelector('strong')?.childElementCount, 0);
   assert.equal(root.querySelector('[role=tooltip]'), null);
   assert.equal(other.querySelector('[title]'), null);
   await app.refresh(); assert.equal(dom.window.document.activeElement, other);
   click('[data-conversation-id="other"]'); click('#chat-options');
-  assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, second.title);
+  assert.equal(root.querySelector('.conversation-options-dialog .dialog-header p')?.textContent, compact);
+  assert.equal(root.querySelector('.history-first-message'), null);
   assert.equal(root.querySelector('.history-item[aria-current]')?.getAttribute('data-conversation-id'),'other');
   assert.equal(root.querySelectorAll('[data-conversation-options]').length, 0);
   buttonText('Rinomina').click(); const field = root.querySelector<HTMLInputElement>('.conversation-options-dialog input')!;
+  field.value = 'Uno due tre quattro cinque sei'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(buttonText('Salva titolo').disabled, true);
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
   field.value = 'Scelte del comitato'; field.dispatchEvent(new dom.window.Event('input',{bubbles:true})); buttonText('Salva titolo').click(); await flush();
   const renamed=root.querySelector('[data-conversation-id="other"]')!;
   assert.equal(renamed.querySelector('strong')?.textContent,field.value);
@@ -1706,7 +1714,7 @@ test('conversation list exposes whole titles and preserves focus while settings 
   click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
   assert.equal(api.calls.some(c=>c.method==='DELETE'),false);
   click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
-  assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent, current.title);
+  assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent, shortConversationTitle(current.title));
 });
 
 test('deleting the selected thread restores the next draft, clears a stale deep link, and preserves historic missions', async t => {

@@ -1,3 +1,4 @@
+import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import type { Conversation } from '../src/contracts.ts';
 import { createIcon } from './ui/icons.ts';
 
@@ -6,6 +7,7 @@ interface Row {
   open: HTMLButtonElement;
   title: HTMLElement;
   info: HTMLButtonElement;
+  machine?: HTMLElement;
 }
 
 /** Keep focus and scroll position as live events refresh the sidebar. Buttons
@@ -39,7 +41,7 @@ export class ConversationHistory {
     return { row, open, title, info };
   }
 
-  update(conversations: Conversation[], selectedId: string, emptyMessage: string, infoLabel: string): void {
+  update(conversations: Conversation[], selectedId: string, emptyMessage: string, infoLabel: string, machineName?: (chat: Conversation) => string): void {
     const visible = new Set(conversations.map(c => c.id));
     for (const [id, item] of this.rows) if (!visible.has(id)) {
       item.row.remove(); this.rows.delete(id);
@@ -54,8 +56,23 @@ export class ConversationHistory {
     for (const c of conversations) {
       const item = this.rows.get(c.id) ?? this.create(c.id);
       this.rows.set(c.id, item);
-      if (item.title.textContent !== c.title) item.title.textContent = c.title;
-      const label = `${infoLabel} · ${c.title}`;
+      const title = shortConversationTitle(c.title);
+      if (item.title.textContent !== title) item.title.textContent = title;
+      const machine = machineName?.(c);
+      if (machine) {
+        if (!item.machine) {
+          item.machine = this.list.ownerDocument.createElement('small');
+          item.machine.className = 'history-machine';
+          item.machine.append(createIcon(this.list.ownerDocument, 'server'), this.list.ownerDocument.createElement('span'));
+          item.open.append(item.machine);
+        }
+        const text = item.machine.lastElementChild!;
+        if (text.textContent !== machine) text.textContent = machine;
+      } else if (item.machine) {
+        item.machine.remove();
+        item.machine = undefined;
+      }
+      const label = [infoLabel, title, machine].filter(Boolean).join(' · ');
       if (item.info.getAttribute('aria-label') !== label) item.info.setAttribute('aria-label', label);
       item.open.classList.toggle('active', c.id === selectedId);
       if (c.id === selectedId) item.open.setAttribute('aria-current', 'true');

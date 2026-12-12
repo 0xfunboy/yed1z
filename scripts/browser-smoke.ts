@@ -12,6 +12,7 @@ import { SessionState } from '../src/session-state.ts';
 import { defaultConfig } from '../src/config.ts';
 import { acknowledgeDelivery, saveRunWithNotice } from '../src/delivery-notices.ts';
 import type { Conversation, Project, Run } from '../src/contracts.ts';
+import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import { now } from '../src/util.ts';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -678,6 +679,36 @@ try {
                     conversationTools:shared, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
         });
+        await check('archive-machine-and-latest-title',async () => {
+            const ctx=await browser.newContext({viewport:{width:1366,height:840},locale:'it-IT'});
+            try {
+                assert.ok((await ctx.request.post(address+'/api/login',{data:{key:owner.token}})).ok());
+                const source = currentServer.store.all<Project>('project').find(item=>item.serverId==='configured:studio')!;
+                const old = currentServer.store.put<Project>('project',{...source,id:'old-home',serverId:'retired',
+                    name:'Server-Laboratorio',targetId:'retired-target',serverDirectory:undefined,serverConversationHome:true});
+                const saved = currentServer.store.put<Conversation>('conversation',{id:'older-thread',projectId:old.id,
+                    ownerId:owner.user.id,title:'Versione precedente',createdAt:now(),updatedAt:now(),messages:[]});
+                const ui=await ctx.newPage(); observe(ui,'archive');
+                await ui.goto(address+'/control');
+                await ui.locator('#native-start [data-start-server=archive]').click();
+                const row = ui.locator('#home-history [data-conversation-id=older-thread]');
+                await row.getByText(saved.title,{exact:true}).waitFor();
+                const title = 'Ripristino ambiente di sviluppo';
+                const renamed = await ctx.request.patch(address+'/api/conversations/'+saved.id, {
+                    headers:{Origin:address},data:{title,expectedTitle:saved.title}});
+                assert.equal(renamed.status(),200);
+                await row.getByText(title,{exact:true}).waitFor();
+                assert.equal(await row.locator('.history-machine').innerText(),old.name);
+                for (const width of [1366,320]) {
+                    await ui.setViewportSize({width,height:840});
+                    await layout(ui,'archived-chat-'+width);
+                }
+                await row.click();
+                await ui.locator('#page-title').filter({hasText:title}).waitFor();
+                assert.equal(await ui.locator('#workspace-context-machine').innerText(),old.name);
+                return {renamed:true,serverPreserved:true};
+            } finally { await ctx.close(); }
+        });
     } finally { await currentServer.close(); }
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'it-IT', reducedMotion: 'no-preference', colorScheme: 'dark' });
     context.setDefaultTimeout(12000);
@@ -739,14 +770,14 @@ try {
             await signIn(token, user.name);
             await layout(ui, 'home-project-identity-320');
             await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
-            await ui.locator('#home-history').getByText(conversation.title, { exact: true }).waitFor();
+            await ui.locator('#home-history').getByText(shortConversationTitle(conversation.title), { exact: true }).waitFor();
             assert.equal(await ui.locator('.wb-profile-name').textContent(), user.name);
             assert.equal(await ui.locator('#native-start .control-home-identity, #home-settings').count(), 0);
             await ui.locator('#wb-profile-menu summary').click();
             await ui.locator('#user-action').click();
             await ui.locator('.login-dialog').waitFor();
             assert.equal(await ui.locator('.control-room-interface').isVisible(), false);
-            assert.equal(await ui.locator('#native-start').getByText(conversation.title, { exact: true }).count(), 0);
+            assert.equal(await ui.locator('#native-start').getByText(shortConversationTitle(conversation.title), { exact: true }).count(), 0);
             await signIn(colleague.token, colleague.user.name);
             const restore = await accountContext.request.post(origin + '/api/auth/verify', {
                 headers: { Authorization: `Bearer ${token}` }, data: { admin_key: token },
@@ -757,7 +788,7 @@ try {
             await ui.locator('#wb-profile-menu').getByText(colleague.user.name, { exact: true }).first().waitFor();
             await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
             await ui.locator('#home-history').getByText('Qui troverai le tue chat di questo progetto.').waitFor();
-            assert.equal(await ui.locator('#home-history').getByText(conversation.title, { exact: true }).count(), 0);
+            assert.equal(await ui.locator('#home-history').getByText(shortConversationTitle(conversation.title), { exact: true }).count(), 0);
             assert.equal(await ui.locator('.wb-profile-name').textContent(), colleague.user.name);
             return { identityOnBothSteps: true, explicitAccountSwitch: true, oldDashboardClientCannotReplaceSession: true, privateChatHidden: true };
         } finally { await accountContext.close(); }
@@ -830,7 +861,7 @@ try {
             await ui.locator(`#native-start [data-start-project="${project.id}"]`).click();
             const savedConversation = ui.waitForResponse((response: any) => response.url() === origin + '/api/me/position' &&
                 response.request().method() === 'PATCH' && response.request().postDataJSON().conversationId === conversation.id);
-            await ui.locator('#home-history').getByText(conversation.title, {exact:true}).click();
+            await ui.locator('#home-history').getByText(shortConversationTitle(conversation.title), {exact:true}).click();
             await ui.locator('#message-input').waitFor();
             const savedPosition = await savedConversation;
             assert.equal(savedPosition.status(), 200);
@@ -2150,7 +2181,7 @@ try {
         const historyRows = await activity.locator('[data-project-run]').count();
         assert.ok(pages > 1 && historyRows > 200);
         await oldest.click();
-        await page.locator('.journey-run-heading h2').filter({ hasText: conversation.title }).waitFor();
+        await page.locator('.journey-run-heading h2').filter({ hasText: shortConversationTitle(conversation.title) }).waitFor();
         assert.doesNotMatch(await page.locator('.journey-summary').innerText(), /Fixture 000/);
         await page.getByRole('button', { name: 'Leggi la richiesta', exact: true }).click();
         await page.locator('dialog[open]').getByText(/Fixture 000 · modulo condiviso/u).waitFor();
@@ -2337,11 +2368,11 @@ try {
             const checkPreview = async (list: string) => {
                 const row = ui.locator(list).locator('.history-row').filter({ has: ui.locator(`[data-conversation-id="${conversation.id}"]`) });
                 const open = row.locator('.history-item');
-                assert.equal(await open.innerText(), conversation.title);
+                assert.equal(await open.innerText(), shortConversationTitle(conversation.title));
                 await checkRecordLayout(row);
                 const current = await ui.locator('#page-title').textContent();
                 const dialog = await openRecordDetails(ui, row);
-                assert.equal(await dialog.getByRole('heading', { name:conversation.title, exact:true }).count(), 1);
+                assert.equal(await dialog.getByRole('heading', { name:shortConversationTitle(conversation.title), exact:true }).count(), 1);
                 const fields = await readRecordDetails(dialog);
                 assert.equal(fields.Autore, user.name);
                 assert.equal(fields.Visibilità, 'Privata');
@@ -2363,7 +2394,7 @@ try {
             await homeChat.press('Enter');
             const chat = ui.locator('.conversation');
             await chat.locator('[data-message-id="qa-user-message"]').waitFor({state:'visible'});
-            assert.equal(await chat.getByText(conversation.title, {exact:true}).count(), 0);
+            assert.equal(await chat.getByText(shortConversationTitle(conversation.title), {exact:true}).count(), 0);
             assert.equal(await chat.getByText(conversation.messages[0].text, {exact:true}).count(), 1);
             assert.equal(await chat.getByRole('heading', {name:'Il tuo orchestratore'}).count(), 0);
             for (const width of [320, 1440]) {
@@ -2376,6 +2407,15 @@ try {
                 for (const action of ['#export-conversation', '#branch-thread', '#conversation-visibility']) {
                     await options.locator(action).click({trial:true});
                 }
+                assert.equal(await options.locator('.history-first-message').count(),0);
+                await options.getByRole('button',{name:'Rinomina',exact:true}).click();
+                const title = options.getByRole('textbox',{name:'Titolo della conversazione'});
+                const save = options.getByRole('button',{name:'Salva titolo'});
+                await title.fill('Uno due tre quattro cinque sei');
+                assert.ok(await save.isDisabled());
+                await title.fill('Uno due tre quattro cinque');
+                assert.ok(await save.isEnabled());
+                await layout(ui, 'rename-chat-' + width);
                 await ui.keyboard.press('Escape');
                 assert.equal(await ui.locator(':focus').getAttribute('id'),'chat-options');
             }

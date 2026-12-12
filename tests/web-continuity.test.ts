@@ -56,6 +56,74 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} retains 
   assert.equal(sent?.body.text, 'Continua la bozza');
 });
 
+class ConcurrentDraftApi extends DraftApi {
+  writes: string[] = [];
+  override async request<T>(method: string, path: string, body?: any): Promise<T> {
+    if (path.includes('/drafts/') && method === 'PUT') {
+      this.writes.push(path);
+      if (body.expectedRevision !== (this.drafts.get(path)?.revision ?? 0))
+        throw Object.assign(new Error('Concurrent draft'), {code:'DRAFT_CONFLICT'});
+    }
+    return super.request<T>(method,path,body);
+  }
+}
+
+test('navigating past an untouched empty composer never stages a draft for the inherited model', async t => {
+  const api = new ConcurrentDraftApi(), path = '/api/projects/p1/drafts/c1';
+  api.drafts.set(path,{text:'',attachmentIds:[],routeId:'',revision:0});
+  secondThread(api);
+  const {root,click,flush} = await setup(t,api);
+  api.drafts.set(path,{text:'Salvato nell’altra finestra',attachmentIds:[],routeId:'remote',revision:1});
+  click('.history-item[data-conversation-id="other"]'); await flush();
+  click('.history-item[data-conversation-id="c1"]'); await flush();
+  assert.equal(api.writes.includes(path),false);
+  assert.ok(root.querySelector<HTMLButtonElement>('#draft-conflict')!.hidden);
+});
+
+test('a concurrent save of identical draft content does not leave a phantom conflict', async () => {
+  const api = new ConcurrentDraftApi(), path = '/api/projects/p1/drafts/c1', key = 'p1/c1';
+  const sync = new DraftSync(api, () => {}, () => assert.fail('Identical content should not need a comparison'), true);
+  await sync.load(key);
+  const local = {text:'Stessa richiesta', attachmentIds:[], routeId:'qwen', routing:{strategy:'auto' as const,fallbackRouteIds:[]}};
+  sync.change(key, local);
+  api.drafts.set(path, {...local, revision:3, routing:{fallbackRouteIds:[],strategy:'auto'}});
+  assert.ok(await sync.flush(key));
+  assert.equal(api.drafts.get(path).revision,3);
+  sync.change(key, {...local,text:'Nuova richiesta'});
+  assert.ok(await sync.flush(key));
+  assert.equal(api.drafts.get(path).revision,4);
+  sync.dispose();
+});
+
+for (const native of [false,true]) test(`${native?'VS Code':'Web'} only shows a compact draft comparison in the affected composer and never sends the choice`, async t => {
+  const api = new ConcurrentDraftApi(), path = '/api/projects/p1/drafts/c1';
+  api.native = native;
+  secondThread(api);
+  const {root,click,dom,flush} = await setup(t,api);
+  const button = root.querySelector<HTMLButtonElement>('#composer .composer-tools #draft-conflict')!;
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  assert.ok(button.hidden);
+  api.drafts.set(path,{text:'Altra finestra',attachmentIds:['doc1'],routeId:'remote',revision:2});
+  input.value='Testo locale'; input.dispatchEvent(new dom.window.Event('input'));
+  await until(() => !button.hidden,'Missing comparison after a concurrent edit');
+  assert.equal(button.getAttribute('aria-label'),'Confronta bozze');
+  assert.equal(button.type,'button');
+  assert.equal(input.value,'Testo locale');
+  click('.history-item[data-conversation-id="other"]'); await flush();
+  assert.ok(button.hidden);
+  click('.history-item[data-conversation-id="c1"]'); await flush();
+  click('#draft-conflict');
+  const dialog=root.querySelector<HTMLDialogElement>('.draft-comparison[open]')!;
+  assert.deepEqual([...dialog.querySelectorAll('textarea')].map(field=>field.value),['Testo locale','Altra finestra']);
+  assert.match(dialog.textContent!,/Metodo.md/);
+  click('.draft-comparison .dialog-actions button:last-child'); await flush();
+  assert.ok(button.hidden);
+  assert.equal(input.value,'Altra finestra');
+  assert.match(root.querySelector('#attachments-preview')!.textContent!,/Metodo.md/);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/messages')),false);
+  assert.equal(api.drafts.get(path).revision,2);
+});
+
 test('a remote picker-only draft survives refresh, a missing route requires an explicit new selection', async t => {
   const api = new DraftApi();
   api.state.workbenchFeatures = { personalPicker: true };

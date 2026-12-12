@@ -82,6 +82,42 @@ test('desktop Explorer keeps the chosen path and a compact Open action together 
   assert.deepEqual(paths, [windows, linux]);
   assert.deepEqual(f.calls, []);
 });
+test('local terminals follow the displayed chat folder across target and role changes without issuing server shell requests', async t => {
+  const f = setup(t, undefined, true);
+  const paths: string[] = [];
+  const first = Promise.withResolvers<void>();
+  const home = '/home/ada', folder = home + '/Repo';
+  Object.assign(f.api, {native:true, openDesktopTerminal({path}: {path:string}) {
+    paths.push(path);
+    return paths.length === 1 ? first.promise : Promise.resolve();
+  }});
+  f.state.workbenchFeatures!.serverConversations = true;
+  f.root.querySelector('#page-view')!.replaceChildren(f.view.terminalView);
+  f.view.update(f.state,undefined,'terminal',undefined,undefined,home,'selection');
+  await tick();
+  const nativeOpen = () => f.view.terminalView.querySelector<HTMLButtonElement>('.wb-terminal-native-open');
+  const before = nativeOpen()!;
+  before.click();
+  assert.equal(before.disabled,true);
+  const p = f.state.projects[0]!, chat = f.state.conversations[0]!;
+  delete p.targetId;
+  p.editorFolder = {host:'desktop',path:home,device:'a'.repeat(64),deviceRoot:true};
+  chat.editorChatFolder = {path:folder,workspace:'Repo',directoryIdentity:'one',rootIdentity:'two'};
+  f.view.update(f.state,p,'terminal',chat.id,undefined,folder);
+  first.reject(new Error('old folder'));
+  await tick();
+  assert.equal(f.view.terminalView.querySelector('.wb-error'),null);
+  assert.equal(f.view.terminalView.querySelector('.wb-terminal-cwd')?.textContent,folder);
+  before.click();
+  nativeOpen()!.click();
+  f.state.user.role='viewer';
+  f.view.update(f.state,p,'terminal',chat.id,undefined,folder);
+  await tick();
+  assert.equal(nativeOpen(),null);
+  assert.ok(f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="terminal"]')!.disabled);
+  assert.deepEqual(paths,[home,folder]);
+  assert.deepEqual(f.calls,[]);
+});
 test('workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files',async t=>{
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'<script>not executed</script>\nhello',sha256:'a'.repeat(64),bytes:44}:path.includes('path=src')?{...listing,path:'/home/dev/app/src',parent:'/home/dev/app',entries:[]}:listing);
   await tick(); const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value='unsent draft';

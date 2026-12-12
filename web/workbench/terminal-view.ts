@@ -1,6 +1,6 @@
 import type { RunEvent } from '../../src/contracts.ts';
 import type { WorkbenchServer, WorkbenchTerminalSession, WorkbenchTerminalSnapshot } from '../../src/workbench-types.ts';
-import { ApiError, type ClientApi } from '../api.ts';
+import { ApiError, type ClientApi, type DesktopTerminalTarget } from '../api.ts';
 import { createIcon, type IconName } from '../ui/icons.ts';
 import { TerminalEmulator } from './terminal-emulator.ts';
 
@@ -27,6 +27,7 @@ export interface TerminalViewOptions {
   t: (it: string, en: string) => string;
   copy: (text: string) => Promise<void>;
   serverName?: (serverId: string) => string | undefined;
+  desktopTarget?: () => DesktopTerminalTarget | undefined;
   openTerminalView: () => void;
 }
 
@@ -80,7 +81,7 @@ function keyToSequence(event: KeyboardEvent, appCursorKeys: boolean): string | u
 }
 
 export function createTerminalController(options: TerminalViewOptions): TerminalController {
-  const { api, doc, t, copy, serverName, openTerminalView } = options;
+  const { api, doc, t, copy, serverName, desktopTarget, openTerminalView } = options;
   const win = doc.defaultView!;
   const sessions = new Map<string, LiveUiSession>();
   let activeId = '';
@@ -357,24 +358,44 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     return list;
   }
 
+  function desktopLaunch(target: DesktopTerminalTarget, compact: boolean) {
+    const launch = button(t('Apri terminale in VS Code', 'Open terminal in VS Code'), () => {
+      if (!launch.isConnected || desktopTarget?.() !== target || !api.openDesktopTerminal) return;
+      launch.disabled = true;
+      const container = launch.parentElement!;
+      container.parentElement?.querySelector('.wb-terminal-native-error')?.remove();
+      void api.openDesktopTerminal(target).catch(reason => {
+        if (!launch.isConnected || desktopTarget?.() !== target) return;
+        const error = el('p', 'wb-error wb-terminal-native-error', reason instanceof Error ? reason.message : String(reason));
+        error.setAttribute('role','alert');
+        container.after(error);
+      }).finally(() => { launch.disabled = false; });
+    }, 'terminal', 'wb-button wb-terminal-native-open ' + (compact ? 'wb-terminal-sidebar-open' : 'primary'));
+    if (compact) launch.querySelector('span')!.textContent = t('Apri', 'Open');
+    launch.dataset.terminalControl = 'new';
+    launch.title += ' · ' + target.path;
+    return launch;
+  }
+
   function renderControls(current: LiveUiSession | undefined, available: LiveUiSession[], enabled: boolean) {
+    const desktop = desktopTarget?.();
     const serverLabel = activeServer && displayName(activeServer.id,activeServer.label);
     const opening = openingRevision === selectionRevision;
     const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, serverLabel, activeServerPath,
-      activeCanOpen, activeId, enabled, opening, current?.session.kind, sessionLabels(available)]);
+      desktop, activeCanOpen, activeId, enabled, opening, current?.session.kind, sessionLabels(available)]);
     if (key === controlsKey) return;
     controlsKey = key;
     const keyFocus = focusedControl(header);
 
     const serverInfo = el('div', 'wb-terminal-server-info');
-    if (activeServer) {
-      const name = current ? displayName(current.session.serverId,current.session.serverLabel) : serverLabel!;
+    if (activeServer || desktop) {
+      const name = desktop ? t('Questo PC','This computer') : current ? displayName(current.session.serverId,current.session.serverLabel) : serverLabel!;
       const badge = el('span', 'wb-terminal-badge', name);
       badge.title = name;
-      const kind = current?.session.kind ?? activeServer.kind;
+      const kind = current?.session.kind ?? activeServer?.kind;
       const machine = el('span','wb-terminal-machine');
       machine.append(badge,el('span', 'wb-terminal-kind', kind === 'ssh' ? 'SSH' : t('Locale', 'Local')));
-      const path = current?.session.cwd ?? activeServerPath;
+      const path = desktop?.path ?? current?.session.cwd ?? activeServerPath;
       const location = el('span', 'wb-terminal-location');
       if (path) {
         location.title = t('Cartella iniziale', 'Starting folder') + ' · ' + path;
@@ -427,6 +448,8 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   function renderMain() {
     renderScheduled = false;
     if (disposed) return;
+    const desktop = desktopTarget?.();
+    element.setAttribute('aria-label', desktop ? t('Terminale di VS Code','VS Code terminal') : t('Terminale server','Server terminal'));
     const current = activeEntry();
     const available = contextSessions();
     const returnToOpen = !available.length && !!focusedControl(header);
@@ -449,15 +472,18 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       screen.replaceChildren();
       const name = activeServer && displayName(activeServer.id,activeServer.label);
       const opening = openingRevision === selectionRevision;
-      const key = JSON.stringify([doc.documentElement.lang,activeServer?.id,name,activeServerPath,activeCanOpen,opening,!!available.length]);
+      const key = JSON.stringify([doc.documentElement.lang,desktop,activeServer?.id,name,activeServerPath,activeCanOpen,opening,!!available.length]);
       if (key === emptyKey) return;
       emptyKey = key;
       const empty = el('div', 'wb-terminal-empty');
       empty.id = 'wb-terminal-empty';
-      empty.append(el('p', undefined, activeServer && activeCanOpen
+      empty.append(el('p', undefined, desktop
+        ? t('Gestisci le sessioni nel pannello Terminale di VS Code.', 'Manage sessions in the VS Code Terminal panel.')
+        : activeServer && activeCanOpen
         ? available.length ? t('Seleziona una sessione.','Select a session.') : t('Nessuna sessione aperta.', 'No open sessions.')
         : t('Seleziona un server con accesso developer per aprire il terminale.', 'Select a server with developer access to open a terminal.')));
-      if (activeServer && activeCanOpen && activeServerPath) {
+      if (desktop) empty.append(desktopLaunch(desktop, false));
+      else if (activeServer && activeCanOpen && activeServerPath) {
         const server = activeServer, path = activeServerPath;
         const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
           void openSession(server.id, path);
@@ -467,12 +493,14 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         launch.dataset.openTerminal = activeServer.id;
         empty.append(launch);
       }
+      element.querySelector('.wb-terminal-native-error')?.remove();
       element.querySelector('#wb-terminal-empty')?.remove();
       statusBanner.after(empty);
       if (returnToOpen) empty.querySelector('button')?.focus({ preventScroll: true });
       return;
     }
 
+    element.querySelector('.wb-terminal-native-error')?.remove();
     element.querySelector('#wb-terminal-empty')?.remove();
     emptyKey = '';
     viewport.hidden = false;
@@ -494,23 +522,25 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   function renderSidebarList() {
     if (!sidebarContainer || !sidebarContainer.isConnected) return;
     const available = contextSessions();
-    const server = activeServer, path = activeServerPath;
+    const desktop = desktopTarget?.();
+    const server = activeServer, path = desktop?.path ?? activeServerPath;
     const opening = openingRevision === selectionRevision;
     const serverLabel = server && displayName(server.id,server.label);
-    const key = JSON.stringify([doc.documentElement.lang,server?.id,serverLabel,path,activeCanOpen,
+    const key = JSON.stringify([doc.documentElement.lang,desktop,server?.id,serverLabel,path,activeCanOpen,
       activeId,opening,!!viewError,sessionLabels(available)]);
     if (key === sidebarKey) return;
     sidebarKey = key;
     const keyFocus = focusedControl(sidebarContainer);
     const rows = doc.createDocumentFragment();
     const toolbar = el('div', 'wb-panel-toolbar wb-terminal-sidebar-toolbar');
-    if (server) {
+    if (server || desktop) {
       const location = el('span', 'wb-terminal-location');
       location.title = path ?? serverLabel ?? '';
       location.append(createIcon(doc,'folder'),el('code', 'wb-terminal-sidebar-path', location.title));
       toolbar.append(location);
     }
-    if (server && activeCanOpen && path) {
+    if (desktop) toolbar.append(desktopLaunch(desktop, true));
+    else if (server && activeCanOpen && path) {
       const launch = button(available.length ? t('Nuovo terminale', 'New terminal') : t('Apri terminale', 'Open terminal'), () => {
         void openSession(server.id, path);
       }, available.length ? 'plus' : 'terminal', 'wb-button ' + (available.length ? 'wb-icon-button' : 'wb-terminal-sidebar-open'));
@@ -528,6 +558,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (toolbar.childElementCount) rows.append(toolbar);
 
     if (available.length) rows.append(sessionList(available));
+    else if (desktop) rows.append(el('p', 'wb-help', t('Le sessioni si aprono nel terminale di VS Code.', 'Sessions open in the VS Code terminal.')));
     else if (!server) rows.append(el('p', 'wb-help', t('Seleziona un server.', 'Choose a server.')));
     else if (!path) rows.append(el('p', 'wb-help', t('Cartella iniziale non disponibile.', 'Starting folder unavailable.')));
     else if (!activeCanOpen) rows.append(el('p', 'wb-help', t('Serve l’accesso developer.', 'Developer access required.')));

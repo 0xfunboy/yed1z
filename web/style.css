@@ -4332,9 +4332,6 @@ textarea,
 .conversation-options-dialog { max-width: min(30rem, calc(100vw - 20px)); }
 .conversation-options-dialog .dialog-header p { white-space: normal; overflow-wrap: anywhere; color: var(--text); }
 
-.history-first-message { margin-bottom: 12px; }
-.history-first-message summary { cursor: pointer; color: var(--cyan); }
-.history-first-message p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .model-choice-head { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .5rem; }
 .model-choice-name { font-size:.86rem; overflow-wrap:anywhere; }
@@ -4843,6 +4840,24 @@ button.activity-compact-model:hover { color:var(--text); }
   background: var(--raised);
 }
 .wb-editor-explorer > .wb-button:hover:enabled { background: var(--hover); }
+.wb-editor-explorer > .wb-explorer-actions {
+  flex-wrap: nowrap;
+  padding: 0;
+  align-items: stretch;
+  color: var(--accent);
+  background: var(--raised);
+}
+.wb-editor-explorer .wb-explorer-actions > .wb-button {
+  color: inherit;
+  height: auto;
+  border: 0;
+  padding-inline: var(--room-gap);
+}
+.wb-editor-explorer .wb-editor-terminal {
+  min-inline-size: var(--room-control);
+  box-shadow: inset 1px 0 var(--line);
+}
+.wb-editor-explorer .wb-explorer-actions > .wb-button:focus-visible { outline-offset: -2px; }
 .wb-help { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0; overflow-wrap: anywhere; }
 .wb-error { font-size: 11px; line-height: 1.5; color: var(--danger, #ef7e84); overflow-wrap: anywhere; padding: 7px; border: 1px solid currentColor; border-radius: 3px; }
 .wb-folder-heading { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 3px 5px; overflow-wrap: anywhere; }

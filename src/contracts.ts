@@ -421,6 +421,8 @@ export interface Conversation {
     historyRevision?: number;
     messageWindow?: {total:number; before:number};
     journeySourceThreadId?: string;
+    /** Absent on legacy chats. A deliberate name is stable even when the first request is rewritten. */
+    automaticTitle?: boolean;
     accountSelection?: 'same-model' | 'pinned';
     branch?: { conversationId: string; messageId: string; messageNumber?: number; createdAt: string };
     id: string;

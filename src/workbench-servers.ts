@@ -363,6 +363,23 @@ export class WorkbenchServers {
             machineIdentity:proof.machineIdentity, directoryIdentity:proof.directoryIdentity, projectIds:projects.map(p=>p.id), approvedBy:user.id,
             userIds:[...new Set([user.id,...(record.ownerId ? [record.ownerId] : []),...record.memberIds,...(record.developerIds ?? [])])]};
     }
+    /** A personal server context keeps its last visible label even after the
+     * registration disappears from the catalogue. Never copy a replacement
+     * machine's label, filesystem details or credentials into old history. */
+    private saveRegistration(previous: ServerRecord, next: ServerRecord): void {
+        this.store.transaction(() => {
+            this.store.put(serverKind,next);
+            if (previous.state === 'archived') return;
+            for (const project of this.store.all<Project>('project')) {
+                if (!project.serverConversationHome || project.serverId !== previous.id || project.targetId !== previous.targetId) continue;
+                const owner = this.store.get<User>('user',project.ownerId);
+                if (!owner || !this.visible(owner,previous)) continue;
+                const name = next.state !== 'archived' && next.targetId === previous.targetId && this.visible(owner,next)
+                    ? next.label : previous.label;
+                if (project.name !== name) this.store.put('project',{...project,name});
+            }
+        });
+    }
     async update(user:User,serverId:string,input:Record<string,unknown>):Promise<WorkbenchServer> {
         const original=this.record(user,serverId,true), record=structuredClone(original);
         assert(input.expectedVersion===original.version,409,'SERVER_CHANGED','Il server è cambiato: aggiorna prima di salvarlo.');
@@ -370,12 +387,12 @@ export class WorkbenchServers {
         const current=this.record(user,serverId,true);
         if(input.shareRootFiles!==undefined) assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Autorizzazione amministrativa ritirata.');
         assert(current.version===original.version,409,'SERVER_CHANGED','Il server è cambiato durante la verifica.');
-        record.version++; this.store.put(serverKind,record); return this.view(this.actor(user),record);
+        record.version++; this.saveRegistration(current,record); return this.view(this.actor(user),record);
     }
     archive(user:User,serverId:string,expectedVersion:unknown):WorkbenchServer {
-        const record=this.record(user,serverId,true);
+        const previous=this.record(user,serverId,true), record=structuredClone(previous);
         assert(expectedVersion===record.version,409,'SERVER_CHANGED','Il server è cambiato: aggiorna prima di archiviarlo.');
-        record.state='archived';delete record.rootFileGrant;record.version++;this.store.put(serverKind,record);return this.view(this.actor(user),record);
+        record.state='archived';delete record.rootFileGrant;record.version++;this.saveRegistration(previous,record);return this.view(this.actor(user),record);
     }
     private registeredCoordinatorAliases(user: User): Set<string> {
         assert(this.actor(user).role==='admin',403,'ADMIN_REQUIRED','Gestione degli alias del coordinator riservata all’amministratore.');

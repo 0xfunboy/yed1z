@@ -21,10 +21,10 @@ import { binaryAttachmentMime, MAX_BINARY_ATTACHMENT_BYTES, MAX_TEXT_ATTACHMENT_
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
 import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { defaultReasoningEffort } from '../src/shared/reasoning.ts';
-import { DraftSync, type DraftContent } from './drafts.ts';
+import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
-import type { ConversationDraft, PersonalView, WorkspacePosition } from '../src/session-types.ts';
+import type { PersonalView, WorkspacePosition } from '../src/session-types.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext, LocalProjectFolderAction, WorkspaceBindingPreview } from '../src/workbench-types.ts';
 import type { RouteReadiness } from '../src/connection-types.ts';
 import type { LifecycleOperation } from '../src/lifecycle-journal.ts';
@@ -38,6 +38,7 @@ import { rememberClusterReading } from './cluster-reading.ts';
 import { renderAccountRoutingSettings } from './account-routing-settings.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidates.ts';
+import { MAX_TITLE_LENGTH, MAX_TITLE_WORDS, branchTitle, shortConversationTitle, titleWordCount, validConversationTitle } from '../src/shared/conversation-title.ts';
 import { ConversationHistory } from './conversation-history.ts';
 import { modelChoices, pickerModelChoices, type ModelChoice } from './model-choices.ts';
 import { taskModelPoolEditor } from './task-model-pool.ts';
@@ -134,7 +135,6 @@ export class ControlRoom {
   private draftSync?: DraftSync;
   private draftTimer?: ReturnType<typeof setTimeout>;
   private draftTimerKey?: string;
-  private draftConflicts = new Map<string, ConversationDraft>();
   private remotePosition?: WorkspacePosition;
   private disposers: Array<() => void> = [];
   private subscription?: () => void;
@@ -678,7 +678,7 @@ export class ControlRoom {
   private get editorProjectMatch(): boolean { return !!this.projectId && this.editorLookup?.projectId === this.projectId; }
   private get conversation(): Conversation | undefined { return this.data?.conversations.find(item => item.id === this.conversationId); }
   private runConversationTitle(run: Run): string {
-    return this.data?.conversations.find(chat => chat.id === run.conversationId && chat.projectId === run.projectId)?.title.trim() ||
+    return shortConversationTitle(this.data?.conversations.find(chat => chat.id === run.conversationId && chat.projectId === run.projectId)?.title ?? '') ||
       run.goal || (run.mode === 'mission' ? this.t('Missione') : this.t('Conversazione'));
   }
   private get readingSharedChat(): boolean {
@@ -1205,11 +1205,11 @@ export class ControlRoom {
           if(this.disposed || epoch!==this.identityEpoch)return;
           data.conversations.push(chat);
         }
-        this.chooseConversation();
+        if (removedSelection && !lostToolChat && !lostSelection) this.restoreAfterRemoval(removedSelection);
+        else this.chooseConversation();
         const selectedChat=this.conversation;
         if(selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(()=>{});
         if(this.disposed || epoch!==this.identityEpoch)return;
-        if (removedSelection && !lostToolChat) this.restoreAfterRemoval(removedSelection.id);
         if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
         // The draft and picker settings belong to this conversation, including after a
@@ -2290,8 +2290,26 @@ export class ControlRoom {
     return this.english ? 'Private' : 'Privata';
   }
 
+  /** Resolve the recorded machine only. Opening an archive never binds a workspace. */
+  private historyMachine(chat: Conversation): string {
+    const project = this.data?.projects.find(item => item.id === chat.projectId);
+    const id = chat.serverId ?? chat.serverScope?.serverId ?? project?.serverId;
+    const registration = id ? this.data?.registeredServers?.find(server => server.id === id) : this.linkedServer(project);
+    if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
+    if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
+    if (!id && project?.editorFolder && !project.targetId) return project.editorFolder.host;
+    const target = chat.serverScope?.targetId ?? project?.targetId;
+    if (target) {
+      const name = this.serverLabels.target(target) ?? this.data?.targets.find(item => item.id === target)?.label;
+      if (name) return name;
+    }
+    if (id || target) return this.english ? 'Server unavailable' : 'Server non disponibile';
+    return this.english ? 'No linked server' : 'Nessun server associato';
+  }
+
   private conversationDetails(chat: Conversation): void {
-    const dialog = this.recordDetails(chat.title, this.t('Dettagli della conversazione'), [
+    const dialog = this.recordDetails(shortConversationTitle(chat.title), this.t('Dettagli della conversazione'), [
+      [this.t('Server'), this.historyMachine(chat)],
       [this.t('Autore'), this.conversationAuthor(chat)],
       [this.t('Visibilità'), this.conversationVisibilityLabel(chat)],
       [this.t('Ultimo aggiornamento'), this.dateTime(chat.updatedAt)],
@@ -2359,8 +2377,14 @@ export class ControlRoom {
       page.nextCursor = result.nextCursor ?? null; page.total = result.total;
       for (const summary of items) {
         const existing = this.data.conversations.find(chat => chat.id === summary.id);
-        if (!existing) this.data.conversations.push(summary);
-        else if (summary.ownerId === this.data.user.id && (summary.visibilityRevision ?? 0) > (existing.visibilityRevision ?? 0)) {
+        if (!existing) { this.data.conversations.push(summary); continue; }
+        // Pages can be newer than the bounded bootstrap. Keep loaded messages and
+        // never roll a concurrent rename back when a delayed page arrives.
+        if (summary.updatedAt > existing.updatedAt) {
+          existing.title = summary.title;
+          existing.updatedAt = summary.updatedAt;
+        }
+        if (summary.ownerId === this.data.user.id && (summary.visibilityRevision ?? 0) > (existing.visibilityRevision ?? 0)) {
           existing.visibility = summary.visibility;
           existing.visibilityRevision = summary.visibilityRevision;
         }
@@ -2407,7 +2431,7 @@ export class ControlRoom {
         : this.serverConversationMode() ? this.t(mine ? 'Nessuna conversazione personale.' : 'Nessuna conversazione condivisa.')
         : mine ? (this.english ? 'Your conversations in this project will appear here.' : 'Qui troverai le tue chat di questo progetto.')
           : (this.english ? 'No conversations shared with this project yet.' : 'Nessuna chat condivisa in questo progetto.'),
-      this.t('Dettagli della conversazione'));
+      this.t('Dettagli della conversazione'), serverId === 'archive' ? chat => this.historyMachine(chat) : undefined);
     if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === 'conversation')) void this.loadConversationPage();
   }
 
@@ -2422,14 +2446,25 @@ export class ControlRoom {
     this.routingOverrides.delete(key);
     this.drafts.delete(key);
     if (this.draftTimerKey === key) { clearTimeout(this.draftTimer); this.draftTimer = undefined; this.draftTimerKey = undefined; }
-    this.draftConflicts.delete(key); this.draftSync?.forget(key);
+    this.draftSync?.forget(key);
   }
 
-  private restoreAfterRemoval(deletedId: string): void {
+  private restoreAfterRemoval(deleted: Conversation): void {
     this.runId = ''; this.taskId = ''; this.journeyEventId = undefined;
+    if (this.serverConversationMode()) {
+      // Enter the machine's history without saving the removed thread or
+      // opening a neighbouring chat that may be bound to a different folder.
+      this.projectSelections.delete(deleted.projectId);
+      this.homePhase = 'project';
+      const serverId = this.serverIdForConversation(deleted);
+      if (serverId && serverId !== 'archive') this.selectHomeServer(serverId);
+      else this.openHome();
+      return;
+    }
+    this.chooseConversation();
     this.restoreDraft();
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
-    if (hash.get('conversation') === deletedId) {
+    if (hash.get('conversation') === deleted.id) {
       hash.delete('run'); hash.delete('task');
       if (this.conversationId) hash.set('conversation', this.conversationId); else hash.delete('conversation');
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
@@ -2440,7 +2475,7 @@ export class ControlRoom {
   private visibilityDialog(chat: Conversation): void {
     const current = chat.visibility ?? 'private', shared = current === 'project';
     const owner = chat.ownerId === this.data?.user.id && this.canWrite;
-    const { dialog, body } = this.modal(this.english ? 'Conversation visibility' : 'Visibilità conversazione', chat.title);
+    const { dialog, body } = this.modal(this.english ? 'Conversation visibility' : 'Visibilità conversazione', shortConversationTitle(chat.title));
     dialog.dataset.managedConversation = chat.id;
     body.append(this.el('p', 'fine-print', this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
     body.append(this.el('p','',shared
@@ -2480,10 +2515,29 @@ export class ControlRoom {
       !!this.conversationId && item.conversationId === this.conversationId);
   }
 
+  private conversationTitleField(input: HTMLInputElement, label: string, refresh: () => void): HTMLElement {
+    input.maxLength = MAX_TITLE_LENGTH;
+    const field = this.field(label, input, ' ');
+    field.classList.add('conversation-title-field');
+    const help = field.querySelector<HTMLElement>('.fine-print')!;
+    help.setAttribute('aria-live', 'polite');
+    const update = () => {
+      const value = input.value.trim(), count = titleWordCount(value);
+      input.setAttribute('aria-invalid', String(!!value && !validConversationTitle(value)));
+      help.textContent = this.english
+        ? count + '/' + MAX_TITLE_WORDS + ' words · up to ' + MAX_TITLE_LENGTH + ' characters'
+        : count + '/' + MAX_TITLE_WORDS + ' parole · massimo ' + MAX_TITLE_LENGTH + ' caratteri';
+      refresh();
+    };
+    input.addEventListener('input', update);
+    update();
+    return field;
+  }
+
   private conversationOptions(conversation: Conversation | undefined): void {
     if (this.view !== 'control' || this.choosingHome) return;
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
-      conversation?.title.trim() || this.t('Nuova conversazione'), 'conversation-options-dialog');
+      shortConversationTitle(conversation?.title ?? '') || this.t('Nuova conversazione'), 'conversation-options-dialog');
     const title = dialog.querySelector<HTMLElement>('.dialog-header > p')!;
     const identity = this.el('div', 'conversation-identity');
     title.replaceWith(identity);
@@ -2525,17 +2579,22 @@ export class ControlRoom {
     const cancel = () => this.button(this.t('Annulla'), () => dialog.close(), {className: 'button subtle'});
     const rename = () => {
       const original = latest(); if (!original) { dialog.close(); return; }
-      const form = this.el('form'), input = this.input('text', original.title);
-      input.maxLength = 200; input.required = true;
+      const form = this.el('form'), input = this.input('text', shortConversationTitle(original.title));
+      const initial = input.value; input.required = true;
       const save = this.el('button', 'button primary', this.t('Salva titolo')); save.type = 'submit'; save.disabled = true;
-      input.addEventListener('input', () => { save.disabled = !input.value.trim() || input.value.trim() === original.title; });
+      const titleField = this.conversationTitleField(input, this.t('Titolo della conversazione'), () => {
+        save.disabled = !validConversationTitle(input.value.trim()) || input.value.trim() === initial;
+      });
       const actions = this.el('div', 'dialog-actions'); actions.append(cancel(), save);
-      form.append(this.field(this.t('Titolo della conversazione'), input), error, actions);
+      form.append(titleField, error, actions);
       form.addEventListener('submit', event => { event.preventDefault(); if (save.disabled) return;
         void this.formAction(save, error, async () => {
           const changed = await this.api.request<Conversation>('PATCH', path, {title:input.value.trim(), expectedTitle:original.title});
           if (this.disposed || this.identityEpoch !== epoch) return;
-          const current = latest(); if (current) current.title = changed.title;
+          const current = latest(); if (current) {
+            current.title = changed.title;
+            current.updatedAt = changed.updatedAt;
+          }
           this.render(); dialog.close(); this.toast(this.t('Titolo aggiornato.'));
           await this.loading; await this.refresh();
         });
@@ -2551,9 +2610,10 @@ export class ControlRoom {
         const selected = this.conversationId === conversation.id;
         this.forgetConversation(conversation);
         this.data.conversations = this.data.conversations.filter(c => c.id !== conversation.id);
-        if (selected) { this.chooseConversation(); this.restoreAfterRemoval(conversation.id); }
+        if (selected) this.restoreAfterRemoval(conversation);
         this.render(); dialog.close(); this.toast(this.t('Conversazione eliminata.'));
-        this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus({ preventScroll: true });
+        if (this.choosingHome) (this.root.querySelector<HTMLElement>('#home-new-conversation') ?? this.q('#native-start-title')).focus({preventScroll:true});
+        else if (selected) this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus({ preventScroll: true });
         await this.refresh();
       }), {className:'button danger'});
       actions.append(back, confirm);
@@ -2651,13 +2711,6 @@ export class ControlRoom {
       if (busy) danger.append(this.el('p','fine-print',this.t('Concludi le attività aperte prima di eliminare il thread.')));
       groups.append(danger);
     }
-    const first = conversation.messages.find(m => m.role === 'user')?.text.trim();
-    const prefix = conversation.title.replace(/(?:…|\.{3})$/u, '').trim();
-    if (first && prefix && first.length > prefix.length && first.replace(/\s+/gu, ' ').startsWith(prefix.replace(/\s+/gu, ' '))) {
-      const preview = this.el('details', 'history-first-message');
-      preview.append(this.el('summary', '', this.t('Primo messaggio')), this.el('p', '', first));
-      body.append(preview);
-    }
     body.append(groups);
   }
 
@@ -2710,7 +2763,7 @@ export class ControlRoom {
     const anchorTop = anchor?.getBoundingClientRect().top;
     if (changed) this.renderedMessages.clear();
     const next: HTMLElement[] = [];
-    this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${conversation.title}` : this.t('Conversazione'));
+    this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t('Conversazione'));
     const reader = this.readingSharedChat;
     const note = this.q('#shared-chat-note');
     note.hidden = !reader;
@@ -3188,6 +3241,7 @@ export class ControlRoom {
 
   private updateComposer(): void {
     this.renderFollowupQueue();
+    this.renderDraftConflict();
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const mode = this.q<HTMLSelectElement>('#mode-select');
     const route = this.route(this.routeId), provider = this.provider(route?.providerId), account = this.account(route?.accountId);
@@ -3676,8 +3730,10 @@ export class ControlRoom {
     if (!this.data) return;
     const id = this.threadServerId;
     const server = id ? this.data.registeredServers?.find(server => server.id === id && server.canBrowse && server.state !== 'archived') : undefined;
-    this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,
-      id === 'desktop' ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined);
+    const desktopPath = id === 'desktop'
+      ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined;
+    this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,desktopPath,
+      desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : undefined);
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
@@ -3696,7 +3752,7 @@ export class ControlRoom {
     this.renderWorkspaceContext();
     this.q('#shell').toggleAttribute('data-awaiting-chat', this.choosingHome);
     const heading = this.q('#page-title');
-    const headingText = home ? this.t('Home') : chat ? this.conversation?.title.trim() || this.t('Nuova conversazione') : titles[this.view];
+    const headingText = home ? this.t('Home') : chat ? shortConversationTitle(this.conversation?.title ?? '') || this.t('Nuova conversazione') : titles[this.view];
     if (heading.textContent !== headingText) heading.textContent = headingText;
     heading.title = headingText;
     this.q('#page-view').toggleAttribute('data-project-page', this.view !== 'control' && projectViews.has(this.view));
@@ -3966,11 +4022,11 @@ export class ControlRoom {
     const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
     const registration = serverId ? this.data?.registeredServers?.find(server => server.id === serverId) : this.linkedServer(project);
     const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
-    if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registeredName);
+    if (this.readingSharedChat) return unavailable(this.t('Trascrizione condivisa in sola lettura'), registeredName ?? (chat && this.historyMachine(chat)));
     if (!project) return;
 
     if (serverId || registration) {
-      if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registeredName);
+      if (!registration || registration.state === 'archived') return unavailable(this.t('Server archiviato o non disponibile'), registeredName ?? (chat && this.historyMachine(chat)));
       const machineKey = registration.machineKey ?? registration.id;
       const machine = registeredName ?? registration.label;
       if (registration.state === 'pending' || registration.state === 'unavailable')
@@ -4001,7 +4057,7 @@ export class ControlRoom {
       return {kind:'editor',machine,path:chat?.editorChatFolder?.path ?? desktop.path,machineKey:desktop.device ?? desktop.host};
     }
     if (!project.targetId) return {kind:'missing',notice:this.t('Nessuna cartella collegata')};
-    return unavailable(this.t('Server archiviato o non disponibile'));
+    return unavailable(this.t('Server archiviato o non disponibile'), chat && this.historyMachine(chat));
   }
 
   private setWorkspaceHue(element: HTMLElement, machineKey?: string): void {
@@ -4424,7 +4480,7 @@ export class ControlRoom {
 
   private shareMessage(project:Project,conversation:Conversation,message:ChatMessage): void {
     const {say,el}=peopleControls(this.document,this.english);
-    const {dialog,body}=this.modal(say('Condividi nella discussione','Share in discussion'),conversation.title);
+    const {dialog,body}=this.modal(say('Condividi nella discussione','Share in discussion'),shortConversationTitle(conversation.title));
     dialog.dataset.teamProject=project.id;
     const form=el('form'),text=el('textarea');text.rows=6;text.value=message.text;
     const error=el('p','form-error'),count=el('small','fine-print');error.hidden=true;
@@ -4677,15 +4733,16 @@ export class ControlRoom {
       const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter(run => [run.goal, ...run.tasks.map(task => task.label), ...this.data!.artifacts.filter(item => item.runId === run.id).map(item => item.name)].join(' ').toLocaleLowerCase().includes(query));
       if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
       const section = this.el('section', `journey-thread${conversation.branch ? ' branch' : ''}`);
-      const title = this.button('', () => this.selectConversation(conversation), { className: 'text-button thread-title', icon: conversation.branch ? 'git' : 'conversations', title: conversation.title });
-      title.append(this.el('span', 'journey-thread-title', conversation.title));
+      const label = shortConversationTitle(conversation.title);
+      const title = this.button('', () => this.selectConversation(conversation), { className: 'text-button thread-title', icon: conversation.branch ? 'git' : 'conversations', title: label });
+      title.append(this.el('span', 'journey-thread-title', label));
       section.append(title);
-      if (conversation.branch) { const parent = conversations.find(item => item.id === conversation.branch?.conversationId); if (parent) section.append(this.el('small', '', this.t`Ramo da ${parent.title}`)); }
+      if (conversation.branch) { const parent = conversations.find(item => item.id === conversation.branch?.conversationId); if (parent) section.append(this.el('small', '', this.t`Ramo da ${shortConversationTitle(parent.title)}`)); }
       for (const run of matchingRuns) {
         const label = run.mode === 'mission' ? this.t('Missione') : this.t('Conversazione');
         const control = this.button('', () => this.openRun(run, 'journey'), { className: 'journey-run' });
         control.id = `journey-run-${run.id}`;
-        control.setAttribute('aria-label', `${label} · ${conversation.title} · ${this.dateTime(run.createdAt)} · ${this.labels[run.status] ?? run.status}`);
+        control.setAttribute('aria-label', `${label} · ${shortConversationTitle(conversation.title)} · ${this.dateTime(run.createdAt)} · ${this.labels[run.status] ?? run.status}`);
         if (activeRun?.id === run.id) control.setAttribute('aria-current', 'true');
         control.append(this.el('span', 'journey-run-title', label), this.el('time', '', this.dateTime(run.createdAt)), this.pill(run.status)); section.append(control);
       }
@@ -5128,7 +5185,7 @@ export class ControlRoom {
     const available = !!parent || !!this.data?.chatArchive?.ids.includes(branch.conversationId);
     const index = chat.messages.findIndex(message => message.id === branch.messageId);
     const number = branch.messageNumber ?? (index >= 0 ? (chat.messageWindow?.before ?? 0) + index + 1 : undefined);
-    const label = parent ? this.t`Origine del ramo · ${parent.title}` : this.t('Conversazione di origine');
+    const label = parent ? this.t`Origine del ramo · ${shortConversationTitle(parent.title)}` : this.t('Conversazione di origine');
     const point = number ? this.t` · messaggio ${number}` : '';
     const text = available ? label + point : this.t('Conversazione di origine non disponibile');
     const previous = slot.firstElementChild as HTMLElement | null;
@@ -5179,10 +5236,10 @@ export class ControlRoom {
     const inScope = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === conversation.id;
     const form = this.el('form');
     const source = this.el('div','branch-source');
-    source.append(this.el('span','fine-print',this.t('Conversazione di origine')), this.el('strong','branch-source-title',conversation.title));
-    const defaultTitle = this.t`Ramo · ${conversation.title}`.slice(0,200);
+    source.append(this.el('span','fine-print',this.t('Conversazione di origine')), this.el('strong','branch-source-title',shortConversationTitle(conversation.title)));
+    const defaultTitle = branchTitle(conversation.title, this.english ? 'Branch' : 'Ramo');
     const title = this.input('text', '', defaultTitle);
-    title.name = 'title'; title.maxLength = 200;
+    title.name = 'title';
     const anchor = this.el('select'); anchor.name = 'messageId'; anchor.required = true;
     const preview = this.el('div','branch-preview'); preview.setAttribute('aria-live','polite'); preview.setAttribute('aria-atomic','true');
     const submit = this.el('button', 'button primary', this.t('Crea e apri ramo')); submit.type = 'submit';
@@ -5198,7 +5255,7 @@ export class ControlRoom {
     const updatePreview = () => {
       const index = snapshot.messages.findIndex(message => message.id === anchor.value);
       const message = snapshot.messages[index];
-      submit.disabled = !message;
+      submit.disabled = !message || (!!title.value.trim() && !validConversationTitle(title.value.trim()));
       if (!message) { preview.textContent = this.t('Scegli un messaggio concluso per creare il ramo.'); return; }
       const n = numberAt(index);
       const range = n === 1 ? this.t('Il ramo include il primo messaggio.') : this.t`Il ramo include i messaggi da 1 a ${n}.`;
@@ -5240,7 +5297,7 @@ export class ControlRoom {
     anchor.addEventListener('change', updatePreview);
     const actions = this.el('div','dialog-actions');
     actions.append(this.button(this.t('Annulla'), () => dialog.close(), {className:'button subtle'}), submit);
-    form.append(source, this.field(this.t('Punto di partenza'), anchor), earlier, preview, this.field(this.t('Nome del ramo (facoltativo)'), title), error, actions);
+    form.append(source, this.field(this.t('Punto di partenza'), anchor), earlier, preview, this.conversationTitleField(title, this.t('Nome del ramo (facoltativo)'), updatePreview), error, actions);
     body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -5600,7 +5657,7 @@ export class ControlRoom {
   private memoryCard(memory: Memory): HTMLElement {
     const card = this.el('article', 'knowledge-card'); card.dataset.memoryId = memory.id; const head = this.el('div', 'row spread'); head.append(this.el('h3', '', memory.title), this.pill(memory.status));
     card.append(head, this.el('div', 'body', memory.content));
-    const sources = memory.sourceIds.map(id => this.data!.artifacts.find(item => item.id === id)?.name ?? this.data!.runs.find(item => item.id === id)?.goal ?? this.data!.conversations.find(item => item.id === id)?.title ?? id);
+    const sources = memory.sourceIds.map(id => this.data!.artifacts.find(item => item.id === id)?.name ?? this.data!.runs.find(item => item.id === id)?.goal ?? (shortConversationTitle(this.data!.conversations.find(item => item.id === id)?.title ?? '') || id));
     card.append(this.el('p', 'provenance', this.t`Revisione ${memory.revision} · ${memory.kind === 'method' ? this.t('Metodo di lavoro') : memory.kind === 'decision' ? this.t('Decisione') : memory.kind === 'brief' ? 'Brief' : this.t('Documento')} · ${memory.indexed ? this.t('Indicizzata') : this.t('Indice lessicale')}${sources.length ? this.t` · Fonti: ${sources.join(', ')}` : this.t(' · Fonte: inserimento esplicito')}`));
     const actions = this.el('div', 'card-actions');
     const mayManage = this.canWrite && (memory.ownerId === this.data!.user.id || this.data!.user.role === 'admin');
@@ -6585,7 +6642,7 @@ export class ControlRoom {
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
     this.personalView = undefined;
-    this.draftSync?.dispose(); this.draftSync = undefined; this.draftConflicts.clear(); this.remotePosition = undefined;
+    this.draftSync?.dispose(); this.draftSync = undefined; this.remotePosition = undefined;
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
@@ -7935,7 +7992,7 @@ export class ControlRoom {
     const source = this.select([
       { value: '', label: this.t('Inserimento esplicito') },
       ...this.data!.artifacts.filter(item => item.projectId === this.projectId).map(item => ({ value: item.id, label: item.name })),
-      ...this.data!.conversations.filter(item => item.projectId === this.projectId).map(item => ({ value: item.id, label: this.t`Conversazione · ${item.title}` })),
+      ...this.data!.conversations.filter(item => item.projectId === this.projectId).map(item => ({ value: item.id, label: this.t`Conversazione · ${shortConversationTitle(item.title)}` })),
     ], memory?.sourceIds[0] ?? '');
     if (!memory) form.append(this.field(this.t('Fonte della proposta'), source));
     const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', memory ? this.t('Salva revisione') : this.t('Crea proposta')); submit.type = 'submit'; form.append(error, submit); body.append(form);
@@ -8011,8 +8068,7 @@ export class ControlRoom {
     if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
     if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
     const choice = server?.id === 'desktop' ? this.desktopChoice : undefined;
-    if (server?.id === 'desktop' && (!choice || (!this.choosingHome &&
-        choice.path !== (this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path)))) {
+    if (server?.id === 'desktop' && !choice) {
       this.desktopWorkspaceDialog(true);
       return;
     }
@@ -8205,7 +8261,7 @@ export class ControlRoom {
   private async taskAction(task: AgentTask, action: 'pause' | 'resume' | 'cancel'): Promise<void> { await this.api.request('POST', `/api/tasks/${encodeURIComponent(task.id)}/${action}`, this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id)))); if (action === 'resume') this.taskProgress.delete(task.id); await this.refresh(); }
   private taskSteerDialog(task: AgentTask): void { const { dialog, body } = this.modal(this.t`Guida ${this.roleLabels[task.role] ?? this.t('l’agente')}`, this.t('L’istruzione riguarda questa attività. Se l’agente è al lavoro viene messo in pausa; gli altri rami indipendenti possono continuare.')); const form = this.el('form'); const text = this.el('textarea'); text.rows = 5; text.required = true; text.maxLength = 12000; text.placeholder = this.t('Indica cosa deve cambiare in questa attività…'); const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', this.t('Invia all’agente')); submit.type = 'submit'; form.append(this.field(task.label, text), error, submit); body.append(form); form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { await this.api.request('POST', `/api/tasks/${encodeURIComponent(task.id)}/steer`, { text: text.value, ...this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id))) }); await this.refresh(); dialog.close(); }); }); text.focus(); }
   private initDraftSync(): void {
-    this.draftSync?.dispose(); this.draftConflicts.clear();
+    this.draftSync?.dispose();
     const epoch = this.identityEpoch;
     this.draftSync = new DraftSync(this.api, (key, draft) => {
       if (epoch !== this.identityEpoch || this.disposed) return;
@@ -8216,37 +8272,70 @@ export class ControlRoom {
         else this.routingOverrides.delete(key);
       }
       if (key === `${this.projectId}/${this.conversationId || 'new'}`) { this.restoreDraft(false); this.renderAttachments(); this.updateComposer(); }
-    }, (key, remote) => {
-      if (epoch !== this.identityEpoch || this.disposed) return;
-      this.draftConflicts.set(key, remote); this.renderDraftConflict();
+    }, key => {
+      if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
     }, this.data?.workbenchFeatures?.personalPicker === true);
     if (!this.root.querySelector('#draft-conflict')) {
-      const button = this.button(this.t('Confronta bozze'), () => this.draftConflictDialog(), { className: 'button small subtle' });
-      button.id = 'draft-conflict'; button.hidden = true; this.q('#composer').before(button);
+      const button = this.button('', () => this.draftConflictDialog(), { className: 'icon-button', icon: 'layers' });
+      button.id = 'draft-conflict'; button.hidden = true; button.setAttribute('aria-haspopup','dialog');
+      this.q('#attach-file').after(button);
     }
+    this.renderDraftConflict();
   }
   private renderDraftConflict(): void {
     const button = this.root.querySelector<HTMLButtonElement>('#draft-conflict');
-    if (button) button.hidden = !this.draftConflicts.has(`${this.projectId}/${this.conversationId || 'new'}`);
+    if (!button) return;
+    const remote = this.draftSync?.conflictFor(this.routingKey);
+    button.hidden = !remote || this.choosingHome || this.readingSharedChat;
+    if (button.hidden || !remote) return;
+    const local = this.drafts.get(this.routingKey);
+    button.disabled = this.sending;
+    button.title = (local?.text || local?.attachmentIds.length || remote.text || remote.attachmentIds.length)
+      ? this.t('Confronta bozze') : this.t('Confronta le scelte del modello');
+    button.setAttribute('aria-label', button.title);
   }
   private draftConflictDialog(): void {
-    const key = `${this.projectId}/${this.conversationId || 'new'}`, remote = this.draftConflicts.get(key);
-    if (!remote) return;
-    const { dialog, body } = this.modal(this.t('Due bozze per questa conversazione'), this.t('Un’altra finestra ha salvato una versione diversa. Entrambe restano disponibili finché scegli.'));
-    const localDraft = this.drafts.get(key);
-    const local = this.el('textarea'); local.readOnly = true; local.rows = 7; local.value = localDraft?.text ?? '';
-    const other = this.el('textarea'); other.readOnly = true; other.rows = 7; other.value = remote.text;
-    const compareEfforts = localDraft?.reasoningEffort !== remote.reasoningEffort;
-    const compareChoice = (draft: DraftContent | undefined) => {
-      if (!compareEfforts) return undefined;
-      const model = draft?.routeId && this.route(draft.routeId);
-      const effort = draft?.reasoningEffort ? this.reasoningLabel(draft.reasoningEffort) : this.english ? 'Default' : 'Predefinito';
-      return model ? `${model.label} · ${effort}` : effort;
-    };
-    body.append(this.field(this.t('Questa finestra'), local, compareChoice(localDraft)), this.field(this.t('Bozza sul coordinator'), other, compareChoice(remote)));
-    for (const useLocal of [true, false]) body.append(this.button(useLocal ? this.t('Mantieni questa bozza') : this.t('Usa la bozza del coordinator'), async () => {
-      this.draftConflicts.delete(key); await this.draftSync?.resolve(key, remote, useLocal); this.renderDraftConflict(); dialog.close();
-    }, { className: 'button full' }));
+    const key = this.routingKey, sync = this.draftSync, remote = sync?.conflictFor(key), local = this.drafts.get(key);
+    if (!sync || !remote || !local || this.sending || this.choosingHome || this.readingSharedChat) return;
+    const { dialog, body } = this.modal(this.q<HTMLButtonElement>('#draft-conflict').title,
+      this.t('Un’altra finestra ha salvato una versione diversa. Scegli quale tenere senza inviarla.'), 'draft-comparison');
+    const versions = this.el('div','draft-versions'), actions = this.el('div','dialog-actions');
+    for (const draft of [local,remote]) {
+      const useLocal = draft === local;
+      const title = useLocal ? this.t('Questa finestra') : this.t('Altra finestra');
+      const card = this.el('section','draft-version');
+      const model = this.route(draft.routeId);
+      const info = [!draft.routeId || draft.routing?.intentRouting ? this.t('Modello automatico') : this.inferenceModelLabel(model) || draft.routeId];
+      if (draft.reasoningEffort) info.push(this.reasoningLabel(draft.reasoningEffort));
+      if (draft.routing) info.push(draft.routing.strategy === 'pinned' ? this.t('Modello e account fissi') :
+        draft.routing.accountSelection === 'same-model' ? this.t('Stesso modello') : this.t('Alternativa autorizzata'));
+      card.append(this.el('strong','',title),this.el('p','fine-print',info.join(' · ')));
+      if (local.text || remote.text) {
+        const preview = this.el('textarea');
+        preview.readOnly = true; preview.rows = 5; preview.value = draft.text;
+        preview.placeholder = this.t('Nessun testo'); preview.setAttribute('aria-label',title);
+        card.append(preview);
+      }
+      if (draft.attachmentIds.length) {
+        const files = draft.attachmentIds.map(id=>this.data?.artifacts.find(item=>item.projectId===this.projectId && item.id===id)?.name ?? this.t('Allegato non disponibile'));
+        card.append(this.el('p','fine-print',files.join(' · ')));
+      }
+      if ((draft.text || draft.attachmentIds.length) && this.turnWorkspace() && draft.expectedWorkspace !== this.turnWorkspace())
+        card.append(this.el('p','fine-print',this.t('Verifica la cartella prima di inviare.')));
+      versions.append(card);
+      actions.append(this.button(useLocal ? this.t('Mantieni questa versione') : this.t('Usa l’altra versione'), async () => {
+        if (key !== this.routingKey || sync !== this.draftSync || local !== this.drafts.get(key) || sync.conflictFor(key) !== remote) {
+          dialog.close(); return;
+        }
+        await sync.resolve(key, remote, useLocal);
+        if (sync !== this.draftSync || this.disposed) return;
+        this.renderDraftConflict();
+        if (sync.conflictFor(key) === remote) throw new Error(this.t('Salvataggio non riuscito. Riprova.'));
+        dialog.close();
+        if (key === this.routingKey) this.q('#message-input').focus();
+      }, { className: useLocal ? 'button primary' : 'button' }));
+    }
+    body.append(versions,actions);
   }
   private personalPickerDraft() {
     const routing = this.data?.workbenchFeatures?.personalPicker && this.routingOverrides.get(this.routingKey);
@@ -8259,10 +8348,19 @@ export class ControlRoom {
     const key = `${this.projectId}/${this.conversationId || 'new'}`;
     const text = this.q<HTMLTextAreaElement>('#message-input').value;
     const previous = this.drafts.get(key);
+    // Visiting a chat displays an inherited model. Navigation alone must not
+    // turn it into a personal preference competing with another window.
+    if (!text && !this.selectedAttachments.length && !previous?.text && !previous?.attachmentIds.length &&
+        !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === undefined &&
+        !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
     const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : undefined;
     const draft = { text, attachmentIds: this.selectedAttachments.map(item => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
     this.drafts.set(key, draft); this.draftSync?.change(key, draft);
-    if (this.drafts.size > 100) this.drafts.delete(this.drafts.keys().next().value!);
+    this.renderDraftConflict();
+    if (this.drafts.size > 100) {
+      const oldest = [...this.drafts.keys()].find(id => id !== key && !this.draftSync?.conflictFor(id));
+      if (oldest) this.drafts.delete(oldest);
+    }
     if (this.draftTimer) { clearTimeout(this.draftTimer); if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey); }
     this.draftTimerKey = key;
     // Save each captured conversation even when navigation moves to another RC.

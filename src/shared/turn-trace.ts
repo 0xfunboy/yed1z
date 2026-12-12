@@ -26,7 +26,7 @@ export interface TerminalReceipt {
     exitCode?: number | null;
 }
 
-function redact(value: string): string {
+export function redactSensitiveText(value: string): string {
     return value.replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [redacted]')
         .replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]')
         .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
@@ -35,9 +35,9 @@ function redact(value: string): string {
 export function terminalReceipt(command: string | string[], cwd: string | undefined, output: string | undefined, truncated: boolean, exitCode?: number | null): TerminalReceipt {
     // Render argv for inspection, preserving each argument boundary. The receipt is never executable.
     const display = Array.isArray(command) ? command.map(arg => /^[a-z0-9/:.,_=@%+-]+$/i.test(arg) ? arg : JSON.stringify(arg)).join(' ') : command;
-    const clean = output === undefined ? undefined : redact(output);
+    const clean = output === undefined ? undefined : redactSensitiveText(output);
     return {
-        command: redact(display).slice(0, 2048) + (display.length > 2048 ? '…' : ''),
+        command: redactSensitiveText(display).slice(0, 2048) + (display.length > 2048 ? '…' : ''),
         cwd, output: clean?.slice(-4096), outputTruncated: truncated || (clean?.length ?? 0) > 4096, exitCode,
     };
 }

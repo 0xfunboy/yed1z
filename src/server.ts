@@ -1,4 +1,5 @@
 import { AUTO_COMPACTION_PERCENT } from './shared/context-budget.ts';
+import { branchTitle, validConversationTitle, MAX_TITLE_LENGTH, MAX_TITLE_WORDS } from './shared/conversation-title.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
 import {createDiffAttachment} from './turn-evidence.ts';
 import { existsSync,readFileSync,realpathSync } from 'node:fs';
@@ -66,6 +67,13 @@ import { configuredWebSearchProvider, searchWeb } from './web-search.ts';
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
+
+function explicitConversationTitle(value: unknown): string {
+    const title = str(value, 'Titolo', 200).trim().replace(/\s+/gu, ' ');
+    assert(validConversationTitle(title), 400, 'INVALID',
+        `Usa al massimo ${MAX_TITLE_WORDS} parole e ${MAX_TITLE_LENGTH} caratteri per il titolo.`);
+    return title;
+}
 
 export class Application {
     readonly editorWorkspaces: EditorWorkspaces;
@@ -235,7 +243,10 @@ export class Application {
         assert(b.intentRouting === undefined || typeof b.intentRouting === 'boolean' && (!b.intentRouting || !b.routeId), 400, 'ROUTING', 'Scegli Auto o un modello per la conversazione.');
         if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection, true);
         assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 100000, 413, 'LIMIT', 'Archivio personale pieno: esporta le conversazioni prima di crearne altre.');
-        const c: Conversation = { id: id('conv'), ...(scope && {serverScope:scope}), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
+        const automaticTitle = b.title === undefined || b.title === '';
+        const c: Conversation = { id: id('conv'), ...(scope && {serverScope:scope}), projectId: project.id, ownerId: user.id,
+            automaticTitle, title: automaticTitle ? 'Nuova conversazione' : explicitConversationTitle(b.title),
+            routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
         if (editorChatFolder) c.editorChatFolder = editorChatFolder;
         this.store.put('conversation', c);
         if (b.visibility === 'project') setConversationVisibility(this.store,user,c.id,'project',0);
@@ -1168,7 +1179,7 @@ export class Application {
             assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=? AND project=?").get(user.id,parent.projectId)?.n) < 250, 413, 'LIMIT', 'Limite conversazioni raggiunto.');
             const createdAt = now();
             const branch: Conversation = { ...parent, id: id('conv'), createdAt, updatedAt: createdAt, messages, historyRevision: undefined,
-                title: input.title === undefined ? ('Ramo · ' + parent.title).slice(0, 200) : str(input.title, 'Titolo', 200),
+                automaticTitle: false, title: input.title === undefined ? branchTitle(parent.title) : explicitConversationTitle(input.title),
                 branch: { conversationId: parent.id, messageId, messageNumber: index + 1, createdAt } };
             this.store.put('conversation', branch);
             this.changed(user, parent.projectId);
@@ -1238,14 +1249,15 @@ export class Application {
             const c = this.store.own<Conversation>(user, 'conversation', key);
             if (input) {
                 assert(Object.keys(input).every(k => k === 'title' || k === 'expectedTitle'), 400, 'INVALID', 'Puoi modificare solo il titolo.');
-                const title = str(input.title, 'Titolo', 200).trim();
+                const title = explicitConversationTitle(input.title);
                 if (input.expectedTitle !== undefined) {
                     const expected = str(input.expectedTitle, 'Titolo precedente', 200, true);
                     assert(c.title === expected || c.title === title, 409, 'TITLE_CONFLICT', 'Il titolo è cambiato in un’altra finestra. Aggiorna la conversazione.');
                 }
-                if (title !== c.title) {
+                if (title !== c.title || c.automaticTitle !== false) {
                     c.title = title;
-                    c.updatedAt = now();
+                    c.automaticTitle = false;
+                    c.updatedAt = new Date(Math.max(Date.now(), Date.parse(c.updatedAt) + 1)).toISOString();
                     this.store.put('conversation', c);
                     this.changed(user, c.projectId);
                 }

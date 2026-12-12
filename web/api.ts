@@ -13,6 +13,10 @@ export class ApiError extends Error {
 
 export type ClaudeHostStatus = 'signed-in' | 'sign-in-required' | 'not-installed' | 'workspace-untrusted' | 'unknown';
 
+export type DesktopTerminalTarget = { userId: string; path: string } & (
+  { choiceId: string; conversationId?: never } | { conversationId: string; choiceId?: never }
+);
+
 export interface ClientApi {
   readonly native: boolean;
   readonly windowedHistory?: boolean;
@@ -40,6 +44,7 @@ export interface ClientApi {
   chooseEditorProjectFolder?(expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   chooseDesktopWorkspace?(action: 'home' | 'choose'): Promise<{ id: string; path: string } | undefined>;
+  openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -243,6 +248,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     chooseEditorProjectFolder: expectedCurrent => hostRequest<EditorProjectFolderChoice | undefined>({ type: 'chooseEditorProjectFolder', expectedCurrent }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     chooseDesktopWorkspace: action => hostRequest<{ id: string; path: string } | undefined>({ type:'chooseDesktopWorkspace', action }),
+    openDesktopTerminal: target => hostRequest<void>({ type: 'openDesktopTerminal', target }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),

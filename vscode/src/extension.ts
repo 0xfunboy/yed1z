@@ -178,9 +178,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopTerminal'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
       try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
         : message.type === 'chooseDesktopWorkspace' ? await this.editorSessions.chooseDesktopWorkspace(await this.client(),message.action)
+        : message.type === 'openDesktopTerminal' ? await this.editorSessions.openDesktopTerminal(await this.client(),message.target)
         : message.type === 'openDesktopRoot' ? await this.openDesktopRoot(message.path)
         : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
         : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()

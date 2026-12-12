@@ -471,6 +471,32 @@ test('server conversations reuse a verified personal root and keep legacy direct
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:'visible/public-report.txt'}));
 });
 
+test('archived history keeps its last accessible server label and final chat title without restoring access',async t=>{
+    const f=await fixture(t);
+    f.app.config.workspaceTeamUserIds=[f.owner.user.id];
+    const server='configured:local', url='/api/workbench/servers/'+encodeURIComponent(server);
+    const created=await f.api<{conversation:Conversation;project:Project}>(f.owner.token,url+'/conversations','POST',{title:'Prova'});
+    assert.equal(created.status,201);
+    const {conversation,project}=created.data, title='Collaudo del terminale';
+    const rename=await f.api(f.owner.token,'/api/conversations/'+conversation.id,'PATCH',{title,expectedTitle:conversation.title});
+    assert.equal(rename.status,200);
+    const machine='Server di sviluppo';
+    const update=await f.api<WorkbenchServer>(f.admin.token,url,'PATCH',{label:machine,expectedVersion:1});
+    assert.equal(update.status,200);
+    const archive=await f.api<WorkbenchServer>(f.admin.token,url,'DELETE',{expectedVersion:update.data.version});
+    assert.equal(archive.status,200);
+    assert.equal((await f.api(f.admin.token,url,'PATCH',{label:'Nuovo nome privato',expectedVersion:archive.data.version})).status,200);
+    await f.restart();
+    const boot=(await f.api<Bootstrap>(f.owner.token,'/api/bootstrap')).data;
+    assert.ok(!boot.registeredServers?.some(item=>item.id===server));
+    assert.equal(boot.projects.find(item=>item.id===project.id)?.name,machine);
+    const page=(token:string)=>f.api<{items:Conversation[]}>(token,'/api/workbench/servers/archive/conversations');
+    const items=(await page(f.owner.token)).data.items;
+    assert.deepEqual(items.map(item=>[item.id,item.serverId,item.title]),[[conversation.id,server,title]]);
+    assert.equal((await page(f.stranger.token)).data.items.length,0);
+    assert.equal((await f.api(f.owner.token,url+'/conversations','POST',{})).status,404);
+});
+
 test('server conversation creation rechecks authorization after runner attestation and rolls back invalid first requests',async t=>{
     const f=await fixture(t);f.app.config.workspaceTeamUserIds=[f.owner.user.id];
     const route='/api/workbench/servers/configured%3Alocal/conversations';

@@ -1,3 +1,4 @@
+import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import type { Conversation, Project, ProjectJourneyDetail, ProjectJourneyNote, ProjectJourneyPage, ProjectJourneyThread } from '../src/contracts.ts';
 import type { ClientApi } from './api.ts';
 import { peopleControls, teamRequestId } from './project-developers.ts';
@@ -99,7 +100,7 @@ export class ProjectJourney {
     for(const row of visible){
       const choose=button('',()=>this.actions.thread(row.id),'project-thread-choice');
       choose.dataset.projectThread=row.id;
-      const name=row.personal ? row.title : row.sharedTitle || say('Conversazione condivisa','Shared conversation');
+      const name=row.personal ? shortConversationTitle(row.title) : row.sharedTitle || say('Conversazione condivisa','Shared conversation');
       if(this.selected?.id===row.id)choose.setAttribute('aria-current','true');
       const facts=[row.ownerName,this.actions.date(row.updatedAt)];
       if(row.runCount) facts.push(String(row.runCount)+' '+say('attività','runs'));
@@ -152,7 +153,7 @@ export class ProjectJourney {
     const {el,say,button}=this.ui;
     const data=selected.detail,notes=selected.notes;if(!data||!notes)return;
     const thread=data.thread, mine=thread.ownerId===this.actions.ownerId;
-    const threadTitle=mine?thread.title:thread.sharedTitle || say('Conversazione condivisa','Shared conversation');
+    const threadTitle=mine?shortConversationTitle(thread.title):thread.sharedTitle || say('Conversazione condivisa','Shared conversation');
     const head=el('header','project-thread-head'),title=el('h3','',threadTitle);
     title.tabIndex=-1;head.append(title,el('span','fine-print',thread.ownerName+' · '+this.actions.date(thread.createdAt)));
     const error=el('p','form-error');error.setAttribute('role','alert');error.hidden=true;

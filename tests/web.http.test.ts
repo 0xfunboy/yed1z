@@ -65,6 +65,31 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
 
+test('deleting a server chat keeps the selected server for the next conversation', async t => {
+  const f = await realUi(t,'admin');
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  const create = async () => {
+    f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+    await eventually(() => f.dom.window.location.hash.includes('conversation='),'Server conversation did not open');
+    const hash = new URLSearchParams(f.dom.window.location.hash.slice(1));
+    assert.equal(hash.get('server'),'configured:local');
+    return f.app.store.require<Conversation>('conversation',hash.get('conversation')!);
+  };
+  const first = await create();
+  f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
+  f.button('Elimina conversazione').click();
+  f.button('Conferma eliminazione').click();
+  await eventually(() => !!f.root.querySelector('#home-new-conversation'),'Expected the same server after deletion');
+  const hash = new URLSearchParams(f.dom.window.location.hash.slice(1));
+  assert.equal(hash.get('server'),'configured:local');
+  assert.equal(hash.has('conversation'),false);
+  const second = await create();
+  assert.notEqual(first.id,second.id);
+  assert.equal(second.projectId,first.projectId);
+  assert.equal(second.serverScope?.path,first.serverScope?.path);
+  assert.equal(f.requests.filter(call=>call.method==='POST' && call.path==='/api/workbench/servers/configured%3Alocal/conversations').length,2);
+});
+
 test('server Home opens and creates conversations, including history across legacy project bindings', async t => {
   const f = await realUi(t,'admin');
   const start = () => f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!;
@@ -109,6 +134,38 @@ test('server Home opens and creates conversations, including history across lega
   f.root.querySelector<HTMLButtonElement>('#working-folder-picker [data-start-server="archive"]')!.click();
   await eventually(() => !!f.root.querySelector('#home-history [data-conversation-id="archive-chat"]'),'Unbound history missing');
   assert.equal(f.root.querySelector('#home-new-conversation'),null);
+});
+
+test('archive shows the saved server and latest chat name alongside disconnected PCs without exposing paths', async t => {
+  const f = await realUi(t,'admin');
+  const response = await f.dom.window.fetch('/api/workbench/servers/configured%3Alocal/conversations', {
+    method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({title:'Conversazione precedente'})});
+  assert.equal(response.status,201);
+  const {conversation,project} = await response.json() as {conversation:Conversation;project:Project};
+  const offline = f.app.store.put<Project>('project',{...project,id:'historic-home',serverId:'retired',name:'Server-Laboratorio',
+    targetId:'retired-target',serverDirectory:undefined,serverConversationHome:true});
+  const personal = f.app.store.put<Project>('project',{...project,id:'old-pc',serverId:undefined,targetId:undefined,serverDirectory:undefined,
+    serverConversationHome:undefined,editorFolder:{path:'C:/Users/Test',host:'PERSONAL-PC',deviceRoot:true,device:'other-device'}});
+  for (const context of [offline, personal]) {
+    f.app.store.put<Conversation>('conversation',{...conversation,id:'chat-'+context.id,projectId:context.id,serverId:context.serverId,serverScope:undefined});
+  }
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="archive"]')!.click();
+  const entry = (id: string) => f.root.querySelector<HTMLButtonElement>('#home-history [data-conversation-id="chat-'+id+'"]');
+  await eventually(() => !!entry(personal.id) && !!entry(offline.id), 'Missing history for disconnected machines');
+  assert.equal(entry(personal.id)!.querySelector('.history-machine')?.textContent,'PERSONAL-PC');
+  assert.doesNotMatch(entry(personal.id)!.textContent!,/Users/);
+  assert.equal(entry(offline.id)!.querySelector('.history-machine')?.textContent,'Server-Laboratorio');
+  const rename = await f.dom.window.fetch('/api/conversations/chat-historic-home', {method:'PATCH',
+    headers:{'content-type':'application/json'},body:JSON.stringify({title:'Migrazione completata',expectedTitle:conversation.title})});
+  assert.equal(rename.status,200);
+  await f.client.refresh();
+  await eventually(() => entry(offline.id)?.querySelector('strong')?.textContent === 'Migrazione completata', 'Archive retained old title');
+  assert.equal(entry(offline.id)!.querySelector('.history-machine')?.textContent,'Server-Laboratorio');
+  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+  entry(offline.id)!.click();
+  await eventually(() => f.root.querySelector('#page-title')?.textContent === 'Migrazione completata','Archive header lost latest title');
+  assert.equal(f.root.querySelector('#workspace-context-machine')?.textContent,'Server-Laboratorio');
 });
 
 test('a restricted starting folder keeps history, suppresses file actions, and preserves explicit registration when another root is available', async t => {

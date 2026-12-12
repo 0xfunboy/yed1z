@@ -4,8 +4,12 @@ import type { ClientApi } from './api.ts';
 export type DraftContent = Pick<ConversationDraft, 'text' | 'attachmentIds' | 'routeId' | 'routing' | 'reasoningEffort' | 'expectedWorkspace'>;
 const content = (draft: DraftContent): DraftContent => ({ text: draft.text, attachmentIds: [...draft.attachmentIds], routeId: draft.routeId, ...(draft.expectedWorkspace && {expectedWorkspace:draft.expectedWorkspace}),
     ...(draft.routing && {routing:structuredClone(draft.routing)}), ...(draft.reasoningEffort !== undefined && {reasoningEffort:draft.reasoningEffort}) });
+// The coordinator normalizes property order, but the order of fallback routes matters.
+const policyKey = (draft: DraftContent) => draft.routing && JSON.stringify(draft.routing, (_key, value) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
 const same = (a: DraftContent, b: DraftContent) => a.text === b.text && a.expectedWorkspace === b.expectedWorkspace && a.routeId === b.routeId && a.reasoningEffort === b.reasoningEffort &&
-  JSON.stringify(a.routing) === JSON.stringify(b.routing) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
+  policyKey(a) === policyKey(b) && JSON.stringify(a.attachmentIds) === JSON.stringify(b.attachmentIds);
 
 /** Per-conversation optimistic concurrency. Never replace another client's unsent text silently. */
 export class DraftSync {
@@ -16,11 +20,24 @@ export class DraftSync {
   private values = new Map<string, DraftContent>();
   private revisions = new Map<string, number>();
   private dirty = new Set<string>();
-  private conflicts = new Set<string>();
+  private conflicts = new Map<string, ConversationDraft>();
   private pending = new Map<string, Promise<void>>();
   private disposed = false;
   private forgotten = new Set<string>();
   private unavailable(key: string): boolean { return this.disposed || this.forgotten.has(key); }
+  conflictFor(key: string): ConversationDraft | undefined { return this.conflicts.get(key); }
+  private compare(key: string, remote: ConversationDraft): void {
+    const local = this.values.get(key);
+    if (!local || this.unavailable(key) || !Number.isInteger(remote?.revision)) return;
+    if (same(local, remote)) {
+      this.revisions.set(key, remote.revision);
+      this.dirty.delete(key);
+      this.conflicts.delete(key);
+      return;
+    }
+    this.conflicts.set(key, remote);
+    this.conflict(key, remote);
+  }
   forget(key: string): void {
     this.forgotten.add(key); this.values.delete(key); this.revisions.delete(key);
     this.dirty.delete(key); this.conflicts.delete(key);
@@ -36,9 +53,10 @@ export class DraftSync {
       if (this.unavailable(key) || this.revisions.has(key) || !remote || !Number.isInteger(remote.revision)) return;
       this.revisions.set(key, remote.revision);
       const local = this.values.get(key);
-      if (this.dirty.has(key) && local && !same(local, remote)) {
+      if (this.dirty.has(key) && local) {
         const changedPicker = remote.revision > 0 && remote.routeId && remote.routeId !== local.routeId;
-        if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== undefined) { this.conflicts.add(key); this.conflict(key, remote); }
+        if (remote.text || remote.attachmentIds.length || remote.routing || changedPicker || remote.reasoningEffort !== undefined || same(local, remote))
+          this.compare(key, remote);
         return;
       }
       this.values.set(key, content(remote)); this.changed(key, remote);
@@ -48,6 +66,8 @@ export class DraftSync {
     if (this.unavailable(key)) return;
     if (!same(this.values.get(key) ?? { text: '', attachmentIds: [], routeId: '' }, draft)) {
       this.values.set(key, structuredClone(draft)); this.dirty.add(key);
+      const remote = this.conflicts.get(key);
+      if (remote && same(draft, remote)) this.compare(key, remote);
     }
   }
   async save(key: string): Promise<void> {
@@ -63,7 +83,7 @@ export class DraftSync {
   }
   private async write(key: string): Promise<void> {
     await this.load(key);
-    if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key)) return;
+    if (this.unavailable(key) || this.conflicts.has(key) || !this.revisions.has(key) || !this.dirty.has(key)) return;
     const sent = this.values.get(key); if (!sent) return;
     try {
       const remote = await this.api.request<ConversationDraft>('PUT', this.path(key), { ...sent, ...(this.personalPicker ? {routing:sent.routing ?? null} : {}), expectedRevision: this.revisions.get(key) });
@@ -72,15 +92,18 @@ export class DraftSync {
       if (same(this.values.get(key)!, sent)) this.dirty.delete(key);
     } catch (error) {
       if (!this.unavailable(key) && (error as { code?: string }).code === 'DRAFT_CONFLICT') {
-        this.conflicts.add(key);
-        try { const remote = await this.api.request<ConversationDraft>('GET', this.path(key)); if (!this.unavailable(key)) this.conflict(key, remote); } catch { /* Retry on explicit recovery. */ }
+        try { this.compare(key, await this.api.request<ConversationDraft>('GET', this.path(key))); }
+        catch { /* Leave the draft dirty so the next save can retry with the old revision. */ }
       }
     }
   }
   async resolve(key: string, remote: ConversationDraft, useLocal: boolean): Promise<void> {
-    if (this.unavailable(key)) return;
+    if (this.unavailable(key) || this.conflicts.get(key)?.revision !== remote.revision) return;
     this.revisions.set(key, remote.revision); this.conflicts.delete(key);
-    if (useLocal) { this.dirty.add(key); await this.save(key); }
+    if (useLocal) {
+      this.dirty.add(key); await this.save(key);
+      if (this.dirty.has(key) && !this.conflicts.has(key)) this.compare(key, remote);
+    }
     else { this.values.set(key, content(remote)); this.dirty.delete(key); this.changed(key, remote); }
   }
   /** Consume only the draft actually sent. A newer local edit or remote CAS
