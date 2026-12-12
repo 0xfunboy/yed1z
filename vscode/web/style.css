@@ -4998,7 +4998,6 @@ button.activity-compact-model:hover { color:var(--text); }
   .wb-menubar { padding: 0 3px; }
   .wb-mark { flex-basis: 40px; }
   .wb-menu > summary { padding: 5px 5px; font-size: 10px; }
-  .wb-menubar .wb-menu:not(.wb-menu-compact, #wb-profile-menu) { display: none; }
   .wb-menu-items { position: fixed; top: 29px; left: 4px; max-width: calc(100vw - 8px); }
   .wb-menubar > .wb-icon-button { width: 25px; flex: 0 0 25px; }
   .wb-statusbar { gap: 2px; }
@@ -5651,7 +5650,6 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .wb-context-menu { max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; }
 .wb-menubar > .wb-brand { flex-shrink: 0; }
-.wb-menu-compact > summary > .icon { display: none; }
 #wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
 #wb-profile-menu > summary {
   display: flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 6px;
@@ -5677,14 +5675,8 @@ body:has(.control-room-interface) { padding: 0; }
 @media (max-width: 360px) {
   :root[data-theme] .workbench-shell .wb-menubar { gap: 2px; padding-inline-end: 4px; }
   .wb-menubar .wb-mark { flex-basis: 30px; }
-  .wb-menu-compact > summary { padding-inline: 4px; }
-  .wb-menu-compact > summary > span { display: none; }
-  .wb-menu-compact > summary > .icon { display: block; width: 15px; height: 15px; }
   #wb-profile-menu > summary { padding-inline: 5px; }
   #wb-profile-menu > summary .icon { display: none; }
-}
-@media (max-width: 300px) {
-  .wb-menubar #wb-file-menu { display: none; }
 }
 :root[data-theme] .workbench-shell .topbar { padding: 0 var(--room-gutter); border-color: var(--room-divider); }
 :root[data-theme] .workbench-shell .topbar-actions { display: flex; align-items: center; gap: 4px; }
@@ -6246,7 +6238,6 @@ body:has(.control-room-interface) { padding: 0; }
   :root[data-theme] .workbench-shell.sidebar-open .sidebar { left: 0; width: min(320px, calc(100vw - 12px)); }
   :root[data-theme] .workbench-shell .topbar { display: flex; gap: 4px; }
   :root[data-theme] .workbench-shell .topbar-context .icon-button { flex: 0 0 30px; min-width: 30px; }
-  :root[data-theme] .workbench-shell .wb-menu-compact > .wb-menu-items { inset-inline: 4px auto; }
   .wb-menu-items { max-block-size: calc(100dvh - 38px); overflow-y: auto; }
   .wb-menu-items .wb-button { white-space: normal; }
   :root[data-theme] .dialog-header { padding-block: 10px; }

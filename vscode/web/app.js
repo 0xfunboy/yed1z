@@ -4117,7 +4117,7 @@
       summary: c("Dalla Home scegli il server e apri o crea una conversazione. La testata della chat mostra nell\u2019ordine il server, il percorso e il titolo.", "Choose a server on Home, then open or start a conversation. The chat header shows the server, working path and title in that order."),
       steps: [
         c("Sul Web la barra a sinistra apre Conversazioni, Esplora file, Controllo sorgente e Terminale. La freccia Indietro risale dalla chat alle conversazioni del server. Home torna ai server.", "On the Web the activity bar opens Conversations, Explorer, Source Control and Terminal. Back takes you to the server\u2019s conversations. Home returns to the server list."),
-        c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
+        c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce. Home ripristina la larghezza del pannello. Per ripristinarli entrambi, apri Impostazioni app, Generali, Aspetto.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys. Home restores the panel width. To reset both panels, open App settings, General, Appearance."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
@@ -8323,36 +8323,17 @@
       brand.append(mark, el("span", "YED1Z", "wb-product-name"));
       menu.replaceChildren(brand);
       const user = data?.user;
-      const menus = [
-        ["File", [[serverMode() ? t("Scegli un server", "Choose a server") : t("Nuovo progetto", "New project"), () => q(serverMode() ? "#open-home" : "#new-project").click()], [t("Nuova conversazione", "New conversation"), () => q("#new-conversation").click(), q("#new-conversation").disabled]], "file"],
-        [t("Modifica", "Edit"), [[t("Copia percorso workspace", "Copy workspace path"), () => {
-          if (projectPath()) void copy(projectPath());
-        }, !projectPath()]]],
-        [t("Visualizza", "View"), [
-          [t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar, serverRequired()],
-          [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector, shell.hasAttribute("data-awaiting-chat")],
-          [t("Ripristina disposizione", "Reset layout"), () => {
-            Object.assign(layout, { sidebar: 260, inspector: 300 });
-            applyLayout();
-            saveLayout();
-            setPanelOpen("sidebar", false);
-            setPanelOpen("team", false);
-          }]
-        ], "grid"]
-      ];
       const appendMenu = (label, entries) => {
         const details = el("details", void 0, "wb-menu"), summary = el("summary", label), list = el("div", void 0, "wb-menu-items");
         summary.setAttribute("aria-haspopup", "menu");
         list.setAttribute("role", "menu");
-        for (const [text, action, disabled, icon] of entries) {
+        for (const [text, action, icon] of entries) {
           const item = button(text, () => {
             details.open = false;
             summary.focus();
             action();
           }, icon);
           item.setAttribute("role", "menuitem");
-          item.disabled = !!disabled;
-          if (disabled) item.title = selectServerLabel();
           list.append(item);
         }
         details.append(summary, list);
@@ -8383,16 +8364,6 @@
         menu.append(details);
         return { details, summary, list };
       };
-      for (const [label, entries, compactIcon] of menus) {
-        const { details, summary } = appendMenu(label, entries);
-        if (label === "File") details.id = "wb-file-menu";
-        if (compactIcon) {
-          details.classList.add("wb-menu-compact");
-          summary.title = label;
-          summary.setAttribute("aria-label", label);
-          summary.replaceChildren(svg(compactIcon), el("span", label));
-        }
-      }
       const inspector = iconButton(t("Missione", "Mission"), toggleInspector, "people");
       inspector.id = "wb-toggle-team";
       inspector.setAttribute("aria-controls", "agent-drawer");
@@ -8419,11 +8390,11 @@
             if (!profile.showOwnConversations()) return;
             if (shell.hasAttribute("data-home")) q("#native-start-title").focus({ preventScroll: true });
             else activate("conversations");
-          }, false, "conversations"],
+          }, "conversations"],
           ...serverMode() ? [] : [[t("Viste personali", "Personal views"), () => {
             void profile.openPersonalViews();
-          }, false, "layers"]],
-          [t("Esci", "Sign out"), profile.signOut, false, "logout"]
+          }, "layers"]],
+          [t("Esci", "Sign out"), profile.signOut, "logout"]
         ]);
         details.id = "wb-profile-menu";
         summary.title = user.name;
@@ -10126,6 +10097,13 @@
       serverRegistry,
       showServerRegistry,
       terminalView: terminal.element,
+      resetLayout() {
+        Object.assign(layout, { sidebar: 260, inspector: 300 });
+        applyLayout();
+        saveLayout();
+        setPanelOpen("sidebar", false);
+        setPanelOpen("team", false);
+      },
       update(next, selected, view, conversationId, selectedServer, desktopRoot) {
         if (lastUserId && lastUserId !== next.user.id) terminal.resetUser();
         lastUserId = next.user.id;
@@ -13281,8 +13259,12 @@
       const form = this.el("form");
       const save = this.el("button", "button primary", this.t("Salva"));
       save.type = "submit";
+      const reset = this.button(this.english ? "Reset layout" : "Ripristina disposizione", () => {
+        this.workbench.resetLayout();
+        this.toast(this.english ? "Layout restored." : "Disposizione ripristinata.");
+      }, { className: "button subtle", icon: "refresh" });
       const actions = this.el("div", "dialog-actions");
-      actions.append(save);
+      actions.append(save, reset);
       form.append(this.field(this.t("Tema"), theme), this.field(this.t("Effetti visivi"), motion, this.appearance.reduced ? this.t("Il sistema richiede movimento ridotto e limita gli effetti.") : void 0), actions);
       body.append(form);
       form.addEventListener("submit", (event) => {

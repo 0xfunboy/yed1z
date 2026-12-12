@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Barra superiore essenziale](evidence/yed1z-menubar-2026-12-12/validation.json) | Barra superiore e ripristino della disposizione verificati in Chromium, con collaudo del pacchetto in VS Code. |
 | [Selezione server e barra attività](evidence/yed1z-server-rail-2026-12-12/validation.json) | Blocco e riattivazione delle attività con la scelta del server, verificati in Chromium e VS Code. |
 | [Contesto, conoscenza e approvazioni](evidence/yed1z-approval-activity-2026-12-12/validation.json) | Azioni del contesto, conoscenza, approvazioni e attività verificate in Chromium, con collaudo del pacchetto in VS Code. |
 | [Terminale e guida](evidence/yed1z-terminal-guide-2026-12-12/validation.json) | Riquadri del terminale e navigazione della Guida verificati in Chromium e VS Code. |

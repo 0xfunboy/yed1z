@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T15:44:46+00:00",
-  "revision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
-  "qualificationRevision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
-  "sourceRevision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
-  "sourceTree": "74ed069c6f11d590bf080ae1b431786e5c9f23c6",
+  "generatedAt": "2026-12-12T15:52:21+00:00",
+  "revision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
+  "qualificationRevision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
+  "sourceRevision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
+  "sourceTree": "9fad0a4f33da3dc7843ccb6e556dc808c9010a7f",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+  "runtimeArtifactDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "fd6c06668b4187488a05c60271c29f24bdfeb16cbd9788d090d08f454bea82a9",
-  "vsixBytes": 2215385,
+  "vsixSha256": "a15b72ceaa8537c323bcacd222e7ec01b7da7139adda051982c40857aa556909",
+  "vsixBytes": 2215079,
   "validation": {
     "tests": {
       "tests": 1392,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-server-rail-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-menubar-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "09e5b0bc68ac4bdda1a2e168d2984e03d6b25c3bc1cf7382965c0dec70ae5b0e",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
+    "head": "796071d8d0c9f2ebf64e7abd4b29763894856405",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-server-rail-2026-12-12/validation.json"
+    "release/evidence/yed1z-menubar-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-server-rail-2026-12-12",
-  "operationalIncrement": "Server selection required for workbench activities",
+  "evidenceDirectory": "release/evidence/yed1z-menubar-2026-12-12",
+  "operationalIncrement": "Remove redundant menus and keep layout reset in app settings",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-server-rail-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-menubar-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "c566f1b9a4f3ba0240813b80accd1567364cc1c0",
-    "runtimeArtifactDigest": "09e5b0bc68ac4bdda1a2e168d2984e03d6b25c3bc1cf7382965c0dec70ae5b0e",
-    "vsixSha256": "1c13dbb6130ba175d62b2316ef20ef75dc312f174c3abadb6a905ce91edeb1e5",
-    "evidence": "release/evidence/yed1z-approval-activity-2026-12-12/validation.json"
+    "sourceRevision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
+    "runtimeArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+    "vsixSha256": "fd6c06668b4187488a05c60271c29f24bdfeb16cbd9788d090d08f454bea82a9",
+    "evidence": "release/evidence/yed1z-server-rail-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
+    "sourceCommit": "796071d8d0c9f2ebf64e7abd4b29763894856405",
     "status": "qualified",
-    "runtimeArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
-    "commit": "c29808b2b3103d069ee2c6c4634b998cb554d0d6"
+    "runtimeArtifactDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "c29808b2b3103d069ee2c6c4634b998cb554d0d6",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48992968002"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "server-rail",
+  "qualificationScope": "menubar",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

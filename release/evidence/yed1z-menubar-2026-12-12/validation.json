@@ -1,0 +1,73 @@
+{
+  "scope": "menubar",
+  "qualifiedAt": "2026-12-12T15:52:21+00:00",
+  "sourceRevision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
+  "sourceTree": "9fad0a4f33da3dc7843ccb6e556dc808c9010a7f",
+  "sourceTests": {
+    "tests": 1392,
+    "pass": 1392,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2215079,
+  "vsixSha256": "a15b72ceaa8537c323bcacd222e7ec01b7da7139adda051982c40857aa556909",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+    "runtimeArtifactDigest": "3ee6d6725805b71a01bc90ed13cdd2260da976dc9b68dc254f8b7bc6e69bbe86",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 72,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "150ad230226f704d43b02d5486718633f3b11d8f23e90556bbe7258959dfab33",
+      "style.css": "65c3dfbf3de8abdc3954332884c6cad913f729c55afb082f02cff909a9ecfa06",
+      "index.html": "7edac9499fe73a3360e8e92596bd0202701c99907ff1650a7f22bf318e3f999d"
+    }
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "conciseMenubar": true,
+    "testSourceRevision": "796071d8d0c9f2ebf64e7abd4b29763894856405",
+    "modelCalls": 0
+  },
+  "headerParity": {
+    "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+    "ok": true,
+    "durationMs": 9472,
+    "details": {
+      "delayedBootstrap": true,
+      "homeControls": 8,
+      "settingsControls": 11,
+      "hostTransport": "Web HTTP and VS Code RPC fixture"
+    }
+  }
+}
