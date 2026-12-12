@@ -42628,6 +42628,56 @@ var Application = class {
       });
     });
   }
+  async conversationGit(user, chatId, action, input, signal) {
+    assert(["state", "profile", "sync"].includes(action), 404, "NOT_FOUND", "Operazione Git non disponibile.");
+    const { expectedWorkspace, ...request } = input;
+    const current = () => {
+      const actor2 = this.store.require("user", user.id);
+      checkTurnDestination(this.store, actor2, chatId, expectedWorkspace, true);
+      assert(typeof expectedWorkspace === "string", 428, "WORKSPACE_REQUIRED", "Riapri la conversazione prima di usare Git.");
+      const chat = this.store.own(actor2, "conversation", chatId);
+      const project2 = this.store.projectFor(actor2, chat.projectId);
+      assert(project2.targetId && !chat.editorChatFolder, 409, "WORKSPACE_REQUIRED", "Gestisci questa cartella direttamente in VS Code.");
+      assert(!chat.serverScope || action === "state", 409, "GIT_SCOPE_READ_ONLY", "Git \xE8 in sola lettura nella sottocartella della conversazione.");
+      return { actor: actor2, project: project2, scope: chat.serverScope };
+    };
+    const { actor, project, scope: scope2 } = current();
+    if (action === "state" && !["operator", "admin"].includes(actor.role))
+      return { checkout: { state: "unavailable", reason: "operator-required" }, canSync: false, profiles: [], origins: [], operations: [] };
+    operator2(actor);
+    const { serverId, targetId, serverDirectory, workspace = "." } = project;
+    if (scope2) await this.workbench.attestConversationScope(actor, project, scope2, signal);
+    else if (serverId) {
+      assert(targetId && serverDirectory, 409, "WORKSPACE_CHANGED", "Verifica la cartella iniziale del server.");
+      await this.workbench.attestConversationScope(actor, project, {
+        ...serverDirectory,
+        serverId,
+        targetId,
+        workspace,
+        projectWorkspace: workspace
+      }, signal);
+    }
+    const check = () => operator2(current().actor);
+    check();
+    const git4 = new WorkspaceGit(this.store, this.config, async (selected) => {
+      await this.orchestrator.assertWorkspaceWritable(selected);
+      check();
+    }, this.workbench);
+    if (action === "profile") {
+      git4.select(actor, project, str(request.profileId, "Profilo Git", 200, true));
+      return { ok: true };
+    }
+    if (action === "sync") return git4.sync(actor, project, request, signal);
+    const effective = scope2 ? {
+      ...this.workbench.conversationProject(actor, project, scope2),
+      serverId: scope2.serverId,
+      serverDirectory: { path: scope2.path, machineIdentity: scope2.machineIdentity, directoryIdentity: scope2.directoryIdentity }
+    } : project;
+    const state = await git4.state(actor, effective, signal);
+    check();
+    this.workbench.assertProjectFiles(actor, effective);
+    return scope2 ? { checkout: state.checkout, canSync: false, profiles: [], origins: [], operations: [] } : state;
+  }
   bootstrap(user, compact = false, limit = 24, selected = "") {
     if (user.id === "guest") {
       const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
@@ -43073,6 +43123,12 @@ var Application = class {
       const project = this.store.projectFor(user, key2);
       res.setHeader("Cache-Control", "private, no-store");
       json(res, 200, projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? "")));
+      return;
+    }
+    if (method === "POST" && segments[1] === "conversations" && segments.length === 5 && segments[3] === "git") {
+      res.setHeader("Cache-Control", "private, no-store");
+      const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(9e4)]);
+      json(res, 200, await this.conversationGit(user, key2, segments[4], await body(req), signal));
       return;
     }
     if (segments[1] === "git-profiles" || segments[1] === "projects" && segments[3] === "git") {

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Strumenti della conversazione e spaziature](evidence/yed1z-conversation-tools-2026-12-12/validation.json) | Strumenti nella chat, navigazione e spaziature verificati in Chromium e VS Code. Due repository annidati per la prova HTTP del percorso Git. |
 | [Menu, ricerca Git e spaziature](evidence/yed1z-ui-consistency-2026-12-12/validation.json) | Ricerca e aggiornamento Git, menu condivisi e separatori verificati in Chromium. Explorer e impostazioni chat provati anche in VS Code. |
 | [Explorer, Connessioni e diff](evidence/yed1z-explorer-diff-2026-12-12/validation.json) | Riquadri dell’Explorer, filtri di Connessioni e disponibilità del pulsante nei diff verificati in Chromium. Explorer collaudato anche in VS Code. |
 | [Barra superiore essenziale](evidence/yed1z-menubar-2026-12-12/validation.json) | Barra superiore e ripristino della disposizione verificati in Chromium, con collaudo del pacchetto in VS Code. |

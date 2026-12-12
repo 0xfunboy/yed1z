@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   // <define:__YED1Z_MANUAL_API__>
-  var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
+  var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations e maxParallel da 1 a 6, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "POST /api/conversations/:id/git/state": { description: "Verifica expectedWorkspace e legge il checkout della conversazione. In una sottocartella esclude profili, origini e ricevute della radice.", rc2: false }, "POST /api/conversations/:id/git/profile": { description: "Verifica expectedWorkspace e seleziona profileId nella cartella iniziale.", rc2: false }, "POST /api/conversations/:id/git/sync": { description: "Verifica expectedWorkspace e applica le azioni di sincronizzazione descritte sotto, solo nella cartella iniziale.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
   // src/shared/conversation-destination.ts
   function conversationDestination(project, chat) {
@@ -314,6 +314,10 @@
     "Impostazioni app": "App settings",
     "Configurazione e accesso": "Configuration and access",
     "Strumenti della cartella": "Folder tools",
+    "Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.": "Conversations in the same workspace share documents and approved knowledge.",
+    "La configurazione della squadra \xE8 condivisa. Le missioni elencate appartengono a questa chat.": "Team settings are shared. The missions listed here belong to this chat.",
+    "Risultati, verifiche e rilasci delle missioni di questa chat.": "Mission results, checks and releases for this chat.",
+    "Nessuna missione in questa chat.": "No missions in this chat.",
     "Dettagli e accesso": "Details and access",
     "Dettagli della cartella di lavoro": "Working folder details",
     "Dettagli della conversazione": "Conversation details",
@@ -4118,6 +4122,7 @@
       summary: c("Dalla Home scegli il server e apri o crea una conversazione. La testata della chat mostra nell\u2019ordine il server, il percorso e il titolo.", "Choose a server on Home, then open or start a conversation. The chat header shows the server, working path and title in that order."),
       steps: [
         c("Sul Web la barra a sinistra apre Conversazioni, Esplora file, Controllo sorgente e Terminale. La freccia Indietro risale dalla chat alle conversazioni del server. Home torna ai server.", "On the Web the activity bar opens Conversations, Explorer, Source Control and Terminal. Back takes you to the server\u2019s conversations. Home returns to the server list."),
+        c("Nella chat apri i tre puntini e verifica server e percorso. In Strumenti della cartella trovi Cartella e Git, Agenti, Conoscenza, Percorso di lavoro e Consegne e rilasci secondo i tuoi permessi. Missioni e consegne seguono la chat. La squadra e la conoscenza approvata restano condivise.", "Open the three dots in a conversation and check the server and path. Folder tools lists Folder and Git, Agents, Knowledge, Work journey, and Deliveries and releases according to your permissions. Missions and deliveries follow this conversation. The team and approved knowledge remain shared."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce. Home ripristina la larghezza del pannello. Per ripristinarli entrambi, apri Impostazioni app, Generali, Aspetto.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys. Home restores the panel width. To reset both panels, open App settings, General, Appearance."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
@@ -4614,7 +4619,7 @@
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. L\u2019icona della cartella apre il suo menu. I tre puntini aprono le impostazioni della conversazione. In entrambi i menu cerca Agenti e Conoscenza in Strumenti della cartella, secondo i tuoi permessi. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. The folder icon opens the working folder menu. The three dots open conversation settings. In both menus, look under Folder tools for Agents and Knowledge, depending on your permissions. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Nella box del messaggio apri Contesto. La percentuale stima il budget di input usato dall\u2019ultimo prompt assemblato. Espandi \xABVedi budget e fonti\xBB per i dettagli. \xABCompatta contesto\xBB conserva i messaggi originali e usa estratti delle risposte lunghe nei prossimi prompt.", "In the message composer, open Context. The percentage estimates the input budget used by the last assembled prompt. Expand \u201CView budget and sources\u201D for details. \u201CCompact context\u201D keeps the original messages and uses excerpts of long replies in future prompts."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. Nella chat l\u2019icona della cartella cambia percorso. Apri i tre puntini della conversazione per trovare Agenti e Conoscenza in Strumenti della cartella, secondo i tuoi permessi. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. In a chat, the folder icon changes the working path. Open the three dots for Folder tools, including Agents and Knowledge depending on your permissions. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -5302,7 +5307,9 @@
     feedback.setAttribute("aria-live", "polite");
     panel.append(overview, feedback, accounts);
     const project = options.project;
-    const path = project ? "/api/projects/" + encodeURIComponent(project.id) + "/git" : "";
+    const chat = options.conversationId !== void 0 || options.chatPath !== void 0 || options.expectedWorkspace !== void 0 || options.scoped !== void 0;
+    const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project?.id ?? "") + "/git";
+    const post = (action, body = {}) => api.request("POST", path + "/" + action, chat ? { ...body, expectedWorkspace: options.expectedWorkspace } : body);
     let state, observation;
     function button(label, click) {
       const node = el("button", label, "button subtle");
@@ -5347,7 +5354,8 @@
       }
       const label = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project.targetId : void 0);
       metric(t("Server di esecuzione", "Execution server"), label ?? t("Non configurato", "Not configured"));
-      metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")));
+      if (chat) metric(t("Cartella della chat", "Chat folder"), options.chatPath || "\u2014");
+      else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")));
       if (target?.kind === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
       else if (target?.kind === "ssh") {
         const observation2 = context?.inspection?.targetId === target.id ? context.inspection : void 0;
@@ -5355,11 +5363,11 @@
         metric(t("Ultima verifica del collegamento", "Last connection check"), status);
       }
       execution.append(heading, list);
-      if (target?.kind === "ssh") execution.append(message(t(
+      if (!chat && target?.kind === "ssh") execution.append(message(t(
         "Gli agenti usano la connessione SSH del coordinator verso questo server. La cartella indicata \xE8 quella configurata; la verifica SSH non certifica accesso ai file o permessi di scrittura.",
         "Agents use the coordinator SSH connection to this server. The directory shown is configured; an SSH check does not certify file access or write permissions."
       )));
-      if (context) {
+      if (context && !options.scoped) {
         const commands = el("details");
         commands.append(el("summary", t("Comandi autorizzati", "Authorized commands") + " \xB7 " + context.commands.length));
         if (context.commands.length) {
@@ -5426,7 +5434,7 @@
               ...credential.value === "remove" ? { token: "" } : credential.value === "replace" ? api.native ? { requestSecret: true } : { token } : {}
             }
           );
-          if (!profile) await api.request("POST", path + "/profile", { profileId: data.id });
+          if (!profile) await post("profile", { profileId: data.id });
           observation = void 0;
           await load();
           feedback.textContent = t("Profilo Git salvato.", "Git profile saved.");
@@ -5463,7 +5471,7 @@
       "not-repository": ["Questa cartella contiene file e non \xE8 un checkout Git. Seleziona un checkout oppure una cartella vuota per clonare.", "This directory contains files and has no Git checkout. Choose a checkout or an empty directory for cloning."],
       "linked-worktree": ["I worktree collegati si gestiscono nella missione. Per il sync seleziona il checkout principale.", "Manage linked worktrees in the mission. Select the primary checkout for synchronization."],
       "custom-git-config": ["La configurazione Git contiene opzioni personalizzate. Per il sync guidato scegli un checkout con configurazione standard.", "This repository uses custom Git settings. Choose a checkout with standard configuration for guided sync."],
-      "operator-required": ["La gestione Git richiede un operatore del progetto.", "Git management requires a project operator."],
+      "operator-required": ["La gestione Git richiede il ruolo operatore.", "Git management requires the operator role."],
       "workspace-unreadable": ["Il coordinator non riesce a leggere la cartella assegnata.", "The coordinator cannot read the assigned directory."]
     };
     async function load() {
@@ -5472,9 +5480,26 @@
         accounts.hidden = true;
         return;
       }
-      const s = await api.request("GET", path);
-      state = s;
-      render(s);
+      if (chat && (!options.conversationId || !options.expectedWorkspace || !options.chatPath)) {
+        info.replaceChildren(message(t("Riapri la conversazione per verificare la cartella di lavoro.", "Reopen the conversation to verify its working folder.")));
+        return;
+      }
+      if (chat && !project.targetId) {
+        info.replaceChildren(message(t("Per questa cartella usa il controllo del codice sorgente di VS Code.", "Use VS Code Source Control for this folder.")));
+        return;
+      }
+      try {
+        const s = chat ? await post("state") : await api.request("GET", path);
+        state = options.scoped ? { checkout: s.checkout, canSync: false, profiles: [], origins: [], operations: [] } : s;
+        render(state);
+      } catch (error) {
+        state = void 0;
+        observation = void 0;
+        accounts.hidden = true;
+        accounts.replaceChildren();
+        info.replaceChildren(button(t("Riprova", "Retry"), load));
+        throw error;
+      }
     }
     function render(s) {
       const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
@@ -5520,7 +5545,7 @@
         sel.addEventListener("change", async () => {
           sel.disabled = true;
           try {
-            await api.request("POST", path + "/profile", { profileId: sel.value });
+            await post("profile", { profileId: sel.value });
             observation = void 0;
             await load();
           } catch (e) {
@@ -5530,24 +5555,31 @@
             sel.disabled = false;
           }
         });
-        wrap.append(el("span", t("Profilo usato da te in questo progetto", "Your profile for this project")), sel);
+        wrap.append(el("span", t("Profilo personale per questa cartella", "Your profile for this folder")), sel);
         settings.append(wrap, profileForm());
         if (selected) settings.append(profileForm(selected));
         accounts.append(settings);
       }
-      if (c2.reason) {
+      if (options.scoped) {
+        info.append(message(t(
+          "Git \xE8 in sola lettura in questa sottocartella. La sincronizzazione \xE8 disponibile nella cartella iniziale del server.",
+          "Git is read-only in this subfolder. Sync is available in the server\u2019s starting folder."
+        )));
+        if (c2.state === "empty" || c2.reason === "not-repository") info.append(message(t("La cartella della chat non contiene un repository Git.", "The chat folder does not contain a Git repository.")));
+      }
+      if (c2.reason && !(options.scoped && c2.reason === "not-repository")) {
         const reason = reasons[c2.reason];
         info.append(message(reason ? t(...reason) : t("Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.", "Git inspection unavailable. Check the server, runner and directory, then refresh status.")));
       }
       const tools = el("div", void 0, "git-actions");
       info.append(tools);
       const run = async (action, body = {}) => {
-        const response = await api.request("POST", path + "/sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
+        const response = await post("sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
         observation = void 0;
         await load();
         feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
       };
-      if (c2.state !== "repository" && options.onBrowseRepositories) {
+      if (!options.scoped && c2.state !== "repository" && options.onBrowseRepositories) {
         tools.append(button(t("Sfoglia repository", "Browse repositories"), options.onBrowseRepositories));
       }
       if (selected && c2.state === "empty") {
@@ -5555,10 +5587,10 @@
         const clone = el("details");
         clone.append(el("summary", t("Clona un nuovo repository", "Clone a new repository")), url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
         tools.append(clone);
-      } else if (c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
+      } else if (!options.scoped && c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
       else if (selected && c2.state === "repository" && c2.repository) {
         const check = button(t("Verifica remoto", "Check remote"), async () => {
-          observation = await api.request("POST", path + "/sync", { action: "inspect", profileId: selected.id });
+          observation = await post("sync", { action: "inspect", profileId: selected.id });
           await load();
           feedback.textContent = t("Remoto osservato", "Remote observed") + " \xB7 " + (observation.remoteHead.slice(0, 12) || t("ramo assente", "branch missing"));
         });
@@ -5609,7 +5641,7 @@
     info.append(message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
     accounts.hidden = true;
     void load().catch((error) => {
-      info.replaceChildren(message(error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.")), button(t("Riprova", "Retry"), load));
+      feedback.textContent = error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.");
     });
     return panel;
   }
@@ -6316,8 +6348,10 @@
       this.more.hidden = true;
       this.index.append(conversations, this.input, this.threads, this.status, this.more);
       this.detail = el("section", "project-journey-detail");
-      layout.append(this.index, this.detail);
-      this.root.append(head, layout);
+      if (!actions.singleThread) layout.append(this.index);
+      if (!actions.singleThread || actions.people) this.root.append(head);
+      layout.append(this.detail);
+      this.root.append(layout);
       this.drawEmpty();
     }
     get doc() {
@@ -6334,11 +6368,15 @@
       this.draftId = "";
     }
     refresh() {
-      void this.loadIndex(false);
+      if (!this.actions.singleThread) void this.loadIndex(false);
       if (this.selected) void this.loadDetail();
     }
     drawEmpty() {
       const { el, say } = this.ui;
+      if (this.actions.singleThread) {
+        this.detail.replaceChildren(el("p", "fine-print", say("Caricamento\u2026", "Loading\u2026")));
+        return;
+      }
       this.detail.replaceChildren(el("h3", "", say("Discussioni e attivit\xE0", "Discussions and activity")), el("p", "fine-print", say("Apri un thread per leggere i passaggi pubblicati, discutere con i developer o seguire le attivit\xE0.", "Open a thread to read published handoffs, discuss with developers or follow the work.")));
     }
     async loadIndex(append) {
@@ -6590,8 +6628,11 @@
   // web/ui/shell.ts
   var folderToolsHeading = "Strumenti della cartella";
   var sharedFolderTools = [
+    { view: "workspace", label: "Cartella e Git", icon: "git" },
     { view: "agents", label: "Agenti", icon: "people" },
-    { view: "knowledge", label: "Conoscenza", icon: "book" }
+    { view: "knowledge", label: "Conoscenza", icon: "book" },
+    { view: "journey", label: "Percorso di lavoro", icon: "activity" },
+    { view: "releases", label: "Consegne e rilasci", icon: "rocket" }
   ];
   function controlRoomShell(messageLimit) {
     const projectPicker = `<div class="record-row working-folder-active">
@@ -6607,15 +6648,13 @@
         <p>Configurazione e accesso</p>
         <button type="button" class="wb-button" id="project-settings">Configurazione</button>
         <button type="button" class="wb-button" id="manage-workspace" hidden><span></span></button>
-        <button type="button" class="wb-button" data-view="workspace">Cartella e Git</button>
+        <button type="button" class="wb-button" data-view="workspace">${sharedFolderTools[0].label}</button>
         <button type="button" class="wb-button" id="add-developer" hidden>Team della cartella</button>
         <button type="button" class="wb-button" id="folder-visibility" hidden>Visibilit\xE0</button>
       </div>
       <div class="folder-menu-group">
         <p>${folderToolsHeading}</p>
-        ${sharedFolderTools.map((tool) => `<button type="button" class="wb-button" data-view="${tool.view}">${tool.label}</button>`).join("")}
-        <button type="button" class="wb-button" id="open-journey" data-view="journey">Percorso di lavoro</button>
-        <button type="button" class="wb-button" data-view="releases">Consegne e rilasci</button>
+        ${sharedFolderTools.slice(1).map((tool) => `<button type="button" class="wb-button"${tool.view === "journey" ? ' id="open-journey"' : ""} data-view="${tool.view}">${tool.label}</button>`).join("")}
       </div>
       <div class="folder-menu-group" id="folder-management" hidden>
         <button type="button" class="wb-button" id="folder-rename">Rinomina in YED1Z</button>
@@ -12351,6 +12390,7 @@
   }
 
   // web/app.ts
+  var isFolderTool = (view) => sharedFolderTools.some((tool) => tool.view === view);
   var projectViews = /* @__PURE__ */ new Set(["control", "agents", "journey", "knowledge", "releases", "workspace"]);
   var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "terminal", "infrastructure", "servers", "manual", "settings"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
@@ -12382,6 +12422,7 @@
     runId = "";
     taskId = "";
     view = "control";
+    chatOptionContexts = /* @__PURE__ */ new WeakMap();
     viewTrail = [];
     knowledgeTab = "memories";
     taskTab = "output";
@@ -12804,9 +12845,7 @@
       const ids = { "open-home": "home", "chat-options": "more", "close-navigation": "close", "new-project": "plus", "new-conversation": "plus", "folder-options-trigger": "folder", "project-settings": "sliders", "manage-workspace": "folder", "add-developer": "people", "folder-visibility": "eye", "folder-rename": "edit", "folder-delete": "trash", "close-banner": "close", "attach-file": "paperclip", send: "up", stop: "stop", "close-team": "close", "guest-login-btn": "login" };
       for (const [id, icon] of Object.entries(ids)) this.q(`#${id}`).prepend(this.icon(icon));
       this.q("#team-title").prepend(this.icon("people"));
-      const navigation = { journey: "git", releases: "rocket", workspace: "git" };
-      for (const { view, icon } of sharedFolderTools) navigation[view] = icon;
-      for (const [view, icon] of Object.entries(navigation)) this.root.querySelector(`[data-view="${view}"]`)?.prepend(this.icon(icon));
+      for (const { view, icon } of sharedFolderTools) this.q(`#folder-options [data-view="${view}"]`).prepend(this.icon(icon));
       const previous = this.q("#view-back");
       previous.append(this.icon("back"));
       previous.title = this.english ? "Back" : "Indietro";
@@ -13572,7 +13611,8 @@
             for (const page of this.conversationPages.values()) page.items = page.items.filter((chat) => incomingIds.has(chat.id));
           }
           this.data = data;
-          if (lostSelection) {
+          const lostToolChat = removedSelection && this.serverConversationMode() && isFolderTool(this.view) && !this.teamRun;
+          if (lostSelection || lostToolChat) {
             for (const dialog of this.root.querySelectorAll("dialog[open]")) dialog.close();
             this.searchQuery = "";
             this.searchResults = void 0;
@@ -13642,7 +13682,7 @@
           if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(() => {
           });
           if (this.disposed || epoch !== this.identityEpoch) return;
-          if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
+          if (removedSelection && !lostToolChat) this.restoreAfterRemoval(removedSelection.id);
           if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           const draft = this.drafts.get(this.routingKey);
@@ -13726,6 +13766,10 @@
     }
     restorePosition() {
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
+      if (this.serverConversationMode() && (hash.has("server") || hash.has("conversation")) && isFolderTool(hash.get("view")) && !hash.has("run")) {
+        this.view = "control";
+        return;
+      }
       let previous = {};
       try {
         previous = JSON.parse(this.win.localStorage.getItem(`yed1z.position.${this.host?.endpoint ?? "web"}.${this.data.user.id}`) ?? "{}") ?? {};
@@ -13775,7 +13819,17 @@
         return;
       }
       if (!provider && view === "control" && this.data?.user.id === "guest") return;
-      if (this.serverConversationMode() && view === "control" && hash.has("server") && !hash.has("project") && !provider) {
+      if (this.serverConversationMode() && isFolderTool(view) && !provider && !hash.has("server") && hash.has("conversation") && !hash.has("run")) {
+        const thread = this.data?.conversations.find((chat) => chat.id === hash.get("conversation"));
+        const project = this.data?.projects.find((item) => item.id === hash.get("project"));
+        const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project);
+        if (!serverId) {
+          this.openHome(false);
+          return;
+        }
+        hash.set("server", serverId);
+      }
+      if (this.serverConversationMode() && (view === "control" || isFolderTool(view)) && hash.has("server") && !provider) {
         const serverId = hash.get("server");
         const dest = this.serverEntries().find((entry) => entry.ids.includes(serverId));
         if (!dest?.canOpen) {
@@ -13787,9 +13841,19 @@
           this.selectHomeServer(serverId, false);
           return;
         }
+        const open = (thread2) => {
+          const actual = this.serverIdForConversation(thread2);
+          if (thread2.id !== conversationId || !dest.ids.includes(actual) || hash.has("project") && hash.get("project") !== thread2.projectId || view !== "control" && actual !== serverId) {
+            this.selectHomeServer(serverId);
+            this.showBanner(this.t("Conversazione non disponibile."), true);
+            return;
+          }
+          this.selectConversation(thread2);
+          if (isFolderTool(view) && this.conversationId === conversationId) this.goToView(view);
+        };
         const thread = this.data?.conversations.find((chat) => chat.id === conversationId);
-        if (thread && dest.ids.includes(this.serverIdForConversation(thread))) {
-          this.selectConversation(thread);
+        if (thread) {
+          open(thread);
         } else if (!thread && this.data?.chatArchive?.ids.includes(conversationId)) {
           const epoch = this.identityEpoch, link = this.win.location.hash;
           const current = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
@@ -13797,7 +13861,9 @@
           void this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window").then((saved) => {
             if (!current()) return;
             if (saved.id !== conversationId || !dest.ids.includes(this.serverIdForConversation(saved))) throw new Error();
-            this.selectConversation(saved);
+            if (!this.data?.chatArchive?.ids.includes(saved.id)) throw new Error();
+            if (!this.data.conversations.some((item) => item.id === saved.id)) this.data.conversations.push(saved);
+            open(saved);
           }).catch(() => {
             if (current()) this.showBanner(this.t("Conversazione non disponibile."), true);
           });
@@ -13985,6 +14051,16 @@
     selectConversation(conversation) {
       if (!this.data?.conversations.some((c2) => c2.id === conversation.id)) return;
       const fromStart = this.choosingHome;
+      const changed = this.serverConversationMode() && this.conversationId !== conversation.id;
+      if (changed) {
+        this.viewTrail = [];
+        this.knowledgeTab = "memories";
+        this.searchQuery = "";
+        this.searchResults = void 0;
+        this.agentRunFilter = "recent";
+        this.missionLimit = 6;
+        this.workspacePanel = void 0;
+      }
       if (fromStart || this.conversationId !== conversation.id) this.dismissVisibleDeliveryNotices();
       this.saveDraft();
       this.homePhase = "done";
@@ -13996,7 +14072,7 @@
       this.taskId = "";
       this.journeyEventId = void 0;
       this.restoreDraft();
-      this.setView("control");
+      this.setView("control", true, !changed);
       if (fromStart || this.data?.workbenchFeatures?.projectJourney || this.serverConversationMode()) {
         const location = this.serverConversationMode() ? { server: this.homeServerId } : { project: conversation.projectId };
         this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", ...location, conversation: conversation.id }));
@@ -14235,13 +14311,8 @@
       const registeredPicker = this.canBindDefaultFolder(this.project) && this.data.workbenchFeatures?.serverExplorer;
       manageWorkspace.hidden = !this.project || (linkedFolder ? !openInEditor && !(this.project.targetId && this.operator && this.managesProject) : !(this.localFolderPicker && this.canWrite) && !(needsFolder && this.canBindDefaultFolder(this.project)));
       manageWorkspace.querySelector("span").textContent = this.t(openInEditor ? "Apri cartella in VS Code" : linkedFolder ? "Configura workspace e verifiche" : needsFolder && (registeredPicker || !this.localFolderPicker) ? "Collega una cartella" : "Cartella in Explorer");
-      if (this.serverConversationMode()) {
-        const toolsLabel = this.english ? "Server tools" : "Strumenti del server";
-        for (const id of ["#folder-options-trigger", "#folder-options-panel"]) this.q(id).setAttribute("aria-label", toolsLabel);
-        this.q("#folder-options-trigger").title = toolsLabel;
-      }
       this.q("#new-project").disabled = !this.canWrite;
-      if (this.serverConversationMode()) manageWorkspace.hidden = !openInEditor;
+      if (this.serverConversationMode()) manageWorkspace.hidden = true;
       this.q("#project-settings").hidden = !this.managesProject || this.serverConversationMode();
       this.q("#folder-management").hidden = !this.managesProject || this.serverConversationMode();
       this.q("#folder-visibility").hidden = this.serverConversationMode() || !this.data.projectVisibility || this.project?.ownerId !== this.data.user.id;
@@ -14250,9 +14321,10 @@
       people.lastChild.textContent = this.t(this.managesProject ? "Gestisci sviluppatori" : "Team della cartella");
       this.updateNewConversationButtons();
       for (const view of ["knowledge", "releases"]) {
-        const nav = this.q(`[data-view="${view}"]`);
+        const nav = this.q(`#folder-options [data-view="${view}"]`);
         nav.querySelector(".dot-badge")?.remove();
-        const count = view === "knowledge" ? this.data.memories.filter((item) => item.projectId === this.projectId && item.status === "candidate").length : this.data.runs.filter((item) => item.projectId === this.projectId && item.status === "awaiting_release").length;
+        if (this.serverConversationMode()) continue;
+        const count = this.pendingToolItems(view);
         if (count) {
           const badge = this.el("span", "dot-badge", String(count));
           badge.setAttribute("aria-label", this.t`${count} elementi in attesa`);
@@ -15038,15 +15110,40 @@
       }), { className: "button primary full", icon: shared ? "eyeOff" : "eye" });
       body.append(error, change);
     }
+    toolContext() {
+      return JSON.stringify([
+        this.identityEpoch,
+        this.routingKey,
+        this.data?.user.role,
+        this.readingSharedChat,
+        this.turnWorkspace(),
+        this.chatWorkspace()
+      ]);
+    }
+    pendingToolItems(view) {
+      if (view === "knowledge") return this.data?.memories.filter((item) => item.projectId === this.projectId && item.status === "candidate").length ?? 0;
+      if (view === "releases") return this.data?.runs.filter((item) => this.belongsToWork(item) && item.status === "awaiting_release").length ?? 0;
+      return 0;
+    }
+    belongsToWork(item) {
+      return item.projectId === this.projectId && (!this.serverConversationMode() || !!this.conversationId && item.conversationId === this.conversationId);
+    }
     conversationOptions(conversation) {
+      if (this.view !== "control" || this.choosingHome) return;
       const { dialog, body } = this.modal(
         this.t("Impostazioni della conversazione"),
         conversation?.title ?? this.t("Nuova conversazione"),
         "conversation-options-dialog"
       );
+      const context = this.toolContext();
+      this.chatOptionContexts.set(dialog, context);
       const workspace = this.conversationWorkspace();
       if (workspace) body.append(workspace);
       const openAction = (action) => {
+        if (!dialog.open || this.view !== "control" || this.choosingHome || context !== this.toolContext()) {
+          dialog.close();
+          return;
+        }
         dialog.close();
         this.q("#chat-options").focus();
         action();
@@ -15157,10 +15254,26 @@
       if (!this.readingSharedChat && this.canWrite) {
         const model = this.route(this.routeId);
         const account = this.account(model?.accountId);
-        if (this.serverConversationMode() && this.project) {
+        const location = this.chatWorkspace();
+        if (this.project?.id === conversation.projectId && location?.path && !location.blocked) {
+          const scope = this.el("div", "conversation-tool-location");
+          scope.append(
+            this.icon("folder"),
+            this.el("strong", "", displayWorkspacePart(location.machine ?? "")),
+            this.el("code", "", displayWorkspacePart(location.path))
+          );
+          dialog.querySelector(".dialog-header").append(scope);
           for (const { view, label, icon } of sharedFolderTools) {
             if (view === "agents" && !this.operator) continue;
-            shortcuts.append(this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon }));
+            const button = this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon });
+            button.dataset.chatTool = view;
+            const count = this.pendingToolItems(view);
+            if (count) {
+              const badge = this.el("span", "dot-badge", String(count));
+              badge.setAttribute("aria-label", this.t`${count} elementi in attesa`);
+              button.append(badge);
+            }
+            shortcuts.append(button);
           }
         }
         const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
@@ -16286,7 +16399,19 @@
         this.manualKey = "";
         this.q("#page-view").scrollTop = 0;
       }
-      if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
+      if (this.serverConversationMode() && isFolderTool(view)) {
+        const chat = this.conversation;
+        if (!chat || !this.canWrite || this.readingSharedChat || chat.projectId !== this.projectId || !this.chatWorkspace()?.path || view === "agents" && !this.operator) {
+          this.toast(this.t("Apri prima una conversazione"));
+          return;
+        }
+        if (view === "journey") {
+          this.teamRun = "";
+          this.teamThread = chat.id;
+        }
+        this.win.history.replaceState(this.win.history.state, "", "#" + this.chatLink(view));
+        this.setView(view);
+      } else if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
         this.openProjectJourney();
       } else {
         const hash = new URLSearchParams({ view });
@@ -16298,9 +16423,13 @@
       }
       this.q("#page-title").focus({ preventScroll: true });
     }
+    chatLink(view) {
+      return new URLSearchParams({ view, server: this.threadServerId, conversation: this.conversationId });
+    }
     navigateBack() {
       if (this.view === "control" && !this.choosingHome && this.workbench.closeFilePreview()) return;
-      if (this.view === "journey" && (this.teamRun || this.teamThread)) {
+      const ownThread = this.serverConversationMode() && this.teamThread && this.teamThread === this.conversationId;
+      if (this.view === "journey" && (this.teamRun || this.teamThread) && !ownThread) {
         this.openProjectJourney(this.teamRun ? this.teamThread : "");
         const page = this.q("#page-view");
         page.scrollTop = 0;
@@ -16312,12 +16441,20 @@
         this.homePhase = previous.homePhase;
         this.setView(previous.view, true, false);
         const home = this.choosingHome && previous.view === "control";
-        const hash = new URLSearchParams({ view: home ? "home" : previous.view });
-        if (home && this.serverConversationMode() && this.homeServerId) hash.set("server", this.homeServerId);
-        else if (this.projectId) hash.set("project", this.projectId);
-        if (previous.view === "control" && this.conversationId && !home) hash.set("conversation", this.conversationId);
+        const scoped = this.serverConversationMode() && !home && this.conversationId && projectViews.has(previous.view);
+        const hash = scoped ? this.chatLink(previous.view) : new URLSearchParams({ view: home ? "home" : previous.view });
+        if (!scoped) {
+          if (home && this.serverConversationMode() && this.homeServerId) hash.set("server", this.homeServerId);
+          else if (this.projectId) hash.set("project", this.projectId);
+          if (previous.view === "control" && this.conversationId && !home) hash.set("conversation", this.conversationId);
+        }
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.q(home ? "#native-start-title" : "#page-title").focus({ preventScroll: true });
+        return;
+      }
+      if (this.serverConversationMode() && isFolderTool(this.view) && this.conversation) {
+        this.setView("control", true, false);
+        this.win.history.replaceState(this.win.history.state, "", "#" + this.chatLink("control"));
         return;
       }
       if (this.serverConversationMode() && this.homePhase === "done") {
@@ -16354,6 +16491,8 @@
       if (view !== "servers") this.serversPage = void 0;
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
+      if (this.serverConversationMode() && view === "journey" && !this.teamThread && !this.teamRun && this.conversation && !this.readingSharedChat)
+        this.teamThread = this.conversation.id;
       this.view = view;
       this.q("#folder-options").open = false;
       const closeSidebar = this.win.innerWidth <= 720 && this.q("#shell").classList.contains("sidebar-open");
@@ -16386,8 +16525,11 @@
       const folder = projectViews.has(this.view) ? this.project : void 0;
       const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
       const folderMenu = this.q("#folder-options");
-      folderMenu.hidden = !folder || chat;
+      folderMenu.hidden = this.serverConversationMode() || !folder || chat;
       if (folderMenu.hidden) folderMenu.open = false;
+      for (const dialog of this.root.querySelectorAll(".conversation-options-dialog[open]")) {
+        if (!chat || (dialog.dataset.managedConversation ?? "") !== this.conversationId || this.chatOptionContexts.get(dialog) !== this.toolContext()) dialog.close();
+      }
       this.q("#chat-options").hidden = !chat || !this.conversation && !this.canWrite;
       this.renderWorkspaceContext();
       this.q("#shell").toggleAttribute("data-awaiting-chat", this.choosingHome);
@@ -16406,7 +16548,7 @@
       back.title = this.english ? "Back" : "Indietro";
       back.setAttribute("aria-label", back.title);
       for (const item of this.q("#folder-options").querySelectorAll("[data-view]")) {
-        item.disabled = projectViews.has(item.dataset.view) && !this.project;
+        item.disabled = this.serverConversationMode() || projectViews.has(item.dataset.view) && !this.project;
         if (item.disabled) item.title = this.t(this.serverConversationMode() ? "Apri prima una conversazione" : "Apri prima un progetto");
         else item.removeAttribute("title");
         const selected = !home && item.dataset.view === this.view;
@@ -16687,7 +16829,7 @@
       return { kind: location.kind, text: `${label} \xB7 ${location.server}`, path: location.path, machine: location.server };
     }
     chatWorkspace() {
-      if (!this.serverConversationMode() || this.choosingHome || this.view !== "control") return;
+      if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(this.view)) return;
       const chat = this.conversation, project = this.project;
       const unavailable = (notice, machine) => ({ kind: "missing", notice, machine, blocked: true });
       if (this.conversationId && (!chat || project && chat.projectId !== project.id))
@@ -17106,15 +17248,18 @@
     }
     renderProjectJourney(page, project) {
       const data = this.data;
-      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role]);
+      const singleThread = this.serverConversationMode() && !!this.teamThread && this.teamThread === this.conversationId;
+      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread]);
       if (this.teamJourney?.key !== key) {
         const epoch = this.identityEpoch;
-        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id;
+        const thread = singleThread ? this.conversationId : void 0;
+        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id && (!thread || this.view === "journey" && this.conversationId === thread && this.teamThread === thread);
         this.teamJourney?.panel.dispose();
         const panel2 = new ProjectJourney(this.document, this.api, project, this.english, {
           ownerId: data.user.id,
           viewer: !this.canWrite,
           canManage: this.managesProject,
+          singleThread,
           labels: { ...this.labels, ...this.roleLabels },
           date: (date) => this.dateTime(date),
           thread: (id) => this.openProjectJourney(id),
@@ -17125,7 +17270,7 @@
             this.english ? "Discussion link" : "Collegamento alla discussione",
             this.english ? "People with access can open this discussion." : "Chi ha accesso pu\xF2 aprire questa discussione."
           ),
-          publish: (thread) => this.shareHandoffDialog(project, thread),
+          publish: (thread2) => this.shareHandoffDialog(project, thread2),
           myChat: (id) => {
             if (current()) void this.openChatShortcut(project, id);
           },
@@ -17317,31 +17462,45 @@
       }
       if (this.view === "workspace" && this.project) {
         const project = this.project;
+        const location = this.chatWorkspace();
+        const chat = this.conversation;
+        if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
+          this.workspacePanel = void 0;
+          page.replaceChildren(this.info(location?.notice ?? this.t("Apri prima una conversazione")));
+          return;
+        }
+        const chatOptions = this.serverConversationMode() && chat ? {
+          conversationId: chat.id,
+          chatPath: location?.path,
+          expectedWorkspace: this.turnWorkspace(),
+          scoped: !!(chat.serverScope || chat.editorChatFolder)
+        } : void 0;
         if (!this.data.workbenchFeatures?.workspaceGit) {
           page.replaceChildren(
-            this.pageIntro(this.t("Cartella e Git"), [project.name, project.workspace || project.targetId].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
+            this.pageIntro(this.t("Cartella e Git"), [project.name, chatOptions?.chatPath ?? (project.workspace || project.targetId)].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
             this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
           );
-          this.renderEditorWorkspace(page);
+          if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
           return;
         }
         const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
         const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : void 0);
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel]);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
         if (this.workspacePanel?.key !== key) {
           const element = workspaceGitPanel(this.document, this.api, {
             project,
             language,
             execution,
             serverLabel,
+            ...chatOptions,
             onOpenServers: () => this.setView("servers"),
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
-          if (this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
+          if (!chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
           this.workspacePanel = { key, element };
         }
         if (page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
-        this.renderEditorWorkspace(page);
+        if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
         return;
       }
       const active = this.document.activeElement;
@@ -17499,8 +17658,8 @@
       });
       index.append(filter);
       const query = this.journeyQuery.trim().toLocaleLowerCase();
-      const conversations = this.data.conversations.filter((item) => item.projectId === project.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      const runs = this.data.runs.filter((item) => item.projectId === project.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const conversations = this.data.conversations.filter((item) => item.projectId === project.id && (!this.serverConversationMode() || item.id === this.conversationId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const runs = this.data.runs.filter((item) => this.belongsToWork(item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const activeRun = this.currentRun;
       for (const conversation of conversations) {
         const allRuns = runs.filter((run) => run.conversationId === conversation.id);
@@ -18337,7 +18496,7 @@
         return;
       }
       const actions = this.knowledgeTab === "memories" ? [this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })] : [];
-      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), ...actions);
+      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.serverConversationMode() ? this.t("Le conversazioni della stessa area di lavoro condividono documenti e conoscenze approvate.") : this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), ...actions);
       const tabs = this.el("div", "knowledge-tabs");
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", this.t("Conoscenza condivisa"));
@@ -18857,9 +19016,9 @@
         actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { icon: "chip" }));
       }
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
-      const page = this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
+      const page = this.serverConversationMode() ? this.projectPage(view, this.t("Agenti"), this.t("La configurazione della squadra \xE8 condivisa. Le missioni elencate appartengono a questa chat."), ...actions) : this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
-        const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang].join(":");
+        const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(":");
         if (this.teamProfileView?.key !== key) {
           const epoch = this.identityEpoch;
           this.teamProfileView = { key, element: teamProfilePanel({
@@ -18935,7 +19094,7 @@
       const header = this.el("header", "project-section-heading");
       header.append(this.el("h2", "", this.t("Missioni e attivit\xE0")));
       const missionActions = this.el("div", "project-heading-actions");
-      const runs = this.data.runs.filter((r) => r.projectId === project.id && r.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const runs = this.data.runs.filter((r) => this.belongsToWork(r) && r.mode === "mission").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       if (runs.length) {
         const filter = this.select([{ value: "recent", label: this.t("Missioni recenti") }, { value: "open", label: this.t("Solo missioni aperte") }], this.agentRunFilter);
         filter.id = "agent-run-filter";
@@ -19505,10 +19664,10 @@
         this.projectRequired(view);
         return;
       }
-      const page = this.projectPage(view, this.t("Consegne e rilasci"), this.english ? "Review mission results, verification evidence and releases." : "Consulta i risultati delle missioni, le evidenze di verifica e i rilasci.");
+      const page = this.projectPage(view, this.t("Consegne e rilasci"), this.serverConversationMode() ? this.t("Risultati, verifiche e rilasci delle missioni di questa chat.") : this.english ? "Review mission results, verification evidence and releases." : "Consulta i risultati delle missioni, le evidenze di verifica e i rilasci.");
       const list = this.el("section", "project-section project-release-list");
       list.setAttribute("aria-label", this.t("Consegne e rilasci"));
-      const runs = this.data.runs.filter((item) => item.projectId === this.projectId && item.mode === "mission").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const runs = this.data.runs.filter((item) => this.belongsToWork(item) && item.mode === "mission").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const run of runs) {
         const card = this.el("article", "release-card");
         const heading = this.el("div", "project-record-heading");
@@ -19545,7 +19704,7 @@
         card.append(actions);
         list.append(card);
       }
-      if (!runs.length) list.append(this.el("p", "empty", this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
+      if (!runs.length) list.append(this.el("p", "empty", this.serverConversationMode() ? this.t("Nessuna missione in questa chat.") : this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
       page.append(list, this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
     }
     table(headers, rows) {

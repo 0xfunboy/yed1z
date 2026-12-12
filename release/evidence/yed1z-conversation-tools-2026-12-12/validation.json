@@ -1,0 +1,178 @@
+{
+  "scope": "conversation-tools",
+  "qualifiedAt": "2026-12-12T17:19:39+00:00",
+  "sourceRevision": "70ed61d00670e3134b4f727d74ff55677477e423",
+  "sourceTree": "725c1b57c7af2183d89ed9b024bb77548d0cc04f",
+  "sourceTests": {
+    "tests": 1396,
+    "pass": 1396,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "95d9fee0cde551f4f43f12f6969df8d8574fde19c3e7aa4fb5cbf9b7416bc9ac",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2219588,
+  "vsixSha256": "af68b300074dfd17067690e1c8943f6effcc8f59666da96b5ae06972bab8683e",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
+    "runtimeArtifactDigest": "95d9fee0cde551f4f43f12f6969df8d8574fde19c3e7aa4fb5cbf9b7416bc9ac",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 72,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "1bde9cd3a3d72a089cf756a08d750b52be0f5a47693fd6d856d8b855697ad972",
+      "style.css": "5980a29e262e79aa79672fc79edbfd73687497c49d6e47ce51d89ee6a05e5628",
+      "index.html": "c6e1db558fb269dd4141d078c083aa158387d6aef6470743ce5335c9ff0ba046"
+    }
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "explorerToolbarBoxes": true,
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "testSourceRevision": "70ed61d00670e3134b4f727d74ff55677477e423",
+    "modelCalls": 0
+  },
+  "targetedLayoutChecks": [
+    {
+      "name": "server-conversations-1366",
+      "ok": true,
+      "durationMs": 3705,
+      "details": {
+        "width": 1366,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": true,
+        "deliveryToastVerified": true,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedEntriesExplained": true,
+        "conversationTools": [
+          [
+            "Cartella e Git",
+            "git"
+          ],
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ],
+          [
+            "Percorso di lavoro",
+            "activity"
+          ],
+          [
+            "Consegne e rilasci",
+            "rocket"
+          ]
+        ],
+        "hiddenOutsideChat": true,
+        "restoredAfterReload": true,
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "server-conversations-360",
+      "ok": true,
+      "durationMs": 1804,
+      "details": {
+        "width": 360,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": false,
+        "deliveryToastVerified": false,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedEntriesExplained": true,
+        "conversationTools": [
+          [
+            "Cartella e Git",
+            "git"
+          ],
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ],
+          [
+            "Percorso di lavoro",
+            "activity"
+          ],
+          [
+            "Consegne e rilasci",
+            "rocket"
+          ]
+        ],
+        "hiddenOutsideChat": true,
+        "restoredAfterReload": true,
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "settings-are-scoped-to-app-folder-and-conversation",
+      "ok": true,
+      "durationMs": 1721,
+      "details": {
+        "widths": [
+          1440,
+          320,
+          297
+        ],
+        "keyboardDismissal": true,
+        "exactScopes": true,
+        "persistentProjectAndLocation": true,
+        "iconOnly": true,
+        "iconContrastInBothThemes": true,
+        "draftSettingsAfterLastDeletion": true
+      }
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "ok": true,
+      "durationMs": 775,
+      "details": {
+        "widths": [
+          1366,
+          390
+        ],
+        "repositories": 36,
+        "inlineSearchRefresh": true,
+        "retainedFilter": true
+      }
+    }
+  ]
+}
