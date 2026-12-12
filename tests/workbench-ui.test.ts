@@ -17,7 +17,10 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close')); };
   const calls: Array<{method:string;path:string;body:any}> = [], copied: string[] = [], navigated: string[] = [];
   const api: ClientApi = { native: false, subscribe: () => () => {}, copyText: text => copied.push(text), async request(method,path,body) { calls.push({method,path,body}); return await handler?.(method,path,body) as any; } };
-  const view = mountWorkbench(root, api, { navigate: path => navigated.push(path), refresh() {} });
+  const view = mountWorkbench(root, api, {
+    navigate: path => navigated.push(path), refresh() {},
+    profile: { showOwnConversations: () => true, openPersonalViews() {}, signOut() {}, roleLabel: role => role },
+  });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
   view.update(state,state.projects[0],'control');
   if (!restoreLayout) root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
@@ -184,9 +187,9 @@ test('the folder-plus control creates a child on the selected server and opens i
   assert.equal((f.button('Usa questa cartella per il progetto') as HTMLButtonElement).disabled,false);
   assert.equal(f.calls.some(call=>call.path.endsWith('/workspace/bind')),false);
 });
-test('workbench resize is keyboard operable; bootstrap refresh preserves focused menu and does not list unconfigured projects',async t=>{
+test('workbench resize is keyboard operable; bootstrap refresh preserves profile focus and does not list unconfigured projects',async t=>{
   const f=setup(t,()=>listing);await tick();const sash=f.root.querySelector('#wb-sidebar-sash')!;sash.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(sash.getAttribute('aria-valuenow'),'276');
-  const summary=f.root.querySelector<HTMLDetailsElement>('.wb-menu summary')!; summary.focus();f.view.update(f.state,f.state.projects[0],'control');assert.equal(f.dom.window.document.activeElement,summary);
+  const summary=f.root.querySelector<HTMLElement>('#wb-profile-menu > summary')!; summary.focus();f.view.update(f.state,f.state.projects[0],'control');assert.equal(f.dom.window.document.activeElement,summary);
   const project={...f.state.projects[0],targetId:undefined,workspace:undefined,id:'new'};const before=f.calls.length;f.view.update({...f.state,projects:[project]},project,'control');await tick();assert.equal(f.calls.length,before);assert.match(f.root.querySelector('#wb-context-panel')?.textContent??'',/Collega una cartella sul server/);
   assert.match(f.dom.window.localStorage.getItem('yed1z.workbench.layout.v1'),/276/);assert.equal(f.dom.window.localStorage.getItem('yed1z.workbench.layout.v1').includes('project'),false);
 });

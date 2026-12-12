@@ -2322,6 +2322,7 @@ try {
                     for (const selector of ['#shell', '#native-start', '#message-input']) assert.equal(await surface.locator(selector).isVisible(), false, `${label} ${selector}`);
                 } finally { release(); await surface.unrouteAll({ behavior: 'wait' }); }
                 await surface.locator('#app-settings').waitFor({ state: 'visible' });
+                assert.deepEqual(await surface.locator('#wb-menubar > .wb-menu').evaluateAll((menus: HTMLElement[]) => menus.map(menu => menu.id)), ['wb-profile-menu']);
                 const back = surface.locator('.topbar-context #view-back');
                 assert.ok(await back.isDisabled());
                 assert.ok(await back.evaluate((button:HTMLElement)=>button.nextElementSibling?.id === 'open-home'));
@@ -2406,6 +2407,13 @@ try {
                 }), 'native language select leaves room to render the full text');
                 await surface.locator('#appearance-settings').press('Enter');
                 const dialog = surface.locator('.appearance-dialog');
+                const sash = surface.locator('#wb-sidebar-sash');
+                // The reset action is available without opening the drawer.
+                await sash.dispatchEvent('keydown', {key:'Home'});
+                await sash.dispatchEvent('keydown', {key:'ArrowRight'});
+                assert.equal(await sash.getAttribute('aria-valuenow'),'276');
+                await dialog.getByRole('button',{name:'Ripristina disposizione',exact:true}).press('Enter');
+                assert.equal(await sash.getAttribute('aria-valuenow'),'260');
                 assert.ok(await dialog.evaluate((popup: HTMLElement) => {
                     const header = popup.querySelector('.dialog-header')!;
                     const body = popup.querySelector('.dialog-body')!;

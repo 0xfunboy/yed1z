@@ -880,7 +880,11 @@ export class ControlRoom {
     theme.id = 'appearance-theme'; motion.id = 'appearance-motion';
     const form = this.el('form');
     const save = this.el('button', 'button primary', this.t('Salva')); save.type = 'submit';
-    const actions = this.el('div', 'dialog-actions'); actions.append(save);
+    const reset = this.button(this.english ? 'Reset layout' : 'Ripristina disposizione', () => {
+      this.workbench.resetLayout();
+      this.toast(this.english ? 'Layout restored.' : 'Disposizione ripristinata.');
+    }, { className: 'button subtle', icon: 'refresh' });
+    const actions = this.el('div', 'dialog-actions'); actions.append(save, reset);
     form.append(this.field(this.t('Tema'), theme), this.field(this.t('Effetti visivi'), motion, this.appearance.reduced ? this.t('Il sistema richiede movimento ridotto e limita gli effetti.') : undefined), actions);
     body.append(form);
     form.addEventListener('submit', event => {

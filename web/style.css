@@ -4998,7 +4998,6 @@ button.activity-compact-model:hover { color:var(--text); }
   .wb-menubar { padding: 0 3px; }
   .wb-mark { flex-basis: 40px; }
   .wb-menu > summary { padding: 5px 5px; font-size: 10px; }
-  .wb-menubar .wb-menu:not(.wb-menu-compact, #wb-profile-menu) { display: none; }
   .wb-menu-items { position: fixed; top: 29px; left: 4px; max-width: calc(100vw - 8px); }
   .wb-menubar > .wb-icon-button { width: 25px; flex: 0 0 25px; }
   .wb-statusbar { gap: 2px; }

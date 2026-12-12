@@ -51,10 +51,11 @@ export interface Workbench {
   onTerminalEvent(event: RunEvent): void;
   closeFilePreview(): boolean;
   syncSidebarToggle(open: boolean): void;
+  resetLayout(): void;
 }
 type Activity = 'explorer' | 'git' | 'conversations' | 'terminal';
 type Layout = { sidebar: number; inspector: number; activity: Activity };
-type MenuEntry = [label: string, action: () => void, disabled?: boolean, icon?: IconName];
+type MenuEntry = [label: string, action: () => void, icon?: IconName];
 const layoutKey = 'yed1z.workbench.layout.v1';
 
 
@@ -294,23 +295,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     brand.append(mark, el('span', 'YED1Z', 'wb-product-name'));
     menu.replaceChildren(brand);
     const user = data?.user;
-    const menus: Array<[string, MenuEntry[], IconName?]> = [
-      ['File', [[serverMode() ? t('Scegli un server','Choose a server') : t('Nuovo progetto', 'New project'), () => q(serverMode() ? '#open-home' : '#new-project').click()], [t('Nuova conversazione', 'New conversation'), () => q('#new-conversation').click(), q<HTMLButtonElement>('#new-conversation').disabled]], 'file'],
-      [t('Modifica', 'Edit'), [[t('Copia percorso workspace', 'Copy workspace path'), () => { if (projectPath()) void copy(projectPath()); }, !projectPath()]]],
-      [t('Visualizza', 'View'), [[t('Mostra/nascondi barra laterale', 'Toggle primary sidebar'), toggleSidebar, serverRequired()], [t('Mostra/nascondi squadra', 'Toggle team inspector'), toggleInspector, shell.hasAttribute('data-awaiting-chat')],
-        [t('Ripristina disposizione', 'Reset layout'), () => {
-        Object.assign(layout, { sidebar: 260, inspector: 300 }); applyLayout(); saveLayout();
-        setPanelOpen('sidebar', false); setPanelOpen('team', false);
-      }]], 'grid'],
-    ];
     const appendMenu = (label: string, entries: MenuEntry[]) => {
       const details = el('details', undefined, 'wb-menu'), summary = el('summary', label), list = el('div', undefined, 'wb-menu-items');
       summary.setAttribute('aria-haspopup', 'menu');
       list.setAttribute('role', 'menu');
-      for (const [text, action, disabled, icon] of entries) {
+      for (const [text, action, icon] of entries) {
         const item = button(text, () => { details.open = false; summary.focus(); action(); }, icon);
-        item.setAttribute('role', 'menuitem'); item.disabled = !!disabled;
-        if (disabled) item.title = selectServerLabel();
+        item.setAttribute('role', 'menuitem');
         list.append(item);
       }
       details.append(summary, list);
@@ -339,16 +330,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       menu.append(details);
       return { details, summary, list };
     };
-    for (const [label, entries, compactIcon] of menus) {
-      const { details, summary } = appendMenu(label, entries);
-      if (label === 'File') details.id = 'wb-file-menu';
-      if (compactIcon) {
-        details.classList.add('wb-menu-compact');
-        summary.title = label;
-        summary.setAttribute('aria-label', label);
-        summary.replaceChildren(svg(compactIcon), el('span', label));
-      }
-    }
     const inspector = iconButton(t('Missione', 'Mission'), toggleInspector, 'people');
     inspector.id = 'wb-toggle-team'; inspector.setAttribute('aria-controls','agent-drawer');
     const engineRoom = api.native
@@ -376,9 +357,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           if (!profile.showOwnConversations()) return;
           if (shell.hasAttribute('data-home')) q('#native-start-title').focus({ preventScroll: true });
           else activate('conversations');
-        }, false, 'conversations'],
-        ...(serverMode() ? [] : [[t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, false, 'layers'] as MenuEntry]),
-        [t('Esci', 'Sign out'), profile.signOut, false, 'logout'],
+        }, 'conversations'],
+        ...(serverMode() ? [] : [[t('Viste personali', 'Personal views'), () => { void profile.openPersonalViews(); }, 'layers'] as MenuEntry]),
+        [t('Esci', 'Sign out'), profile.signOut, 'logout'],
       ]);
       details.id = 'wb-profile-menu';
       summary.title = user.name;
@@ -1426,6 +1407,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   return {
     serverRegistry, showServerRegistry,
     terminalView: terminal.element,
+    resetLayout() {
+      Object.assign(layout, { sidebar: 260, inspector: 300 });
+      applyLayout(); saveLayout();
+      setPanelOpen('sidebar', false);
+      setPanelOpen('team', false);
+    },
     update(next, selected, view, conversationId, selectedServer, desktopRoot) {
       if (lastUserId && lastUserId !== next.user.id) terminal.resetUser();
       lastUserId = next.user.id;

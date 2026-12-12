@@ -36,6 +36,7 @@ test('Web and VS Code use the same workbench navigation, composer controls and c
   for (const { root, api } of [web, editor]) {
     assert.ok(root.querySelector('#wb-activitybar'));
     assert.ok(root.querySelector('#wb-document-tabs'));
+    assert.deepEqual([...root.querySelectorAll('#wb-menubar > .wb-menu')].map(menu => menu.id), ['wb-profile-menu']);
     for (const id of ['wb-toggle-sidebar', 'wb-toggle-team']) assert.equal(root.querySelector(`#${id}`)?.getAttribute('aria-expanded'), 'false');
     const ids = [...root.querySelectorAll('[id]')].map(node => node.id);
     assert.equal(new Set(ids).size, ids.length, 'Shared handlers retain one DOM target each.');
