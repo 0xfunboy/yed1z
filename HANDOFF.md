@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Selezione server e barra attività**
+
+Il candidato `c3c53e04730b` dai sorgenti `83e524e692b3` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-server-rail-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La barra attività e il controllo della barra laterale si attivano dopo la selezione di un server. Tornando all’elenco si bloccano di nuovo. Git richiede una conversazione e il terminale richiede un operatore.
+
 **12 dicembre 2026 · Contesto, conoscenza e approvazioni**
 
 Il candidato `09e5b0bc68ac` dai sorgenti `c566f1b9a4f3` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-approval-activity-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `09e5b0bc68ac` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `09e5b0bc68ac` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Il contesto del turno mostra Stato del lavoro a tutta larghezza. Aggiungi conoscenza è nella testata. Le approvazioni mostrano la destinazione e i due pulsanti affiancati nel footer. Le attività distinguono strumenti, ricevute, comandi ed esiti.
 

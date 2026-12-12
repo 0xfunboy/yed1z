@@ -8037,6 +8037,7 @@
       return note;
     }
     const serverMode = () => data?.workbenchFeatures?.serverConversations === true;
+    const serverRequired = () => serverMode() && !fileServer?.canBrowse && !selectedDesktopRoot;
     const selectServerLabel = () => serverMode() ? t("Scegli prima un server", "Choose a server first") : t("Apri prima un progetto", "Open a project first");
     let resumeExplorerSearch;
     let directory;
@@ -8115,6 +8116,12 @@
     const activities = ["conversations", "explorer", "git", "terminal"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations"), terminal: t("Terminale", "Terminal") })[id];
     const isOperator = () => ["admin", "operator"].includes(data?.user.role ?? "");
+    const activityDisabledReason = (activity) => {
+      if (serverRequired()) return selectServerLabel();
+      if (activity === "terminal") return isOperator() ? void 0 : t("Terminale riservato agli operatori", "Terminal requires operator access");
+      if (activity === "conversations" || project || activity === "explorer" && canBrowseFiles()) return;
+      return serverMode() ? t("Apri prima una conversazione", "Open a conversation first") : selectServerLabel();
+    };
     const canCreateFolder = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
     const canUseTerminal = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
     const navigate = (view) => {
@@ -8252,8 +8259,8 @@
       return result;
     }
     const activate = (activity) => {
+      if (activityDisabledReason(activity)) return;
       if (activity === "terminal") {
-        if (!isOperator()) return;
         layout.activity = "terminal";
         saveLayout();
         navigate("terminal");
@@ -8261,7 +8268,6 @@
         renderActivity();
         return;
       }
-      if (!project && !(activity === "explorer" && canBrowseFiles()) && activity !== "conversations") return;
       layout.activity = activity;
       saveLayout();
       if (activity === "git") navigate("workspace");
@@ -8283,7 +8289,9 @@
       serverList.replaceChildren();
     };
     const openServerRegistry = () => navigate("servers");
-    const toggleSidebar = () => setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"), sidebarToggle);
+    const toggleSidebar = () => {
+      if (!serverRequired()) setPanelOpen("sidebar", !shell.classList.contains("sidebar-open"), sidebarToggle);
+    };
     const sidebarToggle = iconButton(t("Mostra barra laterale", "Show sidebar"), toggleSidebar, "left");
     sidebarToggle.id = "wb-toggle-sidebar";
     sidebarToggle.setAttribute("aria-controls", "navigation-sidebar");
@@ -8296,15 +8304,9 @@
         bar.replaceChildren();
         for (const id of activities) {
           const node = iconButton(activityLabel(id), () => activate(id), id);
-          if (id === "terminal") {
-            if (!isOperator()) {
-              node.disabled = true;
-              node.title = t("Terminale riservato agli operatori", "Terminal requires operator access");
-            }
-          } else if (!project && !(id === "explorer" && canBrowseFiles()) && id !== "conversations") {
-            node.disabled = true;
-            node.title = selectServerLabel();
-          }
+          const reason = activityDisabledReason(id);
+          node.disabled = reason !== void 0;
+          if (reason) node.title = reason;
           node.dataset.activity = id;
           node.setAttribute("aria-pressed", String(!node.disabled && layout.activity === id));
           bar.append(node);
@@ -8327,7 +8329,7 @@
           if (projectPath()) void copy(projectPath());
         }, !projectPath()]]],
         [t("Visualizza", "View"), [
-          [t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar],
+          [t("Mostra/nascondi barra laterale", "Toggle primary sidebar"), toggleSidebar, serverRequired()],
           [t("Mostra/nascondi squadra", "Toggle team inspector"), toggleInspector, shell.hasAttribute("data-awaiting-chat")],
           [t("Ripristina disposizione", "Reset layout"), () => {
             Object.assign(layout, { sidebar: 260, inspector: 300 });
@@ -8450,7 +8452,8 @@
       const expanded = String(open);
       const label = open ? t("Nascondi barra laterale", "Hide sidebar") : t("Mostra barra laterale", "Show sidebar");
       sidebarToggle.setAttribute("aria-label", label);
-      sidebarToggle.title = label;
+      sidebarToggle.disabled = serverRequired();
+      sidebarToggle.title = sidebarToggle.disabled ? selectServerLabel() : label;
       if (sidebarToggle.getAttribute("aria-expanded") === expanded) return;
       sidebarToggle.setAttribute("aria-expanded", expanded);
       const icon = svg("left");
@@ -10150,6 +10153,7 @@
         fileServer = selectedServer && { ...selectedServer, label: displayServerName(selectedServer) };
         serverRoot = rootPath;
         selectedDesktopRoot = desktopRoot;
+        if (serverRequired() && shell.classList.contains("sidebar-open")) setPanelOpen("sidebar", false);
         if (previousView === "servers" && view !== "servers") {
           clearServerList();
         }
