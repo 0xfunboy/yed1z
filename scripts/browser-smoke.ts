@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRoot } from './build-root.ts';
 import { Application } from '../src/server.ts';
+import { SessionState } from '../src/session-state.ts';
 import { defaultConfig } from '../src/config.ts';
 import { acknowledgeDelivery, saveRunWithNotice } from '../src/delivery-notices.ts';
 import type { Conversation, Project, Run } from '../src/contracts.ts';
@@ -289,6 +290,26 @@ async function layout(page: any, name: string) {
     for (const box of result.dialogs) assert.ok(box.left >= -1 && box.right <= result.width + 1 && box.top >= -1 && box.bottom <= box.height + 1, `${name}: dialog outside viewport ${JSON.stringify(box)}`);
     return result;
 }
+async function checkDialogButtons(dialog: any, field: string) {
+    const sizes = await dialog.evaluate((popup: HTMLElement, selector: string) => {
+        const row = popup.querySelector<HTMLElement>('.dialog-actions, .wb-actions')!;
+        const fieldBox = popup.querySelector(selector)!.getBoundingClientRect();
+        const buttons = [...row.querySelectorAll('button')];
+        const [left, right] = buttons.map(button => button.getBoundingClientRect());
+        const style = getComputedStyle(row);
+        return {
+            count: buttons.length, widths: [left.width, right.width], heights: [left.height, right.height],
+            gap: right.left - left.right, rowOffset: Math.abs(left.top - right.top),
+            edgeOffset: Math.max(Math.abs(fieldBox.left - left.left), Math.abs(fieldBox.right - right.right)),
+            divider: style.borderBlockStartWidth, spacing: style.marginBlockStart === style.paddingBlockStart,
+            fits: buttons.every(item => item.scrollWidth <= item.clientWidth + 1 && item.scrollHeight <= item.clientHeight + 1)
+        };
+    }, field);
+    assert.ok(sizes.count === 2 && sizes.gap >= 8 && sizes.edgeOffset <= 1 && sizes.rowOffset <= 1 &&
+        Math.abs(sizes.widths[0] - sizes.widths[1]) <= 1 && sizes.heights[0] === sizes.heights[1] && sizes.heights[0] >= 38 &&
+        sizes.divider === '1px' && sizes.spacing && sizes.fits, JSON.stringify(sizes));
+    return sizes;
+}
 async function checkPanelPair(pair: any, sideBySide: boolean) {
     const panels = await pair.locator(':scope > section').evaluateAll((sections: HTMLElement[]) =>
         sections.map(section => section.getBoundingClientRect().toJSON()));
@@ -397,6 +418,10 @@ try {
                 '```text\nartifactDigest: sha256:' + '0123456789abcdef'.repeat(8) + '\n```',
             ].join('\n\n'), createdAt: now(), status: 'complete', source: 'service', actions:[{title:'Azione di esempio per QA',detail:'Output sintetico, nessun comando eseguito.',status:'completed'}] }
         ] });
+    // Independent navigation fixtures share this chat. Persist its default route
+    // up front so opening a second tab does not stage a first-time route edit.
+    new SessionState(application.store, application.catalog).saveDraft(user, project.id, conversation.id,
+        {text:'', attachmentIds:[], routeId:route.id, expectedRevision:0});
     application.store.transaction(() => {
         for (let index = 0; index < 205; index++) {
             const timestamp = new Date(Date.now() - (205 - index) * 60000).toISOString();
@@ -468,11 +493,7 @@ try {
                 await menu.getByRole('menuitem',{name:'Nuova cartella…',exact:true}).click();
                 const createFolder = ui.getByRole('dialog',{name:'Nuova cartella',exact:true});
                 await createFolder.getByText(`studio · ${serverRoot}`,{exact:true}).waitFor();
-                const controls = await createFolder.locator('.wb-actions > button').evaluateAll((buttons: HTMLElement[]) =>
-                    buttons.map(item => item.getBoundingClientRect().toJSON()));
-                assert.equal(controls.length,2);
-                assert.ok(controls[0].height>=38 && controls[0].height===controls[1].height &&
-                    (controls[1].left-controls[0].right>=8 || controls[1].top-controls[0].bottom>=8), JSON.stringify(controls));
+                await checkDialogButtons(createFolder,'.wb-folder-create input');
                 await layout(ui,`explorer-create-folder-${width}`);
                 await ui.keyboard.press('Escape');
                 await createFolder.waitFor({state:'detached'});
@@ -2082,8 +2103,10 @@ try {
     await check('server-persisted-draft-across-browser-tabs', async () => {
         await navigate(page, 'control');
         const draft = 'Bozza QA da continuare in un’altra interfaccia; non inviare al modello.';
+        const saved = page.waitForResponse((response: any) => response.url().endsWith(`/drafts/${conversation.id}`)
+            && response.request().method() === 'PUT' && response.request().postDataJSON().text === draft);
         await page.locator('#message-input').fill(draft);
-        await page.waitForResponse((response: any) => response.url().includes(`/drafts/${conversation.id}`) && response.request().method() === 'PUT' && response.status() === 200);
+        assert.equal((await saved).status(),200);
         const second = await context.newPage(); observe(second, 'second-tab');
         await second.goto(controlUrl, { waitUntil: 'domcontentloaded' });
         await second.waitForFunction((text: string) => (document.querySelector('#message-input') as HTMLTextAreaElement | null)?.value === text, draft);
@@ -2427,6 +2450,7 @@ try {
         } finally {await ui.close();}
     });
     await check('shared-home-settings-and-panels-with-delayed-bootstrap', async () => {
+        const appearanceButtons: unknown[] = [];
         const originalTeam=application!.config.workspaceTeamUserIds;
         application!.config.workspaceTeamUserIds=[user.id];
         const web = await context.newPage(), editor = await context.newPage();
@@ -2549,8 +2573,14 @@ try {
                 await sash.dispatchEvent('keydown', {key:'Home'});
                 await sash.dispatchEvent('keydown', {key:'ArrowRight'});
                 assert.equal(await sash.getAttribute('aria-valuenow'),'276');
+                for (const width of [280, 320, 390, 1366, sizes.width]) {
+                    await surface.setViewportSize({width, height:sizes.height});
+                    await layout(surface, `appearance-${label}-${width}`);
+                    appearanceButtons.push({label, width, ...await checkDialogButtons(dialog,'#appearance-motion')});
+                }
                 await dialog.getByRole('button',{name:'Ripristina disposizione',exact:true}).press('Enter');
                 assert.equal(await sash.getAttribute('aria-valuenow'),'260');
+                assert.equal(await dialog.getByRole('status').innerText(),'Disposizione ripristinata.');
                 assert.ok(await dialog.evaluate((popup: HTMLElement) => {
                     const header = popup.querySelector('.dialog-header')!;
                     const body = popup.querySelector('.dialog-body')!;
@@ -2578,7 +2608,7 @@ try {
             assert.deepEqual(await compare(editor, controls), await compare(web, controls));
             assert.equal(await web.locator('#settings-editor').count(), 0);
             assert.equal(await editor.locator('#settings-editor button').count(), 1);
-            return { delayedBootstrap: true, homeControls: homeControls.length, settingsControls: await web.locator(controls).count(), hostTransport: 'Web HTTP and VS Code RPC fixture' };
+            return { delayedBootstrap: true, appearanceButtons, homeControls: homeControls.length, settingsControls: await web.locator(controls).count(), hostTransport: 'Web HTTP and VS Code RPC fixture' };
         } finally { application!.config.workspaceTeamUserIds=originalTeam; await Promise.all([web.close(), editor.close()]); }
     });
     await check('shared-workbench-keeps-composer-visible-with-long-editor-path', async () => {

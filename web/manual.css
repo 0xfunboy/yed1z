@@ -34,7 +34,7 @@
 .guide-note p { margin:3px 0 0; }
 .guide-turn { margin-top:var(--room-section-gap); display:flex; justify-content:space-between; flex-wrap:wrap; gap:var(--room-gap); }
 .guide-turn button { white-space:normal; text-align:start; height:auto; }
-.guide-status { color:var(--muted); margin:10px 0 0; }
+.guide-status { color:var(--muted); margin:var(--room-gap) 0 0; }
 .guide-mobile-index { display:none; }
 .product-manual :focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
 @container (max-width:640px) {
@@ -44,15 +44,18 @@
   .guide-mobile-index summary { display:flex; align-items:center; min-height:var(--room-control); padding:6px var(--room-group-gap); color:var(--text); font-weight:600; cursor:pointer; }
   .guide-mobile-index nav { border-block-start:1px solid var(--room-divider); padding:var(--room-group-gap); max-height:38dvh; overflow:auto; }
   .guide-turn button { flex:1 1 10rem; }
+  .guide-action { width:100%; }
   .guide-header,.guide-search { max-width:none; width:100%; }
 }
 .guide-version { display:block; color:var(--muted); margin-top:5px; font:500 .78rem/1.3 var(--mono); }
 .guide-compatibility { border-inline-start:3px solid var(--amber); margin:12px 0; padding:7px 11px; color:var(--text); background:var(--raised); }
-.guide-reference { margin-top:var(--room-section-gap); padding:var(--room-group-gap); border:1px solid var(--room-divider); color:var(--text); }
-.guide-reference summary { cursor:pointer; font-weight:650; }
-.guide-reference-search { display:block; box-sizing:border-box; width:100%; margin:10px 0; padding:8px; border:1px solid var(--line); background:var(--raised); color:var(--text); }
-.guide-reference-list { max-height:55dvh; overflow:auto; }
-.guide-ref-row { border-top:1px solid var(--line); padding:8px 0; overflow-wrap:anywhere; }
+.guide-reference { margin-top:var(--room-section-gap); border:1px solid var(--room-divider); color:var(--text); }
+.guide-reference summary { cursor:pointer; font-weight:650; padding:var(--room-group-gap); }
+.guide-reference[open] { padding:0 var(--room-group-gap) var(--room-group-gap); }
+.guide-reference[open] summary { margin-inline:calc(-1 * var(--room-group-gap)); border-block-end:1px solid var(--room-divider); }
+.guide-reference-search { display:block; box-sizing:border-box; width:100%; min-height:var(--room-control); margin:var(--room-group-gap) 0 var(--room-gap); padding:6px 10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+.guide-reference-list { max-height:55dvh; margin-block-start:var(--room-gap); overflow:auto; }
+.guide-ref-row { border-top:1px solid var(--room-divider); padding:var(--room-gap) 0; overflow-wrap:anywhere; }
 .guide-ref-row code { color:var(--cyan); white-space:normal; }
 .guide-ref-row p { line-height:1.5; margin:4px 0 0; color:var(--muted); }
 .guide-frame { position:relative; }
@@ -61,4 +64,4 @@
 .guide-mark[aria-pressed=true] { background:var(--cyan); color:var(--bg); }
 .guide-mark-text { color:var(--text); margin:3px 0 0; font-weight:600; }
 
-.guide-ref-scope { display:flex; gap:7px; align-items:center; color:var(--text); }
+.guide-ref-scope { display:flex; gap:var(--room-gap); align-items:center; color:var(--text); }

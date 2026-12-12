@@ -8,15 +8,15 @@ body:has(.control-room-interface) { padding: 0; }
 /* All disclosures use the same marker and retain native keyboard behavior. */
 #app details:not(.wb-menu) > summary { cursor: pointer; list-style: none; }
 #app details:not(.wb-menu) > summary::-webkit-details-marker { display: none; }
-#app details:not(.wb-menu, .activity-disclosure) > summary::before,
+#app details:not(.wb-menu, .wb-terminal-menu, .activity-disclosure) > summary::before,
 #app .activity-disclosure > summary::after {
   content: ""; display: inline-block; flex: 0 0 .4em; width: .4em; height: .4em;
   box-sizing: content-box; border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor;
   vertical-align: .13em; transform: rotate(-45deg);
 }
-#app details:not(.wb-menu, .activity-disclosure) > summary::before { margin-inline-end: .75em; }
+#app details:not(.wb-menu, .wb-terminal-menu, .activity-disclosure) > summary::before { margin-inline-end: .75em; }
 #app .activity-disclosure > summary::after { margin-inline: auto 3px; }
-#app details[open]:not(.wb-menu, .activity-disclosure) > summary::before,
+#app details[open]:not(.wb-menu, .wb-terminal-menu, .activity-disclosure) > summary::before,
 #app .activity-disclosure[open] > summary::after { transform: rotate(45deg); }
 
 /* Dialogs mount beside the shell. Both surfaces need the same spacing and separators. */
@@ -169,7 +169,7 @@ body:has(.control-room-interface) { padding: 0; }
   min-width: 0; border: 1px solid var(--room-divider); background: var(--panel);
 }
 .settings-group > summary, .editor-workspace-section > summary {
-  display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 12px;
+  display: flex; align-items: center; gap: var(--room-gap); min-height: 42px; padding: var(--room-gap) var(--room-group-gap);
   color: var(--text); font-weight: 600; overflow-wrap: anywhere;
 }
 .settings-group > summary:hover, .editor-workspace-section > summary:hover { background: var(--hover); }
@@ -179,7 +179,9 @@ body:has(.control-room-interface) { padding: 0; }
 .settings-actions .form-field { min-width: 0; margin: 0; }
 .settings-actions :is(.button, select) { min-height: var(--room-control); padding-block: 6px; margin: 0; line-height: 1.4; }
 .settings-actions .button { min-width: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
-.editor-workspace-section { margin-top: 12px; }
+.settings-actions > .button { align-self: stretch; justify-content: center; text-align: center; }
+#settings-general .settings-actions > .button { align-self: end; }
+.editor-workspace-section { margin-top: var(--room-group-gap); }
 /* Keep the conversation focused on its transcript and composer. */
 :root[data-theme] .control-room-shell .conversation { background: var(--bg); }
 :root[data-theme] .control-room-shell :is(.messages, .composer-wrap) { padding-inline: var(--room-reading-inset); }
@@ -517,7 +519,7 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .page-intro h2 { line-height: 1.2; }
 :root[data-theme] .control-room-shell .page-intro p { margin-block-start: 5px; max-width: 72ch; }
 .page-intro-inline > div:first-child { flex: 1 1 18rem; }
-.page-intro-inline > .cluster-actions { gap: var(--room-gap); margin: 0; }
+.page-intro-inline > .cluster-actions { gap: var(--room-gap); margin: 0; align-items: stretch; }
 :root[data-theme] .control-room-shell .page-intro-inline p:first-child { margin-block: 0; }
 :root[data-theme] .control-room-shell .page :is(.button:not(.small), .wb-registry-toolbar > .wb-button, .wb-server-actions > .wb-button) {
   min-block-size: var(--room-control); min-inline-size: 0; max-inline-size: 100%; gap: var(--room-gap);
@@ -531,6 +533,9 @@ body:has(.control-room-interface) { padding: 0; }
 .page > .page-section > .section-heading { margin: 0 0 var(--room-group-gap); }
 .page > .page-section > .section-heading h3 { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 650; }
 .page > .page-section > .section-heading > .button { margin-inline-start: auto; }
+@media (max-width: 420px) {
+  .page > .page-section > .section-heading > .button { flex: 1 1 100%; justify-content: center; }
+}
 .page > .page-section > .topology {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   margin: 0; gap: var(--room-group-gap);
@@ -620,7 +625,8 @@ body:has(.control-room-interface) { padding: 0; }
 }
 .dialog :is(.form-field, .wb-field) { min-inline-size: 0; gap: 6px; margin-block: 0 var(--room-group-gap); }
 .dialog .advanced > :is(.form-field, .wb-field):last-child { margin-block-end: 0; }
-.dialog :is(.form-field, .wb-field) > :is(label, small) { overflow-wrap: anywhere; }
+.dialog :is(.form-field, .wb-field) > :is(label, small, .fine-print) { overflow-wrap: anywhere; }
+.dialog .form-field > .fine-print { margin: 0; }
 :root[data-theme] .dialog :where(input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select) {
   min-block-size: var(--dialog-control-size);
   min-inline-size: 0; max-inline-size: 100%; padding-block: 6px; line-height: 1.4;
@@ -705,12 +711,33 @@ body:has(.control-room-interface) { padding: 0; }
   justify-content: center; padding-inline: var(--room-group-gap); font-size: 12px; font-weight: 600;
 }
 .wb-actions > .wb-button:not(.primary) { border-color: var(--line); }
-.dialog :is(.wb-actions, .row.actions) > button > .icon { flex-shrink: 0; }
+.dialog :is(.wb-actions, .row.actions, .dialog-actions) > button > .icon { flex-shrink: 0; }
+/* Pair only two visible buttons. Links, counters and longer toolbars keep their own layout. */
+.dialog :is(.dialog-actions, .wb-actions):has(> button:first-child:not([hidden]) + button:last-child:not([hidden])) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  inline-size: 100%;
+}
+.dialog :is(.dialog-actions, .wb-actions) > button {
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+}
+.appearance-dialog .dialog-actions > button {
+  padding-inline: var(--room-gap);
+  gap: 6px;
+}
+.appearance-dialog .dialog-actions .icon { inline-size: 15px; block-size: 15px; }
+.appearance-feedback { margin: 0; text-align: center; }
+.appearance-feedback:not(:empty) { margin-block-start: var(--dialog-gap); color: var(--text); }
 @media (max-width: 480px) {
-  .dialog :is(.wb-actions, .row.actions, .dialog-actions:not(.share-note-actions), .account-policy-edit-actions) > button {
+  .dialog :is(.row.actions, .dialog-actions:not(.share-note-actions), .account-policy-edit-actions) > button {
     flex: 1 1 auto; justify-content: center; text-align: center;
   }
-  .dialog .wb-actions > .wb-button { flex-basis: 7rem; }
+}
+@media (max-width: 320px) {
+  .appearance-dialog .dialog-actions .icon { display: none; }
 }
 .dialog .dialog-actions.share-note-actions { justify-content: space-between; column-gap: var(--room-group-gap); }
 :root[data-theme] .share-note-actions > .button { margin-inline-start: auto; }
@@ -779,7 +806,12 @@ body:has(.control-room-interface) { padding: 0; }
 }
 #app .model-section-label > :is(h2, h3) { font-weight: 650; }
 .model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
-.catalog-heading { flex-wrap: wrap; }
+.catalog-heading { flex-wrap: wrap; gap: var(--room-gap); }
+:root[data-theme] .page :is(.catalog-heading, .catalog-group) { border-color: var(--room-divider); }
+:root[data-theme] .page .catalog-actions > button {
+  min-block-size: var(--room-control); min-inline-size: 0; max-inline-size: 100%; margin: 0;
+  line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+}
 .catalog-group:not([open]) .catalog-heading { border-block-end: 0; }
 .catalog-heading:hover { background: var(--hover); }
 .catalog-heading h2 { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
@@ -787,7 +819,7 @@ body:has(.control-room-interface) { padding: 0; }
 .catalog-coverage { padding: .55rem .85rem; color: var(--muted); font-size: .8rem; }
 .catalog-coverage button { margin-inline-start: auto; }
 .model-choice-group-heading .inference-origin { margin-inline-start: auto; }
-.catalog-shared-model { margin: 0; padding: 8px 15px 2px; color: var(--text); font-size: .88rem; }
+.catalog-shared-model { margin: 0; padding: var(--room-group-gap) var(--room-inset) 0; color: var(--text); font-size: .88rem; }
 
 :root[data-theme] #settings-general .settings-actions {
   display: grid;
