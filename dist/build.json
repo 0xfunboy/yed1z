@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1436564,
-      "sha256": "57ae4e640eed94173e6252709990b78a271b48499b3012f0863229c91f083753"
+      "bytes": 1437835,
+      "sha256": "ffae0a583a0d6b5344653f2eca21ecd2d28137b67a58206e143bae5c015f6c3b"
     },
     {
       "name": "web/cockpit.css",
@@ -127,8 +127,8 @@
     },
     {
       "name": "web/guide-connections.webp",
-      "bytes": 21242,
-      "sha256": "5a95cf10a04175a7f1c688e6068d0891b132e987f0981ffa1ee7474fe496c8e2"
+      "bytes": 50264,
+      "sha256": "9effd68e20f906e5670ffa804302ca827dbd6fb0db570b3899f09f027b948f93"
     },
     {
       "name": "web/guide-journey.webp",
@@ -142,13 +142,13 @@
     },
     {
       "name": "web/guide-models.webp",
-      "bytes": 10498,
-      "sha256": "d90188755087b2654fcc90b41e44d8d2257972d202e532429706fab9e817bc45"
+      "bytes": 21050,
+      "sha256": "1d72e04a491d73957b27388494ed803f26884ff23adac9ed02d745b207f70e51"
     },
     {
       "name": "web/guide-picker.webp",
-      "bytes": 28404,
-      "sha256": "a187c8e3c05f9093fabbfcd710840f51aac35698dcf6640ff065813f616d6a4d"
+      "bytes": 18104,
+      "sha256": "af84819affb50dec666e472672d029ed846d4401d751f3df3ed5f426ed740912"
     },
     {
       "name": "web/guide-project-developers.webp",
@@ -157,8 +157,8 @@
     },
     {
       "name": "web/guide-quota.webp",
-      "bytes": 49698,
-      "sha256": "1d6ddc5d3e08a408b2490982f4943baf546cdf1a7785a1973a463f258bb2b37b"
+      "bytes": 18306,
+      "sha256": "80cf2a6b0a6d331bf76f656ae456523caa837f713520e2df92ea328cdb1de7e0"
     },
     {
       "name": "web/guide-server-folders-rc6.png",
@@ -187,8 +187,8 @@
     },
     {
       "name": "web/guide-workbench-rc6.png",
-      "bytes": 131356,
-      "sha256": "ba7e68191ea12755d095d1d9ea8685e53a928779e6626b9ee83f5325d15a8c27"
+      "bytes": 60696,
+      "sha256": "8f6736d9ee5f72eace7d60b0dd54f08407eb21cb962bdffea833f33f37a54722"
     },
     {
       "name": "web/guide-workspace.webp",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "f4327c96f47c1a44cdb7e70ec94221cfcb6e99e04485338298cc344666d2d178"
+      "sha256": "510c267fb650970658a59447b316996ac81fd9a89bcaef4ac74a15a606d05246"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 267891,
-      "sha256": "df89f51abae05baa442334b7ebf5b40ca58e9e36951e789d3601cb0a78afda63"
+      "bytes": 267926,
+      "sha256": "ce6d8136d3c6415c17622afe03e0278783bb6c879547d4ea6a5540884bb2c0ce"
     }
   ],
-  "artifactDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+  "artifactDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

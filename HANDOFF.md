@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Terminale e guida**
+
+Il candidato `ce13fe88b394` dai sorgenti `778dde54b254` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-terminal-guide-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il terminale mostra sessioni e percorso di avvio in riquadri separati. La Guida nelle impostazioni parte dalla prima sezione e descrive i flussi attuali.
+
 **12 dicembre 2026 · Nomi dei server e terminale**
 
 Il candidato `06494f8f4a58` dai sorgenti `f58cca42f6ae` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `06494f8f4a58` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `06494f8f4a58` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 La Home fornisce i nomi dei server in tutto il portale. Il terminale raccoglie sessioni e tasti rapidi. Le azioni della Dashboard e dei Modelli si allineano a destra.
 

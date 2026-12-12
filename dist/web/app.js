@@ -4100,8 +4100,8 @@
   var c = (it, en) => [it, en];
   var groups = {
     start: c("Iniziare", "Getting started"),
-    models: c("Account e connessioni", "Accounts and connections"),
     workspace: c("Cartella e Git", "Folder and Git"),
+    models: c("Account e connessioni", "Accounts and connections"),
     mission: c("Agenti e consegne", "Agents and deliveries"),
     admin: c("Conoscenza e operativit\xE0", "Knowledge and operations")
   };
@@ -4114,15 +4114,15 @@
       destination: "control",
       action: c("Apri il workbench", "Open the workbench"),
       keywords: "vscode explorer menu sidebar activitybar colonne pannelli tasti filesystem percorso file tabs editor",
-      summary: c("Nel Web, quattro aree coordinate: attivit\xE0 a icone, dettaglio contestuale, chat o file e squadra. Server e cartella di esecuzione restano visibili nella barra di stato.", "On the Web, four coordinated areas: activity icons, contextual detail, chat or files, and team. The server and working directory remain visible in the status bar."),
+      summary: c("Dalla Home scegli il server e apri o crea una conversazione. La testata della chat mostra nell\u2019ordine il server, il percorso e il titolo.", "Choose a server on Home, then open or start a conversation. The chat header shows the server, working path and title in that order."),
       steps: [
-        c("La barra a sinistra apre Conversazioni, Esplora file e Controllo sorgente. In alto trovi il menu utente e l\u2019ingranaggio delle impostazioni globali.", "The left activity bar opens Conversations, Explorer and Source Control. The user menu and app settings are in the top bar."),
+        c("Sul Web la barra a sinistra apre Conversazioni, Esplora file, Controllo sorgente e Terminale. La freccia Indietro risale dalla chat alle conversazioni del server. Home torna ai server.", "On the Web the activity bar opens Conversations, Explorer, Source Control and Terminal. Back takes you to the server\u2019s conversations. Home returns to the server list."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce; Home ripristina la larghezza. Visualizza permette di nascondere i pannelli o ripristinare la disposizione.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys; Home restores its width. View lets you hide panels or reset the layout."),
         c("Un file si apre in una scheda di anteprima in sola lettura accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "A file opens in a read-only preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
-      caption: c("Workbench Web su filesystem di collaudo reale. Il plugin VS Code usa una shell harness dedicata, senza duplicare l\u2019IDE.", "Web workbench on a real test filesystem. The VS Code plugin uses a dedicated harness shell without duplicating the IDE."),
-      check: c("Le verifiche sono eseguite dalla squadra con le ricette del progetto. Per installare estensioni usa il gestore di VS Code.", "The team runs verification using project recipes. Use the VS Code Extensions view to install extensions.")
+      caption: c("La testata della chat mostra server e percorso accanto al titolo della conversazione.", "The chat header shows the server and path next to the conversation title."),
+      check: c("In VS Code prosegui nella stessa chat e usa gli strumenti nativi dell\u2019editor per i file, Git e il terminale del workspace aperto.", "In VS Code continue the same chat and use the native editor for files, Git and the terminal of the open workspace.")
     },
     {
       id: "server-folders",
@@ -4134,10 +4134,25 @@
       summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
-        c("Apri Esplora file per espandere una directory, cercare un nome o leggere un file. Il percorso indica la posizione sul server scelto.", "Open Explorer to expand a directory, search for a name or read a file. The path identifies the location on the selected server."),
-        c("Per lavorare in una sottocartella, apri Cartella della chat. La scelta si applica ai turni successivi di quella conversazione.", "To work in a subfolder, open Chat folder. Your choice applies to subsequent turns of that conversation.")
+        c("Apri Esplora file per cercare, leggere e, se autorizzato, creare un file vuoto o una cartella. Dalla Home chiudi l\u2019anteprima di un file prima di premere Nuova conversazione.", "Open Explorer to search, read and, if authorized, create an empty file or folder. On Home, close the file preview before choosing New conversation."),
+        c("Per lavorare in una sottocartella, apri Cartella della chat e scegli Cambia cartella. Puoi tornare alla radice dalla stessa finestra. La scelta vale per i prossimi turni.", "To work in a subfolder, open Chat folder and choose Change folder. Return to the root from the same dialog. The selection applies to subsequent turns.")
       ],
       check: c("Le aree private seguono i permessi correnti. Le conversazioni storiche senza un server disponibile si trovano in Conversazioni archiviate.", "Private directories follow the current access rules. Historical conversations without an available server appear under Archived conversations.")
+    },
+    {
+      id: "terminal",
+      group: "workspace",
+      title: c("Aprire e gestire un terminale", "Open and manage a terminal"),
+      destination: "terminal",
+      action: c("Apri Terminale", "Open Terminal"),
+      keywords: "terminale shell PTY sessioni scorciatoie tasti rapidi tab escape Ctrl+C ssh",
+      summary: c("Il terminale Web apre una sessione interattiva sul server selezionato, nella cartella che vedi prima di aprirla.", "The Web terminal opens an interactive session on the selected server, in the starting folder displayed before you open it."),
+      steps: [
+        c("Apri Terminale dalla barra a sinistra. Controlla server e percorso, poi scegli Apri. In Esplora file puoi usare Apri terminale qui sulla cartella desiderata.", "Open Terminal from the activity bar. Check the server and path, then choose Open. In Explorer you can use Open terminal here on the folder you want."),
+        c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
+        c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
+      ],
+      check: c("Per i comandi eseguiti dalla chat, apri Terminale dentro Attivit\xE0 sotto la risposta e verifica destinazione, output e codice di uscita. In VS Code usa il terminale nativo per il workspace aperto.", "For commands run from chat, open Terminal under Activity below the reply and check the destination, output and exit code. In VS Code use the native terminal for the open workspace.")
     },
     {
       id: "ssh-alias-import",
@@ -4169,7 +4184,7 @@
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
         c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
         c("Per un modello locale cerca il nome del server che vedi in Home. I modelli CPU e GPU della stessa macchina sono raggruppati insieme. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the server name shown in Home. CPU and GPU models on the same machine are grouped together. Dual Strix lists models that need both nodes. The project folder can be on another server."),
-        c("Scegli la rotta in base al lavoro. Usa una rotta HTTP per la chat o una CLI compatibile con il ruolo assegnato. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. Use an HTTP route for chat or a CLI compatible with the assigned role. To refresh the list, open the account in Accounts and connections and check its catalog.")
+        c("Scegli la rotta in base al lavoro. Puoi usare modelli locali o cloud secondo le capacit\xE0 e i permessi della rotta. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. You can use local or cloud models according to the route\u2019s capabilities and permissions. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
       caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
       check: c("Se vedi il modello nel monitor hardware ma manca nel catalogo, confronta gateway, utente e deleghe. Un\u2019anteprima con uno stato separato pu\xF2 esporre solo modelli di collaudo.", "If the hardware monitor shows a model that you cannot find, compare gateway, identity and account grants. A preview with a separate database may expose only test models.")
@@ -4218,11 +4233,11 @@
       destination: "connections",
       action: c("Controlla account e accesso", "Review accounts and access"),
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
-      summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il picker propone fino a tre profili per Codex, Claude e Antigravity, oltre ai modelli locali.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker offers up to three profiles for Codex, Claude and Antigravity alongside local models."),
+      summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
       steps: [
-        c("Nel Catalogo modelli trovi prima Claude, poi i modelli locali divisi per macchina. Dual Strix elenca entrambi i nodi. Apri Dettagli per vedere i livelli di ragionamento comunicati dal provider.", "The model catalog shows Claude first, then local models grouped by machine. Dual Strix lists both nodes. Open Details to see the reasoning levels reported by the provider."),
+        c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
-        c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0, riserva minima e una stima percentuale con scadenza. Un limite del provider resta vincolante.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. With Edit rule the owner can set a priority, minimum reserve and an expiring percentage estimate. Provider limits still apply."),
+        c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0 e riserva minima. Per Codex, Claude e Antigravity valgono le quote comunicate dalle CLI ufficiali.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. In Edit rule the owner can set a priority and minimum reserve. For Codex, Claude and Antigravity the official CLI reports the quota."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
         c("Nel picker apri Se il modello \xE8 occupato: scegli account fisso, stesso modello con account automatici oppure alternative autorizzate. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "In the picker open When the model is busy: choose a fixed account, the same model with automatic accounts, or authorized alternatives. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
@@ -4382,10 +4397,10 @@
       destination: "control",
       action: c("Apri le conversazioni", "Open conversations"),
       keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history",
-      summary: c("Nella cronologia del server apri la chat e scegli Impostazioni della conversazione.", "Open a chat in server history and choose Conversation settings."),
+      summary: c("Nella cronologia del server apri la chat e scegli Impostazioni chat.", "Open a chat in server history and choose Chat settings."),
       steps: [
         c("Nella lista premi il titolo della chat per aprirla. Il pulsante informazioni mostra autore, visibilit\xE0 e ultimo aggiornamento.", "Choose the chat title in the list to open it. The information button shows the author, visibility and last update."),
-        c("Apri Impostazioni della conversazione e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Conversation settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
+        c("Apri Impostazioni chat e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Chat settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
         c("Dal menu puoi esportare la conversazione, rinominarla o scegliere Elimina conversazione. Per eliminarla controlla il titolo e conferma nel dialogo.", "From the menu, export or rename the conversation, or choose Delete conversation. Check the title and confirm in the dialog to delete it.")
       ],
       check: c("Il coordinator protegge le missioni o gli effetti ancora aperti. Apri il dossier della missione per ritrovare le prove registrate.", "The coordinator protects open missions or effects. Open the mission dossier to find its recorded evidence.")
@@ -4404,7 +4419,8 @@
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
-        c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point.")
+        c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
+        c("Per cercare fonti pubbliche, chiedi la ricerca direttamente in chat. La risposta separa testo, Attivit\xE0, file modificati e fonti. Le approvazioni in attesa compaiono accanto al campo di scrittura.", "To find public sources, ask for a search directly in chat. The reply separates the text, Activity, changed files and sources. Pending approvals appear next to the composer.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
     },
@@ -4749,10 +4765,10 @@
     "project-developers": [[14, 40, ["Controlla il proprietario e i membri.", "Check the owner and members."]], [40, 70, ["Filtra per nome e seleziona i developer.", "Filter by name and select developers."]], [19, 92, ["Conferma gli inviti selezionati.", "Confirm the selected invitations."]]],
     "team-journey": [[14, 23, ["Seleziona il thread del progetto.", "Select a project thread."]], [40, 25, ["Riprendi il passaggio usando il tuo account.", "Continue the handoff with your own account."]], [62, 71, ["Scrivi una nota per i colleghi.", "Write a note for your teammates."]]],
     "task-models": [[10, 44, ["Scegli i modelli autorizzati a scrivere codice.", "Choose the models authorized to write code."]], [9, 80, ["La ricerca ha un insieme separato di modelli.", "Research has its own list of models."]], [81, 93, ["Salva le autorizzazioni del progetto.", "Save project permissions."]]],
-    picker: [[86, 25, ["Cerca il modello o uno dei tag.", "Search for a model or tag."]], [48, 43, ["Controlla quanti account hanno quota verificata, stimata o ignota.", "Check how many accounts have observed, estimated or unknown quota."]], [6, 96, ["Salva il modello anche per le prossime conversazioni del progetto.", "Save the model for future conversations in this project."]]],
-    quota: [[25, 24, ["Scegli il modello da configurare.", "Choose the model to configure."]], [70, 33, ["Controlla unit\xE0 e orario della misura del provider.", "Check the units and time of the provider reading."]], [78, 59, ["Configura priorit\xE0, riserva e scadenza della stima.", "Set priority, reserve and estimate expiry."]]],
-    models: [[24, 24, ["Cerca per nome, ID, account o capacit\xE0.", "Search by name, ID, account or capability."]], [84, 43, ["Aggiorna il catalogo del singolo account.", "Refresh this specific account\u2019s catalog."]], [84, 85, ["Scegli l\u2019azione supportata dalla rotta.", "Choose the action supported by this route."]]],
-    connections: [[60, 25, ["Per un account nativo scegli il preset della sua CLI.", "For a native account choose the corresponding CLI preset."]], [86, 25, ["Per i motori sulla rete usa un preset locale.", "Select a local preset for engines on your network."]], [29, 60, ["Aggiungi un account a una connessione esistente.", "Add an account to an existing connection."]]],
+    picker: [],
+    quota: [],
+    models: [],
+    connections: [],
     workspace: [[62, 12, ["Verifica il commit e lo stato dei file locali.", "Check the commit and the state of local files."]], [45, 40, ["Seleziona l\u2019identit\xE0 personale usata da questo progetto.", "Select your personal identity for this project."]], [43, 62, ["Abbina il profilo al servizio Git del remote.", "Match the profile to the remote\u2019s Git service."]]],
     agents: [[29, 44, ["Assegna modello e account al ruolo di sviluppo.", "Assign the developer role a model and account."]], [80, 38, ["Controlla chi effettua la revisione.", "Check who is responsible for review."]], [35, 82, ["Segui un task o apri tutti gli eventi della missione.", "Follow a task or open the complete mission history."]]],
     journey: [[48, 14, ["Apri il dossier con la consegna e le prove registrate.", "Open the dossier for delivery and recorded evidence."]], [51, 51, ["Seleziona un nodo per esaminare il task.", "Select a node to inspect its task."]], [37, 90, ["Il registro ordina gli eventi osservati dal coordinator.", "The journal orders the events observed by the coordinator."]]]
@@ -4766,9 +4782,10 @@
     const rc1 = /^1\.0\.0-rc\.1(?:$|[+-])/.test(options.version ?? "");
     const t = (it, en) => lang ? en : it;
     const aliases = { models: "catalog", connections: "api-account", workspace: "project", git: "git-account", mission: "agents" };
-    const requested = options.initialTopic ?? "catalog";
-    let active = topics.find((topic) => topic.id === (aliases[requested] ?? requested)) ?? topics[0];
-    let matches = [...topics];
+    const orderedTopics = Object.keys(groups).flatMap((group) => topics.filter((topic) => topic.group === group));
+    const requested = options.initialTopic ?? "";
+    let active = orderedTopics.find((topic) => topic.id === (aliases[requested] ?? requested)) ?? orderedTopics[0];
+    let matches = orderedTopics;
     function el(tag, className, text) {
       const node = doc.createElement(tag);
       if (className) node.className = className;
@@ -4790,7 +4807,7 @@
     const searchLabel = el("span", "", t("Cerca nel manuale", "Search the guide"));
     const search = el("input");
     search.type = "search";
-    search.placeholder = t("Es. Hydrogen, Git, revisore\u2026", "e.g. Hydrogen, Git, reviewer\u2026");
+    search.placeholder = t("Es. cartella, terminale, quote\u2026", "e.g. folder, terminal, quotas\u2026");
     search.autocomplete = "off";
     searchField.append(searchLabel, search);
     if (options.version) introText.append(el("small", "guide-version", t("Coordinator in uso \xB7 ", "Connected coordinator \xB7 ") + options.version));
@@ -4896,7 +4913,7 @@
         enlarge.setAttribute("aria-label", t("Ingrandisci la schermata", "Enlarge screenshot"));
         enlarge.replaceChildren(img, el("span", "", t("Ingrandisci", "Enlarge")));
         const caption = el("figcaption");
-        caption.append(el("strong", "", t("Progetto di esempio \xB7 interfaccia italiana", "Sample project \xB7 Italian interface")), doc.createTextNode(description));
+        caption.append(el("strong", "", t("Dati di esempio \xB7 interfaccia italiana", "Sample data \xB7 Italian interface")), doc.createTextNode(description));
         const frame = el("div", "guide-frame");
         frame.append(enlarge);
         const guideMarks = el("div", "guide-marks");
@@ -4937,7 +4954,7 @@
     }
     search.addEventListener("input", () => {
       const terms = normalize(search.value).split(/\s+/).filter(Boolean);
-      matches = topics.filter((topic) => {
+      matches = orderedTopics.filter((topic) => {
         const termsIndex = normalize([topic.id, topic.keywords ?? "", groups[topic.group][lang], topic.title[lang], topic.summary[lang], ...topic.steps.map((step) => step[lang]), topic.check[lang]].join(" "));
         return terms.every((term) => termsIndex.includes(term));
       });
@@ -16228,6 +16245,11 @@
     goToView(view) {
       if (projectViews.has(view) && !this.project && !(view === "control" && this.readingSharedChat)) return;
       if (view === "control" && !this.enterChatFromHome()) return;
+      if (view === "manual") {
+        this.manualTopic = "";
+        this.manualKey = "";
+        this.q("#page-view").scrollTop = 0;
+      }
       if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
         this.openProjectJourney();
       } else {
