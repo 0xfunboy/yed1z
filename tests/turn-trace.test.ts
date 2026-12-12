@@ -6,6 +6,7 @@ import { writePatch } from '../src/execution/write-patch.ts';
 import { providerSummary, terminalReceipt } from '../src/shared/turn-trace.ts';
 import { executionDetails, summaryDetails } from '../web/chat/turn-activity.ts';
 import { diffView } from '../web/chat/diff-view.ts';
+import { statusTone } from '../web/agents/status.ts';
 import type { ViewControls } from '../web/ui/controls.ts';
 import type { Evidence, Run } from '../src/contracts.ts';
 
@@ -42,7 +43,17 @@ test('recorded unified diff uses old and new gutters, stays inert and paginates 
 
 test('terminal details request exact evidence only on expansion, show actual command and tolerate missing records', async () => {
     const dom = new JSDOM('<html lang="it"></html>'), doc = dom.window.document;
-    const ui = {document:doc, time:()=> '12:00', el(tag:string,cls?:string,content?:string){const el=doc.createElement(tag);el.className=cls??'';el.textContent=content??'';return el;}} as ViewControls;
+    const ui = {
+        document:doc,
+        time:()=> '12:00',
+        el(tag:string,cls?:string,content?:string) {
+            const element = doc.createElement(tag);
+            element.className = cls ?? '';
+            element.textContent = content ?? '';
+            return element;
+        },
+        pill(status:string, text?:string) { return this.el('span', `pill ${statusTone(status)}`, text); },
+    } as ViewControls;
     try {
         const receipt = terminalReceipt(['git','status','--token','private-value'],'/workspace','output\n',false,2);
         assert(!receipt.command.includes('private-value'));
@@ -53,10 +64,13 @@ test('terminal details request exact evidence only on expansion, show actual com
         const trace = executionDetails(run, {openArtifact:async()=>{},readEvidence:async id => {
             calls++;assert.equal(id,'e');return {id,runId:'r',taskId:'t',details:{execution:[{terminal:receipt,targetId:'node'}]}} as Evidence;
         }},ui)!;
-        assert.equal(calls,0); assert.match(trace.textContent!,/Rifiutata/);
+        assert.equal(calls,0);
+        assert.equal(trace.querySelector('[data-trace-key="op"] .pill.error')?.textContent,'Fallita');
+        assert.equal(trace.querySelector('[data-trace-key="denied"] .pill.error')?.textContent,'Rifiutata');
         trace.querySelector('details')!.open=true;
         await new Promise(resolve=>setTimeout(resolve,12));
         assert.equal(calls,1); assert.match(trace.textContent!,/exit 2/);assert.match(trace.textContent!,/output/);
+        assert.deepEqual([...trace.querySelectorAll('.trace-command-label')].map(label=>label.textContent),['Comando','Output']);
         assert.equal(summaryDetails(undefined,ui), undefined);
         assert.match(summaryDetails(providerSummary('codex','Public summary'),ui)?.textContent ?? '', /Public summary/);
 

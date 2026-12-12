@@ -3442,16 +3442,33 @@ export class ControlRoom {
     const card = this.el('div', inline ? 'approval-card inline-approval' : 'approval-card'); card.dataset.approvalId = approval.id;
     if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = 'true';
     const workspace = this.observedRunWorkspace(this.data?.runs.find(run => run.id === approval.runId));
-    if (workspace) card.append(this.el('strong','approval-workspace','Workspace · '+workspace));
     const detail = this.el('pre', 'tool-code', approval.detail);
     if (inline) {
-      const disclosure = this.el('details');
+      const heading = this.el('div', 'inline-approval-heading');
+      heading.append(this.el('strong', 'inline-approval-status', this.t('Serve approvazione')));
+      if (workspace) {
+        const scope = this.el('span', 'approval-workspace');
+        scope.append(this.icon('folder'), this.el('bdi', '', workspace));
+        heading.append(scope);
+      }
+      const disclosure = this.el('details', 'inline-approval-preview');
+      detail.tabIndex = 0;
+      detail.setAttribute('aria-label', approval.title);
       disclosure.append(this.el('summary', '', approval.title), detail);
-      const copy = this.el('div', 'inline-approval-copy');
-      copy.append(this.el('strong', '', this.t('Serve approvazione')), disclosure);
-      card.append(copy);
-    } else card.append(this.el('h3', '', approval.title), this.el('p', '', this.t`${approval.kind === 'release' ? this.t('Rilascio') : this.t('Azione')} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
-    const buttons = this.el('div', 'row'); for (const approved of [false, true]) buttons.append(this.button(approved ? this.t('Approva') : this.t('Nega'), async () => { await this.api.request('POST', `/api/approvals/${encodeURIComponent(approval.id)}`, { approved }); await this.refresh(); }, { className: `button small ${approved ? 'primary' : 'subtle'}`, disabled: !this.canWrite || (approval.kind === 'release' && !this.operator) })); card.append(buttons); return card;
+      card.append(heading, disclosure);
+    } else {
+      if (workspace) card.append(this.el('strong','approval-workspace','Workspace · '+workspace));
+      card.append(this.el('h3', '', approval.title), this.el('p', '', this.t`${approval.kind === 'release' ? this.t('Rilascio') : this.t('Azione')} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
+    }
+    const buttons = this.el('div', inline ? 'inline-approval-actions' : 'row');
+    for (const approved of [false, true]) {
+      buttons.append(this.button(approved ? this.t('Approva') : this.t('Nega'), async () => {
+        await this.api.request('POST', `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
+        await this.refresh();
+      }, { className: `button small ${approved ? 'primary' : 'subtle'}`, disabled: !this.canWrite || (approval.kind === 'release' && !this.operator) }));
+    }
+    card.append(buttons);
+    return card;
   }
 
   private taskGraph(run: Run, journey = false): HTMLElement {
@@ -5167,7 +5184,10 @@ export class ControlRoom {
 
   private renderKnowledge(view: HTMLElement): void {
     if (!this.project) { this.projectRequired(view); return; }
-    const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'));
+    const actions = this.knowledgeTab === 'memories'
+      ? [this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })]
+      : [];
+    const page = this.projectPage(view, this.t('Conoscenza condivisa'), this.t('Documenti, conversazioni, metodi e decisioni con le relative fonti.'), ...actions);
     const tabs = this.el('div', 'knowledge-tabs');
     tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', this.t('Conoscenza condivisa'));
     for (const [id, text, icon] of [['memories', this.t('Metodi e decisioni'), 'book'], ['files', this.t('Allegati e documenti'), 'file'], ['search', this.t('Cerca nel contesto'), 'search']] as const) {
@@ -5181,9 +5201,6 @@ export class ControlRoom {
     page.append(tabs, panel);
     if (this.knowledgeTab === 'memories') {
       const memories = this.data!.memories.filter(item => item.projectId === this.projectId);
-      const toolbar = this.el('div', 'project-section-toolbar');
-      toolbar.append(this.button(this.t('Aggiungi conoscenza'), () => this.memoryDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite }));
-      panel.append(toolbar);
       if (!memories.length) panel.append(this.info(this.t('Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.')));
       for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
     } else if (this.knowledgeTab === 'files') {
@@ -8052,7 +8069,15 @@ export class ControlRoom {
     summary.append(list, this.el('p', 'fine-print', this.t`Metodo di stima · ${report.estimator}`));
     return summary;
   }
-  private contextDialog(report: ContextReport): void { const { body } = this.modal(this.t('Il contesto dell’agente'), this.t('Fonti incluse, esclusioni e budget della richiesta.'), 'context-source'); body.append(this.contextElement(report)); if (this.conversationId) body.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { className: 'button subtle', icon: 'layers' })); }
+  private contextDialog(report: ContextReport): void {
+    const { dialog, body } = this.modal(this.t('Il contesto dell’agente'), this.t('Fonti incluse, esclusioni e budget della richiesta.'), 'context-source');
+    body.append(this.contextElement(report));
+    if (this.conversationId) {
+      const actions = this.el('footer', 'dialog-footer chat-context-actions');
+      actions.append(this.button(this.t('Stato del lavoro'), () => this.checkpointDialog(), { className: 'button subtle', icon: 'layers' }));
+      dialog.append(actions);
+    }
+  }
   private textDialog(title: string, text: string): void { const { body } = this.modal(title); const content = this.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(this.document, text)); body.append(content); }
 
   private async usersDialog(): Promise<void> {

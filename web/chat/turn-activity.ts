@@ -4,7 +4,7 @@ import type { ProviderSummary, TerminalReceipt } from '../../src/shared/turn-tra
 import type { ViewControls } from '../ui/controls.ts';
 import { diffView } from './diff-view.ts';
 
-type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time'>;
+type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'>;
 export interface TraceAccess {
     askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
     targetName?(id: string): string | undefined;
@@ -40,9 +40,11 @@ export function processingDetails(ui: Controls, startedAt?: string, durationMs?:
 export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
     const en = ui.document.documentElement.lang === 'en';
     const row = ui.el('div', 'trace-command');
-    row.append(ui.el('small', 'fine-print', [source, receipt.cwd, typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ')),
+    const metadata = [source, receipt.cwd, typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
+    if (metadata) row.append(ui.el('small', 'trace-command-meta', metadata));
+    row.append(ui.el('span', 'trace-command-label', en ? 'Command' : 'Comando'),
         ui.el('pre', 'trace-shell', receipt.command));
-    if (receipt.output?.length) row.append(ui.el('pre', 'trace-output', receipt.output));
+    if (receipt.output?.length) row.append(ui.el('span', 'trace-command-label', 'Output'), ui.el('pre', 'trace-output', receipt.output));
     else row.append(ui.el('small', 'fine-print', receipt.output === undefined ? (en ? 'Output unavailable' : 'Output non comunicato') : (en ? 'No output' : 'Nessun output')));
     if (receipt.outputTruncated) row.append(ui.el('small', 'fine-print', en ? 'Showing the end of the recorded output.' : 'È visibile la parte finale dell’output.'));
     return row;
@@ -54,7 +56,7 @@ const states: Record<string, [string, string]> = {
 };
 /** Resolve each receipt on demand and bind it to the displayed turn and task. */
 export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: string, taskId: string | undefined,
-    read: TraceAccess['readEvidence'], ui: Controls, render: (evidence: Evidence, body: HTMLElement) => void): void {
+    read: TraceAccess['readEvidence'], ui: Pick<Controls, 'document' | 'el'>, render: (evidence: Evidence, body: HTMLElement) => void): void {
     const en = ui.document.documentElement.lang === 'en';
     const body = ui.el('div', 'trace-receipt'); body.dataset.receiptId = id; body.lang = ui.document.documentElement.lang; row.append(body);
     let loaded = false;
@@ -79,9 +81,11 @@ export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: str
 function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui: Controls): HTMLElement {
     const en = ui.document.documentElement.lang === 'en', row = ui.el('details', 'trace-operation');
     row.dataset.traceKey = operation.id;
-    const label = ui.el('summary', '', operation.label);
-    label.append(ui.el('small', '', states[operation.state]?.[en ? 1 : 0] ?? operation.state));
-    row.append(label, ui.el('small', 'fine-print', [run.tasks.find(task => task.id === operation.taskId)?.label,
+    const label = ui.el('summary');
+    const heading = ui.el('span', 'trace-operation-heading');
+    heading.append(ui.el('span', 'trace-operation-title', operation.label), ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
+    label.append(heading);
+    row.append(label, ui.el('small', 'trace-operation-meta', [run.tasks.find(task => task.id === operation.taskId)?.label,
         operation.resource?.path, ui.time(operation.startedAt)].filter(Boolean).join(' · ')));
     if (!operation.evidenceId) {
         row.append(ui.el('p', 'fine-print', en ? 'No execution receipt is available.' : 'Nessuna ricevuta di esecuzione disponibile.'));
