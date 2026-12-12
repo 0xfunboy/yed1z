@@ -407,28 +407,29 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     sidebarContainer.replaceChildren();
     const available = contextSessions();
     const server = activeServer, path = activeServerPath;
-    const toolbar = el('div', 'wb-panel-toolbar');
-    if (server) toolbar.append(el('code', undefined, path ?? server.label));
-    if (server && activeCanOpen && path) {
-      toolbar.append(button(t('Nuovo terminale', 'New terminal'), () => {
-        void openSession(server.id, path);
-      }, 'plus', 'wb-button wb-icon-button'));
+    const toolbar = el('div', 'wb-panel-toolbar wb-terminal-sidebar-toolbar');
+    if (server) {
+      const location = el('code', 'wb-terminal-sidebar-path', path ?? server.label);
+      location.title = location.textContent ?? '';
+      toolbar.append(location);
     }
-    toolbar.append(button(t('Aggiorna sessioni', 'Refresh sessions'), () => { void refreshList(); }, 'refresh', 'wb-button wb-icon-button'));
-    sidebarContainer.append(toolbar);
+    if (server && activeCanOpen && path) {
+      const launch = button(available.length ? t('Nuovo terminale', 'New terminal') : t('Apri terminale', 'Open terminal'), () => {
+        void openSession(server.id, path);
+      }, available.length ? 'plus' : 'terminal', 'wb-button ' + (available.length ? 'wb-icon-button' : 'wb-terminal-sidebar-open'));
+      if (!available.length) launch.querySelector('span')!.textContent = t('Apri', 'Open');
+      launch.disabled = openingRevision === selectionRevision;
+      toolbar.append(launch);
+    }
+    if (activeCanOpen && (available.length || viewError)) {
+      toolbar.append(button(t('Aggiorna sessioni', 'Refresh sessions'), () => { void refreshList(); }, 'refresh', 'wb-button wb-icon-button'));
+    }
+    if (toolbar.childElementCount) sidebarContainer.append(toolbar);
 
     if (!available.length) {
-      const empty = el('p', 'wb-help', activeCanOpen && activeServer
-        ? t(`Nessun terminale aperto su ${activeServer.label}.`, `No open terminals on ${activeServer.label}.`)
-        : t('Nessun terminale attivo.', 'No active terminals.'));
-      sidebarContainer.append(empty);
-      if (server && activeCanOpen && path) {
-        const launch = button(t('Apri terminale', 'Open terminal'), () => {
-          void openSession(server.id, path);
-        }, 'terminal');
-        launch.classList.add('primary');
-        sidebarContainer.append(launch);
-      }
+      if (!server) sidebarContainer.append(el('p', 'wb-help', t('Seleziona un server.', 'Choose a server.')));
+      else if (!path) sidebarContainer.append(el('p', 'wb-help', t('Cartella iniziale non disponibile.', 'Starting folder unavailable.')));
+      else if (!activeCanOpen) sidebarContainer.append(el('p', 'wb-help', t('Serve l’accesso developer.', 'Developer access required.')));
       return;
     }
 

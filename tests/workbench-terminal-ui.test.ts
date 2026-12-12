@@ -117,6 +117,25 @@ test('an output gap recovers the full snapshot, ignores duplicates and reconnect
   assert.equal(f.screen(), 'onetwothree');
 });
 
+test('the terminal sidebar offers one open action before the first session and controls once a session exists', async t => {
+  const f = await terminal(t);
+  const panel = f.doc.createElement('section');
+  f.doc.body.append(panel);
+  f.bind('B');
+  f.controller.renderSidebar(panel, server('B'), true, home);
+  await f.frame();
+  assert.equal(panel.querySelector('code')?.textContent, home);
+  assert.deepEqual([...panel.querySelectorAll('button')].map(button => button.getAttribute('aria-label')), ['Apri terminale']);
+  assert.equal(panel.querySelector('.wb-help'),null);
+  f.bind('A');
+  f.controller.renderSidebar(panel, server('A'), true, home);
+  await f.frame();
+  assert.ok(panel.querySelector('[aria-label="Nuovo terminale"]'));
+  assert.ok(panel.querySelector('[aria-label="Aggiorna sessioni"]'));
+  assert.ok(panel.querySelector('.wb-terminal-sidebar-row [aria-current="true"]'));
+  assert.equal(panel.querySelector('[aria-label="Apri terminale"]'),null);
+});
+
 test('a late response cannot reattach a session after a server switch or replace Explorer', async t => {
   const f = await terminal(t);
   const panel = f.doc.createElement('section'); f.doc.body.append(panel);

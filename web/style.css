@@ -5343,6 +5343,25 @@ button.activity-compact-model:hover { color:var(--text); }
   border-radius: var(--radius);
   background: var(--panel);
 }
+.wb-terminal-sidebar-toolbar {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.wb-terminal-sidebar-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wb-terminal-sidebar-toolbar > .wb-button { flex: none; }
+.wb-terminal-sidebar-open {
+  gap: 5px;
+  padding-inline: 8px;
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--raised);
+}
 .wb-terminal-sidebar-list {
   display: flex;
   flex-direction: column;
