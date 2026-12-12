@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T19:18:02+00:00",
-  "revision": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
-  "qualificationRevision": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
-  "sourceRevision": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
-  "sourceTree": "c46794f86645c245d0a4e20b30c1641f66cc7792",
+  "generatedAt": "2026-12-12T20:03:13+00:00",
+  "revision": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
+  "qualificationRevision": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
+  "sourceRevision": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
+  "sourceTree": "f3744d6e490975ad615c131ba3fed0c7afc693bb",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "2ef77dffc4c8d049e516a30a89a7f4148a15eb64a62cf7fe58022fbf3a3b62db",
+  "runtimeArtifactDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "a06138d88c37a3ec89d74548fd7ee31b41ded5ac59999fc1107155f20e1d857c",
-  "vsixBytes": 2226014,
+  "vsixSha256": "c7294d99ff81e11455d214e3bfa50466ea1eddacc4d11fa4454eaac7c4211098",
+  "vsixBytes": 2228287,
   "validation": {
     "tests": {
-      "tests": 1412,
-      "pass": 1412,
+      "tests": 1413,
+      "pass": 1413,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-model-context-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-workbench-details-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "d7736e94a02fd8787e365db49e9836787546b2b58ccb44e53ec006cb33a82dce",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "2ef77dffc4c8d049e516a30a89a7f4148a15eb64a62cf7fe58022fbf3a3b62db",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
+    "head": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-model-context-2026-12-12/validation.json"
+    "release/evidence/yed1z-workbench-details-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-model-context-2026-12-12",
-  "operationalIncrement": "Show the selected route window apart from prior prompt usage, compact long histories under pressure, support longer turns within team limits and align web and VS Code controls.",
+  "evidenceDirectory": "release/evidence/yed1z-workbench-details-2026-12-12",
+  "operationalIncrement": "Group Explorer actions in compact menus, align Git and provider controls, improve narrow layouts and move live node diagnostics into per-node dialogs.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-model-context-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-workbench-details-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a992acf569ae3d5d4c5e4eef8f07a210e1a16b8c",
-    "runtimeArtifactDigest": "d7736e94a02fd8787e365db49e9836787546b2b58ccb44e53ec006cb33a82dce",
-    "vsixSha256": "2ad3f3e49e9b2a0d1ea787cc232e231cf9fb82b4e7cb29b5a9126d47471dc23a",
-    "evidence": "release/evidence/yed1z-local-workspace-2026-12-12/validation.json"
+    "sourceRevision": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
+    "runtimeArtifactDigest": "2ef77dffc4c8d049e516a30a89a7f4148a15eb64a62cf7fe58022fbf3a3b62db",
+    "vsixSha256": "a06138d88c37a3ec89d74548fd7ee31b41ded5ac59999fc1107155f20e1d857c",
+    "evidence": "release/evidence/yed1z-model-context-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "a8dddc73c20de6acb35d2f1bedde9c2fdc4fc59b",
+    "sourceCommit": "ce92bb4f61a1d0866dbeef28b3285a5302ed3aa5",
     "status": "qualified",
-    "runtimeArtifactDigest": "2ef77dffc4c8d049e516a30a89a7f4148a15eb64a62cf7fe58022fbf3a3b62db",
-    "commit": "724c3d0105118f1c8f0b4ba085cff415a5830f59"
+    "runtimeArtifactDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "724c3d0105118f1c8f0b4ba085cff415a5830f59",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49014784323"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "model-context",
+  "qualificationScope": "workbench-details",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

@@ -4654,7 +4654,7 @@
       action: c("Apri il cluster", "Open the cluster"),
       keywords: "dashboard telemetry rpm mesh Strix GPU CUDA node bridge memory slot load idle queue switch stop",
       summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta.", "The monitor shows node observations. The router reserves the physical groups needed by each request."),
-      steps: [c("Apri il monitor o Cluster. Controlla nodo, ora del campione e stato di temperatura, ventole, memoria e rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "Open the monitor or Cluster. Check the node, sample time and readings for temperature, fans, memory and network. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
+      steps: [c("Nella Dashboard cluster scegli \xABDettagli nodo\xBB. Controlla orario, sensori, memoria e traffico di rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "In the cluster dashboard, open \u201CNode details\u201D. Check sample time, sensors, memory and network traffic. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
       check: c("Un modello configurato pu\xF2 trovarsi in standby. I campioni datati hanno un orario e le metriche sconosciute rimangono distinte dalle misure a zero.", "A configured model can be on standby. Older samples have timestamps, and unknown metrics are distinct from measured zeroes.")
     },
     {
@@ -4668,7 +4668,7 @@
       steps: [
         c("In \xABResidenza di modelli e servizi\xBB, se configurata, individua il provider e leggi lo stato. \xABResidente\xBB indica che il controllo ha trovato il modello pronto. \xABStandby\xBB indica un modello da caricare. \xABSconosciuto\xBB indica che manca una conferma.", "Under \u201CModel and service residency\u201D, when configured, find the provider and read its state. \u201CResident\u201D means the readiness check found the model. \u201CStandby\u201D means it needs loading. \u201CUnknown\u201D means readiness could not be confirmed."),
         c("Leggi la modalit\xE0 accanto al servizio. \xABOsservazione\xBB lascia la rimozione automatica disabilitata. \xABCambio automatico con verifica di ammissione\xBB richiede un controllo aggiornato sul nodo. \xABLifecycle configurato\xBB indica che l\u2019esclusivit\xE0 fisica \xE8 ancora da verificare.", "Read the mode beside the service. \u201CObserve only\u201D disables automatic eviction. \u201CAutomatic switch requires a fresh admission check\u201D calls for a fresh check on the node. \u201CConfigured lifecycle\u201D indicates that physical exclusivity still needs verification."),
-        c("Nella scheda del nodo confronta \xABOsservato\xBB, memoria GPU e utilizzo GPU. Per vedere il gruppo riservato dalla rotta apri \xABRisorse condivise e parallelismo\xBB. Un lavoro Dual Strix pu\xF2 prenotare entrambi gli Strix mentre la RTX 3090 serve una rotta indipendente.", "On the node card compare the observation time, GPU memory and GPU utilization. Find the group reserved by the route under \u201CShared resources and parallelism\u201D. A Dual Strix job can reserve both Strix nodes while the RTX 3090 serves an independent route.")
+        c("In \xABDettagli nodo\xBB confronta orario, memoria GPU e utilizzo GPU. Per vedere il gruppo riservato dalla rotta apri \xABRisorse condivise e parallelismo\xBB. Un lavoro Dual Strix pu\xF2 prenotare entrambi gli Strix mentre la RTX 3090 serve una rotta indipendente.", "In \u201CNode details\u201D, compare the observation time, GPU memory and GPU utilization. Find the group reserved by the route under \u201CShared resources and parallelism\u201D. A Dual Strix job can reserve both Strix nodes while the RTX 3090 serves an independent route.")
       ],
       check: c("Una GPU con utilizzo 0% pu\xF2 tenere in memoria un modello. Per decidere se commutarlo considera insieme residenza, et\xE0 del campione e ammissione. Con il ruolo operatore puoi richiedere una nuova lettura con \xABAggiorna telemetria\xBB.", "A GPU at 0% utilization can still hold a model in memory. Use residency, sample age and admission together when deciding whether to switch. Operators can request a new reading with \u201CRefresh telemetry\u201D.")
     },
@@ -5043,12 +5043,12 @@
 
   // web/cluster-reading.ts
   function rememberClusterReading(page) {
-    if (!page.querySelector(".cluster-actions")) return () => {
+    if (!page.matches("dialog.cluster-node-dialog") && !page.querySelector(".cluster-actions")) return () => {
     };
     const active = page.ownerDocument.activeElement;
     const key = (node) => [node.closest(".node-card, .cluster-diagnostic, #route-availability")?.id || "", node.getAttribute("aria-label") || ""].join("/");
     const tables = new Map(Array.from(page.querySelectorAll(".table-wrap"), (node) => [key(node), { left: node.scrollLeft, focused: node === active }]));
-    const disclosures = ".network-details, .cluster-diagnostic";
+    const disclosures = ".cluster-diagnostic";
     const diagnostics = new Map(Array.from(page.querySelectorAll(disclosures), (node) => [key(node), { open: node.open, focused: node.querySelector("summary") === active }]));
     return () => {
       for (const node of page.querySelectorAll(disclosures)) {
@@ -5405,7 +5405,8 @@
     function profileForm(profile) {
       const details = el("details");
       details.append(el("summary", profile ? t("Modifica o rimuovi il profilo", "Edit or remove profile") : t("Aggiungi un account Git", "Add Git account")));
-      const form = el("form", void 0, "git-profile-form"), label = field(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field(t("Username Git", "Git username"), "text", profile?.username), password = field(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale (opzionale per lettura pubblica)", "Personal access token (optional for public reads)"), "password");
+      const form = el("form", void 0, "git-profile-form"), label = field(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field(t("Username Git", "Git username"), "text", profile?.username), password = field(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale", "Personal access token"), "password");
+      password.wrap.className = "git-profile-token";
       const credential = el("select"), credentialLabel = el("label");
       const modes = profile ? [["keep", t("Conserva la credenziale attuale", "Keep current credential")], ["replace", t("Imposta un nuovo token", "Set a new token")], ["remove", t("Rimuovi il token salvato", "Remove saved token")]] : [["replace", t("Usa un token personale", "Use a personal access token")], ["public", t("Senza token \xB7 repository pubblici", "No token \xB7 public repositories")]];
       for (const [value, text] of modes) {
@@ -5438,8 +5439,11 @@
       host.append(el("span", t("Servizio Git", "Git service")), origin);
       label.input.required = true;
       username.input.required = true;
-      const save = el("button", t("Salva profilo", "Save profile"), "primary");
+      const actions = el("div", void 0, "git-profile-actions");
+      const save = el("button", t("Salva profilo", "Save profile"), "button primary");
       save.type = "submit";
+      save.prepend(createIcon(doc, "check"));
+      actions.append(save);
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (save.disabled) return;
@@ -5468,11 +5472,17 @@
           save.disabled = false;
         }
       });
-      form.append(label.wrap, host, username.wrap, credentialLabel, ...!api.native ? [password.wrap] : [], nativeHint, save);
+      form.append(label.wrap, host, username.wrap, credentialLabel, ...!api.native ? [password.wrap] : [], nativeHint, actions);
       details.append(form);
       if (profile) {
-        const remove = button(t("Rimuovi questo profilo", "Remove this profile"), () => {
-          const confirm = button(t("Conferma rimozione", "Confirm removal"), async () => {
+        const removalButton = (title, action) => {
+          const control = button(title, action);
+          control.classList.replace("subtle", "danger");
+          control.prepend(createIcon(doc, "trash"));
+          return control;
+        };
+        const remove = removalButton(t("Rimuovi questo profilo", "Remove this profile"), () => {
+          const confirm = removalButton(t("Conferma rimozione", "Confirm removal"), async () => {
             await api.request("DELETE", "/api/git-profiles/" + profile.id);
             observation = void 0;
             await load();
@@ -5480,7 +5490,7 @@
           remove.replaceWith(confirm);
           confirm.focus();
         });
-        details.append(remove);
+        actions.append(remove);
       }
       return details;
     }
@@ -8222,39 +8232,52 @@
       const remove = () => {
         menu.remove();
         doc.removeEventListener("pointerdown", outside);
+        win.removeEventListener("resize", remove);
         contextMenuState = void 0;
-        if (anchor.isConnected) anchor.focus();
+        if (anchor.isConnected) anchor.focus({ preventScroll: true });
       };
       const outside = (event) => {
         if (!menu.contains(event.target)) remove();
       };
-      for (const action of actions) {
+      const items = actions.map((action, index) => {
+        if (index && actions[index - 1].group !== action.group) {
+          const divider = el("div");
+          divider.setAttribute("role", "separator");
+          menu.append(divider);
+        }
         const item = button(action.label, () => {
           remove();
           action.action();
-        });
+        }, action.icon);
         item.setAttribute("role", "menuitem");
+        item.tabIndex = -1;
+        if (action.group === "danger") item.dataset.danger = "";
         menu.append(item);
-      }
+        return item;
+      });
       menu.addEventListener("keydown", (event) => {
-        const items = [...menu.querySelectorAll("button")];
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
+        if (event.key === "Tab") {
           remove();
+          return;
         }
-        if (["ArrowDown", "ArrowUp"].includes(event.key)) {
-          event.preventDefault();
-          const at = items.indexOf(doc.activeElement);
-          items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+        if (!["Escape", "Home", "End", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") {
+          remove();
+          return;
         }
+        const at = items.indexOf(doc.activeElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        items[next]?.focus();
       });
       (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu);
       const box = menu.getBoundingClientRect();
       menu.style.left = `${Math.max(4, Math.min(x ?? rect.left, win.innerWidth - box.width - 4))}px`;
       menu.style.top = `${Math.max(4, Math.min(y ?? rect.bottom, win.innerHeight - box.height - 4))}px`;
-      menu.querySelector("button")?.focus({ preventScroll: true });
+      items[0]?.focus({ preventScroll: true });
       doc.addEventListener("pointerdown", outside);
+      win.addEventListener("resize", remove);
       contextMenuState = { anchor, close: remove };
     };
     function createFolderDialog(parentPath, server, onCreated) {
@@ -8309,24 +8332,24 @@
     function serverRootActions(server, path, onFolderCreated) {
       const result = [];
       if (canCreateFolder(server)) {
-        result.push({ label: t("Nuovo file\u2026", "New file\u2026"), action: () => {
+        result.push({ icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => {
           createEntryDialog(path, server, "file", onFolderCreated);
         } });
-        result.push({ label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
+        result.push({ icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
           createFolderDialog(path, server, onFolderCreated);
         } });
       }
-      result.push({ label: t("Copia percorso", "Copy path"), action: () => {
+      result.push({ icon: "copy", group: "copy", label: t("Copia percorso", "Copy path"), action: () => {
         void copy(path);
       } });
       const serverBase = server.rootPath ?? server.defaultPath;
       if (serverBase) {
-        result.push({ label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
+        result.push({ icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
           void copy(relativePath(path, serverBase) || ".");
         } });
       }
       if (canUseTerminal(server)) {
-        result.push({ label: t("Apri terminale qui", "Open terminal here"), action: () => {
+        result.push({ icon: "terminal", group: "open", label: t("Apri terminale qui", "Open terminal here"), action: () => {
           void terminal.openSession(server.id, path, server.label);
         } });
       }
@@ -8738,21 +8761,23 @@
             void renderProjectFiles();
           };
           result.push(
-            { label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(entry.path, server, "file", refreshBranch) },
-            { label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createFolderDialog(entry.path, server, refreshBranch) }
+            { icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(entry.path, server, "file", refreshBranch) },
+            { icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createFolderDialog(entry.path, server, refreshBranch) }
           );
         }
         result.push(
-          { label: t("Copia percorso", "Copy path"), action: () => {
+          { icon: "copy", group: "copy", label: t("Copia percorso", "Copy path"), action: () => {
             void copy(entry.path);
           } },
-          { label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
+          { icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
             void copy(relativePath(entry.path, baseRoot) || ".");
           } }
         );
         if (server && canUseTerminal(server)) {
           const termPath = entry.kind === "directory" ? entry.path : entry.path.split("/").slice(0, -1).join("/") || baseRoot || "/";
           result.push({
+            icon: "terminal",
+            group: "open",
             label: entry.kind === "directory" ? t("Apri terminale qui", "Open terminal here") : t("Apri terminale nella cartella", "Open terminal in folder"),
             action: () => {
               void terminal.openSession(server.id, termPath, server.label);
@@ -8760,7 +8785,7 @@
           });
         }
         if (selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId)) {
-          result.push({ label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
+          result.push({ icon: "trash", group: "danger", label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
             void trashFile(entry);
           } });
         }
@@ -9212,13 +9237,13 @@
           if (data?.user.role === "admin") void importCoordinatorAliases();
           else void importSsh();
         }, "plus"));
-        const tools = [{ label: t("Aggiorna elenco", "Refresh list"), action: () => {
+        const tools = [{ icon: "refresh", label: t("Aggiorna elenco", "Refresh list"), action: () => {
           void renderServers();
         } }];
-        if (result.canManage) tools.push({ label: t("Importa SSH", "Import SSH"), action: () => {
+        if (result.canManage) tools.push({ icon: "download", label: t("Importa SSH", "Import SSH"), action: () => {
           void importSsh();
         } });
-        if (result.canManage && data?.user.role !== "admin") tools.push({ label: t("Registrazione manuale", "Manual registration"), action: () => serverForm() });
+        if (result.canManage && data?.user.role !== "admin") tools.push({ icon: "plus", label: t("Registrazione manuale", "Manual registration"), action: () => serverForm() });
         const listMenu = iconButton(t("Opzioni server", "Server options"), () => contextMenu(listMenu, tools), "more");
         listMenu.setAttribute("aria-haspopup", "menu");
         toolbar.append(listMenu);
@@ -9319,13 +9344,13 @@
       }
       if (server.canManage) {
         const entries = [
-          { label: t("Modifica", "Edit"), action: () => serverForm(server) },
-          { label: t("Condividi server", "Share server"), action: () => {
+          { icon: "edit", label: t("Modifica", "Edit"), action: () => serverForm(server) },
+          { icon: "share", label: t("Condividi server", "Share server"), action: () => {
             void shareServer(server);
           } },
-          archived ? { label: t("Ripristina collegamento", "Restore connection"), action: () => {
+          archived ? { icon: "refresh", label: t("Ripristina collegamento", "Restore connection"), action: () => {
             void restoreServer(server, row);
-          } } : { label: t("Archivia", "Archive"), action: () => archiveServer(server) }
+          } } : { icon: "layers", group: "danger", label: t("Archivia", "Archive"), action: () => archiveServer(server) }
         ];
         const menu = iconButton(t(`Opzioni di ${name}`, `Options for ${name}`), () => contextMenu(menu, entries), "more");
         menu.setAttribute("aria-haspopup", "menu");
@@ -9867,18 +9892,18 @@
                 info(feedback, t("Seleziona una cartella, non un file.", "Choose a folder, not a file."));
               }
             }, (entry) => [
-              ...entry.kind === "directory" && selectedServer().canBind && isOperator() ? [{ label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
+              ...entry.kind === "directory" && selectedServer().canBind && isOperator() ? [{ icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
                 createFolderDialog(entry.path, selectedServer(), (createdPath) => {
                   void load(createdPath);
                 });
               } }] : [],
-              { label: t("Copia percorso", "Copy path"), action: () => {
+              { icon: "copy", group: "copy", label: t("Copia percorso", "Copy path"), action: () => {
                 void copy(entry.path);
               } },
-              { label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
+              { icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
                 void copy(relativePath(entry.path, current.rootPath) || ".");
               } },
-              ...entry.kind === "directory" ? [{ label: t("Apri cartella", "Open folder"), action: () => {
+              ...entry.kind === "directory" ? [{ icon: "folder", group: "open", label: t("Apri cartella", "Open folder"), action: () => {
                 void load(entry.path);
               } }] : []
             ]);
@@ -10324,7 +10349,7 @@
           treePages.clear();
           if (layout.activity === "explorer" && shell.classList.contains("sidebar-open")) void renderProjectFiles();
         });
-        list.push({ label: t("Esplora file", "Explore files"), action: () => activate("explorer") });
+        list.push({ icon: "explorer", group: "open", label: t("Esplora file", "Explore files"), action: () => activate("explorer") });
         contextMenu(anchor, list, x, y);
         return true;
       },
@@ -16531,6 +16556,7 @@
           this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         }
       }
+      if (view !== "infrastructure" && this.view === "infrastructure") this.root.querySelector("dialog.cluster-node-dialog[open]")?.close();
       if (view !== "servers") this.serversPage = void 0;
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
@@ -17594,10 +17620,12 @@
         if (openProjectDetails.has(item.dataset.projectDisclosure)) item.open = true;
       }
       if (activeId) {
-        const replacement = page.querySelector(`#${activeId}`);
-        if (replacement) {
-          replacement.focus();
-          if (selection && replacement.type === "search") replacement.setSelectionRange(selection[0] ?? 0, selection[1] ?? 0);
+        const replacement = this.document.getElementById(activeId);
+        if (replacement && page.contains(replacement)) {
+          replacement.focus({ preventScroll: true });
+          if (selection && replacement.matches('input[type="search"]')) {
+            replacement.setSelectionRange(selection[0] ?? 0, selection[1] ?? 0);
+          }
         }
       }
       page.scrollTop = scrollTop;
@@ -18456,87 +18484,39 @@
       }
       if (actions.childElementCount) intro.append(actions);
       page.append(intro);
-      const grid = this.el("div", "cards-grid");
+      const grid = this.el("div", "cards-grid cluster-nodes");
+      const panel = this.root.querySelector("dialog.cluster-node-dialog[open]");
+      if (panel && !nodes.some((node) => node.id === panel.dataset.nodeId)) panel.close();
       for (const node of nodes) {
         const telemetry = data.telemetry.find((item) => item.nodeId === node.id);
         const card = this.el("article", "card node-card");
         card.dataset.nodeId = node.id;
-        card.id = `cluster-node-${node.id}`;
+        card.id = "cluster-node-" + node.id;
         card.tabIndex = -1;
-        const head = this.el("div", "row spread");
-        const copy = this.el("div");
+        const head = this.el("div", "node-heading");
         const title = this.el("h3", "node-title");
         title.append(this.icon("chip"), this.document.createTextNode(node.label));
-        copy.append(title, this.el("p", "node-subtitle mono", node.host ?? this.t("Indirizzo gestito dal server")));
-        head.append(copy, this.pill(telemetry?.status ?? "unknown"));
+        head.append(title, this.pill(telemetry?.status ?? "unknown"));
         card.append(head);
-        card.append(this.el("p", "node-hardware", node.kind === "strix" ? this.t("AMD Strix Halo \xB7 inferenza distribuita") : node.kind === "cuda" ? this.t("NVIDIA CUDA \xB7 nodo di accelerazione") : this.t("Nodo di coordinamento / esecuzione")));
-        const metrics = this.el("div", "metrics-grid");
-        const specs = [
-          [this.t("Utilizzo GPU"), "gpuPercent", "%"],
-          [this.t("Temperatura GPU"), "gpuTempC", "\xB0C"],
-          [this.t("Potenza GPU"), "gpuPowerW", "W"],
-          [this.t("Utilizzo CPU"), "cpuPercent", "%"]
-        ];
-        for (const [name, field, suffix] of specs) {
-          const item = this.el("div"), amount = telemetry?.[field];
-          const number = this.el("div", "metric-value", this.value(amount));
-          if (amount !== void 0) number.append(this.el("small", "", suffix));
-          item.append(number, this.el("div", "metric-label", name));
-          const at = telemetry?.metricObservedAt?.[field] ?? telemetry?.observedAt;
-          if (amount !== void 0 && at && (telemetry?.status !== "online" || at !== telemetry.observedAt)) {
-            const stamp = this.el("time", "fine-print", this.t`Ultima misura: ${this.time(at)}`);
-            stamp.dateTime = at;
-            stamp.title = this.dateTime(at);
-            item.append(stamp);
-          }
-          metrics.append(item);
-        }
-        card.append(metrics);
-        const history = this.telemetryHistory.get(node.id) ?? [];
-        if (history.length >= 2) {
-          const chart = this.el("div", "telemetry-history");
-          const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg");
-          svg.setAttribute("viewBox", "0 0 250 45");
-          svg.setAttribute("role", "img");
-          svg.setAttribute("aria-label", this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
-          const start = new Date(history[0].observedAt).getTime();
-          const end = new Date(history.at(-1).observedAt).getTime();
-          const line = this.document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-          line.setAttribute("points", history.map((point) => `${2 + (new Date(point.observedAt).getTime() - start) / Math.max(1, end - start) * 246},${42 - Math.max(0, Math.min(100, point.gpuPercent)) * 0.39}`).join(" "));
-          line.setAttribute("fill", "none");
-          line.setAttribute("stroke", "currentColor");
-          line.setAttribute("stroke-width", "1.5");
-          svg.append(line);
-          chart.append(svg, this.el("p", "fine-print", this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
-          card.append(chart);
-        }
-        for (const [name, used, total] of [["RAM", telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], [this.t("Memoria GPU"), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]]) {
-          const row = this.el("div", "quota-meter");
-          const label = this.el("div", "meter-label");
-          label.append(this.el("span", "", name), this.el("span", "mono", `${this.bytes(used)} / ${this.bytes(total)}`));
-          row.append(label, this.progress(used === void 0 || !total ? void 0 : used / total * 100));
-          card.append(row);
-        }
-        const detail = this.el("div", "node-detail");
-        detail.append(this.el("div", "", node.capabilities.length ? node.capabilities.join(" \xB7 ") : this.t("Capacit\xE0 non dichiarate")));
-        if (telemetry && telemetry.status !== "online") detail.append(this.el("p", "fine-print", this.t("Sono mostrate le ultime misure disponibili, non uno stato live.")));
-        if (telemetry?.quality === "legacy-unverified") detail.append(this.el("p", "fine-print", this.t("Fonte legacy: alcune misure non sono verificate.")));
-        if (telemetry?.error) detail.append(this.el("p", "fine-print", telemetry.error));
-        card.append(detail, this.el("p", "node-time", this.t`Osservato: ${telemetry?.observedAt ? new Date(telemetry.observedAt).toLocaleString(this.document.documentElement.lang) : this.t("mai")} · ${telemetry?.quality === "measured" ? this.t("misurato") : this.t("non verificato")}`));
+        const metrics = this.clusterMetrics(telemetry, false);
+        if (metrics.childElementCount) card.append(metrics);
+        else card.append(this.el("p", "node-empty", this.english ? "No measurements available" : "Nessuna misura disponibile"));
+        const label = this.english ? "Node details" : "Dettagli nodo";
+        const open = this.el("button", "button subtle node-open", label);
+        open.type = "button";
+        open.id = "cluster-open-" + node.id;
+        open.prepend(this.icon("activity"));
+        open.setAttribute("aria-haspopup", "dialog");
+        open.setAttribute("aria-label", label + " \xB7 " + node.label);
+        open.addEventListener("click", () => {
+          open.focus({ preventScroll: true });
+          const { dialog } = this.modal(label + " \xB7 " + node.label, "", "cluster-node-dialog");
+          dialog.dataset.nodeId = node.id;
+          this.renderNodeDialog(dialog, node, telemetry);
+        });
+        card.append(this.nodeTimestamp(telemetry), open);
         grid.append(card);
-        const interfaces = telemetry?.details?.network;
-        const network = this.el("details", "advanced network-details");
-        network.append(this.el("summary", "", this.t("Interfacce e traffico di rete")));
-        if (Array.isArray(interfaces) && interfaces.length) {
-          const rows = interfaces.filter((item) => item && typeof item === "object").map((item) => {
-            const n = item;
-            return [typeof n.name === "string" ? n.name : "\u2014", typeof n.up === "boolean" ? n.up ? "UP" : "DOWN" : "\u2014", Array.isArray(n.addresses) ? n.addresses.filter((value) => typeof value === "string").join(", ") : "\u2014", this.value(n.speedMbps, " Mbps"), typeof n.rxBytesPerSecond === "number" ? `${this.bytes(n.rxBytesPerSecond)}/s` : "\u2014", typeof n.txBytesPerSecond === "number" ? `${this.bytes(n.txBytesPerSecond)}/s` : "\u2014", `${this.value(n.rxErrors)} / ${this.value(n.txErrors)}`];
-          });
-          network.append(this.table([this.t("Interfaccia"), this.t("Stato"), this.t("Indirizzi"), "Link", "RX", "TX", this.t("Errori RX/TX")], rows), this.el("p", "fine-print", this.t("RX/TX derivano da contatori osservati. Il valore Link \xE8 la velocit\xE0 dichiarata dall\u2019interfaccia, non un test di banda.")));
-        } else network.append(this.el("p", "fine-print", this.t("Nessun campione di rete disponibile per questo nodo.")));
-        if (typeof telemetry?.details?.probeMs === "number") network.append(this.el("p", "fine-print", this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, " ms")}. Include servizio e trasporto.`));
-        card.append(network);
+        if (panel?.dataset.nodeId === node.id) this.renderNodeDialog(panel, node, telemetry);
       }
       if (!nodes.length) grid.append(this.el("p", "empty", this.english ? "No hardware nodes configured." : "Nessun nodo hardware configurato."));
       page.append(grid);
@@ -18585,6 +18565,124 @@
         network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [names.node(link.from) ?? link.from, names.node(link.to) ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
         page.append(network);
       }
+    }
+    nodeTimestamp(sample) {
+      const date = sample?.observedAt ? new Date(sample.observedAt).toLocaleString(this.document.documentElement.lang) : this.t("mai");
+      return this.el("p", "node-time", this.t`Osservato: ${date} · ${sample?.quality === "measured" ? this.t("misurato") : this.t("non verificato")}`);
+    }
+    clusterMetrics(telemetry, detailed) {
+      const metrics = this.el("div", "metrics-grid");
+      const specs = [
+        [this.t("Utilizzo GPU"), "gpuPercent", "%"],
+        [this.t("Temperatura GPU"), "gpuTempC", "\xB0C"],
+        [this.t("Potenza GPU"), "gpuPowerW", "W"],
+        [this.t("Utilizzo CPU"), "cpuPercent", "%"]
+      ];
+      if (detailed) specs.push(
+        [this.english ? "CPU temperature" : "Temperatura CPU", "cpuTempC", "\xB0C"],
+        [this.english ? "GPU clock" : "Frequenza GPU", "gpuClockMHz", "MHz"],
+        [this.english ? "GPU fan" : "Ventola GPU", "gpuFanPercent", "%"],
+        [this.english ? "Fan speed" : "Ventola", "fanRpm", "RPM"],
+        [this.english ? "NVMe temperature" : "Temperatura NVMe", "nvmeTempC", "\xB0C"]
+      );
+      for (const [name, field, suffix] of specs) {
+        const amount = telemetry?.[field];
+        if (amount === void 0) continue;
+        const item = this.el("div"), number = this.el("div", "metric-value", this.value(amount));
+        number.append(this.el("small", "", suffix));
+        item.append(this.el("div", "metric-label", name), number);
+        const at = telemetry?.metricObservedAt?.[field] ?? telemetry?.observedAt;
+        if (at && (telemetry?.status !== "online" || at !== telemetry.observedAt)) {
+          const stamp = this.el("time", "fine-print", this.t`Ultima misura: ${this.time(at)}`);
+          stamp.dateTime = at;
+          stamp.title = this.dateTime(at);
+          item.append(stamp);
+        }
+        metrics.append(item);
+      }
+      return metrics;
+    }
+    renderNodeDialog(dialog, node, telemetry) {
+      const body = dialog.querySelector(".dialog-body");
+      const title = (this.english ? "Node details" : "Dettagli nodo") + " \xB7 " + node.label;
+      if (dialog.getAttribute("aria-label") !== title) {
+        dialog.setAttribute("aria-label", title);
+        dialog.querySelector("h2").textContent = title;
+      }
+      const restore = rememberClusterReading(dialog);
+      const scrollTop = body.scrollTop;
+      const overview = this.el("section", "node-overview");
+      const head = this.el("div", "node-heading");
+      head.append(this.el("h3", "", node.host ?? this.t("Indirizzo gestito dal server")), this.pill(telemetry?.status ?? "unknown"));
+      const hardware = node.kind === "strix" ? this.t("AMD Strix Halo \xB7 inferenza distribuita") : node.kind === "cuda" ? this.t("NVIDIA CUDA \xB7 nodo di accelerazione") : this.t("Nodo di coordinamento / esecuzione");
+      overview.append(head, this.el("p", "", hardware), this.el("p", "fine-print", node.capabilities.length ? node.capabilities.join(" \xB7 ") : this.t("Capacit\xE0 non dichiarate")), this.nodeTimestamp(telemetry));
+      if (telemetry?.observedAt && telemetry.status !== "online") overview.append(this.el("p", "fine-print", this.t("Sono mostrate le ultime misure disponibili, non uno stato live.")));
+      if (telemetry?.quality === "legacy-unverified") overview.append(this.el("p", "fine-print", this.t("Fonte legacy: alcune misure non sono verificate.")));
+      if (telemetry?.error) overview.append(this.el("p", "node-error", telemetry.error));
+      const metrics = this.clusterMetrics(telemetry, true);
+      const readings = this.el("section", "node-readings");
+      readings.append(this.el("h3", "", this.english ? "Sensor readings" : "Misure dei sensori"));
+      if (metrics.childElementCount) readings.append(metrics);
+      else readings.append(this.el("p", "fine-print", this.english ? "No measurements available" : "Nessuna misura disponibile"));
+      const history = this.telemetryHistory.get(node.id) ?? [];
+      if (history.length >= 2) {
+        const chart = this.el("div", "telemetry-history");
+        const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 250 45");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
+        const start = Date.parse(history[0].observedAt), end = Date.parse(history.at(-1).observedAt);
+        const line = this.document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        line.setAttribute("points", history.map((point) => `${2 + (Date.parse(point.observedAt) - start) / Math.max(1, end - start) * 246},${42 - Math.max(0, Math.min(100, point.gpuPercent)) * 0.39}`).join(" "));
+        line.setAttribute("fill", "none");
+        line.setAttribute("stroke", "currentColor");
+        line.setAttribute("stroke-width", "1.5");
+        line.setAttribute("vector-effect", "non-scaling-stroke");
+        svg.append(line);
+        chart.append(svg, this.el("p", "fine-print", this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
+        readings.append(chart);
+      } else if (history.length) readings.append(this.el("p", "fine-print", this.t("Il grafico GPU compare dopo due misure reali.")));
+      const memory = this.el("section", "node-memory");
+      memory.append(this.el("h3", "", this.english ? "Memory and storage" : "Memoria e dischi"));
+      for (const [name, used, total] of [
+        ["RAM", telemetry?.ramUsedBytes, telemetry?.ramTotalBytes],
+        [this.t("Memoria GPU"), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes],
+        [this.english ? "Disk" : "Disco", telemetry?.diskUsedBytes, telemetry?.diskTotalBytes]
+      ]) {
+        if (used === void 0 && total === void 0) continue;
+        const row = this.el("div", "quota-meter"), label = this.el("div", "meter-label");
+        label.append(this.el("span", "", name), this.el("span", "mono", `${this.bytes(used)} / ${this.bytes(total)}`));
+        row.append(label, this.progress(used === void 0 || !total ? void 0 : used / total * 100));
+        memory.append(row);
+      }
+      const interfaces = telemetry?.details?.network;
+      const network = this.el("section", "network-details");
+      network.append(this.el("h3", "", this.t("Interfacce e traffico di rete")));
+      if (Array.isArray(interfaces) && interfaces.length) {
+        const rows = interfaces.filter((item) => item && typeof item === "object").map((item) => {
+          const n = item;
+          return [
+            typeof n.name === "string" ? n.name : "\u2014",
+            typeof n.up === "boolean" ? n.up ? "UP" : "DOWN" : "\u2014",
+            Array.isArray(n.addresses) ? n.addresses.filter((value) => typeof value === "string").join(", ") : "\u2014",
+            this.value(n.speedMbps, " Mbps"),
+            typeof n.rxBytesPerSecond === "number" ? `${this.bytes(n.rxBytesPerSecond)}/s` : "\u2014",
+            typeof n.txBytesPerSecond === "number" ? `${this.bytes(n.txBytesPerSecond)}/s` : "\u2014",
+            `${this.value(n.rxErrors)} / ${this.value(n.txErrors)}`
+          ];
+        });
+        network.append(
+          this.table([this.t("Interfaccia"), this.t("Stato"), this.t("Indirizzi"), "Link", "RX", "TX", this.t("Errori RX/TX")], rows),
+          this.el("p", "fine-print", this.t("RX/TX derivano da contatori osservati. Il valore Link \xE8 la velocit\xE0 dichiarata dall\u2019interfaccia, non un test di banda."))
+        );
+      } else network.append(this.el("p", "fine-print", this.t("Nessun campione di rete disponibile per questo nodo.")));
+      if (typeof telemetry?.details?.probeMs === "number") network.append(this.el("p", "fine-print", this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, " ms")}. Include servizio e trasporto.`));
+      body.replaceChildren(overview, readings);
+      if (memory.childElementCount > 1) body.append(memory);
+      body.append(network);
+      body.scrollTop = scrollTop;
+      restore();
     }
     renderRouteAvailability(section) {
       section.replaceChildren();
@@ -19293,14 +19391,18 @@
       toolbar.append(searchField, actions);
       page.append(toolbar);
       const query = this.accountSearch.trim().toLocaleLowerCase();
-      const grid = this.el("div", "cards-grid");
+      const grid = this.el("div", "cards-grid connections-grid");
       for (const group of this.cloudCatalogueWithoutAccess(query.split(/\s+/).filter(Boolean))) {
         const card = this.el("article", "card connection-card");
         const heading = this.el("div", "row");
         heading.append(this.el("h3", "grow", group.label), this.inferenceBadge("cloud"));
         card.append(heading, this.el("p", "fine-print", this.cloudCatalogueStatus()));
         if (group.models.length) card.append(this.el("p", "fine-print", group.models.join(" \xB7 ")));
-        if (this.canWrite) card.append(this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button small", icon: "plug" }));
+        if (this.canWrite) {
+          const footer = this.el("footer", "card-actions provider-actions");
+          footer.append(this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button small subtle", icon: "plug" }));
+          card.append(footer);
+        }
         grid.append(card);
       }
       const servers = inferenceServers(this.data, this.document.documentElement.lang);
@@ -19311,14 +19413,15 @@
         const providerSearch = [label, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
         const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
-        const card = this.el("article", "card connection-card"), heading = this.el("div", "row"), copy = this.el("div", "grow");
+        const card = this.el("article", "card connection-card"), heading = this.el("div", "row");
+        const logo = this.el("div", "provider-logo", initials(label));
+        logo.setAttribute("aria-hidden", "true");
         const source = this.el("p", "provider-kind");
         source.append(this.inferenceBadge(origin));
         if (location) source.append(this.el("span", "", location));
         if (provider.kind !== "claude-cli") source.append(this.el("span", "", provider.kind));
-        copy.append(this.el("h3", "", label), source);
-        heading.append(this.el("div", "provider-logo", initials(label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
-        card.append(heading);
+        heading.append(logo, this.el("h3", "grow", label), this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
+        card.append(heading, source);
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
           const native = provider.kind === "codex" || provider.kind === "antigravity";
@@ -19395,22 +19498,29 @@
             actions3.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
           }
           if (editable) {
-            actions3.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
+            actions3.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle", icon: "edit" }));
           }
           if (editable && owned) {
             if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions3.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
             if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions3.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
-            if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
+            if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "button small subtle full", icon: "people" }));
           }
           row.append(actions3, details);
           card.append(row);
         }
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
-        const actions2 = this.el("div", "card-actions");
-        if (!provider.claudeSubscription) actions2.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        const actions2 = this.el("footer", "card-actions provider-actions");
+        actions2.setAttribute("role", "group");
+        actions2.setAttribute("aria-label", label);
+        if (!provider.claudeSubscription) actions2.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), {
+          className: "button small subtle",
+          icon: "plus",
+          title: this.t("Aggiungi account") + " \xB7 " + label,
+          disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator
+        }));
         const remove = this.removeProviderAction(provider);
         if (remove) actions2.append(remove);
-        card.append(actions2);
+        if (actions2.childElementCount) card.append(actions2);
         grid.append(card);
       }
       if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? this.t("Nessuna connessione corrisponde alla ricerca.") : this.t("Collega il primo provider.")));
@@ -19449,7 +19559,7 @@
           await this.refresh();
           if (epoch === this.identityEpoch && !this.disposed) this.toast(this.english ? "Provider removed." : "Provider rimosso.");
         });
-      }, { className: "text-button", icon: "trash", title });
+      }, { className: "button small danger", icon: "trash", title });
     }
     editAccountDialog(provider, account) {
       if (!canEditInferenceAccount(this.data, account, provider)) return;
@@ -22976,7 +23086,7 @@
     }
   };
   function initials(name) {
-    return name.trim().split(/\s+/).slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "y";
+    return name.split("\xB7")[0].match(/[\p{L}\p{N}]+/gu)?.slice(0, 2).map((item) => item.charAt(0).toUpperCase()).join("") || "Y";
   }
   function safeFilename(input) {
     return input.replace(/[^\p{L}\p{N}._-]/gu, "-").slice(0, 80) || "conversazione";
