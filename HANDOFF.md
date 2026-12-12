@@ -4,6 +4,8 @@
 
 Il candidato `7da47311bf34` dai sorgenti `4c2a4f301dee` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-ui-consistency-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `7da47311bf34` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. I menu sono stati verificati anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La ricerca Git affianca il comando di aggiornamento e conserva il filtro. Agenti e Conoscenza seguono lo stesso ordine nei menu della cartella e della chat. Le pagine e i dialoghi condividono spaziature e divisori. Il menu dell’Explorer funziona anche nello spazio vuoto.
 
 **12 dicembre 2026 · Explorer, Connessioni e diff**
