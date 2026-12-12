@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Contesto per modello e richieste lunghe**
+
+Il candidato `2ef77dffc4c8` dai sorgenti `a8dddc73c20d` ha superato 1412 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-model-context-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il contatore segue il modello scelto e distingue il budget della prossima richiesta dal prompt precedente. Il coordinatore compatta la cronologia sotto pressione senza modificare gli originali. I nuovi limiti valgono dal prossimo invio anche nelle conversazioni esistenti, nel rispetto dei profili configurati. I test su 127 letture, 40 scritture e 42 task in 7 cicli usano modelli simulati. Il pacchetto è stato collaudato con VS Code su Linux. Nessuna prova nativa su Windows.
+
 **12 dicembre 2026 · Questo PC e cartella di lavoro locale**
 
 Il candidato `d7736e94a02f` dai sorgenti `a992acf569ae` ha superato 1400 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-workspace-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `d7736e94a02f` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il selettore di cartella è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `d7736e94a02f` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il selettore di cartella è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 La sezione Questo PC è sopra i server in una finestra locale attendibile. Il selettore parte dal profilo del sistema operativo e consente di scegliere una sottocartella per le nuove chat. Le conversazioni esistenti conservano la propria destinazione. L’Explorer e le impostazioni mostrano la cartella della conversazione. Il collaudo con VS Code è stato eseguito su Linux. I percorsi Windows sono coperti da test simulati.
 
