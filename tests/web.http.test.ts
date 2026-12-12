@@ -263,9 +263,24 @@ test('conversation tools follow a thread across navigation and exclude missions 
   assert.ok(f.root.querySelector<HTMLElement>('#chat-options')!.hidden);
   f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
   assert.equal(f.root.querySelector('#page-title')?.textContent,first.title);
+  const menu = () => f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]');
+  assert.equal(menu(), null, 'A direct link has no settings menu to restore');
   f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
+  for (const view of ['knowledge', 'agents', 'journey', 'releases', 'workspace']) {
+    const selector = `[data-chat-tool="${view}"]`;
+    menu()!.querySelector<HTMLElement>('.dialog-body')!.scrollTop = 73;
+    menu()!.querySelector<HTMLButtonElement>(selector)!.click();
+    assert.equal(menu(), null);
+    assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('view'), view);
+    f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
+    assert.equal(menu()?.dataset.managedConversation, first.id);
+    assert.equal(menu()!.querySelector('.dialog-body')!.scrollTop, 73);
+    assert.equal(f.dom.window.document.activeElement, menu()!.querySelector(selector));
+    assert.equal(f.dom.window.location.hash, '#' + link(first, 'control'));
+  }
   const stale = f.root.querySelector<HTMLButtonElement>('[data-chat-tool="workspace"]')!;
   assert.ok(stale);
+  menu()!.querySelector<HTMLButtonElement>('[data-chat-tool="knowledge"]')!.click();
   f.dom.window.location.hash = link(second,'releases');
   await eventually(() => !!f.root.querySelector('.project-release-list') && active() === docs,'Second location');
   assert.ok(!f.root.querySelector('.conversation-options-dialog[open]'));
@@ -275,6 +290,7 @@ test('conversation tools follow a thread across navigation and exclude missions 
   assert.doesNotMatch(list,/Prima/u);
   f.root.querySelector<HTMLButtonElement>('#view-back')!.click();
   assert.equal(f.root.querySelector('#page-title')?.textContent,second.title);
+  assert.equal(menu(), null, 'Switching threads discards the previous menu');
   assert.equal(active(),docs);
   f.dom.window.location.hash = link(first,'workspace')+'&project=wrong';
   await eventually(() => !!f.root.querySelector('#home-new-conversation'),'Invalid link should return to server');

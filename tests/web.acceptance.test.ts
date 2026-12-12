@@ -1713,7 +1713,8 @@ test('conversation list shows compact titles and preserves focus while settings 
   assert.deepEqual(api.calls.find(c=>c.method==='PATCH' && c.path==='/api/conversations/other')?.body,{title:field.value,expectedTitle:originalTitle});
   click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Annulla').click();
   assert.equal(api.calls.some(c=>c.method==='DELETE'),false);
-  click('#chat-options'); buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
+  assert.equal(dom.window.document.activeElement,buttonText('Elimina conversazione'));
+  buttonText('Elimina conversazione').click(); buttonText('Conferma eliminazione').click(); await flush();
   assert.equal(root.querySelector('[data-conversation-id="other"]'),null); assert.equal(root.querySelector('#history [aria-current] strong')?.textContent, shortConversationTitle(current.title));
 });
 
@@ -1747,6 +1748,11 @@ test('deleting the selected thread restores the next draft, clears a stale deep 
   assert.doesNotMatch(options.textContent!, /Rinomina|Elimina conversazione|Esporta conversazione/);
   buttonText('Scegli un modello', options).click();
   assert.ok(root.querySelector('.model-choice-dialog[open]'));
+  click('.model-choice-dialog .dialog-back');
+  assert.equal(dom.window.document.activeElement,root.querySelector('#chat-choose-model'));
+  click('#mission-settings');
+  click('dialog[open] .dialog-back');
+  assert.ok(root.querySelector('.conversation-options-dialog[open] #mission-settings:focus'));
   assert.equal(api.calls.some(c=>c.method==='POST' && c.path==='/api/conversations'),false);
 });
 

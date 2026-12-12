@@ -612,17 +612,23 @@ try {
                 await ui.locator('#project-knowledge-content').waitFor();
                 await checkTool('knowledge');
                 await layout(ui,`server-knowledge-${width}`);
-                for (const [view, selector] of [['journey','.project-thread-head'],['agents','.project-missions'],
+                await ui.locator('#view-back').click();
+                assert.equal(await options.count(), 0, 'Reloading a tool restores the chat without a transient menu');
+                await ui.locator('#chat-options').press('Enter');
+                for (const [view, selector] of [['knowledge','#project-knowledge-content'],['journey','.project-thread-head'],['agents','.project-missions'],
                         ['releases','.project-release-list'],['workspace','.workspace-git']] as const) {
-                    await ui.locator('#view-back').click();
-                    await ui.locator('#chat-options').press('Enter');
                     await options.locator(`[data-chat-tool="${view}"]`).click();
                     await ui.locator(selector).waitFor();
                     await checkTool(view);
                     if(view==='journey') assert.equal(await ui.locator('.project-journey-index').count(),0);
-                    await layout(ui,`server-${view}-tool-${width}`);
+                    if(view!=='knowledge') await layout(ui,`server-${view}-tool-${width}`);
+                    await ui.locator('#view-back').click();
+                    await options.locator(`[data-chat-tool="${view}"]:focus`).waitFor();
+                    assert.equal(await options.getAttribute('data-managed-conversation'),payload.conversation.id);
+                    assert.equal(await options.locator('.conversation-tool-location code').innerText(),serverRoot);
                 }
-                await ui.locator('#view-back').click();
+                await ui.keyboard.press('Escape');
+                await ui.locator('#chat-options:focus').waitFor();
                 await ui.locator('#message-input').waitFor({state:'visible'});
                 assert.equal(new URLSearchParams(new URL(ui.url()).hash.slice(1)).get('conversation'),payload.conversation.id);
                 if (width > 720) {
@@ -676,7 +682,7 @@ try {
                 }
                 return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified,
                     explorerFullHeightMenu:true,folderScopeVerified:true,protectedEntriesExplained:true,
-                    conversationTools:shared, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
+                    conversationTools:shared, settingsBackRestoresFocus:true, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
         });
         await check('archive-machine-and-latest-title',async () => {
@@ -2455,6 +2461,11 @@ try {
                 await title.fill('Uno due tre quattro cinque');
                 assert.ok(await save.isEnabled());
                 await layout(ui, 'rename-chat-' + width);
+                await options.locator('.dialog-back').click();
+                await options.locator('#chat-rename:focus').waitFor();
+                await options.locator('#conversation-visibility').click();
+                await ui.getByRole('dialog',{name:'Visibilità conversazione'}).locator('.dialog-back').click();
+                await options.locator('#conversation-visibility:focus').waitFor();
                 await ui.keyboard.press('Escape');
                 assert.equal(await ui.locator(':focus').getAttribute('id'),'chat-options');
             }

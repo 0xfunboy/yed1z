@@ -72,6 +72,7 @@ type View = WorkspacePosition['view'];
 type FolderTool = typeof sharedFolderTools[number]['view'];
 const isFolderTool = (view: string | null): view is FolderTool => sharedFolderTools.some(tool => tool.view === view);
 type HomePhase = 'project' | 'conversation' | 'done';
+type ConversationMenuPosition = { context: string; selector: string; scrollTop: number };
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
 const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'terminal', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
@@ -123,7 +124,7 @@ export class ControlRoom {
   private taskId = '';
   private view: View = 'control';
   private readonly chatOptionContexts = new WeakMap<HTMLDialogElement, string>();
-  private viewTrail: Array<{view: View; projectId: string; homePhase: HomePhase}> = [];
+  private viewTrail: Array<{view: View; projectId: string; homePhase: HomePhase; menu?: ConversationMenuPosition}> = [];
   private knowledgeTab: 'memories' | 'files' | 'search' = 'memories';
   private taskTab: TaskDetailTab = 'output';
   private selectedAttachments: Artifact[] = [];
@@ -533,12 +534,7 @@ export class ControlRoom {
       if (project) this.setDefaultFolder(project.id);
     });
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
-    this.q('#model-picker').addEventListener('click', () => {
-      if (this.data?.user.id === 'guest') this.showLogin();
-      else if (this.routeId || (!this.shortcutProvider && this.data?.models.some(model => this.usableRoute(model)))) this.modelDialog();
-      else if (this.shortcutProvider) this.modelDialog(undefined, undefined, this.shortcutProvider);
-      else this.connectionDialog();
-    });
+    this.q('#model-picker').addEventListener('click', () => this.chooseModel());
     const storage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== LANGUAGE_KEY) return;
       const language = readLanguage(this.win);
@@ -2526,10 +2522,11 @@ export class ControlRoom {
     this.savePosition();
   }
 
-  private visibilityDialog(chat: Conversation): void {
+  private visibilityDialog(chat: Conversation, origin: ConversationMenuPosition): void {
     const current = chat.visibility ?? 'private', shared = current === 'project';
     const owner = chat.ownerId === this.data?.user.id && this.canWrite;
     const { dialog, body } = this.modal(this.english ? 'Conversation visibility' : 'Visibilità conversazione', shortConversationTitle(chat.title));
+    this.enableConversationBack(dialog, origin);
     dialog.dataset.managedConversation = chat.id;
     body.append(this.el('p', 'fine-print', this.english ? `Created by ${this.conversationAuthor(chat)}` : `Creata da ${this.conversationAuthor(chat)}`));
     body.append(this.el('p','',shared
@@ -2588,7 +2585,30 @@ export class ControlRoom {
     return field;
   }
 
-  private conversationOptions(conversation: Conversation | undefined): void {
+  private enableConversationBack(dialog: HTMLDialogElement, origin: ConversationMenuPosition): () => void {
+    const back = () => {
+      if (!dialog.open) return;
+      dialog.close();
+      this.restoreConversationOptions(origin);
+    };
+    dialog.querySelector<HTMLButtonElement>('.dialog-back')!.hidden = false;
+    dialog.addEventListener('omnirein-back', event => { event.preventDefault(); back(); }, {once:true});
+    return back;
+  }
+
+  private canRestoreConversationOptions(position: ConversationMenuPosition): boolean {
+    return !this.disposed && this.view === 'control' && !this.choosingHome && position.context === this.toolContext() &&
+      !this.q('#chat-options').hidden && !this.root.querySelector('dialog[open]');
+  }
+
+  private restoreConversationOptions(position: ConversationMenuPosition): void {
+    if (!this.canRestoreConversationOptions(position)) return;
+    // Rebuild from current permissions and data, keeping only the invocation point in navigation history.
+    this.q('#chat-options').focus({preventScroll:true});
+    this.conversationOptions(this.conversation, position);
+  }
+
+  private conversationOptions(conversation: Conversation | undefined, position?: ConversationMenuPosition): void {
     if (this.view !== 'control' || this.choosingHome) return;
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
       shortConversationTitle(conversation?.title ?? '') || this.t('Nuova conversazione'), 'conversation-options-dialog');
@@ -2599,28 +2619,43 @@ export class ControlRoom {
     identity.append(title);
     const context = this.toolContext();
     this.chatOptionContexts.set(dialog, context);
+    const remember = (selector: string) => ({context, selector, scrollTop: body.scrollTop});
+    const restoreFocus = () => {
+      if (!position) return;
+      body.scrollTop = position.scrollTop;
+      const target = body.querySelector<HTMLButtonElement>(position.selector);
+      if (target && !target.disabled) {
+        target.focus({preventScroll:true});
+        target.scrollIntoView?.({block:'nearest'});
+      }
+    };
     const workspace = this.conversationWorkspace();
     if (workspace) body.append(workspace);
-    const openAction = (action: () => void) => {
+    const openAction = (selector: string, action: (position: ConversationMenuPosition) => void) => {
       if (!dialog.open || this.view !== 'control' || this.choosingHome || context !== this.toolContext()) {
         dialog.close();
         return;
       }
+      const origin = remember(selector);
       dialog.close();
       this.q('#chat-options').focus();
-      action();
+      action(origin);
+    };
+    const childButton = (id: string, label: string, icon: IconName, open: (position: ConversationMenuPosition) => void) => {
+      const child = this.button(label, () => openAction('#' + id, open), {icon});
+      child.id = id;
+      return child;
     };
     const mission = this.el('div', 'history-command-list');
     if (this.canConfigureNextMission) {
       const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : undefined;
       const label = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t('Autonomia e limiti');
-      const autonomy = this.button(label, () => openAction(() => this.autonomyDialog()), { icon: 'sliders' });
-      autonomy.id = 'mission-settings';
-      mission.append(autonomy);
+      mission.append(childButton('mission-settings', label, 'sliders', origin => this.autonomyDialog(origin)));
     }
     if (!conversation) {
-      mission.prepend(this.button(this.t('Scegli un modello'), () => openAction(() => this.q('#model-picker').click()), { icon: 'chip' }));
+      mission.prepend(childButton('chat-choose-model', this.t('Scegli un modello'), 'chip', origin => this.chooseModel(origin)));
       body.append(mission);
+      restoreFocus();
       return;
     }
 
@@ -2630,7 +2665,10 @@ export class ControlRoom {
     const path = '/api/conversations/' + encodeURIComponent(conversation.id);
     const latest = () => this.data?.conversations.find(item => item.id === conversation.id);
     const error = this.el('p', 'form-error'); error.setAttribute('role', 'alert'); error.hidden = true;
-    const cancel = () => this.button(this.t('Annulla'), () => dialog.close(), {className: 'button subtle'});
+    const cancel = (selector: string) => {
+      const back = this.enableConversationBack(dialog, remember(selector));
+      return this.button(this.t('Annulla'), back, {className: 'button subtle'});
+    };
     const rename = () => {
       const original = latest(); if (!original) { dialog.close(); return; }
       const form = this.el('form'), input = this.input('text', shortConversationTitle(original.title));
@@ -2639,7 +2677,7 @@ export class ControlRoom {
       const titleField = this.conversationTitleField(input, this.t('Titolo della conversazione'), () => {
         save.disabled = !validConversationTitle(input.value.trim()) || input.value.trim() === initial;
       });
-      const actions = this.el('div', 'dialog-actions'); actions.append(cancel(), save);
+      const actions = this.el('div', 'dialog-actions'); actions.append(cancel('#chat-rename'), save);
       form.append(titleField, error, actions);
       form.addEventListener('submit', event => { event.preventDefault(); if (save.disabled) return;
         void this.formAction(save, error, async () => {
@@ -2656,7 +2694,7 @@ export class ControlRoom {
       body.replaceChildren(form); input.focus(); input.select();
     };
     const deletion = () => {
-      const actions = this.el('div', 'dialog-actions'), back = cancel();
+      const actions = this.el('div', 'dialog-actions'), back = cancel('#chat-delete');
       const confirm = this.button(this.t('Conferma eliminazione'), () => this.formAction(confirm, error, async () => {
         await this.api.request('DELETE', path);
         await this.loading;
@@ -2681,11 +2719,10 @@ export class ControlRoom {
     const tools = this.el('div', 'history-command-list');
     if (this.data?.workbenchFeatures?.conversationVisibility) {
       const label = this.conversationVisibilityLabel(conversation);
-      const visibility = this.button('', () => openAction(() => {
+      const visibility = childButton('conversation-visibility', '', conversation.visibility === 'project' ? 'people' : 'eyeOff', origin => {
         const chat = latest();
-        if (chat) this.visibilityDialog(chat);
-      }), { icon: conversation.visibility === 'project' ? 'people' : 'eyeOff' });
-      visibility.id = 'conversation-visibility';
+        if (chat) this.visibilityDialog(chat, origin);
+      });
       const fields = this.el('span', 'record-fields');
       fields.append(this.el('span', '', this.t('Visibilità')), this.el('span', '', label));
       visibility.append(fields);
@@ -2708,7 +2745,7 @@ export class ControlRoom {
         dialog.setAttribute('aria-describedby', title.id + ' ' + scope.id);
         for (const {view, label, icon} of sharedFolderTools) {
           if (view === 'agents' && !this.operator) continue;
-          const button = this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon });
+          const button = this.button(this.t(label), () => openAction(`[data-chat-tool="${view}"]`, origin => this.goToView(view, origin)), { icon });
           button.dataset.chatTool = view;
           const count = this.pendingToolItems(view);
           if (count) {
@@ -2720,23 +2757,28 @@ export class ControlRoom {
         }
       }
       const usesColleagueSubscription = account?.teamSubscription && account.ownerId !== this.data?.user.id;
-      if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) tools.append(this.button(this.english ? 'Open Claude Code' : 'Apri Claude Code',
-        () => openAction(() => this.claudeSubscriptionDialog()), { icon: 'terminal' }));
-      if (model && !usesColleagueSubscription && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) tools.append(this.button(
-        this.english ? 'Open Codex terminal' : 'Apri terminale Codex',
-        () => openAction(() => this.codexSubscriptionDialog(model)), { icon: 'terminal' },
-      ));
+      if (!usesColleagueSubscription && this.provider(model?.providerId)?.claudeSubscription) {
+        tools.append(childButton('chat-claude', this.english ? 'Open Claude Code' : 'Apri Claude Code',
+          'terminal', origin => this.claudeSubscriptionDialog(origin)));
+      }
+      if (model && !usesColleagueSubscription && !this.automaticModel && this.includedCodex(this.provider(model.providerId))) {
+        tools.append(childButton('chat-codex', this.english ? 'Open Codex terminal' : 'Apri terminale Codex',
+          'terminal', origin => this.codexSubscriptionDialog(model, origin)));
+      }
     }
     if (canManage && conversation.messages.length) {
-      const branch = this.button(this.t('Crea ramo'), () => openAction(() => this.branchDialog()), { icon: 'git' });
-      branch.id = 'branch-thread';
-      tools.append(branch);
+      tools.append(childButton('branch-thread', this.t('Crea ramo'), 'git', origin => this.branchDialog(undefined, origin)));
     }
     if(canManage && this.project && this.data?.workbenchFeatures?.projectJourney){
       const project=this.project;
-      tools.append(this.button(this.english?'Share a handoff':'Condividi un passaggio',()=>{dialog.close();void this.editHandoff(project,conversation);},{icon:'people'}));
+      tools.append(childButton('chat-handoff', this.english ? 'Share a handoff' : 'Condividi un passaggio',
+        'people', origin => void this.editHandoff(project, conversation, origin)));
     }
-    if (canManage && this.data?.workbenchFeatures?.conversationRename) actions.append(this.button(this.t('Rinomina'), rename, {icon:'edit'}));
+    if (canManage && this.data?.workbenchFeatures?.conversationRename) {
+      const edit = this.button(this.t('Rinomina'), rename, {icon:'edit'});
+      edit.id = 'chat-rename';
+      actions.append(edit);
+    }
     const exportChat = this.button(this.t('Esporta conversazione'), async () => {
       const c = latest();
       if (c) {
@@ -2760,12 +2802,14 @@ export class ControlRoom {
     if (canManage) {
       const busy = this.data?.runs.some(r => r.conversationId === conversation.id && !closedRunStatuses.has(r.status));
       const remove = this.button(this.t('Elimina conversazione'), deletion, {icon:'trash', className:'button danger', disabled:busy});
+      remove.id = 'chat-delete';
       const danger = this.el('div', 'history-command-list conversation-settings-danger');
       danger.append(remove);
       if (busy) danger.append(this.el('p','fine-print',this.t('Concludi le attività aperte prima di eliminare il thread.')));
       groups.append(danger);
     }
     body.append(groups);
+    restoreFocus();
   }
 
   private async readPage(chat: Conversation): Promise<void> {
@@ -3675,7 +3719,7 @@ export class ControlRoom {
   }
 
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
-  private goToView(view: View): void {
+  private goToView(view: View, menu?: ConversationMenuPosition): void {
     if (projectViews.has(view) && !this.project && !(view === 'control' && this.readingSharedChat)) return;
     if (view === 'control' && !this.enterChatFromHome()) return;
     if (view === 'manual') {
@@ -3692,16 +3736,16 @@ export class ControlRoom {
       }
       if (view === 'journey') { this.teamRun = ''; this.teamThread = chat.id; }
       this.win.history.replaceState(this.win.history.state, '', '#' + this.chatLink(view));
-      this.setView(view);
+      this.setView(view, true, menu);
     } else if (view === 'journey' && this.data?.workbenchFeatures?.projectJourney) {
-      this.openProjectJourney();
+      this.openProjectJourney('', menu);
     } else {
       const hash = new URLSearchParams({ view });
       if (view === 'control' && this.threadServerId) hash.set('server',this.threadServerId);
       else if (this.project) hash.set('project',this.project.id);
       if (view === 'control' && this.conversationId) hash.set('conversation', this.conversationId);
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
-      this.setView(view);
+      this.setView(view, true, menu);
     }
     this.q('#page-title').focus({ preventScroll: true });
   }
@@ -3734,6 +3778,7 @@ export class ControlRoom {
       }
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.q(home ? '#native-start-title' : '#page-title').focus({preventScroll:true});
+      if (previous.menu) this.restoreConversationOptions(previous.menu);
       return;
     }
     if (this.serverConversationMode() && isFolderTool(this.view) && this.conversation) {
@@ -3750,10 +3795,11 @@ export class ControlRoom {
     else this.openHome();
   }
 
-  private setView(view: View, savePosition = true, remember = true): void {
+  private setView(view: View, savePosition = true, remember: boolean | ConversationMenuPosition = true): void {
     if (view !== 'control' && projectViews.has(view) && !this.project) return;
     if (view !== this.view && remember && this.data) {
-      this.viewTrail.push({ view: this.view, projectId: this.projectId, homePhase: this.homePhase });
+      this.viewTrail.push({ view: this.view, projectId: this.projectId, homePhase: this.homePhase,
+        menu: typeof remember === 'object' ? remember : undefined });
       if (this.viewTrail.length > 30) this.viewTrail.shift();
     }
     if (view !== this.view) { this.q('#page-view').scrollTop = 0; this.manualKey = ''; }
@@ -4439,13 +4485,13 @@ export class ControlRoom {
     this.teamThread = ''; this.teamRun = '';
   }
 
-  private openProjectJourney(thread = ''): void {
-    if (!this.project || !this.data?.workbenchFeatures?.projectJourney) { this.setView('journey'); return; }
+  private openProjectJourney(thread = '', menu?: ConversationMenuPosition): void {
+    if (!this.project || !this.data?.workbenchFeatures?.projectJourney) { this.setView('journey', true, menu); return; }
     this.teamRun = ''; this.teamThread = thread;
     const hash = new URLSearchParams({project:this.project.id,view:'journey'});
     if (thread) hash.set('thread',thread);
     this.win.history.replaceState(this.win.history.state, '', '#' + hash);
-    this.setView('journey');
+    this.setView('journey', true, menu);
   }
 
   private chatJourneyThread(): boolean {
@@ -4506,17 +4552,17 @@ export class ControlRoom {
     editProjectDevelopers(body,this.api,project.id,this.english,()=>this.refresh());
   }
 
-  private async editHandoff(project:Project, chat:Conversation): Promise<void> {
-    const epoch=this.identityEpoch;
+  private async editHandoff(project:Project, chat:Conversation, origin:ConversationMenuPosition): Promise<void> {
     try {
       const {thread}=await this.api.request<ProjectJourneyDetail>('GET','/api/projects/'+encodeURIComponent(project.id)+'/journey/'+encodeURIComponent(chat.id)+'?limit=1');
-      if(this.identityEpoch===epoch && !this.disposed && this.project?.id===project.id && thread.id===chat.id)this.shareHandoffDialog(project,thread);
-    } catch(e) { if(this.identityEpoch===epoch && this.project?.id===project.id)this.showBanner(this.errorMessage(e),true); }
+      if(this.canRestoreConversationOptions(origin) && thread.id===chat.id)this.shareHandoffDialog(project,thread,origin);
+    } catch(e) { if(this.canRestoreConversationOptions(origin))this.showBanner(this.errorMessage(e),true); }
   }
 
-  private shareHandoffDialog(project:Project,thread:ProjectJourneyThread): void {
+  private shareHandoffDialog(project:Project,thread:ProjectJourneyThread,origin?:ConversationMenuPosition): void {
     const {say,el,button}=peopleControls(this.document,this.english);
     const {dialog,body}=this.modal(say('Condividi un passaggio','Share a handoff'),project.name);
+    if (origin) this.enableConversationBack(dialog, origin);
     dialog.dataset.teamProject=project.id;
     const title=this.input('text',thread.sharedTitle??'');title.maxLength=200;
     const handoff=el('textarea');handoff.value=thread.handoff??'';handoff.rows=5;handoff.maxLength=12000;
@@ -5290,10 +5336,11 @@ export class ControlRoom {
     if (message) { message.tabIndex = -1; message.focus(); message.scrollIntoView?.({ block: 'center' }); }
   }
 
-  private branchDialog(preferredMessageId?: string): void {
+  private branchDialog(preferredMessageId?: string, origin?: ConversationMenuPosition): void {
     const conversation = this.conversation;
     if (!conversation || !this.canWrite || !conversation.messages.length) return;
     const { dialog, body } = this.modal(this.t('Crea ramo della conversazione'), this.t('La nuova conversazione riprende la cronologia fino al messaggio scelto, incluso.'), 'branch-dialog');
+    const cancel = origin ? this.enableConversationBack(dialog, origin) : () => dialog.close();
     const epoch = this.identityEpoch, revision = conversation.historyRevision ?? 0;
     const inScope = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === conversation.id;
     const form = this.el('form');
@@ -5358,7 +5405,7 @@ export class ControlRoom {
     fill(preferredMessageId);
     anchor.addEventListener('change', updatePreview);
     const actions = this.el('div','dialog-actions');
-    actions.append(this.button(this.t('Annulla'), () => dialog.close(), {className:'button subtle'}), submit);
+    actions.append(this.button(this.t('Annulla'), cancel, {className:'button subtle'}), submit);
     form.append(source, this.field(this.t('Punto di partenza'), anchor), earlier, preview, this.conversationTitleField(title, this.t('Nome del ramo (facoltativo)'), updatePreview), error, actions);
     body.append(form);
     form.addEventListener('submit', event => {
@@ -5797,7 +5844,7 @@ export class ControlRoom {
     return header;
   }
 
-  private codexSubscriptionDialog(model: ModelRoute): void {
+  private codexSubscriptionDialog(model: ModelRoute, origin: ConversationMenuPosition): void {
     if (!/^[a-z0-9][a-z0-9._-]{0,119}$/u.test(model.model)) return;
     this.personalCliDialog(
       'Codex', model.label, `codex --model ${model.model}`,
@@ -5805,6 +5852,7 @@ export class ControlRoom {
         : 'Il terminale usa le impostazioni di quota e crediti del profilo ChatGPT attivo.',
       'https://chatgpt.com/settings/usage',
       this.api.openCodexSubscription && (() => this.api.openCodexSubscription!(model.model)),
+      origin,
     );
   }
 
@@ -7322,10 +7370,19 @@ export class ControlRoom {
     }); }); (focus === 'execution' && this.operator ? target : name).focus();
   }
 
-  private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string): void {
+  private chooseModel(origin?: ConversationMenuPosition): void {
+    if (this.data?.user.id === 'guest') this.showLogin();
+    else if (this.routeId || (!this.shortcutProvider && this.data?.models.some(model => this.usableRoute(model))))
+      this.modelDialog(undefined, undefined, undefined, origin);
+    else if (this.shortcutProvider) this.modelDialog(undefined, undefined, this.shortcutProvider, origin);
+    else this.connectionDialog(undefined, undefined, origin);
+  }
+
+  private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string, origin?: ConversationMenuPosition): void {
     const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
     const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
       accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : '', 'model-choice-dialog');
+    if (origin) this.enableConversationBack(dialog, origin);
     const catalogue = this.el('div', 'model-picker-pane model-picker-catalogue');
     const policyPane = this.el('div', 'model-picker-pane model-picker-policy');
     const policyContent = this.el('div', 'model-picker-policy-content');
@@ -7905,11 +7962,12 @@ export class ControlRoom {
     return action;
   }
 
-  private claudeSubscriptionDialog(): void {
+  private claudeSubscriptionDialog(origin?: ConversationMenuPosition): void {
     const english = this.english;
     const epoch = this.identityEpoch;
     const draft = this.view === 'control' && this.project ? this.q<HTMLTextAreaElement>('#message-input').value : '';
     const {dialog, body} = this.modal(english ? 'Open Claude Code' : 'Apri Claude Code', english ? 'Official Claude session' : 'Sessione ufficiale Claude');
+    if (origin) this.enableConversationBack(dialog, origin);
     const model = this.select([{value:'',label:english ? 'Claude default' : 'Predefinito da Claude'},
       ...claudeSubscriptionModels.map(item => ({value:item.id,label:item.label}))], '');
     const chosen = () => claudeModelVersion(model.value);
@@ -7986,9 +8044,10 @@ export class ControlRoom {
   }
 
   private personalCliDialog(name: string, model: string | undefined, command: string, billing: string,
-    usageUrl: string, open?: () => Promise<boolean>): void {
+    usageUrl: string, open: (() => Promise<boolean>) | undefined, origin: ConversationMenuPosition): void {
     const english = this.english;
     const { dialog, body } = this.modal(english ? `Open ${name}` : `Apri ${name}`, model);
+    this.enableConversationBack(dialog, origin);
     const actions = this.el('div', 'dialog-actions');
     const error = this.el('p', 'form-error'); error.hidden = true;
     const settings = this.el('a', 'text-button', english ? 'Usage settings' : 'Impostazioni utilizzo');
@@ -8020,11 +8079,12 @@ export class ControlRoom {
     body.append(this.el('p', 'fine-print', billing), settings, error, actions);
   }
 
-  private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli'): void {
+  private connectionDialog(existing?: Provider, initialPreset?: 'anthropic' | 'claude-cli', origin?: ConversationMenuPosition): void {
     if (!this.data || !this.canWrite) return;
     const title = existing
       ? (this.english ? 'Add an account · ' : 'Aggiungi account · ') + this.inferenceConnectionName(existing) : this.t('Collega un account');
     const { dialog, body } = this.modal(title, undefined, 'connection-dialog');
+    if (origin) this.enableConversationBack(dialog, origin);
     mountConnectionWizard({ body, dialog, api: this.api, data: this.data, existing, initialPreset,
       openClaudeSubscription: () => {
         if (this.connectedClaudeSubscription) {
@@ -8219,10 +8279,11 @@ export class ControlRoom {
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { await this.api.request(memory ? 'PATCH' : 'POST', memory ? `/api/memories/${encodeURIComponent(memory.id)}` : '/api/memories', memory ? { title: title.value.trim(), content: content.value, scope: scope.value } : { projectId: this.projectId, title: title.value.trim(), content: content.value, kind: kind.value, scope: scope.value, sourceIds: source.value ? [source.value] : [] }); await this.refresh(); dialog.close(); }); });
   }
 
-  private autonomyDialog(): void {
+  private autonomyDialog(origin?: ConversationMenuPosition): void {
     if (!this.operator || !this.project) return;
     const key = this.routingKey, permissions = this.approvalPermissions;
     const { dialog, body } = this.modal(this.t('Autonomia della prossima missione'), this.t('La squadra lavora entro questi limiti. Puoi intervenire in ogni momento.'));
+    if (origin) this.enableConversationBack(dialog, origin);
     const form = this.el('form', 'autonomy-form'); const checks: Record<string, HTMLInputElement> = {};
     const mode = this.q<HTMLSelectElement>('#mode-select');
     const workflow = this.select([{value:'auto',label:this.t('In base alla richiesta')}, {value:'mission',label:this.t('Avvia la squadra per il prossimo messaggio')}], mode.value === 'mission' ? 'mission' : 'auto');
