@@ -10377,11 +10377,13 @@
   function terminalRow(receipt, ui, source) {
     const en = ui.document.documentElement.lang === "en";
     const row = ui.el("div", "trace-command");
+    const metadata = [source, receipt.cwd, typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""].filter(Boolean).join(" \xB7 ");
+    if (metadata) row.append(ui.el("small", "trace-command-meta", metadata));
     row.append(
-      ui.el("small", "fine-print", [source, receipt.cwd, typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""].filter(Boolean).join(" \xB7 ")),
+      ui.el("span", "trace-command-label", en ? "Command" : "Comando"),
       ui.el("pre", "trace-shell", receipt.command)
     );
-    if (receipt.output?.length) row.append(ui.el("pre", "trace-output", receipt.output));
+    if (receipt.output?.length) row.append(ui.el("span", "trace-command-label", "Output"), ui.el("pre", "trace-output", receipt.output));
     else row.append(ui.el("small", "fine-print", receipt.output === void 0 ? en ? "Output unavailable" : "Output non comunicato" : en ? "No output" : "Nessun output"));
     if (receipt.outputTruncated) row.append(ui.el("small", "fine-print", en ? "Showing the end of the recorded output." : "\xC8 visibile la parte finale dell\u2019output."));
     return row;
@@ -10423,9 +10425,11 @@
   function operationRow(run, operation, access, ui) {
     const en = ui.document.documentElement.lang === "en", row = ui.el("details", "trace-operation");
     row.dataset.traceKey = operation.id;
-    const label = ui.el("summary", "", operation.label);
-    label.append(ui.el("small", "", states[operation.state]?.[en ? 1 : 0] ?? operation.state));
-    row.append(label, ui.el("small", "fine-print", [
+    const label = ui.el("summary");
+    const heading = ui.el("span", "trace-operation-heading");
+    heading.append(ui.el("span", "trace-operation-title", operation.label), ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
+    label.append(heading);
+    row.append(label, ui.el("small", "trace-operation-meta", [
       run.tasks.find((task) => task.id === operation.taskId)?.label,
       operation.resource?.path,
       ui.time(operation.startedAt)
@@ -16203,20 +16207,31 @@
       card.dataset.approvalId = approval.id;
       if (!inline2 && this.canApproveInComposer(approval)) card.dataset.inComposer = "true";
       const workspace = this.observedRunWorkspace(this.data?.runs.find((run) => run.id === approval.runId));
-      if (workspace) card.append(this.el("strong", "approval-workspace", "Workspace \xB7 " + workspace));
       const detail = this.el("pre", "tool-code", approval.detail);
       if (inline2) {
-        const disclosure = this.el("details");
+        const heading = this.el("div", "inline-approval-heading");
+        heading.append(this.el("strong", "inline-approval-status", this.t("Serve approvazione")));
+        if (workspace) {
+          const scope = this.el("span", "approval-workspace");
+          scope.append(this.icon("folder"), this.el("bdi", "", workspace));
+          heading.append(scope);
+        }
+        const disclosure = this.el("details", "inline-approval-preview");
+        detail.tabIndex = 0;
+        detail.setAttribute("aria-label", approval.title);
         disclosure.append(this.el("summary", "", approval.title), detail);
-        const copy = this.el("div", "inline-approval-copy");
-        copy.append(this.el("strong", "", this.t("Serve approvazione")), disclosure);
-        card.append(copy);
-      } else card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
-      const buttons = this.el("div", "row");
-      for (const approved of [false, true]) buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
-        await this.api.request("POST", `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
-        await this.refresh();
-      }, { className: `button small ${approved ? "primary" : "subtle"}`, disabled: !this.canWrite || approval.kind === "release" && !this.operator }));
+        card.append(heading, disclosure);
+      } else {
+        if (workspace) card.append(this.el("strong", "approval-workspace", "Workspace \xB7 " + workspace));
+        card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
+      }
+      const buttons = this.el("div", inline2 ? "inline-approval-actions" : "row");
+      for (const approved of [false, true]) {
+        buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
+          await this.api.request("POST", `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
+          await this.refresh();
+        }, { className: `button small ${approved ? "primary" : "subtle"}`, disabled: !this.canWrite || approval.kind === "release" && !this.operator }));
+      }
       card.append(buttons);
       return card;
     }
@@ -18298,7 +18313,8 @@
         this.projectRequired(view);
         return;
       }
-      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."));
+      const actions = this.knowledgeTab === "memories" ? [this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite })] : [];
+      const page = this.projectPage(view, this.t("Conoscenza condivisa"), this.t("Documenti, conversazioni, metodi e decisioni con le relative fonti."), ...actions);
       const tabs = this.el("div", "knowledge-tabs");
       tabs.setAttribute("role", "group");
       tabs.setAttribute("aria-label", this.t("Conoscenza condivisa"));
@@ -18321,9 +18337,6 @@
       page.append(tabs, panel);
       if (this.knowledgeTab === "memories") {
         const memories = this.data.memories.filter((item) => item.projectId === this.projectId);
-        const toolbar = this.el("div", "project-section-toolbar");
-        toolbar.append(this.button(this.t("Aggiungi conoscenza"), () => this.memoryDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
-        panel.append(toolbar);
         if (!memories.length) panel.append(this.info(this.t("Aggiungi una procedura, una decisione o il brief del progetto. Le nuove voci vengono proposte come candidate: le rendi disponibili agli agenti quando le approvi.")));
         for (const memory of memories.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) panel.append(this.memoryCard(memory));
       } else if (this.knowledgeTab === "files") {
@@ -18338,16 +18351,16 @@
           const card = this.el("article", "file-card");
           const info = this.el("div", "grow");
           info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? this.t("Documento") : artifact.kind === "evidence" ? this.t("Evidenza") : this.t("Consegna")}`));
-          const actions = this.el("div", "file-actions");
+          const actions2 = this.el("div", "file-actions");
           if (artifact.textAvailability === "unavailable") info.append(this.el("p", "fine-print", this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")));
-          if (artifact.encoding !== "base64") actions.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }));
-          actions.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
-          if (artifact.kind === "attachment") actions.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
+          if (artifact.encoding !== "base64") actions2.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }));
+          actions2.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
+          if (artifact.kind === "attachment") actions2.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
             await this.api.request("DELETE", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
             this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
             await this.refresh();
           }), { className: "icon-button", icon: "trash", title: this.t("Elimina documento"), disabled: !this.canWrite }));
-          card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions);
+          card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions2);
           panel.append(card);
         }
         if (!artifacts.length) panel.append(this.el("p", "empty", this.t("Nessun file caricato.")));
@@ -22073,9 +22086,13 @@
       return summary;
     }
     contextDialog(report) {
-      const { body } = this.modal(this.t("Il contesto dell\u2019agente"), this.t("Fonti incluse, esclusioni e budget della richiesta."), "context-source");
+      const { dialog, body } = this.modal(this.t("Il contesto dell\u2019agente"), this.t("Fonti incluse, esclusioni e budget della richiesta."), "context-source");
       body.append(this.contextElement(report));
-      if (this.conversationId) body.append(this.button(this.t("Stato del lavoro"), () => this.checkpointDialog(), { className: "button subtle", icon: "layers" }));
+      if (this.conversationId) {
+        const actions = this.el("footer", "dialog-footer chat-context-actions");
+        actions.append(this.button(this.t("Stato del lavoro"), () => this.checkpointDialog(), { className: "button subtle", icon: "layers" }));
+        dialog.append(actions);
+      }
     }
     textDialog(title, text) {
       const { body } = this.modal(title);

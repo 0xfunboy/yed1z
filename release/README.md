@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Contesto, conoscenza e approvazioni](evidence/yed1z-approval-activity-2026-12-12/validation.json) | Azioni del contesto, conoscenza, approvazioni e attività verificate in Chromium, con collaudo del pacchetto in VS Code. |
 | [Terminale e guida](evidence/yed1z-terminal-guide-2026-12-12/validation.json) | Riquadri del terminale e navigazione della Guida verificati in Chromium e VS Code. |
 | [Nomi dei server e terminale](evidence/yed1z-server-names-terminal-2026-12-12/validation.json) | Nomi dei server, terminale, azioni della Dashboard e dei Modelli in Chromium e VS Code. |
 | [Sezioni della chat](evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) | Riquadri, separatori e flusso della conversazione verificati in Chromium e VS Code. |

@@ -1,0 +1,172 @@
+{
+  "scope": "approval-activity",
+  "qualifiedAt": "2026-12-12T15:29:51+00:00",
+  "sourceRevision": "c566f1b9a4f3ba0240813b80accd1567364cc1c0",
+  "sourceTree": "f8580871eaa41521654bee64ca80eec97c6e0777",
+  "sourceTests": {
+    "tests": 1392,
+    "pass": 1392,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "09e5b0bc68ac4bdda1a2e168d2984e03d6b25c3bc1cf7382965c0dec70ae5b0e",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2215263,
+  "vsixSha256": "1c13dbb6130ba175d62b2316ef20ef75dc312f174c3abadb6a905ce91edeb1e5",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+    "runtimeArtifactDigest": "09e5b0bc68ac4bdda1a2e168d2984e03d6b25c3bc1cf7382965c0dec70ae5b0e",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "5da7bfaa2abf8983aeb0b0af3fb172bf239981658262d1cbb5005355a8043c1a",
+      "style.css": "22f54b61fade530b14870f6cc7782631300f53a5ff9c4689b65ef68be8ef501e",
+      "index.html": "7965f9d74f0486b44abb34fbbd838f3f128675e255635023b35257b2e27b3fb0"
+    }
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "chatSections": {
+      "ordered": true,
+      "boxed": true,
+      "timeSeparated": true
+    },
+    "activityCommandLabels": true,
+    "modelCalls": 0
+  },
+  "focusedUi": {
+    "scope": "Chromium loopback with synthetic approval decisions, knowledge and recorded receipts",
+    "checks": [
+      {
+        "name": "Symmetric approval footer, scrollable preview and decisions against fixture",
+        "ok": true,
+        "width": 1366,
+        "theme": "dark"
+      },
+      {
+        "name": "Full-width work status action, dialog and Escape",
+        "ok": true,
+        "width": 1366,
+        "theme": "dark"
+      },
+      {
+        "name": "Nested tool and command cards, receipts, outcome and labeled output",
+        "ok": true,
+        "width": 1366,
+        "theme": "dark"
+      },
+      {
+        "name": "Knowledge action in heading and scoped to methods and decisions",
+        "ok": true,
+        "width": 1366,
+        "theme": "dark"
+      },
+      {
+        "name": "Symmetric approval footer, scrollable preview and decisions against fixture",
+        "ok": true,
+        "width": 1024,
+        "theme": "light"
+      },
+      {
+        "name": "Full-width work status action, dialog and Escape",
+        "ok": true,
+        "width": 1024,
+        "theme": "light"
+      },
+      {
+        "name": "Nested tool and command cards, receipts, outcome and labeled output",
+        "ok": true,
+        "width": 1024,
+        "theme": "light"
+      },
+      {
+        "name": "Knowledge action in heading and scoped to methods and decisions",
+        "ok": true,
+        "width": 1024,
+        "theme": "light"
+      },
+      {
+        "name": "Symmetric approval footer, scrollable preview and decisions against fixture",
+        "ok": true,
+        "width": 480,
+        "theme": "dark"
+      },
+      {
+        "name": "Full-width work status action, dialog and Escape",
+        "ok": true,
+        "width": 480,
+        "theme": "dark"
+      },
+      {
+        "name": "Nested tool and command cards, receipts, outcome and labeled output",
+        "ok": true,
+        "width": 480,
+        "theme": "dark"
+      },
+      {
+        "name": "Knowledge action in heading and scoped to methods and decisions",
+        "ok": true,
+        "width": 480,
+        "theme": "dark"
+      },
+      {
+        "name": "Symmetric approval footer, scrollable preview and decisions against fixture",
+        "ok": true,
+        "width": 320,
+        "theme": "light"
+      },
+      {
+        "name": "Full-width work status action, dialog and Escape",
+        "ok": true,
+        "width": 320,
+        "theme": "light"
+      },
+      {
+        "name": "Nested tool and command cards, receipts, outcome and labeled output",
+        "ok": true,
+        "width": 320,
+        "theme": "light"
+      },
+      {
+        "name": "Knowledge action in heading and scoped to methods and decisions",
+        "ok": true,
+        "width": 320,
+        "theme": "light"
+      }
+    ],
+    "assets": {
+      "app.js": "5da7bfaa2abf8983aeb0b0af3fb172bf239981658262d1cbb5005355a8043c1a",
+      "style.css": "22f54b61fade530b14870f6cc7782631300f53a5ff9c4689b65ef68be8ef501e",
+      "index.html": "7965f9d74f0486b44abb34fbbd838f3f128675e255635023b35257b2e27b3fb0"
+    }
+  }
+}
