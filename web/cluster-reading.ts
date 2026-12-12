@@ -1,12 +1,12 @@
 /** Keep the diagnostic or table an operator is reading across live updates. */
 export function rememberClusterReading(page: HTMLElement): () => void {
-  if (!page.querySelector('.cluster-actions')) return () => {};
+  if (!page.matches('dialog.cluster-node-dialog') && !page.querySelector('.cluster-actions')) return () => {};
   const active = page.ownerDocument.activeElement;
   const key = (node: HTMLElement) =>
     [node.closest<HTMLElement>('.node-card, .cluster-diagnostic, #route-availability')?.id || '', node.getAttribute('aria-label') || ''].join('/');
   const tables = new Map(Array.from(page.querySelectorAll<HTMLElement>('.table-wrap'), node =>
     [key(node), {left:node.scrollLeft, focused:node === active}] as const));
-  const disclosures = '.network-details, .cluster-diagnostic';
+  const disclosures = '.cluster-diagnostic';
   const diagnostics = new Map(Array.from(page.querySelectorAll<HTMLDetailsElement>(disclosures), node =>
     [key(node), {open:node.open, focused:node.querySelector('summary') === active}] as const));
 

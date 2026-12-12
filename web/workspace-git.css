@@ -7,9 +7,27 @@
 .workspace-git .git-row,.workspace-git .git-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--room-gap); }
 .workspace-git .git-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:var(--room-gap); margin:var(--room-group-gap) 0 var(--room-gap); }
 .workspace-git .git-details div { border-inline-start:2px solid var(--accent); padding-inline-start:var(--room-gap); min-width:0; }
-.workspace-git dt,.workspace-git label>span { display:block; font-size:.76rem; margin-bottom:.22rem; }
+.workspace-git dt,.workspace-git label>span { display:block; font-size:max(11px,.76rem); margin-bottom:.22rem; }
 .workspace-git dd { margin:0; font-size:.86rem; overflow-wrap:anywhere; }
-.workspace-git .git-profile-form { display:grid; gap:var(--room-gap); margin-top:var(--room-gap); }
+.workspace-git .git-profile-form {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--room-group-gap);
+  margin-block-start:var(--room-gap);
+}
+@container project-content (min-width:540px) {
+  .workspace-git .git-profile-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.git-profile-form > label { display:flex; flex-direction:column; justify-content:space-between; }
+.git-profile-form > :is(.git-profile-token,.git-note,.git-profile-actions) { grid-column:1/-1; }
+.git-profile-actions {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+  gap:var(--room-gap);
+  border-block-start:1px solid var(--room-divider);
+  padding-block-start:var(--room-group-gap);
+}
+.git-profile-actions > .button { width:100%; min-width:0; }
 .workspace-git label { min-width:0; }
 .workspace-git input,.workspace-git select { width:100%; max-width:100%; min-height:var(--room-control); box-sizing:border-box; }
 .workspace-git button { white-space:normal; }

@@ -136,7 +136,9 @@ Web e VS Code montano la stessa interfaccia dallo stesso bundle. A pari larghezz
 
 La barra delle attività ha un separatore verticale visibile in entrambi i temi e usa la stessa altezza di riga della testata secondaria. Alle larghezze in cui la barra non entra, le attività sono raggiungibili dal pannello di navigazione.
 
-La navigazione rapida offre Conversazioni, Esplora file e Controllo sorgente. Impostazioni app → Infrastruttura → Server SSH raccoglie le schede dei runner e, in **Connessioni e alias**, collegamenti, condivisione e importazione. La Dashboard cluster mostra nodi hardware, slot e disponibilità. Residenza dei modelli e topologia di rete si aprono quando servono. La telemetria conserva apertura e focus dei dettagli consultati.
+La navigazione rapida offre Conversazioni, Esplora file e Controllo sorgente. Impostazioni app → Infrastruttura → Server SSH raccoglie le schede dei runner e, in **Connessioni e alias**, collegamenti, condivisione e importazione. La Dashboard cluster mostra un riepilogo per nodo, gli slot e la disponibilità. **Dettagli nodo** apre misure, memoria e interfacce di rete in un popup aggiornato dalla telemetria. Residenza dei modelli e topologia di rete si aprono quando servono. La telemetria conserva apertura e focus dei dettagli consultati.
+
+Nell’Explorer il selettore del server e i due riquadri di percorso e azioni sono separati da uno spazio. Le azioni del tasto destro occupano una colonna dimensionata sulla voce più lunga. Sono raggiungibili anche con Maiusc+F10 e i tasti di navigazione.
 
 Durante l’avvio entrambi i client mostrano il caricamento fino a quando la prima schermata è pronta. Dalla Home si sceglie un server. Lo storico mostra le conversazioni personali e condivise accessibili su quella macchina. L’Explorer legge la radice autorizzata anche prima di avviare una chat. Se l’utente può vedere la macchina ma la cartella iniziale è riservata, il client spiega la limitazione e mantiene consultabile lo storico. Le operazioni sui file verificano nuovamente i permessi sulla destinazione al momento dell’uso.
 

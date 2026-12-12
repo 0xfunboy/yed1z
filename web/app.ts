@@ -3657,6 +3657,7 @@ export class ControlRoom {
       const hash=new URLSearchParams(this.win.location.hash.slice(1));
       if(hash.get('view')==='journey'){hash.delete('thread');hash.delete('task');hash.delete('run');hash.delete('conversation');hash.set('view',view);this.win.history.replaceState(this.win.history.state,'','#'+hash);}
     }
+    if (view !== 'infrastructure' && this.view === 'infrastructure') this.root.querySelector<HTMLDialogElement>('dialog.cluster-node-dialog[open]')?.close();
     if (view !== 'servers') this.serversPage = undefined;
     if (view !== 'workspace') this.editorPanel = undefined;
     if (view !== 'settings') this.settingsPanel = undefined;
@@ -4544,7 +4545,15 @@ export class ControlRoom {
     for (const item of page.querySelectorAll<HTMLDetailsElement>('details[data-project-disclosure]')) {
       if (openProjectDetails.has(item.dataset.projectDisclosure)) item.open = true;
     }
-    if (activeId) { const replacement = page.querySelector<HTMLInputElement>(`#${activeId}`); if (replacement) { replacement.focus(); if (selection && replacement.type === 'search') replacement.setSelectionRange(selection[0] ?? 0, selection[1] ?? 0); } }
+    if (activeId) {
+      const replacement = this.document.getElementById(activeId);
+      if (replacement && page.contains(replacement)) {
+        replacement.focus({preventScroll:true});
+        if (selection && replacement.matches('input[type="search"]')) {
+          (replacement as HTMLInputElement).setSelectionRange(selection[0] ?? 0, selection[1] ?? 0);
+        }
+      }
+    }
     page.scrollTop = scrollTop;
   }
 
@@ -5306,52 +5315,36 @@ export class ControlRoom {
     }
     if (actions.childElementCount) intro.append(actions);
     page.append(intro);
-    const grid = this.el('div', 'cards-grid');
+    const grid = this.el('div', 'cards-grid cluster-nodes');
+    const panel = this.root.querySelector<HTMLDialogElement>('dialog.cluster-node-dialog[open]');
+    if (panel && !nodes.some(node => node.id === panel.dataset.nodeId)) panel.close();
     for (const node of nodes) {
       const telemetry = data.telemetry.find(item => item.nodeId === node.id);
-      const card = this.el('article', 'card node-card'); card.dataset.nodeId = node.id; card.id = `cluster-node-${node.id}`; card.tabIndex = -1;
-      const head = this.el('div', 'row spread'); const copy = this.el('div'); const title = this.el('h3', 'node-title'); title.append(this.icon('chip'), this.document.createTextNode(node.label)); copy.append(title, this.el('p', 'node-subtitle mono', node.host ?? this.t('Indirizzo gestito dal server'))); head.append(copy, this.pill(telemetry?.status ?? 'unknown')); card.append(head);
-      card.append(this.el('p', 'node-hardware', node.kind === 'strix' ? this.t('AMD Strix Halo · inferenza distribuita') : node.kind === 'cuda' ? this.t('NVIDIA CUDA · nodo di accelerazione') : this.t('Nodo di coordinamento / esecuzione')));
-      const metrics = this.el('div', 'metrics-grid');
-      const specs: Array<[string, keyof HardwareMeasurements, string]> = [
-        [this.t('Utilizzo GPU'), 'gpuPercent', '%'], [this.t('Temperatura GPU'), 'gpuTempC', '°C'],
-        [this.t('Potenza GPU'), 'gpuPowerW', 'W'], [this.t('Utilizzo CPU'), 'cpuPercent', '%']
-      ];
-      for (const [name, field, suffix] of specs) {
-        const item = this.el('div'), amount = telemetry?.[field];
-        const number = this.el('div', 'metric-value', this.value(amount));
-        if (amount !== undefined) number.append(this.el('small', '', suffix));
-        item.append(number, this.el('div', 'metric-label', name));
-        const at = telemetry?.metricObservedAt?.[field] ?? telemetry?.observedAt;
-        if (amount !== undefined && at && (telemetry?.status !== 'online' || at !== telemetry.observedAt)) {
-          const stamp = this.el('time', 'fine-print', this.t`Ultima misura: ${this.time(at)}`);
-          stamp.dateTime = at; stamp.title = this.dateTime(at); item.append(stamp);
-        }
-        metrics.append(item);
-      }
-      card.append(metrics);
-      const history = this.telemetryHistory.get(node.id) ?? [];
-      if (history.length >= 2) {
-        const chart = this.el('div', 'telemetry-history');
-        const svg = this.document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 250 45'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
-        const start = new Date(history[0]!.observedAt).getTime(); const end = new Date(history.at(-1)!.observedAt).getTime();
-        const line = this.document.createElementNS('http://www.w3.org/2000/svg', 'polyline'); line.setAttribute('points', history.map(point => `${2 + ((new Date(point.observedAt).getTime() - start) / Math.max(1, end - start)) * 246},${42 - Math.max(0, Math.min(100, point.gpuPercent)) * .39}`).join(' ')); line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor'); line.setAttribute('stroke-width', '1.5'); svg.append(line); chart.append(svg, this.el('p', 'fine-print', this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
-        card.append(chart);
-      }
-      for (const [name, used, total] of [['RAM', telemetry?.ramUsedBytes, telemetry?.ramTotalBytes], [this.t('Memoria GPU'), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes]] as const) { const row = this.el('div', 'quota-meter'); const label = this.el('div', 'meter-label'); label.append(this.el('span', '', name), this.el('span', 'mono', `${this.bytes(used)} / ${this.bytes(total)}`)); row.append(label, this.progress(used === undefined || !total ? undefined : used / total * 100)); card.append(row); }
-      const detail = this.el('div', 'node-detail'); detail.append(this.el('div', '', node.capabilities.length ? node.capabilities.join(' · ') : this.t('Capacità non dichiarate')));
-      if (telemetry && telemetry.status !== 'online') detail.append(this.el('p', 'fine-print', this.t('Sono mostrate le ultime misure disponibili, non uno stato live.')));
-      if (telemetry?.quality === 'legacy-unverified') detail.append(this.el('p', 'fine-print', this.t('Fonte legacy: alcune misure non sono verificate.')));
-      if (telemetry?.error) detail.append(this.el('p', 'fine-print', telemetry.error));
-      card.append(detail, this.el('p', 'node-time', this.t`Osservato: ${telemetry?.observedAt ? new Date(telemetry.observedAt).toLocaleString(this.document.documentElement.lang) : this.t('mai')} · ${telemetry?.quality === 'measured' ? this.t('misurato') : this.t('non verificato')}`)); grid.append(card);
-      const interfaces = telemetry?.details?.network;
-      const network = this.el('details', 'advanced network-details'); network.append(this.el('summary', '', this.t('Interfacce e traffico di rete')));
-      if (Array.isArray(interfaces) && interfaces.length) {
-        const rows = interfaces.filter(item => item && typeof item === 'object').map(item => { const n = item as Record<string, unknown>; return [typeof n.name === 'string' ? n.name : '—', typeof n.up === 'boolean' ? n.up ? 'UP' : 'DOWN' : '—', Array.isArray(n.addresses) ? n.addresses.filter(value => typeof value === 'string').join(', ') : '—', this.value(n.speedMbps, ' Mbps'), typeof n.rxBytesPerSecond === 'number' ? `${this.bytes(n.rxBytesPerSecond)}/s` : '—', typeof n.txBytesPerSecond === 'number' ? `${this.bytes(n.txBytesPerSecond)}/s` : '—', `${this.value(n.rxErrors)} / ${this.value(n.txErrors)}`]; });
-        network.append(this.table([this.t('Interfaccia'), this.t('Stato'), this.t('Indirizzi'), 'Link', 'RX', 'TX', this.t('Errori RX/TX')], rows), this.el('p', 'fine-print', this.t('RX/TX derivano da contatori osservati. Il valore Link è la velocità dichiarata dall’interfaccia, non un test di banda.')));
-      } else network.append(this.el('p', 'fine-print', this.t('Nessun campione di rete disponibile per questo nodo.')));
-      if (typeof telemetry?.details?.probeMs === 'number') network.append(this.el('p', 'fine-print', this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, ' ms')}. Include servizio e trasporto.`));
-      card.append(network);
+      const card = this.el('article', 'card node-card');
+      card.dataset.nodeId = node.id; card.id = 'cluster-node-' + node.id; card.tabIndex = -1;
+      const head = this.el('div', 'node-heading');
+      const title = this.el('h3', 'node-title');
+      title.append(this.icon('chip'), this.document.createTextNode(node.label));
+      head.append(title, this.pill(telemetry?.status ?? 'unknown'));
+      card.append(head);
+      const metrics = this.clusterMetrics(telemetry, false);
+      if (metrics.childElementCount) card.append(metrics);
+      else card.append(this.el('p', 'node-empty', this.english ? 'No measurements available' : 'Nessuna misura disponibile'));
+      const label = this.english ? 'Node details' : 'Dettagli nodo';
+      const open = this.el('button', 'button subtle node-open', label);
+      open.type = 'button'; open.id = 'cluster-open-' + node.id;
+      open.prepend(this.icon('activity'));
+      open.setAttribute('aria-haspopup','dialog');
+      open.setAttribute('aria-label', label + ' · ' + node.label);
+      open.addEventListener('click', () => {
+        open.focus({preventScroll:true});
+        const {dialog} = this.modal(label + ' · ' + node.label, '', 'cluster-node-dialog');
+        dialog.dataset.nodeId = node.id;
+        this.renderNodeDialog(dialog, node, telemetry);
+      });
+      card.append(this.nodeTimestamp(telemetry), open);
+      grid.append(card);
+      if (panel?.dataset.nodeId === node.id) this.renderNodeDialog(panel, node, telemetry);
     }
     if (!nodes.length) grid.append(this.el('p', 'empty', this.english ? 'No hardware nodes configured.' : 'Nessun nodo hardware configurato.'));
     page.append(grid);
@@ -5379,6 +5372,109 @@ export class ControlRoom {
       network.append(this.table([this.t('Da'), this.t('A'), this.t('Collegamento'), this.t('Indirizzo'), this.t('Fonte')], data.links.map(link => [names.node(link.from) ?? link.from, names.node(link.to) ?? link.to, link.label, link.address ?? '—', link.status === 'observed' ? this.t('Osservato') : link.status === 'configured' ? this.t('Configurato, da verificare') : this.t('Da verificare')])));
       page.append(network);
     }
+  }
+
+  private nodeTimestamp(sample: Bootstrap['telemetry'][number] | undefined): HTMLElement {
+    const date = sample?.observedAt ? new Date(sample.observedAt).toLocaleString(this.document.documentElement.lang) : this.t('mai');
+    return this.el('p', 'node-time', this.t`Osservato: ${date} · ${sample?.quality === 'measured' ? this.t('misurato') : this.t('non verificato')}`);
+  }
+
+  private clusterMetrics(telemetry: Bootstrap['telemetry'][number] | undefined, detailed: boolean): HTMLElement {
+    const metrics = this.el('div', 'metrics-grid');
+    const specs: Array<[string, keyof HardwareMeasurements, string]> = [
+      [this.t('Utilizzo GPU'), 'gpuPercent', '%'], [this.t('Temperatura GPU'), 'gpuTempC', '°C'],
+      [this.t('Potenza GPU'), 'gpuPowerW', 'W'], [this.t('Utilizzo CPU'), 'cpuPercent', '%']
+    ];
+    if (detailed) specs.push(
+      [this.english ? 'CPU temperature' : 'Temperatura CPU', 'cpuTempC', '°C'],
+      [this.english ? 'GPU clock' : 'Frequenza GPU', 'gpuClockMHz', 'MHz'],
+      [this.english ? 'GPU fan' : 'Ventola GPU', 'gpuFanPercent', '%'],
+      [this.english ? 'Fan speed' : 'Ventola', 'fanRpm', 'RPM'],
+      [this.english ? 'NVMe temperature' : 'Temperatura NVMe', 'nvmeTempC', '°C']
+    );
+    for (const [name, field, suffix] of specs) {
+      const amount = telemetry?.[field];
+      if (amount === undefined) continue;
+      const item = this.el('div'), number = this.el('div', 'metric-value', this.value(amount));
+      number.append(this.el('small', '', suffix));
+      item.append(this.el('div', 'metric-label', name), number);
+      const at = telemetry?.metricObservedAt?.[field] ?? telemetry?.observedAt;
+      if (at && (telemetry?.status !== 'online' || at !== telemetry.observedAt)) {
+        const stamp = this.el('time', 'fine-print', this.t`Ultima misura: ${this.time(at)}`);
+        stamp.dateTime = at; stamp.title = this.dateTime(at); item.append(stamp);
+      }
+      metrics.append(item);
+    }
+    return metrics;
+  }
+
+  private renderNodeDialog(dialog: HTMLDialogElement, node: Bootstrap['nodes'][number], telemetry?: Bootstrap['telemetry'][number]): void {
+    const body = dialog.querySelector<HTMLElement>('.dialog-body')!;
+    const title = (this.english ? 'Node details' : 'Dettagli nodo') + ' · ' + node.label;
+    if (dialog.getAttribute('aria-label') !== title) {
+      dialog.setAttribute('aria-label',title);
+      dialog.querySelector('h2')!.textContent = title;
+    }
+    const restore = rememberClusterReading(dialog);
+    const scrollTop = body.scrollTop;
+    const overview = this.el('section', 'node-overview');
+    const head = this.el('div', 'node-heading');
+    head.append(this.el('h3', '', node.host ?? this.t('Indirizzo gestito dal server')), this.pill(telemetry?.status ?? 'unknown'));
+    const hardware = node.kind === 'strix' ? this.t('AMD Strix Halo · inferenza distribuita') :
+      node.kind === 'cuda' ? this.t('NVIDIA CUDA · nodo di accelerazione') : this.t('Nodo di coordinamento / esecuzione');
+    overview.append(head, this.el('p', '', hardware), this.el('p', 'fine-print', node.capabilities.length ? node.capabilities.join(' · ') : this.t('Capacità non dichiarate')), this.nodeTimestamp(telemetry));
+    if (telemetry?.observedAt && telemetry.status !== 'online') overview.append(this.el('p', 'fine-print', this.t('Sono mostrate le ultime misure disponibili, non uno stato live.')));
+    if (telemetry?.quality === 'legacy-unverified') overview.append(this.el('p', 'fine-print', this.t('Fonte legacy: alcune misure non sono verificate.')));
+    if (telemetry?.error) overview.append(this.el('p', 'node-error', telemetry.error));
+    const metrics = this.clusterMetrics(telemetry, true);
+    const readings = this.el('section', 'node-readings');
+    readings.append(this.el('h3', '', this.english ? 'Sensor readings' : 'Misure dei sensori'));
+    if (metrics.childElementCount) readings.append(metrics);
+    else readings.append(this.el('p', 'fine-print', this.english ? 'No measurements available' : 'Nessuna misura disponibile'));
+    const history = this.telemetryHistory.get(node.id) ?? [];
+    if (history.length >= 2) {
+      const chart = this.el('div', 'telemetry-history');
+      const svg = this.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 250 45'); svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', this.t`Utilizzo GPU: ultime ${history.length} misure della sessione`);
+      const start = Date.parse(history[0]!.observedAt), end = Date.parse(history.at(-1)!.observedAt);
+      const line = this.document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('points', history.map(point => `${2 + (Date.parse(point.observedAt) - start) / Math.max(1, end - start) * 246},${42 - Math.max(0, Math.min(100, point.gpuPercent)) * .39}`).join(' '));
+      line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor'); line.setAttribute('stroke-width', '1.5');
+      line.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.append(line); chart.append(svg, this.el('p', 'fine-print', this.t`GPU · ${history.length} misure di questa sessione · scala 0–100%`));
+      readings.append(chart);
+    } else if (history.length) readings.append(this.el('p', 'fine-print', this.t('Il grafico GPU compare dopo due misure reali.')));
+    const memory = this.el('section', 'node-memory');
+    memory.append(this.el('h3', '', this.english ? 'Memory and storage' : 'Memoria e dischi'));
+    for (const [name, used, total] of [['RAM', telemetry?.ramUsedBytes, telemetry?.ramTotalBytes],
+      [this.t('Memoria GPU'), telemetry?.gpuMemoryUsedBytes, telemetry?.gpuMemoryTotalBytes],
+      [this.english ? 'Disk' : 'Disco', telemetry?.diskUsedBytes, telemetry?.diskTotalBytes]] as const) {
+      if (used === undefined && total === undefined) continue;
+      const row = this.el('div', 'quota-meter'), label = this.el('div', 'meter-label');
+      label.append(this.el('span', '', name), this.el('span', 'mono', `${this.bytes(used)} / ${this.bytes(total)}`));
+      row.append(label, this.progress(used === undefined || !total ? undefined : used / total * 100)); memory.append(row);
+    }
+    const interfaces = telemetry?.details?.network;
+    const network = this.el('section', 'network-details');
+    network.append(this.el('h3', '', this.t('Interfacce e traffico di rete')));
+    if (Array.isArray(interfaces) && interfaces.length) {
+      const rows = interfaces.filter(item => item && typeof item === 'object').map(item => {
+        const n = item as Record<string, unknown>;
+        return [typeof n.name === 'string' ? n.name : '—', typeof n.up === 'boolean' ? n.up ? 'UP' : 'DOWN' : '—',
+          Array.isArray(n.addresses) ? n.addresses.filter(value => typeof value === 'string').join(', ') : '—', this.value(n.speedMbps, ' Mbps'),
+          typeof n.rxBytesPerSecond === 'number' ? `${this.bytes(n.rxBytesPerSecond)}/s` : '—',
+          typeof n.txBytesPerSecond === 'number' ? `${this.bytes(n.txBytesPerSecond)}/s` : '—', `${this.value(n.rxErrors)} / ${this.value(n.txErrors)}`];
+      });
+      network.append(this.table([this.t('Interfaccia'), this.t('Stato'), this.t('Indirizzi'), 'Link', 'RX', 'TX', this.t('Errori RX/TX')], rows),
+        this.el('p', 'fine-print', this.t('RX/TX derivano da contatori osservati. Il valore Link è la velocità dichiarata dall’interfaccia, non un test di banda.')));
+    } else network.append(this.el('p', 'fine-print', this.t('Nessun campione di rete disponibile per questo nodo.')));
+    if (typeof telemetry?.details?.probeMs === 'number') network.append(this.el('p', 'fine-print', this.t`Tempo della richiesta di telemetria: ${this.value(telemetry.details.probeMs, ' ms')}. Include servizio e trasporto.`));
+    body.replaceChildren(overview, readings);
+    if (memory.childElementCount > 1) body.append(memory);
+    body.append(network);
+    body.scrollTop = scrollTop;
+    restore();
   }
 
   private renderRouteAvailability(section: HTMLElement): void {
@@ -5977,13 +6073,17 @@ export class ControlRoom {
     toolbar.append(searchField, actions);
     page.append(toolbar);
     const query = this.accountSearch.trim().toLocaleLowerCase();
-    const grid = this.el('div', 'cards-grid');
+    const grid = this.el('div', 'cards-grid connections-grid');
     for (const group of this.cloudCatalogueWithoutAccess(query.split(/\s+/).filter(Boolean))) {
       const card = this.el('article','card connection-card');
       const heading = this.el('div','row'); heading.append(this.el('h3','grow',group.label),this.inferenceBadge('cloud'));
       card.append(heading,this.el('p','fine-print',this.cloudCatalogueStatus()));
       if (group.models.length) card.append(this.el('p','fine-print',group.models.join(' · ')));
-      if (this.canWrite) card.append(this.button(this.t('Collega un account'),()=>this.connectionDialog(),{className:'button small',icon:'plug'}));
+      if (this.canWrite) {
+        const footer = this.el('footer', 'card-actions provider-actions');
+        footer.append(this.button(this.t('Collega un account'),()=>this.connectionDialog(),{className:'button small subtle',icon:'plug'}));
+        card.append(footer);
+      }
       grid.append(card);
     }
     const servers = inferenceServers(this.data!, this.document.documentElement.lang);
@@ -5994,14 +6094,15 @@ export class ControlRoom {
       const providerSearch = [label, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter(account => [account.label, this.labels[account.status], this.data!.user.id === account.ownerId ? this.t('personale') : '', account.shared ? this.t('condiviso') : '', ...this.data!.models.filter(model => model.accountId === account.id).flatMap(route => [route.label, route.model, ...route.capabilities])].join(' ').toLocaleLowerCase().includes(query));
       if (query && !accounts.length && !providerSearch.includes(query)) continue;
-      const card = this.el('article', 'card connection-card'), heading = this.el('div', 'row'), copy = this.el('div', 'grow');
+      const card = this.el('article', 'card connection-card'), heading = this.el('div', 'row');
+      const logo = this.el('div', 'provider-logo', initials(label));
+      logo.setAttribute('aria-hidden', 'true');
       const source = this.el('p', 'provider-kind');
       source.append(this.inferenceBadge(origin));
       if (location) source.append(this.el('span', '', location));
       if (provider.kind !== 'claude-cli') source.append(this.el('span', '', provider.kind));
-      copy.append(this.el('h3', '', label), source);
-      heading.append(this.el('div', 'provider-logo', initials(label)), copy, this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
-      card.append(heading);
+      heading.append(logo, this.el('h3', 'grow', label), this.pill(provider.enabled ? 'ready' : 'unknown', provider.enabled ? this.t('Configurato') : this.t('Disabilitato')));
+      card.append(heading, source);
       for (const account of accounts) {
         const owned = account.ownerId === this.data!.user.id;
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
@@ -6077,22 +6178,27 @@ export class ControlRoom {
           actions.append(this.button(this.t('Scegli modello'), () => this.modelDialog(undefined, account.id), { className: 'button small', icon: 'chip', disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
         }
         if (editable) {
-          actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle' }));
+          actions.append(this.button(this.t('Modifica'), () => this.editAccountDialog(provider, account), { className: 'button small subtle', icon: 'edit' }));
         }
         if (editable && owned) {
           if (native && (account.status === 'unknown' || account.accessIssue?.kind === 'authentication')) actions.append(this.button(this.t`Accedi a ${provider.kind === 'codex' ? 'Codex' : 'Antigravity'}`, () => this.startAccountLogin(account.id), { className: 'button small subtle' }));
           if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some(model => !model.resourceGroupIds.length && !model.nodeIds.length)) actions.append(this.button(this.english ? 'Restore access' : 'Ripristina accesso', () => this.accessReviewDialog(account, models), {className:'button small subtle'}));
-          if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'text-button', icon: 'people' }));
+          if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t('Accesso'), () => this.delegatesDialog(account, native), { className: 'button small subtle full', icon: 'people' }));
         }
         row.append(actions,details);
         card.append(row);
       }
       if (!accounts.length) card.append(this.el('p', 'fine-print', this.t('Nessun account collegato.')));
-      const actions = this.el('div', 'card-actions');
-      if (!provider.claudeSubscription) actions.append(this.button(this.t('Aggiungi account'), () => this.connectionDialog(provider), { className: 'text-button', disabled: !this.canWrite || (['codex', 'antigravity'].includes(provider.kind) && !this.operator) }));
+      const actions = this.el('footer', 'card-actions provider-actions');
+      actions.setAttribute('role', 'group');
+      actions.setAttribute('aria-label', label);
+      if (!provider.claudeSubscription) actions.append(this.button(this.t('Aggiungi account'), () => this.connectionDialog(provider), {
+        className: 'button small subtle', icon: 'plus', title: this.t('Aggiungi account') + ' · ' + label,
+        disabled: !this.canWrite || (['codex', 'antigravity'].includes(provider.kind) && !this.operator),
+      }));
       const remove = this.removeProviderAction(provider);
       if (remove) actions.append(remove);
-      card.append(actions);
+      if (actions.childElementCount) card.append(actions);
       grid.append(card);
     }
     if (!grid.childElementCount) grid.append(this.el('p', 'empty', query ? this.t('Nessuna connessione corrisponde alla ricerca.') : this.t('Collega il primo provider.')));
@@ -6132,7 +6238,7 @@ export class ControlRoom {
         await this.refresh();
         if (epoch === this.identityEpoch && !this.disposed) this.toast(this.english ? 'Provider removed.' : 'Provider rimosso.');
       });
-    }, { className: 'text-button', icon: 'trash', title });
+    }, { className: 'button small danger', icon: 'trash', title });
   }
 
   private editAccountDialog(provider: Provider, account: Account): void {
@@ -8766,7 +8872,7 @@ export class ControlRoom {
   dispose(): void { this.disposed = true; this.messageHistory.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
-function initials(name: string): string { return name.trim().split(/\s+/).slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'y'; }
+function initials(name: string): string { return name.split('·')[0].match(/[\p{L}\p{N}]+/gu)?.slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'Y'; }
 function safeFilename(input: string): string { return input.replace(/[^\p{L}\p{N}._-]/gu, '-').slice(0, 80) || 'conversazione'; }
 
 if (typeof document !== 'undefined') { const root = document.getElementById('app'); if (root && !root.dataset.mounted) { root.dataset.mounted = 'true'; mountApp(root, createApi()); } }

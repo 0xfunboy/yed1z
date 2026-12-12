@@ -99,8 +99,18 @@ body:has(.control-room-interface) { padding: 0; }
   outline-offset: -2px;
 }
 .wb-context-menu {
-  inset: 4px auto auto 4px; inline-size: max-content; min-inline-size: min(220px, calc(100vw - 8px));
-  max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain;
+  /* Size the menu from the longest action, even when the buttons are inline-flex. */
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  inset: 4px auto auto 4px; inline-size: max-content; min-inline-size: min(160px, calc(100vw - 8px));
+  max-inline-size: min(300px, calc(100vw - 8px)); max-block-size: calc(100dvh - 8px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.wb-context-menu .wb-button { width: auto; min-inline-size: 0; min-block-size: 28px; padding: 4px 8px; }
+.wb-context-menu .wb-button .icon { color: var(--muted); inline-size: 14px; block-size: 14px; flex-basis: 14px; }
+.wb-context-menu .wb-button[data-danger], .wb-context-menu .wb-button[data-danger] .icon { color: var(--red); }
+.wb-context-menu [role=separator] { margin: 3px 4px; border-block-start: 1px solid var(--room-divider); }
+@media (pointer: coarse) {
+  .wb-context-menu .wb-button { min-block-size: 36px; }
 }
 .wb-menubar > .wb-brand { flex-shrink: 0; }
 #wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
@@ -324,7 +334,7 @@ body:has(.control-room-interface) { padding: 0; }
 .messages .message-header-actions .timestamp {
   margin: 0;
   padding: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -574,13 +584,64 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .page :is(.node-card, .connection-card, .info-card, .pool-card, .cluster-diagnostic) {
   padding: var(--room-inset); border-color: var(--room-divider);
 }
-.page > .cards-grid > .node-card::before { display: none; }
-.page .node-card .network-details { margin: var(--room-group-gap) 0 0; border-top: 1px solid var(--room-divider); }
-.page .node-card .network-details > summary {
-  display: flex; align-items: center; min-height: var(--room-control);
-  color: var(--text); font-size: 12px; font-weight: 600;
+/* Keep the dashboard comparable across nodes. Sensors and network tables use
+   one scrollable detail dialog, including in the narrow editor sidebar. */
+.page > .cluster-nodes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
 }
-.page .node-card .network-details > summary:hover { background: var(--hover); }
+.cluster-nodes > .node-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto;
+  align-items: start; gap: var(--room-group-gap); overflow-wrap: anywhere;
+  container: node-card / inline-size;
+}
+.node-heading, .node-title {
+  display: flex; align-items: center; gap: var(--room-gap);
+}
+.node-heading { flex-wrap: wrap; justify-content: space-between; }
+.node-heading .node-title { font: 600 13px/1.4 var(--sans); min-width: 0; }
+.node-heading .icon { flex: none; color: var(--muted); }
+.node-heading .pill { flex: none; }
+.cluster-nodes .node-heading {
+  padding-block-end: var(--room-group-gap); border-block-end: 1px solid var(--room-divider);
+}
+@container node-card (max-width: 220px) {
+  .node-title .icon { display: none; }
+}
+:is(.node-card, .cluster-node-dialog) .metrics-grid {
+  display: grid; gap: var(--room-group-gap) var(--room-gap); grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.metrics-grid .metric-label, .metric-value small, .node-time, .node-empty {
+  font: 400 11px/1.45 var(--sans); color: var(--muted);
+}
+.metrics-grid .metric-value { font: 550 17px/1.4 var(--mono); color: var(--text); }
+.metrics-grid .metric-value small { margin-inline-start: 4px; }
+.node-time, .node-empty { margin: 0; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.node-empty { align-self: center; }
+.node-card .node-open { inline-size: 100%; justify-content: center; min-block-size: var(--room-control); }
+.dialog.cluster-node-dialog { inline-size: min(840px, calc(100vw - 24px)); }
+.cluster-node-dialog .dialog-body { container: node-panel / inline-size; }
+.cluster-node-dialog .dialog-body > section {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap);
+  padding: var(--room-inset); border: 1px solid var(--room-divider);
+  background: var(--panel); overflow-wrap: anywhere; font-size: 12px;
+}
+.cluster-node-dialog .dialog-body > section + section { margin-block-start: var(--room-group-gap); }
+.cluster-node-dialog .dialog-body > .node-overview { gap: 5px; }
+.cluster-node-dialog .node-error { color: var(--red); }
+.cluster-node-dialog .dialog-body :is(h3, p, .quota-meter) { margin: 0; }
+.cluster-node-dialog h3 { font: 600 13px/1.4 var(--sans); }
+.cluster-node-dialog .meter-label { flex-wrap: wrap; font-size: 11px; }
+.cluster-node-dialog .meter { background: var(--raised); }
+.cluster-node-dialog .telemetry-history { color: var(--accent); background: var(--nav); padding: 10px; }
+.cluster-node-dialog .telemetry-history svg { display: block; width: 100%; height: 56px; margin-block-end: 6px; }
+.cluster-node-dialog .data-table { overflow-wrap: normal; white-space: nowrap; }
+.cluster-node-dialog .table-wrap { min-inline-size: 0; }
+@container node-panel (min-width: 510px) {
+  .cluster-node-dialog .node-readings .metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cluster-node-dialog .dialog-body > .node-overview { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+  .cluster-node-dialog .node-overview > :is(.node-heading, .fine-print, .node-error) { grid-column: 1 / -1; }
+  .cluster-node-dialog .node-overview .node-time { grid-area: 2 / 2; }
+}
 :root[data-theme] .control-room-shell .page .section-heading {
   justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 6px 12px;
 }
@@ -601,7 +662,14 @@ body:has(.control-room-interface) { padding: 0; }
   min-height: var(--room-control); padding-block: 5px; margin-block: 0; line-height: 1.35;
 }
 :root[data-theme] .control-room-shell .connection-card .card-actions { gap: var(--room-gap); }
-:root[data-theme] .control-room-shell .connection-card .card-actions > button { flex: 1 1 110px; min-height: var(--room-control); }
+:root[data-theme] .control-room-shell .connection-card .card-actions > button { min-height: var(--room-control); }
+:root[data-theme] .control-room-shell .provider-actions > .button {
+  color: var(--cyan); border: 1px solid var(--line); background: transparent;
+}
+:root[data-theme] .control-room-shell .provider-actions > .button.danger { color: var(--red); }
+:root[data-theme] .control-room-shell .provider-actions > .button:enabled:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent); border-color: currentColor;
+}
 :root[data-theme] .control-room-shell .team-panel { border-color: var(--room-divider); }
 :root[data-theme] .control-room-shell :is(.team-header, .team-body, .task-detail) { padding-inline: 12px; }
 :root[data-theme] .control-room-shell .team-header h2 { font-size: 13px; }
@@ -883,7 +951,7 @@ body:has(.control-room-interface) { padding: 0; }
   flex: 1 1 12ch;
 }
 #app .model-section-label > :is(h2, h3) { font-weight: 650; }
-.model-group-nodes, .catalog-provenance { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
+.model-group-nodes, .catalog-provenance { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .catalog-heading { flex-wrap: wrap; gap: var(--room-gap); }
 :root[data-theme] .page :is(.catalog-heading, .catalog-group) { border-color: var(--room-divider); }
 :root[data-theme] .page .catalog-actions > button {
@@ -1132,7 +1200,7 @@ body:has(.control-room-interface) { padding: 0; }
 .model-choice-dialog .model-choice-detail { font-size: 11px; line-height: 1.45; }
 .model-choice-dialog .model-choice-group-heading h3 { font-size: 12px; }
 .model-choice-dialog .model-choice-name { font-size: 13px; }
-.model-choice-dialog :is(.model-choice-tag, .inference-origin) { font-size: 10px; }
+.model-choice-dialog .model-choice-tag { font-size: 11px; }
 .model-choice-dialog .team-auto-option {
   min-height: 76px; padding: 12px 14px;
   border-color: var(--picker-divider); background: var(--panel);

@@ -478,6 +478,7 @@ try {
                         fullPath:path.title};
                 });
                 assert.deepEqual(groups,{boxed:true,alignedRight:true,separated:true,actions:5,fullPath:serverRoot});
+                assert.equal(await ui.locator('.sidebar-project-context').evaluate((node:HTMLElement)=>getComputedStyle(node).borderBlockEndWidth),'0px');
                 const tree = ui.locator('#wb-context-panel [role="tree"]');
                 await tree.getByText('1 voce esclusa · percorsi protetti, link simbolici o file speciali.',{exact:true}).waitFor();
                 assert.equal(await tree.locator('[role="treeitem"]').filter({hasText:'.ssh'}).count(),0);
@@ -493,6 +494,13 @@ try {
                 const menu = ui.locator('.wb-context-menu');
                 await menu.getByRole('menuitem',{name:'Nuovo file…',exact:true}).waitFor();
                 const menuBounds = await menu.boundingBox();
+                assert.ok(menuBounds && menuBounds.width<=240 && menuBounds.height<=220, JSON.stringify(menuBounds));
+                assert.equal(await menu.locator('[role="menuitem"] svg').count(),5);
+                assert.equal(await menu.getByRole('separator').count(),2);
+                await ui.keyboard.press('End');
+                assert.equal(await menu.locator(':focus').innerText(),'Apri terminale qui');
+                await ui.keyboard.press('ArrowDown');
+                assert.equal(await menu.locator(':focus').innerText(),'Nuovo file…');
                 assert.ok(menuBounds && menuBounds.x>=3 && menuBounds.x+menuBounds.width<=width-3
                     && menuBounds.y>=3 && menuBounds.y+menuBounds.height<=860-3, JSON.stringify(menuBounds));
                 await layout(ui,`explorer-background-menu-${width}`);
@@ -1442,6 +1450,18 @@ try {
                 await checkPanelPair(gitOverview, true);
                 await commands.click();
             }
+            const accounts = page.locator('.git-accounts > details');
+            if (await accounts.getAttribute('open') === null) await accounts.locator(':scope > summary').click();
+            const addProfile = accounts.locator('details > summary').first();
+            await addProfile.click();
+            const form = accounts.locator('.git-profile-form').first();
+            const save = form.locator('.git-profile-actions .button.primary[type=submit]');
+            await save.scrollIntoViewIfNeeded();
+            assert.equal(await save.locator('svg').count(),1);
+            const formBounds = await form.boundingBox(), saveBounds = await save.boundingBox();
+            assert.ok(formBounds && saveBounds && saveBounds.height>=32 && Math.abs(saveBounds.width-formBounds.width)<=1);
+            await layout(page,`git-profile-${language}-${width}`);
+            await addProfile.click();
             assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');
             assert.deepEqual(sshContextRequests,[]);
             assert.equal(application!.bootstrap(user).executionContexts?.find(item=>item.projectId===sshProject.id)?.inspection,undefined);assert.equal(modelCalls,0);
@@ -2021,7 +2041,17 @@ try {
             assert.equal(await management.getByRole('button',{name:'Usa nel progetto',exact:true}).count(),0);
             return {views:4, registeredServerGuideRoundTrip:true};
         });
-        await check(`infrastructure-${width}`, async () => { await navigate(page, 'infrastructure'); return layout(page, `infrastructure-${width}`); });
+        await check(`infrastructure-${width}`, async () => {
+            await navigate(page, 'infrastructure');
+            const result = await layout(page, `infrastructure-${width}`);
+            await page.locator('.node-card .node-open').first().click();
+            const nodeDialog = page.locator('dialog.cluster-node-dialog');
+            await nodeDialog.locator('.network-details').waitFor();
+            await layout(page,`cluster-node-popup-${width}`);
+            await page.keyboard.press('Escape');
+            await nodeDialog.waitFor({state:'detached'});
+            return result;
+        });
     }
     await check('cluster-network-reading-survives-live-telemetry',async () => {
         await navigate(page,'infrastructure');
@@ -2029,12 +2059,17 @@ try {
         assert.equal(await links.getAttribute('open'), null);
         assert.equal(await page.locator('#page-view .activity-flow').count(), 0);
         await links.locator('summary').click();
-        const summary = page.locator('.network-details summary').first();
-        await summary.click();
-        const previous = await summary.elementHandle();
+        const openNode = page.locator('.node-card .node-open').first();
+        await openNode.click();
+        const nodeDialog = page.locator('dialog.cluster-node-dialog');
+        const network = nodeDialog.locator('.network-details');
+        const previous = await network.elementHandle();
         application!.broadcastTelemetry();
         await page.waitForFunction((old:HTMLElement) => !old.isConnected,previous);
-        assert.equal(await summary.evaluate((node:HTMLElement) => node.parentElement?.hasAttribute('open') && node.ownerDocument.activeElement === node),true);
+        assert.ok(await network.isVisible());
+        await page.keyboard.press('Escape');
+        await nodeDialog.waitFor({state:'detached'});
+        assert.ok(await openNode.evaluate((node:HTMLElement)=>node.ownerDocument.activeElement===node));
         const table = page.locator('#route-availability .table-wrap').first();
         await table.focus();
         const oldTable = await table.elementHandle();
@@ -2386,6 +2421,11 @@ try {
             for(const width of [320,480,1440]) {
                 await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
                 assert.equal(await ui.locator('.accounts-toolbar').evaluate((toolbar:HTMLElement)=>getComputedStyle(toolbar).borderBlockEndWidth),'0px');
+                const footers = ui.locator('.connection-card > .provider-actions');
+                assert.ok(await footers.count());
+                assert.ok(await footers.locator('button').evaluateAll((buttons:HTMLElement[]) => buttons.length > 0 &&
+                    buttons.every(button => button.matches('.button') && button.querySelector('svg') &&
+                        button.getBoundingClientRect().height >= 28 && button.scrollWidth <= button.clientWidth + 1)));
                 const broken=await ui.locator('.connection-card .card-actions button').evaluateAll((buttons:HTMLElement[])=>buttons.flatMap(button=>{
                     const b=button.getBoundingClientRect(),card=button.closest('.connection-card')!.getBoundingClientRect();
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];

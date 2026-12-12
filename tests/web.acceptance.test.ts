@@ -619,8 +619,11 @@ test('una missione in attesa di rilascio riceve istruzioni senza tentare una nuo
 
 test('la rete distingue velocità nominale, traffico osservato e contatori mancanti', async t => {
   const api = new FixtureApi(); api.state.telemetry[0]!.details = { probeMs: 12.3, network: [{ name: 'eth0', up: true, addresses: ['192.168.178.77/24'], speedMbps: 2500, rxBytesPerSecond: 0, txBytesPerSecond: 1024, rxErrors: 0, txErrors: 0 }, { name: 'tb0', addresses: ['10.55.0.1/30'] }] };
-  const { root, click } = await setup(t, api); click('[data-view="infrastructure"]'); const card = root.querySelector('[data-node-id="strix01"]')!;
-  assert.match(card.textContent!, /2[.\u00a0]?500 Mbps/); assert.match(card.textContent!, /0 B\/s/); assert.match(card.textContent!, /1 KB\/s/); assert.match(card.textContent!, /192.168.178.77\/24/); assert.match(card.textContent!, /12,3 ms/); assert.match(card.textContent!, /non un test di banda/);
+  const { root, click } = await setup(t, api);
+  click('[data-view="infrastructure"]');
+  click('#cluster-node-strix01 .node-open');
+  const dialog = root.querySelector('dialog.cluster-node-dialog[open]')!;
+  assert.match(dialog.textContent!, /2[.\u00a0]?500 Mbps/); assert.match(dialog.textContent!, /0 B\/s/); assert.match(dialog.textContent!, /1 KB\/s/); assert.match(dialog.textContent!, /192.168.178.77\/24/); assert.match(dialog.textContent!, /12,3 ms/); assert.match(dialog.textContent!, /non un test di banda/);
 });
 
 test('cambiare progetto separa le bozze e non invia per errore il contesto di un altro workspace', async t => {
@@ -1209,16 +1212,58 @@ test('un aggiornamento parziale o offline mantiene la lettura GPU senza inventar
   const { root, click } = await setup(t, api);
   click('[data-view=infrastructure]');
   const card = () => root.querySelector('#cluster-node-strix01')!;
-  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  click('#cluster-node-strix01 .node-open');
+  const dialog = root.querySelector('dialog.cluster-node-dialog')!;
+  assert.equal(card().querySelector('.telemetry-history'), null);
+  assert.equal(dialog.querySelector('.telemetry-history polyline'), null);
   api.emit({type: 'telemetry', data: {telemetry: [{...sensor, observedAt: second}]}});
-  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  assert.equal(dialog.querySelector('.telemetry-history polyline'), null);
   assert.equal(card().querySelector('time[datetime]')?.getAttribute('datetime'), first);
   api.emit({type: 'telemetry', data: {telemetry: [{...sensor, status: 'offline', observedAt: second}]}});
-  assert.equal(card().querySelector('.telemetry-history polyline'), null);
+  assert.equal(dialog.querySelector('.telemetry-history polyline'), null);
   assert.equal(card().querySelector('.metric-value')?.textContent, '23%');
   api.emit({type: 'telemetry', data: {telemetry: [{...sensor, observedAt: second, gpuPercent: 0, metricObservedAt: {gpuPercent: second}}]}});
-  assert.equal(card().querySelector('.telemetry-history polyline')?.getAttribute('points')?.split(' ').length, 2);
+  assert.equal(dialog.querySelector('.telemetry-history polyline')?.getAttribute('points')?.split(' ').length, 2);
   assert.equal(card().querySelector('.metric-value')?.textContent, '0%');
+});
+
+test('il popup del nodo conserva identità, scorrimento e focus durante gli aggiornamenti di telemetria', async t => {
+  const api = new FixtureApi();
+  const sensor = api.state.telemetry[0]!;
+  const network = [{name:'eth0', up:true, rxBytesPerSecond:1024, addresses:['192.0.2.5']}];
+  Object.assign(sensor,{details:{network,probeMs:4},gpuClockMHz:750,diskUsedBytes:10,diskTotalBytes:100});
+  const { root, click, dom } = await setup(t, api);
+  click('[data-view=infrastructure]');
+  const invoke = '#cluster-node-strix01 .node-open';
+  const trigger = root.querySelector<HTMLButtonElement>(invoke)!;
+  assert.equal(trigger.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(root.querySelector('#page-view .network-details'), null);
+  click(invoke);
+  const panel = root.querySelector<HTMLDialogElement>('dialog.cluster-node-dialog[open]')!;
+  assert.match(panel.getAttribute('aria-label')!, /Dettagli nodo · 01-EVO-X3/);
+  assert.match(panel.textContent!, /750MHz/);
+  assert.match(panel.textContent!, /10 B \/ 100 B/);
+  assert.match(panel.querySelector('.network-details')!.textContent!, /eth0.*192\.0\.2\.5.*1 KB\/s/);
+  const body = panel.querySelector<HTMLElement>('.dialog-body')!;
+  const table = () => panel.querySelector<HTMLElement>('.table-wrap')!;
+  table().focus(); table().scrollLeft = 34; body.scrollTop = 90;
+  api.emit({type:'telemetry',data:{telemetry:[{...sensor,nodeId:'strix02',gpuPercent:100},{...sensor,gpuPercent:34,details:{network:[{...network[0],rxBytesPerSecond:2048}]}}]}});
+  assert.equal(panel.open,true);
+  assert.equal(panel.querySelector('.metric-value')!.textContent, '34%');
+  assert.match(table().textContent!, /2 KB\/s/);
+  assert.equal(dom.window.document.activeElement,table());
+  assert.equal(body.scrollTop,90);
+  assert.equal(table().scrollLeft,34);
+  assert.equal(trigger.isConnected,false);
+  panel.close();
+  assert.equal(dom.window.document.activeElement,root.querySelector(invoke));
+  click('#cluster-node-strix02 .node-open');
+  api.emit({type:'telemetry',data:{telemetry:[sensor]}});
+  const next = root.querySelector<HTMLDialogElement>('dialog.cluster-node-dialog[open]')!;
+  assert.match(next.textContent!,/Nessuna misura disponibile/);
+  assert.match(next.textContent!,/Nessun campione di rete disponibile/);
+  assert.equal(next.querySelector('.table-wrap'), null);
+  assert.equal(next.querySelector('.metric-value'), null);
 });
 
 test('Escape mantiene l’accesso aperto per ospiti e sessioni scadute', async t => {

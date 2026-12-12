@@ -2,6 +2,7 @@ import type { ClientApi } from './api.ts';
 import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } from '../src/contracts.ts';
 import type { Language } from './language.ts';
 import { prepareSelectLabel } from './ui/select.ts';
+import { createIcon } from './ui/icons.ts';
 
 type Options = {project?: Project; language: Language;
     conversationId?: string; chatPath?: string; expectedWorkspace?: string; scoped?: boolean;
@@ -81,7 +82,8 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         details.append(el('summary',profile ? t('Modifica o rimuovi il profilo','Edit or remove profile') : t('Aggiungi un account Git','Add Git account')));
         const form=el('form',undefined,'git-profile-form'), label=field(t('Nome del profilo','Profile name'),'text',profile?.label),
             username=field(t('Username Git','Git username'),'text',profile?.username),
-            password=field(profile?.hasCredential ? t('Sostituisci il token','Replace token') : t('Token personale (opzionale per lettura pubblica)','Personal access token (optional for public reads)'),'password');
+            password=field(profile?.hasCredential ? t('Sostituisci il token','Replace token') : t('Token personale','Personal access token'),'password');
+        password.wrap.className='git-profile-token';
         // Native credentials are collected by the extension host, never by its webview.
         const credential=el('select'),credentialLabel=el('label');
         const modes=profile
@@ -96,7 +98,10 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         if(profile){origin.value=profile.origin;origin.disabled=true;}
         const host=el('label');host.append(el('span',t('Servizio Git','Git service')),origin);
         label.input.required=true;username.input.required=true;
-        const save=el('button',t('Salva profilo','Save profile'),'primary');save.type='submit';
+        const actions=el('div',undefined,'git-profile-actions');
+        const save=el('button',t('Salva profilo','Save profile'),'button primary');save.type='submit';
+        save.prepend(createIcon(doc,'check'));
+        actions.append(save);
         form.addEventListener('submit',async e=>{
             e.preventDefault();if(save.disabled)return;save.disabled=true;feedback.textContent='';
             const token=password.input.value;
@@ -109,12 +114,18 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
                 observation=undefined;await load();feedback.textContent=t('Profilo Git salvato.','Git profile saved.');
             }catch(error){feedback.textContent=error instanceof Error?error.message:t('Errore profilo.','Profile error.');}finally{save.disabled=false;}
         });
-        form.append(label.wrap,host,username.wrap,credentialLabel,...(!api.native?[password.wrap]:[]),nativeHint,save);details.append(form);
+        form.append(label.wrap,host,username.wrap,credentialLabel,...(!api.native?[password.wrap]:[]),nativeHint,actions);details.append(form);
         if(profile){
-            const remove=button(t('Rimuovi questo profilo','Remove this profile'),()=>{
-                const confirm=button(t('Conferma rimozione','Confirm removal'),async()=>{await api.request('DELETE','/api/git-profiles/'+profile.id);observation=undefined;await load();});
+            const removalButton=(title:string,action:()=>void|Promise<void>)=>{
+                const control=button(title,action);
+                control.classList.replace('subtle','danger');
+                control.prepend(createIcon(doc,'trash'));
+                return control;
+            };
+            const remove=removalButton(t('Rimuovi questo profilo','Remove this profile'),()=>{
+                const confirm=removalButton(t('Conferma rimozione','Confirm removal'),async()=>{await api.request('DELETE','/api/git-profiles/'+profile.id);observation=undefined;await load();});
                 remove.replaceWith(confirm);confirm.focus();
-            });details.append(remove);
+            });actions.append(remove);
         }
         return details;
     }
