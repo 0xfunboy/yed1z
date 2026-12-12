@@ -17,9 +17,9 @@
   "declaredLimits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
     "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
-    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required.",
     "Terminal labels show the starting directory. A shell cd can change the working directory.",
-    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review."
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn."
   ],
   "version": "1.0.0-rc.6",
   "runtimeArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
@@ -218,5 +218,276 @@
     "maxExcerptBytes": 12288,
     "textLimitBytes": 262144,
     "oversizeDeclaredAndStreamedRejected": true
-  }
+  },
+  "queuedLookup": {
+    "scope": "synthetic providers, temporary workspace",
+    "sourceRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
+    "results": [
+      {
+        "scenario": "direct-alternate",
+        "initial": 10,
+        "finalBudget": 10,
+        "used": 2,
+        "tools": [
+          {
+            "name": "find_files",
+            "ok": true
+          },
+          {
+            "name": "read_file",
+            "ok": true
+          }
+        ],
+        "status": "succeeded",
+        "expectedContentReturned": true
+      },
+      {
+        "scenario": "queued-pinned",
+        "initial": 10,
+        "finalBudget": 10,
+        "used": 2,
+        "tools": [
+          {
+            "name": "find_files",
+            "ok": true
+          },
+          {
+            "name": "read_file",
+            "ok": true
+          }
+        ],
+        "status": "succeeded",
+        "expectedContentReturned": true
+      },
+      {
+        "scenario": "queued-same-model",
+        "initial": 10,
+        "finalBudget": 10,
+        "used": 2,
+        "tools": [
+          {
+            "name": "find_files",
+            "ok": true
+          },
+          {
+            "name": "read_file",
+            "ok": true
+          }
+        ],
+        "status": "succeeded",
+        "expectedContentReturned": true
+      }
+    ]
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "6845f1c51d3c48cd6bcf566004a5b3228c991226",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48951984556"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T08:26:37+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "publicHealthDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "apiHealthDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "inferenceHealthDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "runnerBundleUnchanged": true,
+    "lastVerifiedAt": "2026-12-12T08:35:03+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T08:26:37+00:00",
+    "vsixSha256": "41d97111f4123558383481a6420ce692f45d735b5c148a0aa64c8805a9d92028",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false,
+    "unchangedFromPreviousDeployment": false,
+    "payloadRechecked": true
+  },
+  "serverMatrix": {
+    "users": 3,
+    "checksPassed": 15,
+    "checksRun": 15,
+    "servers": [
+      "01-EVO-X3",
+      "02-EVO-X3",
+      "Server-Dev-RPC",
+      "Server-Prod-GPU",
+      "Server-VPS"
+    ],
+    "scope": "Live registry, home directory listing and server selection",
+    "observedAt": "2026-12-12T08:26:37.664Z"
+  },
+  "liveTerminals": {
+    "totalChecks": 5,
+    "attempted": 5,
+    "opened": 5,
+    "confirmedDirectories": 5,
+    "closed": 5,
+    "successCount": 5,
+    "initialDigestMatched": true,
+    "finalDigestMatched": true,
+    "inventoryMatched": true,
+    "passed": true,
+    "failures": {}
+  },
+  "sameAbsolutePath": {
+    "artifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "at": "2026-12-12T08:26:42.184Z",
+    "twoServers": true,
+    "identicalAbsolutePath": true,
+    "differentContent": true,
+    "opened": 2,
+    "correctFiles": 2,
+    "disposed": 2,
+    "closed": 2,
+    "passed": true
+  },
+  "compatibility": {
+    "alias": "qwen38-uncensored-gufo",
+    "actor": "cooper",
+    "catalogVerified": true,
+    "configurationAndBindingsUnchanged": true,
+    "before": {
+      "strix-deepseek": "unknown",
+      "strix-qwen": "ready"
+    },
+    "after": {
+      "strix-deepseek": "unknown",
+      "strix-qwen": "ready"
+    },
+    "checks": [
+      {
+        "kind": "sse",
+        "status": 200,
+        "complete": true,
+        "elapsedMs": 365
+      },
+      {
+        "kind": "json",
+        "status": 200,
+        "complete": true,
+        "elapsedMs": 214
+      }
+    ]
+  },
+  "interruptedLiveCheck": {
+    "route": "Claude Sonnet 5.5",
+    "scope": "native WebSearch",
+    "terminalProtocolStatus": "error",
+    "workspaceOperations": 0,
+    "state": "interrupted, then cancelled after the terminal provider response was checked",
+    "subsequentCheck": "Separate Claude Haiku 5.5 request in the same private conversation. No automatic replay."
+  },
+  "liveChat": {
+    "routes": [
+      "Qwen4",
+      "Codex GPT-6.2-Astra",
+      "Claude Haiku 5.5",
+      "Antigravity Gemini 4 Carbon"
+    ],
+    "actor": "cooper",
+    "scope": "Private synthetic conversation using team subscriptions, local and cloud routes pinned individually. Writes, commands and deployments disabled.",
+    "attempt": {
+      "passed": true,
+      "turns": 7,
+      "checks": [
+        {
+          "scenario": "read",
+          "model": "qwen",
+          "status": "passed"
+        },
+        {
+          "scenario": "switch",
+          "model": "codex",
+          "status": "passed"
+        },
+        {
+          "scenario": "web",
+          "model": "codex",
+          "observedAt": "2026-12-12T08:27:44.252Z",
+          "sourceCount": 8,
+          "exactPageRead": true,
+          "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+          "status": "passed",
+          "native": true
+        },
+        {
+          "scenario": "web",
+          "model": "claude",
+          "observedAt": "2026-12-12T08:30:45.728Z",
+          "sourceCount": 8,
+          "exactPageRead": true,
+          "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+          "status": "passed",
+          "native": true
+        },
+        {
+          "scenario": "web",
+          "model": "antigravity",
+          "observedAt": "2026-12-12T08:32:43.519Z",
+          "sourceCount": 1,
+          "exactPageRead": true,
+          "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+          "status": "passed",
+          "native": true
+        },
+        {
+          "scenario": "web",
+          "model": "qwen",
+          "observedAt": "2026-12-12T08:35:01.420Z",
+          "sourceCount": 6,
+          "exactPageRead": true,
+          "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+          "status": "passed",
+          "native": false
+        }
+      ],
+      "cleanup": {
+        "conversation": "removed",
+        "fixture": "removed"
+      }
+    }
+  },
+  "nativeWebChecks": [
+    {
+      "provider": "codex",
+      "mode": "live",
+      "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+      "observedAt": "2026-12-12T08:27:44.252Z",
+      "sourceCount": 8,
+      "passed": true
+    },
+    {
+      "provider": "claude",
+      "mode": "live",
+      "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+      "observedAt": "2026-12-12T08:30:45.728Z",
+      "sourceCount": 8,
+      "passed": true
+    },
+    {
+      "provider": "antigravity",
+      "mode": "live",
+      "query": "Cerca sul web Node.js stream highWaterMark. Apri la pagina ufficiale https://nodejs.org/api/stream.html e spiega in due frasi che cosa indica highWaterMark per uno stream di Node.js. Cita il link esatto della fonte letta.",
+      "observedAt": "2026-12-12T08:32:43.519Z",
+      "sourceCount": 1,
+      "passed": true
+    }
+  ],
+  "scopeNotes": [
+    "Full administrative revocation, contention, interrupted command replay and quota failover use synthetic state. No production permissions or quotas changed.",
+    "The same-path markers on two physical servers were checked through Explorer HTTP and PTYs. Switching terminals and losing an input packet were exercised in Chromium with synthetic PTYs.",
+    "Desktop Linux ran the installed package in an isolated profile. No Windows host was available. Existing interactive VS Code windows were not forcibly restarted.",
+    "Earlier release 6910a3f1f120 observed a DeepSeek to Qwen change. No engine was forcibly put into standby."
+  ]
 }

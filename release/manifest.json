@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T08:23:28+00:00",
+  "generatedAt": "2026-12-12T08:35:03+00:00",
   "revision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
   "qualificationRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
   "sourceRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -74,9 +74,9 @@
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
     "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
-    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required.",
     "Terminal labels show the starting directory. A shell cd can change the working directory.",
-    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review."
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn."
   ],
   "priorArchive": {
     "historical": true,
@@ -124,10 +124,13 @@
   "artifactPublication": {
     "sourceCommit": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
     "status": "qualified",
-    "runtimeArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01"
+    "runtimeArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "commit": "6845f1c51d3c48cd6bcf566004a5b3228c991226"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "6845f1c51d3c48cd6bcf566004a5b3228c991226",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48951984556"
   },
   "qualificationScope": "harness-continuity",
   "historicalOperationalConfiguration": {
@@ -147,5 +150,18 @@
     "teamCloudSubscriptions": true,
     "includedUsageOnly": true,
     "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
+  },
+  "webQualification": {
+    "evidenceSourceRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
+    "evidenceArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "liveRerunOnSuccessor": true,
+    "nativeQualifiedProviders": [
+      "codex",
+      "claude",
+      "antigravity"
+    ],
+    "nativeQualifiedCount": 3,
+    "nativeRequestedCount": 3,
+    "javascript": "qualified-isolated-chromium"
   }
 }
