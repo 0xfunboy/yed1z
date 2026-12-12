@@ -180,5 +180,41 @@
       "320 light author, activity, file grouping, accessible disclosure and overflow checked",
       "480 dark author, activity, file grouping, accessible disclosure and overflow checked"
     ]
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "dbda01ac72a097368873889d48934e5150c965fc",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48979780294"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T13:31:04+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
+    "publicHealthDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
+    "apiHealthDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
+    "inferenceHealthDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T13:31:06+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T13:31:16+00:00",
+    "vsixSha256": "54e59bb7158f2db254022004473926f35fbeac2b99a27389f33f18583b940e7f",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }
