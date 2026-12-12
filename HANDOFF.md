@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Barra laterale del terminale**
+
+Il candidato `2133219dd12f` dai sorgenti `bd9c2f086d6f` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-terminal-sidebar-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Quando non ci sono sessioni, il percorso e il pulsante Apri sono sulla stessa riga. I controlli delle sessioni appaiono quando servono.
+
 **12 dicembre 2026 · Comandi nella home e interfaccia del workbench**
 
 Il candidato `63b3fb8dc6df` dai sorgenti `d6277fba96ae` ha superato 1386 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-compact-workbench-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `63b3fb8dc6df` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. L’host VS Code condiviso con Antigravity richiede il ricaricamento delle finestre remote già aperte.
+Il runtime `63b3fb8dc6df` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. L’host VS Code condiviso con Antigravity richiede il ricaricamento delle finestre remote già aperte.
 
 I comandi approvati possono avviarsi nella home del coordinatore. La ricevuta di approvazione mostra le sottocartelle incluse. L’Explorer crea file vuoti e sospende la creazione di conversazioni durante l’anteprima. Terminale, messaggi, menu e dialoghi condividono la stessa impaginazione tra web e pannello YED1Z.
 
