@@ -8436,11 +8436,6 @@
       const profile = options.profile;
       if (user && user.id !== "guest" && profile) {
         const { details, summary, list } = appendMenu(user.name, [
-          [t("Le mie conversazioni", "My conversations"), () => {
-            if (!profile.showOwnConversations()) return;
-            if (shell.hasAttribute("data-home")) q("#native-start-title").focus({ preventScroll: true });
-            else activate("conversations");
-          }, "conversations"],
           ...serverMode() ? [] : [[t("Viste personali", "Personal views"), () => {
             void profile.openPersonalViews();
           }, "layers"]],
@@ -12586,7 +12581,6 @@
         openEditorProject: () => this.openEditorProject(),
         importEditorSsh: api.importSshConfig,
         profile: {
-          showOwnConversations: () => this.showOwnConversations(),
           openPersonalViews: () => this.personalViewsDialog(),
           signOut: () => {
             void this.logout();
@@ -14805,17 +14799,6 @@
         scopes.append(option);
       }
       return scopes;
-    }
-    showOwnConversations() {
-      this.conversationScope = "mine";
-      if (!this.project && !this.threadServerId) {
-        this.openHome();
-        return false;
-      }
-      clearTimeout(this.threadSearchTimer);
-      for (const search of this.root.querySelectorAll("#history-search, #home-history-search")) search.value = "";
-      this.renderHistory();
-      return true;
     }
     async personalViewsDialog() {
       if (this.serverConversationMode()) {

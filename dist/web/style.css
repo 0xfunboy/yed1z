@@ -6734,7 +6734,9 @@ body:has(.control-room-interface) { padding: 0; }
 .routing-choice:has(> input:checked), .default-checkbox-label:has(> input:checked) {
   border-color: var(--accent); background: var(--room-selection, var(--raised));
 }
-.default-checkbox-label { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.default-checkbox-label {
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: var(--panel);
+}
 .routing-limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 :root[data-theme] .routing-limits .form-field { margin: 0; min-width: 0; }
 .routing-alternatives:not([hidden]) { display: grid; gap: 8px; min-width: 0; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
@@ -6756,9 +6758,6 @@ body:has(.control-room-interface) { padding: 0; }
 .model-picker-policy .routing-choice:has(> input:checked) { position: relative; background: var(--room-selection, var(--raised)); }
 .model-picker-policy .routing-choice-copy strong { font-size: 13px; }
 .model-picker-policy .routing-choice-copy small { font-size: 12px; }
-.model-choice-footer .default-checkbox-label { border-color: transparent; background: transparent; }
-.model-choice-footer .default-checkbox-label:hover { background: var(--hover); }
-.model-choice-footer .default-checkbox-label:has(> input:checked) { border-color: var(--picker-divider); background: var(--room-selection, var(--raised)); }
 @media (min-width: 720px) {
   #app .model-choice-dialog[open] { block-size: min(640px, calc(100dvh - 16px)); }
 }
