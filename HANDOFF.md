@@ -4,6 +4,8 @@
 
 Il candidato `63b3fb8dc6df` dai sorgenti `d6277fba96ae` ha superato 1386 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-compact-workbench-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `63b3fb8dc6df` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. L’host VS Code condiviso con Antigravity richiede il ricaricamento delle finestre remote già aperte.
+
 I comandi approvati possono avviarsi nella home del coordinatore. La ricevuta di approvazione mostra le sottocartelle incluse. L’Explorer crea file vuoti e sospende la creazione di conversazioni durante l’anteprima. Terminale, messaggi, menu e dialoghi condividono la stessa impaginazione tra web e pannello YED1Z.
 
 **12 dicembre 2026 · Continuità del lavoro e verifica delle consegne**

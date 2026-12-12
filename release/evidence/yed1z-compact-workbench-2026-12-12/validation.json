@@ -83,5 +83,42 @@
     "emptyFileCreated": true,
     "conversationDisabledDuringPreview": true,
     "selectedDestinationRetained": true
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "68613eb1e1d6d046ae1e05ef3225a6059a5fe755",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48974940317"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T12:39:25+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+    "publicHealthDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+    "apiHealthDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+    "inferenceHealthDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 1,
+    "lastVerifiedAt": "2026-12-12T12:39:27+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T12:39:36+00:00",
+    "vsixSha256": "912db9443d990d6eef0348b0d0756351ed8f8ed2305ebae7a33ec37de303ea5c",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "releaseNotes": [
+    "The shared VS Code extension host had a running Antigravity process. It was left running. A Windows or SSH client window can reload the installed package on reconnect.",
+    "The new controlled command was tested at the real coordinator home with an isolated script. The canonical runner binary ships in the release. SSH runners and restricted navigation roots retain their configuration."
+  ]
 }
