@@ -1397,6 +1397,19 @@ try {
             assert.ok((await page.locator('#wb-statusbar .wb-remote-status').innerText()).includes(serverName));
             assert.ok(await page.locator('#agent-drawer').isHidden());
             await layout(page,`server-workspace-chat-${language}-${width}`);
+            // Persist the initial route with a real draft before reloading this fixture
+            // at other widths. A pending debounced PUT would be cancelled by reload.
+            if (language === 'it' && width === 320) {
+                for (const text of ['Bozza di prova per la cartella SSH', '']) {
+                    const saved = page.waitForResponse((response:any) =>
+                        response.url() === origin + `/api/projects/${sshProject.id}/drafts/new` &&
+                        response.request().method() === 'PUT' && response.request().postDataJSON().text === text);
+                    await page.locator('#message-input').fill(text);
+                    const response = await saved;
+                    assert.equal(response.status(),200);
+                    assert.equal((await response.json()).text,text);
+                }
+            }
             await page.locator('#view-back').click();
             await checkWorkspaceContext(page, 'ssh', sshProject.name, 'SSH', '/projects/team/Eliza/nested-checkout');
             const location = page.locator('.control-home-location');
