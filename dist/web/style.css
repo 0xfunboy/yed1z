@@ -4216,8 +4216,6 @@ textarea,
   justify-content: space-between;
   gap: 8px 16px;
   margin-block-end: 14px;
-  padding-block-end: 10px;
-  border-block-end: 1px solid var(--room-divider, var(--line));
 }
 .accounts-search-field {
   display: grid;
@@ -4921,6 +4919,29 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-context-heading .icon-button { width: 24px; height: 24px; font-size: 22px; }
 .wb-conversations { display: flex; flex-direction: column; }
 .wb-panel-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 5px 0; }
+.wb-explorer-toolbar { gap: 6px; }
+.wb-explorer-toolbar > :is(.wb-explorer-path, .wb-explorer-actions) {
+  min-block-size: 32px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.wb-explorer-path {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-explorer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  padding: 1px;
+}
 .wb-help { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0; overflow-wrap: anywhere; }
 .wb-error { font-size: 11px; line-height: 1.5; color: var(--danger, #ef7e84); overflow-wrap: anywhere; padding: 7px; border: 1px solid currentColor; border-radius: 3px; }
 .wb-folder-heading { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 3px 5px; overflow-wrap: anywhere; }

@@ -136,6 +136,7 @@
     quote.type = "button";
     quote.className = "button small subtle";
     quote.disabled = true;
+    quote.hidden = true;
     quote.textContent = en ? "Ask in chat" : "Chiedi in chat";
     const description = document2.createElement("small");
     description.setAttribute("aria-live", "polite");
@@ -145,7 +146,8 @@
       first = Math.min(start, end);
       last = Math.max(start, end);
       const count = last - first + 1;
-      quote.disabled = busy || count > 80;
+      quote.hidden = count > 80;
+      quote.disabled = busy || quote.hidden;
       description.textContent = count > 80 ? en ? "Select up to 80 lines" : "Seleziona fino a 80 righe" : (en ? "Selected lines \xB7 " : "Righe selezionate \xB7 ") + count;
       for (const row of viewport.querySelectorAll("[data-diff-index]")) {
         const selected = Number(row.dataset.diffIndex) >= first && Number(row.dataset.diffIndex) <= last;
@@ -8502,8 +8504,11 @@
           treePages.clear();
           void renderProjectFiles();
         };
-        const toolbar2 = el("div", void 0, "wb-panel-toolbar");
-        const rootCode = el("code", activeRoot);
+        const toolbar2 = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar");
+        const rootCode = el("code", activeRoot, "wb-explorer-path");
+        const actions = el("div", void 0, "wb-explorer-actions");
+        actions.setAttribute("role", "group");
+        actions.setAttribute("aria-label", t("Azioni della cartella", "Folder actions"));
         rootCode.tabIndex = 0;
         rootCode.title = activeRoot;
         rootCode.addEventListener("contextmenu", (event) => {
@@ -8516,23 +8521,24 @@
             contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer));
           }
         });
-        toolbar2.append(rootCode, iconButton(t("Aggiorna file", "Refresh files"), refreshExplorer, "refresh"));
+        actions.append(iconButton(t("Aggiorna file", "Refresh files"), refreshExplorer, "refresh"));
         if (canCreateFolder(activeServer)) {
-          toolbar2.append(iconButton(t("Nuovo file\u2026", "New file\u2026"), () => {
+          actions.append(iconButton(t("Nuovo file\u2026", "New file\u2026"), () => {
             createEntryDialog(activeRoot, activeServer, "file", refreshExplorer);
           }, "filePlus"));
-          toolbar2.append(iconButton(t("Nuova cartella\u2026", "New folder\u2026"), () => {
+          actions.append(iconButton(t("Nuova cartella\u2026", "New folder\u2026"), () => {
             createFolderDialog(activeRoot, activeServer, refreshExplorer);
           }, "folderPlus"));
         }
-        toolbar2.append(iconButton(t("Copia percorso", "Copy path"), () => {
+        actions.append(iconButton(t("Copia percorso", "Copy path"), () => {
           void copy(activeRoot);
         }, "copy"));
         if (canUseTerminal(activeServer)) {
-          toolbar2.append(iconButton(t("Apri terminale qui", "Open terminal here"), () => {
+          actions.append(iconButton(t("Apri terminale qui", "Open terminal here"), () => {
             void terminal.openSession(activeServer.id, activeRoot, activeServer.label);
           }, "terminal"));
         }
+        toolbar2.append(rootCode, actions);
         panel.append(toolbar2);
         void renderProjectFiles();
         return;
