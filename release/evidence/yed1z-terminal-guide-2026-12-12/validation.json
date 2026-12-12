@@ -103,5 +103,48 @@
       "320 light sidebar, complete card borders, session switching, shortcuts, focus and overflow verified",
       "480 dark sidebar, complete card borders, session switching, shortcuts, focus and overflow verified"
     ]
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "78a0a4860ab017561fb25bb02b22d2816e72abf3",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48989781251"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T15:13:42+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+    "publicHealthDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+    "apiHealthDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+    "inferenceHealthDigest": "ce13fe88b39455462da7faf88226371c800fe782bf03d6bac6f8aa5d2793029d",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T15:13:44+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T15:13:53+00:00",
+    "vsixSha256": "ec2a5cf58a02a1e8775768cd3586ab5e933da36291d6acc997ad5cfd538222ff",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "guideIllustrationsMatchedOnLocalAndPublic": {
+    "guide-workbench-rc6.png": "8f6736d9ee5f72eace7d60b0dd54f08407eb21cb962bdffea833f33f37a54722",
+    "guide-picker.webp": "af84819affb50dec666e472672d029ed846d4401d751f3df3ed5f426ed740912",
+    "guide-quota.webp": "80cf2a6b0a6d331bf76f656ae456523caa837f713520e2df92ea328cdb1de7e0",
+    "guide-connections.webp": "9effd68e20f906e5670ffa804302ca827dbd6fb0db570b3899f09f027b948f93",
+    "guide-models.webp": "1d72e04a491d73957b27388494ed803f26884ff23adac9ed02d745b207f70e51"
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }

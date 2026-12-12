@@ -4,6 +4,8 @@
 
 Il candidato `ce13fe88b394` dai sorgenti `778dde54b254` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-terminal-guide-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `ce13fe88b394` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 Il terminale mostra sessioni e percorso di avvio in riquadri separati. La Guida nelle impostazioni parte dalla prima sezione e descrive i flussi attuali.
 
 **12 dicembre 2026 · Nomi dei server e terminale**
