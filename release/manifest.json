@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T17:19:39+00:00",
+  "generatedAt": "2026-12-12T17:25:17+00:00",
   "revision": "70ed61d00670e3134b4f727d74ff55677477e423",
   "qualificationRevision": "70ed61d00670e3134b4f727d74ff55677477e423",
   "sourceRevision": "70ed61d00670e3134b4f727d74ff55677477e423",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-conversation-tools-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "7da47311bf34d55475baf2e7bd8a7e886eb3db209001b3147270656c9c3373a7",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -125,10 +125,13 @@
   "artifactPublication": {
     "sourceCommit": "70ed61d00670e3134b4f727d74ff55677477e423",
     "status": "qualified",
-    "runtimeArtifactDigest": "95d9fee0cde551f4f43f12f6969df8d8574fde19c3e7aa4fb5cbf9b7416bc9ac"
+    "runtimeArtifactDigest": "95d9fee0cde551f4f43f12f6969df8d8574fde19c3e7aa4fb5cbf9b7416bc9ac",
+    "commit": "ae096e83802eca52e5d61e88bd7d108f6e3a7a58"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "ae096e83802eca52e5d61e88bd7d108f6e3a7a58",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49003067763"
   },
   "qualificationScope": "conversation-tools",
   "historicalOperationalConfiguration": {
