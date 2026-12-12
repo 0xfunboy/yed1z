@@ -97,6 +97,23 @@ test('an observed HTTPS source outside publisher shortcuts yields actual page te
     assert.equal(followup.provider,'Documentation');assert.equal(followup.sources[0].retrieval,'page');
 });
 
+test('large HTML references keep bounded excerpts and reject oversize declared and streamed bodies', async t => {
+    const url='https://docs.example.com/api/streams.html';
+    const html='<nav>'+'n'.repeat(860000)+'</nav><main><p>High water mark in bytes.</p></main>';
+    const mock=t.mock.method(publicDocumentTransport,'fetch',async()=>({url,response:new Response(html,{headers:{'Content-Type':'text/html'}})}));
+    const page=await openWebSource(url,signal());
+    assert.equal(page.retrieval,'page');
+    assert.equal(page.document?.bytes,Buffer.byteLength(html));
+    assert.match(page.excerpt,/High water mark/);
+    assert.ok(Buffer.byteLength(page.excerpt)<=12*1024);
+    for (const declared of [true,false]) {
+        const headers=new Headers({'Content-Type':'text/html'});
+        if (declared) headers.set('Content-Length',String(2*1024*1024+1));
+        mock.mock.mockImplementation(async()=>({url,response:new Response(declared?html:'x'.repeat(2*1024*1024+1),{headers})}));
+        await assert.rejects(openWebSource(url,signal()),{code:'WEB_SOURCE_LIMIT'});
+    }
+});
+
 test('public document byte limit and unsupported content cannot be reported as a successful page read', async t => {
     const mock=t.mock.method(publicDocumentTransport,'fetch',async(input:string|URL)=>({url:String(input),response:new Response('x'.repeat(256*1024+1),{headers:{'Content-Type':'text/plain'}})}));
     await assert.rejects(openWebSource('https://docs.example.com/reference',signal()),{code:'WEB_SOURCE_LIMIT'});
