@@ -532,10 +532,18 @@ export class WorkbenchServers {
         this.assertVisibleFolder(actor, target, cwd, false, record);
         return { serverId: record.id, label: record.label, target, cwd };
     }
-    async createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ServerAttestation> {
-        assert(Object.keys(input).every(key => ['parent','name','projectId','rebind'].includes(key)) &&
-            (input.rebind===undefined || input.rebind===true && input.projectId!==undefined),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova cartella.');
-        assert(validFolderName(input.name) && !workbenchProtectedPath(input.name),400,'FOLDER_NAME','Inserisci un nome di cartella valido, senza percorso.');
+    createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal) {
+        return this.createEntry(user,serverId,input,signal,'folder');
+    }
+    createFile(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal) {
+        return this.createEntry(user,serverId,input,signal,'file');
+    }
+    private async createEntry(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal, kind: 'folder' | 'file') {
+        const folder = kind === 'folder';
+        const allowed = folder ? ['parent','name','projectId','rebind'] : ['parent','name'];
+        assert(Object.keys(input).every(key => allowed.includes(key)) &&
+            (input.rebind===undefined || input.rebind===true && input.projectId!==undefined),400,'FOLDER_INPUT','Indica la cartella superiore e il nome della nuova voce.');
+        assert(validFolderName(input.name) && !workbenchProtectedPath(input.name),400,'FOLDER_NAME','Inserisci un nome valido, senza percorso.');
         const projectId = input.projectId === undefined ? undefined : str(input.projectId,'Progetto');
         const actor = this.actor(user), record = this.record(actor,serverId), target = this.target(record);
         const scope = this.root(record,target), parentPath = path.posix.resolve(scope.absolute,relative(scope.absolute,str(input.parent,'Cartella superiore',4096)));
@@ -544,7 +552,7 @@ export class WorkbenchServers {
             const actorNow = this.actor(user), current = this.record(actorNow,serverId);
             operator(actorNow);
             assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','Accesso al server cambiato.');
-            assert(this.usable(actorNow,current),403,'SERVER_USE','Serve l’accesso developer per creare una cartella.');
+            assert(this.usable(actorNow,current),403,'SERVER_USE','Serve l’accesso developer per creare file e cartelle.');
             if (projectId) {
                 const project = this.store.projectFor(actorNow,projectId);
                 assert(!project.serverConversationHome || !input.rebind,409,'SERVER_CONTEXT','Seleziona la cartella della conversazione.');
@@ -595,19 +603,30 @@ export class WorkbenchServers {
                 assert(!expected || expected.machineIdentity===parent.machineIdentity,409,'WORKSPACE_CHANGED','Il runner raggiunge una macchina diversa dal server del progetto.');
             }
             try {
-                const result = await execute({target,workspace,operation:{kind:'prepare',parentIdentity:parent.directoryIdentity},
-                    signal,assertWritable,approve:async approval=>approval.kind==='write'});
-                assert(result.ok,409,'FOLDER_CREATE','Impossibile creare la cartella. Controlla il percorso e aggiorna l’elenco.');
+                const result = folder
+                    ? await execute({target,workspace,operation:{kind:'prepare',parentIdentity:parent.directoryIdentity},
+                        signal,assertWritable,approve:async approval=>approval.kind==='write'})
+                    : await execute({target,workspace:path.posix.dirname(workspace),operation:{kind:'write',boundedPath:true,path:path.posix.basename(workspace),content:''},
+                        signal,assertWritable,approve:async approval=>{
+                            if (approval.kind!=='write') return false;
+                            const current=await this.verify(actor,serverId,parentPath,signal);
+                            assert(parent.directoryIdentity===current.directoryIdentity && parent.machineIdentity===current.machineIdentity,
+                                409,'WORKSPACE_CHANGED','La cartella superiore è cambiata. Aggiorna l’elenco.');
+                            return true;
+                        }});
+                assert(result.ok,409,folder?'FOLDER_CREATE':'FILE_CREATE','Creazione non riuscita. Controlla il percorso e aggiorna l’elenco.');
             } catch (error) {
                 if (error instanceof RemoteExecutionUncertainError) {
-                    throw new AppError(409,'FOLDER_CREATE_UNCERTAIN','Il server non ha confermato la creazione. Aggiorna l’elenco prima di riprovare.');
+                    throw new AppError(409,folder?'FOLDER_CREATE_UNCERTAIN':'FILE_CREATE_UNCERTAIN','Il server non ha confermato la creazione. Aggiorna l’elenco prima di riprovare.');
                 }
                 if (error instanceof Error && error.message.includes('Runner capabilities'))
-                    throw new AppError(409,'RUNNER_FOLDER_REQUIRED','Aggiorna il runner per creare cartelle su questo server.');
+                    throw new AppError(409,'RUNNER_FOLDER_REQUIRED','Aggiorna il runner per creare file e cartelle su questo server.');
+                if (!folder && error instanceof Error && (/EEXIST|existing file requires/u.test(error.message)))
+                    throw new AppError(409,'FILE_EXISTS','Esiste già un file con questo nome.');
                 throw error;
             }
             await assertWritable();
-            return await this.verify(actor,serverId,destination,signal);
+            return folder ? await this.verify(actor,serverId,destination,signal) : await this.file(actor,serverId,destination,signal);
         } finally { unlock(); }
     }
     async file(user:User,serverId:string,proposed:string,signal?:AbortSignal):Promise<WorkspaceFile> {

@@ -511,7 +511,7 @@ test('composer model picker syncs to conversation route unless user picked anoth
   assert.equal(missionBadge.hidden, false);
 });
 
-test('server selector and Explorer quick actions support folder creation, relative path copy, and server terminal view; restricted for non-operators', async t => {
+test('server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder', async t => {
   const f = await realUi(t, 'admin');
   const rootPath = f.app.config.targets[0]!.workspaceRoot;
   await mkdir(path.join(rootPath, 'existing-dir'), { recursive: true });
@@ -529,6 +529,7 @@ test('server selector and Explorer quick actions support folder creation, relati
   trigger.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80 }));
   await eventually(() => !!f.root.querySelector('.wb-context-menu'), 'Context menu did not open on #project-select');
   const labels = [...f.root.querySelectorAll('.wb-context-menu button')].map(b => b.textContent?.trim());
+  assert.ok(labels.includes('Nuovo file…'));
   assert.ok(labels.includes('Nuova cartella…'));
   assert.ok(labels.includes('Copia percorso'));
   assert.ok(labels.includes('Copia percorso dalla root'));
@@ -566,6 +567,21 @@ test('server selector and Explorer quick actions support folder creation, relati
   const createdStat = await stat(path.join(rootPath, 'existing-dir', 'created-from-menu'));
   assert.equal(createdStat.isDirectory(), true);
 
+  const explorer = f.root.querySelector('#navigation-sidebar')!;
+  const createFile = explorer.querySelector<HTMLButtonElement>('[aria-label="Nuovo file…"]')!;
+  createFile.click();
+  f.root.querySelector<HTMLInputElement>('dialog[open] input')!.value = 'created.txt';
+  f.root.querySelector<HTMLFormElement>('dialog[open] form')!.dispatchEvent(new f.dom.window.Event('submit', { cancelable: true }));
+  await eventually(() => !!findButton('created.txt', explorer), 'New file missing in Explorer');
+  assert.equal((await stat(path.join(rootPath,'created.txt'))).size, 0);
+  findButton('created.txt', explorer)!.click();
+  const newConversation = () => f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!;
+  await eventually(() => newConversation().disabled, 'Home can still open a conversation during a file preview');
+  newConversation().click();
+  assert.equal(f.app.store.all<Conversation>('conversation').length,0);
+  f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  assert.equal(newConversation().disabled,false);
+
   // Open terminal directly in `existing-dir`
   await eventually(() => !!findButton('existing-dir', f.root.querySelector('#navigation-sidebar')!), 'Explorer tree missing existing-dir after folder creation');
   const currentDirRow = f.button('existing-dir', f.root.querySelector('#navigation-sidebar')!);
@@ -591,7 +607,7 @@ test('server selector and Explorer quick actions support folder creation, relati
   await eventually(() => screen.textContent!.includes('PTY-verified'), 'Reconnect did not restore the full terminal snapshot');
 
   // Close terminal cleanly before test cleanup
-  f.button('Chiudi terminale', f.root.querySelector('#page-view .wb-terminal-page')!).click();
+  f.button('Chiudi scheda', f.root.querySelector('#page-view .wb-terminal-page')!).click();
   await eventually(() => f.app.terminals.list(f.identity.user).length === 0, 'Terminal did not close');
 });
 

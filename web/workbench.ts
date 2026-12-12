@@ -22,6 +22,7 @@ export interface FolderPickerOptions { serverId?: string; initialPath?: string; 
 export interface WorkbenchOptions {
   navigate(view: string): void;
   refresh(): void | Promise<void>;
+  onFilePreviewChange?(previewing: boolean): void;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
   hasMission?(): boolean;
   bindEditor?(): void | Promise<void>;
@@ -91,6 +92,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const expandedFolders = new Set<string>();
   const treePages = new Map<string, DirectoryListing>();
   let currentFile: string | undefined, currentConversationId: string | undefined;
+  const fileDialogs = new Set<HTMLDialogElement>();
+  const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
   const files = new Map<string, WorkspaceFile>();
   const dialogs = new Set<HTMLDialogElement>(), cleanups: Array<() => void> = [];
   let contextMenuState: { anchor: HTMLElement; close(): void } | undefined;
@@ -161,14 +164,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu); menu.querySelector('button')?.focus(); doc.addEventListener('pointerdown', outside); contextMenuState = { anchor, close: remove };
   };
   function createFolderDialog(parentPath: string, server: WorkbenchServer, onCreated?: (createdPath: string) => void): void {
+    createEntryDialog(parentPath, server, 'folder', onCreated);
+  }
+  function createEntryDialog(parentPath: string, server: WorkbenchServer, kind: 'folder' | 'file', onCreated?: (createdPath: string) => void): void {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(t('Nuova cartella', 'New folder'), `${server.label} · ${parentPath}`);
+    const file = kind === 'file';
+    const { dialog: modal, body } = dialog(file ? t('Nuovo file','New file') : t('Nuova cartella', 'New folder'), `${server.label} · ${parentPath}`);
     const form = el('form', undefined, 'wb-folder-create');
     const name = el('input');
-    const label = el('label', t('Nome della nuova cartella', 'New folder name'), 'wb-field');
+    const label = el('label', file ? t('Nome del file','File name') : t('Nome della nuova cartella', 'New folder name'), 'wb-field');
     name.required = true; name.maxLength = 120;
     label.append(name);
-    const submit = el('button', t('Crea cartella', 'Create folder'), 'wb-button primary');
+    const submit = el('button', file ? t('Crea file','Create file') : t('Crea cartella', 'Create folder'), 'wb-button primary');
     submit.type = 'submit';
     const cancel = button(t('Annulla', 'Cancel'), () => modal.close());
     const actionsRow = el('div', undefined, 'wb-actions');
@@ -187,12 +194,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         return;
       }
       submit.disabled = cancel.disabled = true;
-      void api.request<ServerAttestation>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/folders`, {
+      void api.request<ServerAttestation | WorkspaceFile>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/${file ? 'file' : 'folders'}`, {
         parent: parentPath,
         name: name.value,
       }).then(created => {
         if (!valid(captured) || !modal.isConnected) return;
-        if (created.targetId && created.targetId !== server.targetId) {
+        if ('targetId' in created && created.targetId && created.targetId !== server.targetId) {
           throw new Error(t('Il server della cartella non corrisponde alla selezione.', 'The folder server does not match your selection.'));
         }
         modal.close();
@@ -207,6 +214,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function serverRootActions(server: WorkbenchServer, path: string, onFolderCreated?: () => void): Array<{ label: string; action(): void }> {
     const result: Array<{ label: string; action(): void }> = [];
     if (canCreateFolder(server)) {
+      result.push({ label: t('Nuovo file…', 'New file…'), action: () => { createEntryDialog(path, server, 'file', onFolderCreated); } });
       result.push({ label: t('Nuova cartella…', 'New folder…'), action: () => { createFolderDialog(path, server, onFolderCreated); } });
     }
     result.push({ label: t('Copia percorso', 'Copy path'), action: () => { void copy(path); } });
@@ -477,6 +485,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       });
       toolbar.append(rootCode, iconButton(t('Aggiorna file','Refresh files'), refreshExplorer, 'refresh'));
       if (canCreateFolder(activeServer)) {
+        toolbar.append(iconButton(t('Nuovo file…', 'New file…'), () => {
+          createEntryDialog(activeRoot, activeServer, 'file', refreshExplorer);
+        }, 'filePlus'));
         toolbar.append(iconButton(t('Nuova cartella…', 'New folder…'), () => {
           createFolderDialog(activeRoot, activeServer, refreshExplorer);
         }, 'folderPlus'));
@@ -552,20 +563,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const baseRoot = directory?.rootPath ?? rootPath ?? '';
       const result: Array<{ label: string; action(): void }> = [];
       if (server && entry.kind === 'directory' && canCreateFolder(server)) {
-        result.push({
-          label: t('Nuova cartella…', 'New folder…'),
-          action: () => {
-            createFolderDialog(entry.path, server, () => {
-              const rel = relativePath(entry.path, baseRoot);
-              if (rel) expandedFolders.add(rel);
-              directory = undefined;
-              treePages.clear();
-              search.value = '';
-              ++searchRevision;
-              void renderProjectFiles();
-            });
-          },
-        });
+        const refreshBranch = () => {
+          const rel = relativePath(entry.path, baseRoot);
+          if (rel) expandedFolders.add(rel);
+          directory = undefined;
+          treePages.clear();
+          search.value = '';
+          ++searchRevision;
+          void renderProjectFiles();
+        };
+        result.push(
+          { label: t('Nuovo file…','New file…'), action: () => createEntryDialog(entry.path, server, 'file', refreshBranch) },
+          { label: t('Nuova cartella…', 'New folder…'), action: () => createFolderDialog(entry.path, server, refreshBranch) },
+        );
       }
       result.push(
         {label:t('Copia percorso','Copy path'),action:()=>{void copy(entry.path);}},
@@ -796,6 +806,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (!current()) return;
       if (shell.hasAttribute('data-awaiting-chat')) {
         const preview = dialog(entry.name,entry.path);
+        fileDialogs.add(preview.dialog);
+        updatePreview();
+        preview.dialog.addEventListener('close', () => { fileDialogs.delete(preview.dialog); updatePreview(); }, { once: true });
         preview.body.append(el('pre',file.content,'wb-code')); return;
       }
       files.set(entry.path, file); options.navigate('control'); showFile(entry.path);
@@ -804,6 +817,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function showFile(path: string | undefined) {
     ++previewRequest;
     currentFile = path; const conversation = q('.conversation'); conversation.dataset.document = path ? 'file' : 'chat';
+    updatePreview();
     const tabs = q('#wb-document-tabs'), editor = q('#wb-file-editor'); tabs.replaceChildren(); tabs.hidden = !files.size; editor.replaceChildren(); editor.hidden = !path;
     if (files.size) {
       const chat = button(t('Chat', 'Chat'), () => { showFile(undefined); tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }, 'conversations'); chat.setAttribute('role', 'tab'); chat.setAttribute('aria-selected', String(!path)); tabs.append(chat);

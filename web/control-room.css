@@ -246,8 +246,9 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .welcome h2 { overflow-wrap: anywhere; }
 :root[data-theme] .control-room-shell .messages > .message { width: 100%; max-width: none; margin-inline: 0; }
 :root[data-theme] .control-room-shell .messages > .message.user {
-  --message-divider: color-mix(in srgb, var(--muted) 78%, var(--room-selection));
+  --message-divider: color-mix(in srgb, var(--muted) 38%, var(--room-selection));
   width: fit-content;
+  min-inline-size: min(230px, 94%);
   max-width: min(94%, 46rem);
   margin-inline-start: auto;
   background: var(--room-selection);
@@ -664,13 +665,22 @@ body:has(.control-room-interface) { padding: 0; }
     min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   #app select:where(:not([multiple], [size]))::picker(select) {
-    box-sizing: border-box; inline-size: anchor-size(self-inline); min-inline-size: 0;
+    box-sizing: border-box;
+    inline-size: anchor-size(self-inline); min-inline-size: 0;
     max-block-size: min(320px, 42dvh); overflow: auto;
     padding: 3px; border: 1px solid var(--line); border-radius: 0;
     background: var(--raised); color: var(--text); box-shadow: var(--surface-shadow); font: inherit;
   }
   #app select:where(:not([multiple], [size])) option {
-    padding: 6px 8px; white-space: normal; overflow-wrap: anywhere;
+    padding: 6px 8px; white-space: normal; overflow-wrap: break-word;
+  }
+  #app .composer select:where(:not([multiple], [size]))::picker(select) {
+    inline-size: max-content;
+    min-inline-size: min(156px, calc(100dvw - 24px));
+    max-inline-size: calc(100dvw - 24px);
+  }
+  #app .composer select:where(:not([multiple], [size])) option {
+    white-space: nowrap;
   }
   #app select:where(:not([multiple], [size])) option:enabled:is(:hover, :focus-visible, :checked) { background: var(--hover); }
 }
@@ -868,3 +878,21 @@ body:has(.control-room-interface) { padding: 0; }
 .working-folder-choice-group > .server-root-path,.working-folder-choice-group > .text-button { margin-inline-start:.5rem; }
 .chat-folder-scope { display:inline-grid; place-items:center; inline-size:32px; block-size:32px; }
 .chat-folder-scope .icon { width:17px; height:17px; }
+.chat-folder-dialog .dialog-body { display: grid; gap: 12px; }
+.chat-folder-location {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+.chat-folder-icon { display: grid; place-items: center; padding: 6px; color: var(--accent); background: var(--accent-soft); }
+.chat-folder-details { display: grid; gap: 3px; }
+.chat-folder-heading, .chat-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.chat-folder-kind { color: var(--muted); font-size: 11px; }
+.chat-folder-path { overflow-wrap: anywhere; font-size: 12px; }
+.chat-folder-dialog .dialog-body p { margin: 0; }
+.attachment-formats { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 4px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.attachment-formats dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }

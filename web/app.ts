@@ -261,6 +261,10 @@ export class ControlRoom {
     this.workbench = mountWorkbench(root, api, {
       navigate: view => { if (views.includes(view as View)) this.goToView(view as View); },
       refresh: () => this.refresh(),
+      onFilePreviewChange: previewing => {
+        this.previewingFile = previewing;
+        this.updateNewConversationButtons();
+      },
       setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
       hasMission: () => !this.choosingHome && !!this.drawerMission,
       openEditorProject: () => this.openEditorProject(),
@@ -1670,7 +1674,7 @@ export class ControlRoom {
     const people = this.q('#add-developer');
     people.hidden = this.serverConversationMode() || !this.project || !this.data.workbenchFeatures?.projectDevelopers;
     people.lastChild!.textContent = this.t(this.managesProject ? 'Gestisci sviluppatori' : 'Team della cartella');
-    this.q<HTMLButtonElement>('#new-conversation').disabled = this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite;
+    this.updateNewConversationButtons();
     for (const view of ['knowledge', 'releases'] as const) {
       const nav = this.q(`[data-view="${view}"]`); nav.querySelector('.dot-badge')?.remove();
       const count = view === 'knowledge' ? this.data.memories.filter(item => item.projectId === this.projectId && item.status === 'candidate').length : this.data.runs.filter(item => item.projectId === this.projectId && item.status === 'awaiting_release').length;
@@ -3656,6 +3660,7 @@ export class ControlRoom {
       const create = project ? this.button(this.t('Nuova conversazione'), async () => { await this.newConversation(); }, { className: 'button primary', icon: 'plus' })
         : this.button(this.t('Nuovo progetto'), () => { this.q('#new-project').click(); }, { className: 'button primary', icon: 'plus' });
       create.id = project ? 'home-new-conversation' : 'home-new-project';
+      if (project) create.disabled = this.previewingFile;
       inner.append(create);
     }
     if (project) {
@@ -3690,7 +3695,7 @@ export class ControlRoom {
     head.append(title);
     if (active?.canCreate) {
       const create = this.button(this.t('Nuova conversazione'),async () => { await this.newConversation(); },{className:'button primary',icon:'plus'});
-      create.id = 'home-new-conversation'; head.append(create);
+      create.id = 'home-new-conversation'; create.disabled = this.previewingFile; head.append(create);
     } else if (!active && this.operator) {
       head.append(this.button(this.t('Gestisci server'),() => {
         this.setView('servers');
@@ -3882,10 +3887,18 @@ export class ControlRoom {
     const destination = this.chatWorkspace();
     if (destination?.blocked) return;
     const machine = destination?.machine ?? this.workspaceLocation(project).server;
-    const {dialog,body} = this.modal(this.t('Cartella della chat'),this.serverConversationMode() ? machine : project.name);
-    body.append(this.el('strong','chat-folder-server',machine));
-    const description = this.el('p','fine-print',scoped ? this.t('Questa chat lavora nella cartella selezionata.') : this.serverConversationMode() ? (this.english ? 'This conversation starts in the server directory.' : 'Questa conversazione parte dalla cartella del server.') : this.t('Questa chat lavora nella radice del progetto.'));
-    body.append(description,this.el('code','server-root-path',scoped ?? base));
+    const {dialog,body} = this.modal(this.t('Cartella della chat'),'', 'chat-folder-dialog');
+    const location = this.el('div','chat-folder-location');
+    const symbol = this.el('span','chat-folder-icon');
+    symbol.append(this.icon('folder'));
+    const details = this.el('div','chat-folder-details');
+    const heading = this.el('div','chat-folder-heading');
+    heading.append(this.el('strong','chat-folder-server',machine),this.el('span','chat-folder-kind',scoped ? this.t('Sottocartella') : this.t('Radice')));
+    const directory = this.el('code','chat-folder-path',scoped ?? base ?? '—');
+    directory.title = scoped ?? base ?? '';
+    details.append(heading,directory);
+    location.append(symbol,details);
+    body.append(location);
     if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
     const local=!!project.editorFolder?.deviceRoot;
     if (local && project.editorFolder?.device!==this.host?.localDevice) {
@@ -3904,7 +3917,8 @@ export class ControlRoom {
       await this.loading; await this.refresh(); dialog.close();
     };
     const error=this.el('p','form-error'); error.hidden=true;
-    const choose=this.button(this.t(local ? 'Scegli una cartella' : 'Scegli o crea una cartella'),()=>{
+    const actions = this.el('div','chat-folder-actions');
+    const choose=this.button(this.t('Cambia cartella'),()=>{
       if (local) return this.formAction(choose,error,()=>save('choose'));
       if (serverId && base) return this.workbench.openFolderPicker({serverId,initialPath:scoped ?? base,chatRoot:base,createForProjectId:project.id,
         onSelect:async selected=>{
@@ -3912,16 +3926,16 @@ export class ControlRoom {
           await save('choose',selected.path);
         }});
     },{className:'button primary',icon:'folder'});
-    body.append(choose);
+    actions.append(choose);
     if (local) {
       const create=this.button(this.t('Nuova cartella'),()=>this.formAction(create,error,()=>save('create')),{className:'button subtle',icon:'folderPlus'});
-      body.append(create);
+      actions.append(create);
     }
     if (scoped) {
       const reset=this.button(this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
-      body.append(reset);
+      actions.append(reset);
     }
-    body.append(error);
+    body.append(actions,error);
   }
 
   private conversationWorkspace(): HTMLElement | undefined {
@@ -7532,10 +7546,17 @@ export class ControlRoom {
     });
   }
 
+  private previewingFile = false;
+
+  private updateNewConversationButtons(): void {
+    const disabled = this.previewingFile || (this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('#new-conversation, #home-new-conversation')) button.disabled = disabled;
+  }
+
   private async newConversation(): Promise<Conversation | undefined> {
     const server = this.serverConversationMode() ? this.activeServerEntry() : undefined;
     if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
-    if (!this.canWrite || this.creatingConversation) return;
+    if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
     const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
     const selectedServer = this.homeServerId;
     const previousView = this.view, homePhase = this.homePhase;
@@ -7815,8 +7836,14 @@ export class ControlRoom {
     const full = this.selectedAttachments.length >= 12;
     actions.append(this.button(this.t('Scegli file…'), () => { dialog.close(); this.q<HTMLInputElement>('#file-input').click(); }, { className: 'button primary full', icon: 'upload', disabled: full }));
     if (this.api.native && this.api.attachSelection) actions.append(this.button(this.t('Allega la selezione di VS Code'), () => { dialog.close(); this.api.attachSelection?.(); }, { className: 'button full', icon: 'code', disabled: full }));
-    body.append(actions, this.el('p', 'fine-print', this.t('Testo e Markdown fino a 1 MiB · PDF, DOCX e immagini fino a 5 MiB')),
-      this.el('p', 'fine-print', this.t('Immagini supportate: PNG, JPEG, WebP e GIF.')));
+    const formats = this.el('dl','attachment-formats');
+    for (const [label,limit] of [
+      [this.t('Testo e Markdown'),'1 MiB'],
+      [this.t('PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)'),'5 MiB'],
+    ]) {
+      formats.append(this.el('dt','',label),this.el('dd','',limit));
+    }
+    body.append(actions, formats);
     if (full) body.append(this.el('p', 'fine-print', this.t('Puoi allegare fino a 12 file a un messaggio.')));
     const files = this.data!.artifacts.filter(item => item.projectId === this.projectId && item.kind === 'attachment' && (!item.diffSelection || item.diffSelection.conversationId===this.conversationId));
     if (!files.length) return;

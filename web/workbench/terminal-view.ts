@@ -96,6 +96,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let focused = false;
+  let controlsKey = '';
   let lastCols = 100;
   let lastRows = 30;
   let viewError = '';
@@ -136,8 +137,15 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   ime.setAttribute('autocomplete', 'off');
   ime.setAttribute('spellcheck', 'false');
   const quickKeys = el('div', 'wb-terminal-quickkeys');
+  const keyMenu = el('details', 'wb-terminal-keys');
+  const keyTrigger = el('summary', 'wb-button wb-icon-button');
+  const keyLabel = t('Tasti rapidi', 'Quick keys');
+  keyTrigger.title = keyLabel;
+  keyTrigger.setAttribute('aria-label', keyLabel);
+  keyTrigger.append(createIcon(doc, 'keyboard'));
+  keyMenu.append(keyTrigger, quickKeys);
   viewport.append(probe, screen, ime);
-  element.append(header, tabsBar, statusBanner, viewport, quickKeys);
+  element.append(header, statusBanner, viewport);
 
   const inContext = (serverId: string, cwd: string) => {
     if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
@@ -281,14 +289,12 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     sendInput(current.session.id, payload);
   });
 
-  function renderMain() {
-    renderScheduled = false;
-    if (disposed) return;
-    const current = activeEntry();
-    const available = contextSessions();
-    const enabled = !!current && writable(current);
-    ime.disabled = !enabled;
-    for (const key of quickKeys.querySelectorAll('button')) key.disabled = !enabled;
+  function renderControls(current: LiveUiSession | undefined, available: LiveUiSession[], enabled: boolean) {
+    const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, activeServer?.label, activeServerPath,
+      activeCanOpen, activeId, enabled, current?.session.status,
+      available.map(({session}) => [session.id, session.serverLabel, session.cwd, session.kind])]);
+    if (key === controlsKey) return;
+    controlsKey = key;
     header.replaceChildren();
     tabsBar.replaceChildren();
 
@@ -297,9 +303,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       const badge = el('span', 'wb-terminal-badge', current.session.serverLabel);
       const kind = el('span', 'wb-terminal-kind', current.session.kind === 'ssh' ? 'SSH' : t('Locale', 'Local'));
       const cwd = el('code', 'wb-terminal-cwd', current.session.cwd);
+      cwd.title = t('Cartella iniziale', 'Starting folder') + ' · ' + current.session.cwd;
       const state = el('span', `wb-terminal-state ${enabled ? 'running' : 'closed'}`, current.session.status === 'closed'
         ? t('Chiuso', 'Closed') : enabled ? t('Connesso', 'Connected') : t('Input sospeso', 'Input paused'));
-      serverInfo.append(badge, kind, el('span', 'wb-terminal-origin', t('Avvio', 'Started in')), cwd, state);
+      serverInfo.append(badge, kind, cwd, state);
     } else if (activeServer) {
       serverInfo.append(el('span', 'wb-terminal-badge', activeServer.label), el('code', 'wb-terminal-cwd', activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ''));
     } else {
@@ -309,22 +316,19 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     const actions = el('div', 'wb-terminal-actions');
     if (activeServer && activeCanOpen && activeServerPath) {
       const server = activeServer, path = activeServerPath;
-      const launch = button(t('Nuovo terminale', 'New terminal'), () => { void openSession(server.id, path); }, 'plus');
+      const launch = button(t('Nuovo terminale', 'New terminal'), () => { void openSession(server.id, path); }, 'plus', 'wb-button wb-icon-button');
       launch.title += ` · ${server.label} · ${path}`;
       actions.append(launch);
     }
     if (current) {
-      const interrupt = button('Ctrl+C', () => sendInput(current.session.id, '\x03'), 'stop');
-      interrupt.disabled = !enabled;
       actions.append(
-        button(t('Copia percorso iniziale', 'Copy starting path'), () => { void copy(current.session.cwd); }, 'copy'),
-        interrupt,
-        button(t('Pulisci', 'Clear'), () => { current.emulator.clear(); scheduleRender(); ime.focus({ preventScroll: true }); }),
-        button(t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id, true); }, 'refresh'),
-        button(t('Chiudi terminale', 'Close terminal'), () => { void closeSession(current.session.id); }, 'close'),
+        keyMenu,
+        button(t('Copia percorso iniziale', 'Copy starting path'), () => { void copy(current.session.cwd); }, 'copy', 'wb-button wb-icon-button'),
+        button(t('Pulisci', 'Clear'), () => { current.emulator.clear(); scheduleRender(); ime.focus({ preventScroll: true }); }, 'trash', 'wb-button wb-icon-button'),
+        button(t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id, true); }, 'refresh', 'wb-button wb-icon-button'),
       );
     }
-    header.append(serverInfo, actions);
+    header.append(serverInfo, tabsBar, actions);
 
     for (const item of available) {
       const tabWrap = el('div', 'wb-terminal-tab-wrap');
@@ -338,6 +342,16 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       tabsBar.append(tabWrap);
     }
     tabsBar.hidden = available.length === 0;
+  }
+
+  function renderMain() {
+    renderScheduled = false;
+    if (disposed) return;
+    const current = activeEntry();
+    const enabled = !!current && writable(current);
+    ime.disabled = !enabled;
+    for (const key of quickKeys.querySelectorAll('button')) key.disabled = !enabled;
+    renderControls(current, contextSessions(), enabled);
 
     const inputNotice = current?.inputError && current.session.status === 'running' ? t(
       'Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.',
@@ -348,6 +362,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     statusBanner.hidden = !statusBanner.textContent;
 
     if (!current) {
+      keyMenu.open = false;
       viewport.hidden = true;
       quickKeys.hidden = true;
       screen.replaceChildren();
@@ -365,7 +380,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         empty.append(launch);
       }
       element.querySelector('#wb-terminal-empty')?.remove();
-      tabsBar.after(empty);
+      statusBanner.after(empty);
       return;
     }
 

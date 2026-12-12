@@ -456,6 +456,6 @@ test('existing project on an authorized registered server offers chat scope and 
   assert.equal(scope.title,'/srv/team/checkout');
   scope.click();
   const dialog=f.root.querySelector('dialog[open]')!;
-  assert.ok(f.buttonText('Scegli o crea una cartella',dialog));
+  assert.ok(f.buttonText('Cambia cartella',dialog));
   assert.equal(project.serverId,undefined);
 });

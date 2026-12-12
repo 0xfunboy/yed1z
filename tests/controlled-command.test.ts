@@ -158,6 +158,22 @@ test('an explicitly proposed shell and installed npm can run workspace scripts w
     assert.ok(npm.changedFiles?.includes('npm-proof.txt'));
 });
 
+test('a command can run from a home-like root with thousands of bytes of protected mount paths',linux,async t=>{
+    const f=await fixture(t);
+    const entries = Array.from({length: 850}, (_, index) => '.env.'+String(index).padStart(4,'0')+'.'+ 'x'.repeat(77));
+    for (const entry of entries) await writeFile(path.join(f.root,entry),'sentinel');
+    await writeFile(path.join(f.root,'root-script.sh'),'test ! -s "$1" && printf "%s" "root-script-ok" > proof.txt');
+    const result = await execute({
+        target:f.target, workspace:'.', signal:AbortSignal.timeout(24000),
+        operation:{kind:'process',executable:'/usr/bin/bash',args:['root-script.sh',entries.at(-1)!],timeoutMs:18000},
+        approve:async approval=>approval.requiresExplicitApproval === true,
+        recordProcess:()=>{},
+    });
+    assert.equal(result.ok,true,result.output);
+    assert.equal(await readFile(path.join(f.root,'proof.txt'),'utf8'),'root-script-ok');
+    assert.equal(await readFile(path.join(f.root,entries.at(-1)!),'utf8'),'sentinel');
+});
+
 test('timeout and cancellation stop the sandbox and its descendant process without claiming success',linux,async t=>{
     const f=await fixture(t);
     const timed=await f.run({executable:'node',args:['-e','setInterval(()=>{},1000);'],timeoutMs:100});

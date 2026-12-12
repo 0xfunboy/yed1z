@@ -87,17 +87,15 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       const names = ui.el('span', 'message-route-names');
       if (ui.providerLabel) {
         names.append(ui.el('span', 'message-provider', ui.providerLabel));
-        const separator = ui.el('span', 'message-route-separator', ' · ');
-        separator.setAttribute('aria-hidden', 'true');
-        names.append(separator);
       }
       names.append(ui.el('span', 'message-model', ui.modelLabel ?? ui.t('Modello precedente')));
       route.append(names);
       if (ui.inferenceBadge) route.append(ui.inferenceBadge);
     }
     if (ui.observedWorkspace) {
-      const workspace = ui.el('span', 'turn-workspace', 'Workspace · ' + ui.observedWorkspace);
-      workspace.title = (english ? 'Workspace for this turn' : 'Workspace di questo turno') + ' · ' + ui.observedWorkspace;
+      const workspace = ui.el('span', 'turn-workspace');
+      workspace.append(ui.icon('folder'),ui.el('span','turn-workspace-path',ui.observedWorkspace));
+      workspace.title = (english ? 'Folder for this turn' : 'Cartella di questo turno') + ' · ' + ui.observedWorkspace;
       route.append(workspace);
     }
     header.append(route);

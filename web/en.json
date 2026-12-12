@@ -1,4 +1,9 @@
 {
+  "Radice": "Server root",
+  "Sottocartella": "Subfolder",
+  "Cambia cartella": "Change folder",
+  "Testo e Markdown": "Text and Markdown",
+  "PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)": "PDF, DOCX and images (PNG, JPEG, WebP, GIF)",
   "Scegli un server e una conversazione.": "Choose a server and a conversation.",
   "File del progetto": "Project files",
   "Agenti del progetto": "Project agents",

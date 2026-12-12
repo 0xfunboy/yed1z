@@ -316,6 +316,26 @@ test('uncertain effects block a new binding but never prevent authorized inspect
     assert.equal(await readFile(path.join(f.root,'repo','main.ts'),'utf8'),'export const answer = 42;\n');
 });
 
+test('the explorer creates empty files at the root and in folders without overwriting existing files',async t=>{
+    const f=await fixture(t);
+    Object.assign(f.config.targets[0],{workspaceSubdirectoriesOnly:true});
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const route='/api/workbench/servers/configured%3Alocal/file';
+    const input={parent:f.root,name:'notes.txt'};
+    assert.equal((await f.api(f.viewer.token,route,'POST',input)).status,403);
+    assert.equal((await f.api(f.owner.token,route,'POST',{...input,name:'.env'})).status,400);
+    assert.equal((await f.api(f.owner.token,route,'POST',{...input,name:'../notes.txt'})).status,400);
+    const created=await f.api(f.owner.token,route,'POST',input);
+    assert.equal(created.status,201,JSON.stringify(created.data));
+    assert.equal(created.data.path,path.join(f.root,'notes.txt'));
+    assert.equal(created.data.content,'');
+    assert.equal((await f.api(f.owner.token,route,'POST',input)).status,409);
+    const parent=path.join(f.root,'repo');
+    assert.equal((await f.api(f.owner.token,route,'POST',{parent,name:'main.ts'})).status,409);
+    assert.equal(await readFile(path.join(parent,'main.ts'),'utf8'),'export const answer = 42;\n');
+    assert.equal((await f.api(f.owner.token,route,'POST',{parent,name:'new.ts'})).status,201);
+});
+
 test('home namespaces cannot be bound as a whole; journal stays hidden and paginated folders detect change',async t=>{
     const f=await fixture(t);const journal=path.join(f.root,'node-journal');await mkdir(journal);
     Object.assign(f.config.targets[0],{workspaceSubdirectoriesOnly:true,runnerStateDirectory:journal});await f.grant();const project=f.project();
