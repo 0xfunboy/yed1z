@@ -2,7 +2,7 @@
 
 Installa il VSIX della stessa release del coordinator, poi scegli **YED1Z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
 
-Apri **YED1Z: Apri Control Room** dalla palette. Dalla Home scegli un server per vedere le sue conversazioni e il suo albero dei file. In una finestra desktop locale puoi scegliere **Questo PC**. Ogni nuova conversazione parte dalla radice autorizzata. Con **Cartella della chat** puoi scegliere una sottocartella. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
+Apri **YED1Z: Apri Control Room** dalla palette. Dalla Home scegli un server per vedere le sue conversazioni e il suo albero dei file. In una finestra desktop locale attendibile, **Questo PC** mostra il nome della macchina e la cartella utente, ad esempio `C:\Users\Ada` o `/home/ada`. Premi **Usa questa cartella** o **Scegli cartella…** per avviare le nuove chat in una sottocartella. **Apri** nell’Explorer apre il percorso indicato in VS Code. Ogni chat già creata mantiene la propria cartella. Per cambiarla usa **Cartella della chat**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
 
 La chiave del gateway è conservata nel SecretStorage dell'host VS Code. In
 Remote SSH, URL localhost e storage dell'estensione sono relativi a quell'host.

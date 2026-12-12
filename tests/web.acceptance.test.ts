@@ -1003,10 +1003,12 @@ test('Home and the server picker sort displayed machine names naturally in both 
       registered('a','Ábaco'),registered('n','02-EVO-X3'),registered('z10-work','Archivio file','z10')];
     const f = await setup(t,api,win => win.localStorage.setItem('yed1z_lang',language),'');
     const ids = (container: string) => [...f.root.querySelectorAll<HTMLButtonElement>(container+' [data-start-server]')].map(item => item.dataset.startServer);
-    const expected = language === 'it' ? ['n','a','desktop','s','z2','z10','archive'] : ['n','a','s','desktop','z2','z10','archive'];
+    const expected = ['desktop','n','a','s','z2','z10','archive'];
     assert.deepEqual(ids('#native-start'),expected);
+    assert.deepEqual(ids('#native-start .desktop-directory'),['desktop']);
     f.click('#project-select');
     assert.deepEqual(ids('#working-folder-picker'),expected);
+    assert.deepEqual(ids('#working-folder-picker .desktop-directory'),['desktop']);
   }
 });
 
@@ -1033,6 +1035,17 @@ test('the chat badge uses the Home name while pinning the exact registration and
   assert.equal(path.textContent,'/home/dev/app');
   assert.doesNotMatch(label.textContent ?? '',/\bWorkspace\b/u);
   assert.equal(label.parentElement?.querySelector('#page-title')?.textContent,chat.title);
+  const options = f.root.querySelector<HTMLButtonElement>('#chat-options')!;
+  options.click();
+  const settings = f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!;
+  const title = settings.querySelector('.conversation-identity > p')!;
+  const scope = settings.querySelector<HTMLElement>('.conversation-identity .conversation-tool-location')!;
+  assert.equal(title.textContent, chat.title);
+  assert.equal(scope.querySelector('strong')?.textContent, machine.textContent);
+  assert.equal(scope.querySelector('code')?.textContent, path.textContent);
+  assert.equal(scope.style.getPropertyValue('--workspace-hue'), label.style.getPropertyValue('--workspace-hue'));
+  assert.equal(settings.getAttribute('aria-describedby'), title.id + ' ' + scope.id);
+  settings.close();
   const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   input.value='Controlla i file'; input.dispatchEvent(new f.dom.window.Event('input'));
   const send=f.root.querySelector<HTMLButtonElement>('#send')!;
@@ -1054,6 +1067,11 @@ test('the chat badge uses the Home name while pinning the exact registration and
   assert.equal(path.textContent,'Cartella iniziale riservata');
   assert.equal(label.title.includes('/home/dev'),false);
   assert.equal(send.disabled,true);
+  options.click();
+  const restricted = f.root.querySelector<HTMLDialogElement>('.conversation-options-dialog[open]')!;
+  assert.equal(restricted.querySelector('.conversation-identity > p')?.textContent, chat.title);
+  assert.equal(restricted.querySelector('.conversation-tool-location'), null);
+  restricted.close();
 });
 
 test('Home and sidebar group verified machines while project creation pins the selected registration and root', async t => {

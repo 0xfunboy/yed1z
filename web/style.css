@@ -4959,6 +4959,30 @@ button.activity-compact-model:hover { color:var(--text); }
   margin-inline-start: auto;
   padding: 1px;
 }
+.wb-editor-explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+/* Keep the selected folder name visible. The bdi keeps the actual path left to right. */
+.wb-editor-explorer > .wb-explorer-path {
+  direction: rtl;
+  text-align: left;
+  font: 12px/1.4 var(--mono);
+}
+.wb-editor-explorer > .wb-explorer-path:focus {
+  overflow-x: auto;
+  scrollbar-width: none;
+  text-overflow: clip;
+  outline-offset: -2px;
+}
+.wb-editor-explorer > .wb-button {
+  padding-inline: var(--room-gap);
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--raised);
+}
+.wb-editor-explorer > .wb-button:hover:enabled { background: var(--hover); }
 .wb-help { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0; overflow-wrap: anywhere; }
 .wb-error { font-size: 11px; line-height: 1.5; color: var(--danger, #ef7e84); overflow-wrap: anywhere; padding: 7px; border: 1px solid currentColor; border-radius: 3px; }
 .wb-folder-heading { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 3px 5px; overflow-wrap: anywhere; }

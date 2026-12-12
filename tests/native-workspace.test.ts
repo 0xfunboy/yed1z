@@ -88,24 +88,56 @@ test('a project can create a folder on the local PC and open the native Explorer
   assert.equal(api.calls.some(call=>call.path.endsWith('/folders') || call.path.endsWith('/workspace/bind')),false);
 });
 
-test('local desktop Explorer opens the trusted home before the first conversation',async t=>{
-  const api = new FixtureApi(); api.native = true;
-  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,serverConversations:true};
-  let opened = 0;
-  Object.assign(api,{
+for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection scopes new chats and Explorer to the selected folder under '+home,async t=>{
+  const windows = home.startsWith('C:'), root = windows ? 'C:\\Users' : home;
+  const path = home + (windows ? '\\Lavoro' : '/Lavoro'), device = 'a'.repeat(64);
+  class DesktopApi extends FixtureApi {
+    override native = true;
+    opened:string[] = [];
+    cancelled = true;
     onHost(listener:(host:HostContext)=>void) {
-      listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localServerRoot:'C:\\Users',localDevice:'a'.repeat(64)});
+      listener({endpoint:'https://yed1z.ai',host:'Desktop',machine:'PC-WORK',trusted:true,localServerRoot:root,localUserHome:home,localDevice:device});
       return ()=>{};
-    },
-    async openDesktopRoot() { opened++; return 'requested'; }
-  });
+    }
+    async chooseDesktopWorkspace(action:string) {
+      return this.cancelled ? undefined : {id:'choice',path:action==='choose' ? path : home};
+    }
+    async openDesktopRoot(folder:string) { this.opened.push(folder); return 'requested' as const; }
+    override async request<T>(method:string,url:string,body?:any):Promise<T> {
+      if (url !== '/api/conversations/editor') return super.request<T>(method,url,body);
+      this.calls.push({method,path:url,body});
+      const chat = {...this.state.conversations[0]!,id:'new-local-chat',messages:[],
+        editorChatFolder:{path,workspace:'Lavoro',directoryIdentity:'one',rootIdentity:'two'}};
+      this.state.conversations.push(chat);
+      return structuredClone(chat) as T;
+    }
+  }
+  const api = new DesktopApi();
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,serverConversations:true,editorWorkspace:true,editorSessions:true};
+  const project = api.state.projects[0]!;
+  delete project.targetId; delete project.workspace;
+  project.editorFolder = {host:'PC-WORK',path:root,device,deviceRoot:true};
   const f = await setup(t,api,undefined,'');
+  const dialog = '.desktop-workspace-dialog[open]';
+  assert.equal(f.root.querySelector('#native-start .desktop-directory .server-entry-name')?.textContent,'PC-WORK');
   f.click('#native-start [data-start-server="desktop"]');
+  assert.equal(f.root.querySelector(dialog+' code')?.textContent,home);
+  f.click('[data-desktop-action=choose]'); await f.flush();
+  assert.ok(f.root.querySelector(dialog));
+  assert.equal(f.root.querySelector('#home-new-conversation'),null);
+  api.cancelled = false;
+  f.click('[data-desktop-action=choose]'); await f.flush();
+  assert.equal(f.root.querySelector(dialog),null);
+  assert.equal(f.root.querySelector('.desktop-current-folder code')?.textContent,path);
   f.click('#wb-activitybar [data-activity="explorer"]');
-  f.buttonText('Apri in Explorer di VS Code',f.root.querySelector('#wb-context-panel')!).click();
-  assert.equal(opened,1);
-  assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,'C:\\Users');
-  assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations'].includes(call.path)),false);
+  f.buttonText('Apri',f.root.querySelector('#wb-context-panel')!).click();
+  assert.deepEqual(api.opened,[path]);
+  assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
+  assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations','/api/conversations/editor'].includes(call.path)),false);
+  f.click('#home-new-conversation'); await f.flush();
+  assert.deepEqual(api.calls.find(call=>call.path==='/api/conversations/editor')?.body,{projectId:project.id,desktopChoice:'choice'});
+  assert.equal(api.state.conversations[0]?.editorChatFolder,undefined);
+  assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
 });
 
 test('opening a server project from desktop VS Code asks for its verified folder',async t=>{

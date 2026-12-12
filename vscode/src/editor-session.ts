@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
-import type { EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
+import type { EditorChatFolder, EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
@@ -18,6 +18,13 @@ type Selection = { id: string; endpoint: string; generation: number } & (
     { directoryIdentity: string; recommendation: Extract<EditorProjectFolderChoice, { editor: object }> }
 );
 type Connection = { id: string; key: string; stop: AbortController; ready: Promise<void> };
+type DesktopScope = {
+    generation: number;
+    device: string;
+    mount: Pick<EditorMount,'path'|'directoryIdentity'|'deviceRoot'>;
+    home: string;
+};
+type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:EditorChatFolder};
 
 async function observeRegisteredDirectory(selectedPath: string) {
     const path = await realpath(selectedPath);
@@ -28,6 +35,7 @@ async function observeRegisteredDirectory(selectedPath: string) {
 
 export class EditorSessions {
     private selection?: Selection;
+    private desktopChoice?: DesktopChoice;
     private generation = 0;
     private lifetime = new AbortController();
     private readonly connections = new Map<string, Connection>();
@@ -36,8 +44,86 @@ export class EditorSessions {
 
     async desktop() {
         if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders()) return;
-        const root = await selectedDirectory(desktopWorkingRoot(),true);
-        return {localServerRoot:root.path,localDevice:await this.device()};
+        const {mount,device,home} = await this.desktopScope();
+        return {localServerRoot:mount.path,localDevice:device,localUserHome:home};
+    }
+
+    private assertDesktop(generation: number) {
+        if (generation !== this.generation || !vscode.workspace.isTrusted || !supportsLocalProjectFolders() ||
+            !['linux','darwin','win32'].includes(process.platform))
+            throw new Error('Apri una finestra desktop locale e attendibile di VS Code.');
+    }
+
+    private async desktopScope(): Promise<DesktopScope> {
+        const generation = this.generation;
+        this.assertDesktop(generation);
+        const home = await realpath(homedir());
+        const root = await selectedDirectory(desktopWorkingRoot(process.platform,home),true);
+        const device = await this.device();
+        this.assertDesktop(generation);
+        return {mount:{...root,deviceRoot:true},home,generation,device};
+    }
+
+    async desktopPath(path: unknown) {
+        if (typeof path !== 'string' || !path || path.length > 4096 || path.includes('\0'))
+            throw new Error('Percorso del computer non valido.');
+        const {mount,generation} = await this.desktopScope();
+        const folder = await editorChatDirectory(mount,path,{allowLegacyRoot:true});
+        this.assertDesktop(generation);
+        return folder.path;
+    }
+
+    private async pickDesktopFolder(scope: DesktopScope, action: 'home'|'choose'|'create') {
+        const picked = action === 'home' ? scope.home : await chooseLocalProjectFolder(action==='create',{
+            root:scope.home,
+            validate:async(directory,name)=>{
+                this.assertDesktop(scope.generation);
+                if (name && workbenchProtectedPath(name)) throw new Error('Nome cartella riservato.');
+                await editorChatDirectory(scope.mount,directory);
+                this.assertDesktop(scope.generation);
+            },
+        });
+        if (!picked) return;
+        const folder = await editorChatDirectory(scope.mount,picked);
+        this.assertDesktop(scope.generation);
+        return folder;
+    }
+
+    async chooseDesktopWorkspace(client: GatewayClient, action: unknown) {
+        secureEditorEndpoint(client.endpoint);
+        if (action !== 'home' && action !== 'choose') throw new Error('Scelta cartella non valida.');
+        const scope = await this.desktopScope();
+        const folder = await this.pickDesktopFolder(scope,action);
+        if (!folder) return;
+        const id = randomBytes(16).toString('hex');
+        this.desktopChoice = {id,endpoint:client.endpoint,scope,folder};
+        return {id,path:folder.path};
+    }
+
+    private async desktopProof(client: GatewayClient, projectId: string, scope: DesktopScope) {
+        const saved = this.context.globalState.get<EditorMount>(this.preference(client,projectId));
+        if (!saved?.deviceRoot || saved.device !== scope.device || saved.platform !== process.platform ||
+            saved.path !== scope.mount.path || saved.directoryIdentity !== scope.mount.directoryIdentity)
+            throw new Error('La cartella non appartiene a questo computer.');
+        const proof = await this.connect(client,projectId);
+        this.assertDesktop(scope.generation);
+        return proof;
+    }
+
+    async prepareDesktopConversation(client: GatewayClient, projectId: string, id: unknown) {
+        const choice = this.desktopChoice;
+        if (!choice || choice.id !== id || choice.endpoint !== client.endpoint || choice.scope.generation !== this.generation)
+            throw new Error('La scelta della cartella è scaduta. Sceglila di nuovo.');
+        const scope = await this.desktopScope();
+        if (scope.device !== choice.scope.device || scope.home !== choice.scope.home ||
+            scope.mount.path !== choice.scope.mount.path || scope.mount.directoryIdentity !== choice.scope.mount.directoryIdentity)
+            throw new Error('Il computer o la cartella utente sono cambiati. Scegli di nuovo la cartella.');
+        const proof = await this.desktopProof(client,projectId,scope);
+        const folder = await editorChatDirectory(scope.mount,choice.folder.path);
+        this.assertDesktop(scope.generation);
+        if (this.desktopChoice !== choice || folder.path !== choice.folder.path || folder.directoryIdentity !== choice.folder.directoryIdentity)
+            throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+        return {proof,folder:folder.workspace === '.' ? null : folder};
     }
 
     private async device() {
@@ -77,12 +163,9 @@ export class EditorSessions {
 
     async prepareDesktop(client: GatewayClient): Promise<Extract<Selection,{mount:EditorMount}>> {
         secureEditorEndpoint(client.endpoint);
-        if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders() ||
-            !['linux','darwin','win32'].includes(process.platform))
-            throw new Error('Apri una finestra desktop locale e attendibile di VS Code.');
-        const generation = this.generation, folder = await selectedDirectory(desktopWorkingRoot(),true);
+        const {generation,mount:folder,device} = await this.desktopScope();
         const key = randomBytes(32).toString('hex'), keyDigest = sha256(key);
-        const mount: EditorMount = {...folder,deviceRoot:true,host:hostname(),device:await this.device(),
+        const mount: EditorMount = {...folder,host:hostname(),device,
             platform:process.platform as EditorMount['platform'],keyDigest};
         // Save before sending. A retry or another window can recover the credential picked by the coordinator.
         const pending = this.preference(client,'pending-'+keyDigest);
@@ -126,16 +209,10 @@ export class EditorSessions {
     }
 
     async selectChatFolder(client: GatewayClient, projectId: string, action: string) {
-        const proof = await this.connect(client,projectId);
-        const mount = this.context.globalState.get<EditorMount>(this.preference(client,projectId));
-        if (!mount?.deviceRoot) throw new Error('Progetto locale non disponibile.');
-        if (action === 'reset') return {proof,folder:null};
-        const picked = await chooseLocalProjectFolder(action==='create',{root:mount.path,validate:async(directory,name)=>{
-            if (name && workbenchProtectedPath(name)) throw new Error('Nome cartella riservato.');
-            await editorChatDirectory(mount,directory);
-        }});
-        if (!picked) return;
-        const folder = await editorChatDirectory(mount,picked);
+        const scope = await this.desktopScope();
+        const proof = await this.desktopProof(client,projectId,scope);
+        const folder = await this.pickDesktopFolder(scope,action === 'reset' ? 'home' : action === 'create' ? 'create' : 'choose');
+        if (!folder) return;
         return {proof,folder:folder.workspace === '.' ? null : folder};
     }
 
@@ -242,6 +319,7 @@ export class EditorSessions {
         this.lifetime.abort(new Error('La sessione di YED1Z è stata chiusa.'));
         this.lifetime=new AbortController();
         this.selection = undefined;
+        this.desktopChoice = undefined;
         for (const connection of this.connections.values()) connection.stop.abort();
         this.connections.clear();
     }

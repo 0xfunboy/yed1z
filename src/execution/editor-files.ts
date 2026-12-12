@@ -8,7 +8,8 @@ import type { ExecutionApproval } from './types.ts';
 import { COMMAND_SANDBOX } from './controlled-command.ts';
 
 export function desktopWorkingRoot(platform: NodeJS.Platform = process.platform, home = homedir()): string {
-    return platform === 'win32' ? 'C:\\Users' : home;
+    // Keep the registered Windows device for standard profiles and their existing conversations.
+    return platform === 'win32' && path.win32.dirname(path.win32.normalize(home)).toLowerCase() === 'c:\\users' ? 'C:\\Users' : home;
 }
 
 export async function selectedDirectory(directory: string, deviceRoot = false) {
@@ -16,7 +17,7 @@ export async function selectedDirectory(directory: string, deviceRoot = false) {
     const entry = await lstat(canonical);
     const home = await realpath(homedir());
     if (deviceRoot) {
-        const expected = await realpath(desktopWorkingRoot());
+        const expected = await realpath(desktopWorkingRoot(process.platform,home));
         if (entry.isDirectory() && canonical === expected && canonical !== path.parse(canonical).root && !workbenchProtectedPath(canonical))
             return {path:canonical,directoryIdentity:directoryIdentity(entry)};
         throw new Error('La radice del computer locale è cambiata.');
@@ -31,13 +32,25 @@ export async function selectedDirectory(directory: string, deviceRoot = false) {
     return {path:canonical,directoryIdentity:directoryIdentity(entry)};
 }
 
-export async function editorChatDirectory(mount: EditorMount, directory: string): Promise<EditorChatFolder> {
+function normalizedDrive(directory: string): string {
+    return process.platform === 'win32' ? directory.replace(/^[a-z]:/u, drive=>drive.toUpperCase()) : directory;
+}
+
+export async function editorChatDirectory(mount: Pick<EditorMount,'path'|'directoryIdentity'|'deviceRoot'>, directory: string,
+    options: {allowLegacyRoot?:boolean} = {}): Promise<EditorChatFolder> {
     const current = await selectedDirectory(mount.path,mount.deviceRoot);
     if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
         throw new Error('La radice del progetto è cambiata.');
-    const canonical = await realpath(directory);
+    // VS Code can lowercase the drive letter in Uri.fsPath. Do not ignore differences in folder names.
+    const resolved = normalizedDrive(path.resolve(directory));
+    const profile = mount.deviceRoot ? normalizedDrive(await realpath(homedir())) : normalizedDrive(current.path);
+    const legacy = options.allowLegacyRoot && resolved === normalizedDrive(current.path);
+    if (!path.isAbsolute(directory) || directory.split(path.sep).includes('..') || workbenchProtectedPath(directory) ||
+        (!legacy && resolved !== profile && !resolved.startsWith(profile + path.sep)))
+        throw new Error('Scegli una cartella interna alla radice del progetto.');
+    const canonical = await realpath(resolved);
     const relative = path.relative(current.path,canonical);
-    if (path.resolve(directory) !== canonical || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..'+path.sep) || workbenchProtectedPath(canonical))
+    if (resolved !== normalizedDrive(canonical) || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..'+path.sep) || workbenchProtectedPath(canonical))
         throw new Error('Scegli una cartella interna alla radice del progetto.');
     const entry = await lstat(canonical);
     if (!entry.isDirectory()) throw new Error('Seleziona una cartella.');

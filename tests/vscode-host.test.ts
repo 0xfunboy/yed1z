@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdir, mkdtemp, rm, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, realpath, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -90,6 +90,7 @@ test('local desktop advertises its host root, registers an attested device proje
   };
   const hostContext=await context(local);
   assert.equal(hostContext.localServerRoot,expectedRoot);
+  assert.equal(hostContext.localUserHome,await realpath(os.homedir()));
   assert.match(String(hostContext.localDevice),/^[a-f0-9]{64}$/u);
   let mount:EditorMount|undefined;
   const handshakes:Array<{key:string;session:string}>=[];
@@ -147,6 +148,7 @@ test('local desktop advertises its host root, registers an attested device proje
   const bootstrap=(id:string)=>reopened.send({type:'api',id,method:'GET',path:'/api/bootstrap'});
   Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Desktop,remoteName:'ssh-remote'});
   assert.equal((await context(reopened)).localServerRoot,undefined);
+  assert.equal((await context(reopened)).localUserHome,undefined);
   assert.equal((await register(reopened,'remote-register')).ok,false);
   assert.equal((await bootstrap('remote-bootstrap')).ok,true);
   Object.assign(reopened.vscode.env,{uiKind:reopened.vscode.UIKind.Web,remoteName:undefined});
@@ -161,6 +163,130 @@ test('local desktop advertises its host root, registers an attested device proje
   assert.equal(handshakes.at(-1)!.key,handshakes[0]!.key);
   assert.notEqual(handshakes.at(-1)!.session,handshakes[0]!.session);
   assert.ok(!JSON.stringify(reopened.posts).includes(handshakes[1]!.key));
+});
+test('desktop profiles preserve the standard Windows mount and use the actual home elsewhere',()=>{
+  assert.equal(desktopWorkingRoot('win32','c:\\Users\\Ada'),'C:\\Users');
+  assert.equal(desktopWorkingRoot('win32','C:\\Users\\Ada\\'),'C:\\Users');
+  assert.equal(desktopWorkingRoot('win32','D:\\Users\\Ada'),'D:\\Users\\Ada');
+  assert.equal(desktopWorkingRoot('win32','C:\\Profiles\\Ada'),'C:\\Profiles\\Ada');
+  assert.equal(desktopWorkingRoot('linux','/home/ada'),'/home/ada');
+});
+test('desktop selection is native, scoped to the current profile and verified again for each chat',async t=>{
+  const fixture = await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-pc-')));
+  const home = path.join(fixture,'Ada'), work = path.join(home,'Mio lavoro'), link = path.join(home,'alias');
+  await mkdir(work,{recursive:true});
+  await mkdir(path.join(home,'.ssh'));
+  await symlink(work,link,process.platform==='win32'?'junction':'dir');
+  const variable = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+  const previous = process.env[variable];
+  process.env[variable] = home;
+  t.after(async()=>{
+    if (previous === undefined) delete process.env[variable]; else process.env[variable] = previous;
+    await rm(fixture,{recursive:true,force:true});
+  });
+  const h = await host(t);
+  Object.assign(h.vscode.env,{uiKind:h.vscode.UIKind.Desktop,machineId:'pc'});
+  const dialogs:string[]=[];
+  let picked:ReturnType<typeof h.uri>|undefined;
+  Object.assign(h.vscode.window,{showOpenDialog:async(options:{defaultUri:{fsPath:string}})=>{
+    dialogs.push(options.defaultUri.fsPath);
+    return picked ? [picked] : undefined;
+  }});
+  const deliveries:Array<{projectId?:string;routeId?:string;desktopChoice?:string;proof:{path:string;key:string};folder:{path:string;workspace:string;directoryIdentity:string}|null}>=[];
+  let mount!:EditorMount;
+  const endpoint = await server(t,async(req,res)=>{
+    let raw='';
+    for await (const chunk of req) raw+=chunk;
+    const body = JSON.parse(raw || '{}');
+    if (req.url==='/api/projects') {
+      mount = body.editorMount;
+      res.statusCode=201;
+      res.end(JSON.stringify({id:'mine',editorFolder:{path:mount.path,deviceRoot:true}})); return;
+    }
+    if (req.url==='/api/editor-workspaces/mine/poll') {
+      if (body.wait!==false) res.statusCode=403;
+    } else if (req.url==='/api/conversations/editor' || req.url==='/api/conversations/first/editor-folder') {
+      deliveries.push(body);
+    } else if (req.url!=='/api/editor-workspaces/mine/disconnect') res.statusCode=404;
+    res.end('{}');
+  });
+  h.connect(endpoint);
+  let index=0;
+  const choose=(action:string)=>h.send({type:'chooseDesktopWorkspace',id:String(++index),action,path:fixture});
+  const open=(directory?:string)=>h.send({type:'openDesktopRoot',id:String(++index),path:directory});
+  const create=(desktopChoice:string)=>h.send({type:'api',id:String(++index),method:'POST',path:'/api/conversations/editor',
+    body:{projectId:'mine',routeId:'route',desktopChoice,proof:{key:'forged'},folder:{path:fixture}}});
+  const change=(action:string)=>h.send({type:'api',id:String(++index),method:'PATCH',path:'/api/conversations/first/editor-folder',
+    body:{projectId:'mine',action}});
+
+  const initial = (await choose('home')).data as {id:string;path:string};
+  assert.equal(initial.path,home);
+  assert.deepEqual(Object.keys(initial).sort(),['id','path']);
+  assert.equal(dialogs.length,0);
+  assert.equal((await choose('choose')).data,undefined);
+  assert.equal((await choose('unknown')).ok,false);
+  assert.equal((await h.send({type:'api',id:'register',method:'POST',path:'/api/projects',body:{editorDeviceRoot:true}})).ok,true);
+  assert.equal((await create(initial.id)).ok,true);
+  assert.equal(deliveries[0]!.folder,null);
+  for(const directory of [fixture,path.join(home,'.ssh'),link]) {
+    picked=h.uri(directory);
+    assert.equal((await choose('choose')).ok,false);
+    assert.equal((await change('choose')).ok,false);
+    assert.equal((await open(directory)).ok,false);
+  }
+  assert.equal((await open()).ok,false);
+  assert.equal(h.commandCalls.length,0);
+  picked=h.uri(work);
+  const choice=(await choose('choose')).data as {id:string;path:string};
+  assert.equal(choice.path,work);
+  assert.notEqual(choice.id,initial.id);
+  assert.equal((await create(initial.id)).ok,false);
+  assert.equal((await create(work)).ok,false);
+  assert.equal((await create(choice.id)).ok,true);
+  assert.equal(deliveries.length,2);
+  const delivery=deliveries[1]!;
+  assert.equal(delivery.projectId,'mine');
+  assert.equal(delivery.routeId,'route');
+  assert.ok(!('desktopChoice' in delivery));
+  assert.equal(delivery.proof.path,home);
+  assert.equal(createHash('sha256').update(delivery.proof.key).digest('hex'),mount.keyDigest);
+  assert.ok(!JSON.stringify(h.posts).includes(delivery.proof.key));
+  assert.equal(delivery.folder?.path,work);
+  assert.equal(delivery.folder?.workspace,'Mio lavoro');
+  assert.ok(delivery.folder?.directoryIdentity);
+  assert.equal((await open(work)).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'vscode.openFolder');
+  assert.equal((h.commandCalls.at(-1)?.args[0] as {fsPath:string}).fsPath,work);
+  assert.equal((await change('choose')).ok,true);
+  assert.deepEqual(deliveries.at(-1)!.folder,delivery.folder);
+  h.inputs.push('Nuova');
+  assert.equal((await change('create')).ok,true);
+  assert.equal(deliveries.at(-1)!.folder?.path,path.join(work,'Nuova'));
+  assert.ok(dialogs.every(directory=>directory===home));
+  assert.equal((await change('reset')).ok,true);
+  assert.equal(deliveries.at(-1)!.folder,null);
+  assert.equal((await create(choice.id)).ok,true);
+  const sent=deliveries.length;
+  h.connect('https://other.example.test');
+  assert.equal((await create(choice.id)).ok,false);
+  h.connect(endpoint);
+  h.vscode.workspace.isTrusted=false;
+  assert.equal((await choose('home')).ok,false);
+  assert.equal((await open(work)).ok,false);
+  h.vscode.workspace.isTrusted=true;
+  h.vscode.env.remoteName='ssh-remote';
+  assert.equal((await choose('home')).ok,false);
+  assert.equal((await open(work)).ok,false);
+  assert.equal((await create(choice.id)).ok,false);
+  h.vscode.env.remoteName=undefined;
+  await rename(work,path.join(home,'prima'));
+  await mkdir(work);
+  assert.equal((await create(choice.id)).ok,false);
+  const current=(await choose('home')).data as {id:string};
+  await h.send({type:'api',id:'logout',method:'POST',path:'/api/logout'});
+  h.connect(endpoint);
+  assert.equal((await create(current.id)).ok,false);
+  assert.equal(deliveries.length,sent);
 });
 for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{
   const h=await host(t),directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-lifecycle-'));

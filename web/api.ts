@@ -39,7 +39,8 @@ export interface ClientApi {
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorProjectFolder?(expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
-  openDesktopRoot?(): Promise<EditorFolderHandoff>;
+  chooseDesktopWorkspace?(action: 'home' | 'choose'): Promise<{ id: string; path: string } | undefined>;
+  openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
   importSshConfig?(): Promise<string | undefined>;
@@ -63,6 +64,7 @@ export interface HostContext {
   workspaceHost?: boolean;
   localFolderPicker?: boolean;
   localServerRoot?: string;
+  localUserHome?: string;
   localDevice?: string;
   folders?: Array<{ name: string; path: string; scheme: string }>;
 }
@@ -79,6 +81,7 @@ function editorHostContext(value: Record<string, unknown>): HostContext | undefi
   if (typeof value.workspaceHost === 'boolean') result.workspaceHost = value.workspaceHost;
   if (text(value.localServerRoot,4096) && text(value.localDevice,64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
     result.localServerRoot = value.localServerRoot; result.localDevice = value.localDevice;
+    if (text(value.localUserHome,4096) && value.localUserHome) result.localUserHome = value.localUserHome;
   }
   if (value.localFolderPicker === true) result.localFolderPicker = true;
   if (Array.isArray(value.folders) && value.folders.length <= 256) {
@@ -239,7 +242,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     editorFolder: (interactive = true) => hostRequest<WorkspaceEditorProposal | undefined>({ type: 'editorFolder', interactive }),
     chooseEditorProjectFolder: expectedCurrent => hostRequest<EditorProjectFolderChoice | undefined>({ type: 'chooseEditorProjectFolder', expectedCurrent }),
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
-    openDesktopRoot: () => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot' }),
+    chooseDesktopWorkspace: action => hostRequest<{ id: string; path: string } | undefined>({ type:'chooseDesktopWorkspace', action }),
+    openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),
     importSshConfig: () => hostRequest<string | undefined>({ type: 'importSshConfig' }),

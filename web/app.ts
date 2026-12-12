@@ -207,6 +207,7 @@ export class ControlRoom {
   private journalLoading = new Set<string>();
   private journalErrors = new Map<string, string>();
   private host?: HostContext;
+  private desktopChoice?: { id: string; path: string };
   private homePhase: HomePhase = 'project';
   private homeServerId = '';
   private personalView?: PersonalView;
@@ -332,7 +333,21 @@ export class ControlRoom {
       if (this.choosingHome) { this.toast(this.t('Scegli un server e una conversazione.'), true); return; }
       void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
     }));
-    if (api.onHost) this.disposers.push(api.onHost(host => { this.host = host; this.renderWorkspaceContext(); if (this.data) { this.renderHome(); this.renderWorkingFolderTrigger(); this.workingFolderPickerRender?.(); } this.syncEditorWorkspace(); if (this.view === 'workspace') this.renderPage(); }));
+    if (api.onHost) this.disposers.push(api.onHost(host => {
+      if (!host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint ||
+          this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome ||
+          this.host?.localServerRoot !== host.localServerRoot) {
+        this.desktopChoice = undefined;
+        this.root.querySelector<HTMLDialogElement>('.desktop-workspace-dialog[open]')?.close();
+      }
+      this.host = host;
+      this.renderWorkspaceContext();
+      if (this.data) {
+        this.renderHome(); this.renderWorkingFolderTrigger(); this.workingFolderPickerRender?.(); this.updateWorkbench();
+      }
+      this.syncEditorWorkspace();
+      if (this.view === 'workspace') this.renderPage();
+    }));
     if (api.onConfigured) this.disposers.push(api.onConfigured(() => { this.beginStartup(); this.clearPrivateView(); void this.refresh(true); }));
     void this.refresh(true);
   }
@@ -1879,7 +1894,11 @@ export class ControlRoom {
         const focused = this.document.activeElement as HTMLElement | null;
         const refocus = !lastKey || panel.contains(focused);
         lastKey = key;
-        panel.replaceChildren(this.serverDirectory(entries));
+        const pc = entries.find(entry => entry.id === 'desktop');
+        if (pc) {
+          panel.replaceChildren(this.desktopSection(pc),this.el('h3','server-picker-heading',this.english ? 'Servers' : 'Server'),
+            this.serverDirectory(entries.filter(entry => entry !== pc)));
+        } else panel.replaceChildren(this.serverDirectory(entries));
         if (refocus) {
           const buttons = [...panel.querySelectorAll<HTMLButtonElement>('[data-start-server]:enabled')];
           (buttons.find(button => button.dataset.startServer === focused?.dataset.startServer) ??
@@ -2030,7 +2049,7 @@ export class ControlRoom {
   }
 
   private async openEditorProject(): Promise<void> {
-    if (this.serverConversationMode() && this.serverEntry('desktop')?.canOpen) { this.selectHomeServer('desktop'); return; }
+    if (this.serverConversationMode() && this.serverEntry('desktop')?.canOpen) { this.desktopWorkspaceDialog(); return; }
     const epoch = this.identityEpoch;
     const { dialog, body } = this.modal(this.t(this.serverConversationMode() ? 'Server di questa finestra' : 'Progetto per questa finestra'), '');
     const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
@@ -2462,7 +2481,12 @@ export class ControlRoom {
   private conversationOptions(conversation: Conversation | undefined): void {
     if (this.view !== 'control' || this.choosingHome) return;
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
-      conversation?.title ?? this.t('Nuova conversazione'), 'conversation-options-dialog');
+      conversation?.title.trim() || this.t('Nuova conversazione'), 'conversation-options-dialog');
+    const title = dialog.querySelector<HTMLElement>('.dialog-header > p')!;
+    const identity = this.el('div', 'conversation-identity');
+    title.replaceWith(identity);
+    title.prepend(this.icon('conversations'));
+    identity.append(title);
     const context = this.toolContext();
     this.chatOptionContexts.set(dialog, context);
     const workspace = this.conversationWorkspace();
@@ -2557,9 +2581,15 @@ export class ControlRoom {
       const location = this.chatWorkspace();
       if (this.project?.id === conversation.projectId && location?.path && !location.blocked) {
         const scope = this.el('div', 'conversation-tool-location');
-        scope.append(this.icon('folder'), this.el('strong', '', displayWorkspacePart(location.machine ?? '')),
-          this.el('code', '', displayWorkspacePart(location.path)));
-        dialog.querySelector('.dialog-header')!.append(scope);
+        scope.id = title.id + '-location';
+        this.setWorkspaceHue(scope, location.machineKey);
+        const machine = this.el('strong', '', displayWorkspacePart(location.machine ?? ''));
+        machine.prepend(this.icon(location.kind === 'editor' ? 'remote' : 'server'));
+        const folder = this.el('span');
+        folder.append(this.icon('folder'), this.el('code', '', displayWorkspacePart(location.path)));
+        scope.append(machine, folder);
+        identity.append(scope);
+        dialog.setAttribute('aria-describedby', title.id + ' ' + scope.id);
         for (const {view, label, icon} of sharedFolderTools) {
           if (view === 'agents' && !this.operator) continue;
           const button = this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon });
@@ -3653,7 +3683,7 @@ export class ControlRoom {
     const id = this.threadServerId;
     const server = id ? this.data.registeredServers?.find(server => server.id === id && server.canBrowse && server.state !== 'archived') : undefined;
     this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,
-      id === 'desktop' ? this.host?.localServerRoot : undefined);
+      id === 'desktop' ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined);
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
@@ -3811,7 +3841,7 @@ export class ControlRoom {
 
   private renderServerHome(pane: HTMLElement): void {
     const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
-    const key = JSON.stringify(['servers',this.english,entries,active,this.operator]);
+    const key = JSON.stringify(['servers',this.english,entries,active,this.operator,this.desktopChoice?.path]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.historySearch.value;
@@ -3828,14 +3858,26 @@ export class ControlRoom {
         this.setView('servers');
       },{className:'button subtle',icon:'settings'}));
     }
+    const pc = entries.find(entry => entry.id === 'desktop');
+    if (!active && pc) inner.append(this.desktopSection(pc));
     inner.append(head);
     if (active) {
+      if (active.id === 'desktop') {
+        const bar = this.el('div','desktop-current-folder');
+        const path = this.el('code','chat-folder-path',this.desktopChoice?.path ??
+          (this.english ? 'Choose a folder for new conversations' : 'Scegli una cartella per le nuove conversazioni'));
+        path.title = path.textContent ?? '';
+        bar.append(this.icon('folder'),path,this.button(this.desktopChoice ? this.t('Cambia cartella') :
+          (this.english ? 'Choose folder' : 'Scegli cartella'),() => this.desktopWorkspaceDialog(),{className:'button subtle'}));
+        inner.append(bar);
+      }
       if (active.rootRestricted) {
         const note = this.el('p','fine-print',this.t(restrictedRootMessage)); note.dataset.serverRootAccess = 'restricted'; inner.append(note);
       }
       this.mountHomeHistory(pane,inner,query);
     } else {
-      if (entries.length) inner.append(this.serverDirectory(entries));
+      const servers = entries.filter(entry => entry !== pc);
+      if (servers.length) inner.append(this.serverDirectory(servers));
       else inner.append(this.el('p','empty',this.t('Nessun server registrato.')));
       pane.replaceChildren(inner);
     }
@@ -3968,6 +4010,13 @@ export class ControlRoom {
     return unavailable(this.t('Server archiviato o non disponibile'));
   }
 
+  private setWorkspaceHue(element: HTMLElement, machineKey?: string): void {
+    if (!machineKey) { element.style.removeProperty('--workspace-hue'); return; }
+    let hue = 0;
+    for (const char of machineKey) hue = (31*hue + char.codePointAt(0)!) % 360;
+    element.style.setProperty('--workspace-hue', String(hue));
+  }
+
   private renderWorkspaceContext(): void {
     const context = this.q('#workspace-context');
     const project = this.data && this.data.user.id !== 'guest' ? this.project : undefined;
@@ -3996,11 +4045,7 @@ export class ControlRoom {
     };
     assign(name,nameText); assign(machine,machineText); assign(details,text); assign(path,workspacePath);
     machine.hidden = !machineText; details.hidden = !text; path.hidden = !!chat || !workspacePath;
-    if (chat?.machineKey) {
-      let hue = 0;
-      for (const char of chat.machineKey) hue = (31*hue + char.codePointAt(0)!) % 360;
-      context.style.setProperty('--workspace-hue',String(hue));
-    } else context.style.removeProperty('--workspace-hue');
+    this.setWorkspaceHue(context, chat?.machineKey);
     const folderButton = this.q<HTMLButtonElement>('#chat-folder-scope');
     folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== 'control';
     const folderLabel=this.t('Cartella della chat');
@@ -4008,6 +4053,21 @@ export class ControlRoom {
     if (!folderButton.firstChild) folderButton.append(this.icon('folder'));
     folderButton.title = display(workspacePath ?? '');
     context.title = (chat ? [machineText,nameText] : [nameText,text,workspacePath]).filter(Boolean).map(s=>display(s!)).join('\n');
+  }
+
+  private folderLocation(machine: string, path: string, kind?: string): HTMLElement {
+    const location = this.el('div','chat-folder-location');
+    const symbol = this.el('span','chat-folder-icon');
+    symbol.append(this.icon('folder'));
+    const details = this.el('div','chat-folder-details');
+    const heading = this.el('div','chat-folder-heading');
+    heading.append(this.el('strong','chat-folder-server',machine));
+    if (kind) heading.append(this.el('span','chat-folder-kind',kind));
+    const directory = this.el('code','chat-folder-path',path);
+    directory.title = path;
+    details.append(heading,directory);
+    location.append(symbol,details);
+    return location;
   }
 
   private chatFolderDialog(): void {
@@ -4022,19 +4082,12 @@ export class ControlRoom {
     if (destination?.blocked) return;
     const machine = destination?.machine ?? this.workspaceLocation(project).server;
     const {dialog,body} = this.modal(this.t('Cartella della chat'),'', 'chat-folder-dialog');
-    const location = this.el('div','chat-folder-location');
-    const symbol = this.el('span','chat-folder-icon');
-    symbol.append(this.icon('folder'));
-    const details = this.el('div','chat-folder-details');
-    const heading = this.el('div','chat-folder-heading');
-    heading.append(this.el('strong','chat-folder-server',machine),this.el('span','chat-folder-kind',scoped ? this.t('Sottocartella') : this.t('Radice')));
-    const directory = this.el('code','chat-folder-path',scoped ?? base ?? '—');
-    directory.title = scoped ?? base ?? '';
-    details.append(heading,directory);
-    location.append(symbol,details);
-    body.append(location);
-    if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
     const local=!!project.editorFolder?.deviceRoot;
+    const profile = local && project.editorFolder?.device === this.host?.localDevice ? this.host?.localUserHome : undefined;
+    const atHome = !!profile && (scoped ?? base) === profile;
+    body.append(this.folderLocation(machine,scoped ?? base ?? '—',atHome ? (this.english ? 'Home folder' : 'Cartella utente') :
+      scoped ? this.t('Sottocartella') : this.t('Radice')));
+    if (!this.canWrite || chat.ownerId!==this.data?.user.id) return;
     if (local && project.editorFolder?.device!==this.host?.localDevice) {
       body.append(this.el('p','fine-print',this.t('Apri il progetto in VS Code su questo computer per scegliere una cartella.'))); return;
     }
@@ -4065,8 +4118,9 @@ export class ControlRoom {
       const create=this.button(this.t('Nuova cartella'),()=>this.formAction(create,error,()=>save('create')),{className:'button subtle',icon:'folderPlus'});
       actions.append(create);
     }
-    if (scoped) {
-      const reset=this.button(this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
+    if (!atHome && (scoped || profile)) {
+      const reset=this.button(local ? (this.english ? 'Use home folder' : 'Usa cartella utente') :
+        this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
       actions.append(reset);
     }
     body.append(actions,error);
@@ -6372,7 +6426,7 @@ export class ControlRoom {
     this.teamProfileView = undefined; this.taskMailboxes.clear(); this.runAccess.clear(); this.runAccessLoading.clear(); this.activityOpenRuns.clear();
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
-    this.homeServerId = ''; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
+    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
@@ -6416,7 +6470,7 @@ export class ControlRoom {
     }));
     if (this.api.native && this.host?.localServerRoot && !this.host.remoteName && this.host.trusted)
       servers.unshift({id:'desktop',machineKey:'device:desktop',label:[this.t('Questo PC'),this.host.machine].filter(Boolean).join(' · '),
-        path:this.host.localServerRoot,home:true,canBrowse:true,canBind:this.operator,status:this.t('Sola lettura')});
+        path:this.host.localUserHome ?? this.host.localServerRoot,home:true,canBrowse:true,canBind:this.operator,status:this.t('Sola lettura')});
     return servers;
   }
 
@@ -6486,15 +6540,60 @@ export class ControlRoom {
     this.q('#native-start-title').focus({preventScroll:true});
   }
 
+  private desktopSection(pc: ServerEntry): HTMLElement {
+    const section = this.el('section','desktop-directory');
+    const title = this.el('div','server-directory-heading');
+    title.append(this.el('h2','',this.t('Questo PC')));
+    section.append(title,this.serverDirectory([pc]));
+    return section;
+  }
+
+  private desktopWorkspaceDialog(create = false): void {
+    const host = this.host, epoch = this.identityEpoch;
+    if (!host?.localUserHome || !this.api.chooseDesktopWorkspace || !this.serverEntry('desktop')?.canOpen) {
+      this.toast(this.english ? 'Update YED1Z and open a trusted local VS Code window.' :
+        'Aggiorna YED1Z e apri una finestra locale attendibile di VS Code.',true);
+      return;
+    }
+    this.closeWorkingFolderPicker();
+    const { dialog, body } = this.modal(this.english ? 'Choose a working folder' : 'Scegli la cartella di lavoro',
+      '', 'chat-folder-dialog desktop-workspace-dialog');
+    const error = this.el('p','form-error'); error.hidden = true;
+    const actions = this.el('div','desktop-folder-actions');
+    const addAction = (action: 'home' | 'choose', label: string) => {
+      const button = this.button(label,() => this.formAction(button,error,async () => {
+        actions.inert = true;
+        try {
+          const choice = await this.api.chooseDesktopWorkspace!(action);
+          if (!choice || !dialog.open || this.disposed || epoch !== this.identityEpoch || host.localDevice !== this.host?.localDevice) return;
+          this.desktopChoice = choice;
+          dialog.close();
+          this.selectHomeServer('desktop');
+          if (create) await this.newConversation();
+        } finally { actions.inert = false; }
+      }),{className:action === 'choose' ? 'button primary' : 'button subtle',icon:action === 'choose' ? 'folder' : 'home'});
+      button.dataset.desktopAction = action;
+      actions.append(button);
+    };
+    addAction('home',this.english ? 'Use this folder' : 'Usa questa cartella');
+    addAction('choose',this.english ? 'Choose folder…' : 'Scegli cartella…');
+    body.append(this.folderLocation(host.machine || this.t('Questo PC'),host.localUserHome,this.english ? 'Home folder' : 'Cartella utente'),
+      this.el('p','fine-print',this.english ? 'Use your home folder or choose a subfolder for new conversations. Existing conversations keep their folders.' :
+        'Usa la cartella utente o scegli una sottocartella per le nuove conversazioni. Le chat esistenti mantengono la loro cartella.'),
+      actions,error);
+  }
+
   private serverDirectory(entries: ServerEntry[]): HTMLElement {
     const list = this.el('ul','server-directory-list'), active = this.activeServerEntry(entries);
     for (const entry of entries) {
-      const row = this.el('li'), open = this.button('',() => this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
+      const pc = entry.id === 'desktop';
+      const row = this.el('li'), open = this.button('',() => pc ? this.desktopWorkspaceDialog() : this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
+      if (pc) open.setAttribute('aria-haspopup','dialog');
       open.dataset.startServer = entry.id; open.dataset.machineKey = entry.key;
       open.disabled = !entry.canOpen;
       if (entry.key === active?.key) open.setAttribute('aria-current','true');
       const identity = this.el('span','server-group-identity');
-      identity.append(this.el('strong','server-entry-name',entry.label));
+      identity.append(this.el('strong','server-entry-name',pc && this.host?.machine ? this.host.machine : entry.label));
       if (entry.path) {
         const path = this.el('code','server-root-path',entry.path); path.title = entry.path; identity.append(path);
       }
@@ -7754,6 +7853,12 @@ export class ControlRoom {
     const server = this.serverConversationMode() ? this.activeServerEntry() : undefined;
     if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
     if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
+    const choice = server?.id === 'desktop' ? this.desktopChoice : undefined;
+    if (server?.id === 'desktop' && (!choice || (!this.choosingHome &&
+        choice.path !== (this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path)))) {
+      this.desktopWorkspaceDialog(true);
+      return;
+    }
     const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
     const selectedServer = this.homeServerId;
     const previousView = this.view, homePhase = this.homePhase;
@@ -7780,13 +7885,18 @@ export class ControlRoom {
           context = this.data?.projects.find(candidate => device && root && candidate.ownerId === this.data?.user.id &&
             candidate.editorFolder?.deviceRoot && candidate.editorFolder.device === device && candidate.editorFolder.path === root)
             ?? await this.api.request<Project>('POST','/api/projects',{name:server.label,editorDeviceRoot:true});
-          if (this.disposed || epoch !== this.identityEpoch) return;
+          if (!viewing() || !choice || choice !== this.desktopChoice) return;
+          conversation = await this.api.request<Conversation>('POST','/api/conversations/editor',
+            {projectId:context.id,desktopChoice:choice.id,...options});
+          if (conversation.projectId !== context.id || (conversation.editorChatFolder?.path ?? context.editorFolder?.path) !== choice.path)
+            throw new Error(this.english ? 'Working folder not confirmed.' : 'Cartella di lavoro non confermata.');
+        } else {
+          conversation = await this.api.request<Conversation>('POST','/api/conversations',{projectId,...options});
         }
-        conversation = await this.api.request<Conversation>('POST','/api/conversations',{projectId:context?.id ?? projectId,...options});
       }
       await this.loading;
       if (this.disposed || epoch !== this.identityEpoch) return;
-      if (!viewing()) { await this.refresh(); return conversation; }
+      if (!viewing() || (choice && choice !== this.desktopChoice)) { await this.refresh(); return conversation; }
       this.saveDraft();
       if (context && !this.data!.projects.some(project => project.id === context.id)) this.data!.projects.push(context);
       this.projectId = conversation.projectId; this.conversationId = conversation.id; this.runId = ''; this.taskId = '';
@@ -7850,6 +7960,10 @@ export class ControlRoom {
   private async send(): Promise<void> {
     if (this.data?.user.id === 'guest') { this.showLogin(); return; }
     if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
+    if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
+      this.desktopWorkspaceDialog(true);
+      return;
+    }
     const input = this.q<HTMLTextAreaElement>('#message-input');
     const text = input.value;
     if (!text.trim()) return;

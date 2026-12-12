@@ -51,6 +51,37 @@ test('workbench starts with closed panels and loads a remembered activity when o
   assert.equal(f.calls.length, 1);
   assert.match(f.calls[0]!.path, /\/api\/projects\/p1\/files/);
 });
+test('desktop Explorer keeps the chosen path and a compact Open action together across folder changes', async t => {
+  const f = setup(t, () => listing, true);
+  const paths: string[] = [];
+  const first = Promise.withResolvers<'requested'>();
+  const windows = 'C:\\Users\\Cooper\\Source\\Long folder name\\Viewer', linux = '/home/cooper/Documents/Viewer';
+  Object.assign(f.api, { native: true, openDesktopRoot(path: string) {
+    paths.push(path);
+    return path === windows ? first.promise : Promise.resolve('requested');
+  } });
+  f.state.workbenchFeatures!.serverConversations = true;
+  f.view.update(f.state, undefined, 'control', undefined, undefined, windows);
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  const row = () => f.root.querySelector<HTMLElement>('#wb-context-panel .wb-editor-explorer')!;
+  const location = row().querySelector<HTMLElement>('.wb-explorer-path')!;
+  assert.equal(location.title, windows);
+  assert.equal(location.textContent, windows);
+  const open = f.button('Apri', row());
+  assert.equal(open.getAttribute('aria-label'), 'Apri in Explorer di VS Code');
+  assert.equal(open.title, open.getAttribute('aria-label'));
+  open.click();
+  assert.ok(open.disabled);
+  f.view.update(f.state, undefined, 'control', undefined, undefined, linux);
+  first.reject(new Error('Previous folder'));
+  await tick();
+  assert.equal(f.root.querySelector('#wb-context-panel .wb-error'), null);
+  assert.equal(row().querySelector('code')?.textContent, linux);
+  open.click();
+  f.button('Apri', row()).click();
+  assert.deepEqual(paths, [windows, linux]);
+  assert.deepEqual(f.calls, []);
+});
 test('workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files',async t=>{
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'<script>not executed</script>\nhello',sha256:'a'.repeat(64),bytes:44}:path.includes('path=src')?{...listing,path:'/home/dev/app/src',parent:'/home/dev/app',entries:[]}:listing);
   await tick(); const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value='unsent draft';

@@ -72,10 +72,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private abortAll(){for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
-  private async openDesktopRoot() {
-    const desktop = await this.editorSessions.desktop();
-    if (!desktop) throw new Error('Apri YED1Z in una finestra desktop locale e attendibile.');
-    const opened = await openVerifiedProjectFolder(desktop.localServerRoot);
+  private async openDesktopRoot(path: unknown) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
     if (opened === 'unchanged') await vscode.commands.executeCommand('workbench.view.explorer');
     return opened;
   }
@@ -180,9 +178,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
       try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
-        : message.type === 'openDesktopRoot' ? await this.openDesktopRoot()
+        : message.type === 'chooseDesktopWorkspace' ? await this.editorSessions.chooseDesktopWorkspace(await this.client(),message.action)
+        : message.type === 'openDesktopRoot' ? await this.openDesktopRoot(message.path)
         : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
         : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
         : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
@@ -270,6 +269,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       let body=message.body;
       let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
+      if (method === 'POST' && endpointPath === '/api/conversations/editor') {
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Scelta cartella non valida.');
+        const {desktopChoice,projectId,...conversation} = body as Record<string,unknown>;
+        if (typeof projectId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId)) throw new Error('Progetto non valido.');
+        const selected = await this.editorSessions.prepareDesktopConversation(client,projectId,desktopChoice);
+        body = {...conversation,projectId,...selected};
+      }
       if (method === 'PATCH' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/editor-folder$/.test(endpointPath)) {
         const input = body as {projectId?:string;action?:string;expectedWorkspace?:unknown} | undefined;
         if (!input?.projectId || !['choose','create','reset'].includes(input.action ?? '')) throw new Error('Selezione cartella non valida.');

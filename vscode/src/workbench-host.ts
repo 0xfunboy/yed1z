@@ -101,14 +101,16 @@ export function supportsLocalProjectFolders(): boolean {
 
 export async function chooseLocalProjectFolder(create: boolean, scope?: {root:string;validate:(directory:string,name?:string)=>Promise<void>}): Promise<string | undefined> {
   const [picked] = await vscode.window.showOpenDialog({
-    title: create ? 'YED1Z · Dove creare la cartella?' : 'YED1Z · Cartella del progetto sul PC',
+    title: create ? 'YED1Z · Dove creare la cartella?' : 'YED1Z · Cartella di lavoro su questo PC',
     openLabel: create ? 'Scegli cartella superiore' : 'Usa questa cartella',
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
     defaultUri: scope ? vscode.Uri.file(scope.root) : vscode.workspace.workspaceFolders?.find(folder=>folder.uri.scheme==='file')?.uri ?? vscode.Uri.file(homedir()),
   }) ?? [];
   if (!picked) return;
-  if (picked.scheme !== 'file') throw new Error('Scegli una cartella di questo computer.');
+  if (picked.scheme !== 'file' || picked.authority) throw new Error('Scegli una cartella di questo computer.');
   await scope?.validate(picked.fsPath);
+  // Keep the original path for the final scoped identity and symlink check.
+  if (scope && !create) return picked.fsPath;
   const parent = await realpath(picked.fsPath);
   const before = await stat(parent);
   if (!before.isDirectory()) throw new Error('Scegli una cartella di questo computer.');
@@ -125,7 +127,7 @@ export async function chooseLocalProjectFolder(create: boolean, scope?: {root:st
   await scope?.validate(parent,name);
   const directory = path.join(parent,name);
   await mkdir(directory,{mode:0o700});
-  return await realpath(directory);
+  return scope ? directory : await realpath(directory);
 }
 
 export async function openLocalProjectFolder(directory: string): Promise<void> {

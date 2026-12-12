@@ -2757,12 +2757,29 @@ test('desktop project keeps a private folder per conversation through the editor
   assert.equal(legacy.status,409);
   assert.equal(f.app.store.all<Project>('project').filter(project=>project.editorFolder?.deviceRoot).length,1);
   assert.equal((await f.api(transport+'/poll',{body:{...auth,wait:false}})).status,200);
-  const first=(await f.api('/api/conversations',{body:{projectId}})).data.id;
-  const second=(await f.api('/api/conversations',{body:{projectId}})).data.id;
   const proof={key,sessionId:session,path:home,directoryIdentity:mount.directoryIdentity};
   const folder=await editorChatDirectory(mount,sub);
+  const endpoint='/api/conversations/editor';
+  const count=()=>f.app.store.all<Conversation>('conversation').length;
+  const before=count();
+  const login=await f.api('/api/login',{token:null,body:{token:f.alice.token},headers:{Origin:f.url}});
+  const cookie=login.response.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await f.api(endpoint,{token:null,headers:{Cookie:cookie,Origin:f.url},body:{projectId,proof,folder}})).status,403);
+  assert.equal((await f.api(endpoint,{body:{projectId,proof:{...proof,key:keys[1-winner]},folder}})).status,403);
+  assert.equal((await f.api(endpoint,{body:{projectId,proof,folder:{...folder,path:f.root,workspace:'..'}}})).status,409);
+  assert.equal((await f.api(endpoint,{body:{projectId,proof,folder:{...folder,rootIdentity:'a'.repeat(64)}}})).status,409);
+  assert.equal(count(),before);
+  const created=await f.api(endpoint,{body:{projectId,proof,folder,editorChatFolder:{path:f.root}}});
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  assert.deepEqual(created.data.editorChatFolder,folder);
+  const first=created.data.id;
+  assert.deepEqual(f.app.store.require<Conversation>('conversation',first).editorChatFolder,folder);
+  const second=(await f.api('/api/conversations',{body:{projectId,editorChatFolder:folder}})).data.id;
+  assert.equal(f.app.store.require<Conversation>('conversation',second).editorChatFolder,undefined);
+  const root=await f.api(endpoint,{body:{projectId,proof,folder:null,editorChatFolder:folder}});
+  assert.equal(root.status,201);
+  assert.equal(root.data.editorChatFolder,undefined);
   const scope='/api/conversations/'+first+'/editor-folder';
-  assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder}})).data.editorChatFolder.path,sub);
   assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder:{...folder,path:f.root,workspace:'..'}}})).status,409);
   for (const [thread,expected] of [[first,sub],[second,home]]) {
     const started=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Esegui pwd',mode:'auto',routeId:f.routes.planner.id,editorScope:proof}});
@@ -2778,6 +2795,7 @@ test('desktop project keeps a private folder per conversation through the editor
     assert.equal(f.app.store.require<Run>('run',started.data.id).status,'succeeded');
   }
   assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder:null}})).data.editorChatFolder,undefined);
+  assert.equal((await f.api(scope,{method:'PATCH',body:{proof,folder}})).data.editorChatFolder.path,sub);
   await assert.rejects(editorChatDirectory(mount,f.root));
 });
 

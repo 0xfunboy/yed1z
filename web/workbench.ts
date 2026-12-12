@@ -426,6 +426,27 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     statusBar.append(button(currentFile ? t('Anteprima · sola lettura', 'Preview · read only') : t('Chat', 'Chat'), () => showFile(undefined)));
   }
+  function editorExplorer(path: string, open: () => Promise<unknown>) {
+    const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer');
+    const location = el('code', undefined, 'wb-explorer-path');
+    location.title = path;
+    location.tabIndex = 0;
+    const text = el('bdi', path);
+    text.dir = 'ltr';
+    location.append(text);
+    const action = button(t('Apri', 'Open'), () => {
+      if (!panel.contains(toolbar)) return;
+      action.disabled = true;
+      panel.querySelector('.wb-error')?.remove();
+      void open().catch(reason => {
+        if (panel.contains(toolbar)) error(panel, reason);
+      }).finally(() => { action.disabled = false; });
+    }, 'folder');
+    action.title = t('Apri in Explorer di VS Code', 'Open in VS Code Explorer');
+    action.setAttribute('aria-label', action.title);
+    toolbar.append(location, action);
+    return toolbar;
+  }
   function renderActivity() {
     ++paneRevision;
     resumeExplorerSearch = undefined;
@@ -491,18 +512,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       panel.append(toolbar); void renderProjectFiles(); return;
     }
     if (layout.activity === 'explorer' && selectedDesktopRoot && api.openDesktopRoot) {
-      panel.append(el('code',selectedDesktopRoot),button(t('Apri in Explorer di VS Code','Open in VS Code Explorer'),() => {
-        void api.openDesktopRoot!().catch(reason=>error(panel,reason));
-      },'folder'));
+      const path = selectedDesktopRoot;
+      panel.append(editorExplorer(path, () => api.openDesktopRoot!(path)));
       return;
     }
     if (serverMode() && !project) { info(panel,selectServerLabel()); return; }
     if (serverMode() && layout.activity === 'explorer' && !fileServer) {
       if (project?.editorFolder && api.native && api.openProjectFolder) {
-        const id=project.id;
-        panel.append(button(t('Apri in Explorer di VS Code','Open in VS Code Explorer'),() => {
-          void api.openProjectFolder!(id).catch(reason => error(panel,reason));
-        },'folder'));
+        const id = project.id;
+        panel.append(editorExplorer(project.editorFolder.path, () => api.openProjectFolder!(id)));
       } else info(panel,t('La conversazione non dispone di un server accessibile.','This conversation has no accessible server.'));
       return;
     }

@@ -228,13 +228,14 @@ export class Application {
         assert(this.acceptsOrigin(req), 403, 'ORIGIN', 'Origine della richiesta non autorizzata.');
     }
 
-    private createConversation(user: User, project: Project, b: Record<string,unknown>, scope?: Conversation['serverScope']): Conversation {
+    private createConversation(user: User, project: Project, b: Record<string,unknown>, scope?: Conversation['serverScope'], editorChatFolder?: Conversation['editorChatFolder']): Conversation {
         assert(b.visibility === undefined || b.visibility === 'private' || b.visibility === 'project',400,'VISIBILITY','Scegli una visibilità valida.');
         assert(b.accountSelection === undefined || b.accountSelection === 'same-model' || b.accountSelection === 'pinned', 400, 'ROUTING', 'Selezione account non valida.');
         assert(b.intentRouting === undefined || typeof b.intentRouting === 'boolean' && (!b.intentRouting || !b.routeId), 400, 'ROUTING', 'Scegli Auto o un modello per la conversazione.');
         if (b.routeId) validateModelSelection(this.catalog, user, str(b.routeId, 'Modello'), b.accountSelection, true);
         assert(Number(this.store.db.prepare("SELECT count(*) AS n FROM entities WHERE kind='conversation' AND owner=?").get(user.id)?.n) < 100000, 413, 'LIMIT', 'Archivio personale pieno: esporta le conversazioni prima di crearne altre.');
         const c: Conversation = { id: id('conv'), ...(scope && {serverScope:scope}), projectId: project.id, ownerId: user.id, title: b.title ? str(b.title, 'Titolo', 200) : 'Nuova conversazione', routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
+        if (editorChatFolder) c.editorChatFolder = editorChatFolder;
         this.store.put('conversation', c);
         if (b.visibility === 'project') setConversationVisibility(this.store,user,c.id,'project',0);
         return { ...c, ...(project.serverId && {serverId:project.serverId}), ownerLabel:user.name, visibility:b.visibility ?? 'private', visibilityRevision:b.visibility === 'project' ? 1 : 0 };
@@ -1108,10 +1109,15 @@ export class Application {
             json(res, 200, {...page, items: page.items.map(c => personalConversationModel(this.catalog, c, this.catalog.models(user)))});
             return;
         }
-        if (pathname === '/api/conversations' && method === 'POST') {
+        const editorConversation = pathname === '/api/conversations/editor';
+        if ((pathname === '/api/conversations' || editorConversation) && method === 'POST') {
+            if (editorConversation) assert(!session && !isGuest,403,'EDITOR_ACCESS','Usa la finestra locale di VS Code.');
             const b = await body(req), project = this.store.projectFor(user, str(b.projectId, 'Progetto'));
             if (project.serverConversationHome && project.serverId) this.workbench.assertDestination(user,project.serverId,project.targetId,project.serverDirectory?.path,false);
-            const conversation = this.store.transaction(() => this.createConversation(user,project,b));
+            const conversation = this.store.transaction(() => {
+                const folder = editorConversation ? this.editorWorkspaces.selectFolder(user,project,b) : undefined;
+                return this.createConversation(user,project,b,undefined,folder);
+            });
             if (b.visibility !== 'project') this.changed(user,project.id);
             json(res,201,conversation);
             return;
