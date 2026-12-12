@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Questo PC e cartella di lavoro locale](evidence/yed1z-local-workspace-2026-12-12/validation.json) | Selettore nativo e conversazioni in cartelle distinte su VS Code Linux. Percorsi Windows verificati con test simulati. |
 | [Menu del profilo e modello predefinito](evidence/yed1z-profile-menu-2026-12-12/validation.json) | Menu del profilo verificato con tastiera, Chromium e VS Code. Verificata la scelta del modello predefinito con casella selezionata e vuota. |
 | [Aspetto e pulsanti dei dialoghi](evidence/yed1z-appearance-actions-2026-12-12/validation.json) | Pulsanti affiancati e allineati ai campi verificati in Chromium e VS Code. Controlli di spaziatura per finestre e pagine. |
 | [Strumenti della conversazione e spaziature](evidence/yed1z-conversation-tools-2026-12-12/validation.json) | Strumenti nella chat, navigazione e spaziature verificati in Chromium e VS Code. Due repository annidati per la prova HTTP del percorso Git. |

@@ -1835,6 +1835,7 @@
     if (text(value.localServerRoot, 4096) && text(value.localDevice, 64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
       result.localServerRoot = value.localServerRoot;
       result.localDevice = value.localDevice;
+      if (text(value.localUserHome, 4096) && value.localUserHome) result.localUserHome = value.localUserHome;
     }
     if (value.localFolderPicker === true) result.localFolderPicker = true;
     if (Array.isArray(value.folders) && value.folders.length <= 256) {
@@ -2015,7 +2016,8 @@
       editorFolder: (interactive = true) => hostRequest({ type: "editorFolder", interactive }),
       chooseEditorProjectFolder: (expectedCurrent) => hostRequest({ type: "chooseEditorProjectFolder", expectedCurrent }),
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
-      openDesktopRoot: () => hostRequest({ type: "openDesktopRoot" }),
+      chooseDesktopWorkspace: (action) => hostRequest({ type: "chooseDesktopWorkspace", action }),
+      openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
       importSshConfig: () => hostRequest({ type: "importSshConfig" }),
@@ -4340,7 +4342,7 @@
       keywords: "target directory path file cartella macchina percorso git repo worktree local ssh workspaceRoot",
       summary: c("Il workspace \xE8 la cartella in cui la chat pu\xF2 leggere o modificare i file. Il modello pu\xF2 essere ospitato su una macchina diversa.", "The workspace is the directory where the chat can read or edit files. The model may run on another machine."),
       steps: [
-        c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. Per usare il computer locale apri Questo PC da VS Code sul dispositivo interessato.", "Choose a server on Home. New conversation starts in its registered root. To work locally, open This PC in VS Code on that device."),
+        c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. In VS Code locale, Questo PC propone la cartella utente. Puoi scegliere una sottocartella per le nuove conversazioni. Le chat esistenti conservano il percorso salvato.", "Choose a server on Home. New conversations start in its registered root. In local VS Code, This PC offers your home folder. You can choose a subfolder for new conversations. Existing chats keep their saved paths."),
         c("Apri Cartella della chat per scegliere o creare una sottocartella. Controlla il percorso prima di confermare. Per lavorare su un\u2019altra macchina, apri una conversazione sul suo server.", "Open Chat folder to choose or create a subfolder. Check the path before confirming. To work on another machine, open a conversation on that server."),
         c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
@@ -8511,6 +8513,29 @@
       }
       statusBar.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
     }
+    function editorExplorer(path, open) {
+      const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer");
+      const location = el("code", void 0, "wb-explorer-path");
+      location.title = path;
+      location.tabIndex = 0;
+      const text = el("bdi", path);
+      text.dir = "ltr";
+      location.append(text);
+      const action = button(t("Apri", "Open"), () => {
+        if (!panel.contains(toolbar)) return;
+        action.disabled = true;
+        panel.querySelector(".wb-error")?.remove();
+        void open().catch((reason) => {
+          if (panel.contains(toolbar)) error(panel, reason);
+        }).finally(() => {
+          action.disabled = false;
+        });
+      }, "folder");
+      action.title = t("Apri in Explorer di VS Code", "Open in VS Code Explorer");
+      action.setAttribute("aria-label", action.title);
+      toolbar.append(location, action);
+      return toolbar;
+    }
     function renderActivity() {
       ++paneRevision;
       resumeExplorerSearch = void 0;
@@ -8587,9 +8612,8 @@
         return;
       }
       if (layout.activity === "explorer" && selectedDesktopRoot && api.openDesktopRoot) {
-        panel.append(el("code", selectedDesktopRoot), button(t("Apri in Explorer di VS Code", "Open in VS Code Explorer"), () => {
-          void api.openDesktopRoot().catch((reason) => error(panel, reason));
-        }, "folder"));
+        const path = selectedDesktopRoot;
+        panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
         return;
       }
       if (serverMode() && !project) {
@@ -8599,9 +8623,7 @@
       if (serverMode() && layout.activity === "explorer" && !fileServer) {
         if (project?.editorFolder && api.native && api.openProjectFolder) {
           const id = project.id;
-          panel.append(button(t("Apri in Explorer di VS Code", "Open in VS Code Explorer"), () => {
-            void api.openProjectFolder(id).catch((reason) => error(panel, reason));
-          }, "folder"));
+          panel.append(editorExplorer(project.editorFolder.path, () => api.openProjectFolder(id)));
         } else info(panel, t("La conversazione non dispone di un server accessibile.", "This conversation has no accessible server."));
         return;
       }
@@ -12506,6 +12528,7 @@
     journalLoading = /* @__PURE__ */ new Set();
     journalErrors = /* @__PURE__ */ new Map();
     host;
+    desktopChoice;
     homePhase = "project";
     homeServerId = "";
     personalView;
@@ -12646,12 +12669,17 @@
         void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
+        if (!host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot) {
+          this.desktopChoice = void 0;
+          this.root.querySelector(".desktop-workspace-dialog[open]")?.close();
+        }
         this.host = host;
         this.renderWorkspaceContext();
         if (this.data) {
           this.renderHome();
           this.renderWorkingFolderTrigger();
           this.workingFolderPickerRender?.();
+          this.updateWorkbench();
         }
         this.syncEditorWorkspace();
         if (this.view === "workspace") this.renderPage();
@@ -14510,7 +14538,14 @@
           const focused = this.document.activeElement;
           const refocus = !lastKey2 || panel2.contains(focused);
           lastKey2 = key;
-          panel2.replaceChildren(this.serverDirectory(entries));
+          const pc = entries.find((entry) => entry.id === "desktop");
+          if (pc) {
+            panel2.replaceChildren(
+              this.desktopSection(pc),
+              this.el("h3", "server-picker-heading", this.english ? "Servers" : "Server"),
+              this.serverDirectory(entries.filter((entry) => entry !== pc))
+            );
+          } else panel2.replaceChildren(this.serverDirectory(entries));
           if (refocus) {
             const buttons = [...panel2.querySelectorAll("[data-start-server]:enabled")];
             (buttons.find((button) => button.dataset.startServer === focused?.dataset.startServer) ?? buttons.find((button) => button.hasAttribute("aria-current")) ?? buttons[0])?.focus();
@@ -14659,7 +14694,7 @@
     }
     async openEditorProject() {
       if (this.serverConversationMode() && this.serverEntry("desktop")?.canOpen) {
-        this.selectHomeServer("desktop");
+        this.desktopWorkspaceDialog();
         return;
       }
       const epoch = this.identityEpoch;
@@ -15118,9 +15153,14 @@
       if (this.view !== "control" || this.choosingHome) return;
       const { dialog, body } = this.modal(
         this.t("Impostazioni della conversazione"),
-        conversation?.title ?? this.t("Nuova conversazione"),
+        conversation?.title.trim() || this.t("Nuova conversazione"),
         "conversation-options-dialog"
       );
+      const title = dialog.querySelector(".dialog-header > p");
+      const identity = this.el("div", "conversation-identity");
+      title.replaceWith(identity);
+      title.prepend(this.icon("conversations"));
+      identity.append(title);
       const context = this.toolContext();
       this.chatOptionContexts.set(dialog, context);
       const workspace = this.conversationWorkspace();
@@ -15243,12 +15283,15 @@
         const location = this.chatWorkspace();
         if (this.project?.id === conversation.projectId && location?.path && !location.blocked) {
           const scope = this.el("div", "conversation-tool-location");
-          scope.append(
-            this.icon("folder"),
-            this.el("strong", "", displayWorkspacePart(location.machine ?? "")),
-            this.el("code", "", displayWorkspacePart(location.path))
-          );
-          dialog.querySelector(".dialog-header").append(scope);
+          scope.id = title.id + "-location";
+          this.setWorkspaceHue(scope, location.machineKey);
+          const machine = this.el("strong", "", displayWorkspacePart(location.machine ?? ""));
+          machine.prepend(this.icon(location.kind === "editor" ? "remote" : "server"));
+          const folder = this.el("span");
+          folder.append(this.icon("folder"), this.el("code", "", displayWorkspacePart(location.path)));
+          scope.append(machine, folder);
+          identity.append(scope);
+          dialog.setAttribute("aria-describedby", title.id + " " + scope.id);
           for (const { view, label, icon } of sharedFolderTools) {
             if (view === "agents" && !this.operator) continue;
             const button = this.button(this.t(label), () => openAction(() => this.goToView(view)), { icon });
@@ -15301,10 +15344,10 @@
       exportChat.id = "export-conversation";
       tools.append(exportChat);
       const groups2 = this.el("div", "conversation-settings-groups");
-      const addGroup = (title, controls) => {
+      const addGroup = (title2, controls) => {
         if (!controls.childElementCount) return;
         const section = this.el("section");
-        section.append(this.el("h3", "", this.t(title)), controls);
+        section.append(this.el("h3", "", this.t(title2)), controls);
         groups2.append(section);
       };
       addGroup("Dettagli e accesso", actions);
@@ -16502,7 +16545,7 @@
         this.view,
         this.conversationId,
         server,
-        id === "desktop" ? this.host?.localServerRoot : void 0
+        id === "desktop" ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : void 0
       );
     }
     syncView() {
@@ -16681,7 +16724,7 @@
     }
     renderServerHome(pane) {
       const entries = this.serverEntries(), active = this.homePhase === "conversation" ? this.activeServerEntry(entries) : void 0;
-      const key = JSON.stringify(["servers", this.english, entries, active, this.operator]);
+      const key = JSON.stringify(["servers", this.english, entries, active, this.operator, this.desktopChoice?.path]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.historySearch.value;
@@ -16705,8 +16748,17 @@
           this.setView("servers");
         }, { className: "button subtle", icon: "settings" }));
       }
+      const pc = entries.find((entry) => entry.id === "desktop");
+      if (!active && pc) inner.append(this.desktopSection(pc));
       inner.append(head);
       if (active) {
+        if (active.id === "desktop") {
+          const bar = this.el("div", "desktop-current-folder");
+          const path = this.el("code", "chat-folder-path", this.desktopChoice?.path ?? (this.english ? "Choose a folder for new conversations" : "Scegli una cartella per le nuove conversazioni"));
+          path.title = path.textContent ?? "";
+          bar.append(this.icon("folder"), path, this.button(this.desktopChoice ? this.t("Cambia cartella") : this.english ? "Choose folder" : "Scegli cartella", () => this.desktopWorkspaceDialog(), { className: "button subtle" }));
+          inner.append(bar);
+        }
         if (active.rootRestricted) {
           const note = this.el("p", "fine-print", this.t(restrictedRootMessage));
           note.dataset.serverRootAccess = "restricted";
@@ -16714,7 +16766,8 @@
         }
         this.mountHomeHistory(pane, inner, query);
       } else {
-        if (entries.length) inner.append(this.serverDirectory(entries));
+        const servers = entries.filter((entry) => entry !== pc);
+        if (servers.length) inner.append(this.serverDirectory(servers));
         else inner.append(this.el("p", "empty", this.t("Nessun server registrato.")));
         pane.replaceChildren(inner);
       }
@@ -16856,6 +16909,15 @@
       if (!project.targetId) return { kind: "missing", notice: this.t("Nessuna cartella collegata") };
       return unavailable(this.t("Server archiviato o non disponibile"));
     }
+    setWorkspaceHue(element, machineKey) {
+      if (!machineKey) {
+        element.style.removeProperty("--workspace-hue");
+        return;
+      }
+      let hue = 0;
+      for (const char of machineKey) hue = (31 * hue + char.codePointAt(0)) % 360;
+      element.style.setProperty("--workspace-hue", String(hue));
+    }
     renderWorkspaceContext() {
       const context = this.q("#workspace-context");
       const project = this.data && this.data.user.id !== "guest" ? this.project : void 0;
@@ -16887,11 +16949,7 @@
       machine.hidden = !machineText;
       details.hidden = !text;
       path.hidden = !!chat || !workspacePath;
-      if (chat?.machineKey) {
-        let hue = 0;
-        for (const char of chat.machineKey) hue = (31 * hue + char.codePointAt(0)) % 360;
-        context.style.setProperty("--workspace-hue", String(hue));
-      } else context.style.removeProperty("--workspace-hue");
+      this.setWorkspaceHue(context, chat?.machineKey);
       const folderButton = this.q("#chat-folder-scope");
       folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
       const folderLabel = this.t("Cartella della chat");
@@ -16899,6 +16957,20 @@
       if (!folderButton.firstChild) folderButton.append(this.icon("folder"));
       folderButton.title = display(workspacePath ?? "");
       context.title = (chat ? [machineText, nameText] : [nameText, text, workspacePath]).filter(Boolean).map((s) => display(s)).join("\n");
+    }
+    folderLocation(machine, path, kind) {
+      const location = this.el("div", "chat-folder-location");
+      const symbol = this.el("span", "chat-folder-icon");
+      symbol.append(this.icon("folder"));
+      const details = this.el("div", "chat-folder-details");
+      const heading = this.el("div", "chat-folder-heading");
+      heading.append(this.el("strong", "chat-folder-server", machine));
+      if (kind) heading.append(this.el("span", "chat-folder-kind", kind));
+      const directory = this.el("code", "chat-folder-path", path);
+      directory.title = path;
+      details.append(heading, directory);
+      location.append(symbol, details);
+      return location;
     }
     chatFolderDialog() {
       const chat = this.conversation, project = this.project;
@@ -16915,19 +16987,11 @@
       if (destination?.blocked) return;
       const machine = destination?.machine ?? this.workspaceLocation(project).server;
       const { dialog, body } = this.modal(this.t("Cartella della chat"), "", "chat-folder-dialog");
-      const location = this.el("div", "chat-folder-location");
-      const symbol = this.el("span", "chat-folder-icon");
-      symbol.append(this.icon("folder"));
-      const details = this.el("div", "chat-folder-details");
-      const heading = this.el("div", "chat-folder-heading");
-      heading.append(this.el("strong", "chat-folder-server", machine), this.el("span", "chat-folder-kind", scoped ? this.t("Sottocartella") : this.t("Radice")));
-      const directory = this.el("code", "chat-folder-path", scoped ?? base ?? "\u2014");
-      directory.title = scoped ?? base ?? "";
-      details.append(heading, directory);
-      location.append(symbol, details);
-      body.append(location);
-      if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
       const local = !!project.editorFolder?.deviceRoot;
+      const profile = local && project.editorFolder?.device === this.host?.localDevice ? this.host?.localUserHome : void 0;
+      const atHome = !!profile && (scoped ?? base) === profile;
+      body.append(this.folderLocation(machine, scoped ?? base ?? "\u2014", atHome ? this.english ? "Home folder" : "Cartella utente" : scoped ? this.t("Sottocartella") : this.t("Radice")));
+      if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
       if (local && project.editorFolder?.device !== this.host?.localDevice) {
         body.append(this.el("p", "fine-print", this.t("Apri il progetto in VS Code su questo computer per scegliere una cartella.")));
         return;
@@ -16971,8 +17035,8 @@
         const create = this.button(this.t("Nuova cartella"), () => this.formAction(create, error, () => save("create")), { className: "button subtle", icon: "folderPlus" });
         actions.append(create);
       }
-      if (scoped) {
-        const reset = this.button(this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
+      if (!atHome && (scoped || profile)) {
+        const reset = this.button(local ? this.english ? "Use home folder" : "Usa cartella utente" : this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
         actions.append(reset);
       }
       body.append(actions, error);
@@ -19815,6 +19879,7 @@
       this.conversationPagingAvailable = true;
       this.conversationScope = "mine";
       this.homeServerId = "";
+      this.desktopChoice = void 0;
       this.identityEpoch++;
       this.messageHistory.clear();
       this.deliveryState = void 0;
@@ -19930,7 +19995,7 @@
           id: "desktop",
           machineKey: "device:desktop",
           label: [this.t("Questo PC"), this.host.machine].filter(Boolean).join(" \xB7 "),
-          path: this.host.localServerRoot,
+          path: this.host.localUserHome ?? this.host.localServerRoot,
           home: true,
           canBrowse: true,
           canBind: this.operator,
@@ -20029,16 +20094,66 @@
       if (writeHash) this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "home", server: serverId }));
       this.q("#native-start-title").focus({ preventScroll: true });
     }
+    desktopSection(pc) {
+      const section = this.el("section", "desktop-directory");
+      const title = this.el("div", "server-directory-heading");
+      title.append(this.el("h2", "", this.t("Questo PC")));
+      section.append(title, this.serverDirectory([pc]));
+      return section;
+    }
+    desktopWorkspaceDialog(create = false) {
+      const host = this.host, epoch = this.identityEpoch;
+      if (!host?.localUserHome || !this.api.chooseDesktopWorkspace || !this.serverEntry("desktop")?.canOpen) {
+        this.toast(this.english ? "Update YED1Z and open a trusted local VS Code window." : "Aggiorna YED1Z e apri una finestra locale attendibile di VS Code.", true);
+        return;
+      }
+      this.closeWorkingFolderPicker();
+      const { dialog, body } = this.modal(
+        this.english ? "Choose a working folder" : "Scegli la cartella di lavoro",
+        "",
+        "chat-folder-dialog desktop-workspace-dialog"
+      );
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const actions = this.el("div", "desktop-folder-actions");
+      const addAction = (action, label) => {
+        const button = this.button(label, () => this.formAction(button, error, async () => {
+          actions.inert = true;
+          try {
+            const choice = await this.api.chooseDesktopWorkspace(action);
+            if (!choice || !dialog.open || this.disposed || epoch !== this.identityEpoch || host.localDevice !== this.host?.localDevice) return;
+            this.desktopChoice = choice;
+            dialog.close();
+            this.selectHomeServer("desktop");
+            if (create) await this.newConversation();
+          } finally {
+            actions.inert = false;
+          }
+        }), { className: action === "choose" ? "button primary" : "button subtle", icon: action === "choose" ? "folder" : "home" });
+        button.dataset.desktopAction = action;
+        actions.append(button);
+      };
+      addAction("home", this.english ? "Use this folder" : "Usa questa cartella");
+      addAction("choose", this.english ? "Choose folder\u2026" : "Scegli cartella\u2026");
+      body.append(
+        this.folderLocation(host.machine || this.t("Questo PC"), host.localUserHome, this.english ? "Home folder" : "Cartella utente"),
+        this.el("p", "fine-print", this.english ? "Use your home folder or choose a subfolder for new conversations. Existing conversations keep their folders." : "Usa la cartella utente o scegli una sottocartella per le nuove conversazioni. Le chat esistenti mantengono la loro cartella."),
+        actions,
+        error
+      );
+    }
     serverDirectory(entries) {
       const list = this.el("ul", "server-directory-list"), active = this.activeServerEntry(entries);
       for (const entry of entries) {
-        const row = this.el("li"), open = this.button("", () => this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
+        const pc = entry.id === "desktop";
+        const row = this.el("li"), open = this.button("", () => pc ? this.desktopWorkspaceDialog() : this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
+        if (pc) open.setAttribute("aria-haspopup", "dialog");
         open.dataset.startServer = entry.id;
         open.dataset.machineKey = entry.key;
         open.disabled = !entry.canOpen;
         if (entry.key === active?.key) open.setAttribute("aria-current", "true");
         const identity = this.el("span", "server-group-identity");
-        identity.append(this.el("strong", "server-entry-name", entry.label));
+        identity.append(this.el("strong", "server-entry-name", pc && this.host?.machine ? this.host.machine : entry.label));
         if (entry.path) {
           const path = this.el("code", "server-root-path", entry.path);
           path.title = entry.path;
@@ -21654,6 +21769,11 @@
       const server = this.serverConversationMode() ? this.activeServerEntry() : void 0;
       if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
       if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
+      const choice = server?.id === "desktop" ? this.desktopChoice : void 0;
+      if (server?.id === "desktop" && (!choice || !this.choosingHome && choice.path !== (this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path))) {
+        this.desktopWorkspaceDialog(true);
+        return;
+      }
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
       const selectedServer = this.homeServerId;
       const previousView = this.view, homePhase = this.homePhase;
@@ -21683,13 +21803,21 @@
           if (server?.id === "desktop") {
             const device = this.host?.localDevice, root = this.host?.localServerRoot;
             context = this.data?.projects.find((candidate) => device && root && candidate.ownerId === this.data?.user.id && candidate.editorFolder?.deviceRoot && candidate.editorFolder.device === device && candidate.editorFolder.path === root) ?? await this.api.request("POST", "/api/projects", { name: server.label, editorDeviceRoot: true });
-            if (this.disposed || epoch !== this.identityEpoch) return;
+            if (!viewing() || !choice || choice !== this.desktopChoice) return;
+            conversation = await this.api.request(
+              "POST",
+              "/api/conversations/editor",
+              { projectId: context.id, desktopChoice: choice.id, ...options }
+            );
+            if (conversation.projectId !== context.id || (conversation.editorChatFolder?.path ?? context.editorFolder?.path) !== choice.path)
+              throw new Error(this.english ? "Working folder not confirmed." : "Cartella di lavoro non confermata.");
+          } else {
+            conversation = await this.api.request("POST", "/api/conversations", { projectId, ...options });
           }
-          conversation = await this.api.request("POST", "/api/conversations", { projectId: context?.id ?? projectId, ...options });
         }
         await this.loading;
         if (this.disposed || epoch !== this.identityEpoch) return;
-        if (!viewing()) {
+        if (!viewing() || choice && choice !== this.desktopChoice) {
           await this.refresh();
           return conversation;
         }
@@ -21766,6 +21894,10 @@
         return;
       }
       if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
+      if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
+        this.desktopWorkspaceDialog(true);
+        return;
+      }
       const input = this.q("#message-input");
       const text = input.value;
       if (!text.trim()) return;

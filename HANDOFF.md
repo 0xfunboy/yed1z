@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Questo PC e cartella di lavoro locale**
+
+Il candidato `d7736e94a02f` dai sorgenti `a992acf569ae` ha superato 1400 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-workspace-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La sezione Questo PC è sopra i server in una finestra locale attendibile. Il selettore parte dal profilo del sistema operativo e consente di scegliere una sottocartella per le nuove chat. Le conversazioni esistenti conservano la propria destinazione. L’Explorer e le impostazioni mostrano la cartella della conversazione. Il collaudo con VS Code è stato eseguito su Linux. I percorsi Windows sono coperti da test simulati.
+
 **12 dicembre 2026 · Menu del profilo e modello predefinito**
 
 Il candidato `be32bf4096cf` dai sorgenti `8ff0c0d5cfcf` ha superato 1396 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-profile-menu-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `be32bf4096cf` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il menu utente è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `be32bf4096cf` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il menu utente è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Il menu del profilo in modalità server mostra il nome, il ruolo e il solo comando Esci. Le conversazioni personali e di squadra restano nello storico del server. Nel selettore del modello, un bordo racchiude la preferenza e il nome del server anche quando la casella è vuota.
 

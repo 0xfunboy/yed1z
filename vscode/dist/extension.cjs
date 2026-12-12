@@ -718,7 +718,7 @@ function supportsLocalProjectFolders() {
 }
 async function chooseLocalProjectFolder(create, scope) {
   const [picked] = await vscode.window.showOpenDialog({
-    title: create ? "YED1Z \xB7 Dove creare la cartella?" : "YED1Z \xB7 Cartella del progetto sul PC",
+    title: create ? "YED1Z \xB7 Dove creare la cartella?" : "YED1Z \xB7 Cartella di lavoro su questo PC",
     openLabel: create ? "Scegli cartella superiore" : "Usa questa cartella",
     canSelectFiles: false,
     canSelectFolders: true,
@@ -726,8 +726,9 @@ async function chooseLocalProjectFolder(create, scope) {
     defaultUri: scope ? vscode.Uri.file(scope.root) : vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri ?? vscode.Uri.file((0, import_node_os.homedir)())
   }) ?? [];
   if (!picked) return;
-  if (picked.scheme !== "file") throw new Error("Scegli una cartella di questo computer.");
+  if (picked.scheme !== "file" || picked.authority) throw new Error("Scegli una cartella di questo computer.");
   await scope?.validate(picked.fsPath);
+  if (scope && !create) return picked.fsPath;
   const parent = await (0, import_promises.realpath)(picked.fsPath);
   const before = await (0, import_promises.stat)(parent);
   if (!before.isDirectory()) throw new Error("Scegli una cartella di questo computer.");
@@ -746,7 +747,7 @@ async function chooseLocalProjectFolder(create, scope) {
   await scope?.validate(parent, name);
   const directory = import_node_path.default.join(parent, name);
   await (0, import_promises.mkdir)(directory, { mode: 448 });
-  return await (0, import_promises.realpath)(directory);
+  return scope ? directory : await (0, import_promises.realpath)(directory);
 }
 async function openLocalProjectFolder(directory) {
   const canonical = await (0, import_promises.realpath)(directory);
@@ -3463,14 +3464,14 @@ ${rollbackHealth.output}`);
 
 // src/execution/editor-files.ts
 function desktopWorkingRoot(platform = process.platform, home = (0, import_node_os9.homedir)()) {
-  return platform === "win32" ? "C:\\Users" : home;
+  return platform === "win32" && import_node_path14.default.win32.dirname(import_node_path14.default.win32.normalize(home)).toLowerCase() === "c:\\users" ? "C:\\Users" : home;
 }
 async function selectedDirectory(directory, deviceRoot = false) {
   const canonical = await (0, import_promises14.realpath)(directory);
   const entry = await (0, import_promises14.lstat)(canonical);
   const home = await (0, import_promises14.realpath)((0, import_node_os9.homedir)());
   if (deviceRoot) {
-    const expected = await (0, import_promises14.realpath)(desktopWorkingRoot());
+    const expected = await (0, import_promises14.realpath)(desktopWorkingRoot(process.platform, home));
     if (entry.isDirectory() && canonical === expected && canonical !== import_node_path14.default.parse(canonical).root && !workbenchProtectedPath(canonical))
       return { path: canonical, directoryIdentity: directoryIdentity(entry) };
     throw new Error("La radice del computer locale \xE8 cambiata.");
@@ -3481,13 +3482,21 @@ async function selectedDirectory(directory, deviceRoot = false) {
     throw new Error("Scegli una cartella di progetto sul computer, separata dalla home e dalle cartelle di sistema.");
   return { path: canonical, directoryIdentity: directoryIdentity(entry) };
 }
-async function editorChatDirectory(mount, directory) {
+function normalizedDrive(directory) {
+  return process.platform === "win32" ? directory.replace(/^[a-z]:/u, (drive) => drive.toUpperCase()) : directory;
+}
+async function editorChatDirectory(mount, directory, options = {}) {
   const current = await selectedDirectory(mount.path, mount.deviceRoot);
   if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
     throw new Error("La radice del progetto \xE8 cambiata.");
-  const canonical = await (0, import_promises14.realpath)(directory);
+  const resolved = normalizedDrive(import_node_path14.default.resolve(directory));
+  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises14.realpath)((0, import_node_os9.homedir)())) : normalizedDrive(current.path);
+  const legacy = options.allowLegacyRoot && resolved === normalizedDrive(current.path);
+  if (!import_node_path14.default.isAbsolute(directory) || directory.split(import_node_path14.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path14.default.sep))
+    throw new Error("Scegli una cartella interna alla radice del progetto.");
+  const canonical = await (0, import_promises14.realpath)(resolved);
   const relative = import_node_path14.default.relative(current.path, canonical);
-  if (import_node_path14.default.resolve(directory) !== canonical || import_node_path14.default.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + import_node_path14.default.sep) || workbenchProtectedPath(canonical))
+  if (resolved !== normalizedDrive(canonical) || import_node_path14.default.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + import_node_path14.default.sep) || workbenchProtectedPath(canonical))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
   const entry = await (0, import_promises14.lstat)(canonical);
   if (!entry.isDirectory()) throw new Error("Seleziona una cartella.");
@@ -3556,6 +3565,7 @@ async function observeRegisteredDirectory(selectedPath) {
 }
 var EditorSessions = class {
   selection;
+  desktopChoice;
   generation = 0;
   lifetime = new AbortController();
   connections = /* @__PURE__ */ new Map();
@@ -3565,8 +3575,76 @@ var EditorSessions = class {
   }
   async desktop() {
     if (!vscode4.workspace.isTrusted || !supportsLocalProjectFolders()) return;
-    const root = await selectedDirectory(desktopWorkingRoot(), true);
-    return { localServerRoot: root.path, localDevice: await this.device() };
+    const { mount, device, home } = await this.desktopScope();
+    return { localServerRoot: mount.path, localDevice: device, localUserHome: home };
+  }
+  assertDesktop(generation) {
+    if (generation !== this.generation || !vscode4.workspace.isTrusted || !supportsLocalProjectFolders() || !["linux", "darwin", "win32"].includes(process.platform))
+      throw new Error("Apri una finestra desktop locale e attendibile di VS Code.");
+  }
+  async desktopScope() {
+    const generation = this.generation;
+    this.assertDesktop(generation);
+    const home = await (0, import_promises15.realpath)((0, import_node_os10.homedir)());
+    const root = await selectedDirectory(desktopWorkingRoot(process.platform, home), true);
+    const device = await this.device();
+    this.assertDesktop(generation);
+    return { mount: { ...root, deviceRoot: true }, home, generation, device };
+  }
+  async desktopPath(path15) {
+    if (typeof path15 !== "string" || !path15 || path15.length > 4096 || path15.includes("\0"))
+      throw new Error("Percorso del computer non valido.");
+    const { mount, generation } = await this.desktopScope();
+    const folder = await editorChatDirectory(mount, path15, { allowLegacyRoot: true });
+    this.assertDesktop(generation);
+    return folder.path;
+  }
+  async pickDesktopFolder(scope, action) {
+    const picked = action === "home" ? scope.home : await chooseLocalProjectFolder(action === "create", {
+      root: scope.home,
+      validate: async (directory, name) => {
+        this.assertDesktop(scope.generation);
+        if (name && workbenchProtectedPath(name)) throw new Error("Nome cartella riservato.");
+        await editorChatDirectory(scope.mount, directory);
+        this.assertDesktop(scope.generation);
+      }
+    });
+    if (!picked) return;
+    const folder = await editorChatDirectory(scope.mount, picked);
+    this.assertDesktop(scope.generation);
+    return folder;
+  }
+  async chooseDesktopWorkspace(client, action) {
+    secureEditorEndpoint(client.endpoint);
+    if (action !== "home" && action !== "choose") throw new Error("Scelta cartella non valida.");
+    const scope = await this.desktopScope();
+    const folder = await this.pickDesktopFolder(scope, action);
+    if (!folder) return;
+    const id = (0, import_node_crypto9.randomBytes)(16).toString("hex");
+    this.desktopChoice = { id, endpoint: client.endpoint, scope, folder };
+    return { id, path: folder.path };
+  }
+  async desktopProof(client, projectId, scope) {
+    const saved = this.context.globalState.get(this.preference(client, projectId));
+    if (!saved?.deviceRoot || saved.device !== scope.device || saved.platform !== process.platform || saved.path !== scope.mount.path || saved.directoryIdentity !== scope.mount.directoryIdentity)
+      throw new Error("La cartella non appartiene a questo computer.");
+    const proof = await this.connect(client, projectId);
+    this.assertDesktop(scope.generation);
+    return proof;
+  }
+  async prepareDesktopConversation(client, projectId, id) {
+    const choice = this.desktopChoice;
+    if (!choice || choice.id !== id || choice.endpoint !== client.endpoint || choice.scope.generation !== this.generation)
+      throw new Error("La scelta della cartella \xE8 scaduta. Sceglila di nuovo.");
+    const scope = await this.desktopScope();
+    if (scope.device !== choice.scope.device || scope.home !== choice.scope.home || scope.mount.path !== choice.scope.mount.path || scope.mount.directoryIdentity !== choice.scope.mount.directoryIdentity)
+      throw new Error("Il computer o la cartella utente sono cambiati. Scegli di nuovo la cartella.");
+    const proof = await this.desktopProof(client, projectId, scope);
+    const folder = await editorChatDirectory(scope.mount, choice.folder.path);
+    this.assertDesktop(scope.generation);
+    if (this.desktopChoice !== choice || folder.path !== choice.folder.path || folder.directoryIdentity !== choice.folder.directoryIdentity)
+      throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    return { proof, folder: folder.workspace === "." ? null : folder };
   }
   async device() {
     const machineId = process.platform === "linux" ? await (0, import_promises15.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
@@ -3608,15 +3686,12 @@ var EditorSessions = class {
   }
   async prepareDesktop(client) {
     secureEditorEndpoint(client.endpoint);
-    if (!vscode4.workspace.isTrusted || !supportsLocalProjectFolders() || !["linux", "darwin", "win32"].includes(process.platform))
-      throw new Error("Apri una finestra desktop locale e attendibile di VS Code.");
-    const generation = this.generation, folder = await selectedDirectory(desktopWorkingRoot(), true);
+    const { generation, mount: folder, device } = await this.desktopScope();
     const key = (0, import_node_crypto9.randomBytes)(32).toString("hex"), keyDigest = sha256(key);
     const mount = {
       ...folder,
-      deviceRoot: true,
       host: (0, import_node_os10.hostname)(),
-      device: await this.device(),
+      device,
       platform: process.platform,
       keyDigest
     };
@@ -3656,16 +3731,10 @@ var EditorSessions = class {
     }
   }
   async selectChatFolder(client, projectId, action) {
-    const proof = await this.connect(client, projectId);
-    const mount = this.context.globalState.get(this.preference(client, projectId));
-    if (!mount?.deviceRoot) throw new Error("Progetto locale non disponibile.");
-    if (action === "reset") return { proof, folder: null };
-    const picked = await chooseLocalProjectFolder(action === "create", { root: mount.path, validate: async (directory, name) => {
-      if (name && workbenchProtectedPath(name)) throw new Error("Nome cartella riservato.");
-      await editorChatDirectory(mount, directory);
-    } });
-    if (!picked) return;
-    const folder = await editorChatDirectory(mount, picked);
+    const scope = await this.desktopScope();
+    const proof = await this.desktopProof(client, projectId, scope);
+    const folder = await this.pickDesktopFolder(scope, action === "reset" ? "home" : action === "create" ? "create" : "choose");
+    if (!folder) return;
     return { proof, folder: folder.workspace === "." ? null : folder };
   }
   async discardDesktop(client, mount) {
@@ -3784,6 +3853,7 @@ var EditorSessions = class {
     this.lifetime.abort(new Error("La sessione di YED1Z \xE8 stata chiusa."));
     this.lifetime = new AbortController();
     this.selection = void 0;
+    this.desktopChoice = void 0;
     for (const connection of this.connections.values()) connection.stop.abort();
     this.connections.clear();
   }
@@ -4367,10 +4437,8 @@ var CommandView = class {
     if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint2, token);
   }
-  async openDesktopRoot() {
-    const desktop = await this.editorSessions.desktop();
-    if (!desktop) throw new Error("Apri YED1Z in una finestra desktop locale e attendibile.");
-    const opened = await openVerifiedProjectFolder(desktop.localServerRoot);
+  async openDesktopRoot(path15) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path15));
     if (opened === "unchanged") await vscode5.commands.executeCommand("workbench.view.explorer");
     return opened;
   }
@@ -4489,9 +4557,9 @@ var CommandView = class {
       await vscode5.commands.executeCommand("workbench.view.extensions");
       return;
     }
-    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
+    if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "chooseDesktopWorkspace" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
       try {
-        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot() : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "chooseDesktopWorkspace" ? await this.editorSessions.chooseDesktopWorkspace(await this.client(), message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot(message.path) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
         await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
@@ -4604,6 +4672,13 @@ var CommandView = class {
       let body = message.body;
       let editorSelection;
       const client = await this.client();
+      if (method === "POST" && endpointPath === "/api/conversations/editor") {
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Scelta cartella non valida.");
+        const { desktopChoice, projectId, ...conversation } = body;
+        if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId)) throw new Error("Progetto non valido.");
+        const selected = await this.editorSessions.prepareDesktopConversation(client, projectId, desktopChoice);
+        body = { ...conversation, projectId, ...selected };
+      }
       if (method === "PATCH" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/editor-folder$/.test(endpointPath)) {
         const input = body;
         if (!input?.projectId || !["choose", "create", "reset"].includes(input.action ?? "")) throw new Error("Selezione cartella non valida.");
