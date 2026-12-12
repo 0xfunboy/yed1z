@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Sezioni della chat](evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) | Riquadri, separatori e flusso della conversazione verificati in Chromium e VS Code. |
 | [Testate, messaggi, connessioni e quote](evidence/yed1z-chat-connections-polish-2026-12-12/validation.json) | Testata della chat, trascrizione, barra Connessioni e popup Quote e priorità, in Chromium e VS Code. |
 | [Barra laterale del terminale](evidence/yed1z-terminal-sidebar-2026-12-12/validation.json) | Prima apertura del terminale e gestione delle sessioni in Chromium e VS Code. |
 | [Comandi nella home e interfaccia del workbench](evidence/yed1z-compact-workbench-2026-12-12/validation.json) | Comandi approvati dalla home di 01-EVO-X3, Explorer, terminale, Chromium, VS Code e ripristino sintetico. |

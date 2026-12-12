@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Sezioni della chat**
+
+Il candidato `7ba3fee413b2` dai sorgenti `8a4ebe936397` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+I riquadri e i separatori distinguono le sezioni della chat e mantengono leggibili i gruppi nel pannello stretto.
+
 **12 dicembre 2026 · Testate, messaggi, connessioni e quote**
 
 Il candidato `fd22968554ce` dai sorgenti `e9e834eed10d` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-connections-polish-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `fd22968554ce` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `fd22968554ce` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 La testata della chat mostra server, cartella e titolo in quest’ordine. La trascrizione distingue autore, contenuto, attività e ricevute. Connessioni raggruppa ricerca e azioni. Quote e priorità organizza la scelta per sorgente e separa quota, priorità e riserva.
 
