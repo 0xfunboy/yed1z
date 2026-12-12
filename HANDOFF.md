@@ -1,12 +1,20 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Continuità del lavoro e verifica delle consegne**
+
+Il candidato `6910a3f1f120` dai sorgenti `d927c1dc17db` ha superato 1382 test, smoke, 71 controlli Chromium e la prova in VS Code su Linux con profilo isolato. Due build pulite hanno prodotto gli stessi byte. Il ripristino su SQLite sintetico conserva cronologia e ricevute incerte. [Verbale](release/evidence/yed1z-harness-continuity-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La chat distingue una consegna parziale e conserva le modifiche già confermate. La bozza mantiene il modello scelto. Dopo una perdita di input il terminale richiede una riconnessione esplicita e mostra la cartella iniziale. La revisione usa le prove relative ai cambiamenti effettivi. Le fonti aperte hanno precedenza sugli estratti.
+
+## Consegne precedenti
+
 **11 dicembre 2026 · Notifiche consegna cliccabili, chiusura automatica in chat e badge workspace compatto su una riga.**
 
-Il candidato `090be411b430` dai sorgenti `42e516ce3e8c` ha superato **1.353/1.353 test**, smoke test, **71/71 controlli Chromium reali** e packaging VSIX (`aca7fe37b3b6`, 2.280.447 byte) ed è attivo in produzione su `yed1z.ai`, sul servizio locale e sui due server VS Code su `01-EVO-X3`. Ripristinati `pointer-events` sui toast di consegna, chiusura automatica all’apertura o creazione di una conversazione (con rimozione resiliente anche in caso di errore API) e testata chat compatta su una sola riga con nome server colorato della stessa dimensione del percorso e percorso fuori dal box accanto al controllo cartella. [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix) · [Invarianti](docs/PRODUCT-INVARIANTS.md)
+Il candidato `090be411b430` dai sorgenti `42e516ce3e8c` ha superato **1.353/1.353 test**, smoke test, **71/71 controlli Chromium reali** e packaging VSIX (`aca7fe37b3b6`, 2.280.447 byte) ed era attivo in produzione su `yed1z.ai`, sul servizio locale e sui due server VS Code su `01-EVO-X3`. Ripristinati `pointer-events` sui toast di consegna, chiusura automatica all’apertura o creazione di una conversazione (con rimozione resiliente anche in caso di errore API) e testata chat compatta su una sola riga con nome server colorato della stessa dimensione del percorso e percorso fuori dal box accanto al controllo cartella. [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix) · [Invarianti](docs/PRODUCT-INVARIANTS.md)
 
 **11 dicembre 2026 · Chiusura parità harness, azioni rapide server/Explorer, terminale PTY integrato e browser JavaScript isolato.**
 
-Il candidato `45a94751bf1f` dai sorgenti `6a1f13b05174` ha superato **1.352/1.352 test**, smoke test e packaging VSIX (`dc3a1f6ba0ef`, 2.280.022 byte) ed è attivo in produzione su `yed1z.ai`, sul servizio locale e su VS Code Server. Verificati dal vivo: matrice `15/15` utenti/server, terminale PTY interattivo locale e SSH sui cinque server registrati, creazione rapida cartelle, browser JavaScript Chromium isolato (`12/12` processi verificati con `NS_GET_PARENT`), ripresa ricevute su `resume`, retry copertura revisore e banner SSE transitorio. Restano intenzionalmente fuori perimetro: terminale controllato locale Windows e i tre profili Antigravity disconnessi. [Qualifica e prove live](release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+Il candidato `45a94751bf1f` dai sorgenti `6a1f13b05174` ha superato **1.352/1.352 test**, smoke test e packaging VSIX (`dc3a1f6ba0ef`, 2.280.022 byte) ed era attivo in produzione su `yed1z.ai`, sul servizio locale e su VS Code Server. Verificati dal vivo: matrice `15/15` utenti/server, terminale PTY interattivo locale e SSH sui cinque server registrati, creazione rapida cartelle, browser JavaScript Chromium isolato (`12/12` processi verificati con `NS_GET_PARENT`), ripresa ricevute su `resume`, retry copertura revisore e banner SSE transitorio. Restano intenzionalmente fuori perimetro: terminale controllato locale Windows e i tre profili Antigravity disconnessi. [Qualifica e prove live](release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 **11 dicembre 2026 · Etichetta accanto al titolo della chat.**
 

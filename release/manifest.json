@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-11T22:22:00.000Z",
-  "revision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-  "qualificationRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-  "sourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-  "sourceTree": "127bfd86b606420b9d73568cebf1845d988348bb",
+  "generatedAt": "2026-12-12T08:05:47+00:00",
+  "revision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+  "qualificationRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+  "sourceRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+  "sourceTree": "b11ae4713139d896cd14a345c24212e0371b45b6",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
+  "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
   "buildManifest": "dist/build.json",
-  "runtimeFiles": 43,
+  "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "aca7fe37b3b664deae527565e31a4c4ea4a5b5f6024e6f6fbf020efd21d457a2",
-  "vsixBytes": 2280447,
+  "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
+  "vsixBytes": 2282181,
   "validation": {
     "tests": {
-      "tests": 1353,
-      "pass": 1353,
+      "tests": 1382,
+      "pass": 1382,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,39 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
+    "detail": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+    "head": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
+    "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-harness-terminal-closure-2026-12-11",
-  "operationalIncrement": "Clickable delivery notice toast, auto-dismiss on chat entry, and single-line compact chat workspace header",
+  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-2026-12-12",
+  "operationalIncrement": "Workspace delivery, terminal and model continuity, review evidence, durable web sources and reproducible packages",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json",
+  "verification": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "6a1f13b05174d662b22a91634634393d28bcdda2",
-    "runtimeArtifactDigest": "45a94751bf1f096328f99493cd98574d94a130ebafd60ad4766ea60b929c23e5",
-    "evidence": "release/evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json"
+    "sourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
+    "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
+    "vsixSha256": "aca7fe37b3b664deae527565e31a4c4ea4a5b5f6024e6f6fbf020efd21d457a2"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
     "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
-    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required."
+    "Antigravity 1.5.29 native search_web returns grounded summaries without structured tool URLs, falling back to the coordinator page reader when documentation URLs are required.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review."
   ],
   "priorArchive": {
     "historical": true,
@@ -118,38 +120,15 @@
   },
   "product": "YED1Z",
   "editorProduct": "YED1Z",
-  "operationalConfiguration": {
-    "updatedAt": "2026-12-11T16:36:09.764408+01:00",
-    "configurationUnchanged": true,
-    "missionGrantsUnchanged": true,
-    "runnerPointersUnchanged": true,
-    "teamCloudSubscriptions": true,
-    "includedUsageOnly": true,
-    "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
-  },
   "artifactPublication": {
+    "sourceCommit": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
     "status": "qualified",
-    "sourceCommit": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-    "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e"
+    "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422"
   },
   "ci": {
     "status": "pending-publication-verification"
   },
-  "qualificationScope": "frontend-polish-delivery-and-workspace-header",
-  "webQualification": {
-    "evidenceSourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-    "evidenceArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
-    "liveRerunOnSuccessor": true,
-    "nativeQualifiedProviders": [
-      "claude",
-      "codex",
-      "antigravity"
-    ],
-    "nativeQualifiedCount": 3,
-    "nativeRequestedCount": 3,
-    "antigravity": "native-summary-grounded-plus-coordinator-page-reader-fallback",
-    "javascript": "qualified-isolated-chromium"
-  },
+  "qualificationScope": "harness-continuity",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
@@ -158,5 +137,14 @@
     "backupId": "team-cloud-settings-w5jk8np1",
     "evidence": "release/evidence/yed1z-team-cloud-live-2026-12-09/validation.json",
     "historical": true
+  },
+  "previousOperationalConfiguration": {
+    "updatedAt": "2026-12-11T16:36:09.764408+01:00",
+    "configurationUnchanged": true,
+    "missionGrantsUnchanged": true,
+    "runnerPointersUnchanged": true,
+    "teamCloudSubscriptions": true,
+    "includedUsageOnly": true,
+    "detail": "release/evidence/yed1z-harness-review-verdict-2026-12-11/validation.json"
   }
 }

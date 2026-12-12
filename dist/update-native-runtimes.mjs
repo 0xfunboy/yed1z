@@ -72,6 +72,10 @@ var package_default = {
     check: "npm run architecture && npm run typecheck && npm test && npm run build",
     "package:vsix": "node scripts/package-vsix.ts",
     smoke: "node scripts/smoke.ts",
+    "verify:reproducible": "node scripts/verify-reproducible.ts",
+    "verify:rollback": "node scripts/verify-rollback.ts",
+    "verify:release": "node scripts/verify-release.ts",
+    "release:hashes": "node scripts/verify-release.ts --hashes",
     architecture: "node scripts/check-architecture.ts"
   },
   devDependencies: {
@@ -80,7 +84,8 @@ var package_default = {
     "@vscode/vsce": "4.1.0",
     esbuild: "^0.28.2",
     jsdom: "31.0.0",
-    typescript: "5.9.3"
+    typescript: "5.9.3",
+    yauzl: "3.4.0"
   },
   dependencies: {
     "@earendil-works/pi-schema": "1.9.1",

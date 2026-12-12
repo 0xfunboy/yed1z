@@ -6539,6 +6539,10 @@ var package_default = {
     check: "npm run architecture && npm run typecheck && npm test && npm run build",
     "package:vsix": "node scripts/package-vsix.ts",
     smoke: "node scripts/smoke.ts",
+    "verify:reproducible": "node scripts/verify-reproducible.ts",
+    "verify:rollback": "node scripts/verify-rollback.ts",
+    "verify:release": "node scripts/verify-release.ts",
+    "release:hashes": "node scripts/verify-release.ts --hashes",
     architecture: "node scripts/check-architecture.ts"
   },
   devDependencies: {
@@ -6547,7 +6551,8 @@ var package_default = {
     "@vscode/vsce": "4.1.0",
     esbuild: "^0.28.2",
     jsdom: "31.0.0",
-    typescript: "5.9.3"
+    typescript: "5.9.3",
+    yauzl: "3.4.0"
   },
   dependencies: {
     "@earendil-works/pi-schema": "1.9.1",
@@ -13455,6 +13460,20 @@ var Store = class {
             WHERE ra.kind='run-access' AND json_extract(ra.data,'$.runId')=events.run
             AND json_extract(g.value,'$.userId')=? AND EXISTS (SELECT 1 FROM json_each(g.value,'$.capabilities') cap WHERE cap.value='view'))` : "";
     return this.db.prepare(`SELECT id,data FROM events WHERE (owner=?${granted}) AND id>? ORDER BY id LIMIT ?`).all(...includeGranted ? [owner, owner, after, limit] : [owner, after, limit]).map((r) => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
+  }
+  /** A UI replay is a page, not the durable retry state for a task. */
+  hasRunEvent(run, type, taskId) {
+    return !!this.db.prepare(`SELECT 1 FROM events WHERE owner=? AND run=? AND project=?
+            AND json_extract(data,'$.type')=? AND (? IS NULL OR json_extract(data,'$.taskId')=?)
+            LIMIT 1`).get(run.ownerId, run.id, run.projectId, type, taskId ?? null, taskId ?? null);
+  }
+  /** Internal observations scoped to one owner and run. The existing run
+   * projection index avoids parsing unrelated tool outputs on every round. */
+  evidenceForRun(run, purpose) {
+    const filter = purpose === "web" ? "json_extract(data,'$.title') IN ('search_web','Ricerca sul web','open_web_source')" : "json_extract(data,'$.kind') IN ('test','review','deployment')";
+    return this.db.prepare(`SELECT data FROM entities INDEXED BY entities_run_projection
+            WHERE kind='evidence' AND json_extract(data,'$.runId')=? AND owner=? AND project=?
+              AND ${filter} ORDER BY updated DESC,id DESC`).all(run.id, run.ownerId, run.projectId).map((row) => JSON.parse(String(row.data)));
   }
   projectFor(user, key2) {
     const p = this.require("project", key2);

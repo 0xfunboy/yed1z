@@ -1489,6 +1489,7 @@
     "Server predefinito non disponibile": "Default server unavailable",
     "Consegna verificata": "Verified delivery",
     "Apri consegna": "Open delivery",
+    "Conferma di lettura non riuscita. Usa Chiudi per riprovare.": "Could not mark the delivery as read. Select Close to retry.",
     "Stesso modello": "Same model",
     "Cerca un altro account nello stesso provider.": "Try another account with the same provider.",
     "Usa un modello dall\u2019elenco che autorizzi.": "Use a model from your authorized list.",
@@ -3443,7 +3444,7 @@
     const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
     if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return "workspace";
     if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
-    if (artifact.test(object) || destination.test(object) || filename.test(object)) return "workspace";
+    if (artifact.test(object) || destination.test(object) || filename.test(object) || /^(?:readme|license|dockerfile|makefile|procfile|changelog)\b/u.test(object)) return "workspace";
   }
   function requestedTurnOutput(value) {
     if (asksForChatOnly(value)) return "inline";
@@ -7067,6 +7068,9 @@
   };
 
   // web/workbench/terminal-view.ts
+  function liveSession(session) {
+    return { session, emulator: new TerminalEmulator(session.cols, session.rows), seq: 0, writeQueue: Promise.resolve(), ready: false };
+  }
   function keyToSequence(event, appCursorKeys) {
     if (event.isComposing || event.metaKey) return;
     if (event.ctrlKey && !event.altKey) {
@@ -7125,6 +7129,9 @@
     let activeServer;
     let activeCanOpen = false;
     let activeServerPath;
+    let listRevision = 0;
+    let selectionRevision = 0;
+    let openingRevision;
     let sidebarContainer;
     let renderScheduled = false;
     let resizeTimer;
@@ -7170,7 +7177,36 @@
     const quickKeys = el("div", "wb-terminal-quickkeys");
     viewport.append(probe, screen, ime);
     element.append(header, tabsBar, statusBanner, viewport, quickKeys);
-    const activeEntry = () => activeId ? sessions.get(activeId) : void 0;
+    const inContext = (serverId, cwd) => {
+      if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
+      const root = activeServerPath.replace(/\/+$/, "");
+      return cwd === activeServerPath || cwd.startsWith(root + "/");
+    };
+    const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
+    const activeEntry = () => {
+      const entry = sessions.get(activeId);
+      return entry && inContext(entry.session.serverId, entry.session.cwd) ? entry : void 0;
+    };
+    const bind = (id) => {
+      ++selectionRevision;
+      activeId = id;
+      const entry = sessions.get(id);
+      if (entry) entry.ready = false;
+      ime.value = "";
+      ime.blur();
+    };
+    const setContext = (server, canOpen, path) => {
+      const directory = path ?? server?.defaultPath ?? server?.rootPath;
+      if (server?.id !== activeServer?.id || directory !== activeServerPath || canOpen !== activeCanOpen) {
+        ++listRevision;
+        bind("");
+        viewError = "";
+      }
+      activeServer = server;
+      activeCanOpen = canOpen;
+      activeServerPath = directory;
+    };
+    const writable = (entry) => visible && entry === activeEntry() && entry.ready && !entry.closing && !entry.inputError && !entry.syncError && !entry.gap && entry.session.status === "running";
     const measureGrid = () => {
       const rect = viewport.getBoundingClientRect();
       const probeRect = probe.getBoundingClientRect();
@@ -7184,14 +7220,20 @@
     };
     const sendInput = (sessionId, data) => {
       const entry = sessions.get(sessionId);
-      if (!entry || entry.session.status !== "running" || !data) return;
-      entry.writeQueue = entry.writeQueue.then(() => api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data })).then(() => {
-        if (entry.error) {
-          entry.error = void 0;
-          scheduleRender();
+      if (!entry || !writable(entry) || !data) return;
+      const selection = selectionRevision;
+      entry.writeQueue = entry.writeQueue.then(async () => {
+        if (entry.inputError || entry.session.status !== "running") return;
+        if (selection !== selectionRevision || !writable(entry)) {
+          entry.inputError = t("Invio interrotto.", "Input interrupted.");
+        } else {
+          try {
+            await api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
+            return;
+          } catch (reason) {
+            entry.inputError = reason instanceof Error ? reason.message : String(reason);
+          }
         }
-      }).catch((reason) => {
-        entry.error = reason instanceof Error ? reason.message : String(reason);
         scheduleRender();
       });
     };
@@ -7282,6 +7324,10 @@
       renderScheduled = false;
       if (disposed) return;
       const current = activeEntry();
+      const available = contextSessions();
+      const enabled = !!current && writable(current);
+      ime.disabled = !enabled;
+      for (const key of quickKeys.querySelectorAll("button")) key.disabled = !enabled;
       header.replaceChildren();
       tabsBar.replaceChildren();
       const serverInfo = el("div", "wb-terminal-server-info");
@@ -7289,33 +7335,37 @@
         const badge = el("span", "wb-terminal-badge", current.session.serverLabel);
         const kind = el("span", "wb-terminal-kind", current.session.kind === "ssh" ? "SSH" : t("Locale", "Local"));
         const cwd = el("code", "wb-terminal-cwd", current.session.cwd);
-        cwd.title = current.session.cwd;
-        const state = el("span", `wb-terminal-state ${current.session.status}`, current.session.status === "running" ? t("Connesso", "Connected") : t("Chiuso", "Closed"));
-        serverInfo.append(badge, kind, cwd, state);
+        const state = el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused"));
+        serverInfo.append(badge, kind, el("span", "wb-terminal-origin", t("Avvio", "Started in")), cwd, state);
       } else if (activeServer) {
         serverInfo.append(el("span", "wb-terminal-badge", activeServer.label), el("code", "wb-terminal-cwd", activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ""));
       } else {
         serverInfo.append(el("span", "wb-terminal-kind", t("Nessun server selezionato", "No server selected")));
       }
       const actions = el("div", "wb-terminal-actions");
-      if (activeServer && activeCanOpen) {
-        actions.append(button(t("Nuovo terminale", "New terminal"), () => {
-          void openSession(activeServer.id, activeServerPath, activeServer.label);
-        }, "plus"));
+      if (activeServer && activeCanOpen && activeServerPath) {
+        const server = activeServer, path = activeServerPath;
+        const launch = button(t("Nuovo terminale", "New terminal"), () => {
+          void openSession(server.id, path);
+        }, "plus");
+        launch.title += ` \xB7 ${server.label} \xB7 ${path}`;
+        actions.append(launch);
       }
       if (current) {
+        const interrupt = button("Ctrl+C", () => sendInput(current.session.id, ""), "stop");
+        interrupt.disabled = !enabled;
         actions.append(
-          button(t("Copia percorso", "Copy path"), () => {
+          button(t("Copia percorso iniziale", "Copy starting path"), () => {
             void copy(current.session.cwd);
           }, "copy"),
-          button("Ctrl+C", () => sendInput(current.session.id, ""), "stop"),
+          interrupt,
           button(t("Pulisci", "Clear"), () => {
             current.emulator.clear();
             scheduleRender();
             ime.focus({ preventScroll: true });
           }),
           button(t("Riconnetti", "Reconnect"), () => {
-            void syncSnapshot(current.session.id);
+            void syncSnapshot(current.session.id, true);
           }, "refresh"),
           button(t("Chiudi terminale", "Close terminal"), () => {
             void closeSession(current.session.id);
@@ -7323,7 +7373,7 @@
         );
       }
       header.append(serverInfo, actions);
-      for (const item of sessions.values()) {
+      for (const item of available) {
         const tabWrap = el("div", "wb-terminal-tab-wrap");
         const tab = button(`${item.session.serverLabel} \xB7 ${item.session.cwd.split("/").filter(Boolean).at(-1) || "/"}`, () => {
           void selectSession(item.session.id);
@@ -7338,14 +7388,19 @@
         tabWrap.append(tab, closeBtn);
         tabsBar.append(tabWrap);
       }
-      tabsBar.hidden = sessions.size === 0;
-      if (viewError || current?.error) {
-        statusBanner.hidden = false;
-        statusBanner.textContent = viewError || current?.error || "";
-      } else {
-        statusBanner.hidden = true;
-        statusBanner.textContent = "";
-      }
+      tabsBar.hidden = available.length === 0;
+      const inputNotice = current?.inputError && current.session.status === "running" ? t(
+        "Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.",
+        "Some input may be missing. Select Reconnect and check the command line before continuing."
+      ) : "";
+      statusBanner.textContent = [
+        viewError,
+        inputNotice,
+        current?.inputError,
+        current?.syncError,
+        current?.gap && !current.syncError ? t("Recupero output\u2026", "Restoring output\u2026") : ""
+      ].filter(Boolean).join(" ");
+      statusBanner.hidden = !statusBanner.textContent;
       if (!current) {
         viewport.hidden = true;
         quickKeys.hidden = true;
@@ -7353,9 +7408,10 @@
         const empty = el("div", "wb-terminal-empty");
         empty.id = "wb-terminal-empty";
         empty.append(el("p", void 0, activeServer && activeCanOpen ? t(`Apri una sessione terminale interattiva su ${activeServer.label}.`, `Open an interactive terminal session on ${activeServer.label}.`) : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
-        if (activeServer && activeCanOpen) {
-          const launch = button(t(`Apri terminale su ${activeServer.label}`, `Open terminal on ${activeServer.label}`), () => {
-            void openSession(activeServer.id, activeServerPath, activeServer.label);
+        if (activeServer && activeCanOpen && activeServerPath) {
+          const server = activeServer, path = activeServerPath;
+          const launch = button(t(`Apri terminale su ${server.label}`, `Open terminal on ${server.label}`), () => {
+            void openSession(server.id, path);
           }, "terminal", "wb-button primary");
           launch.dataset.openTerminal = activeServer.id;
           empty.append(launch);
@@ -7383,23 +7439,25 @@
     function renderSidebarList() {
       if (!sidebarContainer || !sidebarContainer.isConnected) return;
       sidebarContainer.replaceChildren();
+      const available = contextSessions();
+      const server = activeServer, path = activeServerPath;
       const toolbar = el("div", "wb-panel-toolbar");
-      if (activeServer) toolbar.append(el("code", void 0, activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? activeServer.label));
-      if (activeServer && activeCanOpen) {
+      if (server) toolbar.append(el("code", void 0, path ?? server.label));
+      if (server && activeCanOpen && path) {
         toolbar.append(button(t("Nuovo terminale", "New terminal"), () => {
-          void openSession(activeServer.id, activeServerPath, activeServer.label);
+          void openSession(server.id, path);
         }, "plus", "wb-button wb-icon-button"));
       }
       toolbar.append(button(t("Aggiorna sessioni", "Refresh sessions"), () => {
         void refreshList();
       }, "refresh", "wb-button wb-icon-button"));
       sidebarContainer.append(toolbar);
-      if (!sessions.size) {
+      if (!available.length) {
         const empty = el("p", "wb-help", activeCanOpen && activeServer ? t(`Nessun terminale aperto su ${activeServer.label}.`, `No open terminals on ${activeServer.label}.`) : t("Nessun terminale attivo.", "No active terminals."));
         sidebarContainer.append(empty);
-        if (activeServer && activeCanOpen) {
+        if (server && activeCanOpen && path) {
           const launch = button(t("Apri terminale", "Open terminal"), () => {
-            void openSession(activeServer.id, activeServerPath, activeServer.label);
+            void openSession(server.id, path);
           }, "terminal");
           launch.classList.add("primary");
           sidebarContainer.append(launch);
@@ -7407,7 +7465,7 @@
         return;
       }
       const list = el("div", "wb-terminal-sidebar-list");
-      for (const item of sessions.values()) {
+      for (const item of available) {
         const row = el("div", "wb-terminal-sidebar-row");
         const openBtn = button(`${item.session.serverLabel} \xB7 ${item.session.cwd.split("/").filter(Boolean).at(-1) || "/"}`, () => {
           void selectSession(item.session.id);
@@ -7422,98 +7480,148 @@
       }
       sidebarContainer.append(list);
     }
-    async function syncSnapshot(sessionId) {
+    async function syncSnapshot(sessionId, reconnect = false) {
+      const entry = sessions.get(sessionId);
+      if (!entry || entry !== activeEntry()) return;
+      const selection = selectionRevision;
+      const current = () => !disposed && selection === selectionRevision && entry === activeEntry();
+      if (reconnect) {
+        entry.ready = false;
+        scheduleRender();
+        await entry.writeQueue;
+        if (!current()) return;
+      }
       try {
         const snap = await api.request("GET", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
-        if (disposed) return;
-        let item = sessions.get(snap.id);
-        if (!item) {
-          item = { session: snap, emulator: new TerminalEmulator(snap.cols, snap.rows), seq: 0, writeQueue: Promise.resolve() };
-          sessions.set(snap.id, item);
-        } else {
-          item.session = snap;
-          item.emulator.resize(snap.cols, snap.rows);
+        if (!current()) return;
+        if (snap.id !== sessionId || snap.serverId !== entry.session.serverId || snap.cwd !== entry.session.cwd) {
+          throw new Error(t("Destinazione del terminale cambiata. Aggiorna le sessioni.", "Terminal destination changed. Refresh sessions."));
         }
-        if (snap.seq > item.seq || !item.seq) {
-          item.emulator.clear();
-          if (snap.buffer) item.emulator.write(snap.buffer);
-          item.seq = snap.seq;
+        if (entry.session.status === "closed" && snap.status !== "closed") return;
+        if (entry.gap && snap.seq < entry.gap.through) {
+          throw new Error(t("Output incompleto. Seleziona Riconnetti.", "Incomplete output. Select Reconnect."));
         }
-        viewError = "";
+        if (snap.seq >= entry.seq && (reconnect || !entry.ready || snap.seq > entry.seq || entry.gap)) {
+          const tail = entry.gap?.tail.slice(snap.seq - entry.gap.through) ?? [];
+          entry.session = snap;
+          entry.emulator = new TerminalEmulator(snap.cols, snap.rows);
+          if (snap.buffer) entry.emulator.write(snap.buffer);
+          for (const chunk of tail) entry.emulator.write(chunk);
+          entry.seq = snap.seq + tail.length;
+          entry.gap = void 0;
+        }
+        entry.ready = true;
+        entry.syncError = void 0;
+        if (reconnect) {
+          entry.inputError = void 0;
+          viewError = "";
+        }
+        ime.disabled = !writable(entry);
         scheduleRender();
       } catch (reason) {
-        viewError = reason instanceof Error ? reason.message : String(reason);
+        if (!current()) return;
+        entry.syncError = reason instanceof Error ? reason.message : String(reason);
         scheduleRender();
       }
     }
     async function refreshList() {
+      if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
+      const request = ++listRevision;
       try {
         const result = await api.request("GET", "/api/workbench/terminals");
-        if (disposed) return;
+        if (disposed || request !== listRevision) return;
         const incoming = new Set(result.sessions.map((item) => item.id));
-        for (const id of [...sessions.keys()]) {
+        for (const id of sessions.keys()) {
           if (!incoming.has(id)) sessions.delete(id);
         }
         for (const item of result.sessions) {
           const existing = sessions.get(item.id);
-          if (existing) {
-            existing.session = item;
-          } else {
-            sessions.set(item.id, { session: item, emulator: new TerminalEmulator(item.cols, item.rows), seq: 0, writeQueue: Promise.resolve() });
-          }
+          if (!existing) sessions.set(item.id, liveSession(item));
+          else if (existing.session.status !== "closed") existing.session = item;
         }
-        if (activeId && !sessions.has(activeId)) activeId = "";
-        if (!activeId && result.sessions.length) activeId = result.sessions[result.sessions.length - 1].id;
+        if (!activeEntry()) {
+          const match = result.sessions.findLast((item) => item.status === "running" && item.serverId === activeServer?.id && item.cwd === activeServerPath);
+          bind(match?.id ?? "");
+        }
         viewError = "";
+        scheduleRender();
         if (activeId) await syncSnapshot(activeId);
-        else scheduleRender();
-      } catch {
+      } catch (reason) {
+        if (disposed || request !== listRevision) return;
+        viewError = reason instanceof Error ? reason.message : String(reason);
+        bind("");
+        scheduleRender();
       }
     }
-    async function openSession(serverId, path, _serverLabel) {
+    async function openSession(serverId, path = activeServerPath) {
+      if (!path || !inContext(serverId, path)) return;
       viewError = "";
       openTerminalView();
+      if (!inContext(serverId, path)) return;
+      ++listRevision;
+      bind("");
+      scheduleRender();
+      const selection = selectionRevision;
+      openingRevision = selection;
       const { cols, rows } = measureGrid();
       try {
         const created = await api.request("POST", `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {
-          ...path ? { path } : {},
+          path,
           cols,
           rows
         });
-        if (disposed) return;
-        const entry = {
-          session: created,
-          emulator: new TerminalEmulator(created.cols, created.rows),
-          seq: 0,
-          writeQueue: Promise.resolve()
-        };
-        sessions.set(created.id, entry);
-        activeId = created.id;
+        if (disposed || selection !== selectionRevision) return;
+        if (created.serverId !== serverId || created.cwd !== path) {
+          throw new Error(t("Destinazione del terminale cambiata. Aggiorna le sessioni.", "Terminal destination changed. Refresh sessions."));
+        }
+        sessions.set(created.id, liveSession(created));
+        bind(created.id);
         options.onSessionsChanged?.();
         scheduleRender();
-        ime.focus({ preventScroll: true });
-        setTimeout(() => {
-          if (!disposed && sessions.has(created.id)) void syncSnapshot(created.id);
-        }, 60);
+        await syncSnapshot(created.id);
+        if (visible && activeId === created.id) ime.focus({ preventScroll: true });
       } catch (reason) {
+        if (disposed || selection !== selectionRevision) return;
         viewError = reason instanceof Error ? reason.message : String(reason);
         scheduleRender();
+      } finally {
+        if (openingRevision === selection) openingRevision = void 0;
       }
     }
     async function selectSession(sessionId) {
-      if (!sessions.has(sessionId)) return;
-      activeId = sessionId;
+      const item = sessions.get(sessionId);
+      if (!item || !inContext(item.session.serverId, item.session.cwd)) return;
       openTerminalView();
+      if (!inContext(item.session.serverId, item.session.cwd)) return;
+      ++listRevision;
+      bind(sessionId);
+      scheduleRender();
       await syncSnapshot(sessionId);
-      ime.focus({ preventScroll: true });
+      if (visible && activeId === sessionId) ime.focus({ preventScroll: true });
     }
     async function closeSession(sessionId) {
+      const entry = sessions.get(sessionId);
+      if (!entry || entry.closing || !inContext(entry.session.serverId, entry.session.cwd)) return;
+      entry.closing = true;
+      ++listRevision;
+      scheduleRender();
       try {
         await api.request("DELETE", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
-      } catch {
+      } catch (reason) {
+        if (!(reason instanceof ApiError && reason.status === 404)) {
+          entry.closing = false;
+          entry.inputError = t("Chiusura non confermata.", "Close not confirmed.");
+          if (sessions.get(sessionId) === entry && inContext(entry.session.serverId, entry.session.cwd)) {
+            viewError = reason instanceof Error ? reason.message : String(reason);
+            scheduleRender();
+          }
+          return;
+        }
       }
+      if (sessions.get(sessionId) !== entry) return;
+      ++listRevision;
       sessions.delete(sessionId);
-      if (activeId === sessionId) activeId = [...sessions.keys()].at(-1) ?? "";
+      if (activeId === sessionId) bind("");
       options.onSessionsChanged?.();
       scheduleRender();
     }
@@ -7524,6 +7632,22 @@
       if (!entry) return;
       if (event.type === "terminal.output" && typeof data.chunk === "string" && typeof data.seq === "number") {
         if (data.seq <= entry.seq) return;
+        if (entry.gap || data.seq !== entry.seq + 1) {
+          const gap = entry.gap;
+          if (gap && data.seq <= gap.through + gap.tail.length) return;
+          if (gap && data.seq === gap.through + gap.tail.length + 1 && gap.tail.length < 128 && gap.size + data.chunk.length <= 256 * 1024) {
+            gap.tail.push(data.chunk);
+            gap.size += data.chunk.length;
+          } else entry.gap = { through: data.seq, tail: [], size: 0 };
+          if (visible && entry === activeEntry() && !entry.recovering && !entry.syncError) {
+            entry.recovering = true;
+            void syncSnapshot(data.sessionId).finally(() => {
+              entry.recovering = false;
+            });
+          }
+          scheduleRender();
+          return;
+        }
         entry.seq = data.seq;
         entry.emulator.write(data.chunk);
         scheduleRender();
@@ -7541,10 +7665,9 @@
     return {
       element,
       renderSidebar(container, server, canOpenTerminal, activePath) {
-        sidebarContainer = container;
-        activeServer = server;
-        activeCanOpen = canOpenTerminal;
-        activeServerPath = activePath;
+        sidebarContainer = el("div", "wb-terminal-sidebar");
+        container.replaceChildren(sidebarContainer);
+        setContext(server, canOpenTerminal, activePath);
         renderSidebarList();
       },
       openSession,
@@ -7552,12 +7675,15 @@
       closeSession,
       handleEvent,
       syncVisible(isVisible, server, canOpen = false, activePath) {
+        if (visible && !isVisible) {
+          ++selectionRevision;
+          ++listRevision;
+          ime.blur();
+        }
         visible = isVisible;
-        activeServer = server;
-        activeCanOpen = canOpen;
-        activeServerPath = activePath;
-        if (visible) {
-          if (activeId && sessions.has(activeId)) void syncSnapshot(activeId);
+        setContext(server, canOpen, activePath);
+        if (visible && activeCanOpen) {
+          if (activeEntry()) void syncSnapshot(activeId);
           else void refreshList();
           scheduleResize();
         }
@@ -7565,8 +7691,12 @@
       },
       refreshList,
       resetUser() {
+        ++listRevision;
         sessions.clear();
-        activeId = "";
+        bind("");
+        activeServer = void 0;
+        activeServerPath = void 0;
+        activeCanOpen = false;
         viewError = "";
         scheduleRender();
       },
@@ -10463,9 +10593,10 @@
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
       const terminalFailed = ui.run?.errorCode?.startsWith("TERMINAL_");
+      const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const notice = ui.el("div", "chat-failure");
-      const title = antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
       if (antigravityVerification && ui.verifyAccount) {
@@ -10477,7 +10608,7 @@
         link.rel = "noopener noreferrer";
         next.append(link);
       }
-      if (ui.recover) {
+      if (ui.recover && !partial) {
         next.append(ui.button(
           ui.t(searchFailed || terminalFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
@@ -11898,7 +12029,6 @@
     savedWorkspaceSelections = /* @__PURE__ */ new Set();
     conversationId = "";
     routeId = "";
-    draftRouteScope;
     bannerKind = "none";
     shortcutProvider = "";
     shortcutModel = "";
@@ -13159,7 +13289,9 @@
           if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
           if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
-          if (!this.shortcutProvider && this.draftRouteScope !== this.routingKey && !this.automaticModel && this.conversation?.routeId && this.data.models.some((item) => item.id === this.conversation.routeId && this.usableRoute(item))) {
+          const draft = this.drafts.get(this.routingKey);
+          const hasDraftChoice = draft?.routeId && (this.routingOverrides.has(this.routingKey) || draft.reasoningEffort !== void 0 || draft.text || draft.attachmentIds.length);
+          if (!this.shortcutProvider && !hasDraftChoice && !this.automaticModel && this.conversation?.routeId && this.data.models.some((item) => item.id === this.conversation.routeId && this.usableRoute(item))) {
             this.routeId = this.conversation.routeId;
           } else if (!this.shortcutProvider && !this.data.models.some((item) => item.id === this.routeId && this.usableRoute(item))) {
             const suggested = this.routeId || this.conversation?.routeId || this.project?.routes.primary;
@@ -17971,7 +18103,6 @@
     useCatalogChat(model) {
       if (!this.navigateToChat()) return;
       this.routeId = model.id;
-      this.draftRouteScope = this.routingKey;
       this.setShortcutScope(true);
       this.recordShortcutSelection(model);
       this.q("#mode-select").value = "chat";
@@ -19151,7 +19282,6 @@
       this.runId = "";
       this.taskId = "";
       this.routeId = "";
-      this.draftRouteScope = void 0;
       this.shortcutProvider = "";
       this.shortcutModel = "";
       this.renderedConversationId = "";
@@ -20007,7 +20137,6 @@
               }
             }
             this.routeId = model.id;
-            this.draftRouteScope = this.routingKey;
             this.routingOverrides.set(this.routingKey, policy);
             this.recordShortcutSelection(model);
             this.saveDraft();
@@ -21276,7 +21405,6 @@
       }, 500);
     }
     restoreDraft(loadRemote = true) {
-      if (loadRemote) this.draftRouteScope = void 0;
       const key = `${this.projectId}/${this.conversationId || "new"}`, draft = this.drafts.get(key);
       this.q("#message-input").value = draft?.text ?? "";
       this.selectedAttachments = this.data?.artifacts.filter((item) => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
@@ -21937,7 +22065,9 @@
         const project = this.data?.projects.find((project2) => project2.id === row.projectId);
         notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, row.goal].filter(Boolean).join(" \xB7 ")));
         const actions = this.el("div", "row");
+        let failedReadMessage = "";
         const markDismissed = () => {
+          if (failedReadMessage && this.q("#banner > span").textContent === failedReadMessage) this.clearBanner();
           this.dismissedDeliveryNotices.add(key);
           if (this.data?.pendingDeliveries) {
             this.data.pendingDeliveries = this.data.pendingDeliveries.filter(
@@ -21948,22 +22078,28 @@
         };
         const finish = async (open) => {
           for (const button of actions.querySelectorAll("button")) button.disabled = true;
+          let opened = false;
           try {
             const run = open ? this.data?.runs.find((item) => item.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)) : void 0;
             if (epoch !== this.identityEpoch || this.disposed) return;
-            if (durable) await this.api.request("POST", "/api/me/deliveries/" + encodeURIComponent(row.runId) + "/read", { digest: row.digest });
-            if (epoch !== this.identityEpoch || this.disposed) return;
-            markDismissed();
             if (run) {
+              if (!notice.isConnected) return;
               this.openRun(run, "control");
               this.setTeamDrawer(false);
               this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
+              opened = true;
             }
+            if (durable) await this.api.request("POST", "/api/me/deliveries/" + encodeURIComponent(row.runId) + "/read", { digest: row.digest });
+            if (epoch !== this.identityEpoch || this.disposed) return;
+            markDismissed();
             if (durable) this.scheduleRefresh();
           } catch (error) {
             if (epoch !== this.identityEpoch || this.disposed) return;
-            markDismissed();
-            if (open) this.showBanner(this.errorMessage(error), true);
+            if (open) {
+              for (const button of actions.querySelectorAll("button")) button.disabled = false;
+              failedReadMessage = opened ? this.t("Conferma di lettura non riuscita. Usa Chiudi per riprovare.") + " " + this.errorMessage(error) : this.errorMessage(error);
+              this.showBanner(failedReadMessage, true);
+            } else markDismissed();
             if (durable) this.scheduleRefresh();
           }
         };
