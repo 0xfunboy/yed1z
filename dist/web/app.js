@@ -4984,13 +4984,19 @@
     prepareSelectLabel(select);
     select.id = "quota-policy-model";
     const list = el("section", "account-policy-routes");
-    const feedback = el("p", "fine-print");
+    list.setAttribute("aria-label", t("Account del modello", "Accounts for this model"));
+    const feedback = el("p", "account-policy-feedback");
     feedback.setAttribute("role", "status");
-    const modelLabel = field(t("Modello", "Model"), select);
-    const intro = el("p", "fine-print", t(
-      "Per Codex, Claude e Antigravity contano le quote comunicate dalle CLI ufficiali. A parit\xE0 di quota, Auto preferisce la priorit\xE0 pi\xF9 alta.",
-      "Codex, Claude and Antigravity use the quotas reported by their official CLIs. When quotas match, Auto prefers higher priority."
+    const modelField = el("div", "account-policy-model");
+    const modelLabel = el("label", "field-label", t("Modello", "Model"));
+    modelLabel.htmlFor = select.id;
+    modelField.append(modelLabel, select);
+    const intro = el("p", "account-policy-note", t(
+      "Codex, Claude e Antigravity usano le quote delle CLI ufficiali. A parit\xE0 di quota, Auto sceglie la priorit\xE0 pi\xF9 alta.",
+      "Codex, Claude and Antigravity use quotas from their official CLIs. When quotas match, Auto picks the higher priority."
     ));
+    const filter = el("div", "account-policy-filter");
+    filter.append(modelField, intro);
     const saved = /* @__PURE__ */ new Map();
     function availableModels() {
       const data = state();
@@ -5026,25 +5032,25 @@
       };
       remaining.addEventListener("input", syncDate);
       syncDate();
-      form.append(
+      const fields = el("div", "account-policy-fields");
+      fields.append(
         field(t("Priorit\xE0 (0\u2013100)", "Priority (0\u2013100)"), priority),
-        field(t("Riserva minima (%)", "Minimum reserve (%)"), reserve),
-        el("p", "fine-print", t("Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.", "New requests pause when the available quota reaches the reserve."))
+        field(t("Riserva minima (%)", "Minimum reserve (%)"), reserve)
       );
-      if (!subscription) form.append(
+      if (!subscription) fields.append(
         field(t("Stima manuale residua (%)", "Manual estimate remaining (%)"), remaining),
         field(t("Valida fino a (ora locale)", "Valid until (local time)"), until)
       );
-      const controls = el("div", "row");
+      const controls = el("div", "account-policy-edit-actions");
       const save = el("button", "button primary", t("Salva regola", "Save rule"));
       save.type = "submit";
-      controls.append(save, button(t("Annulla", "Cancel"), () => {
+      controls.append(button(t("Annulla", "Cancel"), () => {
         render();
         focusEdit(route.id);
-      }));
+      }), save);
       const error = el("p", "form-error");
       error.setAttribute("role", "alert");
-      form.append(controls, error);
+      form.append(fields, el("p", "account-policy-note", t("Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.", "New requests pause when the available quota reaches the reserve.")), controls, error);
       card.append(form);
       priority.focus();
       form.addEventListener("submit", async (event) => {
@@ -5091,44 +5097,66 @@
     function focusEdit(id) {
       Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === id)?.focus();
     }
+    function fact(name, value, note) {
+      const row = el("div", "account-policy-fact");
+      const definition = el("dd", "", value);
+      if (note) definition.append(note);
+      row.append(el("dt", "", name), definition);
+      return row;
+    }
     function render() {
       list.replaceChildren();
       for (const { route, provider } of availableModels().filter((item) => item.key === select.value)) {
-        let fact2 = function(name, value) {
-          facts.append(el("dt", "", name), el("dd", "", value));
-        };
-        var fact = fact2;
         const data = state(), account = data.accounts.find((a) => a.id === route.accountId);
         const card = el("article", "account-policy-card"), policy = route.accountRouting;
-        card.append(el("h3", "", account.label + " \xB7 " + (provider?.label ?? route.providerId)));
+        const heading = el("header", "account-policy-card-header");
+        const identity = el("div", "account-policy-identity");
+        identity.append(el("h3", "", account.label), el("span", "account-policy-provider", provider.label));
+        heading.append(identity);
+        card.append(heading);
         const reported = routeQuotaSignal(account, route, Date.now(), { provider }), quota = account.quota;
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
-        fact2(t("Quota del provider", "Provider quota"), evidence + (quota?.observedAt ? " \xB7 " + date(quota.observedAt) : ""));
+        const observation = quota?.observedAt ? el("time", "account-policy-observation", date(quota.observedAt)) : void 0;
+        if (observation && quota?.observedAt) observation.dateTime = quota.observedAt;
+        const amount = fact(t("Quota del provider", "Provider quota"), evidence, observation);
+        amount.classList.add("account-policy-quota");
+        facts.append(
+          amount,
+          fact(t("Priorit\xE0", "Priority"), String(policy?.priority ?? 50)),
+          fact(t("Riserva minima", "Minimum reserve"), quotaAmount(observedQuotaReservePercent(route, provider), "percent"))
+        );
+        card.append(facts);
+        const detail = el("dl", "account-policy-breakdown");
         for (const window2 of quota?.windows ?? []) {
           const reset = window2.resetAt && Date.parse(window2.resetAt) > Date.now() ? window2.resetAt : void 0;
           const remaining = window2.usedPercent === void 0 || window2.resetAt && !reset ? t("Quota ignota", "Unknown quota") : quotaAmount(100 - window2.usedPercent, "percent");
-          fact2(quotaWindowLabel(window2, language), remaining + (reset ? t(" \xB7 reset ", " \xB7 resets ") + date(reset) : ""));
+          detail.append(fact(quotaWindowLabel(window2, language), remaining + (reset ? t(" \xB7 reset ", " \xB7 resets ") + date(reset) : "")));
         }
         for (const counter of data.routeAvailability?.find((item) => item.routeId === route.id)?.credit ?? []) {
           const units = counter.dimension === "remainingRequests" ? t("Richieste", "Requests") : counter.dimension === "remainingTokens" ? t("Token", "Tokens") : t("Token del progetto", "Project tokens");
-          fact2(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : ""));
+          detail.append(fact(units, t("Osservati ", "Observed ") + counter.observed.toLocaleString(language) + t(" \xB7 prenotati ", " \xB7 reserved ") + counter.reserved.toLocaleString(language) + t(" \xB7 inviati ", " \xB7 dispatched ") + (counter.committed - counter.reserved).toLocaleString(language) + t(" \xB7 disponibili ", " \xB7 available ") + counter.available.toLocaleString(language) + " \xB7 " + date(counter.observedAt) + (counter.resetAt ? t(" \xB7 reset ", " \xB7 resets ") + date(counter.resetAt) : "")));
         }
-        if (!usesSubscriptionQuota(provider)) fact2(t("Stima manuale", "Manual estimate"), policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent, "percent")} \xB7 ${Date.parse(policy.estimate.validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")}${date(policy.estimate.validUntil)}` : t("Non impostata", "Not set"));
-        fact2(t("Priorit\xE0 \xB7 riserva", "Priority \xB7 reserve"), (policy?.priority ?? 50) + " \xB7 " + observedQuotaReservePercent(route, provider) + "%");
-        card.append(facts);
+        if (!usesSubscriptionQuota(provider) && policy?.estimate) {
+          const { remainingPercent, validUntil } = policy.estimate;
+          const deadline = (Date.parse(validUntil) > Date.now() ? t("fino a ", "until ") : t("scaduta ", "expired ")) + date(validUntil);
+          detail.append(fact(t("Stima manuale", "Manual estimate"), quotaAmount(remainingPercent, "percent") + " \xB7 " + deadline));
+        }
+        if (detail.childElementCount) card.append(detail);
         if (canEditInferenceAccount(data, account, provider)) {
           const configure = button(t("Modifica regola", "Edit rule"), () => {
             render();
             const current = Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === route.id);
-            if (current) {
-              const parent = current.parentElement;
+            const selectedCard = current?.closest(".account-policy-card");
+            if (current && selectedCard) {
               current.hidden = true;
-              edit(route, account, provider, parent);
+              edit(route, account, provider, selectedCard);
             }
           });
+          configure.prepend(createIcon(doc, "edit"));
+          configure.classList.add("account-policy-edit");
           configure.dataset.accountPolicy = route.id;
-          card.append(configure);
+          heading.append(configure);
         }
         list.append(card);
       }
@@ -5150,7 +5178,7 @@
       container.append(el("p", "fine-print", t("Per configurare una regola collega un account e verifica il suo catalogo.", "To configure a rule, connect an account and check its catalog.")));
       return;
     }
-    container.append(intro, modelLabel, feedback, list);
+    container.append(filter, feedback, list);
     select.addEventListener("change", () => {
       feedback.textContent = "";
       render();
@@ -10522,19 +10550,23 @@
     article.setAttribute("aria-label", label);
     const header = ui.el("header", "message-header");
     const meta = ui.el("div", "message-meta");
+    const identity = ui.el("div", "message-identity record-fields");
     const avatar = ui.el("span", "message-avatar");
     avatar.setAttribute("aria-hidden", "true");
     if (request) avatar.append(ui.icon("person"));
     else avatar.append(ui.el("span", "product-logo"));
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
-    meta.append(avatar, ui.el("strong", "", label));
-    if (request && message.authorLabel) meta.append(ui.el("span", "message-author", message.authorLabel));
-    meta.append(timestamp);
+    if (request && message.authorLabel) {
+      identity.append(ui.el("strong", "message-author", message.authorLabel), ui.el("span", "message-role", label));
+    } else identity.append(ui.el("strong", "", label));
+    const headerActions = ui.el("div", "message-header-actions");
+    headerActions.append(timestamp);
+    meta.append(avatar, identity, headerActions);
     const canCopy = assistant && !!answer.trim() && message.status !== "streaming";
     const english = ui.document.documentElement.lang === "en";
     if (canCopy) {
-      meta.append(ui.button("", () => ui.copyText(answer), {
+      headerActions.append(ui.button("", () => ui.copyText(answer), {
         className: "icon-button chat-message-copy",
         icon: "copy",
         title: english ? "Copy reply as Markdown" : "Copia risposta in Markdown"
@@ -10542,22 +10574,24 @@
     }
     if (ui.edit) {
       const title = ui.document.documentElement.lang === "en" ? "Edit message" : "Modifica messaggio";
-      meta.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
+      headerActions.append(ui.button("", ui.edit, { className: "icon-button chat-message-edit", icon: "edit", title }));
     }
     header.append(meta);
     if (assistant && (service || message.routeId || message.inference || ui.observedWorkspace)) {
-      const route = ui.el("div", "message-route");
+      const route = ui.el("div", "message-route record-fields");
       if (service) route.append(ui.el("span", "service-label", ui.t("Nessuna inferenza")));
       else {
+        const inference = ui.el("div", "message-inference");
         const attempted = !message.inference && (message.status === "streaming" || message.status === "error" || message.status === "cancelled");
-        if (attempted) route.append(ui.el("span", "message-route-status", english ? "Attempt" : "Tentativo"));
-        const names = ui.el("span", "message-route-names");
+        if (attempted) inference.append(ui.el("span", "message-route-status", english ? "Attempt" : "Tentativo"));
+        const names = ui.el("span", "message-route-names record-fields");
         if (ui.providerLabel) {
           names.append(ui.el("span", "message-provider", ui.providerLabel));
         }
         names.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
-        route.append(names);
-        if (ui.inferenceBadge) route.append(ui.inferenceBadge);
+        inference.append(names);
+        if (ui.inferenceBadge) inference.append(ui.inferenceBadge);
+        route.append(inference);
       }
       if (ui.observedWorkspace) {
         const workspace = ui.el("span", "turn-workspace");
@@ -10568,15 +10602,18 @@
       header.append(route);
     }
     article.append(header);
+    const evidencePanel = ui.el("div", "message-evidence");
     const operationalSummary = assistant && !service && ui.workspaceConversation;
     if (operationalSummary) {
       const observed = operationSummary(message, ui.run, ui.evidence ?? [], english);
       const activity = ui.el("div", "message-operation-summary");
       activity.dataset.state = observed.state;
-      const caption = ui.el("span", "operation-summary-label", english ? "Turn activity" : "Attivit\xE0 del turno");
+      const description = ui.el("div", "operation-summary-copy record-fields");
+      const caption = ui.el("span", "operation-summary-label", english ? "Activity" : "Attivit\xE0");
       const status = ui.el("span", "operation-summary-status", observed.text);
       status.setAttribute("role", "status");
-      activity.append(caption, status);
+      description.append(caption, status);
+      activity.append(description);
       if (observed.hasActivity || ui.loadActivity) {
         activity.append(ui.button(ui.loadActivity ? english ? "Load activity" : "Carica attivit\xE0" : english ? "Details" : "Dettagli", async () => {
           if (ui.loadActivity) {
@@ -10591,7 +10628,8 @@
           } else if (ui.run) ui.openRun(ui.run);
         }, { className: "message-footer-action operation-summary-details" + (ui.loadActivity ? " load-turn-activity" : ""), icon: "activity" }));
       }
-      article.append(activity);
+      if (observed.state === "recorded" && message.status !== "streaming") evidencePanel.append(activity);
+      else article.append(activity);
     }
     const actions = (message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
@@ -10619,27 +10657,30 @@
         frame.append(tools, pre);
       }
     }
-    if (actions?.length) article.append(toolActivity(actions.map((action) => ({ action, taskId: chatTask?.id })), ui, message.runId));
+    if (assistant && !service) {
+      const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui) ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
+      if (summary) {
+        if (message.status === "streaming") article.insertBefore(summary, body);
+        else evidencePanel.append(summary);
+      }
+    }
+    if (actions?.length) evidencePanel.append(toolActivity(actions.map((action) => ({ action, taskId: chatTask?.id })), ui, message.runId));
     if (assistant) {
       const observed = message.webResearch;
       const requestedQuery = ui.run?.webQuery;
       const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : void 0;
       const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
       const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? void 0 : research, ui);
-      if (sources && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) article.append(sources);
-      if (!service) {
-        const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui) ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
-        if (summary) article.insertBefore(summary, body);
-      }
+      if (sources && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) evidencePanel.append(sources);
       if (ui.run?.mode === "chat" && ui.readEvidence) {
         const access = { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff };
         const execution = executionDetails(ui.run, access, ui, void 0, true);
-        if (execution) article.append(execution);
+        if (execution) evidencePanel.append(execution);
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
-        if (files) article.append(files);
+        if (files) evidencePanel.append(files);
       } else if (!ui.run) {
         const terminal = savedTerminalDetails(message.actions, ui);
-        if (terminal) article.append(terminal);
+        if (terminal) evidencePanel.append(terminal);
       }
     }
     if (failed) {
@@ -10672,6 +10713,7 @@
       if (next.childElementCount) notice.append(next);
       article.append(notice);
     }
+    if (evidencePanel.childElementCount) article.append(evidencePanel);
     if (message.attachmentIds?.length) {
       const files = ui.el("div", "response-metrics");
       for (const id of message.attachmentIds) {
@@ -18661,21 +18703,25 @@
     renderConnections(page) {
       const add = this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite });
       add.id = "quick-connect";
-      page.append(this.pageIntro(this.t("Account e connessioni"), this.english ? "Manage accounts and see which providers are available." : "Gestisci gli account e vedi quali sorgenti sono disponibili.", this.t("CONNESSIONI"), add));
+      const toolbar = this.el("header", "accounts-toolbar");
+      const searchField = this.el("div", "accounts-search-field");
       const search = this.input("search", this.accountSearch, this.t("Cerca provider, account o modello\u2026"));
       search.id = "accounts-search";
-      search.classList.add("accounts-search");
       search.setAttribute("aria-label", this.t("Cerca nelle connessioni"));
       search.addEventListener("input", () => {
         this.accountSearch = search.value;
         this.renderPage();
       });
-      const toolbar = this.el("div", "row accounts-toolbar");
-      toolbar.append(search);
+      searchField.append(this.icon("search"), search);
+      const actions = this.el("div", "accounts-toolbar-actions");
+      const secondaryActions = this.el("div", "accounts-secondary-actions");
       if (this.data?.workbenchFeatures?.accountRouting && this.data.user.id !== "guest") {
-        toolbar.append(this.button(this.t("Quote e priorit\xE0"), () => this.accountRoutingDialog(), { icon: "settings" }));
+        secondaryActions.append(this.button(this.t("Quote e priorit\xE0"), () => this.accountRoutingDialog(), { className: "button subtle", icon: "settings" }));
       }
-      if (this.data?.user.id !== "guest") toolbar.append(this.button(this.t("Consumi"), () => this.usageDialog(), { icon: "activity" }));
+      if (this.data?.user.id !== "guest") secondaryActions.append(this.button(this.t("Consumi"), () => this.usageDialog(), { className: "button subtle", icon: "activity" }));
+      if (secondaryActions.childElementCount) actions.append(secondaryActions);
+      actions.append(add);
+      toolbar.append(searchField, actions);
       page.append(toolbar);
       const query = this.accountSearch.trim().toLocaleLowerCase();
       const grid = this.el("div", "cards-grid");
@@ -18765,34 +18811,34 @@
           if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
           const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
           if (accessNote) details.append(accessNote);
-          const actions2 = this.el("div", "card-actions");
-          if (this.data.user.role === "admin" && account.canConfigureIsolatedMissions) actions2.append(this.button(this.english ? "Isolated missions" : "Missioni isolate", () => this.isolatedMissionsDialog(account), { className: "button small subtle", icon: "people" }));
+          const actions3 = this.el("div", "card-actions");
+          if (this.data.user.role === "admin" && account.canConfigureIsolatedMissions) actions3.append(this.button(this.english ? "Isolated missions" : "Missioni isolate", () => this.isolatedMissionsDialog(account), { className: "button small subtle", icon: "people" }));
           if (googleVerification && owned && this.operator && this.canWrite && account.nativeProfile === "isolated") {
-            actions2.append(this.button(
+            actions3.append(this.button(
               this.english ? "Complete Google verification" : "Completa verifica Google",
               () => this.checkAntigravityVerification(account.id),
               { className: "button small primary", icon: "login" }
             ));
           } else {
-            actions2.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
+            actions3.append(this.button(this.t("Scegli modello"), () => this.modelDialog(void 0, account.id), { className: "button small", icon: "chip", disabled: !owned && !models.length || account.accessPolicy?.permissions.interactive === false }));
           }
           if (editable) {
-            actions2.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
+            actions3.append(this.button(this.t("Modifica"), () => this.editAccountDialog(provider, account), { className: "button small subtle" }));
           }
           if (editable && owned) {
-            if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions2.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
-            if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions2.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
+            if (native && (account.status === "unknown" || account.accessIssue?.kind === "authentication")) actions3.append(this.button(this.t`Accedi a ${provider.kind === "codex" ? "Codex" : "Antigravity"}`, () => this.startAccountLogin(account.id), { className: "button small subtle" }));
+            if (account.accessIssue && !native && !provider.claudeSubscription && this.operator && !provider.resourceGroupIds.length && !provider.nodeIds.length && models.some((model) => !model.resourceGroupIds.length && !model.nodeIds.length)) actions3.append(this.button(this.english ? "Restore access" : "Ripristina accesso", () => this.accessReviewDialog(account, models), { className: "button small subtle" }));
             if (this.operator && !managedTeam && !provider.claudeSubscription && account.accessPolicy?.permissions.delegate !== false) details.append(this.button(this.t("Accesso"), () => this.delegatesDialog(account, native), { className: "text-button", icon: "people" }));
           }
-          row.append(actions2, details);
+          row.append(actions3, details);
           card.append(row);
         }
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
-        const actions = this.el("div", "card-actions");
-        if (!provider.claudeSubscription) actions.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
+        const actions2 = this.el("div", "card-actions");
+        if (!provider.claudeSubscription) actions2.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), { className: "text-button", disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator }));
         const remove = this.removeProviderAction(provider);
-        if (remove) actions.append(remove);
-        card.append(actions);
+        if (remove) actions2.append(remove);
+        card.append(actions2);
         grid.append(card);
       }
       if (!grid.childElementCount) grid.append(this.el("p", "empty", query ? this.t("Nessuna connessione corrisponde alla ricerca.") : this.t("Collega il primo provider.")));
@@ -19112,7 +19158,7 @@
       }
     }
     accountRoutingDialog() {
-      const { body } = this.modal(this.t("Quote e priorit\xE0"), this.english ? "Compare accounts for the same model and set their routing rules." : "Confronta gli account dello stesso modello e imposta le regole di routing.", "account-routing-dialog");
+      const { body } = this.modal(this.t("Quote e priorit\xE0"), this.english ? "Compare reported quotas and routing rules by model." : "Confronta quote e regole di routing per modello.", "account-routing-dialog");
       renderAccountRoutingSettings(body, this.api, () => this.data, () => this.refresh(), this.english ? "en" : "it");
     }
     quotaElement(account) {

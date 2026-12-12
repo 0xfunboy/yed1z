@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Testate, messaggi, connessioni e quote**
+
+Il candidato `fd22968554ce` dai sorgenti `e9e834eed10d` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-connections-polish-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La testata della chat mostra server, cartella e titolo in quest’ordine. La trascrizione distingue autore, contenuto, attività e ricevute. Connessioni raggruppa ricerca e azioni. Quote e priorità organizza la scelta per sorgente e separa quota, priorità e riserva.
+
 **12 dicembre 2026 · Barra laterale del terminale**
 
 Il candidato `2133219dd12f` dai sorgenti `bd9c2f086d6f` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-terminal-sidebar-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `2133219dd12f` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `2133219dd12f` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Quando non ci sono sessioni, il percorso e il pulsante Apri sono sulla stessa riga. I controlli delle sessioni appaiono quando servono.
 
