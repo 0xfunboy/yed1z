@@ -4246,11 +4246,10 @@ textarea,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--room-gap);
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.accounts-toolbar-actions, .accounts-secondary-actions { gap: var(--room-gap); }
 .accounts-toolbar-actions .button {
   min-block-size: var(--room-control, 36px);
   margin: 0;

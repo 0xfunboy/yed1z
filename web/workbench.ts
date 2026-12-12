@@ -164,12 +164,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   });
   const contextMenu = (anchor: HTMLElement, actions: Array<{ label: string; action(): void }>, x?: number, y?: number) => {
     contextMenuState?.close(); const menu = el('div', undefined, 'wb-context-menu'); menu.setAttribute('role', 'menu'); const rect = anchor.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(x ?? rect.left, win.innerWidth - 240))}px`; menu.style.top = `${Math.max(4, Math.min(y ?? rect.bottom, win.innerHeight - actions.length * 32 - 12))}px`;
     const remove = () => { menu.remove(); doc.removeEventListener('pointerdown', outside); contextMenuState = undefined; if (anchor.isConnected) anchor.focus(); };
     const outside = (event: Event) => { if (!menu.contains(event.target as Node)) remove(); };
     for (const action of actions) { const item = button(action.label, () => { remove(); action.action(); }); item.setAttribute('role', 'menuitem'); menu.append(item); }
     menu.addEventListener('keydown', event => { const items = [...menu.querySelectorAll<HTMLButtonElement>('button')]; if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); remove(); } if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); const at = items.indexOf(doc.activeElement as HTMLButtonElement); items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } });
-    (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu); menu.querySelector('button')?.focus(); doc.addEventListener('pointerdown', outside); contextMenuState = { anchor, close: remove };
+    (anchor.closest('dialog, .sidebar[aria-modal="true"]') ?? root).append(menu);
+    // Measure after wrapping and font scaling, including the menu's border and padding.
+    const box = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(x ?? rect.left, win.innerWidth - box.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y ?? rect.bottom, win.innerHeight - box.height - 4))}px`;
+    menu.querySelector('button')?.focus({preventScroll:true});
+    doc.addEventListener('pointerdown', outside);
+    contextMenuState = { anchor, close: remove };
   };
   function createFolderDialog(parentPath: string, server: WorkbenchServer, onCreated?: (createdPath: string) => void): void {
     createEntryDialog(parentPath, server, 'folder', onCreated);

@@ -93,7 +93,10 @@ body:has(.control-room-interface) { padding: 0; }
   font-size: 12px; white-space: normal; text-align: start; overflow-wrap: anywhere;
 }
 .wb-menu-items .wb-button span, .wb-context-menu .wb-button span { white-space: normal; overflow-wrap: anywhere; }
-.wb-context-menu { max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; }
+.wb-context-menu {
+  inset: 4px auto auto 4px; inline-size: max-content; min-inline-size: min(220px, calc(100vw - 8px));
+  max-block-size: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain;
+}
 .wb-menubar > .wb-brand { flex-shrink: 0; }
 #wb-profile-menu { flex: 0 1 auto; min-width: 0; max-width: min(174px, 36vw); }
 #wb-profile-menu > summary {

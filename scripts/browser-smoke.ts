@@ -461,6 +461,10 @@ try {
                 await tree.click({button:'right',position:{x:emptySpace.x,y:emptySpace.y}});
                 const menu = ui.locator('.wb-context-menu');
                 await menu.getByRole('menuitem',{name:'Nuovo file…',exact:true}).waitFor();
+                const menuBounds = await menu.boundingBox();
+                assert.ok(menuBounds && menuBounds.x>=3 && menuBounds.x+menuBounds.width<=width-3
+                    && menuBounds.y>=3 && menuBounds.y+menuBounds.height<=860-3, JSON.stringify(menuBounds));
+                await layout(ui,`explorer-background-menu-${width}`);
                 await menu.getByRole('menuitem',{name:'Nuova cartella…',exact:true}).click();
                 const createFolder = ui.getByRole('dialog',{name:'Nuova cartella',exact:true});
                 await createFolder.getByText(`studio · ${serverRoot}`,{exact:true}).waitFor();
