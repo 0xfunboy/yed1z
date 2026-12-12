@@ -159,5 +159,49 @@
     "modelAndDraftRetained": true,
     "queuedLookupReadsCorrectContent": true,
     "openedPageRetainedAfterEightSearchHits": true
-  }
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T08:09:23+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "publicHealthDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "apiHealthDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "inferenceHealthDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "runnerBundleUnchanged": true
+  },
+  "ci": {
+    "commit": "b649a63fad43eb23310bd8205ec9e1691a9ce26f",
+    "id": 48950419496,
+    "conclusion": "success"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T08:09:24+00:00",
+    "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "team": {
+    "usersAndServersPassed": 15,
+    "terminalsPassed": 5,
+    "samePathOnTwoHosts": true
+  },
+  "compatibility": {
+    "alias": "qwen38-uncensored-gufo",
+    "actor": "cooper",
+    "before": "DeepSeek ready, Qwen unknown",
+    "after": "Qwen ready",
+    "streamingAndJSON": true
+  },
+  "followUp": "Qwen read and Codex history passed. The HTML reference exceeded 256 KiB. The initial checker also required a task ID for the coordinator search receipt, which belongs to the run. Both observations are covered by the successor qualification."
 }

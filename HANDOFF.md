@@ -2,9 +2,9 @@
 
 **12 dicembre 2026 · Continuità del lavoro e verifica delle consegne**
 
-Il candidato `6910a3f1f120` dai sorgenti `d927c1dc17db` ha superato 1382 test, smoke, 71 controlli Chromium e la prova in VS Code su Linux con profilo isolato. Due build pulite hanno prodotto gli stessi byte. Il ripristino su SQLite sintetico conserva cronologia e ricevute incerte. [Verbale](release/evidence/yed1z-harness-continuity-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+Il candidato `682badf350b6` dai sorgenti `e534f65fc957` ha superato 1383 test, smoke, 71 controlli Chromium e la prova in VS Code su Linux con profilo isolato. Due build pulite hanno prodotto gli stessi byte. Il ripristino su SQLite sintetico conserva cronologia e ricevute incerte. [Verbale](release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-La chat distingue una consegna parziale e conserva le modifiche già confermate. La bozza mantiene il modello scelto. Dopo una perdita di input il terminale richiede una riconnessione esplicita e mostra la cartella iniziale. La revisione usa le prove relative ai cambiamenti effettivi. Le fonti aperte hanno precedenza sugli estratti.
+La chat distingue una consegna parziale e conserva le modifiche già confermate. La bozza mantiene il modello scelto. Dopo una perdita di input il terminale richiede una riconnessione esplicita e mostra la cartella iniziale. La revisione usa le prove relative ai cambiamenti effettivi. Le fonti aperte hanno precedenza sugli estratti. Il lettore HTML ammette documenti fino a 2 MiB e limita gli estratti a 12 KiB.
 
 ## Consegne precedenti
 

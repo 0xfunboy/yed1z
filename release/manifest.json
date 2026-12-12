@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T08:05:47+00:00",
-  "revision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
-  "qualificationRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
-  "sourceRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
-  "sourceTree": "b11ae4713139d896cd14a345c24212e0371b45b6",
+  "generatedAt": "2026-12-12T08:15:47+00:00",
+  "revision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+  "qualificationRevision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+  "sourceRevision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+  "sourceTree": "4b32d13842c15fc2a083ac77d640fd7d1f7cc22e",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+  "runtimeArtifactDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2282181,
   "validation": {
     "tests": {
-      "tests": 1382,
-      "pass": 1382,
+      "tests": 1383,
+      "pass": 1383,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,34 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json"
   },
   "deployment": {
     "status": "qualified",
-    "previousDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
+    "previousDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
     "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+    "head": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
+    "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-2026-12-12",
-  "operationalIncrement": "Workspace delivery, terminal and model continuity, review evidence, durable web sources and reproducible packages",
+  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-html-2026-12-12",
+  "operationalIncrement": "Workspace delivery, terminal and model continuity, review evidence, durable web sources and reproducible packages, bounded HTML documentation up to 2 MiB",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "42e516ce3e8ca9bca4ed580c1338b51a286fd2d5",
-    "runtimeArtifactDigest": "090be411b4300f2473a19ba6a00199d056e77e4f4e14de62999264874f49e29e",
-    "vsixSha256": "aca7fe37b3b664deae527565e31a4c4ea4a5b5f6024e6f6fbf020efd21d457a2"
+    "sourceRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+    "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
+    "evidence": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -121,9 +122,9 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
+    "sourceCommit": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
     "status": "qualified",
-    "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422"
+    "runtimeArtifactDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4"
   },
   "ci": {
     "status": "pending-publication-verification"

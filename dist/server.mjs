@@ -29351,6 +29351,7 @@ function textDocument(text2, url2, options = {}) {
 
 // src/web-search.ts
 var maximumResponseBytes = 256 * 1024;
+var maximumHtmlBytes = 2 * 1024 * 1024;
 var maximumSources = 5;
 var duckDuckGoEndpoint = "https://html.duckduckgo.com/html/";
 var commonWords2 = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
@@ -29534,8 +29535,9 @@ async function documentPage(url2, signal, options) {
     });
     throw new AppError(502, "WEB_SOURCE_UNAVAILABLE", "La fonte non ha restituito un documento leggibile.");
   }
-  const original = await publicDocumentBytes(response, maximumResponseBytes, signal), decoded = original.toString("utf8");
-  if (/^text\/(?:plain|markdown)\b/iu.test(type)) {
+  const plain = /^text\/(?:plain|markdown)\b/iu.test(type);
+  const original = await publicDocumentBytes(response, plain ? maximumResponseBytes : maximumHtmlBytes, signal), decoded = original.toString("utf8");
+  if (plain) {
     const document2 = textDocument(decoded, selection.href, options);
     return document2.excerpt ? {
       title: selection.hostname + selection.pathname,
