@@ -36,6 +36,26 @@
     ]);
   }
 
+  // src/shared/conversation-archive.ts
+  function archivedProjectServer(project, servers, device, mountDevice) {
+    const folder = project.editorFolder;
+    if (folder) {
+      if (project.serverId || project.targetId || folder.deviceRoot || !device) return;
+      return (folder.device ?? mountDevice) === device ? "desktop" : void 0;
+    }
+    const available = servers.filter((server) => server.canBrowse && server.state !== "archived");
+    if (available.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId)) return;
+    const identity = project.serverDirectory?.machineIdentity;
+    if (identity) {
+      const verified = available.find((server) => server.observation?.machineIdentity === identity && server.observation.targetId === server.targetId);
+      if (verified) return verified.id;
+    }
+    if (!project.serverId || !project.targetId) return;
+    const sameTarget = available.filter((server) => server.targetId === project.targetId);
+    if (!sameTarget.length || identity && sameTarget.some((server) => server.observation && server.observation.machineIdentity !== identity)) return;
+    return new Set(sameTarget.map((server) => server.machineKey ?? server.id)).size === 1 ? sameTarget[0].id : void 0;
+  }
+
   // web/chat/followup-queue.ts
   function followupRequest(win, key, input, enqueue, afterRunId) {
     const storageKey = "yed1z.followup." + key;
@@ -2374,6 +2394,7 @@
     filePlus: "M14 2H5v20h14V7zM14 2v6h5M9 15h6M12 12v6",
     keyboard: "M3 6h18v12H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M7 15h10",
     folder: "M3 5h6l2 2h10v13H3z",
+    archive: "M3 4h18v4H3z M5 8v12h14V8 M10 12h4",
     folderPlus: "M3 5h6l2 2h10v13H3z M12 10v7m-3.5-3.5h7",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -4186,7 +4207,7 @@
         c("Apri Esplora file per cercare, leggere e, se autorizzato, creare un file vuoto o una cartella. Dalla Home chiudi l\u2019anteprima di un file prima di premere Nuova conversazione.", "Open Explorer to search, read and, if authorized, create an empty file or folder. On Home, close the file preview before choosing New conversation."),
         c("Per lavorare in una sottocartella, apri Cartella della chat e scegli Cambia cartella. Puoi tornare alla radice dalla stessa finestra. La scelta vale per i prossimi turni.", "To work in a subfolder, open Chat folder and choose Change folder. Return to the root from the same dialog. The selection applies to subsequent turns.")
       ],
-      check: c("Le aree private seguono i permessi correnti. Le conversazioni storiche senza un server disponibile si trovano in Conversazioni archiviate.", "Private directories follow the current access rules. Historical conversations without an available server appear under Archived conversations.")
+      check: c("Le aree private seguono i permessi correnti. Per cercare una chat archiviata, apri la cronologia del server di origine o, in VS Code locale, di Questo PC.", "Private directories follow the current access rules. To find an archived chat, open the history of its original server or, in local VS Code, This PC.")
     },
     {
       id: "terminal",
@@ -4201,7 +4222,7 @@
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC, Apri avvia il terminale integrato di VS Code nella cartella selezionata o nella cartella della chat aperta. Per i comandi eseguiti dalla chat, controlla destinazione, output e codice di uscita in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This computer, Open launches the VS Code integrated terminal in the selected folder or the active chat folder. For commands run from chat, check the destination, output and exit code under Activity \u2192 Terminal below the reply.")
+      check: c("Su Questo PC, Apri avvia il terminale integrato di VS Code nella cartella selezionata o nella cartella della chat aperta. Per i comandi eseguiti dalla chat, controlla destinazione, output e codice di uscita in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This PC, Open launches the VS Code integrated terminal in the selected folder or the active chat folder. For commands run from chat, check the destination, output and exit code under Activity \u2192 Terminal below the reply.")
     },
     {
       id: "ssh-alias-import",
@@ -4321,10 +4342,10 @@
       steps: [
         c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave personale per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal key."),
         c("Seleziona il server dalla Home e apri una conversazione. Le azioni disponibili dipendono dal tuo ruolo e dai permessi su quel server.", "Choose a server on Home and open a conversation. Your role and permissions on that server determine which actions are available."),
-        c("Nella cronologia del server scegli Le mie chat o Chat del team. Le conversazioni dei vecchi spazi di lavoro compaiono nella cronologia della macchina associata.", "In server history choose My chats or Team chats. Conversations from older workspaces appear under their associated machine."),
+        c("Apri Le mie chat o Chat del team nella cronologia della macchina. Se ci sono chat archiviate per quella macchina, accanto ai due filtri trovi Archiviate.", "Choose My chats or Team chats in the machine\u2019s history. If that machine has archived chats, Archived appears next to these two filters."),
         c("Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.", "Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.")
       ],
-      check: c("Se manca una chat, controlla il server, il filtro e la tua identit\xE0. Per le chat storiche prive di un server apri Conversazioni archiviate.", "If a chat is missing, check the server, filter and your identity. Open Archived conversations for historical chats without a server.")
+      check: c("Se manca una chat, verifica la macchina, il filtro e il tuo account. YED1Z conserva le chat di origine incerta senza mostrarle negli elenchi.", "If a chat is missing, check the machine, filter and account. YED1Z keeps chats whose origin is unclear and leaves them out of the lists.")
     },
     {
       id: "team",
@@ -4445,10 +4466,11 @@
       title: c("Rinominare o eliminare una conversazione", "Rename or delete a conversation"),
       destination: "control",
       action: c("Apri le conversazioni", "Open conversations"),
-      keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history",
-      summary: c("Nella cronologia del server apri la chat e scegli Impostazioni chat.", "Open a chat in server history and choose Chat settings."),
+      keywords: "thread titolo cronologia elenco cancellare menu delete rename touch history archivio archiviate archived",
+      summary: c("Dalla Home scegli il server o Questo PC. Nella cronologia apri la chat e scegli Impostazioni chat.", "On Home, select a server or This PC. Open a chat in its history and choose Chat settings."),
       steps: [
-        c("YED1Z ricava dalla richiesta un titolo di massimo cinque parole. Usa Rinomina per sceglierlo tu. In Conversazioni archiviate trovi il titolo salvato e la macchina di origine, se nota.", "YED1Z generates a title of up to five words from the request. Use Rename to set your own. Archived conversations show the saved title and the original machine when known."),
+        c("YED1Z ricava dalla richiesta un titolo di massimo cinque parole. Usa Rinomina per sceglierlo tu.", "YED1Z generates a title of up to five words from the request. Use Rename to set your own."),
+        c("Se disponibile, seleziona Archiviate accanto a Le mie chat e Chat del team. Ogni voce mostra l\u2019ultimo titolo salvato e la macchina di origine. Premi di nuovo Archiviate per tornare alle chat attive.", "When available, select Archived next to My chats and Team chats. Each entry shows the last saved title and the original machine. Select Archived again to return to active chats."),
         c("Se due finestre modificano la stessa bozza, usa l\u2019icona accanto agli allegati per confrontarle. Scegli quale versione conservare. Puoi continuare a scrivere prima di inviarla.", "If two windows edit the same draft, use the icon next to attachments to compare them. Choose which version to keep. You can continue editing before sending it."),
         c("Premi il titolo per aprire la chat. Il pulsante informazioni mostra server, autore, visibilit\xE0 e ultimo aggiornamento.", "Choose a title to open the chat. The information button shows the server, author, visibility and last update."),
         c("Apri Impostazioni chat e scegli Visibilit\xE0. Conferma la condivisione per permettere al team autorizzato di leggere i messaggi. Puoi renderla privata dallo stesso pannello.", "Open Chat settings and choose Visibility. Confirm sharing to let the authorized team read the messages. You can make it private again from this panel."),
@@ -12770,6 +12792,7 @@
     conversationPages = /* @__PURE__ */ new Map();
     conversationPagingAvailable = true;
     conversationScope = "mine";
+    historyArchived = false;
     threadSearchTimer;
     projectSelections = /* @__PURE__ */ new Map();
     creatingConversation = false;
@@ -12899,6 +12922,8 @@
         const changed = !host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
         if (changed) {
           this.desktopChoice = void 0;
+          this.historyArchived = false;
+          for (const key of this.conversationPages.keys()) if (key.startsWith("server:desktop\0")) this.conversationPages.delete(key);
           this.root.querySelector(".desktop-workspace-dialog[open]")?.close();
         }
         this.host = host;
@@ -13341,7 +13366,7 @@
       return this.api.native && this.data?.workbenchFeatures?.editorWorkspace === true;
     }
     get usesEditorWorkspace() {
-      if (this.serverConversationMode()) return this.editorWorkspaceEnabled && this.serverIdForProject(this.project) === "desktop";
+      if (this.serverConversationMode()) return this.editorWorkspaceEnabled && !this.archiveServer(this.project) && this.serverIdForProject(this.project) === "desktop";
       return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope && !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
     }
     linkedServer(project) {
@@ -13848,8 +13873,24 @@
           if (data.chatArchive && previousUser === data.user.id) {
             const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map((chat) => chat.id));
             const membership = (state) => JSON.stringify([
-              state.projects.map((project) => [project.id, project.serverId, project.targetId, project.editorFolder?.device]),
-              state.registeredServers?.map((server) => [server.id, server.machineKey, server.targetId, server.state, server.canBrowse])
+              state.projects.map((project) => [
+                project.id,
+                project.serverId,
+                project.targetId,
+                project.serverDirectory?.machineIdentity,
+                project.editorFolder?.device,
+                project.editorFolder?.deviceRoot,
+                state.editorArchiveDevices?.[project.id]
+              ]),
+              state.registeredServers?.map((server) => [
+                server.id,
+                server.machineKey,
+                server.targetId,
+                server.state,
+                server.canBrowse,
+                server.observation?.machineIdentity,
+                server.observation?.targetId
+              ])
             ]);
             if (data.workbenchFeatures?.serverConversations && this.data && this.conversationPages.size && (previousIds.size !== incomingIds.size || [...incomingIds].some((id) => !previousIds.has(id)) || membership(data) !== membership(this.data))) {
               for (const key of this.conversationPages.keys()) if (key.startsWith("server:")) this.conversationPages.delete(key);
@@ -14322,7 +14363,10 @@
       this.homePhase = "done";
       if (this.conversationId !== conversation.id) this.leaveModelShortcut();
       this.projectId = conversation.projectId;
-      if (this.serverConversationMode()) this.homeServerId = this.serverIdForConversation(conversation);
+      if (this.serverConversationMode()) {
+        this.homeServerId = this.serverIdForConversation(conversation);
+        this.historyArchived = !!this.archiveServer(this.project);
+      }
       this.conversationId = conversation.id;
       this.runId = "";
       this.taskId = "";
@@ -14940,7 +14984,7 @@
         if (this.serverConversationMode()) {
           const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project) => project.id === found.projectId));
           dialog.close();
-          if (id && id !== "archive" && this.serverEntry(id)?.canOpen) this.selectHomeServer(id);
+          if (id && this.serverEntry(id)?.canOpen) this.selectHomeServer(id);
           else this.openHome();
           return;
         }
@@ -15047,7 +15091,13 @@
     }
     get threadPageKey() {
       const serverId = this.threadServerId;
-      return [serverId ? "server:" + serverId : this.projectId, this.conversationScope, this.historySearch.value.trim()].join("\0");
+      return [
+        serverId ? "server:" + serverId : this.projectId,
+        this.conversationScope,
+        this.historySearch.value.trim(),
+        this.historyArchived ? "archive" : "active",
+        serverId === "desktop" ? this.historyDevice : ""
+      ].join("\0");
     }
     historyScopes(id) {
       const scopes = this.el("div", "history-scopes");
@@ -15064,6 +15114,17 @@
         option.append(this.el("span"));
         scopes.append(option);
       }
+      const archive = this.button("", () => {
+        this.historyArchived = !this.historyArchived;
+        clearTimeout(this.threadSearchTimer);
+        for (const input of this.root.querySelectorAll("#home-history-search,#history-search")) input.value = "";
+        this.renderHistory();
+      }, { className: "button subtle history-archive", icon: "archive" });
+      archive.id = id.replace("-scopes", "-archive");
+      archive.hidden = true;
+      archive.setAttribute("aria-controls", id.replace("-scopes", ""));
+      archive.append(this.el("span"));
+      scopes.append(archive);
       return scopes;
     }
     async personalViewsDialog() {
@@ -15191,6 +15252,7 @@
     historyMachine(chat) {
       const project = this.data?.projects.find((item) => item.id === chat.projectId);
       const id = chat.serverId ?? chat.serverScope?.serverId ?? project?.serverId;
+      if (project?.serverConversationHome && project.serverId === id && this.archiveServer(project)) return project.name;
       const registration = id ? this.data?.registeredServers?.find((server) => server.id === id) : this.linkedServer(project);
       if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
       if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
@@ -15237,7 +15299,8 @@
       const serverIds = this.serverConversationMode() && this.serverEntries().find((entry) => entry.ids.includes(serverId))?.ids;
       for (const [key, page] of this.conversationPages) {
         if (!key.startsWith(projectKey) && !(serverIds && serverIds.some((id) => key.startsWith("server:" + id + "\0")))) continue;
-        const [, scope, search] = key.split("\0");
+        const [, scope, search, section] = key.split("\0");
+        if (section === "archive") continue;
         if (scope === "mine" ? chat.ownerId !== userId : chat.visibility !== "project") continue;
         if (search || page.loading) {
           this.conversationPages.delete(key);
@@ -15249,6 +15312,7 @@
     }
     async loadConversationPage(append = false, refresh = false) {
       const serverId = this.threadServerId;
+      if (!serverId && this.serverConversationMode()) return;
       if (!this.data || this.data.user.id === "guest" || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
       const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
       let page = this.conversationPages.get(key);
@@ -15259,8 +15323,9 @@
       page.error = void 0;
       const epoch = this.identityEpoch, params = new URLSearchParams({ limit: "24", scope: this.conversationScope });
       if (!serverId) params.set("projectId", projectId);
-      if ((serverId === "desktop" || serverId === "archive") && this.serverChoices().some((root) => root.id === "desktop") && this.host?.localDevice)
-        params.set("device", this.host.localDevice);
+      if (serverId === "desktop" && this.historyDevice) params.set("device", this.historyDevice);
+      const archived = !!serverId && this.historyArchived;
+      if (archived) params.set("archived", "1");
       if (query) params.set("q", query);
       if (append && page.nextCursor) params.set("cursor", page.nextCursor);
       this.renderHistory(false);
@@ -15270,7 +15335,13 @@
         if (this.disposed || epoch !== this.identityEpoch || this.conversationPages.get(key) !== page || !this.data || !serverId && !this.data.projects.some((item) => item.id === projectId)) return;
         if (!Array.isArray(result.items)) throw new Error(this.english ? "Invalid conversation page." : "Pagina conversazioni non valida.");
         const visibleIds = this.data.chatArchive && new Set(this.data.chatArchive.ids);
-        const items = result.items.filter((chat) => chat.ownerId === this.data.user.id || !visibleIds || visibleIds.has(chat.id));
+        const origins = archived ? this.serverEntry(serverId)?.ids : void 0;
+        const items = result.items.filter((chat) => {
+          if (chat.ownerId !== this.data.user.id && visibleIds && !visibleIds.has(chat.id)) return false;
+          if (!archived) return true;
+          const origin = this.archiveServer(this.data.projects.find((project) => project.id === chat.projectId));
+          return origin && origins?.includes(origin);
+        });
         page.items = [...new Map([...append ? page.items : [], ...items].map((chat) => [chat.id, chat])).values()];
         page.nextCursor = result.nextCursor ?? null;
         page.total = result.total;
@@ -15302,8 +15373,17 @@
       const query = this.historySearch.value.trim().toLocaleLowerCase();
       const mine = this.conversationScope === "mine";
       const serverId = this.threadServerId;
-      this.q("#history-search").placeholder = this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026";
+      const available = this.hasMachineArchive(serverId);
+      if (!available) this.historyArchived = false;
+      for (const input of this.root.querySelectorAll("#home-history-search,#history-search"))
+        input.placeholder = this.historyArchived ? this.english ? "Search archived chats\u2026" : "Cerca nelle archiviate\u2026" : this.english ? "Search conversations\u2026" : "Cerca conversazioni\u2026";
       for (const group of this.root.querySelectorAll(".history-scopes")) {
+        const archive = group.querySelector(".history-archive");
+        archive.hidden = !available;
+        archive.setAttribute("aria-pressed", String(this.historyArchived));
+        archive.title = this.t("Conversazioni archiviate");
+        archive.setAttribute("aria-label", archive.title);
+        archive.lastElementChild.textContent = this.english ? "Archived" : "Archiviate";
         group.setAttribute("aria-label", this.serverConversationMode() ? this.t("Conversazioni") : this.english ? "Project conversations" : "Conversazioni del progetto");
         for (const choice of group.querySelectorAll("[data-history-scope]")) {
           const personal = choice.dataset.historyScope === "mine";
@@ -15312,11 +15392,12 @@
         }
       }
       const matchesScope = (chat) => mine ? chat.ownerId === this.data?.user.id : chat.visibility === "project";
-      const paged = !!serverId || this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== "guest";
+      const serverMode = this.serverConversationMode();
+      const paged = serverMode ? !!serverId : this.api.windowedHistory && this.data?.workbenchFeatures?.conversationPaging && this.conversationPagingAvailable && this.data?.user.id !== "guest";
       const page = paged ? this.conversationPages.get(this.threadPageKey) : void 0;
-      const local = this.data?.conversations.filter((item) => !serverId && item.projectId === this.projectId && matchesScope(item) && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
+      const local = serverMode ? [] : this.data?.conversations.filter((item) => item.projectId === this.projectId && matchesScope(item) && item.title.toLocaleLowerCase().includes(query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
       const conversations = page && (!page.loading || page.items.length) ? page.items.map((item) => this.data?.conversations.find((chat) => chat.id === item.id) ?? item).filter(matchesScope) : local;
-      const total = serverId ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
+      const total = serverMode ? 0 : this.data?.chatArchive?.totals[this.projectId] ?? 0;
       for (const more of this.root.querySelectorAll("#older-threads, #home-older-threads")) {
         more.hidden = page ? !page.nextCursor && !page.error && !page.loading : total <= this.threadLimit;
         more.disabled = !!page?.loading;
@@ -15328,7 +15409,7 @@
         this.conversationId,
         page?.loading ? this.english ? "Loading conversations\u2026" : "Caricamento delle conversazioni\u2026" : query ? this.t("Nessuna conversazione trovata.") : this.serverConversationMode() ? this.t(mine ? "Nessuna conversazione personale." : "Nessuna conversazione condivisa.") : mine ? this.english ? "Your conversations in this project will appear here." : "Qui troverai le tue chat di questo progetto." : this.english ? "No conversations shared with this project yet." : "Nessuna chat condivisa in questo progetto.",
         this.t("Dettagli della conversazione"),
-        serverId === "archive" ? (chat) => this.historyMachine(chat) : void 0
+        this.historyArchived ? (chat) => this.historyMachine(chat) : void 0
       );
       if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
     }
@@ -15356,7 +15437,7 @@
         this.projectSelections.delete(deleted.projectId);
         this.homePhase = "project";
         const serverId = this.serverIdForConversation(deleted);
-        if (serverId && serverId !== "archive") this.selectHomeServer(serverId);
+        if (serverId) this.selectHomeServer(serverId, true, this.historyArchived);
         else this.openHome();
         return;
       }
@@ -16755,7 +16836,7 @@
       }
       if (this.serverConversationMode() && this.homePhase === "done") {
         const serverId = this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project) || this.homeServerId;
-        if (serverId) this.selectHomeServer(serverId);
+        if (serverId) this.selectHomeServer(serverId, true, this.historyArchived);
         else this.openHome();
         return;
       }
@@ -16805,7 +16886,7 @@
     }
     updateWorkbench() {
       if (!this.data) return;
-      const id = this.threadServerId;
+      const id = this.archiveServer(this.project) ? "" : this.threadServerId;
       const server = id ? this.data.registeredServers?.find((server2) => server2.id === id && server2.canBrowse && server2.state !== "archived") : void 0;
       const desktopPath = id === "desktop" ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : void 0;
       this.workbench?.update(
@@ -16871,6 +16952,7 @@
       }
       this.viewTrail = [];
       this.homeServerId = "";
+      this.historyArchived = false;
       this.homePhase = "project";
       this.projectId = "";
       this.clearTeamJourney();
@@ -17149,6 +17231,7 @@
       const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
       if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registeredName ?? (chat && this.historyMachine(chat)));
       if (!project) return;
+      if (this.archiveServer(project)) return unavailable(this.t("Conversazioni archiviate"), chat && this.historyMachine(chat));
       if (serverId || registration) {
         if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registeredName ?? (chat && this.historyMachine(chat)));
         const machineKey = registration.machineKey ?? registration.id;
@@ -20282,6 +20365,7 @@
       clearTimeout(this.threadSearchTimer);
       this.conversationPagingAvailable = true;
       this.conversationScope = "mine";
+      this.historyArchived = false;
       this.homeServerId = "";
       this.desktopChoice = void 0;
       this.identityEpoch++;
@@ -20409,21 +20493,36 @@
     serverConversationMode() {
       return this.data?.workbenchFeatures?.serverConversations === true;
     }
+    get historyDevice() {
+      const host = this.host;
+      return this.api.native && host?.trusted && !host.remoteName && host.localServerRoot ? host.localDevice : void 0;
+    }
+    archiveServer(project) {
+      if (!project || !this.data || !this.serverConversationMode()) return;
+      return archivedProjectServer(project, this.data.registeredServers ?? [], this.historyDevice, this.data.editorArchiveDevices?.[project.id]);
+    }
+    hasMachineArchive(serverId) {
+      if (!serverId || !this.data) return false;
+      const entry = this.serverEntry(serverId), data = this.data;
+      return !!entry?.canOpen && data.projects.some((project) => entry.ids.includes(this.archiveServer(project) ?? "") && ((data.chatArchive?.totals[project.id] ?? 0) > 0 || data.conversations.some((chat) => chat.projectId === project.id)));
+    }
     serverIdForProject(project) {
       if (!project) return "";
       const registration = this.linkedServer(project);
       if (registration?.canBrowse && registration.state !== "archived") return registration.id;
-      if (!project.serverId && this.api.native && this.host?.trusted && !this.host.remoteName && this.host.localServerRoot && this.host.localDevice && project.editorFolder?.device === this.host.localDevice) return "desktop";
-      return "archive";
+      if (!project.serverId && !project.targetId && this.historyDevice && project.editorFolder?.device === this.historyDevice) return "desktop";
+      return this.archiveServer(project) ?? "";
     }
     serverIdForConversation(conversation) {
       if (!conversation) return "";
       const id = conversation.serverId ?? conversation.serverScope?.serverId;
-      if (id) return this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived") ? id : "archive";
-      return this.serverIdForProject(this.data?.projects.find((project) => project.id === conversation.projectId));
+      const project = this.data?.projects.find((project2) => project2.id === conversation.projectId);
+      if (!id) return this.serverIdForProject(project);
+      if (this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived")) return id;
+      return project?.serverId === id ? this.archiveServer(project) ?? "" : "";
     }
     serverEntries() {
-      const entries = this.serverGroups().map((group) => {
+      return this.serverGroups().map((group) => {
         const first = group.preferred;
         return {
           id: first.id,
@@ -20437,16 +20536,6 @@
           status: first.canBind && !first.rootRestricted ? void 0 : first.status
         };
       });
-      const archive = this.data?.projects.some((project) => this.serverIdForProject(project) === "archive" && ((this.data?.chatArchive?.totals[project.id] ?? 0) > 0 || this.data?.conversations.some((chat) => chat.projectId === project.id)));
-      if (archive || this.homeServerId === "archive") entries.push({
-        id: "archive",
-        key: "archive",
-        label: this.t("Conversazioni archiviate"),
-        ids: ["archive"],
-        canOpen: true,
-        canCreate: false
-      });
-      return entries;
     }
     activeServerEntry(entries = this.serverEntries()) {
       const id = this.threadServerId || this.homeServerId;
@@ -20468,7 +20557,7 @@
         canCreate: this.canWrite && registration.canBind && !restricted
       };
     }
-    selectHomeServer(serverId, writeHash = true) {
+    selectHomeServer(serverId, writeHash = true, archived = false) {
       const entry = this.serverEntry(serverId);
       if (!entry?.canOpen) {
         this.openHome(writeHash);
@@ -20484,6 +20573,7 @@
       this.viewTrail = [];
       this.homeServerId = serverId;
       this.homePhase = "conversation";
+      this.historyArchived = archived && this.hasMachineArchive(serverId);
       this.projectId = "";
       this.chooseConversation();
       this.conversationScope = "mine";
@@ -20578,7 +20668,7 @@
           identity.append(path);
         }
         if (entry.status) identity.append(this.el("span", "fine-print", entry.status));
-        open.append(this.icon(entry.id === "desktop" ? "remote" : entry.id === "archive" ? "folder" : "server"), identity);
+        open.append(this.icon(entry.id === "desktop" ? "remote" : "server"), identity);
         if (entry.canOpen) open.append(this.icon("chevron"));
         row.append(open);
         list.append(row);
@@ -22249,6 +22339,7 @@
         this.runId = "";
         this.taskId = "";
         if (server) this.homeServerId = server.id;
+        this.historyArchived = false;
         this.conversationScope = "mine";
         this.homePhase = "done";
         this.dismissVisibleDeliveryNotices();

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Archivio per PC e server](evidence/yed1z-machine-archive-2026-12-12/validation.json) | Cronologia, ricerca e paginazione per macchina. Due server con lo stesso percorso in Chromium e due PC omonimi in VS Code su Linux. Dati di prova. |
 | [Cartella locale e controlli condivisi](evidence/yed1z-desktop-folder-2026-12-12/validation.json) | Ripristino della cartella dopo il riavvio di VS Code e misure dei pulsanti del dialogo. Chromium e VS Code su Linux. Inferenza simulata. |
 | [Terminale locale e continuità delle chat](evidence/yed1z-local-chat-2026-12-12/validation.json) | Scelta della cartella dopo l’eliminazione, titoli brevi, archivio e bozze concorrenti. Chromium e VS Code su Linux. Inferenza simulata. |
 | [Explorer, account e dashboard cluster](evidence/yed1z-workbench-details-2026-12-12/validation.json) | Menu compatti, profili Git, azioni provider e telemetria nel popup del nodo. Chromium e VS Code su Linux. Inferenza simulata. |

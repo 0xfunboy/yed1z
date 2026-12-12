@@ -55,6 +55,7 @@ var ClassicHud = (() => {
     filePlus: "M14 2H5v20h14V7zM14 2v6h5M9 15h6M12 12v6",
     keyboard: "M3 6h18v12H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M7 15h10",
     folder: "M3 5h6l2 2h10v13H3z",
+    archive: "M3 4h18v4H3z M5 8v12h14V8 M10 12h4",
     folderPlus: "M3 5h6l2 2h10v13H3z M12 10v7m-3.5-3.5h7",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",

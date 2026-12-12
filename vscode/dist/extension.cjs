@@ -390,7 +390,8 @@ function apiPath(raw) {
     const conversationPage = (url.pathname === "/api/conversations" || serverThreads) && uniqueKeys && fields.every((field) => {
       const value2 = params.get(field);
       if (field === "q") return value2.length <= 500 && !/[\x00-\x1f\x7f]/.test(value2);
-      if (field === "device") return /^\/api\/workbench\/servers\/(desktop|archive)\/conversations$/.test(url.pathname) && /^[a-f0-9]{64}$/.test(value2);
+      if (field === "device") return url.pathname === "/api/workbench/servers/desktop/conversations" && /^[a-f0-9]{64}$/.test(value2);
+      if (field === "archived") return serverThreads && value2 === "1";
       if (field === "projectId") return !serverThreads && /^[a-zA-Z0-9_-]{1,200}$/.test(value2);
       if (field === "scope") return value2 === "mine" || value2 === "team";
       if (field === "cursor") return /^[a-zA-Z0-9_-]{1,2048}$/.test(value2);

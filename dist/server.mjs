@@ -38800,6 +38800,26 @@ var WorkbenchProvisioner = class {
   }
 };
 
+// src/shared/conversation-archive.ts
+function archivedProjectServer(project, servers, device, mountDevice) {
+  const folder = project.editorFolder;
+  if (folder) {
+    if (project.serverId || project.targetId || folder.deviceRoot || !device) return;
+    return (folder.device ?? mountDevice) === device ? "desktop" : void 0;
+  }
+  const available2 = servers.filter((server) => server.canBrowse && server.state !== "archived");
+  if (available2.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId)) return;
+  const identity = project.serverDirectory?.machineIdentity;
+  if (identity) {
+    const verified = available2.find((server) => server.observation?.machineIdentity === identity && server.observation.targetId === server.targetId);
+    if (verified) return verified.id;
+  }
+  if (!project.serverId || !project.targetId) return;
+  const sameTarget = available2.filter((server) => server.targetId === project.targetId);
+  if (!sameTarget.length || identity && sameTarget.some((server) => server.observation && server.observation.machineIdentity !== identity)) return;
+  return new Set(sameTarget.map((server) => server.machineKey ?? server.id)).size === 1 ? sameTarget[0].id : void 0;
+}
+
 // src/shared/folder-name.ts
 function validFolderName(value2) {
   return typeof value2 === "string" && value2.length > 0 && value2.length <= 120 && value2 === value2.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value2) && !value2.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value2);
@@ -39085,20 +39105,36 @@ var WorkbenchServers = class {
     const projects = actor.role === "admin" ? this.store.all("project") : void 0;
     return { servers: records2.map((s) => this.view(actor, s, verified, folders, projects)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
   }
-  conversationProjects(user, serverId, device) {
-    const actor = this.actor(user), servers = this.list(actor, false).servers.filter((server) => server.canBrowse);
-    const desktop = serverId === "desktop", archive = serverId === "archive";
+  /** Legacy editor projects store the originating PC only in the owner's mount. */
+  editorArchiveDevices(user, projects) {
+    const devices = /* @__PURE__ */ Object.create(null);
+    for (const project of projects) {
+      const folder = project.editorFolder;
+      if (project.ownerId !== user.id || project.serverId || project.targetId || !folder || folder.deviceRoot || folder.device) continue;
+      const mount = this.store.get("editor-mount", "editor-mount:" + project.id);
+      if (mount && !mount.deviceRoot && mount.ownerId === user.id && mount.projectId === project.id && mount.host === folder.host && mount.path === folder.path && typeof mount.device === "string" && /^[a-f0-9]{64}$/u.test(mount.device)) devices[project.id] = mount.device;
+    }
+    return devices;
+  }
+  conversationProjects(user, serverId, device, archived = false) {
+    const actor = this.actor(user), registrations = this.list(actor, false).servers;
+    const servers = registrations.filter((server) => server.canBrowse);
+    const desktop = serverId === "desktop";
     const selected = servers.find((server) => server.id === serverId);
-    if (!desktop && !archive) assert(selected, 404, "SERVER_NOT_FOUND", "Server non disponibile.");
+    if (!desktop) assert(selected, 404, "SERVER_NOT_FOUND", "Server non disponibile.");
     if (desktop) assert(device, 400, "DEVICE", "Indica il dispositivo di VS Code.");
-    const group = selected ? servers.filter((server) => server.machineKey === selected.machineKey) : servers;
-    return this.store.all("project").filter((project) => {
+    const group = selected ? servers.filter((server) => server.machineKey === selected.machineKey) : [];
+    const projects = this.store.all("project");
+    const devices = desktop && archived ? this.editorArchiveDevices(actor, projects) : void 0;
+    return projects.filter((project) => {
       const transcriptOnly = !!project.serverConversationHome && !!project.serverId && servers.some((server) => server.id === project.serverId);
       if (!canSeeProject(actor, project) && !transcriptOnly) return false;
-      const onDesktop = !!device && project.editorFolder?.device === device;
-      if (desktop) return onDesktop;
-      const registered = group.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId);
-      return archive ? !registered && !onDesktop : registered;
+      if (archived) {
+        const origin = archivedProjectServer(project, registrations, desktop ? device : void 0, devices?.[project.id]);
+        return desktop ? origin === "desktop" : group.some((server) => server.id === origin);
+      }
+      if (desktop) return !project.serverId && !project.targetId && !!project.editorFolder?.deviceRoot && project.editorFolder.device === device;
+      return group.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId);
     }).map((project) => project.id);
   }
   /** Configured server sharing is a coordinator policy. A project grant
@@ -43046,6 +43082,7 @@ var Application = class {
       workbenchFeatures: { turnWorkspaceBinding: true, contextCompaction: true, automaticCompactionPercent: AUTO_COMPACTION_PERCENT, serverExplorer: true, serverConversations: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       registeredServers: this.workbench.list(user).servers,
+      editorArchiveDevices: this.workbench.editorArchiveDevices(user, projects),
       workspaces: visibleWorkspaces(projects, this.store),
       executionContexts: projects.map((project) => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ""))),
       projects: projects.map((project) => personalProjectModels(this.catalog, user, { ...project, workspaceId: describeWorkspace(project).id }, models)),
@@ -43852,10 +43889,17 @@ var Application = class {
     }
     if ((serverConversations || pathname === "/api/conversations") && method === "GET") {
       const device = url2.searchParams.get("device") || void 0;
+      const archived = url2.searchParams.has("archived");
+      if (archived) assert(
+        serverConversations && url2.searchParams.get("archived") === "1" && url2.searchParams.getAll("archived").length === 1,
+        400,
+        "CHAT_ARCHIVE",
+        "Seleziona un PC o un server per consultare le conversazioni archiviate."
+      );
       const page = conversationPage(this.store, user, {
         ...serverConversations ? {
-          projectIds: this.workbench.conversationProjects(user, serverConversations, device),
-          archiveKey: hash(JSON.stringify([serverConversations, device]))
+          projectIds: this.workbench.conversationProjects(user, serverConversations, device, archived),
+          archiveKey: hash(JSON.stringify(archived ? [serverConversations, device, "archived"] : [serverConversations, device]))
         } : { projectId: url2.searchParams.get("projectId") ?? void 0 },
         q: url2.searchParams.get("q") ?? void 0,
         scope: url2.searchParams.get("scope") ?? void 0,
