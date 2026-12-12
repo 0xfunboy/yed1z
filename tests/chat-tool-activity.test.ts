@@ -397,8 +397,11 @@ test('selecting a diff range attaches the coordinator snapshot to the active cha
   const buttons=file.querySelectorAll<HTMLButtonElement>('.trace-line.add button');
   const ask=file.querySelector<HTMLButtonElement>('.trace-diff-quote button')!;
   assert.ok(ask.disabled);
+  assert.ok(ask.hidden);
   buttons[0]!.click(); buttons[1]!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,shiftKey:true}));
   assert.equal(file.querySelectorAll('.diff-selected').length,2);
+  assert.equal(ask.hidden,false);
+  assert.equal(ask.disabled,false);
   ask.click(); await flush();
   assert.deepEqual(request,{evidenceId:'proof-quote',path:'part.ts',first:4,last:5});
   assert.match(root.querySelector('#attachments-preview')!.textContent!,/part\.ts · 1–2.diff/u);

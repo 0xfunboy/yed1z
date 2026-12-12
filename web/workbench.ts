@@ -455,8 +455,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const refreshExplorer = () => {
         directory = undefined; treePages.clear(); void renderProjectFiles();
       };
-      const toolbar = el('div', undefined, 'wb-panel-toolbar');
-      const rootCode = el('code', activeRoot);
+      const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar');
+      const rootCode = el('code', activeRoot, 'wb-explorer-path');
+      const actions = el('div', undefined, 'wb-explorer-actions');
+      actions.setAttribute('role', 'group');
+      actions.setAttribute('aria-label', t('Azioni della cartella', 'Folder actions'));
       rootCode.tabIndex = 0;
       rootCode.title = activeRoot;
       rootCode.addEventListener('contextmenu', event => {
@@ -469,21 +472,22 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer));
         }
       });
-      toolbar.append(rootCode, iconButton(t('Aggiorna file','Refresh files'), refreshExplorer, 'refresh'));
+      actions.append(iconButton(t('Aggiorna file','Refresh files'), refreshExplorer, 'refresh'));
       if (canCreateFolder(activeServer)) {
-        toolbar.append(iconButton(t('Nuovo file…', 'New file…'), () => {
+        actions.append(iconButton(t('Nuovo file…', 'New file…'), () => {
           createEntryDialog(activeRoot, activeServer, 'file', refreshExplorer);
         }, 'filePlus'));
-        toolbar.append(iconButton(t('Nuova cartella…', 'New folder…'), () => {
+        actions.append(iconButton(t('Nuova cartella…', 'New folder…'), () => {
           createFolderDialog(activeRoot, activeServer, refreshExplorer);
         }, 'folderPlus'));
       }
-      toolbar.append(iconButton(t('Copia percorso', 'Copy path'), () => { void copy(activeRoot); }, 'copy'));
+      actions.append(iconButton(t('Copia percorso', 'Copy path'), () => { void copy(activeRoot); }, 'copy'));
       if (canUseTerminal(activeServer)) {
-        toolbar.append(iconButton(t('Apri terminale qui', 'Open terminal here'), () => {
+        actions.append(iconButton(t('Apri terminale qui', 'Open terminal here'), () => {
           void terminal.openSession(activeServer.id, activeRoot, activeServer.label);
         }, 'terminal'));
       }
+      toolbar.append(rootCode, actions);
       panel.append(toolbar); void renderProjectFiles(); return;
     }
     if (layout.activity === 'explorer' && selectedDesktopRoot && api.openDesktopRoot) {

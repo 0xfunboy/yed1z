@@ -16,14 +16,15 @@ export function diffView(document: Document, patch: string, ask?: (first:number,
     const more = document.createElement('button');
     more.type = 'button'; more.className = 'button small subtle';
     const quote = document.createElement('button');
-    quote.type='button'; quote.className='button small subtle'; quote.disabled=true;
+    quote.type='button'; quote.className='button small subtle'; quote.disabled=true; quote.hidden=true;
     quote.textContent=en?'Ask in chat':'Chiedi in chat';
     const description = document.createElement('small'); description.setAttribute('aria-live','polite');
     let index=0, anchor=-1, first=-1, last=-1, busy=false;
     function select(start:number,end:number):void {
         anchor=start; first=Math.min(start,end); last=Math.max(start,end);
         const count=last-first+1;
-        quote.disabled=busy || count>80;
+        quote.hidden=count>80;
+        quote.disabled=busy || quote.hidden;
         description.textContent=count>80 ? (en?'Select up to 80 lines':'Seleziona fino a 80 righe')
             : (en?'Selected lines · ':'Righe selezionate · ')+count;
         for (const row of viewport.querySelectorAll<HTMLElement>('[data-diff-index]')) {

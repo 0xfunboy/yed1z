@@ -426,14 +426,31 @@ try {
                 const server=ui.locator('#native-start [data-start-server="configured:studio"]');
                 await server.click();
                 assert.equal(await ui.getByRole('button',{name:'Nuovo progetto',exact:true}).count(),0);
+                if (width <= 720) await ui.locator('#wb-toggle-sidebar').click();
+                await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="explorer"]').click();
+                const explorerToolbar = ui.locator('.wb-explorer-toolbar');
+                const groups = await explorerToolbar.evaluate((toolbar: HTMLElement) => {
+                    const path = toolbar.querySelector<HTMLElement>('.wb-explorer-path')!;
+                    const actions = toolbar.querySelector<HTMLElement>('.wb-explorer-actions')!;
+                    const boxed = (element: HTMLElement) => {
+                        const style = getComputedStyle(element);
+                        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+                            .every(width => width === '1px');
+                    };
+                    const row = toolbar.getBoundingClientRect(), left = path.getBoundingClientRect(), right = actions.getBoundingClientRect();
+                    return {boxed:boxed(path) && boxed(actions), alignedRight:Math.abs(right.right-row.right)<=1,
+                        separated:left.right<=right.left-1 || left.bottom<=right.top-1, actions:actions.querySelectorAll('button').length,
+                        fullPath:path.title};
+                });
+                assert.deepEqual(groups,{boxed:true,alignedRight:true,separated:true,actions:5,fullPath:serverRoot});
+                await layout(ui,`explorer-toolbar-${width}`);
                 if (width>720) {
-                    await ui.locator('#wb-activitybar [data-activity="explorer"]').click();
                     const folder=ui.locator('.wb-tree-row').filter({hasText:'documents'});
                     await folder.click();
                     await ui.locator('.wb-tree-row').filter({hasText:'guide.txt'}).click();
                     await ui.getByRole('dialog').getByText('Selected server file').waitFor();
                     await ui.keyboard.press('Escape');
-                }
+                } else await ui.keyboard.press('Escape');
                 const creation=ui.waitForResponse((response:any)=>response.url().endsWith('/conversations') && response.request().method()==='POST');
                 await ui.locator('#home-new-conversation').click();
                 const receipt=await creation;
@@ -1380,8 +1397,8 @@ try {
         };
         application!.store.put('run',run);
         const common = {ownerId:user.id, projectId:project.id,runId,taskId,kind:'tool',createdAt:now(),ok:true};
-        application!.store.put('evidence',{...common,id:writeId,title:'write_file',output:'Modificato',
-            details:{execution:[{patch:{path:'src/esempio.ts',text:'--- a/src/esempio.ts\n+++ b/src/esempio.ts\n@@ -1 +1 @@\n-prima\n+dopo\n',truncated:false}}]}});
+        const patch = {execution:[{patch:{path:'src/esempio.ts',text:'--- a/src/esempio.ts\n+++ b/src/esempio.ts\n@@ -1 +1 @@\n-prima\n+dopo\n',truncated:false}}]};
+        application!.store.put('evidence',{...common,id:writeId,title:'write_file',output:'Modificato',details:patch});
         application!.store.put('evidence',{...common,id:readId,title:'read_file',output:'Contenuto di prova.'});
         const replyId = 'qa-inline-reply';
         const directRunId = 'qa-inline-direct-run', directTaskId = 'qa-inline-direct-task';
@@ -1399,7 +1416,7 @@ try {
         application!.store.put('run',directRun);
         const directEvidence = {...common,projectId:sshProject.id,runId:directRunId,taskId:directTaskId};
         application!.store.put('evidence',{...directEvidence,id:directReadId,title:'read_file',output:'Lettura della chat diretta.'});
-        application!.store.put('evidence',{...directEvidence,id:directWriteId,title:'write_file',output:'Modificato nella chat diretta.'});
+        application!.store.put('evidence',{...directEvidence,id:directWriteId,title:'write_file',output:'Modificato nella chat diretta.',details:patch});
         const thread = await context.newPage(); observe(thread,'chat-work');
         try {
             for (const width of [320,1366]) {
@@ -1450,13 +1467,22 @@ try {
                     };
                 });
                 assert.deepEqual(boxes,{activityUnderBody:true,differentSections:true,noOverflow:true});
+                const directFile = reply.locator('.turn-file-diff');
+                await directFile.locator('summary').press('Enter');
+                const line = directFile.locator('.trace-line.add button');
+                await line.waitFor();
+                const ask = directFile.locator('.trace-diff-quote button');
+                assert.ok(await ask.isHidden());
+                await line.press('Enter');
+                assert.ok(await ask.isVisible());
+                assert.ok(await ask.isEnabled());
                 for (const selector of ['.message-tool-activity', '[data-trace-key="execution"]', '[data-trace-key^="summary-"]']) {
                     const disclosure = activity.locator(selector);
                     await disclosure.locator(':scope > summary').press('Enter');
                     assert.equal(await disclosure.getAttribute('open'),'');
                 }
             }
-            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true };
+            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true, askVisibleOnlyAfterSelection:true };
         } finally {
             await thread.close();
             for (const id of [writeId,readId,directWriteId,directReadId]) application!.store.remove('evidence',id);
@@ -2203,6 +2229,7 @@ try {
             await ui.locator('#close-navigation').click();
             for(const width of [320,480,1440]) {
                 await ui.setViewportSize({width,height:900});await navigate(ui,'connections');
+                assert.equal(await ui.locator('.accounts-toolbar').evaluate((toolbar:HTMLElement)=>getComputedStyle(toolbar).borderBlockEndWidth),'0px');
                 const broken=await ui.locator('.connection-card .card-actions button').evaluateAll((buttons:HTMLElement[])=>buttons.flatMap(button=>{
                     const b=button.getBoundingClientRect(),card=button.closest('.connection-card')!.getBoundingClientRect();
                     return b.left<card.left-1||b.right>card.right+1||b.right>innerWidth+1?[button.textContent]:[];
