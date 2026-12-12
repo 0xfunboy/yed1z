@@ -43,7 +43,7 @@ export interface ClientApi {
   editorFolder?(interactive?: boolean): Promise<WorkspaceEditorProposal | undefined>;
   chooseEditorProjectFolder?(expectedCurrent?: string): Promise<EditorProjectFolderChoice | undefined>;
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
-  chooseDesktopWorkspace?(action: 'home' | 'choose'): Promise<{ id: string; path: string } | undefined>;
+  chooseDesktopWorkspace?(action: 'home' | 'choose' | 'restore'): Promise<{ id: string; path: string } | undefined>;
   openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;

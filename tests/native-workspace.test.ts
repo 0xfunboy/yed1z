@@ -97,14 +97,18 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
     terminals:unknown[] = [];
     cancelled = true;
     choices = 0;
+    remembered?: string;
     created = 0;
     onHost(listener:(host:HostContext)=>void) {
       listener({endpoint:'https://yed1z.ai',host:'Desktop',machine:'PC-WORK',trusted:true,localServerRoot:root,localUserHome:home,localDevice:device});
       return ()=>{};
     }
     async chooseDesktopWorkspace(action:string) {
+      if (action === 'restore') return this.remembered ? {id:'renewed',path:this.remembered} : undefined;
       this.choices++;
-      return this.cancelled ? undefined : {id:'choice',path:action==='choose' ? path : home};
+      if (this.cancelled) return;
+      this.remembered = action==='choose' ? path : home;
+      return {id:'choice',path:this.remembered};
     }
     async openDesktopRoot(folder:string) { this.opened.push(folder); return 'requested' as const; }
     async openDesktopTerminal(target:unknown) { this.terminals.push(target); }
@@ -171,6 +175,20 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   f.click('#home-new-conversation'); await f.flush();
   assert.equal(api.created,3);
   assert.equal(api.choices,2);
+  const resumed = await setup(t,api,undefined,'');
+  assert.equal(resumed.root.querySelector('#native-start .desktop-directory .server-root-path')?.textContent,path);
+  resumed.click('#native-start [data-start-server="desktop"]');
+  assert.equal(resumed.root.querySelector(dialog),null);
+  assert.equal(resumed.root.querySelector('.desktop-current-folder code')?.textContent,path);
+  resumed.click('#home-new-conversation'); await resumed.flush();
+  assert.deepEqual(api.calls.filter(c=>c.path==='/api/conversations/editor').at(-1)?.body,{projectId:project.id,desktopChoice:'renewed'});
+  assert.equal(api.choices,2);
+  const linked = await setup(t,api,undefined,'#view=home&server=desktop');
+  assert.equal(linked.root.querySelector('.desktop-current-folder code')?.textContent,path);
+  linked.click('.desktop-current-folder button');
+  linked.click('[data-desktop-action=home]'); await linked.flush();
+  assert.equal(linked.root.querySelector('.desktop-current-folder code')?.textContent,home);
+  assert.equal(api.state.conversations.at(-1)?.editorChatFolder?.path,path);
 });
 
 test('opening a server project from desktop VS Code asks for its verified folder',async t=>{

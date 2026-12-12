@@ -195,7 +195,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   const deliveries:Array<{projectId?:string;routeId?:string;desktopChoice?:string;proof:{path:string;key:string};folder:{path:string;workspace:string;directoryIdentity:string}|null}>=[];
   const terminals:Array<{name:string;cwd:{fsPath:string}}>=[];
   Object.assign(h.vscode.window,{createTerminal:(options:typeof terminals[number])=>({show(){terminals.push(options);}})});
-  let role = 'operator';
+  let role = 'operator', userId = 'ada';
   let mount!:EditorMount;
   const endpoint = await server(t,async(req,res)=>{
     let raw='';
@@ -204,7 +204,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
     if (req.url?.startsWith('/api/bootstrap?')) {
       const selected=new URL(req.url,'http://fixture').searchParams.get('selected');
       res.end(JSON.stringify({
-        user:{id:'ada',role},
+        user:{id:userId,role},
         projects:mount?[{id:'mine',ownerId:'ada',editorFolder:{path:mount.path,device:mount.device,deviceRoot:true}}]:[],
         conversations:selected==='first'?[{id:'first',ownerId:'ada',projectId:'mine',editorChatFolder:deliveries[1]?.folder}]:[],
       }));
@@ -233,6 +233,9 @@ test('desktop selection is native, scoped to the current profile and verified ag
   const change=(action:string)=>h.send({type:'api',id:String(++index),method:'PATCH',path:'/api/conversations/first/editor-folder',
     body:{projectId:'mine',action}});
 
+  const bootstrap = () => h.send({type:'api',id:String(++index),method:'GET',path:'/api/bootstrap?threads=index&limit=1'});
+  assert.equal((await bootstrap()).ok,true);
+  assert.equal((await choose('restore')).data,undefined);
   const initial = (await choose('home')).data as {id:string;path:string};
   assert.equal(initial.path,home);
   assert.equal((await terminal({choiceId:initial.id,path:home})).ok,true);
@@ -311,8 +314,28 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal((await open(work)).ok,false);
   assert.equal((await create(choice.id)).ok,false);
   h.vscode.env.remoteName=undefined;
+  const before = dialogs.length;
+  const restarted=await host(t);
+  Object.assign(restarted.vscode.env,{uiKind:restarted.vscode.UIKind.Desktop,machineId:'pc'});
+  for (const [key,value] of h.state) restarted.state.set(key,structuredClone(value));
+  restarted.connect(endpoint);
+  const resume=async () => {
+    await restarted.send({type:'api',id:String(++index),method:'GET',path:'/api/bootstrap?threads=index&limit=1'});
+    const result=await restarted.send({type:'chooseDesktopWorkspace',id:String(++index),action:'restore',path:fixture});
+    assert.equal(result.ok,true);
+    return result.data as {id:string;path:string}|undefined;
+  };
+  userId='another-user';
+  assert.equal(await resume(),undefined);
+  userId='ada';
+  const restored = await resume();
+  assert.equal(restored?.path,work,'changing one conversation leaves the PC default intact');
+  assert.notEqual(restored?.id,choice.id);
+  assert.equal(dialogs.length,before);
+  assert.ok(!JSON.stringify([...h.state]).includes(choice.id));
   await rename(work,path.join(home,'prima'));
   await mkdir(work);
+  assert.equal(await resume(),undefined,'a new folder at the same path requires a new selection');
   assert.equal((await terminal(fromChat)).ok,false);
   assert.equal((await terminal(fromChoice)).ok,false);
   assert.equal(terminals.length,3);
@@ -321,6 +344,8 @@ test('desktop selection is native, scoped to the current profile and verified ag
   await h.send({type:'api',id:'logout',method:'POST',path:'/api/logout'});
   h.connect(endpoint);
   assert.equal((await create(current.id)).ok,false);
+  assert.equal((await bootstrap()).ok,true);
+  assert.equal(((await choose('restore')).data as {path:string}).path,home);
   assert.equal(deliveries.length,sent);
 });
 for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{

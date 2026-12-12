@@ -350,7 +350,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       }
       const response=await client.request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
-      if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok) {
+      if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok && !controller.signal.aborted) {
         const bootstrap = data as {user?:{id:string};projects?:Project[]};
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client,bootstrap.projects,bootstrap.user.id);
       }

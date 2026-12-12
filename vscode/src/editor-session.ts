@@ -36,6 +36,7 @@ async function observeRegisteredDirectory(selectedPath: string) {
 
 export class EditorSessions {
     private selection?: Selection;
+    private desktopAccount?: { endpoint: string; userId: string };
     private desktopChoice?: DesktopChoice;
     private generation = 0;
     private lifetime = new AbortController();
@@ -92,10 +93,26 @@ export class EditorSessions {
 
     async chooseDesktopWorkspace(client: GatewayClient, action: unknown) {
         secureEditorEndpoint(client.endpoint);
-        if (action !== 'home' && action !== 'choose') throw new Error('Scelta cartella non valida.');
+        if (action !== 'home' && action !== 'choose' && action !== 'restore') throw new Error('Scelta cartella non valida.');
+        const account = this.desktopAccount;
+        if (!account?.userId || account.endpoint !== client.endpoint) throw new Error('Ricollega il gateway prima di scegliere la cartella.');
+        const previous = this.desktopChoice;
         const scope = await this.desktopScope();
-        const folder = await this.pickDesktopFolder(scope,action);
-        if (!folder) return;
+        // Only the directory is remembered. The webview gets a fresh handle after native validation.
+        const key = 'yed1z.desktop-folder.' + sha256(JSON.stringify([client.endpoint,account.userId,scope.device,scope.home]));
+        let folder: EditorChatFolder | undefined;
+        if (action === 'restore') {
+            const saved = this.context.globalState.get<EditorChatFolder>(key);
+            if (!saved || saved.rootIdentity !== scope.mount.directoryIdentity || typeof saved.path !== 'string') return;
+            folder = await editorChatDirectory(scope.mount,saved.path).catch(()=>undefined);
+            if (previous !== this.desktopChoice || !folder || folder.path !== saved.path || folder.directoryIdentity !== saved.directoryIdentity ||
+                folder.workspace !== saved.workspace) return;
+        } else {
+            folder = await this.pickDesktopFolder(scope,action);
+            if (!folder) return;
+            await this.context.globalState.update(key,folder);
+        }
+        this.assertDesktop(scope.generation);
         const id = randomBytes(16).toString('hex');
         this.desktopChoice = {id,endpoint:client.endpoint,scope,folder};
         return {id,path:folder.path};
@@ -252,6 +269,9 @@ export class EditorSessions {
     }
 
     reconnectDesktop(client: GatewayClient, projects: Project[], userId: string): void {
+        if (this.desktopAccount && (this.desktopAccount.endpoint !== client.endpoint || this.desktopAccount.userId !== userId))
+            this.dispose();
+        this.desktopAccount = {endpoint:client.endpoint,userId};
         if (!vscode.workspace.isTrusted || !supportsLocalProjectFolders()) return;
         for (const project of projects) {
             if (project.ownerId === userId && project.editorFolder?.deviceRoot && !this.connections.has(project.id) &&
@@ -371,6 +391,7 @@ export class EditorSessions {
         this.lifetime.abort(new Error('La sessione di YED1Z è stata chiusa.'));
         this.lifetime=new AbortController();
         this.selection = undefined;
+        this.desktopAccount = undefined;
         this.desktopChoice = undefined;
         for (const connection of this.connections.values()) connection.stop.abort();
         this.connections.clear();

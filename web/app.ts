@@ -336,15 +336,17 @@ export class ControlRoom {
       void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => {
-      if (!host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint ||
+      const changed = !host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint ||
           this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome ||
-          this.host?.localServerRoot !== host.localServerRoot) {
+          this.host?.localServerRoot !== host.localServerRoot;
+      if (changed) {
         this.desktopChoice = undefined;
         this.root.querySelector<HTMLDialogElement>('.desktop-workspace-dialog[open]')?.close();
       }
       this.host = host;
       this.renderWorkspaceContext();
       if (this.data) {
+        if (changed) void this.restoreDesktopWorkspace();
         this.renderHome(); this.renderWorkingFolderTrigger(); this.workingFolderPickerRender?.(); this.updateWorkbench();
       }
       this.syncEditorWorkspace();
@@ -1161,6 +1163,8 @@ export class ControlRoom {
         if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
         if (previousUser !== data.user.id) {
           this.q<HTMLSelectElement>('#mode-select').value = ['admin', 'operator'].includes(data.user.role) ? 'auto' : 'chat';
+          await this.restoreDesktopWorkspace();
+          if (this.disposed || epoch !== this.identityEpoch) return;
           try { this.remotePosition = await this.api.request<WorkspacePosition | undefined>('GET', '/api/me/position'); } catch { this.remotePosition = undefined; }
           if (this.disposed || epoch !== this.identityEpoch) return;
           this.initDraftSync(); this.restorePosition();
@@ -2051,7 +2055,7 @@ export class ControlRoom {
   }
 
   private async openEditorProject(): Promise<void> {
-    if (this.serverConversationMode() && this.serverEntry('desktop')?.canOpen) { this.desktopWorkspaceDialog(); return; }
+    if (this.serverConversationMode() && this.serverEntry('desktop')?.canOpen) { this.enterDesktop(); return; }
     const epoch = this.identityEpoch;
     const { dialog, body } = this.modal(this.t(this.serverConversationMode() ? 'Server di questa finestra' : 'Progetto per questa finestra'), '');
     const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
@@ -4170,7 +4174,7 @@ export class ControlRoom {
     }
     if (!atHome && (scoped || profile)) {
       const reset=this.button(local ? (this.english ? 'Use home folder' : 'Usa cartella utente') :
-        this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle'});
+        this.serverConversationMode() ? (this.english ? 'Use the server root' : 'Usa la radice del server') : this.t('Usa la radice del progetto'),()=>this.formAction(reset,error,()=>save('reset')),{className:'button subtle',icon:'home'});
       actions.append(reset);
     }
     body.append(actions,error);
@@ -6759,6 +6763,24 @@ export class ControlRoom {
     return section;
   }
 
+  private async restoreDesktopWorkspace(): Promise<void> {
+    const host = this.host, epoch = this.identityEpoch;
+    if (!host?.localDevice || !host.trusted || host.remoteName || !this.serverConversationMode() ||
+        !this.api.chooseDesktopWorkspace || this.desktopChoice) return;
+    const choice = await this.api.chooseDesktopWorkspace('restore').catch(()=>undefined);
+    if (!choice || this.disposed || epoch !== this.identityEpoch || this.desktopChoice ||
+        !this.host?.trusted || this.host.remoteName || host.endpoint !== this.host.endpoint ||
+        host.localDevice !== this.host.localDevice || host.localUserHome !== this.host.localUserHome ||
+        host.localServerRoot !== this.host.localServerRoot) return;
+    this.desktopChoice = choice;
+    this.renderHome(); this.workingFolderPickerRender?.(); this.updateWorkbench();
+  }
+
+  private enterDesktop(): void {
+    if (this.desktopChoice) this.selectHomeServer('desktop');
+    else this.desktopWorkspaceDialog();
+  }
+
   private desktopWorkspaceDialog(create = false): void {
     const host = this.host, epoch = this.identityEpoch;
     if (!host?.localUserHome || !this.api.chooseDesktopWorkspace || !this.serverEntry('desktop')?.canOpen) {
@@ -6789,8 +6811,8 @@ export class ControlRoom {
     addAction('home',this.english ? 'Use this folder' : 'Usa questa cartella');
     addAction('choose',this.english ? 'Choose folder…' : 'Scegli cartella…');
     body.append(this.folderLocation(host.machine || this.t('Questo PC'),host.localUserHome,this.english ? 'Home folder' : 'Cartella utente'),
-      this.el('p','fine-print',this.english ? 'Use your home folder or choose a subfolder for new conversations. Existing conversations keep their folders.' :
-        'Usa la cartella utente o scegli una sottocartella per le nuove conversazioni. Le chat esistenti mantengono la loro cartella.'),
+      this.el('p','fine-print',this.english ? 'VS Code remembers this folder on this computer for new conversations. Existing chats keep their folders.' :
+        'VS Code ricorda la cartella su questo PC per le nuove conversazioni. Le chat esistenti mantengono la loro cartella.'),
       actions,error);
   }
 
@@ -6798,15 +6820,16 @@ export class ControlRoom {
     const list = this.el('ul','server-directory-list'), active = this.activeServerEntry(entries);
     for (const entry of entries) {
       const pc = entry.id === 'desktop';
-      const row = this.el('li'), open = this.button('',() => pc ? this.desktopWorkspaceDialog() : this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
-      if (pc) open.setAttribute('aria-haspopup','dialog');
+      const row = this.el('li'), open = this.button('',() => pc ? this.enterDesktop() : this.selectHomeServer(entry.id),{className:'button server-directory-entry'});
+      if (pc && !this.desktopChoice) open.setAttribute('aria-haspopup','dialog');
       open.dataset.startServer = entry.id; open.dataset.machineKey = entry.key;
       open.disabled = !entry.canOpen;
       if (entry.key === active?.key) open.setAttribute('aria-current','true');
       const identity = this.el('span','server-group-identity');
       identity.append(this.el('strong','server-entry-name',pc && this.host?.machine ? this.host.machine : entry.label));
-      if (entry.path) {
-        const path = this.el('code','server-root-path',entry.path); path.title = entry.path; identity.append(path);
+      const directory = pc ? this.desktopChoice?.path ?? entry.path : entry.path;
+      if (directory) {
+        const path = this.el('code','server-root-path',directory); path.title = directory; identity.append(path);
       }
       if (entry.status) identity.append(this.el('span','fine-print',entry.status));
       open.append(this.icon(entry.id === 'desktop' ? 'remote' : entry.id === 'archive' ? 'folder' : 'server'),identity);
@@ -8174,7 +8197,8 @@ export class ControlRoom {
     if (this.data?.user.id === 'guest') { this.showLogin(); return; }
     if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
     if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
-      this.desktopWorkspaceDialog(true);
+      if (this.desktopChoice) await this.newConversation();
+      else this.desktopWorkspaceDialog(true);
       return;
     }
     const input = this.q<HTMLTextAreaElement>('#message-input');
