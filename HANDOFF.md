@@ -4,6 +4,8 @@
 
 Il candidato `64a91375f4ed` dai sorgenti `4cda462e5d6d` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-explorer-diff-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `64a91375f4ed` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 L’Explorer distingue il percorso dalle azioni della cartella. I filtri di Connessioni terminano senza separatore. Nei diff, Chiedi in chat appare con una selezione valida.
 
 **12 dicembre 2026 · Barra superiore essenziale**
