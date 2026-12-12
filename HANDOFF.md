@@ -4,6 +4,8 @@
 
 Il candidato `e98d13d1ec4e` dai sorgenti `ce92bb4f61a1` ha superato 1413 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-workbench-details-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `e98d13d1ec4e` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il menu dell’Explorer è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 Il menu dell’Explorer raggruppa le azioni in una colonna. I moduli Git e i pulsanti dei provider usano gli stessi controlli su web ed estensione. La Dashboard cluster raccoglie i dettagli nel popup di ciascun nodo e conserva la posizione di lettura durante gli aggiornamenti. I controlli visivi usano dati di prova. Il VSIX è stato collaudato su Linux, senza una prova nativa su Windows.
 
 **12 dicembre 2026 · Contesto per modello e richieste lunghe**

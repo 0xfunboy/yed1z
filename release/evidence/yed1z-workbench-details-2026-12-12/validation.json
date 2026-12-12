@@ -974,5 +974,68 @@
     "smallSecondaryBelow10px": 0,
     "clippedButtons": 0,
     "svgDeltaOver1_5px": 0
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "3bb706ded4601b68cdd596db42fbfdf9a9062e63",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49019897019"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T20:07:17+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
+    "publicHealthDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
+    "apiHealthDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
+    "inferenceHealthDigest": "e98d13d1ec4e7b8215db5f8c30681e41e7e56bae46eb9cc288d67268cbedbc08",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T20:09:01+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T20:07:23+00:00",
+    "vsixSha256": "c7294d99ff81e11455d214e3bfa50466ea1eddacc4d11fa4454eaac7c4211098",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/3bb706ded4601b68cdd596db42fbfdf9a9062e63/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "c7294d99ff81e11455d214e3bfa50466ea1eddacc4d11fa4454eaac7c4211098",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "compactExplorer": true,
+    "modelContext": true,
+    "separateLocalPc": true,
+    "localExplorerToolbar": true,
+    "nativeSubfolderSelected": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }
