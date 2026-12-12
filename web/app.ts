@@ -5694,14 +5694,22 @@ export class ControlRoom {
   private renderConnections(page: HTMLElement): void {
     const add = this.button(this.t('Collega un account'), () => this.connectionDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite });
     add.id = 'quick-connect';
-    page.append(this.pageIntro(this.t('Account e connessioni'), this.english ? 'Manage accounts and see which providers are available.' : 'Gestisci gli account e vedi quali sorgenti sono disponibili.', this.t('CONNESSIONI'), add));
-    const search = this.input('search', this.accountSearch, this.t('Cerca provider, account o modello…')); search.id = 'accounts-search'; search.classList.add('accounts-search'); search.setAttribute('aria-label', this.t('Cerca nelle connessioni'));
+    const toolbar = this.el('header', 'accounts-toolbar');
+    const searchField = this.el('div', 'accounts-search-field');
+    const search = this.input('search', this.accountSearch, this.t('Cerca provider, account o modello…'));
+    search.id = 'accounts-search';
+    search.setAttribute('aria-label', this.t('Cerca nelle connessioni'));
     search.addEventListener('input', () => { this.accountSearch = search.value; this.renderPage(); });
-    const toolbar = this.el('div', 'row accounts-toolbar'); toolbar.append(search);
+    searchField.append(this.icon('search'), search);
+    const actions = this.el('div', 'accounts-toolbar-actions');
+    const secondaryActions = this.el('div', 'accounts-secondary-actions');
     if (this.data?.workbenchFeatures?.accountRouting && this.data.user.id !== 'guest') {
-      toolbar.append(this.button(this.t('Quote e priorità'), () => this.accountRoutingDialog(), { icon: 'settings' }));
+      secondaryActions.append(this.button(this.t('Quote e priorità'), () => this.accountRoutingDialog(), { className: 'button subtle', icon: 'settings' }));
     }
-    if (this.data?.user.id !== 'guest') toolbar.append(this.button(this.t('Consumi'), () => this.usageDialog(), { icon: 'activity' }));
+    if (this.data?.user.id !== 'guest') secondaryActions.append(this.button(this.t('Consumi'), () => this.usageDialog(), { className: 'button subtle', icon: 'activity' }));
+    if (secondaryActions.childElementCount) actions.append(secondaryActions);
+    actions.append(add);
+    toolbar.append(searchField, actions);
     page.append(toolbar);
     const query = this.accountSearch.trim().toLocaleLowerCase();
     const grid = this.el('div', 'cards-grid');
@@ -6040,7 +6048,7 @@ export class ControlRoom {
 
   private accountRoutingDialog(): void {
     const { body } = this.modal(this.t('Quote e priorità'), this.english
-      ? 'Compare accounts for the same model and set their routing rules.' : 'Confronta gli account dello stesso modello e imposta le regole di routing.', 'account-routing-dialog');
+      ? 'Compare reported quotas and routing rules by model.' : 'Confronta quote e regole di routing per modello.', 'account-routing-dialog');
     renderAccountRoutingSettings(body, this.api, () => this.data!, () => this.refresh(), this.english ? 'en' : 'it');
   }
 

@@ -233,6 +233,9 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   const {root,app,setLanguage} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
+  const request = root.querySelector<HTMLElement>('[data-message-id="m1"]')!;
+  assert.equal(request.querySelector('.message-identity')?.lastElementChild?.textContent,'Richiesta');
+  assert.ok(request.querySelector('.message-header-actions time'));
   assert.equal(summary().dataset.state,'empty');
   assert.match(summary().textContent!,/Nessuno strumento eseguito/);
   assert.equal(summary().nextElementSibling?.className,'message-body');
@@ -260,6 +263,9 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/\/home\/operator\/original/);
   summary().querySelector<HTMLButtonElement>('.operation-summary-details')!.click();
   const details = reply().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
+  assert.equal(summary().parentElement?.className,'message-evidence');
+  assert.equal(details.parentElement,summary().parentElement);
+  assert.equal(reply().querySelector('.message-body')?.nextElementSibling,details.parentElement);
   assert.equal(details.open,true);
   assert.equal(root.ownerDocument.activeElement, details.querySelector('summary'));
   assert.equal(api.calls.filter(call=>call.path.startsWith('/api/evidence/')).length,0);

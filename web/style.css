@@ -3944,7 +3944,6 @@ textarea,
 .composer-next span { overflow-wrap: anywhere; }
 .composer-next .button { flex-shrink: 0; }
 .conversation .welcome h2 { font-size: clamp(1.6rem, 3vw, 2.5rem); }
-.accounts-search { margin-bottom: 16px; width: min(100%, 36rem); }
 .release-digest { overflow-wrap: anywhere; }
 
 .journey-layout {
@@ -4211,8 +4210,55 @@ textarea,
 
 .stat-chip { gap: 3px; }
 
-.accounts-toolbar { gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-.accounts-toolbar .accounts-search { margin-bottom: 0; }
+.accounts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: 14px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--room-divider, var(--line));
+}
+.accounts-search-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  flex: 1 1 17rem;
+  min-inline-size: 0;
+  max-inline-size: 34rem;
+}
+.accounts-search-field > * { grid-area: 1 / 1; }
+.accounts-search-field .icon {
+  z-index: 1;
+  inline-size: 15px;
+  block-size: 15px;
+  margin-inline-start: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.accounts-search-field > input[type=search] {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--room-control, 36px);
+  margin: 0;
+  padding-inline-start: 34px;
+}
+.accounts-toolbar-actions,
+.accounts-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.accounts-toolbar-actions { gap: 6px 10px; }
+.accounts-toolbar-actions .button {
+  min-block-size: var(--room-control, 36px);
+  margin: 0;
+  white-space: nowrap;
+}
 .delegate-list { min-width: 0; margin-block: 12px; padding: 8px; border: 1px solid var(--line); max-height: 230px; overflow: auto; }
 .delegate-list .delegate { display: flex; flex-direction: row-reverse; align-items: center; justify-content: start; gap: 10px; margin: 0; padding: 8px 4px; }
 .delegate-list input[type=checkbox] { width: auto; }
@@ -4434,13 +4480,6 @@ textarea,
 .history-first-message summary { cursor: pointer; color: var(--cyan); }
 .history-first-message p { max-height: 12rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 
-.account-policy-routes, .account-policy-editor { display: grid; gap: .75rem; }
-.account-policy-card { min-width: 0; padding: .8rem; background: var(--raised); border: 1px solid var(--line); border-radius: .5rem; }
-.account-policy-card h3 { margin: 0; overflow-wrap: anywhere; }
-.account-policy-facts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .25rem .75rem; margin: .6rem 0; }
-.account-policy-facts dt { color: var(--muted); } .account-policy-facts dd { margin: 0; overflow-wrap: anywhere; }
-.account-policy-editor input { width: 100%; min-width: 0; }
-
 .model-choice-head { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .5rem; }
 .model-choice-name { font-size:.86rem; overflow-wrap:anywhere; }
 .model-choice-text { min-width:0; display:grid; gap:.22rem; }
@@ -4494,8 +4533,6 @@ textarea,
 .delivery-notice { display: grid; gap: 4px; }
 .delivery-notice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast-stack { max-height: 65vh; overflow-y: auto; }
-
-.account-policy-editor .form-error:empty { display: none; }
 
 .task-model-pool-groups { display: grid; gap: .6rem; }
 .task-model-pool fieldset { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 4px; }

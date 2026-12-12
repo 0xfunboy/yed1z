@@ -452,20 +452,12 @@ try {
                     const box = element.getBoundingClientRect();
                     const heading = document.querySelector('#page-title')!.getBoundingClientRect();
                     const folderButton = document.querySelector('#chat-folder-scope')!.getBoundingClientRect();
+                    const divider = element.nextElementSibling!.getBoundingClientRect();
                     const path = element.querySelector<HTMLElement>('#workspace-context-name')!;
                     const machine = element.querySelector<HTMLElement>('#workspace-context-machine')!;
-                    const topbarBg = getComputedStyle(element.closest('.topbar')!).backgroundColor;
                     const machineStyle = getComputedStyle(machine);
                     const pathStyle = getComputedStyle(path);
-                    const folderBg = getComputedStyle(path.parentElement!).backgroundColor;
-                    const selfBg = getComputedStyle(element).backgroundColor;
-                    const singleLine = innerWidth > 720
-                        ? box.left >= heading.right - 2
-                            && Math.abs((box.top + box.bottom) - (heading.top + heading.bottom)) <= 2
-                            && folderButton.left >= box.right - 1
-                            && folderButton.left - box.right <= 24
-                            && Math.abs((box.top + box.bottom) - (folderButton.top + folderButton.bottom)) <= 2
-                        : box.top >= heading.bottom - 2;
+                    const folder = path.parentElement!;
                     return {
                         machineFont: parseFloat(machineStyle.fontSize),
                         pathFont: parseFloat(pathStyle.fontSize),
@@ -473,16 +465,21 @@ try {
                         fullWidth: path.clientWidth >= path.scrollWidth,
                         nameVisible: heading.width > 0 && heading.height > 0,
                         onscreen: box.left >= 0 && box.right <= innerWidth + 1,
-                        machineBoxed: machineStyle.backgroundColor !== topbarBg && machineStyle.borderTopWidth !== '0px',
-                        pathUnboxed: (selfBg === 'rgba(0, 0, 0, 0)' || selfBg === topbarBg)
-                            && (folderBg === 'rgba(0, 0, 0, 0)' || folderBg === topbarBg),
-                        singleLine,
+                        machineAccent: machineStyle.color !== pathStyle.color,
+                        grouped: getComputedStyle(element).borderInlineStartWidth === '1px'
+                            && getComputedStyle(folder).borderInlineStartWidth === '1px',
+                        ordered: box.right < divider.left + 1 && divider.right <= heading.left + 1
+                            && Math.abs((box.top + box.bottom) - (heading.top + heading.bottom)) <= 2,
+                        folderActionPositioned: innerWidth > 720 ? folderButton.left >= heading.right - 1 : folderButton.bottom <= box.top + 1,
                     };
                 });
                 assert.ok(badgeLayout.machineFont >= 11 && badgeLayout.machineFont <= 14 && badgeLayout.sameFontSize
                     && badgeLayout.fullWidth && badgeLayout.nameVisible && badgeLayout.onscreen
-                    && badgeLayout.machineBoxed && badgeLayout.pathUnboxed && badgeLayout.singleLine,
+                    && badgeLayout.machineAccent && badgeLayout.grouped && badgeLayout.ordered && badgeLayout.folderActionPositioned,
                     JSON.stringify(badgeLayout));
+                await checkSeparatorContrast(badge.locator('xpath=following-sibling::*[1]'), 'backgroundColor', 'parent');
+                await checkSeparatorContrast(badge.locator('.workspace-context-folder'), 'borderInlineStartColor', 'parent');
+                await checkSeparatorContrast(badge.locator('#workspace-context-machine'), 'color', 'parent', 4.5);
                 if (screenshotDirectory) {
                     await mkdir(screenshotDirectory,{recursive:true});
                     await ui.screenshot({path:path.join(screenshotDirectory,'server-chat-workspace-'+width+'.png')});

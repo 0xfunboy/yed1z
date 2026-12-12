@@ -460,6 +460,7 @@ test('preset Codex avvia l’accesso ufficiale senza richiedere endpoint o chiav
 
 test('connections hide empty native duplicates and keep the original provider and account bindings', async t => {
   const api = new FixtureApi();
+  api.state.workbenchFeatures = { ...api.state.workbenchFeatures, accountRouting: true };
   for (const [kind, label] of [['codex', 'Codex'], ['antigravity', 'Antigravity']] as const) {
     const active = { id: kind, kind, label: label + ' ufficiale', enabled: true, nodeIds: [], resourceGroupIds: [], createdAt: now };
     api.state.providers.push(active, { ...active, id: kind + '-empty', label });
@@ -471,6 +472,11 @@ test('connections hide empty native duplicates and keep the original provider an
   api.state.providers.push({ ...api.state.providers[0]!, id: 'local-empty', label: 'Server locale di riserva' });
   const { root, click, buttonText, dom } = await setup(t, api);
   click('[data-view="connections"]');
+  const search = root.querySelector<HTMLInputElement>('#accounts-search')!;
+  const toolbar = search.closest<HTMLElement>('.accounts-toolbar')!;
+  assert.ok(toolbar.contains(buttonText('Quote e priorità', toolbar)));
+  assert.ok(toolbar.contains(buttonText('Consumi', toolbar)));
+  assert.ok(toolbar.contains(root.querySelector('#quick-connect')));
   for (const [kind, label] of [['codex', 'Codex'], ['antigravity', 'Antigravity']] as const) {
     const cards = [...root.querySelectorAll<HTMLElement>('.connection-card')]
       .filter(card => card.querySelector('h3')?.textContent === label);
@@ -486,8 +492,10 @@ test('connections hide empty native duplicates and keep the original provider an
     dialog.close();
   }
   assert.ok([...root.querySelectorAll('.connection-card h3')].some(title => title.textContent === 'Server locale di riserva'));
-  const search = root.querySelector<HTMLInputElement>('#accounts-search')!;
-  search.value = 'Codex ufficiale'; search.dispatchEvent(new dom.window.Event('input'));
+  search.focus(); search.value = 'Codex ufficiale'; search.setSelectionRange(5, 5);
+  search.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(dom.window.document.activeElement?.id, 'accounts-search');
+  assert.equal(root.querySelector<HTMLInputElement>('#accounts-search')?.selectionStart, 5);
   assert.deepEqual([...root.querySelectorAll('.connection-card h3')].map(title => title.textContent), ['Codex']);
   assert.equal(api.state.providers.find(provider => provider.id === 'codex')?.label, 'Codex ufficiale');
   assert.equal(api.calls.some(call => call.method === 'POST' && call.path === '/api/connections'), false);

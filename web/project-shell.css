@@ -337,77 +337,61 @@
   :root[data-theme] .workbench-shell .topbar .icon-button { width: 27px; min-width: 27px; }
 }
 
-/* The selected destination belongs to the conversation and sits compactly beside the folder control. */
+/* Use the same server, path and title sequence throughout the workbench. */
 :root[data-theme] .workbench-shell .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) {
   block-size: auto; min-block-size: var(--heading-height);
   padding-block: 4px; flex-wrap: wrap;
 }
-.topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context-divider {
-  display: none;
+.workspace-context[data-chat-workspace] {
+  max-inline-size: min(62%, 38rem);
+  --workspace-color: oklch(85% .12 var(--workspace-hue, 235));
 }
-:root[data-theme] .workbench-shell .topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) h1 {
-  order: 0; flex: 1 1 auto;
+:root[data-theme=light] .workspace-context[data-chat-workspace] {
+  --workspace-color: oklch(38% .115 var(--workspace-hue, 235));
 }
-.workspace-context[data-chat-workspace]:not([hidden]) {
-  --badge-ink: oklch(85% .12 var(--workspace-hue, 235));
-  --badge-fill: color-mix(in srgb, var(--badge-ink) 23%, var(--bg));
-  order: 2; flex: 0 1 auto; margin-inline-start: auto;
-  display: inline-flex; align-items: center; gap: 6px; min-block-size: 0;
-  max-inline-size: min(55%, 38rem); padding: 0; border: 0; background: transparent;
-}
-:root[data-theme=light] .workspace-context[data-chat-workspace]:not([hidden]) {
-  --badge-ink: oklch(38% .115 var(--workspace-hue, 235));
-  --badge-fill: color-mix(in srgb, var(--badge-ink) 16%, var(--bg));
-}
-.workspace-context[data-chat-workspace][data-kind=missing] { --badge-ink: #ffd18b; }
-:root[data-theme=light] .workspace-context[data-chat-workspace][data-kind=missing] { --badge-ink: #753b00; }
-.workspace-context[data-chat-workspace] #workspace-context-machine {
-  flex: 0 0 auto; max-inline-size: min(16rem, 50%);
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--badge-ink) 70%, var(--bg));
-  border-inline-start: 3px solid var(--badge-ink);
-  background: var(--badge-fill); color: var(--badge-ink);
-  font-size: 12px; line-height: 1.35; font-weight: 700;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+:root[data-theme] .workspace-context[data-chat-workspace][data-kind=missing] { --workspace-color: var(--amber); }
+.workspace-context[data-chat-workspace] :is(#workspace-context-machine, #workspace-context-name) {
+  font-size: 12px; line-height: 1.35;
   direction: ltr; unicode-bidi: isolate;
 }
-.workspace-context[data-chat-workspace] .workspace-context-folder {
-  padding: 0; border: 0; min-inline-size: 0; align-items: center; gap: 0; background: transparent;
-}
-.workspace-context[data-chat-workspace] #workspace-context-machine:not([hidden]) + .workspace-context-folder {
-  padding-inline-start: 0; border-inline-start: 0;
-}
-.workspace-context[data-chat-workspace] .workspace-context-folder > .icon { display: none; }
-.workspace-context[data-chat-workspace] #workspace-context-name {
-  font: 500 12px/1.35 var(--mono); color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  direction: ltr; unicode-bidi: isolate;
-}
-.workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-name {
-  font-family: inherit; color: var(--badge-ink);
-}
-.workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-machine[hidden] + .workspace-context-folder {
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--badge-ink) 70%, var(--bg));
-  border-inline-start: 3px solid var(--badge-ink);
-  background: var(--badge-fill);
-}
+.workspace-context[data-chat-workspace] #workspace-context-name { font-family: var(--mono); }
+.workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-name { font-family: inherit; color: var(--workspace-color); }
 @container workspace-header (max-width: 600px) {
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context,
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-heading { display: contents; }
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) #view-back { order: 0; }
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) #open-home { order: 1; }
-  :root[data-theme] .workbench-shell .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) h1 { order: 2; flex: 1 1 0; }
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-actions { order: 3; }
-  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context-divider { display: none; }
-  .workspace-context[data-chat-workspace]:not([hidden]) {
-    order: 4; flex: 0 0 100%; max-inline-size: none; flex-wrap: wrap; margin-inline-start: 0;
+  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context { display: contents; }
+  .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-actions {
+    display: flex;
+    margin-inline-start: auto;
   }
-  .workspace-context[data-chat-workspace] #workspace-context-name { white-space: normal; overflow-wrap: anywhere; }
+  .topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .topbar .topbar-heading:has(.workspace-context[data-chat-workspace]:not([hidden])) h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace-context[data-chat-workspace] #workspace-context-machine { max-inline-size: 54%; }
+  .workspace-context[data-chat-workspace] #workspace-context-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
-@media (forced-colors: active) {
-  .workspace-context[data-chat-workspace] #workspace-context-machine,
-  .workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-machine[hidden] + .workspace-context-folder {
-    border-color: CanvasText; background: Canvas; color: CanvasText;
+@container workspace-header (max-width: 390px) {
+  .workspace-context:not([data-chat-workspace]) {
+    flex-shrink: 1;
+    max-inline-size: 52%;
+  }
+  .topbar .topbar-heading:has(.workspace-context:not([data-chat-workspace], [hidden])) h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

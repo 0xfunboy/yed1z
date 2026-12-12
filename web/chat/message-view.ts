@@ -57,40 +57,46 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   article.setAttribute('aria-label', label);
   const header = ui.el('header', 'message-header');
   const meta = ui.el('div', 'message-meta');
+  const identity = ui.el('div', 'message-identity record-fields');
   const avatar = ui.el('span', 'message-avatar');
   avatar.setAttribute('aria-hidden', 'true');
   if (request) avatar.append(ui.icon('person'));
   else avatar.append(ui.el('span', 'product-logo'));
   const timestamp = ui.el('time', 'timestamp', ui.time(message.createdAt));
   timestamp.dateTime = message.createdAt;
-  meta.append(avatar, ui.el('strong', '', label));
-  if (request && message.authorLabel) meta.append(ui.el('span', 'message-author', message.authorLabel));
-  meta.append(timestamp);
+  if (request && message.authorLabel) {
+    identity.append(ui.el('strong', 'message-author', message.authorLabel), ui.el('span', 'message-role', label));
+  } else identity.append(ui.el('strong', '', label));
+  const headerActions = ui.el('div', 'message-header-actions');
+  headerActions.append(timestamp);
+  meta.append(avatar, identity, headerActions);
   const canCopy = assistant && !!answer.trim() && message.status !== 'streaming';
   const english = ui.document.documentElement.lang === 'en';
   if (canCopy) {
-    meta.append(ui.button('', () => ui.copyText(answer), {
+    headerActions.append(ui.button('', () => ui.copyText(answer), {
       className: 'icon-button chat-message-copy', icon: 'copy', title: english ? 'Copy reply as Markdown' : 'Copia risposta in Markdown',
     }));
   }
   if (ui.edit) {
     const title = ui.document.documentElement.lang === 'en' ? 'Edit message' : 'Modifica messaggio';
-    meta.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
+    headerActions.append(ui.button('', ui.edit, { className: 'icon-button chat-message-edit', icon: 'edit', title }));
   }
   header.append(meta);
   if (assistant && (service || message.routeId || message.inference || ui.observedWorkspace)) {
-    const route = ui.el('div', 'message-route');
+    const route = ui.el('div', 'message-route record-fields');
     if (service) route.append(ui.el('span', 'service-label', ui.t('Nessuna inferenza')));
     else {
+      const inference = ui.el('div', 'message-inference');
       const attempted = !message.inference && (message.status === 'streaming' || message.status === 'error' || message.status === 'cancelled');
-      if (attempted) route.append(ui.el('span', 'message-route-status', english ? 'Attempt' : 'Tentativo'));
-      const names = ui.el('span', 'message-route-names');
+      if (attempted) inference.append(ui.el('span', 'message-route-status', english ? 'Attempt' : 'Tentativo'));
+      const names = ui.el('span', 'message-route-names record-fields');
       if (ui.providerLabel) {
         names.append(ui.el('span', 'message-provider', ui.providerLabel));
       }
       names.append(ui.el('span', 'message-model', ui.modelLabel ?? ui.t('Modello precedente')));
-      route.append(names);
-      if (ui.inferenceBadge) route.append(ui.inferenceBadge);
+      inference.append(names);
+      if (ui.inferenceBadge) inference.append(ui.inferenceBadge);
+      route.append(inference);
     }
     if (ui.observedWorkspace) {
       const workspace = ui.el('span', 'turn-workspace');
@@ -101,15 +107,18 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     header.append(route);
   }
   article.append(header);
+  const evidencePanel = ui.el('div', 'message-evidence');
   const operationalSummary = assistant && !service && ui.workspaceConversation;
   if (operationalSummary) {
     const observed = operationSummary(message, ui.run, ui.evidence ?? [], english);
     const activity = ui.el('div', 'message-operation-summary');
     activity.dataset.state = observed.state;
-    const caption = ui.el('span', 'operation-summary-label', english ? 'Turn activity' : 'Attività del turno');
+    const description = ui.el('div', 'operation-summary-copy record-fields');
+    const caption = ui.el('span', 'operation-summary-label', english ? 'Activity' : 'Attività');
     const status = ui.el('span', 'operation-summary-status', observed.text);
     status.setAttribute('role', 'status');
-    activity.append(caption, status);
+    description.append(caption, status);
+    activity.append(description);
     if (observed.hasActivity || ui.loadActivity) {
       activity.append(ui.button(ui.loadActivity ? (english ? 'Load activity' : 'Carica attività') : (english ? 'Details' : 'Dettagli'), async () => {
         if (ui.loadActivity) { await ui.loadActivity(); return; }
@@ -121,7 +130,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         } else if (ui.run) ui.openRun(ui.run);
       }, { className: 'message-footer-action operation-summary-details' + (ui.loadActivity ? ' load-turn-activity' : ''), icon: 'activity' }));
     }
-    article.append(activity);
+    if (observed.state === 'recorded' && message.status !== 'streaming') evidencePanel.append(activity);
+    else article.append(activity);
   }
   const actions = (message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter(action => !action.terminal);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
@@ -150,28 +160,31 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       frame.append(tools, pre);
     }
   }
-  if (actions?.length) article.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
+  if (assistant && !service) {
+    const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui)
+      ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
+    if (summary) {
+      if (message.status === 'streaming') article.insertBefore(summary, body);
+      else evidencePanel.append(summary);
+    }
+  }
+  if (actions?.length) evidencePanel.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
     const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
     const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
     const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
-    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) article.append(sources);
-    if (!service) {
-      const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui)
-        ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
-      if (summary) article.insertBefore(summary, body);
-    }
+    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) evidencePanel.append(sources);
     if (ui.run?.mode === 'chat' && ui.readEvidence) {
       const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff};
       const execution = executionDetails(ui.run, access, ui, undefined, true);
-      if (execution) article.append(execution);
+      if (execution) evidencePanel.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
-      if (files) article.append(files);
+      if (files) evidencePanel.append(files);
     } else if (!ui.run) {
       const terminal = savedTerminalDetails(message.actions,ui);
-      if (terminal) article.append(terminal);
+      if (terminal) evidencePanel.append(terminal);
     }
   }
   if (failed) {
@@ -209,6 +222,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (next.childElementCount) notice.append(next);
     article.append(notice);
   }
+  if (evidencePanel.childElementCount) article.append(evidencePanel);
   if (message.attachmentIds?.length) {
     const files = ui.el('div', 'response-metrics');
     for (const id of message.attachmentIds) {

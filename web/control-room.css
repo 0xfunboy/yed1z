@@ -258,17 +258,74 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .messages .message .message-body { overflow-wrap: anywhere; }
 .message-header {
   border-block-end: 1px solid var(--message-divider, var(--room-divider));
-  margin-block-end: 10px;
-  padding-block-end: 8px;
+  margin-block-end: 9px;
+  padding-block-end: 7px;
 }
-:root[data-theme] .control-room-shell .messages .message-meta { min-height: 28px; align-items: center; }
+:root[data-theme] .control-room-shell .messages .message-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-block-size: 30px;
+  align-items: center;
+  gap: 7px;
+}
+.message-identity {
+  align-items: baseline;
+  --room-meta-divider: var(--message-divider, var(--room-record-divider));
+  line-height: 1.35;
+}
+:root[data-theme] .messages .message-identity strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.message-role {
+  color: var(--muted);
+  font-size: 11px;
+}
+.message-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.messages .message-header-actions .timestamp {
+  margin: 0;
+  padding: 0;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.message-header-actions .timestamp:has(+ button) {
+  border-inline-end: 1px solid var(--message-divider, var(--room-divider));
+  padding-inline-end: 7px;
+}
 :root[data-theme] .messages .message-meta :is(.chat-message-edit, .chat-message-copy) {
   flex: 0 0 28px; width: 28px; height: 28px; min-height: 28px; padding: 0; place-items: center;
 }
+.messages .message-route {
+  align-items: center;
+  column-gap: 14px;
+  margin-block-start: 5px;
+  --room-meta-divider: var(--room-record-divider);
+}
+.message-inference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+.messages .message-route-names {
+  gap: 3px 14px;
+}
+.messages .message-route .message-provider:has(+ .message-model) {
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+.messages .message-route .turn-workspace {
+  padding: 0;
+  border: 0;
+}
 .message-footer {
   border-block-start: 1px solid var(--message-divider, var(--room-divider));
-  margin-block-start: 10px;
-  padding-block-start: 4px;
+  margin-block-start: 9px;
+  padding-block-start: 3px;
 }
 .message-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 :root[data-theme] .message-footer .message-footer-action,
@@ -297,6 +354,7 @@ body:has(.control-room-interface) { padding: 0; }
   display: flex; align-items: center; justify-content: flex-end; gap: 6px;
   padding: 2px 6px; background: var(--raised); border-block-end: 1px solid var(--line);
 }
+.message-code-tools > span { margin-inline-end: auto; }
 :root[data-theme] .message-code-tools button {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-height: 26px; margin: 0; padding: 2px 6px; font-size: 11px; line-height: 1.25;
@@ -684,6 +742,118 @@ body:has(.control-room-interface) { padding: 0; }
   }
   #app select:where(:not([multiple], [size])) option:enabled:is(:hover, :focus-visible, :checked) { background: var(--hover); }
 }
+
+#app .account-routing-dialog[open] {
+  inline-size: min(680px, calc(100dvw - 20px));
+}
+.account-routing-dialog .dialog-body { container: account-routing / inline-size; }
+.account-policy-filter {
+  display: grid;
+  gap: 8px;
+  align-items: end;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--line);
+}
+.account-routing-dialog :is(.account-policy-model, .account-policy-fields .field) {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+}
+.account-routing-dialog .account-policy-model .field-label { margin: 0; font-weight: 600; }
+#app .account-routing-dialog #quota-policy-model {
+  inline-size: 100%;
+  min-block-size: 38px;
+  margin: 0;
+  padding-block: 6px;
+}
+@supports (appearance: base-select) and selector(select::picker(select)) and (inline-size: anchor-size(self-inline)) {
+  #app .account-routing-dialog #quota-policy-model::picker(select) {
+    inline-size: max-content;
+    min-inline-size: anchor-size(self-inline);
+    max-inline-size: min(645px, calc(100dvw - 32px));
+    max-block-size: min(360px, 42dvh);
+    overflow: auto;
+  }
+  #app .account-routing-dialog #quota-policy-model option { padding: 7px 10px; overflow-wrap: normal; }
+  #app .account-routing-dialog #quota-policy-model optgroup + optgroup {
+    margin-block-start: 4px;
+    padding-block-start: 4px;
+    border-block-start: 1px solid var(--line);
+  }
+}
+.account-policy-note, .account-policy-observation, .account-policy-provider {
+  color: var(--muted);
+  font-size: .79rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.account-policy-note { margin: 0; }
+.account-policy-feedback { margin: 8px 0 0; color: var(--ok); font-size: .82rem; }
+.account-policy-feedback:empty, .account-policy-editor .form-error:empty { display: none; }
+.account-policy-routes { display: grid; gap: 10px; margin-block-start: 12px; }
+.account-policy-card { min-inline-size: 0; border: 1px solid var(--line); background: var(--panel); }
+.account-policy-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 10px;
+  padding: 8px 11px;
+  background: var(--raised);
+}
+.account-policy-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-inline-size: 0;
+}
+.account-policy-identity h3 { margin: 0; font-size: .95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.account-policy-provider { padding-inline-start: 8px; border-inline-start: 1px solid var(--line); }
+#app .account-policy-edit { min-block-size: 30px; margin: 0; white-space: normal; }
+.account-policy-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.account-policy-facts .account-policy-fact { padding: 8px 11px; border-block-start: 1px solid var(--line); }
+.account-policy-facts .account-policy-fact:last-child { border-inline-start: 1px solid var(--line); }
+.account-policy-quota { grid-column: 1 / -1; }
+.account-policy-fact dt { color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
+.account-policy-fact dd {
+  margin: 2px 0 0;
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.account-policy-facts dd { color: var(--text); font-weight: 600; }
+.account-policy-observation { display: block; font-weight: 400; }
+.account-policy-breakdown, .account-policy-editor {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 11px;
+  border-block-start: 1px solid var(--line);
+}
+.account-policy-breakdown .account-policy-fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 8px;
+}
+.account-policy-fields { display: grid; gap: 8px 12px; }
+.account-policy-editor input { inline-size: 100%; min-inline-size: 0; }
+.account-policy-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#app .account-policy-editor :is(.button, .form-error) { margin: 0; }
+@container account-routing (min-width: 440px) {
+  .account-policy-filter { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: center; }
+  .account-policy-facts { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .account-policy-quota { grid-column: auto; }
+  .account-policy-facts .account-policy-fact + .account-policy-fact { border-inline-start: 1px solid var(--line); }
+  .account-policy-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 #app .model-choice-dialog[open] {
   --picker-divider: var(--room-divider, var(--line));
   inline-size: min(700px, calc(100vw - 16px));
@@ -822,13 +992,29 @@ body:has(.control-room-interface) { padding: 0; }
 }
 
 .turn-trace { margin-block: .45rem; border: 1px solid var(--line); background: var(--panel); min-width: 0; }
-.message-operation-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; margin-block: .65rem; padding: .5rem .65rem; border-inline-start: 2px solid var(--line); background: var(--nav); font-size: 12px; min-width: 0; }
+.message-operation-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-block: 0 8px; padding: 4px 8px; border-inline-start: 2px solid var(--line); background: var(--nav); font-size: 12px; min-width: 0; }
+.operation-summary-copy { flex: 1 1 9rem; align-items: baseline; }
 .operation-summary-label { color: var(--muted); }
-.operation-summary-status { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.operation-summary-status { min-width: 0; overflow-wrap: anywhere; }
 .operation-summary-details { flex: 0 0 auto; }
-.message-operation-summary[data-state="recorded"] { border-inline-start-color: var(--accent); }
+.message-operation-summary[data-state="empty"] { padding-inline: 0; border: 0; color: var(--muted); background: transparent; }
 .message-operation-summary[data-state="warning"], .message-operation-summary[data-state="uncertain"] { border-inline-start-color: var(--danger, #e28b8b); }
 .message-operation-summary[data-state="uncertain"] .operation-summary-status { font-weight: 700; }
+.message-evidence {
+  min-width: 0;
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--message-divider, var(--room-divider));
+}
+.message-evidence > :is(.turn-trace, .turn-files, .message-operation-summary) {
+  border: 0;
+  margin: 0;
+  background: transparent;
+}
+.message-evidence > * + :is(.turn-trace, .turn-files) { border-block-start: 1px solid var(--room-divider); }
+.message-evidence > .message-operation-summary { padding-inline: 4px; }
+.message-evidence > .turn-trace > summary { padding: 7px 4px; font-size: 12px; }
+.message-evidence > .turn-trace > summary:hover, .message-evidence > .turn-trace[open] > summary { background: var(--raised); }
+.message-evidence > .turn-files > h3 { padding-inline: 4px; }
 .turn-trace > summary, .trace-operation > summary { cursor: pointer; padding: .5rem .7rem; font-weight: 600; overflow-wrap: anywhere; }
 .turn-trace > :not(summary) { margin: .45rem .7rem .65rem; }
 .trace-operation { border-block-start: 1px solid var(--line); }

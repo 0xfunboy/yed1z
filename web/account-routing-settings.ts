@@ -4,6 +4,7 @@ import { observedQuotaReservePercent, quotaWindowLabel, routeQuotaSignal, usesSu
 import { modelDirectory, sectionModelLabel } from './catalog-source.ts';
 import type { ClientApi } from './api.ts';
 import { canEditInferenceAccount } from './connections.ts';
+import { createIcon } from './ui/icons.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 
 export function renderAccountRoutingSettings(container: HTMLElement, api: ClientApi, state: () => Bootstrap, refresh: () => Promise<void>, language: 'it'|'en') {
@@ -31,10 +32,16 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     prepareSelectLabel(select);
     select.id='quota-policy-model';
     const list = el('section','account-policy-routes');
-    const feedback = el('p','fine-print'); feedback.setAttribute('role','status');
-    const modelLabel = field(t('Modello','Model'),select);
-    const intro=el('p','fine-print',t('Per Codex, Claude e Antigravity contano le quote comunicate dalle CLI ufficiali. A parità di quota, Auto preferisce la priorità più alta.',
-        'Codex, Claude and Antigravity use the quotas reported by their official CLIs. When quotas match, Auto prefers higher priority.'));
+    list.setAttribute('aria-label',t('Account del modello','Accounts for this model'));
+    const feedback = el('p','account-policy-feedback'); feedback.setAttribute('role','status');
+    const modelField = el('div','account-policy-model');
+    const modelLabel = el('label','field-label',t('Modello','Model'));
+    modelLabel.htmlFor=select.id;
+    modelField.append(modelLabel,select);
+    const intro=el('p','account-policy-note',t('Codex, Claude e Antigravity usano le quote delle CLI ufficiali. A parità di quota, Auto sceglie la priorità più alta.',
+        'Codex, Claude and Antigravity use quotas from their official CLIs. When quotas match, Auto picks the higher priority.'));
+    const filter=el('div','account-policy-filter');
+    filter.append(modelField,intro);
     const saved = new Map<string, AccountRoutingPolicy>();
     function availableModels() {
         const data = state();
@@ -63,15 +70,15 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
             if (until.required && !until.value) until.value=dateInput(new Date(Date.now()+3_600_000).toISOString());
         };
         remaining.addEventListener('input',syncDate); syncDate();
-        form.append(field(t('Priorità (0–100)','Priority (0–100)'),priority),
-            field(t('Riserva minima (%)','Minimum reserve (%)'),reserve),
-            el('p','fine-print',t('Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.', 'New requests pause when the available quota reaches the reserve.')));
-        if (!subscription) form.append(field(t('Stima manuale residua (%)','Manual estimate remaining (%)'),remaining),
+        const fields=el('div','account-policy-fields');
+        fields.append(field(t('Priorità (0–100)','Priority (0–100)'),priority),
+            field(t('Riserva minima (%)','Minimum reserve (%)'),reserve));
+        if (!subscription) fields.append(field(t('Stima manuale residua (%)','Manual estimate remaining (%)'),remaining),
             field(t('Valida fino a (ora locale)','Valid until (local time)'),until));
-        const controls=el('div','row'); const save=el('button','button primary',t('Salva regola','Save rule')); save.type='submit';
-        controls.append(save,button(t('Annulla','Cancel'),()=>{render(); focusEdit(route.id);}));
+        const controls=el('div','account-policy-edit-actions'); const save=el('button','button primary',t('Salva regola','Save rule')); save.type='submit';
+        controls.append(button(t('Annulla','Cancel'),()=>{render(); focusEdit(route.id);}),save);
         const error=el('p','form-error'); error.setAttribute('role','alert');
-        form.append(controls,error);
+        form.append(fields,el('p','account-policy-note',t('Le nuove richieste si fermano quando la quota disponibile raggiunge la riserva.', 'New requests pause when the available quota reaches the reserve.')),controls,error);
         card.append(form);
         priority.focus();
         form.addEventListener('submit',async event=>{
@@ -102,43 +109,68 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
     function focusEdit(id: string) {
         Array.from(list.querySelectorAll<HTMLButtonElement>('[data-account-policy]')).find(b=>b.dataset.accountPolicy===id)?.focus();
     }
+    function fact(name: string,value: string,note?: HTMLElement) {
+        const row=el('div','account-policy-fact');
+        const definition=el('dd','',value);
+        if (note) definition.append(note);
+        row.append(el('dt','',name),definition);
+        return row;
+    }
     function render() {
         list.replaceChildren();
         for(const {route,provider} of availableModels().filter(item=>item.key===select.value)) {
             const data=state(),account=data.accounts.find(a=>a.id===route.accountId)!;
             const card=el('article','account-policy-card'), policy=route.accountRouting;
-            card.append(el('h3','',account.label+' · '+(provider?.label ?? route.providerId)));
+            const heading=el('header','account-policy-card-header');
+            const identity=el('div','account-policy-identity');
+            identity.append(el('h3','',account.label),el('span','account-policy-provider',provider.label));
+            heading.append(identity);
+            card.append(heading);
             const reported=routeQuotaSignal(account,route,Date.now(),{provider}), quota=account.quota;
             const evidence=reported.source==='observed' ? reported.remaining!==undefined ? quotaAmount(reported.remaining,reported.unit) :
                 t('In attesa del ripristino','Waiting for reset') : t('Sconosciuta o scaduta','Unknown or expired');
             const facts=el('dl','account-policy-facts');
-            function fact(name:string,value:string){facts.append(el('dt','',name),el('dd','',value));}
-            fact(t('Quota del provider','Provider quota'),evidence+(quota?.observedAt ? ' · '+date(quota.observedAt) : ''));
+            const observation=quota?.observedAt ? el('time','account-policy-observation',date(quota.observedAt)) : undefined;
+            if (observation && quota?.observedAt) observation.dateTime=quota.observedAt;
+            const amount=fact(t('Quota del provider','Provider quota'),evidence,observation);
+            amount.classList.add('account-policy-quota');
+            facts.append(amount,
+                fact(t('Priorità','Priority'),String(policy?.priority ?? 50)),
+                fact(t('Riserva minima','Minimum reserve'),quotaAmount(observedQuotaReservePercent(route, provider),'percent')));
+            card.append(facts);
+            const detail=el('dl','account-policy-breakdown');
             for (const window of quota?.windows ?? []) {
                 const reset = window.resetAt && Date.parse(window.resetAt) > Date.now() ? window.resetAt : undefined;
                 const remaining = window.usedPercent === undefined || window.resetAt && !reset
                     ? t('Quota ignota','Unknown quota') : quotaAmount(100-window.usedPercent,'percent');
-                fact(quotaWindowLabel(window,language),remaining+(reset ? t(' · reset ',' · resets ')+date(reset) : ''));
+                detail.append(fact(quotaWindowLabel(window,language),remaining+(reset ? t(' · reset ',' · resets ')+date(reset) : '')));
             }
             for (const counter of data.routeAvailability?.find(item => item.routeId === route.id)?.credit ?? []) {
                 const units = counter.dimension === 'remainingRequests' ? t('Richieste','Requests')
                     : counter.dimension === 'remainingTokens' ? t('Token','Tokens') : t('Token del progetto','Project tokens');
-                fact(units, t('Osservati ','Observed ') + counter.observed.toLocaleString(language)
+                detail.append(fact(units, t('Osservati ','Observed ') + counter.observed.toLocaleString(language)
                     + t(' · prenotati ',' · reserved ') + counter.reserved.toLocaleString(language)
                     + t(' · inviati ',' · dispatched ') + (counter.committed-counter.reserved).toLocaleString(language)
                     + t(' · disponibili ',' · available ') + counter.available.toLocaleString(language)
-                    + ' · ' + date(counter.observedAt) + (counter.resetAt ? t(' · reset ',' · resets ') + date(counter.resetAt) : ''));
+                    + ' · ' + date(counter.observedAt) + (counter.resetAt ? t(' · reset ',' · resets ') + date(counter.resetAt) : '')));
             }
-            if (!usesSubscriptionQuota(provider)) fact(t('Stima manuale','Manual estimate'),policy?.estimate ? `${quotaAmount(policy.estimate.remainingPercent,'percent')} · ${Date.parse(policy.estimate.validUntil)>Date.now()?t('fino a ','until '):t('scaduta ','expired ')}${date(policy.estimate.validUntil)}` : t('Non impostata','Not set'));
-            fact(t('Priorità · riserva','Priority · reserve'),(policy?.priority ?? 50)+' · '+observedQuotaReservePercent(route, provider)+'%');
-            card.append(facts);
+            if (!usesSubscriptionQuota(provider) && policy?.estimate) {
+                const { remainingPercent, validUntil } = policy.estimate;
+                const deadline = (Date.parse(validUntil)>Date.now() ? t('fino a ','until ') : t('scaduta ','expired ')) + date(validUntil);
+                detail.append(fact(t('Stima manuale','Manual estimate'),quotaAmount(remainingPercent,'percent')+' · '+deadline));
+            }
+            if (detail.childElementCount) card.append(detail);
             if (canEditInferenceAccount(data, account, provider)) {
                 const configure=button(t('Modifica regola','Edit rule'),()=>{
                     render();
                     const current=Array.from(list.querySelectorAll<HTMLButtonElement>('[data-account-policy]')).find(b=>b.dataset.accountPolicy===route.id);
-                    if(current) {const parent=current.parentElement!;current.hidden=true;edit(route,account,provider,parent);}
+                    const selectedCard=current?.closest<HTMLElement>('.account-policy-card');
+                    if(current && selectedCard) {current.hidden=true;edit(route,account,provider,selectedCard);}
                 });
-                configure.dataset.accountPolicy=route.id;card.append(configure);
+                configure.prepend(createIcon(doc,'edit'));
+                configure.classList.add('account-policy-edit');
+                configure.dataset.accountPolicy=route.id;
+                heading.append(configure);
             }
             list.append(card);
         }
@@ -154,5 +186,5 @@ export function renderAccountRoutingSettings(container: HTMLElement, api: Client
         select.append(group);
     }
     if (!models.size){container.append(el('p','fine-print',t('Per configurare una regola collega un account e verifica il suo catalogo.','To configure a rule, connect an account and check its catalog.')));return;}
-    container.append(intro,modelLabel,feedback,list); select.addEventListener('change',()=>{feedback.textContent='';render();}); render(); select.focus();
+    container.append(filter,feedback,list); select.addEventListener('change',()=>{feedback.textContent='';render();}); render(); select.focus();
 }
