@@ -4,6 +4,8 @@
 
 Il candidato `cf1c01b760d8` dai sorgenti `5b0cb519e8ec` ha superato 1453 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-balanced-team-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `cf1c01b760d8` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello è stato avviato e collaudato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 Il profilo **Bilanciato · Auto** viene calcolato per operatore a ogni nuova missione, anche nelle chat esistenti. Conserva le scelte manuali e i permessi di progetto. I test coprono anche il solo profilo Claude isolato, i modelli revocati e i progetti su Questo PC. I controlli delle autorizzazioni e dei modelli hanno intestazioni interne. La chat identifica il PC con il nome del dispositivo quando disponibile. Aggiornata la guida nelle due lingue.
 
 **12 dicembre 2026 · Interfaccia condivisa e manuale operativo**

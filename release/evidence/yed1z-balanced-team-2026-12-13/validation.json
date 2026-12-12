@@ -1206,5 +1206,141 @@
     "browserTabs": 2,
     "sentMessages": 0,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "06c9cf90768b78201566f2d502990f3c9a626f4c",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49039508935"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T23:23:23+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "publicHealthDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "apiHealthDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "inferenceHealthDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-12T23:24:51+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T23:23:27+00:00",
+    "vsixSha256": "2b24a1e76cf128133eef20f04574c38f2f94b8e7cbb990cc0ca52f543c636a78",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/06c9cf90768b78201566f2d502990f3c9a626f4c/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "2b24a1e76cf128133eef20f04574c38f2f94b8e7cbb990cc0ca52f543c636a78",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "compactExplorer": true,
+    "modelContext": true,
+    "machineArchive": true,
+    "separateLocalPc": true,
+    "localExplorerToolbar": true,
+    "openedFromExplorer": true,
+    "embeddedPty": true,
+    "terminalReconnect": true,
+    "approvedLinuxChatCommand": true,
+    "nativeSubfolderSelected": true,
+    "nativeTerminal": true,
+    "reuseFolder": true,
+    "folderActions": true,
+    "folderGeometry": [
+      {
+        "width": 274,
+        "buttonWidths": [
+          248,
+          120,
+          120
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 320,
+        "buttonWidths": [
+          294,
+          143,
+          143
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 560,
+        "buttonWidths": [
+          521,
+          256.5,
+          256.5
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      }
+    ],
+    "rememberedSelection": true,
+    "reloadWindow": true,
+    "reentryWithSelection": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }
