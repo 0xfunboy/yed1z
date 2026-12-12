@@ -4,6 +4,8 @@
 
 Il candidato `2ef77dffc4c8` dai sorgenti `a8dddc73c20d` ha superato 1412 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-model-context-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `2ef77dffc4c8` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello del contesto è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 Il contatore segue il modello scelto e distingue il budget della prossima richiesta dal prompt precedente. Il coordinatore compatta la cronologia sotto pressione senza modificare gli originali. I nuovi limiti valgono dal prossimo invio anche nelle conversazioni esistenti, nel rispetto dei profili configurati. I test su 127 letture, 40 scritture e 42 task in 7 cicli usano modelli simulati. Il pacchetto è stato collaudato con VS Code su Linux. Nessuna prova nativa su Windows.
 
 **12 dicembre 2026 · Questo PC e cartella di lavoro locale**
