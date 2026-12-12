@@ -4,6 +4,8 @@
 
 Il candidato `c3c53e04730b` dai sorgenti `83e524e692b3` ha superato 1392 test, 72 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-server-rail-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `c3c53e04730b` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 La barra attività e il controllo della barra laterale si attivano dopo la selezione di un server. Tornando all’elenco si bloccano di nuovo. Git richiede una conversazione e il terminale richiede un operatore.
 
 **12 dicembre 2026 · Contesto, conoscenza e approvazioni**

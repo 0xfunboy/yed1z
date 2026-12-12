@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T15:41:37+00:00",
+  "generatedAt": "2026-12-12T15:44:46+00:00",
   "revision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
   "qualificationRevision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
   "sourceRevision": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-server-rail-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "09e5b0bc68ac4bdda1a2e168d2984e03d6b25c3bc1cf7382965c0dec70ae5b0e",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -125,10 +125,13 @@
   "artifactPublication": {
     "sourceCommit": "83e524e692b39a0358fccf305d43e2e5c719ecbf",
     "status": "qualified",
-    "runtimeArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd"
+    "runtimeArtifactDigest": "c3c53e04730ba166f6f259cc3a2e9133d8c29fd34eee9fb2d99e730f1f8378cd",
+    "commit": "c29808b2b3103d069ee2c6c4634b998cb554d0d6"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "c29808b2b3103d069ee2c6c4634b998cb554d0d6",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48992968002"
   },
   "qualificationScope": "server-rail",
   "historicalOperationalConfiguration": {
