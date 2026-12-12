@@ -99,5 +99,41 @@
       "style.css": "6fc7bf6487e8e1b68b2c2050fc34a6fd785860a35d0217464482f5b87f29e347",
       "index.html": "195b8930c72a436df8f21341eec6d9ed8b1090c45229eedf7365c5bc5dc32ed9"
     }
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "deeb6b947d9f0f73635ec799e61aac9b726d34a6",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48981892643"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T13:53:33+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "publicHealthDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "apiHealthDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "inferenceHealthDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 1,
+    "lastVerifiedAt": "2026-12-12T13:53:34+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T13:53:45+00:00",
+    "vsixSha256": "229b6b5845048aa3ea0476627869e567e4f0b95568f1b8e56135cf4964ad06b0",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }

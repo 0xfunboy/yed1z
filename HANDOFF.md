@@ -4,6 +4,8 @@
 
 Il candidato `7ba3fee413b2` dai sorgenti `8a4ebe936397` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `7ba3fee413b2` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
 I riquadri e i separatori distinguono le sezioni della chat e mantengono leggibili i gruppi nel pannello stretto.
 
 **12 dicembre 2026 · Testate, messaggi, connessioni e quote**

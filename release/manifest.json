@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T13:50:01+00:00",
+  "generatedAt": "2026-12-12T13:53:57+00:00",
   "revision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
   "qualificationRevision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
   "sourceRevision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -125,10 +125,13 @@
   "artifactPublication": {
     "sourceCommit": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
     "status": "qualified",
-    "runtimeArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d"
+    "runtimeArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "commit": "deeb6b947d9f0f73635ec799e61aac9b726d34a6"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "deeb6b947d9f0f73635ec799e61aac9b726d34a6",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48981892643"
   },
   "qualificationScope": "chat-section-boxes",
   "historicalOperationalConfiguration": {
