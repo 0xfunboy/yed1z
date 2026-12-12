@@ -11891,7 +11891,7 @@ async function scan(workspace, mode, reserved) {
         truncated = true;
         break;
       }
-      const item = path10.join(relative2, entry.name), full = path10.join(absolute, entry.name);
+      const item = path10.posix.join(relative2, entry.name), full = path10.join(absolute, entry.name);
       if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
       if (scanIgnored.has(entry.name.toLowerCase())) {
         if (!repositories) truncated = true;
@@ -14094,7 +14094,7 @@ async function acquireWorkspace(target, workspace = ".", signal) {
 // src/execution/command-capability.ts
 async function getCommandCapability(target, signal) {
   signal.throwIfAborted();
-  if (target.kind === "editor") return target.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: target.commandSandbox } : { reason: "Il PC non ha negoziato il terminale Linux confinato; collega una finestra attendibile con bwrap e systemd utente oppure seleziona un server disponibile." };
+  if (target.kind === "editor") return target.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: target.commandSandbox } : { reason: "Puoi eseguire i comandi manualmente in Terminale su Questo PC. I comandi automatici della chat richiedono un ambiente Linux con bwrap e systemd utente attivi o un server compatibile." };
   try {
     const request = { target, operation: { kind: "command-capability" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12e3)]), approve: async () => false };
     const result2 = await (target.kind === "ssh" ? executeRemote(request) : executeLocal(request));
@@ -43370,7 +43370,11 @@ var Application = class {
       return;
     }
     if (pathname === "/api/bootstrap" && method === "GET") {
-      json(res, 200, this.bootstrap(user, url2.searchParams.get("threads") === "index", Number(url2.searchParams.get("limit") ?? 24), url2.searchParams.get("selected") ?? ""));
+      const state = this.bootstrap(user, url2.searchParams.get("threads") === "index", Number(url2.searchParams.get("limit") ?? 24), url2.searchParams.get("selected") ?? "");
+      if (!isGuest && !session && req.headers["x-client-app"] === "yed1z-vscode" && state.registeredServers?.some((server) => server.kind === "local" && server.canBrowse)) {
+        state.coordinatorMachineIdentity = await machineFingerprint().catch(() => void 0);
+      }
+      json(res, 200, state);
       return;
     }
     if (pathname === "/api/events" && method === "GET") {

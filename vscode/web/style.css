@@ -4791,14 +4791,15 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-context-heading .icon-button { width: 24px; height: 24px; font-size: 22px; }
 .wb-conversations { display: flex; flex-direction: column; }
 .wb-panel-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 5px 0; }
-.wb-explorer-toolbar { gap: var(--room-gap); padding: 0 0 var(--room-gap); }
+.wb-context-panel:has(> .wb-explorer-toolbar) { container-type: inline-size; }
+.wb-explorer-toolbar { gap: var(--room-gap); padding: 0 0 var(--room-gap); align-items: stretch; }
 .wb-explorer-toolbar > :is(.wb-explorer-path, .wb-explorer-actions) {
   min-block-size: var(--room-control);
   border: 1px solid var(--line);
   background: var(--panel);
 }
 .wb-explorer-path {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   align-content: center;
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -4816,48 +4817,72 @@ button.activity-compact-model:hover { color:var(--text); }
   margin-inline-start: auto;
   padding: 1px;
 }
-.wb-editor-explorer {
+@container (max-width: 290px) {
+  .wb-explorer-toolbar:not(.wb-editor-handoff) > :is(.wb-explorer-path,.wb-explorer-actions) {
+    flex-basis: 100%;
+  }
+  .wb-explorer-toolbar:not(.wb-editor-handoff) .wb-explorer-actions > .wb-icon-button {
+    flex: 1 1 28px;
+  }
+}
+.wb-editor-files > .wb-explorer-path {
+  padding: 6px 8px;
+  gap: var(--room-gap);
+}
+.wb-editor-files > .wb-explorer-path:hover:enabled { background: var(--hover); }
+.wb-editor-files > .wb-explorer-path > svg { color: var(--accent); }
+.wb-editor-files > .wb-explorer-path > code {
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wb-editor-handoff {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
 }
 /* Keep the selected folder name visible. The bdi keeps the actual path left to right. */
-.wb-editor-explorer > .wb-explorer-path {
+.wb-editor-files > .wb-explorer-path > code,
+.wb-editor-handoff > .wb-explorer-path {
   direction: rtl;
   text-align: left;
   font: 12px/1.4 var(--mono);
 }
-.wb-editor-explorer > .wb-explorer-path:focus {
+.wb-editor-files > .wb-explorer-path:focus > code,
+.wb-editor-handoff > .wb-explorer-path:focus {
   overflow-x: auto;
   scrollbar-width: none;
   text-overflow: clip;
   outline-offset: -2px;
 }
-.wb-editor-explorer > .wb-button {
+.wb-editor-handoff > .wb-button {
   padding-inline: var(--room-gap);
   color: var(--accent);
   border-color: var(--line);
   background: var(--raised);
 }
-.wb-editor-explorer > .wb-button:hover:enabled { background: var(--hover); }
-.wb-editor-explorer > .wb-explorer-actions {
+.wb-editor-handoff > .wb-button:hover:enabled { background: var(--hover); }
+.wb-editor-handoff > .wb-explorer-actions {
   flex-wrap: nowrap;
   padding: 0;
   align-items: stretch;
   color: var(--accent);
   background: var(--raised);
 }
-.wb-editor-explorer .wb-explorer-actions > .wb-button {
+.wb-editor-handoff .wb-explorer-actions > .wb-button {
   color: inherit;
   height: auto;
   border: 0;
   padding-inline: var(--room-gap);
 }
-.wb-editor-explorer .wb-editor-terminal {
+.wb-editor-handoff .wb-editor-terminal {
   min-inline-size: var(--room-control);
   box-shadow: inset 1px 0 var(--line);
 }
-.wb-editor-explorer .wb-explorer-actions > .wb-button:focus-visible { outline-offset: -2px; }
+.wb-explorer-actions > .wb-button:focus-visible { outline-offset: -2px; }
 .wb-help { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0; overflow-wrap: anywhere; }
 .wb-error { font-size: 11px; line-height: 1.5; color: var(--danger, #ef7e84); overflow-wrap: anywhere; padding: 7px; border: 1px solid currentColor; border-radius: 3px; }
 .wb-folder-heading { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; padding: 9px 3px 5px; overflow-wrap: anywhere; }

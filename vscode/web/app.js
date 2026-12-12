@@ -1874,6 +1874,7 @@
     if (text(value.activeFolder, 8192)) result.activeFolder = value.activeFolder;
     if (typeof value.trusted === "boolean") result.trusted = value.trusted;
     if (typeof value.workspaceHost === "boolean") result.workspaceHost = value.workspaceHost;
+    if (result.workspaceHost && result.trusted && typeof value.editorMachineIdentity === "string" && /^machine-sha256:[a-f0-9]{64}$/.test(value.editorMachineIdentity)) result.editorMachineIdentity = value.editorMachineIdentity;
     if (text(value.localServerRoot, 4096) && text(value.localDevice, 64) && /^[a-f0-9]{64}$/.test(value.localDevice)) {
       result.localServerRoot = value.localServerRoot;
       result.localDevice = value.localDevice;
@@ -1964,6 +1965,7 @@
     let sequence2 = 0;
     const requests = /* @__PURE__ */ new Map();
     const events = /* @__PURE__ */ new Set();
+    const terminalEvents = /* @__PURE__ */ new Set();
     const selections = /* @__PURE__ */ new Set();
     const configured = /* @__PURE__ */ new Set();
     const states2 = /* @__PURE__ */ new Set();
@@ -1980,6 +1982,8 @@
         clearTimeout(pending.timeout);
         if (value.ok) pending.resolve(value.data);
         else pending.reject(new ApiError(value.data?.error ?? value.error ?? t("Richiesta non riuscita."), Number(value.status) || 500, value.data?.code));
+      } else if (value.type === "desktop-terminal-event" && (value.event?.type === "terminal.output" || value.event?.type === "terminal.closed")) {
+        for (const handler of terminalEvents) handler(value.event);
       } else if (value.type === "event" && value.event && typeof value.event.type === "string") {
         for (const handler of events) handler(value.event);
         for (const handler of states2) handler(true);
@@ -2060,6 +2064,12 @@
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       chooseDesktopWorkspace: (action) => hostRequest({ type: "chooseDesktopWorkspace", action }),
       openDesktopTerminal: (target) => hostRequest({ type: "openDesktopTerminal", target }),
+      desktopPty: (target, request) => hostRequest({ ...request, type: "desktopPty", target }),
+      onDesktopTerminal(handler) {
+        terminalEvents.add(handler);
+        return () => terminalEvents.delete(handler);
+      },
+      desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
       openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
@@ -2093,6 +2103,7 @@
         }
         requests.clear();
         events.clear();
+        terminalEvents.clear();
         selections.clear();
         states2.clear();
         configured.clear();
@@ -4192,7 +4203,7 @@
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
       caption: c("La testata della chat mostra server e percorso accanto al titolo della conversazione.", "The chat header shows the server and path next to the conversation title."),
-      check: c("In VS Code prosegui nella stessa chat e usa gli strumenti nativi dell\u2019editor per i file, Git e il terminale del workspace aperto.", "In VS Code continue the same chat and use the native editor for files, Git and the terminal of the open workspace.")
+      check: c("In VS Code Remote SSH, Questo PC indica il server collegato quando YED1Z ne verifica l\u2019identit\xE0. Le chat e le cartelle restano associate al server.", "In VS Code Remote SSH, This PC identifies the connected server when YED1Z verifies its identity. Chats and folders stay linked to that server.")
     },
     {
       id: "server-folders",
@@ -4204,7 +4215,7 @@
       summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
-        c("Apri Esplora file per cercare, leggere e, se autorizzato, creare un file vuoto o una cartella. Dalla Home chiudi l\u2019anteprima di un file prima di premere Nuova conversazione.", "Open Explorer to search, read and, if authorized, create an empty file or folder. On Home, close the file preview before choosing New conversation."),
+        c("In Esplora file trovi Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. Su Questo PC fai clic sul percorso per aprirlo in VS Code. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "Explorer includes Refresh, New file, New folder, Copy path and Terminal. On a local PC click the path to open it in VS Code. On Home close the file preview before creating a chat."),
         c("Per lavorare in una sottocartella, apri Cartella della chat e scegli Cambia cartella. Puoi tornare alla radice dalla stessa finestra. La scelta vale per i prossimi turni.", "To work in a subfolder, open Chat folder and choose Change folder. Return to the root from the same dialog. The selection applies to subsequent turns.")
       ],
       check: c("Le aree private seguono i permessi correnti. Per cercare una chat archiviata, apri la cronologia del server di origine o, in VS Code locale, di Questo PC.", "Private directories follow the current access rules. To find an archived chat, open the history of its original server or, in local VS Code, This PC.")
@@ -4216,13 +4227,13 @@
       destination: "terminal",
       action: c("Apri Terminale", "Open Terminal"),
       keywords: "terminale shell PTY sessioni scorciatoie tasti rapidi tab escape Ctrl+C ssh",
-      summary: c("Il terminale Web apre una sessione interattiva sul server selezionato, nella cartella che vedi prima di aprirla.", "The Web terminal opens an interactive session on the selected server, in the starting folder displayed before you open it."),
+      summary: c("Il terminale di YED1Z apre una sessione interattiva nella cartella selezionata sul server o sul PC locale in VS Code.", "The YED1Z terminal opens an interactive session in the selected folder on a server or on your local PC in VS Code."),
       steps: [
         c("Apri Terminale dalla barra a sinistra. Controlla server e percorso, poi scegli Apri. In Esplora file puoi usare Apri terminale qui sulla cartella desiderata.", "Open Terminal from the activity bar. Check the server and path, then choose Open. In Explorer you can use Open terminal here on the folder you want."),
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC, Apri avvia il terminale integrato di VS Code nella cartella selezionata o nella cartella della chat aperta. Per i comandi eseguiti dalla chat, controlla destinazione, output e codice di uscita in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This PC, Open launches the VS Code integrated terminal in the selected folder or the active chat folder. For commands run from chat, check the destination, output and exit code under Activity \u2192 Terminal below the reply.")
+      check: c("Su Questo PC, scrivi i comandi e leggi i risultati direttamente in YED1Z. La chat esegue i propri comandi in un ambiente Linux isolato, se disponibile. Trovi gli esiti in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This PC, type commands and read output directly in YED1Z. Chat runs its own commands in an isolated Linux environment when available. See Activity \u2192 Terminal below the reply for results.")
     },
     {
       id: "ssh-alias-import",
@@ -7497,6 +7508,7 @@
     let activeId = "";
     let visible = false;
     let activeServer;
+    let activeDesktop;
     let activeCanOpen = false;
     let activeServerPath;
     let listRevision = 0;
@@ -7576,8 +7588,9 @@
     element.append(header, statusBanner, viewport);
     const inContext = (serverId, cwd) => {
       if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
-      const root = activeServerPath.replace(/\/+$/, "");
-      return cwd === activeServerPath || cwd.startsWith(root + "/");
+      const sep = activeDesktop && /^[A-Za-z]:\\/.test(activeServerPath) ? "\\" : "/";
+      const root = activeServerPath.endsWith(sep) ? activeServerPath : activeServerPath + sep;
+      return cwd === activeServerPath || cwd.startsWith(root);
     };
     const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
     const displayName = (id, label) => serverName?.(id) ?? label;
@@ -7607,14 +7620,20 @@
       ime.blur();
     };
     const setContext = (server, canOpen, path) => {
-      const directory = path ?? server?.defaultPath ?? server?.rootPath;
-      if (server?.id !== activeServer?.id || directory !== activeServerPath || canOpen !== activeCanOpen) {
+      const local = !server && api.native && api.desktopPty ? desktopTarget?.() : void 0;
+      const destination = local ? { id: "desktop", label: t("Questo PC", "This computer"), kind: "local" } : server;
+      const directory = local?.path ?? path ?? server?.defaultPath ?? server?.rootPath;
+      const enabled = !!local || canOpen;
+      const changed = local?.choiceId !== activeDesktop?.choiceId || local?.conversationId !== activeDesktop?.conversationId || local?.userId !== activeDesktop?.userId || local?.path !== activeDesktop?.path;
+      if (changed || destination?.id !== activeServer?.id || directory !== activeServerPath || enabled !== activeCanOpen) {
         ++listRevision;
+        if (changed) sessions.clear();
         bind("");
         viewError = "";
       }
-      activeServer = server;
-      activeCanOpen = canOpen;
+      activeDesktop = local;
+      activeServer = destination;
+      activeCanOpen = enabled;
       activeServerPath = directory;
     };
     const writable = (entry) => visible && entry === activeEntry() && entry.ready && !entry.closing && !entry.inputError && !entry.syncError && !entry.gap && entry.session.status === "running";
@@ -7639,7 +7658,8 @@
           entry.inputError = t("Invio interrotto.", "Input interrupted.");
         } else {
           try {
-            await api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
+            if (activeDesktop) await api.desktopPty(activeDesktop, { action: "input", sessionId, data });
+            else await api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
             return;
           } catch (reason) {
             entry.inputError = reason instanceof Error ? reason.message : String(reason);
@@ -7657,7 +7677,9 @@
       current.session.rows = rows;
       current.emulator.resize(cols, rows);
       scheduleRender();
-      void api.request("POST", `/api/workbench/terminals/${encodeURIComponent(current.session.id)}/resize`, { cols, rows }).catch(() => {
+      const sessionId = current.session.id;
+      const resized = activeDesktop ? api.desktopPty(activeDesktop, { action: "resize", sessionId, cols, rows }) : api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/resize`, { cols, rows });
+      void resized.catch(() => {
       });
     };
     const scheduleResize = () => {
@@ -7751,7 +7773,8 @@
       for (const item of available) {
         const { id, serverId, serverLabel, cwd } = item.session;
         const name = displayName(serverId, serverLabel);
-        const folder = cwd === activeServerPath ? cwd.split("/").filter(Boolean).at(-1) || "/" : cwd.slice((activeServerPath ?? "").replace(/\/+$/, "").length + 1);
+        const separator = activeDesktop && /^[A-Za-z]:\\/.test(cwd) ? "\\" : "/";
+        const folder = cwd === activeServerPath ? cwd.split(separator).filter(Boolean).at(-1) || "/" : cwd.slice((activeServerPath ?? "").length + 1);
         const sameFolder = available.filter(({ session }) => session.cwd === cwd);
         const suffix = sameFolder.length > 1 ? ` \xB7 ${sameFolder.indexOf(item) + 1}` : "";
         const title = `${name} \xB7 ${cwd}${suffix}`;
@@ -7825,7 +7848,7 @@
         const kind = current?.session.kind ?? activeServer?.kind;
         const machine = el("span", "wb-terminal-machine");
         machine.append(badge, el("span", "wb-terminal-kind", kind === "ssh" ? "SSH" : t("Locale", "Local")));
-        const path = desktop?.path ?? current?.session.cwd ?? activeServerPath;
+        const path = current?.session.cwd ?? desktop?.path ?? activeServerPath;
         const location = el("span", "wb-terminal-location");
         if (path) {
           location.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + path;
@@ -7886,7 +7909,7 @@
       renderScheduled = false;
       if (disposed) return;
       const desktop = desktopTarget?.();
-      element.setAttribute("aria-label", desktop ? t("Terminale di VS Code", "VS Code terminal") : t("Terminale server", "Server terminal"));
+      element.setAttribute("aria-label", desktop ? t("Terminale locale", "Local terminal") : t("Terminale server", "Server terminal"));
       const current = activeEntry();
       const available = contextSessions();
       const returnToOpen = !available.length && !!focusedControl(header);
@@ -7912,14 +7935,13 @@
         screen.replaceChildren();
         const name = activeServer && displayName(activeServer.id, activeServer.label);
         const opening2 = openingRevision === selectionRevision;
-        const key = JSON.stringify([doc.documentElement.lang, desktop, activeServer?.id, name, activeServerPath, activeCanOpen, opening2, !!available.length]);
+        const key = JSON.stringify([doc.documentElement.lang, desktop, activeServer?.id, name, activeServerPath, activeCanOpen, opening2, !!available.length, !!viewError]);
         if (key === emptyKey) return;
         emptyKey = key;
         const empty = el("div", "wb-terminal-empty");
         empty.id = "wb-terminal-empty";
-        empty.append(el("p", void 0, desktop ? t("Gestisci le sessioni nel pannello Terminale di VS Code.", "Manage sessions in the VS Code Terminal panel.") : activeServer && activeCanOpen ? available.length ? t("Seleziona una sessione.", "Select a session.") : t("Nessuna sessione aperta.", "No open sessions.") : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
-        if (desktop) empty.append(desktopLaunch(desktop, false));
-        else if (activeServer && activeCanOpen && activeServerPath) {
+        empty.append(el("p", void 0, desktop && !activeDesktop ? t("Gestisci le sessioni nel pannello Terminale di VS Code.", "Manage sessions in the VS Code Terminal panel.") : activeServer && activeCanOpen ? available.length ? t("Seleziona una sessione.", "Select a session.") : t("Nessuna sessione aperta.", "No open sessions.") : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
+        if (activeServer && activeCanOpen && activeServerPath) {
           const server = activeServer, path = activeServerPath;
           const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
             void openSession(server.id, path);
@@ -7929,6 +7951,7 @@
           launch.dataset.openTerminal = activeServer.id;
           empty.append(launch);
         }
+        if (desktop && api.openDesktopTerminal && (!activeDesktop || viewError)) empty.append(desktopLaunch(desktop, false));
         element.querySelector(".wb-terminal-native-error")?.remove();
         element.querySelector("#wb-terminal-empty")?.remove();
         statusBanner.after(empty);
@@ -7982,7 +8005,7 @@
         location.append(createIcon(doc, "folder"), el("code", "wb-terminal-sidebar-path", location.title));
         toolbar.append(location);
       }
-      if (desktop) toolbar.append(desktopLaunch(desktop, true));
+      if (desktop && !activeDesktop) toolbar.append(desktopLaunch(desktop, true));
       else if (server && activeCanOpen && path) {
         const launch = button(available.length ? t("Nuovo terminale", "New terminal") : t("Apri terminale", "Open terminal"), () => {
           void openSession(server.id, path);
@@ -8002,7 +8025,7 @@
       }
       if (toolbar.childElementCount) rows.append(toolbar);
       if (available.length) rows.append(sessionList(available));
-      else if (desktop) rows.append(el("p", "wb-help", t("Le sessioni si aprono nel terminale di VS Code.", "Sessions open in the VS Code terminal.")));
+      else if (desktop && !activeDesktop) rows.append(el("p", "wb-help", t("Le sessioni si aprono nel terminale di VS Code.", "Sessions open in the VS Code terminal.")));
       else if (!server) rows.append(el("p", "wb-help", t("Seleziona un server.", "Choose a server.")));
       else if (!path) rows.append(el("p", "wb-help", t("Cartella iniziale non disponibile.", "Starting folder unavailable.")));
       else if (!activeCanOpen) rows.append(el("p", "wb-help", t("Serve l\u2019accesso developer.", "Developer access required.")));
@@ -8021,7 +8044,7 @@
         if (!current()) return;
       }
       try {
-        const snap = await api.request("GET", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
+        const snap = activeDesktop ? await api.desktopPty(activeDesktop, { action: "snapshot", sessionId }) : await api.request("GET", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
         if (!current()) return;
         if (snap.id !== sessionId || snap.serverId !== entry.session.serverId || snap.cwd !== entry.session.cwd) {
           throw new Error(t("Destinazione del terminale cambiata. Aggiorna le sessioni.", "Terminal destination changed. Refresh sessions."));
@@ -8057,7 +8080,7 @@
       if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
       const request = ++listRevision;
       try {
-        const result = await api.request("GET", "/api/workbench/terminals");
+        const result = activeDesktop ? await api.desktopPty(activeDesktop, { action: "list" }) : await api.request("GET", "/api/workbench/terminals");
         if (disposed || request !== listRevision) return;
         const incoming = new Set(result.sessions.map((item) => item.id));
         for (const id of sessions.keys()) {
@@ -8082,7 +8105,7 @@
         scheduleRender();
       }
     }
-    async function openSession(serverId, path = activeServerPath) {
+    async function openSession(serverId, path = activeServerPath, _serverLabel, relativePath) {
       if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
       sessionsMenu.open = false;
       viewError = "";
@@ -8095,13 +8118,10 @@
       openingRevision = selection;
       const { cols, rows } = measureGrid();
       try {
-        const created = await api.request("POST", `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {
-          path,
-          cols,
-          rows
-        });
+        const created = activeDesktop ? await api.desktopPty(activeDesktop, { action: "open", relativePath, cols, rows }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, { path, cols, rows });
         if (disposed || selection !== selectionRevision) return;
-        if (created.serverId !== serverId || created.cwd !== path) {
+        const expected = activeDesktop && relativePath && relativePath !== "." ? [path.replace(/[\\/]$/, ""), ...relativePath.split("/")].join(/^[A-Za-z]:\\/.test(path) ? "\\" : "/") : path;
+        if (created.serverId !== serverId || created.cwd !== expected || !inContext(serverId, created.cwd)) {
           throw new Error(t("Destinazione del terminale cambiata. Aggiorna le sessioni.", "Terminal destination changed. Refresh sessions."));
         }
         sessions.set(created.id, liveSession(created));
@@ -8138,7 +8158,8 @@
       ++listRevision;
       scheduleRender();
       try {
-        await api.request("DELETE", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
+        if (activeDesktop) await api.desktopPty(activeDesktop, { action: "close", sessionId });
+        else await api.request("DELETE", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
       } catch (reason) {
         if (!(reason instanceof ApiError && reason.status === 404)) {
           entry.closing = false;
@@ -8193,6 +8214,9 @@
         scheduleRender();
       }
     }
+    const unsubscribe = api.onDesktopTerminal?.((event) => {
+      if (activeDesktop) handleEvent(event);
+    });
     return {
       element,
       renderSidebar(container, server, canOpenTerminal, activePath) {
@@ -8205,7 +8229,9 @@
       openSession,
       selectSession,
       closeSession,
-      handleEvent,
+      handleEvent(event) {
+        if (!activeDesktop) handleEvent(event);
+      },
       syncVisible(isVisible, server, canOpen = false, activePath) {
         if (visible && !isVisible) {
           ++selectionRevision;
@@ -8229,6 +8255,7 @@
         sessions.clear();
         bind("");
         activeServer = void 0;
+        activeDesktop = void 0;
         activeServerPath = void 0;
         activeCanOpen = false;
         viewError = "";
@@ -8236,6 +8263,7 @@
       },
       dispose() {
         disposed = true;
+        unsubscribe?.();
         if (resizeTimer) clearTimeout(resizeTimer);
         doc.removeEventListener("pointerdown", closeMenusOutside);
         resizeObserver?.disconnect();
@@ -8366,7 +8394,13 @@
       }
     };
     const valid = (captured) => !disposed && captured === epoch;
-    const relativePath = (path, base) => path === base ? "" : path.startsWith(base.replace(/\/$/, "") + "/") ? path.slice(base.replace(/\/$/, "").length + 1) : path;
+    const relativePath = (path, base) => {
+      if (path === base) return "";
+      const windows = /^[a-z]:\\/iu.test(base), separator = windows ? "\\" : "/";
+      const prefix = base.endsWith(separator) ? base : base + separator;
+      if (!path.startsWith(prefix)) return path;
+      return windows ? path.slice(prefix.length).replaceAll("\\", "/") : path.slice(prefix.length);
+    };
     const projectExecution = () => data?.executionContexts?.find((item) => item.projectId === project?.id);
     const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? "";
     const activities = ["conversations", "explorer", "git", "terminal"];
@@ -8457,10 +8491,23 @@
     function createFolderDialog(parentPath, server, onCreated) {
       createEntryDialog(parentPath, server, "folder", onCreated);
     }
-    function createEntryDialog(parentPath, server, kind, onCreated) {
+    function createEntryDialog(parentPath, target, kind, onCreated) {
       const captured = epoch;
       const file = kind === "file";
-      const { dialog: modal, body } = dialog(file ? t("Nuovo file", "New file") : t("Nuova cartella", "New folder"), `${displayServerName(server)} \xB7 ${parentPath}`);
+      const host = "id" in target ? displayServerName(target) : t("Questo PC", "This computer");
+      const { dialog: modal, body } = dialog(file ? t("Nuovo file", "New file") : t("Nuova cartella", "New folder"), host + " \xB7 " + parentPath);
+      async function create(name2) {
+        if (!("id" in target)) {
+          if (target !== desktopTerminal || !api.desktopFiles) throw new Error(t("Scegli una cartella su Questo PC.", "Choose a folder on this computer."));
+          const path = [relativePath(parentPath, target.path), name2].filter(Boolean).join("/");
+          await api.desktopFiles(target, file ? "file" : "directory", path);
+          return parentPath + (parentPath.includes("\\") ? "\\" : "/") + name2;
+        }
+        const created = await api.request("POST", "/api/workbench/servers/" + encodeURIComponent(target.id) + (file ? "/file" : "/folders"), { parent: parentPath, name: name2 });
+        if ("targetId" in created && created.targetId && created.targetId !== target.targetId)
+          throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
+        return created.path;
+      }
       const form = el("form", void 0, "wb-folder-create");
       const name = el("input");
       const label = el("label", file ? t("Nome del file", "File name") : t("Nome della nuova cartella", "New folder name"), "wb-field");
@@ -8486,16 +8533,10 @@
           return;
         }
         submit.disabled = cancel.disabled = true;
-        void api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/${file ? "file" : "folders"}`, {
-          parent: parentPath,
-          name: name.value
-        }).then((created) => {
+        void create(name.value).then((path) => {
           if (!valid(captured) || !modal.isConnected) return;
-          if ("targetId" in created && created.targetId && created.targetId !== server.targetId) {
-            throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
-          }
           modal.close();
-          onCreated?.(created.path);
+          onCreated?.(path);
         }).catch((reason) => {
           if (valid(captured) && modal.isConnected) error(problems, reason);
         }).finally(() => {
@@ -8503,28 +8544,25 @@
         });
       });
     }
-    function serverRootActions(server, path, onFolderCreated) {
+    function rootActions(target, path, onFolderCreated, toolbar = false) {
       const result = [];
-      if (canCreateFolder(server)) {
-        result.push({ icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => {
-          createEntryDialog(path, server, "file", onFolderCreated);
-        } });
-        result.push({ icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
-          createFolderDialog(path, server, onFolderCreated);
-        } });
+      if (!("id" in target) || canCreateFolder(target)) {
+        result.push({ icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(path, target, "file", onFolderCreated) });
+        result.push({ icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createEntryDialog(path, target, "folder", onFolderCreated) });
       }
       result.push({ icon: "copy", group: "copy", label: t("Copia percorso", "Copy path"), action: () => {
         void copy(path);
       } });
-      const serverBase = server.rootPath ?? server.defaultPath;
-      if (serverBase) {
+      const serverBase = "id" in target ? target.rootPath ?? target.defaultPath : target.path;
+      if (!toolbar && serverBase) {
         result.push({ icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
           void copy(relativePath(path, serverBase) || ".");
         } });
       }
-      if (canUseTerminal(server)) {
+      if (!("id" in target) || canUseTerminal(target)) {
         result.push({ icon: "terminal", group: "open", label: t("Apri terminale qui", "Open terminal here"), action: () => {
-          void terminal.openSession(server.id, path, server.label);
+          if ("id" in target) void terminal.openSession(target.id, path, target.label);
+          else if (target === desktopTerminal) void terminal.openSession("desktop", target.path, void 0, relativePath(path, target.path) || ".");
         } });
       }
       return result;
@@ -8534,7 +8572,7 @@
       if (activity === "terminal") {
         layout.activity = "terminal";
         saveLayout();
-        if (!desktopTerminal) navigate("terminal");
+        if (!desktopTerminal || api.desktopPty) navigate("terminal");
         setPanelOpen("sidebar", true);
         renderActivity();
         return;
@@ -8732,8 +8770,62 @@
       }
       statusBar.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
     }
+    function explorerToolbar(target, path) {
+      const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar");
+      const refresh = () => {
+        directory = void 0;
+        treePages.clear();
+        void renderProjectFiles();
+      };
+      const location = "id" in target ? el("code", path, "wb-explorer-path") : el("button", void 0, "wb-button wb-explorer-path");
+      if (location instanceof win.HTMLButtonElement) {
+        toolbar.classList.add("wb-editor-explorer", "wb-editor-files");
+        location.type = "button";
+        location.setAttribute("aria-label", t("Apri in Explorer di VS Code", "Open in VS Code Explorer"));
+        const code = el("code"), text = el("bdi", path);
+        text.dir = "ltr";
+        code.append(text);
+        location.append(svg("folder"), code);
+        location.addEventListener("click", () => {
+          if (!panel.contains(toolbar) || desktopTerminal !== target || !api.openDesktopRoot) return;
+          panel.querySelector(".wb-error")?.remove();
+          location.disabled = true;
+          void api.openDesktopRoot(path).catch((reason) => {
+            if (panel.contains(toolbar)) error(panel, reason);
+          }).finally(() => {
+            location.disabled = false;
+          });
+        });
+      }
+      location.tabIndex = 0;
+      location.title = path;
+      location.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        contextMenu(location, rootActions(target, path, refresh), event.clientX, event.clientY);
+      });
+      location.addEventListener("keydown", (event) => {
+        if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
+          event.preventDefault();
+          contextMenu(location, rootActions(target, path, refresh));
+        }
+      });
+      const actions = el("div", void 0, "wb-explorer-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", t("Azioni della cartella", "Folder actions"));
+      const buttons = rootActions(target, path, refresh, true);
+      buttons.unshift({ icon: "refresh", label: t("Aggiorna file", "Refresh files"), action: refresh });
+      for (const item of buttons) {
+        const control = iconButton(item.label, () => {
+          if (panel.contains(toolbar)) item.action();
+        }, item.icon);
+        if (item.icon === "terminal" && !("id" in target)) control.classList.add("wb-editor-terminal");
+        actions.append(control);
+      }
+      toolbar.append(location, actions);
+      return toolbar;
+    }
     function editorExplorer(path, open) {
-      const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer");
+      const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar wb-editor-explorer wb-editor-handoff");
       const location = el("code", void 0, "wb-explorer-path");
       location.title = path;
       location.tabIndex = 0;
@@ -8803,55 +8895,16 @@
         return;
       }
       if (layout.activity === "explorer" && fileServer?.canBrowse) {
-        const activeServer = fileServer;
-        const activeRoot = serverRoot ?? activeServer.defaultPath ?? activeServer.rootPath ?? "/";
-        const refreshExplorer = () => {
-          directory = void 0;
-          treePages.clear();
-          void renderProjectFiles();
-        };
-        const toolbar2 = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar");
-        const rootCode = el("code", activeRoot, "wb-explorer-path");
-        const actions = el("div", void 0, "wb-explorer-actions");
-        actions.setAttribute("role", "group");
-        actions.setAttribute("aria-label", t("Azioni della cartella", "Folder actions"));
-        rootCode.tabIndex = 0;
-        rootCode.title = activeRoot;
-        rootCode.addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer), event.clientX, event.clientY);
-        });
-        rootCode.addEventListener("keydown", (event) => {
-          if (event.key === "F10" && event.shiftKey) {
-            event.preventDefault();
-            contextMenu(rootCode, serverRootActions(activeServer, activeRoot, refreshExplorer));
-          }
-        });
-        actions.append(iconButton(t("Aggiorna file", "Refresh files"), refreshExplorer, "refresh"));
-        if (canCreateFolder(activeServer)) {
-          actions.append(iconButton(t("Nuovo file\u2026", "New file\u2026"), () => {
-            createEntryDialog(activeRoot, activeServer, "file", refreshExplorer);
-          }, "filePlus"));
-          actions.append(iconButton(t("Nuova cartella\u2026", "New folder\u2026"), () => {
-            createFolderDialog(activeRoot, activeServer, refreshExplorer);
-          }, "folderPlus"));
-        }
-        actions.append(iconButton(t("Copia percorso", "Copy path"), () => {
-          void copy(activeRoot);
-        }, "copy"));
-        if (canUseTerminal(activeServer)) {
-          actions.append(iconButton(t("Apri terminale qui", "Open terminal here"), () => {
-            void terminal.openSession(activeServer.id, activeRoot, activeServer.label);
-          }, "terminal"));
-        }
-        toolbar2.append(rootCode, actions);
-        panel.append(toolbar2);
+        panel.append(explorerToolbar(fileServer, serverRoot ?? fileServer.defaultPath ?? fileServer.rootPath ?? "/"));
         void renderProjectFiles();
         return;
       }
       if (layout.activity === "explorer" && selectedDesktopRoot && api.openDesktopRoot) {
         const path = selectedDesktopRoot;
-        panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
+        if (api.desktopFiles && desktopTerminal?.path === path) {
+          panel.append(explorerToolbar(desktopTerminal, path));
+          void renderProjectFiles();
+        } else panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
         return;
       }
       if (serverMode() && !project) {
@@ -8898,10 +8951,28 @@
     async function renderProjectFiles() {
       const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
       resumeExplorerSearch = void 0;
-      const server = fileServer, rootPath = serverRoot;
-      if (!selected && !server) return;
+      const server = fileServer, desktop = !server && api.desktopFiles ? desktopTerminal : void 0;
+      const rootPath = desktop?.path ?? serverRoot, target = desktop ?? server;
+      if (!selected && !target) return;
       const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
-      const base = server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected.id)}/files`;
+      const base = desktop ? "" : server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected.id)}/files`;
+      const readDesktop = async (target2, action, path, cursor) => {
+        const result = await api.desktopFiles(target2, action, path, cursor);
+        if (!result || result.rootPath !== target2.path)
+          throw new Error(t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
+        return result;
+      };
+      const openFile = (entry) => {
+        if (!validPane()) return;
+        if (!desktop) {
+          void openProjectFile(entry);
+          return;
+        }
+        panel.querySelector(".wb-error")?.remove();
+        void api.desktopFiles(desktop, "open", relativePath(entry.path, desktop.path)).catch((reason) => {
+          if (validPane()) error(panel, reason);
+        });
+      };
       const listing = el("div", void 0, "wb-explorer-list");
       panel.querySelector(".wb-explorer-list")?.remove();
       panel.append(listing);
@@ -8911,10 +8982,10 @@
       search.setAttribute("aria-label", t("Cerca file per nome", "Find files by name"));
       const tree = el("div", void 0, "wb-file-tree");
       tree.setAttribute("role", "tree");
-      tree.setAttribute("aria-label", server ? t("File del server", "Server files") : t("File del progetto", "Project files"));
-      if (server && rootPath) {
+      tree.setAttribute("aria-label", desktop ? t("File di Questo PC", "Files on this computer") : server ? t("File del server", "Server files") : t("File del progetto", "Project files"));
+      if (target && rootPath) {
         const openRootMenu = (x, y) => {
-          contextMenu(tree, serverRootActions(server, rootPath, () => {
+          contextMenu(tree, rootActions(target, rootPath, () => {
             directory = void 0;
             treePages.clear();
             void renderProjectFiles();
@@ -8935,6 +9006,7 @@
       }
       listing.append(search, tree);
       const fetchPage = async (key = "", cursor) => {
+        if (desktop) return readDesktop(desktop, "list", key, cursor);
         const path = server && rootPath ? key ? rootPath.replace(/\/$/, "") + "/" + key : rootPath : key;
         const result = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, ...cursor ? { cursor } : {} }));
         if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
@@ -8943,7 +9015,7 @@
       const actions = (entry) => {
         const baseRoot = directory?.rootPath ?? rootPath ?? "";
         const result = [];
-        if (server && entry.kind === "directory" && canCreateFolder(server)) {
+        if (target && entry.kind === "directory" && (desktop || canCreateFolder(server))) {
           const refreshBranch = () => {
             const rel = relativePath(entry.path, baseRoot);
             if (rel) expandedFolders.add(rel);
@@ -8954,8 +9026,8 @@
             void renderProjectFiles();
           };
           result.push(
-            { icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(entry.path, server, "file", refreshBranch) },
-            { icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createFolderDialog(entry.path, server, refreshBranch) }
+            { icon: "filePlus", label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(entry.path, target, "file", refreshBranch) },
+            { icon: "folderPlus", label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createEntryDialog(entry.path, target, "folder", refreshBranch) }
           );
         }
         result.push(
@@ -8966,7 +9038,18 @@
             void copy(relativePath(entry.path, baseRoot) || ".");
           } }
         );
-        if (server && canUseTerminal(server)) {
+        if (desktop) {
+          const path = relativePath(entry.path, desktop.path);
+          const directory2 = entry.kind === "directory" ? path : path.split("/").slice(0, -1).join("/") || ".";
+          result.push({
+            icon: "terminal",
+            group: "open",
+            label: entry.kind === "directory" ? t("Apri terminale qui", "Open terminal here") : t("Apri terminale nella cartella", "Open terminal in folder"),
+            action: () => {
+              if (validPane()) void terminal.openSession("desktop", desktop.path, void 0, directory2);
+            }
+          });
+        } else if (server && canUseTerminal(server)) {
           const termPath = entry.kind === "directory" ? entry.path : entry.path.split("/").slice(0, -1).join("/") || baseRoot || "/";
           result.push({
             icon: "terminal",
@@ -8977,7 +9060,7 @@
             }
           });
         }
-        if (selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId)) {
+        if (!desktop && selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId)) {
           result.push({ icon: "trash", group: "danger", label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
             void trashFile(entry);
           } });
@@ -9009,7 +9092,7 @@
         treePages.set(key, result);
         if (!key) directory = result;
         renderTree(container, result, (entry) => {
-          if (entry.kind === "file") void openProjectFile(entry);
+          if (entry.kind === "file") openFile(entry);
         }, actions, void 0, (entry, row) => {
           const child = el("div", void 0, "wb-tree-group");
           child.setAttribute("role", "group");
@@ -9069,10 +9152,10 @@
         const searchFiles = async () => {
           if (!current()) return;
           try {
-            const result = await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, ...server && rootPath ? { path: rootPath } : {} }));
+            const result = desktop ? await readDesktop(desktop, "find", query) : await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, ...server && rootPath ? { path: rootPath } : {} }));
             if (!current()) return;
             renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
-              if (entry.kind === "file") void openProjectFile(entry);
+              if (entry.kind === "file") openFile(entry);
               else {
                 const segments = relativePath(entry.path, result.rootPath).split("/");
                 for (let count = 1; count <= segments.length; count++) expandedFolders.add(segments.slice(0, count).join("/"));
@@ -9086,7 +9169,7 @@
               if (parent) row.append(el("small", parent, "wb-search-parent"));
             }
             if (!result.entries.length) tree.replaceChildren(el("p", t("Nessun file trovato", "No files found"), "wb-help"));
-            if (result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
+            if ("truncated" in result && result.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
           } catch (reason) {
             if (current()) {
               tree.replaceChildren();
@@ -10442,7 +10525,7 @@
         const chat = conversationId ? next.conversations.find((item) => item.id === conversationId) : void 0;
         const scope = chat?.serverScope;
         let nativeTarget;
-        if (desktopRoot && !selectedServer && api.native && api.openDesktopTerminal && ["admin", "operator"].includes(next.user.role)) {
+        if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal) && ["admin", "operator"].includes(next.user.role)) {
           const userId = next.user.id;
           if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId && selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId && desktopRoot === (chat.editorChatFolder?.path ?? selected.editorFolder.path)) {
             nativeTarget = { userId, path: desktopRoot, conversationId };
@@ -10535,19 +10618,19 @@
       syncSidebarToggle,
       openRepositories: () => activate("git"),
       async openTerminal(serverId, path) {
-        const targetId = serverId ?? fileServer?.id;
+        const targetId = serverId ?? fileServer?.id ?? (desktopTerminal && api.desktopPty ? "desktop" : void 0);
         if (!targetId) {
           activate("terminal");
           return;
         }
         const targetServer = data?.registeredServers?.find((item) => item.id === targetId) ?? fileServer;
-        await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
+        await terminal.openSession(targetId, path ?? desktopTerminal?.path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
       },
       openServerQuickActions(anchor, x, y) {
         if (!fileServer?.canBrowse || restrictedServerPath(fileServer, serverRoot)) return false;
         const path = serverRoot ?? fileServer.defaultPath ?? fileServer.rootPath;
         if (!path) return false;
-        const list = serverRootActions(fileServer, path, () => {
+        const list = rootActions(fileServer, path, () => {
           directory = void 0;
           treePages.clear();
           if (layout.activity === "explorer" && shell.classList.contains("sidebar-open")) void renderProjectFiles();
@@ -12919,7 +13002,7 @@
         void this.uploadAttachment(selection.name, selection.content, { ...this.uploadScope(), attach: true });
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
-        const changed = !host.trusted || host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
+        const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
         if (changed) {
           this.desktopChoice = void 0;
           this.historyArchived = false;
@@ -14808,15 +14891,15 @@
         let lastKey2 = "";
         this.workingFolderPickerRender = () => {
           const entries = this.serverEntries(), active = this.activeServerEntry(entries);
-          const key = JSON.stringify([entries, active?.id, this.english]);
+          const pc = this.thisPcEntry(entries);
+          const key = JSON.stringify([entries, active?.id, this.english, pc?.id, this.desktopChoice?.path]);
           if (key === lastKey2) return;
           const focused = this.document.activeElement;
           const refocus = !lastKey2 || panel2.contains(focused);
           lastKey2 = key;
-          const pc = entries.find((entry) => entry.id === "desktop");
           if (pc) {
-            panel2.replaceChildren(
-              this.desktopSection(pc),
+            panel2.replaceChildren(this.desktopSection(pc));
+            if (entries.length > 1) panel2.append(
               this.el("h3", "server-picker-heading", this.english ? "Servers" : "Server"),
               this.serverDirectory(entries.filter((entry) => entry !== pc))
             );
@@ -17076,7 +17159,8 @@
     }
     renderServerHome(pane) {
       const entries = this.serverEntries(), active = this.homePhase === "conversation" ? this.activeServerEntry(entries) : void 0;
-      const key = JSON.stringify(["servers", this.english, entries, active, this.operator, this.desktopChoice?.path]);
+      const pc = this.thisPcEntry(entries);
+      const key = JSON.stringify(["servers", this.english, entries, active, this.operator, this.desktopChoice?.path, pc?.id]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.historySearch.value;
@@ -17084,7 +17168,8 @@
       this.homeHistory = void 0;
       this.homeKey = key;
       const inner = this.el("div", "control-home-inner"), head = this.el("div", "server-directory-heading");
-      const title = this.el("h2", "", active?.label ?? (this.english ? "Servers" : "Server"));
+      const heading = pc && entries.length === 1 ? this.t("Questo PC") : this.english ? "Servers" : "Server";
+      const title = this.el("h2", "", active?.label ?? heading);
       title.id = "native-start-title";
       title.tabIndex = -1;
       head.append(title);
@@ -17100,10 +17185,8 @@
           this.setView("servers");
         }, { className: "button subtle", icon: "settings" }));
       }
-      const pc = entries.find((entry) => entry.id === "desktop");
-      if (!active && pc) inner.append(this.desktopSection(pc));
-      inner.append(head);
       if (active) {
+        inner.append(head);
         if (active.id === "desktop") {
           const bar = this.el("div", "desktop-current-folder");
           const path = this.el("code", "chat-folder-path", this.desktopChoice?.path ?? (this.english ? "Choose a folder for new conversations" : "Scegli una cartella per le nuove conversazioni"));
@@ -17119,8 +17202,9 @@
         this.mountHomeHistory(pane, inner, query);
       } else {
         const servers = entries.filter((entry) => entry !== pc);
-        if (servers.length) inner.append(this.serverDirectory(servers));
-        else inner.append(this.el("p", "empty", this.t("Nessun server registrato.")));
+        if (pc) inner.append(this.desktopSection(pc, servers.length ? void 0 : head));
+        if (servers.length) inner.append(head, this.serverDirectory(servers));
+        else if (!pc) inner.append(head, this.el("p", "empty", this.t("Nessun server registrato.")));
         pane.replaceChildren(inner);
       }
       if (focus) {
@@ -20587,11 +20671,29 @@
       if (writeHash) this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "home", server: serverId }));
       this.q("#native-start-title").focus({ preventScroll: true });
     }
-    desktopSection(pc) {
+    /** Group a verified Remote SSH host in the directory only. Keep its original
+     * registration for conversations, folder grants, files and terminal sessions. */
+    thisPcEntry(entries) {
+      const desktop = entries.find((entry) => entry.id === "desktop");
+      if (desktop) return desktop;
+      const host = this.host, identity = host?.editorMachineIdentity;
+      if (!this.api.native || !host?.trusted || !host.workspaceHost || host.remoteName !== "ssh-remote" || !identity || !/^machine-sha256:[a-f0-9]{64}$/u.test(identity)) return;
+      const matches = /* @__PURE__ */ new Set();
+      for (const server of this.data?.registeredServers ?? []) {
+        if (!server.canBrowse || !server.targetId || server.state === "archived" || server.state === "unavailable") continue;
+        const local = server.kind === "local" ? this.data?.coordinatorMachineIdentity : void 0;
+        const proof = server.observation;
+        if (proof && (proof.targetId !== server.targetId || proof.machineIdentity !== identity)) continue;
+        if ((local ?? proof?.machineIdentity) === identity) matches.add(server.id);
+      }
+      const groups2 = entries.filter((entry) => entry.canOpen && entry.ids.some((id) => matches.has(id)));
+      if (groups2.length === 1) return groups2[0];
+    }
+    desktopSection(pc, heading) {
       const section = this.el("section", "desktop-directory");
-      const title = this.el("div", "server-directory-heading");
-      title.append(this.el("h2", "", this.t("Questo PC")));
-      section.append(title, this.serverDirectory([pc]));
+      const title = heading ?? this.el("div", "server-directory-heading");
+      if (!heading) title.append(this.el("h2", "", this.t("Questo PC")));
+      section.append(title, this.serverDirectory([pc], true));
       return section;
     }
     async restoreDesktopWorkspace() {
@@ -20649,26 +20751,26 @@
         error
       );
     }
-    serverDirectory(entries) {
+    serverDirectory(entries, thisPc = false) {
       const list = this.el("ul", "server-directory-list"), active = this.activeServerEntry(entries);
       for (const entry of entries) {
-        const pc = entry.id === "desktop";
-        const row = this.el("li"), open = this.button("", () => pc ? this.enterDesktop() : this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
-        if (pc && !this.desktopChoice) open.setAttribute("aria-haspopup", "dialog");
+        const local = entry.id === "desktop";
+        const row = this.el("li"), open = this.button("", () => local ? this.enterDesktop() : this.selectHomeServer(entry.id), { className: "button server-directory-entry" });
+        if (local && !this.desktopChoice) open.setAttribute("aria-haspopup", "dialog");
         open.dataset.startServer = entry.id;
         open.dataset.machineKey = entry.key;
         open.disabled = !entry.canOpen;
         if (entry.key === active?.key) open.setAttribute("aria-current", "true");
         const identity = this.el("span", "server-group-identity");
-        identity.append(this.el("strong", "server-entry-name", pc && this.host?.machine ? this.host.machine : entry.label));
-        const directory = pc ? this.desktopChoice?.path ?? entry.path : entry.path;
+        identity.append(this.el("strong", "server-entry-name", local && this.host?.machine ? this.host.machine : entry.label));
+        const directory = local ? this.desktopChoice?.path ?? entry.path : entry.path;
         if (directory) {
           const path = this.el("code", "server-root-path", directory);
           path.title = directory;
           identity.append(path);
         }
         if (entry.status) identity.append(this.el("span", "fine-print", entry.status));
-        open.append(this.icon(entry.id === "desktop" ? "remote" : "server"), identity);
+        open.append(this.icon(thisPc ? "remote" : "server"), identity);
         if (entry.canOpen) open.append(this.icon("chevron"));
         row.append(open);
         list.append(row);

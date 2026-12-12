@@ -8128,7 +8128,7 @@ async function scan(workspace, mode, reserved) {
         truncated = true;
         break;
       }
-      const item = path9.join(relative, entry.name), full = path9.join(absolute, entry.name);
+      const item = path9.posix.join(relative, entry.name), full = path9.join(absolute, entry.name);
       if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
       if (scanIgnored.has(entry.name.toLowerCase())) {
         if (!repositories) truncated = true;

@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T21:38:39+00:00",
-  "revision": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
-  "qualificationRevision": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
-  "sourceRevision": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
-  "sourceTree": "09bd2853949b6c1157295aebf7d7b99a0c9cfd45",
+  "generatedAt": "2026-12-12T22:08:54+00:00",
+  "revision": "7eec7aacd71fe7aeead9515492cb6ba027e0b600",
+  "qualificationRevision": "7eec7aacd71fe7aeead9515492cb6ba027e0b600",
+  "sourceRevision": "7eec7aacd71fe7aeead9515492cb6ba027e0b600",
+  "sourceTree": "481519b5b5ecba8ae18160c498d34eedcf7400ae",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f39276c85e63e6804e7987cae6eac6c2fed0720082944c64adc4fbf2361cb07b",
+  "runtimeArtifactDigest": "e8ff01da8505b261b657b9a29fbb5a36912e72613ff394ee932b304e88507159",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "34b4cb474764a90dab9010bd3e44989a0d800ed8c813f02f7dd2f37a9f7a6149",
-  "vsixBytes": 2236664,
+  "vsixSha256": "32e659c8e7ed2019ae3ec6826a5177e6c0cf817da66a4a3fea44aa0343b658d7",
+  "vsixBytes": 2243547,
   "validation": {
     "tests": {
-      "tests": 1424,
-      "pass": 1424,
+      "tests": 1435,
+      "pass": 1435,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-machine-archive-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-native-workbench-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "2ccb50ccae6e9f3b1834334bade3586b7321195c4d87bf8f15f94d1c3f060735",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "f39276c85e63e6804e7987cae6eac6c2fed0720082944c64adc4fbf2361cb07b",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
+    "head": "7eec7aacd71fe7aeead9515492cb6ba027e0b600",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-machine-archive-2026-12-12/validation.json"
+    "release/evidence/yed1z-native-workbench-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-machine-archive-2026-12-12",
-  "operationalIncrement": "Show archived chats only within the selected server or local PC. Keep the saved label, latest title and separate history filters in the browser and VS Code.",
+  "evidenceDirectory": "release/evidence/yed1z-native-workbench-2026-12-12",
+  "operationalIncrement": "Local file actions and embedded interactive terminals in VS Code. Group the verified Remote SSH host under This PC without changing its server binding.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-machine-archive-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-native-workbench-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "fdd7626a5720b1dbf77278bba3154e72aa40b07f",
-    "runtimeArtifactDigest": "2ccb50ccae6e9f3b1834334bade3586b7321195c4d87bf8f15f94d1c3f060735",
-    "vsixSha256": "98322f94c9259972ca975277afc8a2c558dca52ec30ba2040d845aba21d832b9",
-    "evidence": "release/evidence/yed1z-desktop-folder-2026-12-12/validation.json"
+    "sourceRevision": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
+    "runtimeArtifactDigest": "f39276c85e63e6804e7987cae6eac6c2fed0720082944c64adc4fbf2361cb07b",
+    "vsixSha256": "34b4cb474764a90dab9010bd3e44989a0d800ed8c813f02f7dd2f37a9f7a6149",
+    "evidence": "release/evidence/yed1z-machine-archive-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "f8ada2bdcd73fdb3c985f75f2dc33591d93135f8",
+    "sourceCommit": "7eec7aacd71fe7aeead9515492cb6ba027e0b600",
     "status": "qualified",
-    "runtimeArtifactDigest": "f39276c85e63e6804e7987cae6eac6c2fed0720082944c64adc4fbf2361cb07b",
-    "commit": "a54f3ec47472e6e3d5d3197ee9243719af7d82a7"
+    "runtimeArtifactDigest": "e8ff01da8505b261b657b9a29fbb5a36912e72613ff394ee932b304e88507159"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "a54f3ec47472e6e3d5d3197ee9243719af7d82a7",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49029060765"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "machine-archive",
+  "qualificationScope": "native-workbench",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

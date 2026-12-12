@@ -256,23 +256,23 @@ __export(extension_exports, {
 module.exports = __toCommonJS(extension_exports);
 
 // web/transport-limits.ts
-function isConversationTransfer(method, path15) {
-  if (typeof path15 !== "string") return false;
-  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path15) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path15) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path15);
+function isConversationTransfer(method, path17) {
+  if (typeof path17 !== "string") return false;
+  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path17) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path17) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path17);
 }
-function gatewayTimeoutMs(method, path15) {
-  return isConversationTransfer(method, path15) ? 3e5 : 12e4;
+function gatewayTimeoutMs(method, path17) {
+  return isConversationTransfer(method, path17) ? 3e5 : 12e4;
 }
 
 // vscode/src/extension.ts
-var vscode5 = __toESM(require("vscode"), 1);
-var import_node_crypto10 = require("node:crypto");
-var import_node_os11 = require("node:os");
-var import_node_path16 = __toESM(require("node:path"), 1);
+var vscode6 = __toESM(require("vscode"), 1);
+var import_node_crypto11 = require("node:crypto");
+var import_node_os13 = require("node:os");
+var import_node_path18 = __toESM(require("node:path"), 1);
 
 // web/download.ts
-function isDeliveryDownload(path15) {
-  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path15) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path15);
+function isDeliveryDownload(path17) {
+  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path17) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path17);
 }
 function downloadFilename(input) {
   const basename2 = input.replaceAll("\\", "/").split("/").pop() ?? "";
@@ -435,7 +435,7 @@ async function boundedJson(response) {
 async function consumeEvents(response, onEvent, signal) {
   if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) throw new Error("Streaming del gateway non disponibile.");
   const reader = response.body.getReader(), decoder = new TextDecoder();
-  let buffer = "", data = [], size = 0;
+  let buffer = "", data = [], size2 = 0;
   const dispatch = () => {
     if (data.length) {
       const parsed = JSON.parse(data.join("\n"));
@@ -443,14 +443,14 @@ async function consumeEvents(response, onEvent, signal) {
       onEvent(parsed);
     }
     data = [];
-    size = 0;
+    size2 = 0;
   };
   const line = (value2) => {
     if (!value2) dispatch();
     else if (value2.startsWith("data:")) {
       const text = value2.slice(5).replace(/^ /, "");
-      size += text.length;
-      if (size > 2e6) throw new Error("Evento troppo grande.");
+      size2 += text.length;
+      if (size2 > 2e6) throw new Error("Evento troppo grande.");
       data.push(text);
     }
   };
@@ -510,8 +510,8 @@ var GatewayClient = class {
     if (!response.ok) throw new Error(data?.error ?? "Connessione alla cartella di VS Code non riuscita.");
     return data;
   }
-  async request(method, path15, body, signal) {
-    const target = apiPath(path15);
+  async request(method, path17, body, signal) {
+    const target = apiPath(path17);
     const scopedPut = method === "PUT" && [
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/,
       /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
@@ -605,13 +605,13 @@ function previewSshImport(text) {
       for (const [key, value2] of block.values) if (!values.has(key)) values.set(key, value2);
       diagnostics.push(...block.diagnostics);
     }
-    const hostname5 = values.get("hostname") || alias, username = values.get("user"), rawPort = values.get("port"), proxyJump = values.get("proxyjump");
-    const valid = host.test(hostname5) && (!username || identifier.test(username)) && (!rawPort || /^\d{1,5}$/u.test(rawPort) && Number(rawPort) > 0 && Number(rawPort) <= 65535);
+    const hostname6 = values.get("hostname") || alias, username = values.get("user"), rawPort = values.get("port"), proxyJump = values.get("proxyjump");
+    const valid = host.test(hostname6) && (!username || identifier.test(username)) && (!rawPort || /^\d{1,5}$/u.test(rawPort) && Number(rawPort) > 0 && Number(rawPort) <= 65535);
     if (!valid) diagnostics.push("Host, utente o porta richiedono verifica manuale; nessuna espansione di variabili \xE8 eseguita.");
     if (proxyJump) diagnostics.push("ProxyJump richiede un alias gi\xE0 configurato e verificato sul coordinator.");
     const item = {
       alias,
-      hostname: host.test(hostname5) ? hostname5 : void 0,
+      hostname: host.test(hostname6) ? hostname6 : void 0,
       username: username && identifier.test(username) ? username : void 0,
       port: rawPort && /^\d{1,5}$/u.test(rawPort) ? Number(rawPort) : void 0,
       identityConfigured: values.has("identityfile"),
@@ -905,15 +905,15 @@ async function findCli(cli, name) {
   throw new Error(`Installa ${name} sulla macchina collegata a VS Code e riprova.`);
 }
 function personalEnvironment(overrides) {
-  const env5 = { ...process.env };
-  for (const key of Object.keys(env5)) if (overrides.includes(key.toUpperCase())) delete env5[key];
-  return env5;
+  const env6 = { ...process.env };
+  for (const key of Object.keys(env6)) if (overrides.includes(key.toUpperCase())) delete env6[key];
+  return env6;
 }
-async function claudeLoginStatus(executable, cwd, env5) {
+async function claudeLoginStatus(executable, cwd, env6) {
   const result2 = await exec(
     executable,
     ["auth", "status", "--json"],
-    { cwd, env: { ...env5, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+    { cwd, env: { ...env6, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
   ).catch((error) => ({ stdout: error?.stdout ?? "", failed: true }));
   try {
     const status = JSON.parse(result2.stdout);
@@ -955,26 +955,26 @@ async function openPersonalCli(cli, modelId, remoteControl = false) {
   const executable = await findCli(cli, name);
   const overrides = claude ? claudeOverrides : codexOverrides;
   const args = claude ? remoteControl ? ["--remote-control"] : [] : codexConfig;
-  const env5 = personalEnvironment(overrides);
+  const env6 = personalEnvironment(overrides);
   let subscription = false;
-  if (claude) subscription = await claudeLoginStatus(executable, cwd, env5) === "signed-in";
+  if (claude) subscription = await claudeLoginStatus(executable, cwd, env6) === "signed-in";
   else try {
     const { stdout, stderr } = await exec(
       executable,
       [...args, "login", "status"],
-      { cwd, env: { ...env5, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
+      { cwd, env: { ...env6, NO_COLOR: "1" }, timeout: 8e3, maxBuffer: 64 * 1024 }
     );
     subscription = [stdout.trim(), stderr.trim()].includes("Logged in using ChatGPT");
   } catch {
   }
   if (!subscription) throw new Error(`Accedi con il tuo abbonamento su questa macchina usando ${claude ? "claude auth login" : "codex login"}, poi riprova.`);
-  const launch = remoteControl ? "Avvia Controllo remoto" : `Apri ${name}`;
+  const launch2 = remoteControl ? "Avvia Controllo remoto" : `Apri ${name}`;
   const billing = claude ? "Uso incluso: mantieni disattivato l\u2019utilizzo extra nel tuo account Claude." : "Quote, crediti e ricarica seguono le impostazioni del profilo ChatGPT attivo in questo terminale.";
   const remoteDetail = remoteControl ? "Claude Code resta in esecuzione qui. Per continuare nel browser, apri il collegamento claude.ai mostrato nel terminale." : void 0;
   if (await vscode3.window.showInformationMessage(remoteControl ? "Avviare Claude Code con Controllo remoto?" : `Aprire ${name} con la tua sessione personale?`, {
     modal: true,
     detail: [[model, (0, import_node_os2.hostname)(), cwd].filter(Boolean).join(" \xB7 "), remoteDetail, billing].filter(Boolean).join("\n\n")
-  }, launch) !== launch) return false;
+  }, launch2) !== launch2) return false;
   showPersonalTerminal(remoteControl ? "Claude Code \xB7 Controllo remoto" : `${name} \xB7 Abbonamento`, folder?.uri ?? cwd, executable, overrides, args, model);
   return true;
 }
@@ -1052,10 +1052,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path15, before, after) {
+function writePatch(path17, before, after) {
   const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(before ?? ""), next = lines(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path15) ? JSON.stringify(prefix + path15) : prefix + path15;
+  const name = (prefix) => /[\s"\\]/.test(path17) ? JSON.stringify(prefix + path17) : prefix + path17;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -1090,7 +1090,7 @@ function writePatch(path15, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path15 };
+  return { text: patch, truncated, path: path17 };
 }
 
 // src/execution/workspace.ts
@@ -1407,7 +1407,7 @@ async function scan(workspace5, mode, reserved) {
         truncated = true;
         break;
       }
-      const item = import_node_path4.default.join(relative, entry.name), full = import_node_path4.default.join(absolute, entry.name);
+      const item = import_node_path4.default.posix.join(relative, entry.name), full = import_node_path4.default.join(absolute, entry.name);
       if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
       if (scanIgnored.has(entry.name.toLowerCase())) {
         if (!repositories) truncated = true;
@@ -1539,12 +1539,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path15, sha2562] of after) {
-    const previous = before.get(path15);
-    if (previous !== sha2562) changes.push({ path: path15, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path17, sha2562] of after) {
+    const previous = before.get(path17);
+    if (previous !== sha2562) changes.push({ path: path17, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path15, beforeSha256] of before) {
-    if (!after.has(path15)) changes.push({ path: path15, beforeSha256, sha256: null });
+  for (const [path17, beforeSha256] of before) {
+    if (!after.has(path17)) changes.push({ path: path17, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -1553,12 +1553,12 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path15, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path15),
-    rememberText: (path15, content) => {
+    canRememberText: (path17, size2) => texts.size < 256 && size2 <= 128e3 && bytes + size2 <= 2e6 && !workbenchProtectedPath(path17),
+    rememberText: (path17, content) => {
       if (content.includes(0)) return;
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path15, text);
+        texts.set(path17, text);
         bytes += content.length;
       } catch {
       }
@@ -1599,13 +1599,13 @@ var import_node_crypto4 = require("node:crypto");
 var MAX_OUTPUT = 96e3;
 var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]),n=Number(process.argv[2]||0);const p=cp.spawn(a[0],a.slice(1),{stdio:["inherit","inherit","inherit","ignore",...Array.from({length:n},(_,i)=>4+i)],shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
-  const env5 = {};
+  const env6 = {};
   for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
-    if (process.env[key] !== void 0) env5[key] = process.env[key];
+    if (process.env[key] !== void 0) env6[key] = process.env[key];
   }
-  env5.GIT_TERMINAL_PROMPT = "0";
-  env5.GIT_CONFIG_NOSYSTEM = "1";
-  return env5;
+  env6.GIT_TERMINAL_PROMPT = "0";
+  env6.GIT_CONFIG_NOSYSTEM = "1";
+  return env6;
 }
 async function runProcess(argv, options) {
   if (!argv.length || argv.length > (options.passFiles ? 24e3 : 100) || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
@@ -1629,10 +1629,10 @@ async function runProcess(argv, options) {
       detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore", ...options.passFiles ?? []]
     });
-    let output2 = "", size = 0, timedOut = false, cancelled = false, stopping = false;
+    let output2 = "", size2 = 0, timedOut = false, cancelled = false, stopping = false;
     const digest2 = (0, import_node_crypto4.createHash)("sha256");
     const append = (chunk) => {
-      size += chunk.length;
+      size2 += chunk.length;
       digest2.update(chunk);
       const text = chunk.toString("utf8");
       output2 = (output2 + text).slice(-MAX_OUTPUT);
@@ -1707,7 +1707,7 @@ async function runProcess(argv, options) {
         signal,
         timedOut,
         cancelled,
-        truncated: size > MAX_OUTPUT,
+        truncated: size2 > MAX_OUTPUT,
         outputSha256: digest2.digest("hex"),
         startedAt,
         finishedAt: (/* @__PURE__ */ new Date()).toISOString()
@@ -3560,10 +3560,10 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
 
 // vscode/src/editor-session.ts
 async function observeRegisteredDirectory(selectedPath) {
-  const path15 = await (0, import_promises15.realpath)(selectedPath);
-  const entry = await (0, import_promises15.lstat)(path15);
+  const path17 = await (0, import_promises15.realpath)(selectedPath);
+  const entry = await (0, import_promises15.lstat)(path17);
   if (!entry.isDirectory()) throw new Error("La cartella del server non \xE8 disponibile.");
-  return { path: path15, directoryIdentity: directoryIdentity(entry) };
+  return { path: path17, directoryIdentity: directoryIdentity(entry) };
 }
 var EditorSessions = class {
   selection;
@@ -3594,11 +3594,11 @@ var EditorSessions = class {
     this.assertDesktop(generation);
     return { mount: { ...root, deviceRoot: true }, home, generation, device };
   }
-  async desktopPath(path15) {
-    if (typeof path15 !== "string" || !path15 || path15.length > 4096 || path15.includes("\0"))
+  async desktopPath(path17) {
+    if (typeof path17 !== "string" || !path17 || path17.length > 4096 || path17.includes("\0"))
       throw new Error("Percorso del computer non valido.");
     const { mount, generation } = await this.desktopScope();
-    const folder = await editorChatDirectory(mount, path15, { allowLegacyRoot: true });
+    const folder = await editorChatDirectory(mount, path17, { allowLegacyRoot: true });
     this.assertDesktop(generation);
     return folder.path;
   }
@@ -3671,20 +3671,20 @@ var EditorSessions = class {
     const folder = await this.checkedDesktopFolder(scope, choice);
     return { proof, folder: folder.workspace === "." ? null : folder };
   }
-  // Only the user controls this VS Code terminal. Never accept shell arguments or commands from the webview.
-  async openDesktopTerminal(client, value2) {
+  // Both the embedded PTY and the native Explorer use the same validated target.
+  async authorizeDesktopTarget(client, value2) {
     const generation = this.generation;
     this.assertDesktop(generation);
     secureEditorEndpoint(client.endpoint);
-    const { userId, path: path15, choiceId, conversationId } = value2 ?? {};
+    const { userId, path: path17, choiceId, conversationId } = value2 ?? {};
     const validId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
-    if (!userId || !path15 || (conversationId === void 0 ? !validId(choiceId) : !validId(conversationId) || choiceId !== void 0))
+    if (!userId || !path17 || (conversationId === void 0 ? !validId(choiceId) : !validId(conversationId) || choiceId !== void 0))
       throw new Error("Scegli una cartella su Questo PC.");
     const url = "/api/bootstrap?threads=index&limit=1" + (conversationId ? "&selected=" + conversationId : "");
     const response = await client.request("GET", url, void 0, AbortSignal.timeout(15e3));
     const data = await boundedJson(response);
     if (!response.ok || data?.user?.id !== userId || !["admin", "operator"].includes(data.user.role))
-      throw new Error("Terminale riservato agli operatori. Verifica l\u2019accesso a YED1Z.");
+      throw new Error("Gli strumenti locali richiedono un operatore. Verifica l\u2019accesso a YED1Z.");
     this.assertDesktop(generation);
     let folder;
     if (conversationId) {
@@ -3695,7 +3695,7 @@ var EditorSessions = class {
         throw new Error("Questa conversazione non appartiene a questo computer.");
       const saved = chat.editorChatFolder;
       const directory = saved?.path ?? project.editorFolder.path;
-      if (directory !== path15) throw new Error("La cartella della conversazione \xE8 cambiata.");
+      if (directory !== path17) throw new Error("La cartella della conversazione \xE8 cambiata.");
       await this.desktopProof(client, project.id, scope);
       folder = await editorChatDirectory(scope.mount, directory);
       if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
@@ -3705,8 +3705,16 @@ var EditorSessions = class {
       folder = await this.checkedDesktopFolder(scope, choice);
     }
     this.assertDesktop(generation);
-    if (folder.path !== path15) throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
-    vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path15.basename)(folder.path), cwd: vscode4.Uri.file(folder.path) }).show();
+    if (folder.path !== path17) throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    return folder.path;
+  }
+  desktopTargetCurrent(endpoint2, userId, choiceId) {
+    return vscode4.workspace.isTrusted && supportsLocalProjectFolders() && this.desktopAccount?.endpoint === endpoint2 && this.desktopAccount.userId === userId && (!choiceId || this.desktopChoice?.id === choiceId);
+  }
+  // Native editor fallback for older panels. Only the user controls the terminal.
+  async openDesktopTerminal(client, value2) {
+    const path17 = await this.authorizeDesktopTarget(client, value2);
+    vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path15.basename)(path17), cwd: vscode4.Uri.file(path17) }).show();
   }
   async device() {
     const machineId = process.platform === "linux" ? await (0, import_promises15.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
@@ -3924,6 +3932,361 @@ var EditorSessions = class {
     this.connections.clear();
   }
 };
+
+// vscode/src/desktop-terminal.ts
+var import_node_crypto10 = require("node:crypto");
+var import_promises17 = require("node:fs/promises");
+var import_node_module = require("node:module");
+var import_node_os11 = require("node:os");
+var import_node_path16 = __toESM(require("node:path"), 1);
+var vscode5 = __toESM(require("vscode"), 1);
+var MAX_RUNNING = 4;
+var MAX_BUFFER = 256 * 1024;
+var IDLE_TIMEOUT = 30 * 60 * 1e3;
+var CLOSED_RETENTION = 5 * 60 * 1e3;
+function terminalModule() {
+  const root = vscode5.env.appRoot;
+  if (root && import_node_path16.default.isAbsolute(root)) {
+    const load = (0, import_node_module.createRequire)(import_node_path16.default.join(root, "package.json"));
+    for (const dir of ["node_modules", "node_modules.asar", "node_modules.asar.unpacked"]) {
+      try {
+        const addon = load(import_node_path16.default.join(root, dir, "node-pty"));
+        if (typeof addon.spawn === "function") return addon;
+      } catch {
+      }
+    }
+  }
+  throw new Error("Il terminale integrato non \xE8 disponibile in questa installazione di VS Code. Apri il terminale nativo.");
+}
+function desktopShell(platform, detected, source) {
+  const windows = platform === "win32";
+  const keys = new Map(Object.keys(source).map((key) => [windows ? key.toUpperCase() : key, key]));
+  const env6 = { TERM: "xterm-256color", COLORTERM: "truecolor" };
+  for (const key of [
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "SystemRoot",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ALLUSERSPROFILE",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "USERPROFILE",
+    "USERNAME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "PSModulePath"
+  ]) {
+    const actual = keys.get(windows ? key.toUpperCase() : key);
+    if (actual && source[actual] !== void 0) env6[key] = source[actual];
+  }
+  const host2 = windows ? import_node_path16.default.win32 : import_node_path16.default.posix;
+  const fallback = windows ? env6.ComSpec : env6.SHELL || "/bin/sh";
+  const shell = host2.isAbsolute(detected || "") ? detected : fallback;
+  if (!shell || !host2.isAbsolute(shell)) throw new Error("Configura una shell predefinita in VS Code.");
+  return { shell, env: env6 };
+}
+function launch(cwd, cols, rows) {
+  const { shell, env: env6 } = desktopShell(process.platform, vscode5.env.shell, process.env);
+  return terminalModule().spawn(shell, [], { name: "xterm-256color", cwd, cols, rows, env: env6 });
+}
+async function childDirectory(root, relative) {
+  if (relative === void 0 || relative === ".") return root;
+  if (typeof relative !== "string" || relative.length > 4096 || !relative.split("/").every(validFolderName) || workbenchProtectedPath(relative)) throw new Error("Scegli una sottocartella del percorso attivo.");
+  const cwd = import_node_path16.default.join(root, relative);
+  if (await (0, import_promises17.realpath)(cwd) !== cwd || !(await (0, import_promises17.lstat)(cwd)).isDirectory()) throw new Error("La sottocartella \xE8 cambiata.");
+  return cwd;
+}
+function readTarget(value2) {
+  const { userId, path: path17, choiceId, conversationId } = value2 ?? {};
+  const id = (v) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(v);
+  if (typeof userId === "string" && userId && typeof path17 === "string" && path17 && path17.length <= 4096) {
+    if (id(choiceId) && conversationId === void 0) return { userId, path: path17, choiceId };
+    if (id(conversationId) && choiceId === void 0) return { userId, path: path17, conversationId };
+  }
+  throw new Error("Scegli una cartella su Questo PC.");
+}
+function size(value2, min, max, fallback) {
+  if (value2 === void 0) return fallback;
+  if (typeof value2 !== "number" || !Number.isSafeInteger(value2)) throw new Error("Dimensione terminale non valida.");
+  return Math.max(min, Math.min(max, value2));
+}
+var DesktopTerminals = class {
+  sessions = /* @__PURE__ */ new Map();
+  generation = 0;
+  editor;
+  emit;
+  constructor(editor, emit) {
+    this.editor = editor;
+    this.emit = emit;
+  }
+  reconcile(endpoint2, user, bootstrap) {
+    if (!user || !["admin", "operator"].includes(user.role ?? "") || [...this.sessions.values()].some((item) => item.endpoint !== endpoint2 || item.target.userId !== user.id)) {
+      this.dispose();
+      return;
+    }
+    for (const item of this.sessions.values()) {
+      if (!this.current(item)) {
+        this.drop(item);
+        continue;
+      }
+      const id = item.target.conversationId;
+      if (!id || !bootstrap) continue;
+      const chat = bootstrap.conversations?.find((entry) => entry.id === id);
+      if (!chat) {
+        if (bootstrap.chatArchive?.ids && !bootstrap.chatArchive.ids.includes(id)) this.drop(item);
+        continue;
+      }
+      const project = bootstrap.projects?.find((entry) => entry.id === chat.projectId);
+      if (chat.ownerId !== user.id || chat.serverId || chat.serverScope || project?.ownerId !== user.id || project.serverId || project.targetId || !project.editorFolder?.deviceRoot || (chat.editorChatFolder?.path ?? project.editorFolder.path) !== item.target.path) this.drop(item);
+    }
+  }
+  current(item) {
+    return this.sessions.get(item.session.id) === item && this.editor.desktopTargetCurrent(item.endpoint, item.target.userId, item.target.choiceId);
+  }
+  drop(item) {
+    this.sessions.delete(item.session.id);
+    clearTimeout(item.timer);
+    clearTimeout(item.flush);
+    for (const listener of item.listeners) listener.dispose();
+    if (item.session.status === "running") {
+      try {
+        item.process.kill();
+      } catch {
+      }
+    }
+  }
+  flush(item) {
+    clearTimeout(item.flush);
+    item.flush = void 0;
+    if (!item.pending) return;
+    const chunk = item.pending;
+    item.pending = "";
+    item.buffer = (item.buffer + chunk).slice(-MAX_BUFFER);
+    item.session.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    this.emit({
+      id: 0,
+      ownerId: item.target.userId,
+      type: "terminal.output",
+      createdAt: item.session.updatedAt,
+      data: { sessionId: item.session.id, seq: ++item.seq, chunk }
+    });
+  }
+  idle(item) {
+    clearTimeout(item.timer);
+    item.timer = setTimeout(() => {
+      try {
+        item.process.kill();
+      } catch {
+        this.drop(item);
+      }
+    }, IDLE_TIMEOUT).unref();
+  }
+  open(endpoint2, target, cwd, cols, rows) {
+    const records = [...this.sessions.values()];
+    if (records.filter((item2) => item2.session.status === "running").length >= MAX_RUNNING)
+      throw new Error("Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.");
+    const closed = records.filter((item2) => item2.session.status === "closed");
+    if (closed.length >= MAX_RUNNING) this.drop(closed[0]);
+    const pty = launch(cwd, cols, rows);
+    const now2 = (/* @__PURE__ */ new Date()).toISOString();
+    const session = {
+      id: "desktop-" + (0, import_node_crypto10.randomUUID)(),
+      serverId: "desktop",
+      serverLabel: (0, import_node_os11.hostname)(),
+      kind: "local",
+      cwd,
+      cols,
+      rows,
+      status: "running",
+      createdAt: now2,
+      updatedAt: now2
+    };
+    const item = { session, endpoint: endpoint2, target, process: pty, checkedAt: Date.now(), buffer: "", pending: "", seq: 0, listeners: [] };
+    this.sessions.set(session.id, item);
+    this.idle(item);
+    item.listeners.push(pty.onData((data) => {
+      if (!this.current(item)) {
+        this.drop(item);
+        return;
+      }
+      item.pending += data;
+      if (item.pending.length >= 8192) this.flush(item);
+      else item.flush ??= setTimeout(() => {
+        if (this.current(item)) this.flush(item);
+        else this.drop(item);
+      }, 16);
+    }), pty.onExit(({ exitCode, signal }) => {
+      clearTimeout(item.timer);
+      session.status = "closed";
+      if (!this.current(item)) {
+        this.drop(item);
+        return;
+      }
+      this.flush(item);
+      session.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      session.exitCode = exitCode;
+      session.signal = signal ? String(signal) : null;
+      this.emit({
+        id: 0,
+        ownerId: target.userId,
+        type: "terminal.closed",
+        createdAt: session.updatedAt,
+        data: { sessionId: session.id, exitCode, signal: session.signal }
+      });
+      item.timer = setTimeout(() => this.drop(item), CLOSED_RETENTION).unref();
+    }));
+    return { ...session };
+  }
+  async request(client, value2, action, message) {
+    const target = readTarget(value2);
+    const { endpoint: endpoint2 } = client, generation = this.generation;
+    const matches = (item2) => item2.endpoint === endpoint2 && item2.target.userId === target.userId && item2.target.choiceId === target.choiceId && item2.target.conversationId === target.conversationId && item2.target.path === target.path;
+    const check = () => {
+      if (this.generation !== generation || !this.editor.desktopTargetCurrent(endpoint2, target.userId, target.choiceId))
+        throw new Error("La sessione o la cartella di Questo PC \xE8 cambiata.");
+    };
+    for (const item2 of this.sessions.values()) if (!this.current(item2)) this.drop(item2);
+    check();
+    const authorize = async () => {
+      try {
+        const directory = await this.editor.authorizeDesktopTarget(client, target);
+        check();
+        if (directory !== target.path) throw new Error("La cartella del terminale \xE8 cambiata.");
+        return directory;
+      } catch (error) {
+        if (generation === this.generation) {
+          for (const item2 of this.sessions.values()) if (matches(item2)) this.drop(item2);
+        }
+        throw error;
+      }
+    };
+    if (action === "list") {
+      await authorize();
+      return { sessions: [...this.sessions.values()].filter(matches).map((item2) => ({ ...item2.session })) };
+    }
+    if (action === "open") {
+      const cwd = await childDirectory(await authorize(), message.relativePath);
+      check();
+      return this.open(endpoint2, target, cwd, size(message.cols, 10, 400, 100), size(message.rows, 4, 200, 30));
+    }
+    const item = typeof message.sessionId === "string" && this.sessions.get(message.sessionId);
+    if (!item || !matches(item)) throw new Error("Sessione terminale non disponibile per questa cartella.");
+    if (action === "close") {
+      this.drop(item);
+      return;
+    }
+    if (action === "snapshot" || Date.now() - item.checkedAt > 5e3) {
+      await authorize();
+      if (!this.current(item)) throw new Error("La sessione terminale \xE8 chiusa.");
+      item.checkedAt = Date.now();
+    }
+    if (action === "snapshot") {
+      this.flush(item);
+      return { ...item.session, buffer: item.buffer, seq: item.seq };
+    }
+    if (item.session.status !== "running") throw new Error("La sessione terminale \xE8 chiusa.");
+    if (action === "input") {
+      if (typeof message.data !== "string" || !message.data || Buffer.byteLength(message.data) > 16384)
+        throw new Error("Input terminale non valido o troppo grande.");
+      item.process.write(message.data);
+      this.idle(item);
+      return;
+    }
+    if (action === "resize") {
+      const cols = size(message.cols, 10, 400, item.session.cols), rows = size(message.rows, 4, 200, item.session.rows);
+      item.process.resize(cols, rows);
+      Object.assign(item.session, { cols, rows, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+      this.idle(item);
+      return { ...item.session };
+    }
+    throw new Error("Azione terminale non valida.");
+  }
+  dispose() {
+    this.generation++;
+    for (const session of this.sessions.values()) this.drop(session);
+  }
+};
+
+// vscode/src/desktop-files.ts
+var import_node_fs5 = require("node:fs");
+var import_promises18 = require("node:fs/promises");
+var import_node_os12 = require("node:os");
+var import_node_path17 = __toESM(require("node:path"), 1);
+function portablePath(value2) {
+  return value2.length <= 4096 && !workbenchProtectedPath(value2) && value2.split("/").every((part) => part && part !== "." && part !== ".." && !/[:\\\p{Cc}]/u.test(part) && (process.platform !== "win32" || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
+}
+async function desktopFiles(root, action, relativePath2, cursor) {
+  if (typeof relativePath2 !== "string" || cursor !== void 0 && (action !== "list" || typeof cursor !== "string" || !/^[a-zA-Z0-9_-]{1,2048}$/u.test(cursor)))
+    throw new Error("Richiesta Explorer non valida.");
+  if (action !== "find" && !(action === "list" && (relativePath2 === "" || relativePath2 === ".")) && !portablePath(relativePath2))
+    throw new Error("Percorso non consentito per questa cartella.");
+  if (workbenchProtectedPath(root) || root !== await (0, import_promises18.realpath)(root) || root === import_node_path17.default.parse(root).root)
+    throw new Error("Scegli una cartella di lavoro valida.");
+  if (process.platform === "win32") {
+    const fromProfile = import_node_path17.default.relative(await (0, import_promises18.realpath)((0, import_node_os12.homedir)()), root);
+    if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path17.default.isAbsolute(fromProfile))
+      throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
+  }
+  const signal = AbortSignal.timeout(15e3);
+  if (action === "list" || action === "find") {
+    const result2 = await executeWorkbenchRead({
+      target: { id: "desktop", nodeId: "editor", kind: "local", workspaceRoot: root, commands: [] },
+      signal,
+      approve: async () => false,
+      operation: action === "list" ? { kind: "browse-directory", path: relativePath2 || ".", cursor } : { kind: "scan-workbench", query: relativePath2 }
+    });
+    if (action === "list") return result2.data;
+    const scan2 = result2.data;
+    return { ...scan2, path: root, omitted: 0 };
+  }
+  const workspace5 = new Workspace(root, signal);
+  if (action === "open") {
+    await workspace5.read(relativePath2);
+    const file = await workspace5.resolve(relativePath2);
+    if (file !== await (0, import_promises18.realpath)(file)) throw new Error("Il file \xE8 cambiato. Aggiorna la cartella.");
+    const vscode7 = require("vscode");
+    const document = await vscode7.workspace.openTextDocument(vscode7.Uri.file(file));
+    await vscode7.window.showTextDocument(document, { preview: true });
+    return;
+  }
+  if (action !== "file" && action !== "directory") throw new Error("Azione Explorer non valida.");
+  const name = import_node_path17.default.posix.basename(relativePath2);
+  if (!validFolderName(name)) throw new Error("Inserisci un nome, senza percorso.");
+  const directory = await workspace5.resolve(import_node_path17.default.posix.dirname(relativePath2));
+  const parent = await (0, import_promises18.lstat)(directory);
+  if (!parent.isDirectory() || parent.isSymbolicLink() || directory !== await (0, import_promises18.realpath)(directory))
+    throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
+  const handle = process.platform === "linux" ? await (0, import_promises18.open)(directory, import_node_fs5.constants.O_RDONLY | import_node_fs5.constants.O_DIRECTORY | import_node_fs5.constants.O_NOFOLLOW) : void 0;
+  try {
+    if (handle) {
+      const current = await handle.stat();
+      if (current.dev !== parent.dev || current.ino !== parent.ino) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
+    }
+    const dest = import_node_path17.default.join(handle ? "/proc/self/fd/" + handle.fd : directory, name);
+    if (action === "directory") await (0, import_promises18.mkdir)(dest, { mode: 448 });
+    else await (await (0, import_promises18.open)(dest, "wx", 384)).close();
+  } catch (reason) {
+    if (reason.code === "EEXIST") throw new Error("Esiste gi\xE0 una voce con questo nome.");
+    throw reason;
+  } finally {
+    await handle?.close();
+  }
+}
 
 // src/shared/request-steps.ts
 var nextInstruction = /(?:[.!?;,]\s+(?:(?:e|and)\s+)?(?:(?:poi|then|quindi)\s+)?|\s+(?:(?:e|and)(?:\s+(?:poi|then))?|poi|quindi|then)\s+)(?=(?:cerca|cercami|trova|consulta|vedi|guarda|migliora|implementa|correggi|sistema|dimmi|spiegami|riassumi|confronta|leggi|apri|ispeziona|elenca|scrivi|salva|crea|prepara|redigi|genera|aggiungi|aggiorna|modifica|esegui|lancia|avvia|testa|search|find|look up|check|fix|implement|tell me|explain|summarize|compare|read|open|inspect|list|write|save|create|prepare|draft|generate|add|update|edit|run|execute|test)\b)/iu;
@@ -4407,7 +4770,7 @@ function classifyRequest(text, options = {}) {
 }
 
 // vscode/src/extension.ts
-var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto10.createHash)("sha256").update(endpoint2).digest("hex");
+var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto11.createHash)("sha256").update(endpoint2).digest("hex");
 var GatewayNotConfigured = class extends Error {
 };
 var CommandView = class {
@@ -4418,22 +4781,29 @@ var CommandView = class {
   context;
   hostSubscription;
   editorSessions;
+  terminals;
   constructor(context) {
     this.context = context;
     this.editorSessions = new EditorSessions(context);
-    this.hostSubscription = vscode5.workspace.onDidChangeWorkspaceFolders(() => {
+    this.terminals = new DesktopTerminals(this.editorSessions, (event) => {
+      void this.post({ type: "desktop-terminal-event", event });
+    });
+    this.hostSubscription = vscode6.workspace.onDidChangeWorkspaceFolders(() => {
       void this.postHost();
     });
-    const activeEditor = vscode5.window.onDidChangeActiveTextEditor?.(() => {
+    const activeEditor = vscode6.window.onDidChangeActiveTextEditor?.(() => {
       void this.postHost();
     });
     if (activeEditor) context.subscriptions.push(activeEditor);
-    const trust = vscode5.workspace.onDidGrantWorkspaceTrust?.(() => {
+    const trust = vscode6.workspace.onDidGrantWorkspaceTrust?.(() => {
       void this.postHost();
     });
     if (trust) context.subscriptions.push(trust);
     const secretChanges = context.secrets.onDidChange?.((event) => {
-      if (event.key === keyName(this.endpoint())) this.editorSessions.dispose();
+      if (event.key === keyName(this.endpoint())) {
+        this.terminals.dispose();
+        this.editorSessions.dispose();
+      }
     });
     if (secretChanges) context.subscriptions.push(secretChanges);
   }
@@ -4444,38 +4814,40 @@ var CommandView = class {
     return this.view?.webview.postMessage(message);
   }
   async postHost() {
-    const folders = (vscode5.workspace.workspaceFolders ?? []).map((folder) => ({
+    const folders = (vscode6.workspace.workspaceFolders ?? []).map((folder) => ({
       name: folder.name,
       path: ["file", "vscode-remote"].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
       scheme: folder.uri.scheme
     }));
     const workspace5 = folders.map((folder) => folder.name).join(", ");
-    const host2 = vscode5.env.remoteName ? `Host remoto (${vscode5.env.remoteName})` : "Host locale";
+    const host2 = vscode6.env.remoteName ? `Host remoto (${vscode6.env.remoteName})` : "Host locale";
     let machine;
     try {
-      machine = (0, import_node_os11.hostname)();
+      machine = (0, import_node_os13.hostname)();
     } catch {
     }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
+    const identity = vscode6.workspace.isTrusted && runsOnEditorHost() && vscode6.env.remoteName === "ssh-remote" ? await editorMachineIdentity().catch(() => void 0) : void 0;
     const context = {
       endpoint: this.endpoint(),
       host: host2,
       workspace: workspace5,
       scope: "editor",
       folders,
-      trusted: vscode5.workspace.isTrusted,
+      trusted: vscode6.workspace.isTrusted,
       workspaceHost: runsOnEditorHost(),
+      ...identity ? { editorMachineIdentity: identity } : {},
       ...supportsLocalProjectFolders() ? { localFolderPicker: true } : {},
       ...await this.editorSessions.desktop().catch(() => void 0),
       ...activeFolder ? { activeFolder } : {},
       ...machine ? { machine } : {},
-      ...vscode5.env.remoteName ? { remoteName: vscode5.env.remoteName } : {}
+      ...vscode6.env.remoteName ? { remoteName: vscode6.env.remoteName } : {}
     };
     return this.post({ type: "host-context", ...context });
   }
   async resolveWebviewView(view) {
     this.view = view;
-    const assets = vscode5.Uri.joinPath(this.context.extensionUri, "web");
+    const assets = vscode6.Uri.joinPath(this.context.extensionUri, "web");
     const subscription = view.webview.onDidReceiveMessage((raw2) => {
       void this.message(raw2);
     });
@@ -4487,12 +4859,13 @@ var CommandView = class {
       }
     });
     view.webview.options = { enableScripts: true, localResourceRoots: [assets] };
-    const raw = Buffer.from(await vscode5.workspace.fs.readFile(vscode5.Uri.joinPath(assets, "index.html"))).toString("utf8");
-    const nonce = (0, import_node_crypto10.randomBytes)(18).toString("base64");
+    const raw = Buffer.from(await vscode6.workspace.fs.readFile(vscode6.Uri.joinPath(assets, "index.html"))).toString("utf8");
+    const nonce = (0, import_node_crypto11.randomBytes)(18).toString("base64");
     const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
-    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode5.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
+    view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode6.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
   abortAll() {
+    this.terminals.dispose();
     for (const controller of this.requests.values()) controller.abort();
     this.requests.clear();
     this.stream?.abort();
@@ -4503,9 +4876,9 @@ var CommandView = class {
     if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint2, token);
   }
-  async openDesktopRoot(path15) {
-    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path15));
-    if (opened === "unchanged") await vscode5.commands.executeCommand("workbench.view.explorer");
+  async openDesktopRoot(path17) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path17));
+    if (opened === "unchanged") await vscode6.commands.executeCommand("workbench.view.explorer");
     return opened;
   }
   async openProjectFolder(value2) {
@@ -4537,7 +4910,7 @@ var CommandView = class {
     );
     const access3 = await boundedJson(response);
     if (!response.ok || !access3?.userId) throw new Error(access3?.error || "Progetto non disponibile.");
-    const pref = "yed1z.localProjectFolder." + (0, import_node_crypto10.createHash)("sha256").update(JSON.stringify([endpoint2, access3.userId, projectId])).digest("hex");
+    const pref = "yed1z.localProjectFolder." + (0, import_node_crypto11.createHash)("sha256").update(JSON.stringify([endpoint2, access3.userId, projectId])).digest("hex");
     const checkSession = async () => {
       if (this.endpoint() !== endpoint2 || await this.context.secrets.get(authKey) !== token) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Ripeti la scelta.");
     };
@@ -4620,7 +4993,25 @@ var CommandView = class {
       return;
     }
     if (message.type === "openExtensions") {
-      await vscode5.commands.executeCommand("workbench.view.extensions");
+      await vscode6.commands.executeCommand("workbench.view.extensions");
+      return;
+    }
+    if ((message.type === "desktopPty" || message.type === "desktopFiles") && typeof message.id === "string" && message.id.length <= 120) {
+      const view = this.view;
+      try {
+        const client = await this.client();
+        if (!view || this.view !== view || !vscode6.workspace.isTrusted) throw new Error("Apri una finestra attendibile di VS Code.");
+        const data = message.type === "desktopPty" ? await this.terminals.request(client, message.target, message.action, message) : await desktopFiles(await this.editorSessions.authorizeDesktopTarget(client, message.target), message.action, message.relativePath, message.cursor);
+        if (this.view === view) await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+      } catch (error) {
+        if (this.view === view) await this.post({
+          type: "api.result",
+          id: message.id,
+          ok: false,
+          status: 400,
+          data: { code: "desktop_workspace", error: error instanceof Error ? error.message : "Operazione locale non riuscita." }
+        });
+      }
       return;
     }
     if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "chooseDesktopWorkspace" || message.type === "openDesktopTerminal" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
@@ -4637,15 +5028,15 @@ var CommandView = class {
       return;
     }
     if (message.type === "openCockpit") {
-      const path15 = message.path === "/" ? "/" : "/cockpit";
-      await vscode5.env.openExternal(vscode5.Uri.parse(gatewayUrl(this.endpoint()) + path15));
+      const path17 = message.path === "/" ? "/" : "/cockpit";
+      await vscode6.env.openExternal(vscode6.Uri.parse(gatewayUrl(this.endpoint()) + path17));
       return;
     }
     if (message.type === "copyText") {
       const id2 = typeof message.id === "string" && message.id.length <= 120 ? message.id : void 0;
       try {
         if (typeof message.text !== "string" || Buffer.byteLength(message.text) > 16e6) throw new Error("Invalid clipboard payload");
-        await vscode5.env.clipboard.writeText(message.text);
+        await vscode6.env.clipboard.writeText(message.text);
         if (id2) await this.post({ type: "api.result", id: id2, ok: true, status: 200 });
       } catch {
         if (id2) await this.post({ type: "api.result", id: id2, ok: false, status: 400, data: { code: "clipboard", error: "Copia negli appunti non riuscita." } });
@@ -4653,8 +5044,8 @@ var CommandView = class {
       return;
     }
     if (message.type === "openDiff" && typeof message.text === "string" && Buffer.byteLength(message.text) <= 2e6) {
-      const document = await vscode5.workspace.openTextDocument({ language: "diff", content: message.text });
-      await vscode5.window.showTextDocument(document, { preview: true });
+      const document = await vscode6.workspace.openTextDocument({ language: "diff", content: message.text });
+      await vscode6.window.showTextDocument(document, { preview: true });
       return;
     }
     if (message.type === "attachSelection") {
@@ -4664,14 +5055,14 @@ var CommandView = class {
     if (message.type === "saveFile") {
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
-        const name = import_node_path16.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
+        const name = import_node_path18.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
-        const destination = await vscode5.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode5.Uri.file(name) });
+        const destination = await vscode6.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode6.Uri.file(name) });
         if (!destination) {
           await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
         }
-        await vscode5.workspace.fs.writeFile(destination, Buffer.from(message.content, "utf8"));
+        await vscode6.workspace.fs.writeFile(destination, Buffer.from(message.content, "utf8"));
         await this.post({ type: "savedFile", ok: true });
       } catch (error) {
         await this.post({ type: "savedFile", ok: false, error: error instanceof Error ? error.message : "Esportazione non riuscita." });
@@ -4694,7 +5085,7 @@ var CommandView = class {
     if (message.type === "openAuth" && typeof message.url === "string") {
       try {
         const url = new URL(message.url);
-        if (url.protocol === "https:" && !url.port && !url.username && !url.password && ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"].includes(url.hostname)) await vscode5.env.openExternal(vscode5.Uri.parse(url.href));
+        if (url.protocol === "https:" && !url.port && !url.username && !url.password && ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"].includes(url.hostname)) await vscode6.env.openExternal(vscode6.Uri.parse(url.href));
       } catch {
       }
       return;
@@ -4715,9 +5106,9 @@ var CommandView = class {
           return;
         }
         const bytes = await downloadBytes(response2);
-        const destination = await vscode5.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode5.Uri.file(name) });
+        const destination = await vscode6.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode6.Uri.file(name) });
         controller.signal.throwIfAborted();
-        if (destination) await vscode5.workspace.fs.writeFile(destination, bytes);
+        if (destination) await vscode6.workspace.fs.writeFile(destination, bytes);
         await this.post({ type: "api.result", id, ok: true, status: 200 });
         return;
       }
@@ -4734,7 +5125,7 @@ var CommandView = class {
         return;
       }
       const personalPreference = method === "PATCH" && ["/api/me/appearance", "/api/me/position"].includes(endpointPath) || method === "POST" && (endpointPath === "/api/me/views" || /^\/api\/me\/deliveries\/[a-zA-Z0-9_-]+\/read$/.test(endpointPath)) || method === "DELETE" && /^\/api\/me\/views\/view_[a-f0-9]{32}$/.test(endpointPath);
-      if (method !== "GET" && !vscode5.workspace.isTrusted && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
+      if (method !== "GET" && !vscode6.workspace.isTrusted && !personalPreference) throw new Error("Rendi attendibile il workspace prima di inviare attivit\xE0 o file al gateway.");
       let body = message.body;
       let editorSelection;
       const client = await this.client();
@@ -4793,7 +5184,7 @@ var CommandView = class {
       if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const account = { ...body };
         if (account.requestSecret === true) {
-          const secret = await vscode5.window.showInputBox({ title: "YED1Z \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });
+          const secret = await vscode6.window.showInputBox({ title: "YED1Z \xB7 Chiave del provider", prompt: "La chiave viene inviata al gateway e non entra nel webview.", password: true, ignoreFocusOut: true });
           if (!secret) throw new Error("Inserimento della chiave annullato.");
           account.secret = secret;
         }
@@ -4803,7 +5194,7 @@ var CommandView = class {
       if ((method === "POST" && endpointPath === "/api/git-profiles" || method === "PATCH" && /^\/api\/git-profiles\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
         const profile = { ...body };
         if (profile.requestSecret === true) {
-          const token = await vscode5.window.showInputBox({ title: "YED1Z \xB7 Token Git", prompt: "La credenziale viene inviata al gateway configurato e non entra nel webview.", password: true, ignoreFocusOut: true, validateInput: (value2) => value2.length > 16e3 ? "Token troppo lungo." : !value2.trim() ? "Inserisci il token o annulla." : null });
+          const token = await vscode6.window.showInputBox({ title: "YED1Z \xB7 Token Git", prompt: "La credenziale viene inviata al gateway configurato e non entra nel webview.", password: true, ignoreFocusOut: true, validateInput: (value2) => value2.length > 16e3 ? "Token troppo lungo." : !value2.trim() ? "Inserisci il token o annulla." : null });
           if (!token?.trim()) throw new Error("Inserimento del token Git annullato.");
           profile.token = token;
         } else if (typeof profile.token === "string" && profile.token !== "") {
@@ -4815,7 +5206,7 @@ var CommandView = class {
       if (method === "POST" && /^\/api\/accounts\/[a-zA-Z0-9_-]+\/login\/respond$/.test(endpointPath) && body && typeof body === "object" && !Array.isArray(body)) {
         const response2 = { ...body };
         if (response2.requestCode === true) {
-          const code = await vscode5.window.showInputBox({ title: "YED1Z \xB7 Risposta di autorizzazione", prompt: "Incolla il codice o URL restituito dal provider dopo il login.", password: true, ignoreFocusOut: true, validateInput: (value2) => value2.trim().length > 4096 ? "Risposta troppo lunga." : null });
+          const code = await vscode6.window.showInputBox({ title: "YED1Z \xB7 Risposta di autorizzazione", prompt: "Incolla il codice o URL restituito dal provider dopo il login.", password: true, ignoreFocusOut: true, validateInput: (value2) => value2.trim().length > 4096 ? "Risposta troppo lunga." : null });
           if (!code?.trim()) throw new Error("Inserimento del codice annullato.");
           response2.code = code.trim();
         }
@@ -4831,8 +5222,10 @@ var CommandView = class {
       }
       if (method === "GET" && endpointPath.split("?")[0] === "/api/bootstrap" && response.ok && !controller.signal.aborted) {
         const bootstrap = data;
+        this.terminals.reconcile(client.endpoint, bootstrap.user, bootstrap);
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client, bootstrap.projects, bootstrap.user.id);
       }
+      if (response.status === 401) this.terminals.dispose();
       if (editorSelection) {
         if (response.ok) await this.editorSessions.remember(client, data, editorSelection, response.status === 201, response.headers.get("X-Yed1z-Editor-Key-Digest"));
         else if (response.status < 500) await this.editorSessions.discardDesktop(client, editorSelection.mount);
@@ -4891,13 +5284,13 @@ var CommandView = class {
   async doConfigure() {
     const saved = this.context.globalState.get("yed1z.endpoints", []);
     let value2;
-    if (saved.length && typeof vscode5.window.showQuickPick === "function") {
+    if (saved.length && typeof vscode6.window.showQuickPick === "function") {
       const choices = saved.map((endpoint3) => ({ label: endpoint3, description: endpoint3 === this.endpoint() ? "Gateway in uso" : "Gateway salvato", endpoint: endpoint3 }));
-      const pick = await vscode5.window.showQuickPick([...choices, { label: "Aggiungi un gateway", description: "", endpoint: "" }], { title: "YED1Z \xB7 Gateway dell\u2019editor" });
+      const pick = await vscode6.window.showQuickPick([...choices, { label: "Aggiungi un gateway", description: "", endpoint: "" }], { title: "YED1Z \xB7 Gateway dell\u2019editor" });
       if (!pick) return;
       value2 = pick.endpoint || void 0;
     }
-    if (!value2) value2 = await vscode5.window.showInputBox({ title: "YED1Z \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale YED1Z. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value3) => {
+    if (!value2) value2 = await vscode6.window.showInputBox({ title: "YED1Z \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale YED1Z. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value3) => {
       try {
         gatewayUrl(value3);
         return null;
@@ -4907,7 +5300,7 @@ var CommandView = class {
     } });
     if (!value2) return;
     const endpoint2 = gatewayUrl(value2), previous = await this.context.secrets.get(keyName(endpoint2));
-    const entered = await vscode5.window.showInputBox({ title: "YED1Z \xB7 Chiave personale", password: true, ignoreFocusOut: true, prompt: previous ? "Lascia vuoto per conservare la chiave salvata." : "La chiave resta in VS Code SecretStorage." });
+    const entered = await vscode6.window.showInputBox({ title: "YED1Z \xB7 Chiave personale", password: true, ignoreFocusOut: true, prompt: previous ? "Lascia vuoto per conservare la chiave salvata." : "La chiave resta in VS Code SecretStorage." });
     if (entered === void 0) return;
     const token = entered || previous;
     if (!token) return;
@@ -4922,28 +5315,28 @@ var CommandView = class {
       await this.context.globalState.update("yed1z.endpoints", [endpoint2, ...saved.filter((item) => item !== endpoint2)].slice(0, 25));
       await this.postHost();
       await this.post({ type: "configured" });
-      void vscode5.window.showInformationMessage("YED1Z \xE8 collegato. Progetti, conversazioni e squadre sono condivisi con il portale.");
+      void vscode6.window.showInformationMessage("YED1Z \xE8 collegato. Progetti, conversazioni e squadre sono condivisi con il portale.");
     } catch (error) {
-      void vscode5.window.showErrorMessage(error instanceof Error ? error.message : "Gateway non raggiungibile.");
+      void vscode6.window.showErrorMessage(error instanceof Error ? error.message : "Gateway non raggiungibile.");
     }
   }
   async addSelection() {
-    if (!vscode5.workspace.isTrusted) {
-      void vscode5.window.showErrorMessage("Rendi attendibile il workspace prima di trasferire una selezione.");
+    if (!vscode6.workspace.isTrusted) {
+      void vscode6.window.showErrorMessage("Rendi attendibile il workspace prima di trasferire una selezione.");
       return;
     }
-    const editor = vscode5.window.activeTextEditor;
+    const editor = vscode6.window.activeTextEditor;
     if (!editor || editor.selection.isEmpty) return;
     const content = editor.document.getText(editor.selection);
     if (Buffer.byteLength(content) > 1e6) {
-      void vscode5.window.showErrorMessage("La selezione supera 1 MB.");
+      void vscode6.window.showErrorMessage("La selezione supera 1 MB.");
       return;
     }
-    await vscode5.commands.executeCommand("haloforge.chat.focus");
-    await this.post({ type: "selection", name: vscode5.workspace.asRelativePath(editor.document.uri), content });
+    await vscode6.commands.executeCommand("haloforge.chat.focus");
+    await this.post({ type: "selection", name: vscode6.workspace.asRelativePath(editor.document.uri), content });
   }
   async openPortal() {
-    await vscode5.env.openExternal(vscode5.Uri.parse(gatewayUrl(this.endpoint()) + "/control"));
+    await vscode6.env.openExternal(vscode6.Uri.parse(gatewayUrl(this.endpoint()) + "/control"));
   }
   dispose() {
     this.hostSubscription.dispose();
@@ -4955,11 +5348,11 @@ function activate(context) {
   const view = new CommandView(context);
   context.subscriptions.push(
     view,
-    vscode5.window.registerWebviewViewProvider("haloforge.chat", view, { webviewOptions: { retainContextWhenHidden: true } }),
-    vscode5.commands.registerCommand("haloforge.open", () => vscode5.commands.executeCommand("haloforge.chat.focus")),
-    vscode5.commands.registerCommand("yed1z.configure", () => view.configure()),
-    vscode5.commands.registerCommand("haloforge.addSelection", () => view.addSelection()),
-    vscode5.commands.registerCommand("yed1z.openPortal", () => view.openPortal())
+    vscode6.window.registerWebviewViewProvider("haloforge.chat", view, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode6.commands.registerCommand("haloforge.open", () => vscode6.commands.executeCommand("haloforge.chat.focus")),
+    vscode6.commands.registerCommand("yed1z.configure", () => view.configure()),
+    vscode6.commands.registerCommand("haloforge.addSelection", () => view.addSelection()),
+    vscode6.commands.registerCommand("yed1z.openPortal", () => view.openPortal())
   );
 }
 function deactivate() {

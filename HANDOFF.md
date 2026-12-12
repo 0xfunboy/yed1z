@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Explorer e terminale su Questo PC**
+
+Il candidato `e8ff01da8505` dai sorgenti `7eec7aacd71f` ha superato 1435 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-native-workbench-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il terminale interattivo di **Questo PC** gira dentro YED1Z. L’Explorer locale ha gli stessi cinque pulsanti del server. In Remote SSH una macchina verificata compare sotto Questo PC e conserva registrazione e cronologia. Verificati in VS Code su Linux input, percorso, output, riconnessione e comandi della chat con approvazione separata. Percorsi e configurazione della shell Windows e contesto Remote SSH simulati.
+
 **12 dicembre 2026 · Archivio per PC e server**
 
 Il candidato `f39276c85e63` dai sorgenti `f8ada2bdcd73` ha superato 1424 test, 73 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-machine-archive-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `f39276c85e63` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. L’archivio della macchina è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `f39276c85e63` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. L’archivio della macchina è stato verificato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 Il filtro **Archiviate** compare nella cronologia del PC o del server quando sono presenti chat associate alla macchina. Le conversazioni prive di un riferimento univoco restano salvate e non vengono elencate. Le prove usano macchine di test con percorsi identici. Il VSIX è stato collaudato su Linux, con percorsi Windows simulati.
 
