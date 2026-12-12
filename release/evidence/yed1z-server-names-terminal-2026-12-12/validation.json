@@ -1,0 +1,107 @@
+{
+  "scope": "server-names-terminal",
+  "qualifiedAt": "2026-12-12T14:15:54+00:00",
+  "sourceRevision": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
+  "sourceTree": "579b2d9c74ce0870b31fdd4d4ab0e67a8fb78fd1",
+  "sourceTests": {
+    "tests": 1392,
+    "pass": 1392,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2289511,
+  "vsixSha256": "a9843c38f27052db73e140a12f6b1870b373ace1eb98a3ecf16d53a685319adb",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "runtimeArtifactDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "57ae4e640eed94173e6252709990b78a271b48499b3012f0863229c91f083753",
+      "style.css": "df89f51abae05baa442334b7ebf5b40ca58e9e36951e789d3601cb0a78afda63",
+      "index.html": "f4327c96f47c1a44cdb7e70ec94221cfcb6e99e04485338298cc344666d2d178"
+    }
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "chatSections": {
+      "ordered": true,
+      "boxed": true,
+      "timeSeparated": true
+    },
+    "modelCalls": 0
+  },
+  "serverUi": {
+    "scope": "Synthetic conversations in Chromium over loopback HTTP",
+    "checks": [
+      {
+        "name": "Registered names and layout 1440 dark",
+        "ok": true,
+        "width": 1440,
+        "theme": "dark"
+      },
+      {
+        "name": "Registered names and layout 1024 light",
+        "ok": true,
+        "width": 1024,
+        "theme": "light"
+      },
+      {
+        "name": "Registered names and layout 480 dark",
+        "ok": true,
+        "width": 480,
+        "theme": "dark"
+      },
+      {
+        "name": "Registered names and layout 320 light",
+        "ok": true,
+        "width": 320,
+        "theme": "light"
+      }
+    ],
+    "assets": {
+      "app.js": "57ae4e640eed94173e6252709990b78a271b48499b3012f0863229c91f083753",
+      "style.css": "df89f51abae05baa442334b7ebf5b40ca58e9e36951e789d3601cb0a78afda63",
+      "index.html": "f4327c96f47c1a44cdb7e70ec94221cfcb6e99e04485338298cc344666d2d178"
+    }
+  },
+  "terminalUi": {
+    "scope": "Interactive terminal view with synthetic sessions in Chromium",
+    "checks": [
+      "1366 dark sidebar, session switching, disconnect, shortcuts, focus and overflow verified",
+      "320 light sidebar, session switching, disconnect, shortcuts, focus and overflow verified",
+      "480 dark sidebar, session switching, disconnect, shortcuts, focus and overflow verified"
+    ]
+  }
+}

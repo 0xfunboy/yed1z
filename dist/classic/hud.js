@@ -155,6 +155,13 @@ var ClassicHud = (() => {
   var nodeIds = [["node01", "strix01"], ["node02", "strix02"], ["aireward", "aireward"]];
   function nodes(data, lang, connected, dial, bar) {
     const l = copy[lang];
+    if (data.nodes?.length) {
+      const names = new Map(data.nodes.map((node) => [node.id, node.label]));
+      for (const label of document.querySelectorAll("[data-server-node]")) {
+        const name = names.get(label.dataset.serverNode ?? "");
+        if (name && label.textContent !== name) label.textContent = name;
+      }
+    }
     let online = 0;
     for (const [prefix, id] of nodeIds) {
       const n = data.upstreamTelemetry?.find((n2) => n2.nodeId === id);

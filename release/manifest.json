@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T13:53:57+00:00",
-  "revision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
-  "qualificationRevision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
-  "sourceRevision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
-  "sourceTree": "864b4e80d0b6285216fe8bbdbc49150a86f81858",
+  "generatedAt": "2026-12-12T14:15:54+00:00",
+  "revision": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
+  "qualificationRevision": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
+  "sourceRevision": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
+  "sourceTree": "579b2d9c74ce0870b31fdd4d4ab0e67a8fb78fd1",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+  "runtimeArtifactDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "229b6b5845048aa3ea0476627869e567e4f0b95568f1b8e56135cf4964ad06b0",
-  "vsixBytes": 2285674,
+  "vsixSha256": "a9843c38f27052db73e140a12f6b1870b373ace1eb98a3ecf16d53a685319adb",
+  "vsixBytes": 2289511,
   "validation": {
     "tests": {
-      "tests": 1387,
-      "pass": 1387,
+      "tests": 1392,
+      "pass": 1392,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
+    "head": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json"
+    "release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-chat-section-boxes-2026-12-12",
-  "operationalIncrement": "Distinct, consistently aligned sections within the chat transcript",
+  "evidenceDirectory": "release/evidence/yed1z-server-names-terminal-2026-12-12",
+  "operationalIncrement": "Canonical registered server names, terminal controls and page actions",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "e9e834eed10d644d6b6a87dadeb36389f6ca78ed",
-    "runtimeArtifactDigest": "fd22968554ceb362ea687efb90bf502749e40783e626cd84ff5949ccf9e051c9",
-    "vsixSha256": "54e59bb7158f2db254022004473926f35fbeac2b99a27389f33f18583b940e7f",
-    "evidence": "release/evidence/yed1z-chat-connections-polish-2026-12-12/validation.json"
+    "sourceRevision": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
+    "runtimeArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
+    "vsixSha256": "229b6b5845048aa3ea0476627869e567e4f0b95568f1b8e56135cf4964ad06b0",
+    "evidence": "release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "8a4ebe936397623a60fc381fd5ac8f1abab7be5f",
+    "sourceCommit": "f58cca42f6aef537b5f7c050b1ec52c590d49371",
     "status": "qualified",
-    "runtimeArtifactDigest": "7ba3fee413b21cee3485d6030ad02f5471592bff4eb5132e9e82c9e259cfca4d",
-    "commit": "deeb6b947d9f0f73635ec799e61aac9b726d34a6"
+    "runtimeArtifactDigest": "06494f8f4a583f20f905b8d8a8ef027a5dd5129c9322d45db98c725ec0531bf9"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "deeb6b947d9f0f73635ec799e61aac9b726d34a6",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/48981892643"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-section-boxes",
+  "qualificationScope": "server-names-terminal",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

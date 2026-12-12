@@ -158,15 +158,15 @@
                 <div class="wf-cluster-nodes">
                   <div class="mini-cluster-chip">
                     <span class="chip-dot"></span>
-                    <span>NODE 01 [STRIX RANK 0]</span>
+                    <span data-server-node="strix01">01-EVO-X3</span>
                   </div>
                   <div class="mini-cluster-chip">
                     <span class="chip-dot"></span>
-                    <span>NODE 02 [STRIX RANK 1]</span>
+                    <span data-server-node="strix02">02-EVO-X3</span>
                   </div>
                   <div class="mini-cluster-chip chip-nvidia">
                     <span class="chip-dot dot-green"></span>
-                    <span>NODE 03 [AIREWARD RTX 3090]</span>
+                    <span data-server-node="aireward">Server-Prod-GPU</span>
                   </div>
                 </div>
                 <div class="wf-meta">256 GB LPDDR5X + 24 GB GDDR6X · USB4 + LAN</div>
@@ -254,7 +254,7 @@
           <div class="pod-header">
             <div class="pod-title-group">
               <span class="pod-badge">NODE 01</span>
-              <span class="pod-hostname">01-EVO-X3</span>
+              <span class="pod-hostname" data-server-node="strix01">01-EVO-X3</span>
             </div>
             <div class="pod-role-tag">[ COORDINATOR · RANK 0 ]</div>
             <span class="alert-pill-retro alert-healthy" id="node01-alert-pill">—</span>
@@ -347,7 +347,7 @@
           <div class="pod-header">
             <div class="pod-title-group">
               <span class="pod-badge">NODE 02</span>
-              <span class="pod-hostname">02-evo-x3-tb</span>
+              <span class="pod-hostname" data-server-node="strix02">02-EVO-X3</span>
             </div>
             <div class="pod-role-tag">[ WORKER · RANK 1 ]</div>
             <span class="alert-pill-retro alert-healthy" id="node02-alert-pill">—</span>
@@ -440,7 +440,7 @@
           <div class="pod-header">
             <div class="pod-title-group">
               <span class="pod-badge badge-nvidia">NODE 03</span>
-              <span class="pod-hostname">aireward-llm</span>
+              <span class="pod-hostname" data-server-node="aireward">Server-Prod-GPU</span>
             </div>
             <div class="pod-role-tag">[ CUDA ACCEL · RTX 3090 24GB ]</div>
             <span class="alert-pill-retro alert-healthy" id="aireward-alert-pill">—</span>
@@ -639,7 +639,7 @@
             <div class="matrix-group">
               <div class="matrix-group-title">
                 <span class="mg-icon text-emerald">NV</span>
-                <span data-i18n="air_group">AIREWARD-LLM ACCELERATOR (RTX 3090 + 64GB DDR5)</span>
+                <span><span data-server-node="aireward">Server-Prod-GPU</span> <small>RTX 3090 · 64 GB DDR5</small></span>
               </div>
               <div class="matrix-btn-row">
                 <button class="switch-btn is-locked" id="btn-switch-air-qwen" onclick="switchModel('aireward', 'qwen')">
@@ -816,7 +816,7 @@
     </div>
   </div>
 
-  <script src="/static/hud.js?v=bab6d63796dadf8c"></script>
-  <script src="/static/app.js?v=ed280ce9cd59c83f"></script>
+  <script src="/static/hud.js?v=37400362e8e82ab2"></script>
+  <script src="/static/app.js?v=b8ca39e12b998afc"></script>
 </body>
 </html>

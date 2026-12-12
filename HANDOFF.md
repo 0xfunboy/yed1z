@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Nomi dei server e terminale**
+
+Il candidato `06494f8f4a58` dai sorgenti `f58cca42f6ae` ha superato 1392 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-server-names-terminal-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La Home fornisce i nomi dei server in tutto il portale. Il terminale raccoglie sessioni e tasti rapidi. Le azioni della Dashboard e dei Modelli si allineano a destra.
+
 **12 dicembre 2026 · Sezioni della chat**
 
 Il candidato `7ba3fee413b2` dai sorgenti `8a4ebe936397` ha superato 1387 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `7ba3fee413b2` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `7ba3fee413b2` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato e verificato su 01-EVO-X3. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 I riquadri e i separatori distinguono le sezioni della chat e mantengono leggibili i gruppi nel pannello stretto.
 

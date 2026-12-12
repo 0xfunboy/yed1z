@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Nomi dei server e terminale](evidence/yed1z-server-names-terminal-2026-12-12/validation.json) | Nomi dei server, terminale, azioni della Dashboard e dei Modelli in Chromium e VS Code. |
 | [Sezioni della chat](evidence/yed1z-chat-section-boxes-2026-12-12/validation.json) | Riquadri, separatori e flusso della conversazione verificati in Chromium e VS Code. |
 | [Testate, messaggi, connessioni e quote](evidence/yed1z-chat-connections-polish-2026-12-12/validation.json) | Testata della chat, trascrizione, barra Connessioni e popup Quote e priorità, in Chromium e VS Code. |
 | [Barra laterale del terminale](evidence/yed1z-terminal-sidebar-2026-12-12/validation.json) | Prima apertura del terminale e gestione delle sessioni in Chromium e VS Code. |

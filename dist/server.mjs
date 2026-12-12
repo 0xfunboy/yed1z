@@ -38514,6 +38514,93 @@ function validFolderName(value2) {
   return typeof value2 === "string" && value2.length > 0 && value2.length <= 120 && value2 === value2.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value2) && !value2.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value2);
 }
 
+// src/shared/server-groups.ts
+var serverNameOptions = { numeric: true, sensitivity: "base" };
+var serverNameCollators = {
+  it: new Intl.Collator("it", serverNameOptions),
+  en: new Intl.Collator("en", serverNameOptions)
+};
+function serversByName(items, language) {
+  const { compare: compare2 } = serverNameCollators[language === "en" ? "en" : "it"];
+  return items.toSorted((a, b) => compare2(a.label, b.label));
+}
+function activeRegistrationChoices(registrations) {
+  return registrations.filter((server) => server.state !== "archived").map((registration) => {
+    const path36 = registration.defaultPath ?? registration.rootPath;
+    const rootRestricted = registration.rootAccess === "restricted";
+    return {
+      id: registration.id,
+      label: registration.label,
+      machineKey: registration.machineKey ?? "registration:" + registration.id,
+      endpoint: registration.sshAlias ?? registration.hostname,
+      path: rootRestricted ? void 0 : path36,
+      home: !!registration.observation?.homePath && registration.observation.homePath === path36,
+      canBrowse: registration.canBrowse,
+      canBind: registration.canBind,
+      rootRestricted,
+      registration
+    };
+  });
+}
+function groupServerChoices(choices, language) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const root of choices) {
+    const roots = grouped.get(root.machineKey);
+    if (roots) roots.push(root);
+    else grouped.set(root.machineKey, [root]);
+  }
+  const machines = [...grouped].map(([key2, roots]) => {
+    roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
+    const first = roots[0];
+    const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
+    return { key: key2, label: first.label, roots, preferred };
+  });
+  const named = machines.map((machine) => {
+    const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
+    if (!sameName.length) return machine;
+    const first = machine.roots[0];
+    const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
+    return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
+  });
+  return serversByName(named, language);
+}
+function groupRegisteredServers(registrations, language) {
+  return groupServerChoices(activeRegistrationChoices(registrations), language).map((group) => ({
+    key: group.key,
+    label: group.label,
+    roots: group.roots.map((root) => root.registration),
+    preferred: group.preferred.registration
+  }));
+}
+function serverNames(data, language) {
+  const groups = groupRegisteredServers(data.registeredServers ?? [], language);
+  const byRegistration = /* @__PURE__ */ new Map();
+  const byTarget = /* @__PURE__ */ new Map();
+  const byNode = /* @__PURE__ */ new Map();
+  const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
+  const track = (index, id2, group) => {
+    if (!index.has(id2)) index.set(id2, group);
+    else if (index.get(id2) !== group) index.set(id2, null);
+  };
+  for (const group of groups) {
+    for (const root of group.roots) {
+      byRegistration.set(root.id, group.label);
+      if (root.targetId) track(byTarget, root.targetId, group);
+    }
+  }
+  for (const target of data.targets ?? []) {
+    const group = byTarget.get(target.id);
+    if (group !== void 0) track(byNode, target.nodeId, group);
+  }
+  const registeredNode = (id2) => byNode.get(id2)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id2) ? data.nodeDisplayNames[id2] : void 0);
+  return {
+    registration: (id2) => byRegistration.get(id2),
+    target: (id2) => byTarget.get(id2)?.label,
+    registeredNode,
+    node: (id2) => registeredNode(id2) ?? nodeLabels.get(id2)
+  };
+}
+
 // src/workbench-servers.ts
 var terminal2 = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
 var serverKind = "workbench-server";
@@ -38526,6 +38613,11 @@ function configuredMachineKey(target, record5) {
 function observedMachineKey(record5) {
   const observed = record5.observation;
   if (observed?.machineIdentity && observed.targetId === record5.targetId) return hash("attested:" + observed.machineIdentity);
+}
+function machineKey(record5, target, verified) {
+  const configured = configuredMachineKey(target, record5);
+  const inherited = verified?.get(configured);
+  return observedMachineKey(record5) ?? (inherited === null ? hash("registration:" + record5.id) : inherited ?? configured);
 }
 function operator3(user) {
   assert(["admin", "operator"].includes(user.role), 403, "OPERATOR_REQUIRED", "Operazione riservata a un operatore.");
@@ -38620,13 +38712,11 @@ var WorkbenchServers = class {
   }
   view(user, record5, verified, folders, projects) {
     const target = this.config.targets.find((t) => t.id === record5.targetId);
-    const configured = configuredMachineKey(target, record5);
-    const inherited = verified?.get(configured);
-    const machineKey = observedMachineKey(record5) ?? (inherited === null ? hash("registration:" + record5.id) : inherited ?? configured);
+    const key2 = machineKey(record5, target, verified);
     if (!this.visible(user, record5)) {
       return {
         id: record5.id,
-        machineKey,
+        machineKey: key2,
         label: record5.label,
         kind: record5.kind,
         source: record5.source,
@@ -38654,7 +38744,7 @@ var WorkbenchServers = class {
     return {
       ...publicRecord,
       ...showRootShare ? { rootFilesShared: !!rootFileGrant } : {},
-      machineKey,
+      machineKey: key2,
       ...target?.kind === "ssh" && { sshAlias: target.sshHost },
       defaultPath,
       ...restricted && { rootAccess: "restricted" },
@@ -38664,9 +38754,7 @@ var WorkbenchServers = class {
       diagnostics: target || !record5.targetId ? record5.diagnostics : [...record5.diagnostics, "Target non pi\xF9 configurato nel coordinator."]
     };
   }
-  list(user, includeRootAccess = true) {
-    const actor = this.actor(user);
-    const records2 = this.records().filter((s) => s.state !== "archived" || this.manageable(actor, s));
+  verifiedMachineKeys(records2) {
     const verified = /* @__PURE__ */ new Map();
     for (const record5 of records2) {
       const observed = observedMachineKey(record5);
@@ -38674,6 +38762,34 @@ var WorkbenchServers = class {
       const configured = configuredMachineKey(this.config.targets.find((t) => t.id === record5.targetId), record5);
       verified.set(configured, verified.has(configured) && verified.get(configured) !== observed ? null : observed);
     }
+    return verified;
+  }
+  publicNodeNames(nodes) {
+    const records2 = this.records().filter((record5) => !record5.ownerId && record5.source === "configured" && !!record5.targetId && record5.id === "configured:" + record5.targetId && record5.state !== "archived");
+    const verified = this.verifiedMachineKeys(records2);
+    const registrations = records2.map((record5) => {
+      const target = this.config.targets.find((item) => item.id === record5.targetId);
+      return {
+        ...record5,
+        machineKey: machineKey(record5, target, verified),
+        defaultPath: defaultDirectory(record5, target),
+        sshAlias: void 0,
+        hostname: void 0,
+        canBrowse: !!target,
+        canBind: false,
+        canManage: false
+      };
+    });
+    const names = serverNames({ nodes, targets: this.config.targets, registeredServers: registrations }, "it");
+    return Object.fromEntries(nodes.flatMap((node) => {
+      const label2 = names.registeredNode(node.id);
+      return label2 ? [[node.id, label2]] : [];
+    }));
+  }
+  list(user, includeRootAccess = true) {
+    const actor = this.actor(user);
+    const records2 = this.records().filter((s) => s.state !== "archived" || this.manageable(actor, s));
+    const verified = this.verifiedMachineKeys(records2);
     const folders = includeRootAccess ? privateFolderIndex(this.store, this.config, actor) : void 0;
     const projects = actor.role === "admin" ? this.store.all("project") : void 0;
     return { servers: records2.map((s) => this.view(actor, s, verified, folders, projects)), canManage: ["admin", "operator"].includes(actor.role), sshSource: "coordinator" };
@@ -39905,6 +40021,45 @@ async function workbenchRoutes(context, req, res, user, url2) {
     }
   }
   return false;
+}
+
+// src/shared/inference-display.ts
+function inferenceServers(data, language) {
+  const names = serverNames(data, language);
+  const placements = /* @__PURE__ */ new Map();
+  for (const node of data.nodes) {
+    const { id: id2 } = node;
+    const [hostname4, ...hardware] = node.kind === "cuda" ? node.label.split(" \xB7 ") : [node.label];
+    const registered = names.registeredNode(id2);
+    const aliases = [...new Set([hostname4, node.label, node.host, hostname4.startsWith(id2 + "-") ? id2 : void 0].filter((value2) => !!value2))];
+    placements.set(id2, { node, label: registered ?? hostname4, canonical: registered !== void 0, hardware: hardware.join(" \xB7 ") || void 0, aliases });
+  }
+  const hosts = (provider, route) => {
+    if (inferenceOrigin(provider) !== "local") return [];
+    const instances2 = inferenceNodeIds(route ?? provider, provider, data.resourceGroups).map((id2) => placements.get(id2));
+    return instances2.every((host2) => !!host2) ? instances2 : [];
+  };
+  function displayLabel(label2, provider, route) {
+    const instances2 = hosts(provider, route);
+    if (!instances2.length) return label2;
+    return label2.split(" \xB7 ").map((field) => {
+      const current = field.toLowerCase();
+      const matches = instances2.flatMap((host2) => host2.aliases.flatMap((alias) => {
+        const key2 = alias.toLowerCase();
+        if (current !== key2 && current !== key2 + " cpu" && current !== key2 + " gpu") return [];
+        return [host2.canonical ? host2.label + field.slice(alias.length) : field];
+      }));
+      const unique = [...new Set(matches)];
+      return unique.length === 1 ? unique[0] : field;
+    }).join(" \xB7 ");
+  }
+  function connectionDetail(display, provider, route) {
+    const instances2 = hosts(provider, route);
+    if (!instances2.some((host2) => host2.canonical)) return;
+    const label2 = instances2.map((host2) => host2.label).join(" + ");
+    return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label2}${device} \xB7 `)) ? void 0 : label2;
+  }
+  return { hosts, displayLabel, connectionDetail };
 }
 
 // src/workbench-terminal.ts
@@ -42477,7 +42632,9 @@ var Application = class {
     if (user.id === "guest") {
       const state = publicBootstrap(VERSION, this.config, this.catalog, this.store);
       const visible2 = new Set(state.nodes.filter((node) => this.workbench.canBrowseNode(user, node.id)).map((node) => node.id));
-      return { ...state, nodes: state.nodes.filter((node) => visible2.has(node.id)), telemetry: state.telemetry.filter((value2) => visible2.has(value2.nodeId)), links: state.links.filter((link) => visible2.has(link.from) && visible2.has(link.to)) };
+      const nodes = state.nodes.filter((node) => visible2.has(node.id));
+      const nodeDisplayNames = this.workbench.publicNodeNames(nodes);
+      return { ...state, nodes, nodeDisplayNames, telemetry: state.telemetry.filter((value2) => visible2.has(value2.nodeId)), links: state.links.filter((link) => visible2.has(link.from) && visible2.has(link.to)) };
     }
     const projects = this.store.all("project").filter((project) => canSeeProject(user, project));
     const ids = new Set(projects.map((p) => p.id));
@@ -42586,10 +42743,11 @@ var Application = class {
   }
   publicDashboard() {
     const state = this.bootstrap(guestUser);
+    const servers = inferenceServers(state, "it");
     return {
       version: VERSION,
       clusterId: "yed1z",
-      nodes: state.nodes,
+      nodes: state.nodes.map((node) => ({ ...node, label: state.nodeDisplayNames?.[node.id] ?? node.label })),
       links: state.links,
       resourceGroups: state.resourceGroups,
       telemetry: state.telemetry,
@@ -42598,9 +42756,11 @@ var Application = class {
       engines: this.config.providers.filter((p) => ["local", "cluster"].includes(p.tag ?? "") && p.enabled).map((p) => {
         const status = this.engineStatus(p.id), sample = this.readiness.get(p.id);
         const observedAt = sample && new Date(sample.observedAt).toISOString();
+        const label2 = servers.displayLabel(p.label, p);
+        const placement = servers.connectionDetail(label2, p);
         return {
           id: p.id,
-          label: p.label,
+          label: placement ? `${label2} \xB7 ${placement}` : label2,
           nodeIds: p.nodeIds,
           switchable: Boolean(p.activation),
           canStop: Boolean(p.activation?.stop),

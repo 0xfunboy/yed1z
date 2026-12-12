@@ -5187,53 +5187,77 @@ button.activity-compact-model:hover { color:var(--text); }
   padding: 8px;
 }
 .wb-terminal-header {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   border: 1px solid var(--line);
   border-block-end: 0;
   background: var(--panel);
 }
 .wb-terminal-server-info {
   display: flex;
-  flex: 1 1 260px;
+  flex: 1 1 230px;
   align-items: center;
-  gap: 4px 6px;
+  gap: 4px 8px;
   min-width: 0;
 }
-.wb-terminal-badge {
-  display: inline-flex;
+.wb-terminal-machine {
+  display: flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--pill);
-  background: var(--accent-soft);
+  gap: 5px;
+  min-width: 0;
+  max-width: 58%;
+}
+.wb-terminal-badge {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
-.wb-terminal-sidebar { display: contents; }
+.wb-terminal-sidebar { min-width: 0; }
 .wb-terminal-kind,
 .wb-terminal-state {
   display: inline-flex;
   align-items: center;
-  padding: 1px 5px;
+  flex: none;
   white-space: nowrap;
-  border-radius: var(--pill);
-  border: 1px solid var(--line);
   font-size: 11px;
   color: var(--muted);
 }
+.wb-terminal-state { gap: 4px; }
+.wb-terminal-state::before {
+  block-size: 5px;
+  inline-size: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
 .wb-terminal-state.running {
-  border-color: var(--ok);
   color: var(--ok);
 }
 .wb-terminal-state.closed {
-  border-color: var(--warn);
   color: var(--warn);
 }
+.wb-terminal-location {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.wb-terminal-location:empty { display: none; }
+.wb-terminal-machine + .wb-terminal-location {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 8px;
+}
+.wb-terminal-location > .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
 .wb-terminal-cwd {
   min-width: 0;
   font-family: var(--mono);
@@ -5247,46 +5271,10 @@ button.activity-compact-model:hover { color:var(--text); }
   display: flex;
   flex: none;
   align-items: center;
+  margin-inline-start: auto;
   gap: 2px;
 }
-.wb-terminal-tabs {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  align-items: center;
-  gap: 4px;
-}
-.wb-terminal-tab-wrap {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  flex: 0 0 auto;
-  max-width: 220px;
-}
-.wb-terminal-tab {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: 12px;
-  padding: 3px 6px;
-  min-width: 0;
-}
-.wb-terminal-tab > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wb-terminal-tab[aria-selected="true"] {
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-.wb-terminal-tab-close {
-  border: 0;
-  border-left: 1px solid var(--line);
-  border-radius: 0;
-  width: 26px;
-  min-width: 26px;
-}
+.workbench-shell.sidebar-open[data-wb-activity="terminal"] :is(.wb-terminal-sessions, .wb-terminal-hidden-with-sidebar) { display: none; }
 .wb-terminal-status {
   margin: 0;
   padding: 6px 10px;
@@ -5350,43 +5338,62 @@ button.activity-compact-model:hover { color:var(--text); }
   opacity: 0;
   pointer-events: none;
 }
-.wb-terminal-keys { position: relative; }
-.wb-terminal-keys > summary { cursor: pointer; list-style: none; }
-.wb-terminal-keys > summary::-webkit-details-marker { display: none; }
-.wb-terminal-quickkeys:not([hidden]) {
+.wb-terminal-menu-trigger {
+  min-height: 28px;
+  gap: 4px;
+  padding-inline: 5px;
+  cursor: pointer;
+  list-style: none;
+}
+.wb-terminal-menu-trigger::-webkit-details-marker { display: none; }
+.wb-terminal-menu-trigger > .icon:last-child { width: 10px; height: 10px; opacity: .8; }
+.wb-terminal-menu[open] > .wb-terminal-menu-trigger { border-color: var(--accent); background: var(--hover); }
+.wb-terminal-menu-body {
   position: absolute;
-  inset-inline-end: 0;
+  inset-inline-end: 5px;
   inset-block-start: calc(100% + 4px);
-  z-index: 3;
-  display: flex;
-  gap: 2px;
+  z-index: 4;
+  max-inline-size: calc(100% - 10px);
   background: var(--raised);
   border: 1px solid var(--line);
-  padding: 4px;
+  padding: 5px;
   box-shadow: var(--surface-shadow);
 }
-.wb-term-key {
+.wb-terminal-menu[open] > .wb-terminal-quickkeys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  inline-size: max-content;
+}
+.wb-terminal-menu-body .wb-term-key {
   font-family: var(--mono);
   font-size: 11px;
-  padding: 3px 8px;
+  font-weight: 500;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 3px 6px;
 }
+.wb-term-key > kbd { font: inherit; }
+.wb-terminal-sessions .wb-terminal-menu-body { inline-size: 260px; }
 .wb-terminal-empty {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 16px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  padding: 10px;
+  border: 1px solid var(--line);
   background: var(--panel);
 }
+.wb-terminal-empty > p { margin: 0; color: var(--muted); }
 .wb-terminal-sidebar-toolbar {
   flex-wrap: nowrap;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 0 5px;
 }
 .wb-terminal-sidebar-path {
-  flex: 1 1 auto;
-  min-width: 0;
+  min-inline-size: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -5402,19 +5409,34 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-terminal-sidebar-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
+  gap: 2px;
+  min-width: 0;
+  padding-block-start: 4px;
 }
+.wb-terminal-sidebar > .wb-terminal-sidebar-list { border-block-start: 1px solid var(--line); }
+.wb-terminal-menu-body .wb-terminal-sidebar-list { padding: 0; max-height: min(45dvh, 280px); overflow-y: auto; }
 .wb-terminal-sidebar-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-inline-start-width: 2px;
 }
-.wb-terminal-sidebar-row > .wb-button:first-child {
+.wb-terminal-sidebar-row:has([aria-current="true"]) {
+  border-color: var(--line);
+  border-inline-start-color: var(--accent);
+  background: var(--raised);
+}
+.wb-terminal-sidebar-row > .wb-terminal-session-choice {
   flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-start;
+  gap: 5px;
+  padding-inline: 5px;
 }
+.wb-terminal-session-choice > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wb-terminal-sidebar-row > .wb-button { border-color: transparent; background: transparent; }
+.wb-terminal-sidebar-row > .wb-button:focus-visible { outline-offset: -2px; }
 @media (max-width: 720px) {
   .wb-terminal-page { padding: 4px; }
   .wb-terminal-viewport { min-height: 160px; font-size: 12px; }
@@ -6029,6 +6051,13 @@ body:has(.control-room-interface) { padding: 0; }
 }
 :root[data-theme] .control-room-shell .page-intro h2 { line-height: 1.2; }
 :root[data-theme] .control-room-shell .page-intro p { margin-block-start: 5px; max-width: 72ch; }
+:root[data-theme] .control-room-shell .page-intro-inline {
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between;
+  gap: var(--room-gap) 18px;
+}
+.page-intro-inline > div:first-child { flex: 1 1 18rem; }
+.page-intro-inline > .cluster-actions { gap: var(--room-gap); margin: 0; }
+:root[data-theme] .control-room-shell .page-intro-inline p:first-child { margin-block: 0; }
 :root[data-theme] .control-room-shell .page .section-heading {
   justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 6px 12px;
 }
@@ -6658,6 +6687,7 @@ body:has(.control-room-interface) { padding: 0; }
 .chat-folder-icon { display: grid; place-items: center; padding: 6px; color: var(--accent); background: var(--accent-soft); }
 .chat-folder-details { display: grid; gap: 3px; }
 .chat-folder-heading, .chat-folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.chat-folder-change { flex: 0 0 100%; justify-content: center; }
 .chat-folder-kind { color: var(--muted); font-size: 11px; }
 .chat-folder-path { overflow-wrap: anywhere; font-size: 12px; }
 .chat-folder-dialog .dialog-body p { margin: 0; }

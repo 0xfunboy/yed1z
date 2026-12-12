@@ -217,7 +217,8 @@
       if (t?.observedAt) item.append(el("small", new Date(t.observedAt).toLocaleTimeString("it-IT")));
       return item;
     }));
-    field("links").replaceChildren(...data.links.map((l) => el("span", l.from + " \u2194 " + l.to + " \xB7 " + l.label)));
+    const nodeNames = new Map(data.nodes.map((node) => [node.id, node.label]));
+    field("links").replaceChildren(...data.links.map((l) => el("span", (nodeNames.get(l.from) ?? l.from) + " \u2194 " + (nodeNames.get(l.to) ?? l.to) + " \xB7 " + l.label)));
     const parent = field("engines");
     for (const engine of data.engines) {
       let row = Array.from(parent.children).find((r) => r.dataset.engine === engine.id);

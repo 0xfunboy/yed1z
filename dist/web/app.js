@@ -1636,9 +1636,7 @@
     Pulisci: "Clear"
   };
 
-  // web/language.ts
-  var LANGUAGE_KEY = "yed1z_lang";
-  var messages = en_default;
+  // src/shared/server-groups.ts
   var serverNameOptions = { numeric: true, sensitivity: "base" };
   var serverNameCollators = {
     it: new Intl.Collator("it", serverNameOptions),
@@ -1648,6 +1646,86 @@
     const { compare } = serverNameCollators[language === "en" ? "en" : "it"];
     return items.toSorted((a, b) => compare(a.label, b.label));
   }
+  function activeRegistrationChoices(registrations) {
+    return registrations.filter((server) => server.state !== "archived").map((registration) => {
+      const path = registration.defaultPath ?? registration.rootPath;
+      const rootRestricted = registration.rootAccess === "restricted";
+      return {
+        id: registration.id,
+        label: registration.label,
+        machineKey: registration.machineKey ?? "registration:" + registration.id,
+        endpoint: registration.sshAlias ?? registration.hostname,
+        path: rootRestricted ? void 0 : path,
+        home: !!registration.observation?.homePath && registration.observation.homePath === path,
+        canBrowse: registration.canBrowse,
+        canBind: registration.canBind,
+        rootRestricted,
+        registration
+      };
+    });
+  }
+  function groupServerChoices(choices, language) {
+    const grouped = /* @__PURE__ */ new Map();
+    for (const root of choices) {
+      const roots = grouped.get(root.machineKey);
+      if (roots) roots.push(root);
+      else grouped.set(root.machineKey, [root]);
+    }
+    const machines = [...grouped].map(([key, roots]) => {
+      roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
+      const first = roots[0];
+      const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
+      return { key, label: first.label, roots, preferred };
+    });
+    const named = machines.map((machine) => {
+      const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
+      if (!sameName.length) return machine;
+      const first = machine.roots[0];
+      const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
+      return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
+    });
+    return serversByName(named, language);
+  }
+  function groupRegisteredServers(registrations, language) {
+    return groupServerChoices(activeRegistrationChoices(registrations), language).map((group) => ({
+      key: group.key,
+      label: group.label,
+      roots: group.roots.map((root) => root.registration),
+      preferred: group.preferred.registration
+    }));
+  }
+  function serverNames(data, language) {
+    const groups2 = groupRegisteredServers(data.registeredServers ?? [], language);
+    const byRegistration = /* @__PURE__ */ new Map();
+    const byTarget = /* @__PURE__ */ new Map();
+    const byNode = /* @__PURE__ */ new Map();
+    const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
+    const track = (index, id, group) => {
+      if (!index.has(id)) index.set(id, group);
+      else if (index.get(id) !== group) index.set(id, null);
+    };
+    for (const group of groups2) {
+      for (const root of group.roots) {
+        byRegistration.set(root.id, group.label);
+        if (root.targetId) track(byTarget, root.targetId, group);
+      }
+    }
+    for (const target of data.targets ?? []) {
+      const group = byTarget.get(target.id);
+      if (group !== void 0) track(byNode, target.nodeId, group);
+    }
+    const registeredNode = (id) => byNode.get(id)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id) ? data.nodeDisplayNames[id] : void 0);
+    return {
+      registration: (id) => byRegistration.get(id),
+      target: (id) => byTarget.get(id)?.label,
+      registeredNode,
+      node: (id) => registeredNode(id) ?? nodeLabels.get(id)
+    };
+  }
+
+  // web/language.ts
+  var LANGUAGE_KEY = "yed1z_lang";
+  var messages = en_default;
   function readLanguage(win) {
     try {
       return win.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "it";
@@ -2489,6 +2567,255 @@
     select.prepend(button);
   }
 
+  // src/shared/model-identity.ts
+  function localModel(provider) {
+    return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+  }
+  function inferenceOrigin(provider) {
+    if (!provider) return "endpoint";
+    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (localModel(provider)) return "local";
+    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+    return "endpoint";
+  }
+  function inferenceProvenance(route, provider) {
+    return {
+      providerLabel: provider.label,
+      modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
+      origin: inferenceOrigin(provider)
+    };
+  }
+  function modelIdentity(route, provider) {
+    const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+    if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+    return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+  }
+  function sameNodeIds(left, right) {
+    return left.length === right.length && left.every((id) => right.includes(id));
+  }
+  function inferenceNodeIds(route, provider, groups2 = []) {
+    const groupNodes = (ids) => groups2.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
+    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
+    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
+    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
+    const locations = [
+      !sameNodeIds(nodes, providerNodes) ? nodes : [],
+      provider.inferenceHostNodeIds ?? [],
+      explicitGroups,
+      providerNodes,
+      groupNodes(providerGroups)
+    ];
+    return [...new Set(locations.find((location) => location.length))].sort();
+  }
+  function providerModelIdentity(route, provider, groups2 = []) {
+    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups2) : []]);
+  }
+  var classifications = {
+    "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
+    "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
+    "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
+    "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
+    "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
+    "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
+    "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
+    "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
+    "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
+    "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
+    "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
+    "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
+    "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
+    "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
+    "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
+    "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
+    "deepseek-v4.1-flash": { tier: 7 },
+    "glm-5.3-flash": { tier: 7 },
+    "glm-5.3-flash-abliterated": { tier: 7 },
+    "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
+    "qwen38-uncensored-gufo": { tier: 6, fast: true },
+    "qwen3.8-flash-next-iq3_s": { tier: 6 },
+    "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
+    "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
+  };
+  function modelPresentation(route, provider, at = Date.now()) {
+    const config = classifications[route.model.toLowerCase()];
+    const estimate = route.routingEstimate;
+    const age = estimate ? at - Date.parse(estimate.observedAt) : Infinity;
+    const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config?.tier ?? 0;
+    const tags = [];
+    if (config?.flagship) tags.push("SOTA");
+    if (config?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
+    if (localModel(provider)) tags.push("LOCAL");
+    if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
+    return { tier, tags, label: config?.label ?? route.label };
+  }
+
+  // src/shared/inference-display.ts
+  function inferenceServers(data, language) {
+    const names = serverNames(data, language);
+    const placements = /* @__PURE__ */ new Map();
+    for (const node of data.nodes) {
+      const { id } = node;
+      const [hostname, ...hardware] = node.kind === "cuda" ? node.label.split(" \xB7 ") : [node.label];
+      const registered = names.registeredNode(id);
+      const aliases = [...new Set([hostname, node.label, node.host, hostname.startsWith(id + "-") ? id : void 0].filter((value) => !!value))];
+      placements.set(id, { node, label: registered ?? hostname, canonical: registered !== void 0, hardware: hardware.join(" \xB7 ") || void 0, aliases });
+    }
+    const hosts = (provider, route) => {
+      if (inferenceOrigin(provider) !== "local") return [];
+      const instances = inferenceNodeIds(route ?? provider, provider, data.resourceGroups).map((id) => placements.get(id));
+      return instances.every((host) => !!host) ? instances : [];
+    };
+    function displayLabel(label, provider, route) {
+      const instances = hosts(provider, route);
+      if (!instances.length) return label;
+      return label.split(" \xB7 ").map((field) => {
+        const current = field.toLowerCase();
+        const matches = instances.flatMap((host) => host.aliases.flatMap((alias) => {
+          const key = alias.toLowerCase();
+          if (current !== key && current !== key + " cpu" && current !== key + " gpu") return [];
+          return [host.canonical ? host.label + field.slice(alias.length) : field];
+        }));
+        const unique = [...new Set(matches)];
+        return unique.length === 1 ? unique[0] : field;
+      }).join(" \xB7 ");
+    }
+    function connectionDetail(display, provider, route) {
+      const instances = hosts(provider, route);
+      if (!instances.some((host) => host.canonical)) return;
+      const label = instances.map((host) => host.label).join(" + ");
+      return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label}${device} \xB7 `)) ? void 0 : label;
+    }
+    return { hosts, displayLabel, connectionDetail };
+  }
+
+  // web/catalog-source.ts
+  function catalogSource(provider, nodes) {
+    if (!provider) return "";
+    if (provider.kind === "antigravity") return "Antigravity";
+    if (provider.kind === "codex") return "Codex";
+    if (provider.kind === "claude-cli") return "Claude Code";
+    if (provider.tag === "gemrouter") return "GemRouter";
+    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
+    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
+    const cuda = hardware.find((node) => node.kind === "cuda");
+    if (cuda) return cuda.label;
+    return provider.label;
+  }
+  function sectionModelLabel(label, section) {
+    const suffixes = [section.title, ...section.aliases ?? []].map((name) => " \xB7 " + name.trim().toLowerCase());
+    const trimmed = label.trimEnd();
+    const suffix = suffixes.sort((a, b) => b.length - a.length).find((name) => trimmed.toLowerCase().endsWith(name));
+    return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label;
+  }
+  function modelDirectory(data, english) {
+    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
+    const servers = inferenceServers(data, english ? "en" : "it");
+    const entries = /* @__PURE__ */ new Map();
+    const sections = /* @__PURE__ */ new Map();
+    const deployments = /* @__PURE__ */ new Map();
+    const cloudSections = /* @__PURE__ */ new Map();
+    const gemRouterInstances = /* @__PURE__ */ new Map();
+    for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (["codex", "antigravity", "claude-cli"].includes(provider.kind)) {
+        cloudSections.set(provider.id, "service:" + provider.kind);
+      } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
+        const url = new URL(provider.baseUrl);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
+        const endpoint = url.href.replace(/\/+$/, "");
+        const id = gemRouterInstances.get(endpoint) ?? "provider:" + provider.id;
+        gemRouterInstances.set(endpoint, id);
+        cloudSections.set(provider.id, id);
+      }
+    }
+    const deploymentKey = (section, route) => JSON.stringify([section.id, route.model, route.mayaAbliteration?.baseModel]);
+    for (const route of data.models) {
+      const provider = providers.get(route.providerId);
+      if (!provider) continue;
+      const origin = inferenceOrigin(provider);
+      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: ["anthropic", "claude-cli"].includes(provider.kind) ? 0 : 2 };
+      if (origin === "local") {
+        const hosts = servers.hosts(provider, route);
+        if (hosts.length) {
+          const names = hosts.map((host) => host.label).join(" + ");
+          const dualStrix = hosts.length === 2 && hosts.every((host) => host.node.kind === "strix");
+          section = {
+            id: "machine:" + hosts.map((host) => encodeURIComponent(host.node.id)).join("+"),
+            order: 1,
+            title: dualStrix ? "Dual Strix" : names,
+            detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : void 0,
+            aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map((host) => host.node.label).join(" + ")]
+          };
+        } else {
+          section = { id: "provider:" + provider.id, order: 1, title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
+        }
+      }
+      const key = deploymentKey(section, route);
+      const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
+      connections.add(provider.id);
+      deployments.set(key, connections);
+      const existing = sections.get(section.id);
+      if (!existing) sections.set(section.id, section);
+      entries.set(route.id, existing ?? section);
+    }
+    const byTitle = /* @__PURE__ */ new Map();
+    for (const section of sections.values()) {
+      const title = section.title.trim().toLocaleLowerCase();
+      const sameName = byTitle.get(title) ?? [];
+      sameName.push(section);
+      byTitle.set(title, sameName);
+    }
+    for (const sameName of byTitle.values()) {
+      if (sameName.length < 2) continue;
+      const descriptions = sameName.map((section) => {
+        const provider = section.id.startsWith("provider:") ? providers.get(section.id.slice("provider:".length)) : void 0;
+        return section.detail ?? (provider && provider.label !== section.title ? provider.label : void 0);
+      });
+      sameName.forEach((section, index) => {
+        const detail = descriptions[index];
+        section.detail = detail && descriptions.indexOf(detail) === descriptions.lastIndexOf(detail) ? detail : [detail, section.id.slice(section.id.indexOf(":") + 1)].filter(Boolean).join(" \xB7 ");
+      });
+    }
+    function sectionFor(route) {
+      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
+    }
+    function connectionDetail(route) {
+      const provider = providers.get(route.providerId);
+      if (!provider) return;
+      const ids = deployments.get(deploymentKey(sectionFor(route), route));
+      const details = [];
+      if (ids && ids.size > 1) {
+        const label = servers.displayLabel(provider.label, provider, route);
+        const ambiguous = [...ids].some((id) => {
+          const other = providers.get(id);
+          return id !== provider.id && other && servers.displayLabel(other.label, other) === label;
+        });
+        details.push(ambiguous ? label + " (" + provider.id + ")" : label);
+      }
+      if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
+      return details.join(" \xB7 ") || void 0;
+    }
+    function group(items, getRoute) {
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const item of items) {
+        const section = sectionFor(getRoute(item));
+        const group2 = groups2.get(section.id);
+        if (group2) group2.items.push(item);
+        else groups2.set(section.id, { section, items: [item] });
+      }
+      const tier = (route) => {
+        const profile = data.teamModels?.[route.id];
+        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
+      };
+      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
+      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
+    }
+    function modelLabel(route, label) {
+      const provider = providers.get(route.providerId);
+      return provider ? servers.displayLabel(label, provider, route) : label;
+    }
+    return { sectionFor, group, connectionDetail, modelLabel };
+  }
+
   // web/connections.ts
   function nativeConnectionKind(provider) {
     if (provider.kind === "codex" || provider.kind === "antigravity") return provider.kind;
@@ -2519,6 +2846,8 @@
     const { body, dialog, api, data } = options, document2 = body.ownerDocument;
     const t = translator(document2);
     const english = document2.documentElement.lang === "en";
+    const names = serverNames(data, document2.documentElement.lang);
+    const servers = inferenceServers(data, document2.documentElement.lang);
     const presets = [
       { id: "codex", label: "Codex CLI", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
       { id: "antigravity", label: "Antigravity CLI", detail: t("Collega la CLI ufficiale"), mark: "A", url: "" },
@@ -2558,7 +2887,7 @@
     prepareSelectLabel(choice);
     const configured = connectionInventory(data).filter(({ provider }) => !provider.claudeSubscription && (operator || !nativeConnectionKind(provider)));
     for (const { provider } of configured) {
-      const option = element("option", "", t`${connectionLabel(provider)} · altro account`);
+      const option = element("option", "", t`${servers.displayLabel(connectionLabel(provider), provider)} · altro account`);
       option.value = `existing:${provider.id}`;
       choice.append(option);
     }
@@ -2639,7 +2968,8 @@
     if (operator) advanced.append(field(t("Dominio quota condiviso"), quotaDomain, t("Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.")));
     const nodeChecks = element("div", "resource-checkboxes");
     const groupChecks = element("div", "resource-checkboxes");
-    for (const node of data.nodes) {
+    const nodes = serversByName(data.nodes.map((node) => ({ id: node.id, label: names.node(node.id) ?? node.label })), document2.documentElement.lang);
+    for (const node of nodes) {
       const check = input("checkbox");
       check.value = node.id;
       nodeChecks.append(field(node.label, check));
@@ -2949,57 +3279,6 @@
   }
   function newId() {
     return globalThis.crypto?.randomUUID?.() ?? `connect-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
-
-  // web/server-groups.ts
-  function activeRegistrationChoices(registrations) {
-    return registrations.filter((server) => server.state !== "archived").map((registration) => {
-      const path = registration.defaultPath ?? registration.rootPath;
-      const rootRestricted = registration.rootAccess === "restricted";
-      return {
-        id: registration.id,
-        label: registration.label,
-        machineKey: registration.machineKey ?? "registration:" + registration.id,
-        endpoint: registration.sshAlias ?? registration.hostname,
-        path: rootRestricted ? void 0 : path,
-        home: !!registration.observation?.homePath && registration.observation.homePath === path,
-        canBrowse: registration.canBrowse,
-        canBind: registration.canBind,
-        rootRestricted,
-        registration
-      };
-    });
-  }
-  function groupServerChoices(choices, language, disambiguateNames = true) {
-    const grouped = /* @__PURE__ */ new Map();
-    for (const root of choices) {
-      const roots = grouped.get(root.machineKey);
-      if (roots) roots.push(root);
-      else grouped.set(root.machineKey, [root]);
-    }
-    const machines = [...grouped].map(([key, roots]) => {
-      roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
-      const first = roots[0];
-      const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
-      return { key, label: first.label, roots, preferred };
-    });
-    if (!disambiguateNames) return serversByName(machines, language);
-    const named = machines.map((machine) => {
-      const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
-      if (!sameName.length) return machine;
-      const first = machine.roots[0];
-      const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
-      return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
-    });
-    return serversByName(named, language);
-  }
-  function groupRegisteredServers(registrations, language) {
-    return groupServerChoices(activeRegistrationChoices(registrations), language, false).map((group) => ({
-      key: group.key,
-      label: group.label,
-      roots: group.roots.map((root) => root.registration),
-      preferred: group.preferred.registration
-    }));
   }
 
   // web/appearance.ts
@@ -3889,7 +4168,7 @@
       steps: [
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
         c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
-        c("Per un modello locale cerca la macchina. Sotto aireward-llm trovi i modelli CPU e GPU dello stesso server. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the machine. Under aireward-llm you will find the CPU and GPU models on that server. Dual Strix lists models that need both nodes. The project folder can be on another server."),
+        c("Per un modello locale cerca il nome del server che vedi in Home. I modelli CPU e GPU della stessa macchina sono raggruppati insieme. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the server name shown in Home. CPU and GPU models on the same machine are grouped together. Dual Strix lists models that need both nodes. The project folder can be on another server."),
         c("Scegli la rotta in base al lavoro. Usa una rotta HTTP per la chat o una CLI compatibile con il ruolo assegnato. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. Use an HTTP route for chat or a CLI compatible with the assigned role. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
       caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
@@ -4740,209 +5019,6 @@
     };
   }
 
-  // src/shared/model-identity.ts
-  function localModel(provider) {
-    return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
-  }
-  function inferenceOrigin(provider) {
-    if (!provider) return "endpoint";
-    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
-    if (localModel(provider)) return "local";
-    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
-    return "endpoint";
-  }
-  function inferenceProvenance(route, provider) {
-    return {
-      providerLabel: provider.label,
-      modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
-      origin: inferenceOrigin(provider)
-    };
-  }
-  function modelIdentity(route, provider) {
-    const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
-    if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
-    return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
-  }
-  function sameNodeIds(left, right) {
-    return left.length === right.length && left.every((id) => right.includes(id));
-  }
-  function inferenceNodeIds(route, provider, groups2 = []) {
-    const groupNodes = (ids) => groups2.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
-    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
-    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
-    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
-    const locations = [
-      !sameNodeIds(nodes, providerNodes) ? nodes : [],
-      provider.inferenceHostNodeIds ?? [],
-      explicitGroups,
-      providerNodes,
-      groupNodes(providerGroups)
-    ];
-    return [...new Set(locations.find((location) => location.length))].sort();
-  }
-  function providerModelIdentity(route, provider, groups2 = []) {
-    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups2) : []]);
-  }
-  var classifications = {
-    "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
-    "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
-    "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
-    "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
-    "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
-    "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
-    "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
-    "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
-    "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
-    "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
-    "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
-    "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
-    "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
-    "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
-    "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
-    "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
-    "deepseek-v4.1-flash": { tier: 7 },
-    "glm-5.3-flash": { tier: 7 },
-    "glm-5.3-flash-abliterated": { tier: 7 },
-    "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
-    "qwen38-uncensored-gufo": { tier: 6, fast: true },
-    "qwen3.8-flash-next-iq3_s": { tier: 6 },
-    "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
-    "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
-  };
-  function modelPresentation(route, provider, at = Date.now()) {
-    const config = classifications[route.model.toLowerCase()];
-    const estimate = route.routingEstimate;
-    const age = estimate ? at - Date.parse(estimate.observedAt) : Infinity;
-    const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config?.tier ?? 0;
-    const tags = [];
-    if (config?.flagship) tags.push("SOTA");
-    if (config?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
-    if (localModel(provider)) tags.push("LOCAL");
-    if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
-    return { tier, tags, label: config?.label ?? route.label };
-  }
-
-  // web/catalog-source.ts
-  function catalogSource(provider, nodes) {
-    if (!provider) return "";
-    if (provider.kind === "antigravity") return "Antigravity";
-    if (provider.kind === "codex") return "Codex";
-    if (provider.kind === "claude-cli") return "Claude Code";
-    if (provider.tag === "gemrouter") return "GemRouter";
-    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
-    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
-    const cuda = hardware.find((node) => node.kind === "cuda");
-    if (cuda) return cuda.label;
-    return provider.label;
-  }
-  function sectionModelLabel(label, section) {
-    const split = label.lastIndexOf(" \xB7 ");
-    if (split < 1) return label;
-    const suffix = label.slice(split + 3).trim().toLowerCase();
-    return section.title.trim().toLowerCase() === suffix ? label.slice(0, split) : label;
-  }
-  function modelDirectory(data, english) {
-    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
-    const nodes = new Map(data.nodes.map((node) => [node.id, node]));
-    const entries = /* @__PURE__ */ new Map();
-    const sections = /* @__PURE__ */ new Map();
-    const deployments = /* @__PURE__ */ new Map();
-    const cloudSections = /* @__PURE__ */ new Map();
-    const gemRouterInstances = /* @__PURE__ */ new Map();
-    for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
-      if (["codex", "antigravity", "claude-cli"].includes(provider.kind)) {
-        cloudSections.set(provider.id, "service:" + provider.kind);
-      } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
-        const url = new URL(provider.baseUrl);
-        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
-        const endpoint = url.href.replace(/\/+$/, "");
-        const id = gemRouterInstances.get(endpoint) ?? "provider:" + provider.id;
-        gemRouterInstances.set(endpoint, id);
-        cloudSections.set(provider.id, id);
-      }
-    }
-    const deploymentKey = (section, route) => JSON.stringify([section.id, route.model, route.mayaAbliteration?.baseModel]);
-    for (const route of data.models) {
-      const provider = providers.get(route.providerId);
-      if (!provider) continue;
-      const origin = inferenceOrigin(provider);
-      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: ["anthropic", "claude-cli"].includes(provider.kind) ? 0 : 2 };
-      if (origin === "local") {
-        const ids = inferenceNodeIds(route, provider, data.resourceGroups);
-        const hosts = ids.map((id) => nodes.get(id));
-        if (hosts.length && hosts.every((host) => !!host)) {
-          const names = hosts.map((host) => host.label).join(" + ");
-          const dualStrix = hosts.length === 2 && hosts.every((host) => host.kind === "strix");
-          const [machine, ...hardware] = hosts.length === 1 && hosts[0].kind === "cuda" ? names.split(" \xB7 ") : [names];
-          section = {
-            id: "machine:" + ids.map(encodeURIComponent).join("+"),
-            order: 1,
-            title: dualStrix ? "Dual Strix" : machine,
-            detail: dualStrix ? names : hardware.join(" \xB7 ") || void 0
-          };
-        } else {
-          section = { id: "provider:" + provider.id, order: 1, title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
-        }
-      }
-      const key = deploymentKey(section, route);
-      const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
-      connections.add(provider.id);
-      deployments.set(key, connections);
-      const existing = sections.get(section.id);
-      if (!existing) sections.set(section.id, section);
-      entries.set(route.id, existing ?? section);
-    }
-    const byTitle = /* @__PURE__ */ new Map();
-    for (const section of sections.values()) {
-      const title = section.title.trim().toLocaleLowerCase();
-      const sameName = byTitle.get(title) ?? [];
-      sameName.push(section);
-      byTitle.set(title, sameName);
-    }
-    for (const sameName of byTitle.values()) {
-      if (sameName.length < 2) continue;
-      const descriptions = sameName.map((section) => {
-        const provider = section.id.startsWith("provider:") ? providers.get(section.id.slice("provider:".length)) : void 0;
-        return section.detail ?? (provider && provider.label !== section.title ? provider.label : void 0);
-      });
-      sameName.forEach((section, index) => {
-        const detail = descriptions[index];
-        section.detail = detail && descriptions.indexOf(detail) === descriptions.lastIndexOf(detail) ? detail : [detail, section.id.slice(section.id.indexOf(":") + 1)].filter(Boolean).join(" \xB7 ");
-      });
-    }
-    function sectionFor(route) {
-      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
-    }
-    function connectionDetail(route) {
-      const provider = providers.get(route.providerId);
-      if (!provider) return;
-      const ids = deployments.get(deploymentKey(sectionFor(route), route));
-      const details = [];
-      if (ids && ids.size > 1) {
-        const ambiguous = [...ids].some((id) => id !== provider.id && providers.get(id)?.label === provider.label);
-        details.push(ambiguous ? provider.label + " (" + provider.id + ")" : provider.label);
-      }
-      if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
-      return details.join(" \xB7 ") || void 0;
-    }
-    function group(items, getRoute) {
-      const groups2 = /* @__PURE__ */ new Map();
-      for (const item of items) {
-        const section = sectionFor(getRoute(item));
-        const group2 = groups2.get(section.id);
-        if (group2) group2.items.push(item);
-        else groups2.set(section.id, { section, items: [item] });
-      }
-      const tier = (route) => {
-        const profile = data.teamModels?.[route.id];
-        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
-      };
-      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
-      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
-    }
-    return { sectionFor, group, connectionDetail };
-  }
-
   // web/account-routing-settings.ts
   function renderAccountRoutingSettings(container, api, state, refresh, language) {
     const doc = container.ownerDocument;
@@ -5106,12 +5182,15 @@
     }
     function render() {
       list.replaceChildren();
+      const data = state(), servers = inferenceServers(data, language);
       for (const { route, provider } of availableModels().filter((item) => item.key === select.value)) {
-        const data = state(), account = data.accounts.find((a) => a.id === route.accountId);
+        const account = data.accounts.find((a) => a.id === route.accountId);
         const card = el("article", "account-policy-card"), policy = route.accountRouting;
         const heading = el("header", "account-policy-card-header");
         const identity = el("div", "account-policy-identity");
-        identity.append(el("h3", "", account.label), el("span", "account-policy-provider", provider.label));
+        const source = servers.displayLabel(provider.label, provider, route);
+        const placement = servers.connectionDetail(source, provider, route);
+        identity.append(el("h3", "", account.label), el("span", "account-policy-provider", [source, placement].filter(Boolean).join(" \xB7 ")));
         heading.append(identity);
         card.append(heading);
         const reported = routeQuotaSignal(account, route, Date.now(), { provider }), quota = account.quota;
@@ -5167,7 +5246,7 @@
       const group = el("optgroup");
       group.label = [section.title, section.detail].filter(Boolean).join(" \xB7 ");
       for (const item of items) {
-        const label = [sectionModelLabel(item.label, section), directory.connectionDetail(item.route)].filter(Boolean).join(" \xB7 ");
+        const label = [directory.modelLabel(item.route, sectionModelLabel(item.label, section)), directory.connectionDetail(item.route)].filter(Boolean).join(" \xB7 ");
         const option = el("option", "", label);
         option.value = item.key;
         group.append(option);
@@ -5242,13 +5321,14 @@
       if (options.onOpenServers) toolbar.append(button(t("Apri server", "Open servers"), options.onOpenServers));
       heading.append(el("h2", t("Server e cartella di lavoro", "Execution server and working folder")), toolbar);
       const list = el("dl", void 0, "git-details");
-      function metric(label, value) {
+      function metric(label2, value) {
         const box = el("div"), valueNode = el("dd", value);
         valueNode.title = value;
-        box.append(el("dt", label), valueNode);
+        box.append(el("dt", label2), valueNode);
         list.append(box);
       }
-      metric(t("Server di esecuzione", "Execution server"), target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : context ? t("Non configurato", "Not configured") : project.targetId || t("Non configurato", "Not configured"));
+      const label = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project.targetId : void 0);
+      metric(t("Server di esecuzione", "Execution server"), label ?? t("Non configurato", "Not configured"));
       metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")));
       if (target?.kind === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
       else if (target?.kind === "ssh") {
@@ -5883,7 +5963,13 @@
         detail.textContent = section.detail;
         group.append(detail);
       }
-      for (const item of members) group.append(option(item, (name) => [sectionModelLabel(name, section), directory.connectionDetail(routeOf(item))].filter(Boolean).join(" \xB7 ")));
+      for (const item of members) {
+        const route = routeOf(item);
+        group.append(option(item, (name) => [
+          directory.modelLabel(route, sectionModelLabel(name, section)),
+          directory.connectionDetail(route)
+        ].filter(Boolean).join(" \xB7 ")));
+      }
       container.append(group);
     }
   }
@@ -7164,7 +7250,7 @@
     }
   }
   function createTerminalController(options) {
-    const { api, doc, t, copy, openTerminalView } = options;
+    const { api, doc, t, copy, serverName, openTerminalView } = options;
     const win = doc.defaultView;
     const sessions = /* @__PURE__ */ new Map();
     let activeId = "";
@@ -7181,6 +7267,8 @@
     let disposed = false;
     let focused = false;
     let controlsKey = "";
+    let sidebarKey = "";
+    let emptyKey = "";
     let lastCols = 100;
     let lastRows = 30;
     let viewError = "";
@@ -7203,8 +7291,6 @@
     const element = el("section", "wb-terminal-page");
     element.setAttribute("aria-label", t("Terminale server", "Server terminal"));
     const header = el("div", "wb-terminal-header");
-    const tabsBar = el("div", "wb-terminal-tabs");
-    tabsBar.setAttribute("role", "tablist");
     const statusBanner = el("p", "wb-terminal-status");
     statusBanner.setAttribute("role", "status");
     const viewport = el("div", "wb-terminal-viewport");
@@ -7218,14 +7304,33 @@
     ime.setAttribute("autocapitalize", "off");
     ime.setAttribute("autocomplete", "off");
     ime.setAttribute("spellcheck", "false");
-    const quickKeys = el("div", "wb-terminal-quickkeys");
-    const keyMenu = el("details", "wb-terminal-keys");
-    const keyTrigger = el("summary", "wb-button wb-icon-button");
-    const keyLabel = t("Tasti rapidi", "Quick keys");
-    keyTrigger.title = keyLabel;
-    keyTrigger.setAttribute("aria-label", keyLabel);
-    keyTrigger.append(createIcon(doc, "keyboard"));
-    keyMenu.append(keyTrigger, quickKeys);
+    const createMenu = (kind, icon) => {
+      const menu = el("details", `wb-terminal-menu wb-terminal-${kind}`);
+      const trigger = el("summary", "wb-button wb-terminal-menu-trigger");
+      trigger.dataset.terminalControl = kind;
+      trigger.append(createIcon(doc, icon), createIcon(doc, "down"));
+      const body = el("div", "wb-terminal-menu-body");
+      menu.append(trigger, body);
+      menu.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !menu.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        menu.open = false;
+        trigger.focus({ preventScroll: true });
+      });
+      menu.addEventListener("focusout", (event) => {
+        if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+      });
+      return { menu, trigger, body };
+    };
+    const { menu: keyMenu, trigger: keyTrigger, body: quickKeys } = createMenu("keys", "keyboard");
+    const { menu: sessionsMenu, trigger: sessionsTrigger, body: sessionsBody } = createMenu("sessions", "layers");
+    const closeMenusOutside = (event) => {
+      for (const menu of [keyMenu, sessionsMenu]) {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+      }
+    };
+    doc.addEventListener("pointerdown", closeMenusOutside);
     viewport.append(probe, screen, ime);
     element.append(header, statusBanner, viewport);
     const inContext = (serverId, cwd) => {
@@ -7234,6 +7339,20 @@
       return cwd === activeServerPath || cwd.startsWith(root + "/");
     };
     const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
+    const displayName = (id, label) => serverName?.(id) ?? label;
+    const sessionLabels = (available) => available.map(({ session, closing: closing2 }) => [
+      session.id,
+      displayName(session.serverId, session.serverLabel),
+      session.cwd,
+      session.status,
+      !!closing2
+    ]);
+    const focusedControl = (container) => container.contains(doc.activeElement) ? doc.activeElement.dataset.terminalControl : void 0;
+    const restoreControl = (container, previous, fallback) => {
+      if (!previous) return;
+      const control = [...container.querySelectorAll("[data-terminal-control]")].find((node) => node.dataset.terminalControl === previous && !node.hasAttribute("disabled"));
+      (control ?? fallback)?.focus({ preventScroll: true });
+    };
     const activeEntry = () => {
       const entry = sessions.get(activeId);
       return entry && inContext(entry.session.serverId, entry.session.cwd) ? entry : void 0;
@@ -7314,15 +7433,28 @@
       });
       resizeObserver.observe(viewport);
     }
-    for (const [label, seq] of [["Tab", "	"], ["Ctrl+C", ""], ["Esc", "\x1B"], ["\u2191", "\x1B[A"], ["\u2193", "\x1B[B"], ["\u2190", "\x1B[D"], ["\u2192", "\x1B[C"]]) {
-      quickKeys.append(button(label, () => {
+    quickKeys.classList.add("wb-terminal-quickkeys");
+    const keyButtons = [
+      ["Tab", "	", "Tab", "Tab"],
+      ["Ctrl+C", "", "Ctrl+C", "Ctrl+C"],
+      ["Esc", "\x1B", "Esc", "Esc"],
+      ["\u2191", "\x1B[A", "Freccia su", "Up arrow"],
+      ["\u2193", "\x1B[B", "Freccia gi\xF9", "Down arrow"],
+      ["\u2190", "\x1B[D", "Freccia sinistra", "Left arrow"],
+      ["\u2192", "\x1B[C", "Freccia destra", "Right arrow"]
+    ].map(([label, seq, it, en]) => {
+      const key = button(t(it, en), () => {
         const current = activeEntry();
-        if (current) {
-          sendInput(current.session.id, label === "\u2191" || label === "\u2193" || label === "\u2190" || label === "\u2192" ? current.emulator.appCursorKeys ? seq.replace("[", "O") : seq : seq);
-        }
+        if (!current || !writable(current)) return;
+        keyMenu.open = false;
+        sendInput(current.session.id, current.emulator.appCursorKeys ? seq.replace("[", "O") : seq);
         ime.focus({ preventScroll: true });
-      }, void 0, "wb-button wb-term-key"));
-    }
+      }, void 0, "wb-button wb-term-key");
+      key.dataset.terminalControl = label;
+      key.replaceChildren(el("kbd", void 0, label));
+      quickKeys.append(key);
+      return { key, it, en };
+    });
     viewport.addEventListener("mouseup", () => {
       const selection = win.getSelection?.()?.toString() ?? "";
       if (!selection) ime.focus({ preventScroll: true });
@@ -7371,86 +7503,132 @@
       const payload = current.emulator.bracketedPaste ? `\x1B[200~${text}\x1B[201~` : text;
       sendInput(current.session.id, payload);
     });
+    function sessionList(available) {
+      const list = el("div", "wb-terminal-sidebar-list");
+      list.setAttribute("role", "group");
+      list.setAttribute("aria-label", t("Sessioni terminale", "Terminal sessions"));
+      for (const item of available) {
+        const { id, serverId, serverLabel, cwd } = item.session;
+        const name = displayName(serverId, serverLabel);
+        const folder = cwd === activeServerPath ? cwd.split("/").filter(Boolean).at(-1) || "/" : cwd.slice((activeServerPath ?? "").replace(/\/+$/, "").length + 1);
+        const sameFolder = available.filter(({ session }) => session.cwd === cwd);
+        const suffix = sameFolder.length > 1 ? ` \xB7 ${sameFolder.indexOf(item) + 1}` : "";
+        const title = `${name} \xB7 ${cwd}${suffix}`;
+        const row = el("div", "wb-terminal-sidebar-row");
+        const select = button(folder + suffix, () => {
+          void selectSession(id);
+        }, "terminal", "wb-button wb-terminal-session-choice");
+        select.dataset.terminalSession = id;
+        select.dataset.terminalControl = "select:" + id;
+        select.title = title;
+        select.setAttribute("aria-label", title);
+        if (id === activeId) select.setAttribute("aria-current", "true");
+        select.disabled = !!item.closing;
+        const close = button(t("Chiudi sessione", "Close session"), () => {
+          void closeSession(id);
+        }, "close", "wb-button wb-icon-button");
+        close.dataset.terminalControl = "close:" + id;
+        close.title += ` \xB7 ${title}`;
+        close.setAttribute("aria-description", title);
+        close.disabled = !!item.closing;
+        row.append(select, close);
+        list.append(row);
+      }
+      return list;
+    }
     function renderControls(current, available, enabled) {
+      const serverLabel = activeServer && displayName(activeServer.id, activeServer.label);
+      const opening2 = openingRevision === selectionRevision;
       const key = JSON.stringify([
         doc.documentElement.lang,
         activeServer?.id,
-        activeServer?.label,
+        serverLabel,
         activeServerPath,
         activeCanOpen,
         activeId,
         enabled,
-        current?.session.status,
-        available.map(({ session }) => [session.id, session.serverLabel, session.cwd, session.kind])
+        opening2,
+        current?.session.kind,
+        sessionLabels(available)
       ]);
       if (key === controlsKey) return;
       controlsKey = key;
-      header.replaceChildren();
-      tabsBar.replaceChildren();
+      const keyFocus = focusedControl(header);
       const serverInfo = el("div", "wb-terminal-server-info");
-      if (current) {
-        const badge = el("span", "wb-terminal-badge", current.session.serverLabel);
-        const kind = el("span", "wb-terminal-kind", current.session.kind === "ssh" ? "SSH" : t("Locale", "Local"));
-        const cwd = el("code", "wb-terminal-cwd", current.session.cwd);
-        cwd.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + current.session.cwd;
-        const state = el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused"));
-        serverInfo.append(badge, kind, cwd, state);
-      } else if (activeServer) {
-        serverInfo.append(el("span", "wb-terminal-badge", activeServer.label), el("code", "wb-terminal-cwd", activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ""));
+      if (activeServer) {
+        const name = current ? displayName(current.session.serverId, current.session.serverLabel) : serverLabel;
+        const badge = el("span", "wb-terminal-badge", name);
+        badge.title = name;
+        const kind = current?.session.kind ?? activeServer.kind;
+        const machine = el("span", "wb-terminal-machine");
+        machine.append(badge, el("span", "wb-terminal-kind", kind === "ssh" ? "SSH" : t("Locale", "Local")));
+        const path = current?.session.cwd ?? activeServerPath;
+        const location = el("span", "wb-terminal-location");
+        if (path) {
+          location.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + path;
+          location.append(createIcon(doc, "folder"), el("code", "wb-terminal-cwd", path));
+        }
+        serverInfo.append(machine, location);
+        if (current) serverInfo.append(el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused")));
       } else {
         serverInfo.append(el("span", "wb-terminal-kind", t("Nessun server selezionato", "No server selected")));
       }
       const actions = el("div", "wb-terminal-actions");
-      if (activeServer && activeCanOpen && activeServerPath) {
+      const toolbarButton = (id, label, action, icon, className = "") => {
+        const control = button(label, action, icon, "wb-button wb-icon-button" + className);
+        control.dataset.terminalControl = id;
+        return control;
+      };
+      if (available.length && activeServer && activeCanOpen && activeServerPath) {
         const server = activeServer, path = activeServerPath;
-        const launch = button(t("Nuovo terminale", "New terminal"), () => {
+        const launch = toolbarButton("new", t("Nuovo terminale", "New terminal"), () => {
           void openSession(server.id, path);
-        }, "plus", "wb-button wb-icon-button");
-        launch.title += ` \xB7 ${server.label} \xB7 ${path}`;
-        actions.append(launch);
+        }, "plus", " wb-terminal-hidden-with-sidebar");
+        launch.title += ` \xB7 ${serverLabel} \xB7 ${path}`;
+        launch.disabled = opening2;
+        sessionsTrigger.title = t("Sessioni terminale", "Terminal sessions");
+        sessionsTrigger.setAttribute("aria-label", sessionsTrigger.title);
+        sessionsBody.replaceChildren(sessionList(available));
+        actions.append(launch, sessionsMenu);
+      } else {
+        sessionsMenu.open = false;
+        sessionsBody.replaceChildren();
       }
       if (current) {
+        keyTrigger.title = t("Tasti rapidi", "Quick keys");
+        keyTrigger.setAttribute("aria-label", keyTrigger.title);
+        for (const { key: key2, it, en } of keyButtons) {
+          key2.title = t(it, en);
+          key2.setAttribute("aria-label", key2.title);
+        }
         actions.append(
           keyMenu,
-          button(t("Copia percorso iniziale", "Copy starting path"), () => {
+          toolbarButton("path", t("Copia percorso iniziale", "Copy starting path"), () => {
             void copy(current.session.cwd);
-          }, "copy", "wb-button wb-icon-button"),
-          button(t("Pulisci", "Clear"), () => {
+          }, "copy"),
+          toolbarButton("clear", t("Pulisci", "Clear"), () => {
             current.emulator.clear();
             scheduleRender();
             ime.focus({ preventScroll: true });
-          }, "trash", "wb-button wb-icon-button"),
-          button(t("Riconnetti", "Reconnect"), () => {
+          }, "trash"),
+          toolbarButton("reconnect", t("Riconnetti", "Reconnect"), () => {
             void syncSnapshot(current.session.id, true);
-          }, "refresh", "wb-button wb-icon-button")
+          }, "refresh")
         );
       }
-      header.append(serverInfo, tabsBar, actions);
-      for (const item of available) {
-        const tabWrap = el("div", "wb-terminal-tab-wrap");
-        const tab = button(`${item.session.serverLabel} \xB7 ${item.session.cwd.split("/").filter(Boolean).at(-1) || "/"}`, () => {
-          void selectSession(item.session.id);
-        }, "terminal", "wb-button wb-terminal-tab");
-        tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-selected", String(item.session.id === activeId));
-        tab.dataset.terminalSession = item.session.id;
-        tab.title = `${item.session.serverLabel} \xB7 ${item.session.cwd}`;
-        const closeBtn = button(t("Chiudi scheda", "Close tab"), () => {
-          void closeSession(item.session.id);
-        }, "close", "wb-button wb-icon-button wb-terminal-tab-close");
-        tabWrap.append(tab, closeBtn);
-        tabsBar.append(tabWrap);
-      }
-      tabsBar.hidden = available.length === 0;
+      header.replaceChildren(serverInfo, actions);
+      restoreControl(header, keyFocus, sessionsTrigger.isConnected ? sessionsTrigger : keyTrigger.isConnected ? keyTrigger : null);
     }
     function renderMain() {
       renderScheduled = false;
       if (disposed) return;
       const current = activeEntry();
+      const available = contextSessions();
+      const returnToOpen = !available.length && !!focusedControl(header);
       const enabled = !!current && writable(current);
       ime.disabled = !enabled;
-      for (const key of quickKeys.querySelectorAll("button")) key.disabled = !enabled;
-      renderControls(current, contextSessions(), enabled);
+      for (const { key } of keyButtons) key.disabled = !enabled;
+      renderControls(current, available, enabled);
       const inputNotice = current?.inputError && current.session.status === "running" ? t(
         "Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.",
         "Some input may be missing. Select Reconnect and check the command line before continuing."
@@ -7466,26 +7644,33 @@
       if (!current) {
         keyMenu.open = false;
         viewport.hidden = true;
-        quickKeys.hidden = true;
         screen.replaceChildren();
+        const name = activeServer && displayName(activeServer.id, activeServer.label);
+        const opening2 = openingRevision === selectionRevision;
+        const key = JSON.stringify([doc.documentElement.lang, activeServer?.id, name, activeServerPath, activeCanOpen, opening2, !!available.length]);
+        if (key === emptyKey) return;
+        emptyKey = key;
         const empty = el("div", "wb-terminal-empty");
         empty.id = "wb-terminal-empty";
-        empty.append(el("p", void 0, activeServer && activeCanOpen ? t(`Apri una sessione terminale interattiva su ${activeServer.label}.`, `Open an interactive terminal session on ${activeServer.label}.`) : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
+        empty.append(el("p", void 0, activeServer && activeCanOpen ? available.length ? t("Seleziona una sessione.", "Select a session.") : t("Nessuna sessione aperta.", "No open sessions.") : t("Seleziona un server con accesso developer per aprire il terminale.", "Select a server with developer access to open a terminal.")));
         if (activeServer && activeCanOpen && activeServerPath) {
           const server = activeServer, path = activeServerPath;
-          const launch = button(t(`Apri terminale su ${server.label}`, `Open terminal on ${server.label}`), () => {
+          const launch = button(t(`Apri terminale su ${name}`, `Open terminal on ${name}`), () => {
             void openSession(server.id, path);
           }, "terminal", "wb-button primary");
+          launch.querySelector("span").textContent = t("Apri terminale", "Open terminal");
+          launch.disabled = opening2;
           launch.dataset.openTerminal = activeServer.id;
           empty.append(launch);
         }
         element.querySelector("#wb-terminal-empty")?.remove();
         statusBanner.after(empty);
+        if (returnToOpen) empty.querySelector("button")?.focus({ preventScroll: true });
         return;
       }
       element.querySelector("#wb-terminal-empty")?.remove();
+      emptyKey = "";
       viewport.hidden = false;
-      quickKeys.hidden = false;
       const atBottom = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 28;
       current.emulator.renderInto(screen, doc, focused);
       if (atBottom) screen.scrollTop = screen.scrollHeight;
@@ -7501,13 +7686,30 @@
     }
     function renderSidebarList() {
       if (!sidebarContainer || !sidebarContainer.isConnected) return;
-      sidebarContainer.replaceChildren();
       const available = contextSessions();
       const server = activeServer, path = activeServerPath;
+      const opening2 = openingRevision === selectionRevision;
+      const serverLabel = server && displayName(server.id, server.label);
+      const key = JSON.stringify([
+        doc.documentElement.lang,
+        server?.id,
+        serverLabel,
+        path,
+        activeCanOpen,
+        activeId,
+        opening2,
+        !!viewError,
+        sessionLabels(available)
+      ]);
+      if (key === sidebarKey) return;
+      sidebarKey = key;
+      const keyFocus = focusedControl(sidebarContainer);
+      const rows = doc.createDocumentFragment();
       const toolbar = el("div", "wb-panel-toolbar wb-terminal-sidebar-toolbar");
       if (server) {
-        const location = el("code", "wb-terminal-sidebar-path", path ?? server.label);
-        location.title = location.textContent ?? "";
+        const location = el("span", "wb-terminal-location");
+        location.title = path ?? serverLabel ?? "";
+        location.append(createIcon(doc, "folder"), el("code", "wb-terminal-sidebar-path", location.title));
         toolbar.append(location);
       }
       if (server && activeCanOpen && path) {
@@ -7515,36 +7717,25 @@
           void openSession(server.id, path);
         }, available.length ? "plus" : "terminal", "wb-button " + (available.length ? "wb-icon-button" : "wb-terminal-sidebar-open"));
         if (!available.length) launch.querySelector("span").textContent = t("Apri", "Open");
-        launch.disabled = openingRevision === selectionRevision;
+        launch.dataset.terminalControl = "new";
+        launch.disabled = opening2;
         toolbar.append(launch);
       }
       if (activeCanOpen && (available.length || viewError)) {
-        toolbar.append(button(t("Aggiorna sessioni", "Refresh sessions"), () => {
+        const refresh = button(t("Aggiorna sessioni", "Refresh sessions"), () => {
           void refreshList();
-        }, "refresh", "wb-button wb-icon-button"));
+        }, "refresh", "wb-button wb-icon-button");
+        refresh.dataset.terminalControl = "refresh";
+        refresh.disabled = opening2;
+        toolbar.append(refresh);
       }
-      if (toolbar.childElementCount) sidebarContainer.append(toolbar);
-      if (!available.length) {
-        if (!server) sidebarContainer.append(el("p", "wb-help", t("Seleziona un server.", "Choose a server.")));
-        else if (!path) sidebarContainer.append(el("p", "wb-help", t("Cartella iniziale non disponibile.", "Starting folder unavailable.")));
-        else if (!activeCanOpen) sidebarContainer.append(el("p", "wb-help", t("Serve l\u2019accesso developer.", "Developer access required.")));
-        return;
-      }
-      const list = el("div", "wb-terminal-sidebar-list");
-      for (const item of available) {
-        const row = el("div", "wb-terminal-sidebar-row");
-        const openBtn = button(`${item.session.serverLabel} \xB7 ${item.session.cwd.split("/").filter(Boolean).at(-1) || "/"}`, () => {
-          void selectSession(item.session.id);
-        }, "terminal");
-        openBtn.setAttribute("aria-current", String(item.session.id === activeId));
-        openBtn.title = `${item.session.serverLabel} \xB7 ${item.session.cwd}`;
-        const closeBtn = button(t("Chiudi", "Close"), () => {
-          void closeSession(item.session.id);
-        }, "close", "wb-button wb-icon-button");
-        row.append(openBtn, closeBtn);
-        list.append(row);
-      }
-      sidebarContainer.append(list);
+      if (toolbar.childElementCount) rows.append(toolbar);
+      if (available.length) rows.append(sessionList(available));
+      else if (!server) rows.append(el("p", "wb-help", t("Seleziona un server.", "Choose a server.")));
+      else if (!path) rows.append(el("p", "wb-help", t("Cartella iniziale non disponibile.", "Starting folder unavailable.")));
+      else if (!activeCanOpen) rows.append(el("p", "wb-help", t("Serve l\u2019accesso developer.", "Developer access required.")));
+      sidebarContainer.replaceChildren(rows);
+      restoreControl(sidebarContainer, keyFocus, sidebarContainer.querySelector('[data-terminal-session]:not(:disabled), [data-terminal-control="new"]:not(:disabled)'));
     }
     async function syncSnapshot(sessionId, reconnect = false) {
       const entry = sessions.get(sessionId);
@@ -7620,7 +7811,8 @@
       }
     }
     async function openSession(serverId, path = activeServerPath) {
-      if (!path || !inContext(serverId, path)) return;
+      if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
+      sessionsMenu.open = false;
       viewError = "";
       openTerminalView();
       if (!inContext(serverId, path)) return;
@@ -7642,7 +7834,6 @@
         }
         sessions.set(created.id, liveSession(created));
         bind(created.id);
-        options.onSessionsChanged?.();
         scheduleRender();
         await syncSnapshot(created.id);
         if (visible && activeId === created.id) ime.focus({ preventScroll: true });
@@ -7652,11 +7843,14 @@
         scheduleRender();
       } finally {
         if (openingRevision === selection) openingRevision = void 0;
+        scheduleRender();
       }
     }
     async function selectSession(sessionId) {
       const item = sessions.get(sessionId);
       if (!item || !inContext(item.session.serverId, item.session.cwd)) return;
+      if (sessionsMenu.open && sessionsMenu.contains(doc.activeElement)) sessionsTrigger.focus({ preventScroll: true });
+      sessionsMenu.open = false;
       openTerminalView();
       if (!inContext(item.session.serverId, item.session.cwd)) return;
       ++listRevision;
@@ -7688,7 +7882,6 @@
       ++listRevision;
       sessions.delete(sessionId);
       if (activeId === sessionId) bind("");
-      options.onSessionsChanged?.();
       scheduleRender();
     }
     function handleEvent(event) {
@@ -7732,6 +7925,7 @@
       element,
       renderSidebar(container, server, canOpenTerminal, activePath) {
         sidebarContainer = el("div", "wb-terminal-sidebar");
+        sidebarKey = "";
         container.replaceChildren(sidebarContainer);
         setContext(server, canOpenTerminal, activePath);
         renderSidebarList();
@@ -7745,6 +7939,8 @@
           ++selectionRevision;
           ++listRevision;
           ime.blur();
+          keyMenu.open = false;
+          sessionsMenu.open = false;
         }
         visible = isVisible;
         setContext(server, canOpen, activePath);
@@ -7769,6 +7965,7 @@
       dispose() {
         disposed = true;
         if (resizeTimer) clearTimeout(resizeTimer);
+        doc.removeEventListener("pointerdown", closeMenusOutside);
         resizeObserver?.disconnect();
         sessions.clear();
       }
@@ -7812,6 +8009,8 @@
       return node;
     };
     let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+    let names = serverNames({}, doc.documentElement.lang);
+    const displayServerName = (server) => names.registration(server.id) ?? server.label;
     let fileServer, serverRoot;
     let selectedDesktopRoot;
     const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
@@ -7910,14 +8109,12 @@
       doc,
       t,
       copy,
+      serverName: (id) => names.registration(id),
       openTerminalView: () => {
         layout.activity = "terminal";
         saveLayout();
         navigate("terminal");
         renderActivity();
-      },
-      onSessionsChanged: () => {
-        if (layout.activity === "terminal" && shell.classList.contains("sidebar-open")) renderActivity();
       }
     });
     const contextMenu = (anchor, actions, x, y) => {
@@ -7968,7 +8165,7 @@
     function createEntryDialog(parentPath, server, kind, onCreated) {
       const captured = epoch;
       const file = kind === "file";
-      const { dialog: modal, body } = dialog(file ? t("Nuovo file", "New file") : t("Nuova cartella", "New folder"), `${server.label} \xB7 ${parentPath}`);
+      const { dialog: modal, body } = dialog(file ? t("Nuovo file", "New file") : t("Nuova cartella", "New folder"), `${displayServerName(server)} \xB7 ${parentPath}`);
       const form = el("form", void 0, "wb-folder-create");
       const name = el("input");
       const label = el("label", file ? t("Nome del file", "File name") : t("Nome della nuova cartella", "New folder name"), "wb-field");
@@ -8261,7 +8458,7 @@
       for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
       const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project?.targetId);
       const editorFolder = project?.targetId ? void 0 : project?.editorFolder;
-      const server = fileServer ? fileServer.label : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
+      const server = fileServer ? displayServerName(fileServer) : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${names.target(target.id) ?? target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
       const remote = button(server, () => {
         if (serverMode()) q("#open-home").click();
         else navigate(editorFolder ? "workspace" : "servers");
@@ -8718,7 +8915,8 @@
         list = await getServers();
         if (!current()) return;
         const servers = list.servers.filter((server) => server.canBrowse && !restrictedServerPath(server, server.id === fileServer?.id ? serverRoot : void 0) && (!serverMode() || server.id === fileServer?.id));
-        for (const host of serversByName(servers, doc.documentElement.lang)) {
+        const directory2 = serverNames({ registeredServers: list.servers }, doc.documentElement.lang);
+        for (const host of namedRegistrations(servers, directory2)) {
           const option = el("option", host.label + (host.rootPath ? " \xB7 " + host.rootPath : ""));
           option.value = host.id;
           select.append(option);
@@ -8868,6 +9066,9 @@
       const result = await api.request("GET", "/api/workbench/servers");
       if (!Array.isArray(result.servers)) throw new Error(t("Gestione server non disponibile su questo coordinator.", "Server management is unavailable on this coordinator."));
       return result;
+    }
+    function namedRegistrations(registrations, directory2) {
+      return serversByName(registrations.map((server) => ({ ...server, label: directory2.registration(server.id) ?? server.label })), doc.documentElement.lang);
     }
     const registryVisible = () => currentView === "servers" && serverRegistry.isConnected && !!data && data.user.id !== "guest";
     const registrationKey = () => JSON.stringify([doc.documentElement.lang, data?.user.id, data?.user.role, data?.registeredServers, data?.targets]);
@@ -9460,7 +9661,8 @@
         }
         const usable = available.servers.filter((item) => item.canBrowse && item.state !== "archived" && (item.id === requestedId || !restrictedServerPath(item)));
         const choices = usable.filter((item) => !(picker.chatRoot || picker.browse) || item.id === picker.serverId);
-        for (const server of serversByName(choices, doc.documentElement.lang)) {
+        const directoryNames = serverNames({ registeredServers: available.servers }, doc.documentElement.lang);
+        for (const server of namedRegistrations(choices, directoryNames)) {
           const kind = server.kind === "ssh" ? "SSH" : t("Locale sul coordinator", "Local on coordinator");
           const option = el("option", [server.label, kind, server.rootPath].filter(Boolean).join(" \xB7 "));
           option.value = server.id;
@@ -9476,7 +9678,7 @@
           }));
           return;
         }
-        const initialName = picker.browse ? groupRegisteredServers(available.servers, doc.documentElement.lang).find((group) => group.roots.some((entry) => entry.id === initial.id))?.label ?? initial.label : initial.label;
+        const initialName = directoryNames.registration(initial.id) ?? initial.label;
         select.value = initial.id;
         select.disabled = !!(picker.browse || picker.chatRoot);
         let listing, request = 0, connected = "";
@@ -9540,7 +9742,7 @@
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
-              const label = picker.browse ? initialName : server.label;
+              const label = directoryNames.registration(server.id) ?? server.label;
               info(feedback, t(`Connesso via SSH \xB7 ${label}`, `Connected via SSH \xB7 ${label}`));
             }
             if (result.serverId && result.serverId !== server.id) throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
@@ -9642,7 +9844,7 @@
             for (const element of [select, controls, explorer]) element.hidden = true;
             feedback.replaceChildren(
               el("strong", t("Cartella verificata", "Folder verified")),
-              el("p", server.label, "wb-binding-server"),
+              el("p", directoryNames.registration(server.id) ?? server.label, "wb-binding-server"),
               el("code", proof.absolutePath)
             );
             info(feedback, t("I prossimi lavori di questo progetto useranno questa cartella. Chat e prove restano nel progetto.", "Future work for this project uses this folder. Chats and evidence stay in the project."));
@@ -9721,7 +9923,8 @@
         const select = el("select");
         select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
         const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
-        for (const server of serversByName(eligible, doc.documentElement.lang)) {
+        const directory2 = serverNames({ registeredServers: available.servers }, doc.documentElement.lang);
+        for (const server of namedRegistrations(eligible, directory2)) {
           const item = el("option", `${server.label} \xB7 ${server.rootPath ?? ""}`);
           item.value = server.id;
           select.append(item);
@@ -9923,10 +10126,11 @@
         const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt;
         identity = nextIdentity;
         const previousView = currentView;
+        if (data !== next) names = serverNames(next, doc.documentElement.lang);
         data = next;
         project = selected;
         currentView = view;
-        fileServer = selectedServer;
+        fileServer = selectedServer && { ...selectedServer, label: displayServerName(selectedServer) };
         serverRoot = rootPath;
         selectedDesktopRoot = desktopRoot;
         if (previousView === "servers" && view !== "servers") {
@@ -9998,7 +10202,7 @@
           return;
         }
         const targetServer = data?.registeredServers?.find((item) => item.id === targetId) ?? fileServer;
-        await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer?.label);
+        await terminal.openSession(targetId, path ?? serverRoot ?? targetServer?.defaultPath ?? targetServer?.rootPath, targetServer && displayServerName(targetServer));
       },
       openServerQuickActions(anchor, x, y) {
         if (!fileServer?.canBrowse || restrictedServerPath(fileServer, serverRoot)) return false;
@@ -10216,7 +10420,7 @@
     evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
       const records = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
       for (const record of records) {
-        if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, record.targetId));
+        if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, access.targetName?.(record.targetId) ?? record.targetId));
         if (record?.patch?.text && operation.kind === "write") {
           const patch = record.patch;
           body.append(diffView(ui.document, patch.text, access.askAboutDiff && ((first, last) => access.askAboutDiff({ evidenceId: evidence.id, path: patch.path, first, last }))));
@@ -10649,7 +10853,7 @@
         evidencePanel.append(sources);
       }
       if (ui.run?.mode === "chat" && ui.readEvidence) {
-        const access = { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff };
+        const access = { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
         const execution = executionDetails(ui.run, access, ui, void 0, true);
         if (execution) activity.append(execution);
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
@@ -10824,7 +11028,7 @@
         evidenceOnExpand(details, action.evidenceId, runId, taskId, ui.readEvidence, ui, (proof, body) => {
           const terminal = Array.isArray(proof.details?.execution) && proof.details.execution.find((record) => record?.terminal?.command);
           if (terminal) {
-            body.append(terminalRow(terminal.terminal, ui, terminal.targetId));
+            body.append(terminalRow(terminal.terminal, ui, ui.targetName?.(terminal.targetId) ?? terminal.targetId));
             return;
           }
           if (proof.output) body.append(ui.el("pre", "trace-output", proof.output.slice(0, 4096)));
@@ -11411,8 +11615,13 @@
     const coordinatorPlan = task.routeId === "service";
     const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
     const targetConfig = options.data?.targets.find((item) => item.id === (run.spec?.targetId ?? options.project?.targetId));
-    const nodeNames = route?.nodeIds.map((id) => options.data?.nodes.find((item) => item.id === id)?.label ?? id).join(", ");
-    for (const [label, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && targetConfig && run.mode === "mission" ? `${targetConfig.label} \xB7 ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? "."}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
+    const names = serverNames(options.data ?? {}, ui.document.documentElement.lang);
+    const provider = options.data?.providers.find((item) => item.id === route?.providerId);
+    const nodes = route && (provider ? inferenceNodeIds(route, provider, options.data?.resourceGroups ?? []) : route.nodeIds);
+    const nodeNames = nodes?.map((id) => names.node(id) ?? id).join(", ");
+    const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? options.project?.serverId;
+    const serverLabel = serverId && names.registration(serverId) || targetConfig && (names.target(targetConfig.id) ?? targetConfig.label);
+    for (const [label, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? "."}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
     if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
     const taskWorktree = task.worktree ?? run.worktree;
     if (taskWorktree) {
@@ -11525,7 +11734,7 @@
       if (summary) target.append(summary);
     }
     if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
-      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence }, ui, task);
+      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: names.target }, ui, task);
       if (panel) target.append(panel);
     }
     if (task.attempts?.length) {
@@ -12125,6 +12334,7 @@
     document;
     win;
     data;
+    serverNameCache;
     projectId = "";
     savedWorkspaceSelections = /* @__PURE__ */ new Set();
     conversationId = "";
@@ -12974,7 +13184,7 @@
       return directory.group(choices, (choice) => choice.model).flatMap(({ section, items }) => items.map((choice) => ({
         value: choice.model.id,
         section,
-        label: [sectionModelLabel(choice.label, section), directory.connectionDetail(choice.model)].filter(Boolean).join(" \xB7 ")
+        label: [directory.modelLabel(choice.model, sectionModelLabel(choice.label, section)), directory.connectionDetail(choice.model)].filter(Boolean).join(" \xB7 ")
       })));
     }
     availability(routeId, personalInteractive = false) {
@@ -15130,6 +15340,7 @@
             route?.label,
             provider?.label,
             inferenceOrigin(provider),
+            this.observedRunWorkspace(run),
             message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
@@ -15160,6 +15371,7 @@
                 ...this.viewControls(),
                 openArtifact: this.openArtifact.bind(this),
                 askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
+                targetName: (id2) => this.serverLabels.target(id2),
                 readEvidence: (key2) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(key2))
               }, reasoningStarts);
               if (previous) replaceMessagePreservingTables(previous.element, element);
@@ -15298,6 +15510,7 @@
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
+      const servers = inference?.origin === "local" && provider && this.data ? inferenceServers(this.data, this.document.documentElement.lang) : void 0;
       const run = this.data?.runs.find((item) => item.id === message.runId);
       const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
@@ -15308,8 +15521,8 @@
       const manageRun = message.role === "user" && run?.mode === "chat" && run.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
       return renderMessage(message, {
         ...this.viewControls(),
-        modelLabel: inference?.modelLabel ?? route?.label,
-        providerLabel: inference && provider && ["claude-cli", "codex", "antigravity"].includes(provider.kind) ? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
+        modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
+        providerLabel: inference && provider ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
         observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
         workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
@@ -15330,6 +15543,7 @@
           this.toast(this.english ? "Copied to clipboard" : "Copiato negli appunti");
         },
         readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id)),
+        targetName: (id) => this.serverLabels.target(id),
         askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
@@ -15624,7 +15838,8 @@
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const showAccount = this.routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
-      const selectedModel = route && (showAccount ? [route.label, account?.label].filter(Boolean).join(" \xB7 ") : provider ? modelPresentation(route, provider).label : route.label);
+      const modelName = this.inferenceModelLabel(route, route && (showAccount || !provider ? route.label : modelPresentation(route, provider).label));
+      const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(" \xB7 ") : modelName;
       modelLabel.textContent = automatic ? this.t("Modello automatico") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
       modelPicker.title = modelLabel.textContent;
       const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
@@ -15641,7 +15856,7 @@
       const activeMissionRoute = this.activeMission && this.activeMission.routeId && this.activeMission.routeId !== "service" ? this.route(this.activeMission.routeId) : void 0;
       if (activeMissionRoute && (automatic || activeMissionRoute.id !== this.routeId)) {
         const missionProvider = this.provider(activeMissionRoute.providerId);
-        const missionLabel = missionProvider ? modelPresentation(activeMissionRoute, missionProvider).label : activeMissionRoute.label;
+        const missionLabel = this.inferenceModelLabel(activeMissionRoute, missionProvider ? modelPresentation(activeMissionRoute, missionProvider).label : activeMissionRoute.label);
         activeMissionBadge.textContent = (this.english ? "Active mission: " : "Missione attiva: ") + missionLabel;
         activeMissionBadge.title = activeMissionBadge.textContent;
         activeMissionBadge.hidden = false;
@@ -15963,7 +16178,7 @@
       const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
       if (!spec || !directory) return;
       const serverId = spec.serverScope?.serverId ?? spec.serverId;
-      const label = this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? (serverId || this.data?.targets.find((target) => target.id === spec.targetId)?.label || spec.targetId || spec.editorWorkspace?.machineIdentity);
+      const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : spec.targetId ? this.serverLabels.target(spec.targetId) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId : spec.editorWorkspace?.machineIdentity;
       return label ? displayWorkspacePart(label) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
     }
     approvalElement(approval, inline2 = false) {
@@ -16354,6 +16569,13 @@
     get english() {
       return this.document.documentElement.lang === "en";
     }
+    get serverLabels() {
+      const data = this.data, language = this.document.documentElement.lang;
+      if (!data) return serverNames({}, language);
+      if (this.serverNameCache?.data !== data || this.serverNameCache.language !== language)
+        this.serverNameCache = { data, language, names: serverNames(data, language) };
+      return this.serverNameCache.names;
+    }
     editorHostFolder() {
       if (this.host?.workspaceHost === false) return;
       const folders = this.host?.folders?.filter((folder) => folder.scheme === "file" || this.host?.remoteName && folder.scheme === "vscode-remote");
@@ -16367,7 +16589,7 @@
         const server = this.data?.registeredServers?.find((server2) => server2.id === project.serverId);
         if (server) return {
           machine: server.id,
-          server: server.label,
+          server: this.serverLabels.registration(server.id) ?? server.label,
           kind: server.kind,
           path: project.serverDirectory?.path ?? execution?.directory,
           configured: !!target && execution?.configured !== false && server.state !== "archived" && server.state !== "unavailable"
@@ -16384,7 +16606,7 @@
       }
       const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
       const machine = target.kind === "editor" ? "editor:" + target.label : "node:" + target.nodeId;
-      return { machine, server: target.label, path, kind: target.kind, configured: execution?.configured };
+      return { machine, server: this.serverLabels.target(target.id) ?? target.label, path, kind: target.kind, configured: execution?.configured };
     }
     workspaceDestination(project, editor) {
       const location = this.workspaceLocation(project);
@@ -16415,13 +16637,13 @@
       const scope = chat?.serverScope;
       const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
       const registration = serverId ? this.data?.registeredServers?.find((server) => server.id === serverId) : this.linkedServer(project);
-      if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registration?.label);
+      const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
+      if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registeredName);
       if (!project) return;
       if (serverId || registration) {
-        if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registration?.label);
+        if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registeredName);
         const machineKey = registration.machineKey ?? registration.id;
-        const duplicateName = this.data?.registeredServers?.some((other) => other.state !== "archived" && other.canBrowse && other.label === registration.label && (other.machineKey ?? other.id) !== machineKey);
-        const machine = duplicateName ? registration.label + " \xB7 " + registration.id : registration.label;
+        const machine = registeredName ?? registration.label;
         if (registration.state === "pending" || registration.state === "unavailable")
           return unavailable(this.t("Server non disponibile"), machine);
         if (!registration.canBrowse) return unavailable(this.t("Accesso ai file riservato"), machine);
@@ -16557,7 +16779,7 @@
             await save("choose", selected.path);
           }
         });
-      }, { className: "button primary", icon: "folder" });
+      }, { className: "button primary chat-folder-change", icon: "folder" });
       actions.append(choose);
       if (local) {
         const create = this.button(this.t("Nuova cartella"), () => this.formAction(create, error, () => save("create")), { className: "button subtle", icon: "folderPlus" });
@@ -17046,12 +17268,14 @@
           return;
         }
         const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution]);
+        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : void 0);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel]);
         if (this.workspacePanel?.key !== key) {
           const element = workspaceGitPanel(this.document, this.api, {
             project,
             language,
             execution,
+            serverLabel,
             onOpenServers: () => this.setView("servers"),
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
@@ -17411,7 +17635,8 @@
       head.append(title, this.pill(run.status));
       header.append(meta, head);
       const workspace = run.worktree?.workspace ?? run.spec?.workspace;
-      const target = this.data?.targets.find((entry) => entry.id === run.spec?.targetId)?.label ?? run.spec?.targetId;
+      const targetId = run.spec?.targetId;
+      const target = targetId && (this.serverLabels.target(targetId) ?? this.data?.targets.find((entry) => entry.id === targetId)?.label ?? targetId);
       if (target || workspace && workspace !== ".") {
         header.append(this.el("p", "journey-workspace", [target, workspace === "." ? void 0 : workspace].filter(Boolean).join(" \xB7 ")));
       }
@@ -17881,8 +18106,10 @@
     }
     renderInfrastructure(page) {
       const data = this.data;
-      const nodes = data.nodes.filter((node) => node.kind !== "cloud");
-      page.append(this.pageIntro(this.t("Dashboard cluster"), this.english ? "Node status, shared slots and inference availability." : "Stato dei nodi, slot condivisi e disponibilit\xE0 di inferenza.", ""));
+      const names = this.serverLabels;
+      const nodes = serversByName(data.nodes.filter((node) => node.kind !== "cloud").map((node) => ({ ...node, label: names.node(node.id) ?? node.label })), this.document.documentElement.lang);
+      const intro = this.pageIntro(this.t("Dashboard cluster"), this.english ? "Node status, shared slots and inference availability." : "Stato dei nodi, slot condivisi e disponibilit\xE0 di inferenza.", "");
+      intro.classList.add("page-intro-inline");
       const actions = this.el("div", "row cluster-actions");
       if (this.operator) actions.append(this.button(this.t("Aggiorna telemetria"), async () => {
         await this.api.request("POST", "/api/telemetry/refresh", {});
@@ -17896,7 +18123,8 @@
         link.prepend(this.icon("activity"));
         actions.append(link);
       }
-      page.append(actions);
+      if (actions.childElementCount) intro.append(actions);
+      page.append(intro);
       const grid = this.el("div", "cards-grid");
       for (const node of nodes) {
         const telemetry = data.telemetry.find((item) => item.nodeId === node.id);
@@ -17994,7 +18222,7 @@
         const used = data.resourceUsage[group.id] ?? 0;
         card.append(title, this.el("p", "pool-usage", this.t`${used}/${group.capacity} slot occupati`));
         const members = this.el("div", "pool-nodes");
-        for (const nodeId of group.nodeIds) members.append(this.pill("unknown", data.nodes.find((item) => item.id === nodeId)?.label ?? nodeId));
+        for (const nodeId of group.nodeIds) members.append(this.pill("unknown", names.node(nodeId) ?? nodeId));
         card.append(members);
         pools.append(card);
       }
@@ -18014,7 +18242,7 @@
           const status = service.ready === "ready" ? this.english ? "Resident" : "Residente" : service.ready === "standby" ? "Standby" : this.english ? "Unknown" : "Sconosciuto";
           const mode = service.control === "guarded" ? this.english ? "Automatic switch requires a fresh admission check" : "Cambio automatico con verifica di ammissione" : service.control === "observe" ? this.english ? "Observe only \xB7 automatic eviction disabled" : "Osservazione \xB7 rimozione automatica disabilitata" : this.english ? "Configured lifecycle \xB7 physical exclusivity unverified" : "Lifecycle configurato \xB7 esclusivit\xE0 fisica non verificata";
           const row = this.el("div", "cluster-residency-row");
-          row.append(this.el("strong", "", provider?.label ?? service.providerId), this.el("span", "mono", status), this.el("span", "fine-print", mode));
+          row.append(this.el("strong", "", provider ? this.inferenceConnectionName(provider) : service.providerId), this.el("span", "mono", status), this.el("span", "fine-print", mode));
           residency.append(row);
         }
         page.append(residency);
@@ -18023,7 +18251,7 @@
         const network = this.el("details", "card cluster-diagnostic");
         network.id = "cluster-links";
         network.append(this.el("summary", "", this.t("Collegamenti di rete")));
-        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [data.nodes.find((node) => node.id === link.from)?.label ?? link.from, data.nodes.find((node) => node.id === link.to)?.label ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
+        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [names.node(link.from) ?? link.from, names.node(link.to) ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
         page.append(network);
       }
     }
@@ -18034,7 +18262,7 @@
       section.append(this.el("div", "section-heading", this.t("Disponibilit\xE0 di inferenza")), this.table(
         [this.t("Modello / account"), this.t("Stato"), this.t("Coordinator \xB7 attive / in coda"), this.t("Motore \xB7 attive / in coda"), this.t("Motivo"), this.t("Fonte")],
         this.data.routeAvailability.map((item) => [
-          this.route(item.routeId)?.label ?? item.routeId,
+          this.inferenceModelLabel(this.route(item.routeId)) ?? item.routeId,
           { available: this.t("Slot libero"), busy: this.t("Occupato"), cooldown: this.t("Quota in attesa"), disabled: this.t("Disabilitato"), unavailable: this.t("Non disponibile"), unknown: this.t("Da verificare") }[item.status],
           `${item.activeCount} / ${item.queueCount}`,
           `${item.externalActiveRequests ?? "\u2014"} / ${item.externalQueuedRequests ?? "\u2014"}`,
@@ -18301,6 +18529,7 @@
         this.t("INFERENZA"),
         this.button(guest ? this.t("Accedi") : this.t("Gestisci account"), () => guest ? this.showLogin() : this.setView("connections"), { icon: guest ? "shield" : "plug" })
       );
+      heading.classList.add("page-intro-inline");
       page.append(heading);
       const toolbar = this.el("div", "catalog-toolbar");
       const search = this.input("search", this.catalogQuery, this.t("Cerca nome, ID, account o capacit\xE0"));
@@ -18312,7 +18541,12 @@
       });
       const families = directory.group(routes, (route) => route).map((group) => group.section);
       const sourceFilter = this.catalogFamily === "Claude Code CLI" ? "Claude Code" : this.catalogFamily;
-      const matchingTitles = families.filter((section) => section.title === sourceFilter || section.detail && `${section.title} \xB7 ${section.detail}` === sourceFilter);
+      const matchesSource = (section) => [
+        section.title,
+        ...section.aliases ?? [],
+        section.detail ? `${section.title} \xB7 ${section.detail}` : void 0
+      ].includes(sourceFilter);
+      const matchingTitles = families.filter(matchesSource);
       const familyId = matchingTitles.length === 1 ? matchingTitles[0].id : sourceFilter;
       const options = families.map((section) => ({
         value: section.id,
@@ -18352,7 +18586,7 @@
           origin === "local" ? this.t("Locale") : "",
           ...model.capabilities
         ].join(" ").toLocaleLowerCase();
-        return (!familyId || (legacySource ? source === familyId || section.title === familyId : section.id === familyId)) && words.every((word) => text.includes(word));
+        return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word) => text.includes(word));
       });
       const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
@@ -18420,7 +18654,7 @@
           const action = this.removeProviderAction(provider);
           if (!action) continue;
           const row = this.el("div", "catalog-coverage");
-          row.append(this.el("span", "", connectionLabel(provider)), action);
+          row.append(this.el("span", "", this.inferenceConnectionName(provider)), action);
           section.append(row);
         }
         const modelsById = /* @__PURE__ */ new Map();
@@ -18434,7 +18668,7 @@
           const multiple = members.length > 1;
           if (multiple) {
             const label = modelPresentation(members[0], providers.get(members[0].providerId)).label;
-            const name = this.el("h3", "catalog-shared-model", sectionModelLabel(label, group));
+            const name = this.el("h3", "catalog-shared-model", directory.modelLabel(members[0], sectionModelLabel(label, group)));
             name.title = members[0].model;
             section.append(name);
           }
@@ -18445,7 +18679,7 @@
             const what = this.el("div", "catalog-name");
             const provenance = directory.connectionDetail(model);
             const byline = [provenance, multiple ? account?.label : void 0].filter(Boolean).join(" \xB7 ");
-            const title = this.el("strong", "", multiple ? byline || provider.label : sectionModelLabel(modelPresentation(model, provider).label, group));
+            const title = this.el("strong", "", multiple ? byline || this.inferenceConnectionName(provider) : directory.modelLabel(model, sectionModelLabel(modelPresentation(model, provider).label, group)));
             title.title = model.model;
             what.append(title);
             if (!multiple && byline) what.append(this.el("span", "catalog-provenance", byline));
@@ -18738,15 +18972,18 @@
         if (this.canWrite) card.append(this.button(this.t("Collega un account"), () => this.connectionDialog(), { className: "button small", icon: "plug" }));
         grid.append(card);
       }
+      const servers = inferenceServers(this.data, this.document.documentElement.lang);
       for (const { provider, accounts: providerAccounts } of connectionInventory(this.data)) {
-        const label = connectionLabel(provider);
+        const label = servers.displayLabel(connectionLabel(provider), provider);
+        const location = servers.connectionDetail(label, provider);
         const origin = inferenceOrigin(provider);
-        const providerSearch = [label, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+        const providerSearch = [label, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
         const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
         const card = this.el("article", "card connection-card"), heading = this.el("div", "row"), copy = this.el("div", "grow");
         const source = this.el("p", "provider-kind");
         source.append(this.inferenceBadge(origin));
+        if (location) source.append(this.el("span", "", location));
         if (provider.kind !== "claude-cli") source.append(this.el("span", "", provider.kind));
         copy.append(this.el("h3", "", label), source);
         heading.append(this.el("div", "provider-logo", initials(label)), copy, this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
@@ -18810,7 +19047,7 @@
           if (account.quotaDomain && owned) details.append(this.el("p", "fine-print", this.t`Dominio quota · ${account.quotaDomain}`));
           const tags = this.el("div", "model-tags");
           const editable = canEditInferenceAccount(this.data, account, provider);
-          for (const model of models.filter((item) => item.discoveryStatus !== "missing")) tags.append(this.button(model.label, () => this.modelSettingsDialog(model), { className: "model-tag", title: editable && this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
+          for (const model of models.filter((item) => item.discoveryStatus !== "missing")) tags.append(this.button(servers.displayLabel(model.label, provider, model), () => this.modelSettingsDialog(model), { className: "model-tag", title: editable && this.operator ? this.t("Configura capacit\xE0 del modello") : this.t("Stato e capacit\xE0 del modello") }));
           details.append(tags);
           if (readiness.length) details.append(this.el("p", "fine-print", this.t`${readiness.filter((value) => value.stage === "chat" || value.stage === "tools").length}/${readiness.length} modelli con risposta verificata`));
           const accessNote = providerAccessNotice(this.document, provider, account, this.data.includedUsageOnly);
@@ -18855,13 +19092,22 @@
         page.append(section);
       }
     }
+    inferenceConnectionName(provider) {
+      const label = connectionLabel(provider);
+      return this.data && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider) : label;
+    }
+    inferenceModelLabel(route, label = route?.label) {
+      const provider = this.provider(route?.providerId);
+      return this.data && label && provider && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider, route) : label;
+    }
     removeProviderAction(provider) {
       if (!this.data?.removableProviderIds?.includes(provider.id) || !this.operator) return;
       const label = this.english ? "Remove provider" : "Rimuovi provider";
-      const title = `${label} \xB7 ${connectionLabel(provider)}`;
+      const name = this.inferenceConnectionName(provider);
+      const title = `${label} \xB7 ${name}`;
       return this.button(label, () => {
         const epoch = this.identityEpoch;
-        this.confirm(this.english ? `Remove ${connectionLabel(provider)}?` : `Rimuovere ${connectionLabel(provider)}?`, this.english ? "This connection and its accounts will leave the catalogue for everyone who uses them. Conversations, missions and evidence stay available." : "La connessione e i suoi account usciranno dal catalogo di chi li usa. Conversazioni, missioni e prove resteranno disponibili.", async () => {
+        this.confirm(this.english ? `Remove ${name}?` : `Rimuovere ${name}?`, this.english ? "This connection and its accounts will leave the catalogue for everyone who uses them. Conversations, missions and evidence stay available." : "La connessione e i suoi account usciranno dal catalogo di chi li usa. Conversazioni, missioni e prove resteranno disponibili.", async () => {
           if (epoch !== this.identityEpoch) return;
           await this.api.request("DELETE", "/api/providers/" + encodeURIComponent(provider.id));
           if (epoch !== this.identityEpoch || this.disposed) return;
@@ -18881,7 +19127,7 @@
       const managedClaude = provider.claudeSubscription === true;
       const canReplaceKey = owned && !native && !managedClaude && !this.data?.includedUsageOnly;
       const canEditQuotaDomain = owned && this.operator && provider.kind !== "antigravity" && !managedClaude;
-      const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, connectionLabel(provider), "account-edit-dialog");
+      const { dialog, body } = this.modal(this.english ? `Edit ${account.label}` : `Modifica ${account.label}`, this.inferenceConnectionName(provider), "account-edit-dialog");
       const epoch = this.identityEpoch;
       const form = this.el("form"), name = this.input("text", account.label), error = this.el("p", "form-error");
       name.required = true;
@@ -19393,6 +19639,7 @@
       }
       this.loading = void 0;
       this.data = void 0;
+      this.serverNameCache = void 0;
       this.connected = void 0;
       this.sending = false;
       this.creatingConversation = false;
@@ -19857,7 +20104,7 @@
       const executionOptions = project ? advanced : this.el("details", "advanced project-create-execution");
       if (!project) executionOptions.append(this.el("summary", "", this.t("Verifiche e rilascio")));
       const newPersonal = !project && !!this.data.workspaces && this.operator;
-      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.data.nodes.find((node) => node.id === item.nodeId)?.label ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? "");
+      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.serverLabels.target(item.id) ?? this.serverLabels.node(item.nodeId) ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? "");
       if (newPersonal) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
         advanced.append(choice);
@@ -20423,7 +20670,9 @@
             if (canActivate) option.dataset.activateRouteId = model.id;
             const text = this.el("span", "model-choice-text"), head = this.el("span", "model-choice-head"), tags = this.el("span", "model-choice-tags");
             for (const tag of item.tags.filter((tag2) => tag2 !== "LOCAL")) tags.append(this.el("span", "model-choice-tag tag-" + tag.toLowerCase(), tag));
-            head.append(this.el("strong", "model-choice-name", item.label), tags);
+            const section = directory.sectionFor(model);
+            const name = inactive ? item.label : sectionModelLabel(item.label, section);
+            head.append(this.el("strong", "model-choice-name", directory.modelLabel(model, name)), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
             const facts = [reason || (inactive ? this.english ? "Disabled in YED1Z \xB7 reported by the provider" : "Disattivato in YED1Z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
@@ -20495,10 +20744,12 @@
           const base = this.route(this.data.conversationDefaults?.preferredRouteId);
           const planner = this.route(this.data.defaultMissionPlannerRouteId);
           const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model && base.mayaAbliteration?.baseModel === planner.mayaAbliteration?.baseModel;
-          if (sameDefault) description.append(this.el("small", "model-choice-detail", this.english ? `Chat and planning \xB7 ${base.label}` : `Chat e pianificazione \xB7 ${base.label}`));
-          else {
-            if (base) description.append(this.el("small", "model-choice-detail", this.t`Conversazioni · base ${base.label}`));
-            if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${planner.label}`));
+          if (sameDefault) {
+            const name = directory.modelLabel(base, base.label);
+            description.append(this.el("small", "model-choice-detail", this.english ? `Chat and planning \xB7 ${name}` : `Chat e pianificazione \xB7 ${name}`));
+          } else {
+            if (base) description.append(this.el("small", "model-choice-detail", this.t`Conversazioni · base ${directory.modelLabel(base, base.label)}`));
+            if (planner) description.append(this.el("small", "model-choice-detail", this.t`Pianificazione missioni · preferito ${directory.modelLabel(planner, planner.label)}`));
           }
           option.append(description);
           option.addEventListener("click", () => {
@@ -20549,7 +20800,7 @@
             option.setAttribute("aria-pressed", String(selected));
             option.disabled = !chatAccess && !quotaSelection && (!choice.compatible || !choice.eligibleAccounts);
             const text = this.el("span", "model-choice-text");
-            const title = this.el("strong", "model-choice-name", sectionModelLabel(choice.label, section));
+            const title = this.el("strong", "model-choice-name", directory.modelLabel(model, sectionModelLabel(choice.label, section)));
             const tags = this.el("span", "model-choice-tags");
             if (sectionOrigins.size > 1) for (const origin of choice.origins) tags.append(this.inferenceBadge(origin));
             for (const tag of choice.tags.filter((tag2) => tag2 !== "LOCAL")) {
@@ -20836,7 +21087,11 @@
       } else {
         const workspace = this.data?.executionContexts?.find((item) => item.projectId === this.projectId);
         body.append(this.el("p", "", english ? "Run this command in your personal SSH session to open a separate Codex session." : "Esegui il comando nella tua sessione SSH personale per aprire una sessione Codex separata."));
-        if (workspace?.directory) body.append(this.el("p", "fine-print", [workspace.target?.label, workspace.directory].filter(Boolean).join(" \xB7 ")));
+        if (workspace?.directory) {
+          const target = workspace.target;
+          const label = target && (this.serverLabels.target(target.id) ?? target.label);
+          body.append(this.el("p", "fine-print", [label, workspace.directory].filter(Boolean).join(" \xB7 ")));
+        }
         body.append(this.el("code", "provider-url", command));
         const copy = this.button(english ? "Copy command" : "Copia comando", () => this.formAction(copy, error, async () => {
           await this.document.defaultView.navigator.clipboard.writeText(command);
@@ -20848,7 +21103,7 @@
     }
     connectionDialog(existing, initialPreset) {
       if (!this.data || !this.canWrite) return;
-      const title = existing ? this.english ? `Add an account \xB7 ${existing.label}` : `Aggiungi account \xB7 ${existing.label}` : this.t("Collega un account");
+      const title = existing ? (this.english ? "Add an account \xB7 " : "Aggiungi account \xB7 ") + this.inferenceConnectionName(existing) : this.t("Collega un account");
       const { dialog, body } = this.modal(title, void 0, "connection-dialog");
       mountConnectionWizard({
         body,
@@ -20882,7 +21137,7 @@
       });
     }
     modelSettingsDialog(model) {
-      const { dialog, body } = this.modal(model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."));
+      const { dialog, body } = this.modal(this.inferenceModelLabel(model) ?? model.label, this.t("Stato del collegamento, prove osservate e impostazioni del modello."));
       const identity = this.el("p", "catalog-provenance");
       identity.append(this.el("code", "", model.model));
       if (model.supportedReasoningEfforts?.length) identity.append(this.document.createTextNode((this.english ? " \xB7 Supported effort " : " \xB7 Livelli di ragionamento ") + model.supportedReasoningEfforts.map((level) => this.reasoningLabel(level)).join(", ")));
