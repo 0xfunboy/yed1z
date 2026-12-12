@@ -36,7 +36,8 @@ interface DetailOptions {
   historical: boolean;
   run?: Run;
   project?: Project;
-  data?: Pick<Bootstrap, 'targets' | 'nodes' | 'evidence' | 'registeredServers' | 'providers' | 'resourceGroups'>;
+  data?: Pick<Bootstrap, 'targets' | 'nodes' | 'evidence' | 'registeredServers' | 'providers' | 'resourceGroups'>
+    & Partial<Pick<Bootstrap, 'projects' | 'editorArchiveDevices'>>;
   operator: boolean;
   route(id?: string): ModelRoute | undefined;
   account(id?: string): Account | undefined;
@@ -132,9 +133,11 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   const provider = options.data?.providers.find(item => item.id === route?.providerId);
   const nodes = route && (provider ? inferenceNodeIds(route,provider,options.data?.resourceGroups ?? []) : route.nodeIds);
   const nodeNames = nodes?.map(id => names.node(id) ?? id).join(', ');
-  const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? options.project?.serverId;
-  const serverLabel = (serverId && names.registration(serverId)) || (targetConfig && (names.target(targetConfig.id) ?? targetConfig.label));
-  for (const [label, text] of [[ui.t('Agente'), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && serverLabel && run.mode === 'mission' ? `${serverLabel} · ${task.worktree?.workspace ?? run.worktree?.workspace ?? run.spec?.workspace ?? options.project?.workspace ?? '.'}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
+  const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? (run.spec?.editorWorkspace?.windowRoot ? undefined : options.project?.serverId);
+  const serverLabel = (serverId && names.registration(serverId)) || names.runTarget(run) || (targetConfig && (names.target(targetConfig.id) ?? targetConfig.label));
+  const workspace = task.worktree?.workspace ?? run.worktree?.workspace ??
+    (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace ?? options.project?.workspace ?? '.');
+  for (const [label, text] of [[ui.t('Agente'), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t('Motore') : ui.t('Modello'), coordinatorPlan ? 'Coordinator' : deterministic ? task.role === 'tester' ? ui.t('Verifica eseguibile') : ui.t('Controller di rilascio') : route?.label ?? (task.routeId || '—')], ['Account', deterministic ? '—' : account?.label ?? '—'], [ui.t('Inferenza'), nodeNames || (route && !deterministic ? ui.t('Provider remoto') : '—')], ['Workspace', !coordinatorPlan && serverLabel && run.mode === 'mission' ? `${serverLabel} · ${workspace}` : '—'], [ui.t('Stato'), taskPaused(task) ? ui.t('In pausa') : ui.labels[task.status] ?? task.status]]) meta.append(ui.el('dt', '', label), ui.el('dd', '', text));
   if (run.mode === 'mission') meta.append(ui.el('dt','',ui.t('Missione')),ui.el('dd','',run.id));
   const taskWorktree = task.worktree ?? run.worktree;
   if (taskWorktree) {
@@ -219,7 +222,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     if (summary) target.append(summary);
   }
   if (!historical && ['events','changes'].includes(tab) && options.openArtifact && options.readEvidence) {
-    const panel = executionDetails(run, {openArtifact:options.openArtifact,readEvidence:options.readEvidence,targetName:names.target}, ui, task);
+    const panel = executionDetails(run, {openArtifact:options.openArtifact,readEvidence:options.readEvidence,targetName:id => names.runTarget(run,id)}, ui, task);
     if (panel) target.append(panel);
   }
   if (task.attempts?.length) {

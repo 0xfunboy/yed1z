@@ -829,3 +829,25 @@ test('contradictory positive review with blocking issues triggers single format 
     assert.equal(reviewerCalls, 2);
     assert.equal(events.filter(type => type === 'review.format_retry').length, 1);
 });
+
+test('balanced team completes an Auto mission with only an isolated fixed Claude profile and no local planner', async t => {
+    const f = await fixture(t, async request => {
+        if (roleOf(request) === 'primary') return reply(JSON.stringify({answer:JSON.stringify({tasks:[
+            {id:'check',title:'Inspect',role:'researcher',instruction:'Inspect the repository.',dependsOn:[]}
+        ]})}));
+        if (roleOf(request) === 'reviewer') return review();
+        return reply(JSON.stringify({answer:'Inspection completed.'}));
+    }, {cli:true});
+    f.app.config.defaultMissionPlanner = {providerId:'offline',model:'offline'};
+    f.app.config.defaultConversationModel = f.app.config.defaultMissionPlanner;
+    f.app.store.put('model',{...f.models.worker,model:'claude-sonnet-5-5'});
+    f.app.store.put('project',{...f.project,routes:{}});
+    const run = await f.done(f.start('Inspect repository contents.',{
+        routing:{strategy:'auto', intentRouting:true, fallbackRouteIds:[f.models.planner.id]}
+    }));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.routeId,f.models.worker.id);
+    assert.equal(run.tasks.find(task=>task.role==='researcher')?.accountSelection,'pinned');
+    assert.equal(run.tasks.find(task=>task.role==='reviewer')?.accountSelection,'pinned');
+    assert.equal(f.app.store.require<Conversation>('conversation',f.conversation.id).intentRouting,true);
+});

@@ -1890,8 +1890,12 @@ test('la configurazione dei modelli per task riflette permessi, limite per ruolo
   const pool=root.querySelector<HTMLDetailsElement>('dialog .task-model-pool')!;
   assert.equal(pool.open,false);pool.open=true;
   const boxes=[...pool.querySelectorAll<HTMLInputElement>('[data-task-pool-role=coder] input')];
+  const count=pool.querySelector('[data-task-pool-role=coder] legend output')!;
+  assert.equal(count.textContent,'0 / 16');
   for(const box of boxes.slice(0,16)) box.click();
+  assert.equal(count.textContent,'16 / 16');
   assert.equal(boxes[16]!.disabled,true);boxes[0]!.click();assert.equal(boxes[16]!.disabled,false);
+  assert.equal(count.textContent,'15 / 16');
   (root.querySelector('dialog') as HTMLDialogElement).close();api.state.workbenchFeatures.taskModelPool=false;await app.refresh();
   click('[data-view="agents"]');assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Modelli per task/);
   api.state.workbenchFeatures.taskModelPool=true;api.state.user.role='viewer';await app.refresh();
@@ -2171,4 +2175,22 @@ test('native system appearance follows the editor theme live while an explicit a
   dialog.querySelector<HTMLSelectElement>('#appearance-theme')!.value='dark';dialog.querySelector('form')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));await f.flush();
   f.dom.window.document.body.dataset.vscodeThemeKind='vscode-high-contrast-light';await f.flush();assert.equal(f.dom.window.document.documentElement.dataset.theme,'dark','explicit user preference still wins');
   assert.deepEqual(api.calls.filter(c=>c.path==='/api/me/appearance').map(c=>c.body),[{theme:'dark'}]);
+});
+
+test('balanced team renders inherited model choices and keeps untouched defaults dynamic', async t => {
+  const api = new FixtureApi();
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,taskModelPool:true,teamModelGuidance:true};
+  const project = api.state.projects[0]!;
+  project.routes = {};
+  project.teamDefaults = {routes:{primary:'qwen',reviewer:'qwen',coder:'remote',researcher:'qwen'},taskModelPool:{coder:['remote'],researcher:['qwen']}};
+  const {root,click,buttonText,flush} = await setup(t,api);
+  click('[data-view="agents"]');
+  assert.match(root.querySelector('[data-agent-role=primary]')!.textContent!,/Automatico · Bilanciato/);
+  assert.equal(root.querySelectorAll('.agent-unassigned').length,0);
+  buttonText('Modelli per task').click();
+  assert.ok(root.querySelector('dialog .task-model-guidance input:checked'));
+  assert.ok(root.querySelector('dialog [data-task-pool-role=coder] input[value=remote]:checked'));
+  assert.ok(root.querySelector('dialog [data-task-pool-role=researcher] input[value=qwen]:checked'));
+  buttonText('Salva impostazioni').click();await flush();
+  assert.equal(api.calls.some(c=>c.method==='PATCH'&&c.path==='/api/projects/p1'),false);
 });

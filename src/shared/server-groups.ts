@@ -1,3 +1,4 @@
+import type { Project, Run } from '../contracts.ts';
 import type { WorkbenchServer } from '../workbench-types.ts';
 
 const serverNameOptions = { numeric: true, sensitivity: 'base' } as const;
@@ -71,6 +72,8 @@ export function groupRegisteredServers(registrations: readonly WorkbenchServer[]
 }
 
 interface ServerNameData {
+  projects?: readonly Pick<Project, 'id' | 'editorFolder'>[];
+  editorArchiveDevices?: Readonly<Record<string, string>>;
   registeredServers?: readonly WorkbenchServer[];
   nodeDisplayNames?: Readonly<Record<string, string>>;
   targets?: readonly { id: string; nodeId: string }[];
@@ -86,6 +89,7 @@ export function serverNames(data: ServerNameData, language: string) {
   const byTarget = new Map<string, Group | null>();
   const byNode = new Map<string, Group | null>();
   const nodeLabels = new Map(data.nodes?.map(node => [node.id, node.label]));
+  const editorFolders = new Map(data.projects?.map(project => [project.id, project.editorFolder]));
   const track = (index: Map<string, Group | null>, id: string, group: Group | null) => {
     if (!index.has(id)) index.set(id, group);
     else if (index.get(id) !== group) index.set(id, null);
@@ -102,7 +106,25 @@ export function serverNames(data: ServerNameData, language: string) {
   }
   const registeredNode = (id: string) => byNode.get(id)?.label ??
     (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames,id) ? data.nodeDisplayNames[id] : undefined);
+  const editorLabel = (folder: NonNullable<Project['editorFolder']>) =>
+    folder.deviceRoot ? (language === 'en' ? 'This PC' : 'Questo PC') + ' · ' + folder.host : folder.host;
+  // An editor executor ID belongs to a project, not a machine. Never substitute
+  // the current window or a later device binding for a recorded run.
+  const runTarget = (run: Pick<Run, 'projectId' | 'spec'> | undefined, id = run?.spec?.targetId) => {
+    const proof = run?.spec?.editorWorkspace;
+    if (id) {
+      const registered = byTarget.get(id)?.label;
+      if (registered || !id.startsWith('editor:')) return registered;
+    }
+    if (!id && !proof) return;
+    if (!run || (id && id !== 'editor:' + run.projectId)) return 'VS Code';
+    const folder = editorFolders.get(run.projectId);
+    const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
+    if (!folder || !device || proof?.machineIdentity !== 'machine-sha256:' + device) return 'VS Code';
+    return editorLabel(folder);
+  };
   return {
+    editorLabel, runTarget,
     registration: (id: string) => byRegistration.get(id),
     target: (id: string) => byTarget.get(id)?.label,
     registeredNode,

@@ -8,9 +8,31 @@ l’account effettivi.
 
 | Provider | Leggero | Bilanciato | Forte |
 |---|---|---|---|
-| Codex | GPT‑6 Luna | GPT‑6.1 Sol | GPT‑6.2 Astra |
+| Codex | GPT‑6 Luna | GPT‑6.1 Sol | GPT‑6.3 Astra |
 | Claude API | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
 | Antigravity | Gemini 4 Hydrogen | Gemini 4 Carbon | Gemini 4 Neon |
+
+## Squadra bilanciata
+
+Su un coordinator con planner configurato, **Agenti** mostra le assegnazioni di
+**Bilanciato · Auto**. Per ogni nuova missione, anche nelle chat già esistenti,
+il coordinator ricalcola la disponibilità per l’operatore. Preferisce il planner
+locale per il piano e la ricerca, un modello di fascia bilanciata per il codice
+e, se disponibile, un revisore distinto dallo sviluppatore. I modelli più
+capaci sono opzioni per incarichi complessi. A parità di fascia e carico
+confronta il costo di 4096 token in ingresso e 1024 in uscita solo quando
+tutte le stime sono recenti ed espresse nella stessa valuta.
+
+Il catalogo automatico include fino a 16 opzioni per ruolo fra i motori locali
+con strumenti e le CLI con autorizzazione per missioni isolate. Rispetta quote,
+riserve e disponibilità. Un modello fissato nella chat continua a valere.
+I modelli scelti a mano per un ruolo, gli elenchi espliciti e i profili
+personalizzati restano prioritari. In **Modelli per task** puoi ripristinare
+gli elenchi automatici. I salvataggi del progetto non copiano le autorizzazioni
+personali di chi lo apre. Le missioni già partite conservano il piano e
+le verifiche di accesso.
+
+## Fasce del catalogo
 
 Sono preferenze di catalogo. Il picker usa gli ID effettivamente rilevati,
 ammette al massimo uno per fascia e lascia vuota una fascia senza modelli

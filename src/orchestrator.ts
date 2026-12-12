@@ -39,6 +39,7 @@ import { conversationIntentRouting, matchesConfiguredModel, projectConversationI
 import { localInferenceSource } from './inference-sources.ts';
 import { usesSubscriptionQuota } from './account-routing-policy.ts';
 import { estimateTokens } from './context.ts';
+import { balancedTeam, projectDefaults } from './balanced-team.ts';
 import { chooseTeamRoute } from './team-routing.ts';
 import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
@@ -226,7 +227,7 @@ export class Orchestrator {
         const selectedProject = personalProjectModels(this.catalog, user, storedProject, models, resolvedRouting);
         if (editor?.proof && !editorRoot) assert(storedProject.targetId === editor.targetId && storedProject.workspace === editor.workspace,
             409, 'WORKSPACE_CHANGED', 'La destinazione del progetto è cambiata.');
-        const project: Project = editor && (editorRoot || !editor.proof) ? {
+        let project: Project = editor && (editorRoot || !editor.proof) ? {
             ...selectedProject, targetId: editorRoot ? editor.targetId : undefined, workspace: editorRoot ? editor.workspace : undefined,
             workspaceIsolation: editorRoot ? 'shared' : undefined,
             verifyRecipeIds: [], deploymentRecipeId: undefined, releaseProfile: undefined,
@@ -296,9 +297,18 @@ export class Orchestrator {
             const artifact = this.store.own<{ id: string; ownerId: string; projectId: string }>(user, 'artifact', key);
             assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
         }
+        const missionTeam = intent.mode === 'mission' && !project.teamProfile ? balancedTeam(this.catalog, user, models) : undefined;
         const workload = intentRouting && !intent.service && !trash ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
         const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
-        const chosen = selection ? selection.route : undefined;
+        // The general Auto router only admits rotating accounts. An isolated
+        // subscription may still plan a mission, strictly on its fixed profile.
+        const fixedPlanner = !selection && missionTeam && (workload || !manualRouteId) &&
+            new RouteRouter(this.catalog).availability(user, {
+                purpose:'primary', accessUse:'orchestration', isolatedMission:true, nativeAllowed:false, ownCodexOnly:true,
+                minimumQualityTier:resolvedRouting.minimumQualityTier, minimumContextTokens:estimateTokens(text) + 1500
+            }).some(entry => entry.routeId === missionTeam.routes.primary && ['available','busy','unknown'].includes(entry.status))
+            ? models.find(model => model.id === missionTeam.routes.primary) : undefined;
+        const chosen = selection ? selection.route : fixedPlanner;
         assert(!workload || chosen, 409, 'MODEL_REQUIRED', 'Nessun modello autorizzato è disponibile per questa richiesta. Scegli un modello o collega un account.');
         const route = chosen || manualRoute;
         const routeId = trash ? '' : route?.id ?? manualRouteId;
@@ -313,7 +323,15 @@ export class Orchestrator {
                 permitted) workspaceWriter = 'text';
             else if (input.useSelectedWorkspaceModel && capabilities.includes('tools') && permitted) workspaceWriter = 'tools';
         }
-        let routing = intent.service || trash ? undefined : workspaceWriter
+        // Resolve once per mission, including pre-existing conversations. A direct
+        // chat or a request for a specific workspace writer keeps its own model.
+        const defaults = intent.mode === 'mission' && !workspaceWriter
+            ? projectDefaults(project, missionTeam) : undefined;
+        if (defaults) project = {...project, routes:{...defaults.routes, ...project.routes},
+            taskModelPool:{...defaults.taskModelPool, ...project.taskModelPool},
+            teamModelGuidance:project.teamModelGuidance ?? true};
+        let routing = intent.service || trash ? undefined : fixedPlanner
+            ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : workspaceWriter
             ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : selection
             ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }
             : resolvedRouting;
@@ -394,6 +412,10 @@ export class Orchestrator {
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
+                ...(defaults ? {balancedTeam:{
+                    pools:(['coder','researcher'] as const).filter(role => !!defaults.taskModelPool[role]),
+                    reviewer:!selectedProject.routes.reviewer
+                }} : {}),
                 ...(editor?.proof?.sessionId && conversation.editorChatFolder ? {editorChatFolder:structuredClone(conversation.editorChatFolder)} : {}),
                 ...(conversation.serverScope ? {serverScope:structuredClone(conversation.serverScope)} : {}),
                 workspaceIsolation: restrictedCommands || conversation.serverScope ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
@@ -1046,6 +1068,7 @@ export class Orchestrator {
             let review = run.tasks.find(t => t.id === checkpoint.reviewTaskId);
             if (!review) {
                 review = this.task(run, 'Revisore', 'reviewer', `${run.goal}\nInspect actual source and task reports. Return JSON only {"approved":boolean,"issues":[],"notes":[],"summary":"user-facing result","methodCandidate":{"title":"reusable working method","content":"specific grounded method"}}. methodCandidate may be null; notes is optional. issues is reserved for concrete blocking defects or required evidence that remains missing. approved:true requires issues:[]. Put nonblocking observations in notes, never in issues. Approve only if the implementation meets the requested goal; execution tests are a separate gate.`, project.routes.reviewer ?? run.routeId, tasks.map(t => t.id));
+                if (run.spec?.balancedTeam?.reviewer) review.accountSelection = taskAccountSelection(this.catalog, user, review.routeId);
                 if(run.background) review.instruction += '\nReturn concise, valid JSON with methodCandidate set to null. Reserve issues for concrete defects in the candidate. The coordinator will execute the configured verification recipes separately.';
                 if(project.releaseProfile?.reviewPaths.length) review.instruction += '\nCritical review. Use read_file (yed1z_read_file for Codex) to inspect every line of these files in the assigned candidate, using multiple ranges if necessary: '+JSON.stringify(project.releaseProfile.reviewPaths);
                 run.tasks.push(review);

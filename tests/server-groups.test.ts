@@ -10,6 +10,23 @@ function server(id: string, label: string, fields: Partial<WorkbenchServer> = {}
   };
 }
 
+test('editor executor labels distinguish registered servers, previous editors and missing bindings', () => {
+  const projectId = 'prj_previous', device = 'a'.repeat(64), path = '/home/ada/code';
+  const spec = {capturedAt:'2026-01-01',targetId:'editor:' + projectId,routes:{primary:'chat'},verifyRecipeIds:[],
+    editorWorkspace:{path,machineIdentity:'machine-sha256:' + device,directoryIdentity:'directory',windowRoot:true as const}};
+  const run = {projectId,spec};
+  const names = serverNames({
+    registeredServers:[server('remote','Server-Dev-RPC',{targetId:'ssh-dev'})],
+    projects:[{id:projectId,editorFolder:{path,host:'OTHER-EDITOR'}}],editorArchiveDevices:{[projectId]:device},
+  }, 'it');
+  assert.equal(names.runTarget(run),'OTHER-EDITOR');
+  assert.equal(names.runTarget(run,'ssh-dev'),'Server-Dev-RPC');
+  assert.equal(names.runTarget(run,'editor:prj_other'),'VS Code');
+  assert.equal(names.runTarget(undefined,spec.targetId),'VS Code');
+  assert.equal(serverNames({},'it').runTarget(run),'VS Code');
+  assert.equal(names.runTarget({...run,spec:{...spec,targetId:undefined}}),'OTHER-EDITOR');
+});
+
 test('one physical machine keeps its current and historical registration IDs and their individual permissions', () => {
   const legacy = server('legacy', 'Different historical label', { machineKey: 'machine:x', rootPath: '/work' });
   const home = server('home', 'Server 10', {

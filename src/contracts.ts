@@ -297,6 +297,8 @@ export interface Project {
     membershipRevision?: number;
     teamModelGuidance?: boolean;
     taskModelPool?: {coder?: string[]; researcher?: string[]};
+    /** Actor-specific bootstrap projection. Never persisted on the project. */
+    teamDefaults?: { routes: Pick<Project['routes'],'primary'|'reviewer'|'coder'|'researcher'>; taskModelPool: NonNullable<Project['taskModelPool']> };
     id: string;
     ownerId: string;
     memberIds: string[];
@@ -498,6 +500,8 @@ export interface RunSpec {
     releaseProfile?: Project['releaseProfile'];
     teamModelGuidance?: boolean;
     taskModelPool?: Project['taskModelPool'];
+    /** Which defaults may be recomputed at admission. Older runs stay explicit. */
+    balancedTeam?: { pools: ('coder'|'researcher')[]; reviewer: boolean };
     capturedAt: string;
     resource?: { machineId: string; path: string };
     targetId?: string;

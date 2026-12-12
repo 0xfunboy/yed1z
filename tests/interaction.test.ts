@@ -1691,3 +1691,53 @@ test('personal Antigravity does not substitute a workspace reviewer; an explicit
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(run.tasks.find(t=>t.role==='reviewer')?.routeId,twin.id);
 });
+
+test('balanced team projects live roles into existing and new conversations without replacing saved choices or widening a revoked pool', async t => {
+    const f = await fixture(t, {
+        defaultMissionPlanner: {providerId:'primary-provider',model:'primary-model'},
+        defaultConversationModel: {providerId:'primary-provider',model:'primary-model'},
+        complete:async request => {
+            const role = request.messages.find(m => m.role==='system')?.content.match(/Your role: ([a-z]+)/u)?.[1];
+            if (role === 'primary') {
+                const menu = taskMenu(request);
+                assert.deepEqual(menu.map(m => [m.role,m.label]), [['coder','primary-model'],['researcher','primary-model']]);
+                return answer(JSON.stringify({tasks:[{id:'inspect',role:'researcher',title:'Inspect',instruction:'Report the visible files',dependsOn:[]}]}));
+            }
+            if (role === 'reviewer') return answer(JSON.stringify({approved:true,issues:[],summary:'Checked'}));
+            return answer('Reviewed.');
+        }
+    });
+    const planner = f.routes['primary-provider'], external = f.routes['alternate-provider'];
+    const existing = await f.conversation();
+    const saved = f.app.store.put('conversation',{...existing,routeId:external.id,intentRouting:false});
+    f.app.store.put('project',{...f.project,routes:{}});
+    const bootstrap = async () => (await f.api('/api/bootstrap')).data as Bootstrap;
+    const project = (await bootstrap()).projects[0];
+    assert.deepEqual(project.routes,{});
+    assert.deepEqual(project.teamDefaults?.routes,{primary:planner.id,coder:planner.id,researcher:planner.id,reviewer:planner.id});
+    assert.equal(f.app.store.require<Project>('project',project.id).teamDefaults,undefined);
+    assert.equal((await bootstrap()).conversations.find(c=>c.id===saved.id)?.routeId,external.id);
+    for (const chat of [saved,await f.conversation()]) {
+        const sent = await f.send(chat,{mode:'mission',text:'Analizza i file di progetto.',maxIterations:1});
+        assert.equal(sent.status,202,JSON.stringify(sent.data));
+        const run = await f.done(sent.data);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(run.routeId,chat.id===saved.id ? external.id : planner.id);
+        assert.equal(run.spec?.teamModelGuidance,true);
+        assert.deepEqual(run.spec?.balancedTeam?.pools,['coder','researcher']);
+        assert.equal(run.tasks.find(task=>task.role==='researcher')?.plannerModel?.requestedRouteId,planner.id);
+        assert.equal(run.tasks.find(task=>task.role==='reviewer')?.routeId,planner.id);
+        assert.equal(availableTaskModels(f.app.catalog,f.owner.user,run).length,2);
+        // An older run with no marker cannot regain a grant from the defaults.
+        assert.equal(availableTaskModels(f.app.catalog,f.owner.user,{...run,spec:{...run.spec!,balancedTeam:undefined}}).length,0);
+        const patch = (body:unknown) => f.api('/api/projects/'+project.id,body,f.owner.token,'PATCH');
+        assert.equal((await patch({taskModelPool:{coder:[]},teamModelGuidance:false})).status,200);
+        const after = (await bootstrap()).projects[0];
+        assert.deepEqual(after.taskModelPool,{coder:[]});
+        assert.equal(after.teamModelGuidance,false);
+        assert.deepEqual(availableTaskModels(f.app.catalog,f.owner.user,run).map(m=>m.role),['researcher']);
+        assert.equal((await patch({taskModelPool:{},teamModelGuidance:true})).status,200);
+    }
+    f.app.store.put('model',{...planner,enabled:false});
+    assert.equal((await bootstrap()).projects[0].teamDefaults,undefined);
+});

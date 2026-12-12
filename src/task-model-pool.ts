@@ -1,3 +1,6 @@
+import { balancedTeam, projectDefaults } from './balanced-team.ts';
+import { editorTargetId } from './editor-workspaces.ts';
+import { localInferenceSource } from './shared/inference-sources.ts';
 import type { Catalog } from './catalog.ts';
 import type { Account, ModelRoute, PlannedModel, Project, Provider, Run, User } from './contracts.ts';
 import { modelIdentity, providerModelIdentity } from './model-identity.ts';
@@ -53,7 +56,7 @@ export function configureTaskModelPool(catalog: Catalog, user: User, project: Pr
             models.add(identity);
             return true;
         });
-        if (!pool[role]!.length) delete pool[role];
+        if (!pool[role]!.length && !catalog.config.defaultMissionPlanner) delete pool[role];
     }
     return Object.keys(pool).length ? pool : undefined;
 }
@@ -63,12 +66,26 @@ export function plannedTaskRequirements(run: Run): Pick<RouteRequirements,'plann
 }
 
 const teamWorkloads: Readonly<Record<string, string>> = {
+    'gpt-6.3-astra': 'Reserve for complex architecture, cross-module reasoning and high-impact review.',
     'gpt-6-astra': 'Reserve for complex architecture, cross-module reasoning and high-impact review.',
     'gpt-6.2-astra': 'Reserve for complex architecture, cross-module reasoning and high-impact review.',
     'gpt-6.1-sol': 'Prefer for scoped implementation and writing with an explicit plan.',
     'gemini-4-hydrogen': 'Prefer for frontend implementation, interface copy and editing.',
     'gemma-4-31b-it': 'Prefer for low-impact bulk transformations with an executable check.'
 };
+
+function workloadHint(route: ModelRoute, provider: Provider, role: WorkerRole, automatic: boolean) {
+    const name = route.model.toLowerCase();
+    if (Object.hasOwn(teamWorkloads,name)) return teamWorkloads[name];
+    if (!automatic) return;
+    if (localInferenceSource(provider)) return role === 'researcher'
+        ? 'Prefer local inference for research and routine inspection.'
+        : 'Prefer local inference for bounded, easily checked changes.';
+    if (/opus|astra|gemini-4-neon/.test(name)) return 'Reserve for complex architecture and high-impact decisions.';
+    if (/sonnet|sol$|gemini-4-carbon/.test(name)) return 'Prefer for scoped implementation and multi-file changes.';
+    if (/hydrogen/.test(name)) return teamWorkloads['gemini-4-hydrogen'];
+    if (/haiku|luna/.test(name)) return 'Prefer for low-impact batch transformations with a check.';
+}
 
 /** Both authorization lists come from saved coordinator state. The caller never supplies a private model ID here. */
 export function availableTaskModels(catalog: Catalog, user: User, run: Run, concreteRouteId?: string): PlannedModel[] {
@@ -78,15 +95,23 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
     const actor = catalog.store.get<User>('user',user.id);
     if (!actor || !['admin','operator'].includes(actor.role)) return [];
     const current = catalog.store.projectFor(actor,run.projectId);
-    if ((!current.taskModelPool && !configured) || current.targetId !== run.spec?.targetId) return [];
+    const editor = run.spec?.editorWorkspace;
+    if (editor?.windowRoot) {
+        if (!current.editorFolder || current.ownerId !== actor.id || run.spec?.targetId !== editorTargetId(current.id) ||
+            (current.editorFolder.device && editor.machineIdentity !== 'machine-sha256:' + current.editorFolder.device)) return [];
+    } else if (current.targetId !== run.spec?.targetId) return [];
     const providers = new Map(catalog.store.all<Provider>('provider').map(p => [p.id,p]));
-    const visible = catalog.models(user);
+    const visible = catalog.models(actor);
+    const automatic = run.spec?.balancedTeam;
+    const defaults = automatic?.pools.length ? projectDefaults(current, balancedTeam(catalog,actor,visible)) : undefined;
+    const currentPool = (role: WorkerRole) => current.taskModelPool?.[role] ??
+        (automatic?.pools.includes(role) ? defaults?.taskModelPool[role] : undefined) ?? [];
     const local = !run.spec?.editorWorkspace?.windowRoot && catalog.config.targets.some(t => t.id === current.targetId && t.kind === 'local');
     const router = new RouteRouter(catalog);
     const options: PlannedModel[] = [];
     const currentTeam = projectTeamProfile(current);
     const entries = configured ? configured.roles.map(definition => ({role:modelRole(definition.authority),roleId:definition.id, captured:definition.modelRouteIds, current:currentTeam.roles.find(role => role.id === definition.id && role.authority === definition.authority)?.modelRouteIds ?? []}))
-        : roles.map(role => ({role,roleId:undefined,captured:captured?.[role] ?? [],current:current.taskModelPool?.[role] ?? []}));
+        : roles.map(role => ({role,roleId:undefined,captured:captured?.[role] ?? [],current:currentPool(role)}));
     for (const entry of entries) {
         const { role, roleId } = entry;
         if (!entry.captured.length || !entry.current.length) continue;
@@ -100,7 +125,7 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             return result;
         };
         const allowed = deployments(entry.current), requested = deployments(entry.captured);
-        const missionRequirements={purpose:role,accessUse:'orchestration' as const,isolatedMission:true,nativeAllowed:local,...plannedTaskRequirements(run)};
+        const missionRequirements={purpose:role,ownCodexOnly:automatic?.pools.includes(role),accessUse:'orchestration' as const,isolatedMission:true,nativeAllowed:local,...plannedTaskRequirements(run)};
         const fixedObservations=new Map(router.availability(actor,missionRequirements).map(report=>[report.routeId,report.status]));
         const rotatingObservations=new Map(router.availability(actor,{...missionRequirements,accountSelection:'same-model'}).map(report=>[report.routeId,report.status]));
         const observations=new Map<string,string>();
@@ -112,13 +137,14 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             const key = collision ? 'm_' + hash(JSON.stringify([legacyKey, identity])).slice(0, 24) : legacyKey;
             const routes = visible.filter(candidate => {
                 const provider = providers.get(candidate.providerId);
+                if (!provider || providerModelIdentity(candidate,provider,catalog.config.resourceGroups) !== identity) return false;
                 const account = catalog.store.get<Account>('account', candidate.accountId);
-                if(!provider || !account) return false;
+                if (!account) return false;
                 const mission=catalog.isolatedMissionAllowed(actor,provider,account), policy=effectiveAccessPolicy(provider,account,catalog.config.includedUsageOnly,mission);
                 // A fixed profile cannot expand to neighbours merely because they share a model name.
                 if(!policy.permissions.rotate && (!entry.current.includes(candidate.id) || !entry.captured.includes(candidate.id))) return false;
                 observations.set(candidate.id,(policy.permissions.rotate?rotatingObservations:fixedObservations).get(candidate.id) ?? '');
-                return (!concreteRouteId || candidate.id === concreteRouteId) && policy.permissions.orchestrate && compatible(candidate,provider,role,local,mission) && providerModelIdentity(candidate,provider,catalog.config.resourceGroups) === identity &&
+                return (!concreteRouteId || candidate.id === concreteRouteId) && policy.permissions.orchestrate && compatible(candidate,provider,role,local,mission) &&
                     ['available','unknown','busy'].includes(observations.get(candidate.id) ?? '');
             });
             const route = routes[0];
@@ -137,8 +163,8 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
                         ...(estimate ? { routingEstimate: estimate } : {})
                     };
                 });
-                const workloadPreference = current.teamModelGuidance && run.spec?.teamModelGuidance
-                    ? teamWorkloads[route.model.toLowerCase()] : undefined;
+                const workloadPreference = (current.teamModelGuidance ?? !!automatic) && run.spec?.teamModelGuidance
+                    ? workloadHint(route, providers.get(route.providerId)!, role, !!automatic) : undefined;
                 options.push({role,...(roleId ? {roleId} : {}),key,...(typeof workloadPreference === 'string' ? {workloadPreference} : {}),requestedRouteId:route.id,label:route.model.replace(/[\p{C}]/gu,' ').slice(0,160),
                     facts: { observedAt: new Date(at).toISOString(), profiles, omittedProfiles: Math.max(0, routes.length - profiles.length) }});
             }

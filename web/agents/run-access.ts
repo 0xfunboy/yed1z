@@ -1,11 +1,11 @@
 import type { Run } from '../../src/contracts.ts';
 import type { RunAccessView, RunCapability } from '../../src/run-access.ts';
 import type { ClientApi } from '../api.ts';
-import type { ViewControls } from '../ui/controls.ts';
+import type { AgentViewControls } from './team-view.ts';
 
 /** Grants expose a mission dossier, never its owner's private conversation. */
 export function renderRunAccess(options: {
-  body: HTMLElement; ui: ViewControls; api: ClientApi; run: Run;
+  body: HTMLElement; ui: AgentViewControls; api: ClientApi; run: Run;
   current(): boolean; changed(value: RunAccessView): void;
 }): void {
   const { body, ui, api, run } = options, en = ui.document.documentElement.lang === 'en';
@@ -27,7 +27,8 @@ export function renderRunAccess(options: {
       const form = ui.el('form', 'run-grants-form');
       const inputs = new Map<string, Map<RunCapability, HTMLInputElement>>();
       for (const candidate of access.candidates) {
-        const section = ui.el('fieldset', 'run-grant-person'); section.append(ui.el('legend', '', candidate.name + ' · ' + candidate.role));
+        const section = ui.el('fieldset', 'choice-panel run-grant-person');
+        section.append(ui.el('legend', '', candidate.name + ' · ' + ui.roleLabels[candidate.role]));
         const checks = new Map<RunCapability, HTMLInputElement>();
         for (const cap of ['view', 'steer', 'approve', 'release'] as const) {
           const label = ui.el('label', 'check-row'), input = ui.el('input'); input.type = 'checkbox'; input.checked = access.grants.some(grant => grant.userId === candidate.id && grant.capabilities.includes(cap));
@@ -43,7 +44,9 @@ export function renderRunAccess(options: {
       if (!access.candidates.length) form.append(ui.el('p','fine-print',en ? 'Add collaborators to the project to share a mission with them.' : 'Aggiungi collaboratori al progetto per condividere una missione.'));
       const status = ui.el('p','form-error'); status.setAttribute('role','status'); status.hidden = true;
       const save = ui.el('button','button primary',en ? 'Save permissions' : 'Salva permessi'); save.type = 'submit'; save.disabled = !access.candidates.length;
-      form.append(status, save, ui.button(en ? 'Reload permissions' : 'Ricarica permessi', load, { className:'button subtle' })); body.append(form);
+      const actions = ui.el('div','dialog-actions');
+      actions.append(save, ui.button(en ? 'Reload permissions' : 'Ricarica permessi', load, { className:'button subtle' }));
+      form.append(status, actions); body.append(form);
       form.addEventListener('submit', event => {
         event.preventDefault(); if (!options.current()) return; save.disabled = true; status.textContent = ''; status.hidden = true;
         const grants = [...inputs].map(([userId, values]) => ({userId, capabilities:[...values].filter(([,input]) => input.checked && !input.disabled).map(([cap]) => cap)})).filter(grant => grant.capabilities.length);

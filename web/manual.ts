@@ -12,13 +12,13 @@ const callouts: Record<GuideImage, Callout[]> = {
   'task-discussion-rc6': [],
   'project-developers': [[14,40,['Controlla il proprietario e i membri.','Check the owner and members.']], [40,70,['Filtra per nome e seleziona i developer.','Filter by name and select developers.']], [19,92,['Conferma gli inviti selezionati.','Confirm the selected invitations.']]],
   'team-journey': [[28,40,['Leggi il passaggio condiviso dal collega.','Read the handoff shared by your teammate.']], [15,30,['Riprendi il passaggio usando il tuo account.','Continue the handoff with your own account.']], [42,80,['Scrivi una nota per i colleghi.','Write a note for your teammates.']]],
-  'task-models': [[38,60,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [81,75,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [70,88,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
+  'task-models': [[43,48,['Scegli i modelli autorizzati a scrivere codice.','Choose the models authorized to write code.']], [88,64,['La ricerca ha un insieme separato di modelli.','Research has its own list of models.']], [84,91,['Salva le autorizzazioni del progetto.','Save project permissions.']]],
   picker: [],
   quota: [],
   models: [],
   connections: [],
   workspace: [[75,22,['Verifica il commit e lo stato dei file locali.','Check the commit and the state of local files.']], [39,53,['Seleziona l’identità personale usata da questo progetto.','Select your personal identity for this project.']], [74,73,['Abbina il profilo al servizio Git del remote.','Match the profile to the remote’s Git service.']]],
-  agents: [[39,42,['Assegna modello e account al ruolo di sviluppo.','Assign the developer role a model and account.']], [84,36,['Controlla chi effettua la revisione.','Check who is responsible for review.']], [36,73,['Segui un task o apri tutti gli eventi della missione.','Follow a task or open the complete mission history.']]],
+  agents: [[32,41,['Controlla il profilo attivo per la squadra.','Check the active team profile.']], [80,54,['Verifica il modello scelto per lo sviluppo.','Check the model selected for development.']], [46,87,['Apri un’attività per seguirne i progressi.','Open a task to track its progress.']]],
   journey: [[39,30,['Apri il dossier con la consegna e le prove registrate.','Open the dossier for delivery and recorded evidence.']], [30,59,['Seleziona un nodo per esaminare il task.','Select a node to inspect its task.']], [90,52,['Il registro ordina gli eventi osservati dal coordinator.','The journal orders the events observed by the coordinator.']]]
 };
 

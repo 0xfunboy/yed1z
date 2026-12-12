@@ -21,7 +21,14 @@ export async function validateAndRepairPlan(this: Orchestrator, user: User, proj
             for (const row of planned) {
                 const role = row.roleDefinition ? modelRole(row.roleDefinition.authority) : row.role === 'coder' ? 'coder' : 'researcher';
                 if (row.modelKey) row.assignedModel = resolveTaskModel(row.modelKey, role, planner.offeredModels ?? [], current, row.roleId);
-                else if (row.roleId) {
+                else if (!row.roleId && run.spec?.balancedTeam?.pools.includes(role)) {
+                    // A missing modelKey still requires a currently admitted assignment.
+                    // Never expand a fixed profile into the conversation's account pool.
+                    const offered = planner.offeredModels ?? [];
+                    const choice = current.find(option => option.role === role && offered.some(item => item.key === option.key));
+                    assert(choice,409,'PLAN_MODEL_UNAVAILABLE','Nessun modello del profilo bilanciato è ancora disponibile per questo ruolo.');
+                    row.assignedModel = resolveTaskModel(choice.key, role, offered, current);
+                } else if (row.roleId) {
                     const choice = (planner.offeredModels ?? []).find(option => option.roleId === row.roleId && current.some(allowed => allowed.key === option.key));
                     assert(choice, 409, 'PLAN_MODEL_UNAVAILABLE', 'Il ruolo ' + row.roleId + ' non ha più un modello autorizzato.');
                     row.assignedModel = resolveTaskModel(choice.key, role, planner.offeredModels ?? [], current, row.roleId);

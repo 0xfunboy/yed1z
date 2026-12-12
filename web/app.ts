@@ -232,7 +232,7 @@ export class ControlRoom {
   private renderedConversationId = '';
   private renderedHistoryRevision = 0;
   private threadOpening = false;
-  private renderedMessages = new Map<string, { key: string; element: HTMLElement }>();
+  private renderedMessages = new Map<string, { key: string; element: HTMLElement; workspace?: string }>();
   private panelTriggers: Partial<Record<'sidebar' | 'team', HTMLElement>> = {};
   private readonly resizeComposer?: () => void;
 
@@ -2265,7 +2265,7 @@ export class ControlRoom {
     const name = this.input('text', view?.name ?? '');
     name.maxLength = 64;
     name.required = true;
-    const folders = this.el('fieldset', 'personal-view-folders');
+    const folders = this.el('fieldset', 'choice-panel personal-view-folders');
     folders.append(this.el('legend', '', this.t('Cartelle incluse')));
     const initial = new Set(view?.projectIds ?? (this.project ? [this.project.id] : []));
     for (const project of this.data?.projects ?? []) {
@@ -2331,7 +2331,7 @@ export class ControlRoom {
     const registration = id ? this.data?.registeredServers?.find(server => server.id === id) : this.linkedServer(project);
     if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
     if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
-    if (!id && project?.editorFolder && !project.targetId) return project.editorFolder.host;
+    if (!id && project?.editorFolder && !project.targetId) return this.serverLabels.editorLabel(project.editorFolder);
     const target = chat.serverScope?.targetId ?? project?.targetId;
     if (target) {
       const name = this.serverLabels.target(target) ?? this.data?.targets.find(item => item.id === target)?.label;
@@ -2880,32 +2880,33 @@ export class ControlRoom {
         ] : undefined;
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
           && conversation.ownerId === this.data?.user.id;
+        const workspace = this.observedRunWorkspace(run);
         const key = JSON.stringify([message, restoreTurn, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          this.observedRunWorkspace(run),
+          workspace,
           message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (!rendered || rendered.key !== key) {
           const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, run?.mode === 'chat' && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : undefined, restoreTurn);
-          if (rendered) replaceMessagePreservingTables(rendered.element, element);
-          rendered = { key, element }; this.renderedMessages.set(message.id, rendered);
+          if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
+          rendered = { key, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
         next.push(rendered.element);
         if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
           const id = 'activity-' + run.id;
-          const activityRevision = JSON.stringify([this.document.documentElement.lang, activityKey]);
+          const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, activityKey]);
           let previous = this.renderedMessages.get(id);
           if (!previous || previous.key !== activityRevision) {
             const element = missionActivity(run,turnReceipts ?? [], {
               ...this.viewControls(), openArtifact:this.openArtifact.bind(this),
               askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
-              targetName:id => this.serverLabels.target(id),
+              targetName:id => this.serverLabels.runTarget(run,id),
               readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
             },reasoningStarts);
-            if (previous) replaceMessagePreservingTables(previous.element,element);
-            previous = {key:activityRevision,element};
+            if (previous) replaceMessagePreservingTables(previous.element,element,previous.workspace === workspace);
+            previous = {key:activityRevision,element,workspace};
             this.renderedMessages.set(id,previous);
           }
           next.push(previous.element);
@@ -3068,7 +3069,7 @@ export class ControlRoom {
         this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
       },
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
-      targetName: id => this.serverLabels.target(id),
+      targetName: id => this.serverLabels.runTarget(run,id),
       askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
@@ -3599,7 +3600,7 @@ export class ControlRoom {
   private runAccessDialog(run: Run): void {
     const { dialog, body } = this.modal(this.t(run.mode === 'mission' ? 'Accesso alla missione' : 'Accesso all’attività'), this.runConversationTitle(run));
     dialog.dataset.runAccess = run.id; const epoch = this.identityEpoch;
-    renderRunAccess({ body, ui: this.viewControls(), api: this.api, run,
+    renderRunAccess({ body, ui: this.agentViewControls(), api: this.api, run,
       current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some(item => item.id === run.id),
       changed: access => { this.runAccess.set(run.id, access); this.renderTeam(); this.renderInlineApprovals(); },
     });
@@ -3629,8 +3630,7 @@ export class ControlRoom {
     if (!spec || !directory) return;
     const serverId = spec.serverScope?.serverId ?? spec.serverId;
     const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find(server => server.id === serverId)?.label ?? serverId
-      : spec.targetId ? this.serverLabels.target(spec.targetId) ?? this.data?.targets.find(target => target.id === spec.targetId)?.label ?? spec.targetId
-        : spec.editorWorkspace?.machineIdentity;
+      : this.serverLabels.runTarget(run) ?? this.data?.targets.find(target => target.id === spec.targetId)?.label ?? spec.targetId;
     return label ? displayWorkspacePart(label) + ' · ' + displayWorkspacePart(directory) : displayWorkspacePart(directory);
   }
 
@@ -4107,7 +4107,7 @@ export class ControlRoom {
     }
     const desktop = project.editorFolder;
     if (desktop && !project.targetId) {
-      const machine = desktop.deviceRoot ? this.t('Questo PC') + ' · ' + desktop.host : desktop.host;
+      const machine = this.serverLabels.editorLabel(desktop);
       if (desktop.deviceRoot && (!this.usesEditorWorkspace || this.host?.localDevice !== desktop.device))
         return unavailable(this.t('Apri questa chat sul PC collegato'), machine);
       const destination = this.workspaceDestination(project,this.usesEditorWorkspace);
@@ -4625,7 +4625,7 @@ export class ControlRoom {
       }
       const execution = this.data.executionContexts?.find(item => item.projectId === project.id);
       const serverLabel = (project.serverId && this.serverLabels.registration(project.serverId)) ||
-        (project.targetId ? this.serverLabels.target(project.targetId) : undefined);
+        (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : undefined);
       const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
       if (this.workspacePanel?.key !== key) {
         const element = workspaceGitPanel(this.document, this.api, {
@@ -5008,9 +5008,9 @@ export class ControlRoom {
     title.tabIndex = -1;
     head.append(title, this.pill(run.status));
     header.append(meta, head);
-    const workspace = run.worktree?.workspace ?? run.spec?.workspace;
+    const workspace = run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace);
     const targetId = run.spec?.targetId;
-    const target = targetId && (this.serverLabels.target(targetId) ?? this.data?.targets.find(entry => entry.id === targetId)?.label ?? targetId);
+    const target = this.serverLabels.runTarget(run) ?? this.data?.targets.find(entry => entry.id === targetId)?.label ?? targetId;
     if (target || workspace && workspace !== '.') {
       header.append(this.el('p', 'journey-workspace', [target, workspace === '.' ? undefined : workspace].filter(Boolean).join(' · ')));
     }
@@ -6011,7 +6011,9 @@ export class ControlRoom {
     if (!this.data) return [];
     const local = this.data.targets.some(target => target.id === targetId && target.kind === 'local');
     const routes = this.data.models.filter(route => {
-      if (!this.usableRoute(route,role === 'coder',false) || this.account(route.accountId)?.status === 'error') return false;
+      const account = this.account(route.accountId);
+      if (!this.usableRoute(route,role === 'coder',false) || account?.status === 'error' || account?.accessPolicy?.permissions.orchestrate === false) return false;
+      if (this.isolatedMission(route)) return !['','current','default'].includes(route.model.toLowerCase());
       const kind = this.provider(route.providerId)?.kind;
       const native = kind === 'codex' || kind === 'antigravity';
       if (native) return local && !['','current','default'].includes(route.model.toLowerCase());
@@ -6022,30 +6024,51 @@ export class ControlRoom {
 
   private editTaskModelPool(project: Project): void {
     if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
-    const {dialog,body} = this.modal(this.t('Modelli per task'),project.name);
-    const pool = taskModelPoolEditor(this.document,project.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,project.targetId), modelDirectory(this.data, this.english));
+    const {dialog,body} = this.modal(this.t('Modelli per task'),project.name,'task-model-dialog');
+    const pool = taskModelPoolEditor(this.document,{...project.teamDefaults?.taskModelPool,...project.taskModelPool},this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,project.targetId), modelDirectory(this.data, this.english));
     pool.root.open = true;
     pool.root.querySelector('summary')!.hidden = true;
-    const form = this.el('form');
+    const form = this.el('form','task-model-form');
     const save = this.el('button','button primary full',this.t('Salva impostazioni'));
     save.type = 'submit';
     const error = this.el('p','form-error'); error.hidden = true; error.setAttribute('role','alert');
     form.append(pool.root);
     const guidance = this.el('input');
-    guidance.type = 'checkbox'; guidance.checked = project.teamModelGuidance === true;
+    const guided = project.teamModelGuidance ?? !!project.teamDefaults;
+    guidance.type = 'checkbox'; guidance.checked = guided;
     if (this.data.workbenchFeatures.teamModelGuidance) {
-      const label = this.el('label','fallback-choice');
-      label.append(guidance,this.document.createTextNode(this.english ? 'Use team workload preferences' : 'Usa le preferenze di lavoro del team'));
-      form.append(label,this.el('p','fine-print',this.english
-        ? 'Reserve Astra for complex decisions, use Sol for scoped implementation, Hydrogen for frontend and copy, and Gemma for low-impact batch work. Applies to authorized models.'
-        : 'Riserva Astra alle decisioni complesse, Sol all’implementazione circoscritta, Hydrogen a frontend e testi, Gemma alle elaborazioni massive a basso impatto. Vale per i modelli autorizzati.'));
+      const label = this.el('label','check-row task-model-guidance');
+      const copy = this.el('span','routing-choice-copy');
+      const title = this.el('strong','',this.english ? 'Use team workload preferences' : 'Usa le preferenze di lavoro del team');
+      const hint = this.el('small','',this.english
+        ? 'The plan favors local models for research, balanced models for coding and the most capable ones for complex decisions. Permissions and available quotas still apply.'
+        : 'Il piano privilegia i modelli locali per la ricerca, quelli bilanciati per il codice e i più capaci per le decisioni complesse. Restano valide le autorizzazioni e le quote disponibili.');
+      hint.id = 'task-model-guidance-hint';
+      guidance.setAttribute('aria-label',title.textContent!);
+      guidance.setAttribute('aria-describedby',hint.id);
+      copy.append(title,hint);
+      label.append(guidance,copy);
+      form.append(label);
     }
-    form.append(error,save); body.append(form);
+    const controls = this.el('div', 'project-heading-actions task-pool-actions');
+    controls.append(save);
+    if (project.teamDefaults && (project.taskModelPool || !guided)) {
+      const reset = this.button(this.english ? 'Restore balanced profile' : 'Ripristina bilanciato', () => {
+        void this.formAction(reset,error,async () => {
+          await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id), {taskModelPool:{},teamModelGuidance:true});
+          await this.refresh();
+          dialog.close();
+        });
+      }, {className:'button subtle',icon:'refresh'});
+      reset.type = 'button';
+      controls.prepend(reset);
+    }
+    form.append(error,controls); body.append(form);
     form.addEventListener('submit',event => {
       event.preventDefault();
       void this.formAction(save,error,async () => {
         const taskModelPool = pool.changes();
-        const guidanceChanged = guidance.checked !== (project.teamModelGuidance === true);
+        const guidanceChanged = guidance.checked !== guided;
         if (taskModelPool || guidanceChanged) {
           await this.api.request('PATCH',`/api/projects/${encodeURIComponent(project.id)}`,{
             ...(taskModelPool ? {taskModelPool} : {}), ...(guidanceChanged ? {teamModelGuidance:guidance.checked} : {})
@@ -6072,7 +6095,7 @@ export class ControlRoom {
       ? this.projectPage(view, this.t('Agenti'), this.t('La configurazione della squadra è condivisa. Le missioni elencate appartengono a questa chat.'), ...actions)
       : this.projectPage(view, this.t('Agenti del progetto'), this.t('Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione.'), ...actions);
     if (dynamicTeam) {
-      const key = [this.identityEpoch, project.id, project.updatedAt, this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(':');
+      const key = [this.identityEpoch, project.id, project.updatedAt, JSON.stringify(project.teamDefaults), this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(':');
       if (this.teamProfileView?.key !== key) {
         const epoch = this.identityEpoch;
         this.teamProfileView = { key, element: teamProfilePanel({ api: this.api, ui: this.viewControls(), project,
@@ -6105,10 +6128,11 @@ export class ControlRoom {
       const title = this.el('h3'); title.append(this.icon(icon),this.document.createTextNode(this.roleLabels[role]));
       card.append(title, this.el('p','',this.t(description)));
       const model = this.route(project.routes[role]);
-      if (model) card.append(this.el('strong','agent-model',model.label));
+      const auto = this.route(project.teamDefaults?.routes[role]);
+      if (model || auto) card.append(this.el('strong','agent-model',model?.label ?? auto!.label));
       else card.append(this.el('span','agent-unassigned',this.t('Nessun modello assegnato')));
       if (role === 'coder' || role === 'researcher') {
-        const authorized = new Set(project.taskModelPool?.[role]);
+        const authorized = new Set(project.taskModelPool?.[role] ?? project.teamDefaults?.taskModelPool[role]);
         const listed = this.taskPoolChoices(role,project.targetId).filter(choice => choice.ids.some(id => authorized.has(id))).map(choice => choice.label);
         if (listed.length) card.append(this.el('p','fine-print',this.t`Modelli per task · ${listed.join(', ')}`));
       }
@@ -6116,11 +6140,13 @@ export class ControlRoom {
         const choices = this.data!.models.filter(m => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== 'error' && !m.archived && m.discoveryStatus !== 'missing' && this.usableRoute(m, role === 'coder', role === 'primary') && this.routeCompatible(m) && (role !== 'coder' || this.isolatedMission(m) || ['codex','antigravity'].includes(this.provider(m.providerId)?.kind ?? '') || m.capabilities.includes('tools')));
         const editKey = project.id + ':' + role;
         const pending = this.roleEdits.get(editKey);
-        const selected = pending && choices.some(m => m.id === pending) ? pending : model?.id;
-        const pick = this.select([{value:'',label:this.t('Seleziona modello')},...this.groupedOptions(choices,selected)],selected);
+        const selected = pending === '' || choices.some(m => m.id === pending) ? pending : model?.id;
+        const automatic = auto ? (this.english ? 'Automatic · Balanced' : 'Automatico · Bilanciato') : this.t('Seleziona modello');
+        const pick = this.select([{value:'',label:automatic},...this.groupedOptions(choices,selected)],selected);
         pick.id = 'agent-pick-'+role; pick.setAttribute('aria-label',this.roleLabels[role]);
-        const save = this.button(this.t('Assegna'), () => this.assignRole(role,pick.value), {className:'button small',disabled:!pick.value || pick.value === project.routes[role]});
-        pick.addEventListener('change', () => {this.roleEdits.set(editKey,pick.value); save.disabled = !pick.value || pick.value === project.routes[role];});
+        const unchanged = () => (!pick.value && !auto) || pick.value === (project.routes[role] ?? '');
+        const save = this.button(this.t('Assegna'), () => this.assignRole(role,pick.value), {className:'button small',disabled:unchanged()});
+        pick.addEventListener('change', () => {this.roleEdits.set(editKey,pick.value); save.disabled = unchanged();});
         const form = this.el('div','agent-assignment'); form.append(pick,save); card.append(form);
       }
       grid.append(card);
@@ -6488,18 +6514,24 @@ export class ControlRoom {
     try {access=await this.api.request('GET',path);} catch(error) {if(dialog.isConnected){loading.className='form-error';loading.textContent=this.errorMessage(error);}return;}
     if(epoch!==this.identityEpoch || !dialog.isConnected)return;
     loading.remove();
-    const form=this.el('form'),list=this.el('fieldset','delegate-list');list.append(this.el('legend','',this.english?'Authorized operators':'Operatori autorizzati'));
+    const form=this.el('form'),list=this.el('fieldset','choice-panel delegate-list');list.append(this.el('legend','',this.english?'Authorized operators':'Operatori autorizzati'));
     const selected=new Set(access.userIds.filter(id=>access.eligible.some(user=>user.id===id)));
     for(const user of access.eligible){const check=this.input('checkbox');check.checked=selected.has(user.id);check.disabled=!access.eligibleNow && !check.checked;
       check.addEventListener('change',()=>{if(check.checked)selected.add(user.id);else selected.delete(user.id);});
-      list.append(this.field(`${user.name} · ${this.roleLabels[user.role] ?? user.role}`,check));}
+      const row = this.el('label', 'check-row');
+      row.append(check, this.el('span', '', `${user.name} · ${this.roleLabels[user.role] ?? user.role}`));
+      list.append(row);
+    }
+    if (!access.eligible.length) list.append(this.el('p', 'fine-print', this.t('Non ci sono altri utenti autorizzabili.')));
     if(!access.eligibleNow || !access.bindingCurrent) form.append(this.el('p','fine-print',this.english
       ? 'This profile needs verification before new grants. Existing selections can be cleared now.'
       : 'Il profilo deve essere verificato prima di concedere nuovi accessi. Puoi revocare subito gli accessi esistenti.'));
-    const error=this.el('p','form-error');error.setAttribute('role','alert');
+    const error=this.el('p','form-error');error.hidden=true;error.setAttribute('role','alert');
     const save=this.el('button','button primary',this.t('Salva accesso'));save.type='submit';
     const revoke=this.button(this.english?'Revoke all':'Revoca tutti',()=>{selected.clear();for(const check of list.querySelectorAll<HTMLInputElement>('input'))check.checked=false;},{className:'button subtle'});
-    form.append(list,error,revoke,save);body.append(form);
+    const actions = this.el('div','dialog-actions');
+    actions.append(revoke,save);
+    form.append(list,error,actions);body.append(form);
     form.addEventListener('submit',event=>{event.preventDefault();void this.formAction(save,error,async()=>{
       if(epoch!==this.identityEpoch)return;
       await this.api.request('POST',path,{userIds:[...selected],expectedRevision:access.revision});
@@ -6521,19 +6553,22 @@ export class ControlRoom {
     const shared = this.input('checkbox'); shared.checked = !native && access.shared;
     if (!native) form.append(this.field(this.t('Accesso per tutti gli utenti abilitati del coordinator'), shared));
     const search = this.input('search', '', this.t('Cerca nome o ruolo')); search.setAttribute('aria-label', this.t('Cerca un utente da autorizzare'));
-    const list = this.el('fieldset', 'delegate-list'); list.append(this.el('legend', '', this.t('Persone autorizzate esplicitamente')));
+    search.className = 'delegate-search';
+    const list = this.el('fieldset', 'choice-panel delegate-list'); list.append(this.el('legend', '', this.t('Persone autorizzate esplicitamente')));
     const selected = new Set(access.userIds.filter(id => access.eligible.some(user => user.id === id)));
     const options = access.eligible.map(user => {
       const check = this.input('checkbox'); check.checked = selected.has(user.id);
       const label = `${user.name} · ${this.roleLabels[user.role] ?? user.role}`;
-      const row = this.field(label, check); row.classList.add('delegate'); list.append(row);
+      const row = this.el('label', 'check-row');
+      row.append(check, this.el('span', '', label));
+      list.append(row);
       check.addEventListener('change', () => { if (check.checked) selected.add(user.id); else selected.delete(user.id); });
       return { row, label };
     });
     search.addEventListener('input', () => { const query = search.value.trim().toLocaleLowerCase(); for (const option of options) option.row.hidden = !option.label.toLocaleLowerCase().includes(query); });
     if (!options.length) list.append(this.el('p', 'fine-print', this.t('Non ci sono altri utenti autorizzabili.')));
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
-    const save = this.el('button', 'button primary', this.t('Salva accesso')); save.type = 'submit';
+    const save = this.el('button', 'button primary full', this.t('Salva accesso')); save.type = 'submit';
     form.append(search, list, error, save); body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -7188,7 +7223,7 @@ export class ControlRoom {
     const people=!project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document,this.api,this.english) : undefined;
     if(people)settings.append(people.root);
     const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ?
-      taskModelPoolEditor(this.document,project?.taskModelPool,this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,target.value), modelDirectory(this.data!, this.english)) : undefined;
+      taskModelPoolEditor(this.document,{...project?.teamDefaults?.taskModelPool,...project?.taskModelPool},this.document.documentElement.lang === 'en',role => this.taskPoolChoices(role,target.value), modelDirectory(this.data!, this.english)) : undefined;
     if (pool) {
       settings.append(pool.root);
       target.addEventListener('change',pool.refresh);

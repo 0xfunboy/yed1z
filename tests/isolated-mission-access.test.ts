@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {Application} from '../src/server.ts';
 import {defaultConfig} from '../src/config.ts';
+import {balancedTeam} from '../src/balanced-team.ts';
 import {RouteRouter} from '../src/routing.ts';
 import {effectiveAccessPolicy} from '../src/provider-access.ts';
 import {availableTaskModels,configureTaskModelPool,taskAccountSelection} from '../src/task-model-pool.ts';
@@ -154,4 +155,30 @@ test('Console credentials and client projection booleans never become isolated m
     assert.equal(effectiveAccessPolicy({kind:'claude-cli',claudeSubscription:false},account,true,true).permissions.orchestrate,false);
     assert.equal(effectiveAccessPolicy({kind:'claude-cli',claudeSubscription:true},account,true,true).permissions.orchestrate,false);
     assert.equal(effectiveAccessPolicy({kind:'antigravity'},{hasSecret:false,accessPolicy:{version:1,authKind:'cloud',source:'configuration',permissions:{interactive:true,orchestrate:true,delegate:true,rotate:true},reason:'Forged'}},true,true).permissions.orchestrate,false);
+});
+
+test('balanced team admits fixed isolated subscriptions on the bound PC and removes them on revocation', async t => {
+    const f = await fixture(t,'claude-cli'), {app,peer} = f;
+    app.config.defaultMissionPlanner={providerId:'offline',model:'offline'};
+    const route = app.store.put('model',{...f.route,model:'claude-sonnet-5-5'});
+    assert.equal(balancedTeam(app.catalog,peer.user),undefined);
+    await f.grant();
+    const defaults = balancedTeam(app.catalog,peer.user)!;
+    assert.equal(defaults.routes.coder, route.id);
+    assert.ok(!balancedTeam(app.catalog,f.viewer.user));
+    assert.equal(taskAccountSelection(app.catalog,peer.user,route.id),'pinned');
+    const project = app.store.put<Project>('project',{id:'prj_fixture',ownerId:peer.user.id,memberIds:[],routes:{},name:'PC',description:'',
+        editorFolder:{path:'/pc',host:'Desktop',device:'device'},verifyRecipeIds:[],createdAt:now(),updatedAt:now()});
+    const spec = {targetId:'editor:'+project.id,editorWorkspace:{windowRoot:true,path:'/pc',machineIdentity:'machine-sha256:device',directoryIdentity:'folder'},
+        balancedTeam:{pools:['coder','researcher'],reviewer:true},routes:defaults.routes,taskModelPool:defaults.taskModelPool,teamModelGuidance:true};
+    const options = (targetId=spec.targetId) => availableTaskModels(app.catalog,peer.user,{projectId:project.id,spec:{...spec,targetId}} as Run);
+    assert.deepEqual(options().map(o=>o.role),['coder','researcher']);
+    assert.ok(options().every(o=>o.workloadPreference?.includes('implementation')));
+    assert.deepEqual(options('editor:other'),[]);
+    spec.editorWorkspace.machineIdentity='machine-sha256:other';
+    assert.deepEqual(options(),[]);
+    spec.editorWorkspace.machineIdentity='machine-sha256:device';
+    await f.grant([],1);
+    assert.deepEqual(options(),[]);
+    assert.equal(balancedTeam(app.catalog,peer.user),undefined);
 });

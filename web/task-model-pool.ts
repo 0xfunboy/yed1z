@@ -15,8 +15,8 @@ export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, en
     const help = doc.createElement('p');
     help.className = 'fine-print';
     help.textContent = say(
-        'Per ogni task il planner può scegliere uno dei modelli autorizzati per quel ruolo. Se omette la scelta, viene usato il modello predefinito del ruolo.',
-        'For each task the planner can choose one of the models authorized for that role. If it omits the choice, the role default is used.'
+        'Scegli fino a 16 modelli per ruolo. Se il piano non indica un modello, si usa quello predefinito del ruolo.',
+        'Choose up to 16 models per role. If the plan omits a model, the role’s default applies.'
     );
     const groups = doc.createElement('div');
     groups.className = 'task-model-pool-groups';
@@ -28,14 +28,18 @@ export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, en
         groups.replaceChildren();
         for (const role of ['coder','researcher'] as const) {
             const field = doc.createElement('fieldset');
+            field.className = 'choice-panel';
             field.dataset.taskPoolRole = role;
             const legend = doc.createElement('legend');
-            legend.textContent = role === 'coder' ? say('Sviluppatore','Developer') : say('Ricercatore','Researcher');
+            const title = doc.createElement('span');
+            title.textContent = role === 'coder' ? say('Sviluppatore','Developer') : say('Ricercatore','Researcher');
             const count = doc.createElement('output');
+            count.setAttribute('aria-label', say('Modelli selezionati','Selected models') + ' · ' + title.textContent);
             count.setAttribute('aria-live','polite');
+            legend.append(title,count);
             const list = doc.createElement('div');
             list.className = 'task-model-pool-list';
-            field.append(legend,count,list);
+            field.append(legend,list);
             const ids = selected[role], represented = new Set<string>();
             const choices = choicesFor(role);
             const sync = () => {
@@ -49,7 +53,10 @@ export function taskModelPoolEditor(doc: Document, initial: Pool | undefined, en
                 input.checked = aliases.some(alias => ids.has(alias));
                 if (withdrawn) input.dataset.withdrawn = 'true';
                 const label = doc.createElement('label');
-                label.append(input,doc.createTextNode(title));
+                label.className = 'check-row';
+                const name = doc.createElement('span');
+                name.textContent = title;
+                label.append(input,name);
                 input.addEventListener('change', () => {
                     dirty.add(role);
                     for (const alias of aliases) ids.delete(alias);

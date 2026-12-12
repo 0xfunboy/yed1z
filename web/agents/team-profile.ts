@@ -40,11 +40,15 @@ export function teamProfilePanel(options: Options): HTMLElement {
     const header = ui.el('header', 'project-section-heading');
     const copy = ui.el('div', 'project-heading-copy');
     const heading = ui.el('div', 'team-profile-title');
+    const defaults = profile.source === 'legacy' ? options.project.teamDefaults : undefined;
     const source = profile.source === 'legacy'
-      ? t('Ruoli predefiniti', 'Default roles')
+      ? defaults ? t('Bilanciato · Auto','Balanced · Auto') : t('Ruoli predefiniti', 'Default roles')
       : t('Profilo personalizzato', 'Custom profile') + ' · v' + profile.version;
     heading.append(ui.el('h2', '', t('Squadra del progetto', 'Project team')), ui.el('span', 'team-profile-source', source));
-    copy.append(heading, ui.el('p', '', t('Il piano assegna le attività a questi ruoli entro il budget della missione.', 'The plan assigns work to these roles within the mission budget.')));
+    copy.append(heading, ui.el('p', '', defaults
+      ? t('A ogni missione la squadra usa i modelli disponibili nel tuo account. Le scelte manuali hanno la precedenza.',
+          'Each mission uses models available to you. Manual choices take priority.')
+      : t('Il piano assegna le attività a questi ruoli entro il budget della missione.', 'The plan assigns work to these roles within the mission budget.')));
     header.append(copy);
     if (options.canManage) {
       const actions = ui.el('div', 'project-heading-actions');
@@ -61,7 +65,15 @@ export function teamProfilePanel(options: Options): HTMLElement {
       card.append(heading);
       if (role.instructions) card.append(ui.el('p', '', role.instructions));
       const models = role.modelRouteIds.map(id => options.models.find(model => model.id === id)?.label ?? t('Modello non accessibile', 'Unavailable model'));
-      card.append(ui.el('p', 'team-role-models', models.join(' · ') || t('Modello del progetto', 'Project model')));
+      const key = role.authority === 'write' ? 'coder' : 'researcher';
+      const automatic = defaults?.routes[key];
+      const selected = automatic && options.models.find(model => model.id === automatic);
+      if (selected) {
+        const row = ui.el('div', 'project-record-heading team-role-models');
+        row.append(ui.el('strong', 'agent-model', options.directory.modelLabel(selected,selected.label)),
+          ui.el('small','', (defaults?.taskModelPool[key]?.length ?? 0) + t(' disponibili',' available')));
+        card.append(row);
+      } else card.append(ui.el('p', 'team-role-models', models.join(' · ') || t('Modello del progetto', 'Project model')));
       card.append(ui.el('small', '', `${role.maxToolRounds} ${t('giri strumenti', 'tool rounds')} · ${role.mayDelegate ? t('delega consentita', 'delegation enabled') : t('delega disattivata', 'delegation disabled')}`)); grid.append(card);
     }
     const budget = ui.el('dl', 'team-limit-summary');

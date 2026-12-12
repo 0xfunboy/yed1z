@@ -219,6 +219,45 @@ test('providers without a public summary disclose only measured reasoning activi
   assert.doesNotMatch(actual.textContent!,/private|Sintesi del ragionamento/);
 });
 
+for (const native of [false, true]) test('editor replies retain the recorded path and identify only the matching PC in ' + (native ? 'VS Code' : 'Web'), async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const project = api.state.projects[0]!;
+  delete project.targetId;
+  delete project.workspace;
+  const device = 'a'.repeat(64), path = 'C:\\Users\\Ada\\Source\\Repos';
+  project.editorFolder = {host:'DESKTOP-WORK',path:'C:\\Users\\Ada',deviceRoot:true,device};
+  const run = runFixture('succeeded');
+  run.mode = 'chat';
+  run.tasks = [run.tasks[0]!];
+  run.spec = {capturedAt:now, targetId:'editor:' + project.id,
+    editorWorkspace:{machineIdentity:'machine-sha256:' + device,windowRoot:true,path,directoryIdentity:'d'.repeat(64)},
+    routes:project.routes,verifyRecipeIds:[]};
+  run.tasks[0]!.actions = [{title:'run_command',status:'succeeded',evidenceId:'pc-command'}];
+  const request = api.request.bind(api);
+  api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
+    if (url === '/api/evidence/pc-command') return {id:'pc-command',runId:run.id,taskId:run.tasks[0]!.id,
+      details:{execution:[{targetId:run.spec!.targetId,terminal:{command:'pwd',cwd:path,exitCode:0}}]}} as T;
+    return request<T>(method,url,body);
+  };
+  api.state.runs.push(run);
+  Object.assign(api.state.conversations[0]!.messages[1]!,{runId:run.id,status:'complete'});
+  const {root,app,setLanguage} = await setup(t, api);
+  const checkLocation = async (label: string) => {
+    const workspace = label + ' · ' + path;
+    assert.equal(root.querySelector('[data-message-id="m2"] .turn-workspace')?.textContent,workspace);
+    await new Promise(resolve => setTimeout(resolve,30));
+    assert.equal(root.querySelector('.trace-command-meta')?.textContent,workspace + ' · exit 0');
+  };
+  root.querySelector<HTMLDetailsElement>('.trace-tool-receipt')!.open = true;
+  await checkLocation('Questo PC · DESKTOP-WORK');
+  setLanguage('en');
+  await checkLocation('This PC · DESKTOP-WORK');
+  project.editorFolder = {...project.editorFolder,device:'b'.repeat(64),host:'LAPTOP'};
+  await app.refresh();
+  await checkLocation('VS Code');
+});
+
 for (const native of [false, true]) test(`workspace replies separate prose from operational state in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;

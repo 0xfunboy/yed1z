@@ -841,6 +841,47 @@ body:has(.control-room-interface) { padding: 0; }
 #app input:is([type=checkbox], [type=radio]):focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
+/* Keep the native fieldset name. A floated legend sits inside the group,
+   so its first row leaves the panel border continuous. */
+fieldset.choice-panel {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--room-gap);
+  min-inline-size: 0; margin: 0; padding: 0 var(--room-group-gap) var(--room-group-gap);
+  border: 1px solid var(--room-divider); background: var(--panel);
+}
+.choice-panel > legend {
+  float: inline-start; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--room-gap);
+  grid-column: 1 / -1;
+  inline-size: calc(100% + 2 * var(--room-group-gap)); margin-inline: calc(-1 * var(--room-group-gap));
+  min-block-size: var(--dialog-control-size, 38px); padding: 7px var(--room-group-gap);
+  border-block-end: 1px solid var(--room-divider); background: var(--raised); color: var(--text);
+  font: 650 13px/1.45 var(--sans); overflow-wrap: anywhere;
+}
+.choice-panel > legend > output {
+  margin-inline-start: auto; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
+  white-space: nowrap; color: var(--muted);
+}
+.choice-panel > .fine-print { margin: 0; }
+.choice-panel label.check-row { margin: 0; font-weight: normal; background: var(--bg); }
+.choice-panel label.check-row > span { min-inline-size: 0; }
+.choice-panel label.check-row:has(> input:checked) { border-color: var(--accent); }
+.choice-panel:is(.project-people-picker, .delegate-list) { margin-block: var(--room-group-gap); }
+.choice-panel.delegate-list { max-block-size: 15rem; overflow: auto; }
+.choice-panel.delegate-list:first-child { margin-block-start: 0; }
+.dialog .delegate-search { display: block; inline-size: 100%; min-inline-size: 0; }
+.choice-panel.run-grant-person { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+#app .dialog[data-run-access] > .dialog-body {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--room-group-gap);
+}
+#app .dialog[data-run-access] .dialog-body > .fine-print,
+#app .dialog[data-run-access] .run-grants-form > .dialog-actions { margin: 0; }
+#app .task-model-dialog[open] { inline-size: min(680px, calc(100dvw - 24px)); }
+.dialog .task-model-form {
+  display: grid; gap: var(--room-group-gap); grid-template-columns: minmax(0, 1fr);
+}
+.dialog .task-model-form > label.task-model-guidance:has(> input[type=checkbox]) {
+  margin: 0; padding: var(--room-group-gap); align-items: start;
+}
+.dialog .task-model-form .routing-choice-copy small { line-height: 1.5; font-weight: normal; }
 .dialog .advanced > summary {
   display: flex; align-items: center; min-block-size: var(--room-control); padding: 6px var(--room-gap);
   color: var(--text); overflow-wrap: anywhere; font-size: 12px; font-weight: 600;
@@ -1573,3 +1614,9 @@ code.chat-folder-path {
 .chat-folder-dialog .dialog-body p { margin: 0; }
 .attachment-formats { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 4px; margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .attachment-formats dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+
+.dialog .task-pool-actions {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: var(--room-gap); width: 100%; align-items: stretch;
+}
+.dialog .task-pool-actions > .button { width: 100%; min-width: 0; white-space: normal; }

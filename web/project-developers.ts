@@ -19,24 +19,25 @@ export function peopleControls(doc: Document, english: boolean) {
 
 function peoplePicker(doc: Document, english: boolean, candidates: ProjectDeveloper[], changed: (ids:string[])=>void) {
   const {el,say,button} = peopleControls(doc,english), selected = new Set<string>();
-  const root = el('fieldset','project-people-picker'), list = el('div','project-people-list');
-  root.append(el('legend','',say('Developer disponibili','Available developers')));
+  const root = el('fieldset','choice-panel project-people-picker'), list = el('div','project-people-list');
+  const legend = el('legend','',say('Developer disponibili','Available developers'));
+  root.append(legend);
   const search = el('input','input'); search.type='search'; search.placeholder=say('Cerca per nome','Search by name'); search.setAttribute('aria-label',search.placeholder);
-  const count = el('span','fine-print'); count.setAttribute('aria-live','polite');
-  const update = () => { count.textContent=say('Selezionati','Selected')+' · '+selected.size+' / '+candidates.length; changed([...selected]); };
+  const count = el('output'); count.setAttribute('aria-label',say('Selezionati','Selected'));
+  const update = () => { count.textContent=selected.size+' / '+candidates.length; changed([...selected]); };
   const draw = () => {
     list.replaceChildren();
     for(const person of candidates.filter(person=>person.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))) {
-      const line=el('label','project-person-option'), check=el('input'); check.type='checkbox'; check.checked=selected.has(person.id);
+      const line=el('label','check-row project-person-option'), check=el('input'); check.type='checkbox'; check.checked=selected.has(person.id);
       check.addEventListener('change',()=>{if(check.checked) selected.add(person.id); else selected.delete(person.id);update();});
       line.append(check,el('span','',person.name));list.append(line);
     }
     if(!list.childElementCount) list.append(el('p','fine-print',candidates.length ? say('Nessun risultato.','No results.') : say('Tutti i developer disponibili fanno già parte del progetto.','All available developers are already on the project.')));
   };
-  const all=button(say('Seleziona tutti','Select all'),()=>{for (const person of candidates) selected.add(person.id);draw();update();},'text-button');
-  const clear=button(say('Deseleziona tutti','Clear selection'),()=>{selected.clear();draw();update();},'text-button');
-  const actions=el('div','row');actions.append(all,clear,count);
-  if(candidates.length) root.append(search,actions);
+  const all=button(say('Seleziona tutti','Select all'),()=>{for (const person of candidates) selected.add(person.id);draw();update();});
+  const clear=button(say('Deseleziona tutti','Clear selection'),()=>{selected.clear();draw();update();});
+  const actions=el('div','project-people-actions');actions.append(all,clear);
+  if(candidates.length) { legend.append(count); root.append(search,actions); }
   root.append(list); search.addEventListener('input',draw);draw();update();
   return root;
 }

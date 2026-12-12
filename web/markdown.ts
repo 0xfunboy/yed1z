@@ -67,7 +67,7 @@ export function renderMarkdown(document: Document, text: string): DocumentFragme
 }
 
 /** Repainting a streamed reply replaces its tables. Keep the reader at the same column. */
-export function replaceMessagePreservingTables(current: HTMLElement, replacement: HTMLElement): void {
+export function replaceMessagePreservingTables(current: HTMLElement, replacement: HTMLElement, sameWorkspace = true): void {
   const positions: { viewport: HTMLElement; left: number; focus?: HTMLElement }[] = [];
   const nextTables = replacement.querySelectorAll<HTMLElement>('.message-table-scroll');
   const active = current.ownerDocument.activeElement;
@@ -93,7 +93,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       // paged diff and scrolling when an unrelated tool update rerenders the turn.
       const source = previous.querySelector<HTMLElement>(':scope > .trace-receipt[data-loaded]');
       const target = panel.querySelector<HTMLElement>(':scope > .trace-receipt');
-      if (source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
+      if (sameWorkspace && source && target && source.lang === target.lang && source.dataset.receiptId === target.dataset.receiptId) {
         if (source.contains(active)) traceFocus = active as HTMLElement;
         target.replaceChildren(...Array.from(source.childNodes));
         target.dataset.loaded = 'true';

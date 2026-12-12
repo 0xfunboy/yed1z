@@ -34,6 +34,7 @@ import { assertWorkspaceCompatibility,assertWorkspaceRebindable,bindProjectWorks
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
 import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
 import { routingPreferences } from './request-policy.ts';
+import { balancedTeam, projectDefaults } from './balanced-team.ts';
 import { RouteRouter } from './routing.ts';
 import { accessibleRun, assertRunRevision, canRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
@@ -363,6 +364,7 @@ export class Application {
         const chatRoute = chatDefault && models.find(route => matchesConfiguredModel(route, chatDefault) && route.enabled && !route.archived &&
             accounts.some(account => account.id === route.accountId && account.accessPolicy?.permissions.interactive !== false &&
                 account.accessPolicy?.permissions.rotate !== false));
+        const defaults = balancedTeam(this.catalog, user, models);
         const preferred = this.config.defaultMissionPlanner;
         const planner = preferred && models.find(route => route.providerId === preferred.providerId && route.model === preferred.model &&
             route.enabled && !route.archived && route.capabilities.includes('tools') &&
@@ -387,7 +389,7 @@ export class Application {
             editorArchiveDevices: this.workbench.editorArchiveDevices(user,projects),
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
-            projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,workspaceId:describeWorkspace(project).id}, models)),
+            projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,teamDefaults:projectDefaults(project,defaults),workspaceId:describeWorkspace(project).id}, models)),
             ...(archive && {chatArchive:archive.chatArchive}),
             conversations: (archive?.conversations ?? legacyChats(this.store,user))
                 .map(c => personalConversationModel(this.catalog, c, models)),
@@ -1605,8 +1607,7 @@ export class Application {
         if (b.teamModelGuidance !== undefined) {
             operator(user);
             assert(typeof b.teamModelGuidance === 'boolean', 400, 'MODEL_GUIDANCE', 'Preferenza del team non valida.');
-            if (b.teamModelGuidance) p.teamModelGuidance = true;
-            else delete p.teamModelGuidance;
+            p.teamModelGuidance = b.teamModelGuidance;
         }
         if (b.taskModelPool !== undefined) {
             operator(user);

@@ -185,18 +185,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             const preferred = this.store.get<ModelRoute>('model', preferredRouteId);
             const preferredProvider = preferred && this.store.get<Provider>('provider', preferred.providerId);
+            const pinned = task.accountSelection === 'pinned';
             const localQueue = preferredProvider?.tag === 'local' || preferredProvider?.tag === 'cluster' || preferredProvider?.kind === 'ollama';
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 user, projectId: run.projectId, accessUse: interactive ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
                 isolatedMission: run.mode === 'mission' && !interactive,
                 preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
-                ownCodexOnly: run.routing?.intentRouting === true && !task.operatorModel,
-                automaticSwitch: run.mode!=='chat' && ['coder','researcher','reviewer'].includes(task.role) && task.accountSelection!=='pinned' && run.routing?.strategy!=='pinned' || run.routing?.strategy==='auto' && !family, originalRouteId:initialRouteId,
+                ownCodexOnly: !task.operatorModel && (run.routing?.intentRouting === true ||
+                    task.role === 'reviewer' && run.spec?.balancedTeam?.reviewer === true),
+                automaticSwitch: !pinned && (run.mode !== 'chat' && ['coder','researcher','reviewer'].includes(task.role) &&
+                    run.routing?.strategy !== 'pinned' || run.routing?.strategy === 'auto' && !family), originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
-                alternativeRouteIds: family || run.mode === 'chat' && run.routing?.strategy === 'pinned' ? []
+                alternativeRouteIds: pinned || family || run.mode === 'chat' && run.routing?.strategy === 'pinned' ? []
                     : httpAlternatives ?? (allowFallback ? run.routing?.fallbackRouteIds : []),
-                strategy: allowFallback && task.accountSelection !== 'pinned' ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
+                strategy: allowFallback && !pinned ? (family ? 'auto' : run.routing?.strategy ?? 'pinned') : 'pinned',
                 optimization: run.routing?.optimization, inputTokensEstimate: run.routing?.inputTokensEstimate, outputTokensEstimate: run.routing?.outputTokensEstimate, minimumQualityTier: run.routing?.minimumQualityTier,
                 purpose: interactive || writerTextTools ? 'chat' : (task.role === 'coder' || task.role === 'researcher' || task.role === 'reviewer' ? task.role : 'primary'),
                 nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),

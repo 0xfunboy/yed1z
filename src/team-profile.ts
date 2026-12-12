@@ -1,3 +1,4 @@
+import { balancedTeam } from './balanced-team.ts';
 import type { Catalog } from './catalog.ts';
 import { DEFAULT_LOGICAL_TASKS, DEFAULT_TOOL_ROUNDS, MAX_LOGICAL_TASKS, MAX_TOOL_ROUNDS } from './shared/turn-limits.ts';
 import type { Account, AgentTask, ModelRoute, Project, Provider, Run, User } from './contracts.ts';
@@ -74,6 +75,7 @@ export function updateTeamProfile(catalog: Catalog, user: User, projectId: strin
         assert(expectedVersion === previous.version, 409, 'TEAM_VERSION', 'La squadra è cambiata. Ricarica il profilo prima di salvarlo.');
         assert(Array.isArray(input.roles) && input.roles.length > 0 && input.roles.length <= 32, 400, 'TEAM_PROFILE', 'Configura da uno a 32 ruoli.');
         const visible = catalog.models(actor);
+        const defaults = balancedTeam(catalog, actor, visible);
         const local = catalog.config.targets.some(target => target.id === project.targetId && target.kind === 'local');
         const roles: RoleDefinition[] = input.roles.map(value => {
             const role = object(value);
@@ -84,7 +86,8 @@ export function updateTeamProfile(catalog: Catalog, user: User, projectId: strin
             const authority = role.authority as RoleAuthority;
             const modelRouteIds = strings(role.modelRouteIds ?? [], 16, 'Pool modelli');
             if (!modelRouteIds.length) {
-                const inherited = project.routes[authority === 'review' ? 'reviewer' : modelRole(authority)] ?? project.routes.primary;
+                const key = authority === 'review' ? 'reviewer' : modelRole(authority);
+                const inherited = project.routes[key] ?? project.routes.primary ?? defaults?.routes[key];
                 assert(inherited, 400, 'TEAM_MODEL', 'Collega un modello al progetto prima di aggiungere un ruolo.');
                 modelRouteIds.push(inherited);
             }
