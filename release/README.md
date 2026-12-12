@@ -5,9 +5,13 @@ la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEA
 L’[handoff corrente](../HANDOFF.md) identifica il runtime pubblico e il VSIX installato.
 Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le verifiche di dicembre del bridge Strix.
 
+Per la versione attiva consulta il [manifest](manifest.json) e segui il campo `verification`.
+Controlla che il digest del runtime nel verbale coincida con quello di `dist/build.json`
+e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel suo verbale.
+
 | Percorso | Contenuto |
 |---|---|
-| [Continuità del lavoro e verifica delle consegne](evidence/yed1z-harness-continuity-html-2026-12-12/validation.json) | 1383 test, 71 controlli Chromium, VS Code Linux, cinque riproduzioni dell’audit, build riproducibili e ripristino sintetico. |
+| [Continuità del lavoro e verifica delle consegne](evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json) | 1384 test, 71 controlli Chromium, VS Code Linux, cinque riproduzioni dell’audit, build riproducibili e ripristino sintetico. |
 | [Chiusura parità harness e terminale server](evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) | 1.352 test, terminale PTY locale/SSH su 5 server, azioni rapide server/Explorer, ripresa ricevute, ricerca web nativa, browser JS Chromium isolato qualificato e 15/15 utenti/server in produzione. |
 | [Etichetta della chat](evidence/yed1z-workspace-badge-text-2026-12-11/validation.json) | Nome del server e percorso nel riquadro colorato. |
 | [Navigazione nello storico server](evidence/yed1z-server-home-cleanup-2026-12-11/validation.json) | Freccia Indietro e cartella iniziale della macchina. |
@@ -122,20 +126,31 @@ Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le 
 | `release/history/rc6-input/` | Manifest, checksum, handoff, bundle e patch della confezione RC6 ricevuta. |
 | `release/history/rc5/`, altre directory storiche | Provenienza delle consegne precedenti. |
 
-Il commit qualificato identifica i byte del programma. I successivi commit di
-documentazione ed evidenze non cambiano quel digest; `checkout.json` distingue
-la revisione dell'esportazione da quella del programma. Il bundle Git si ferma
-intenzionalmente al commit qualificato: lo ZIP contiene anche i resoconti
-successivi. Dal repository remoto si trova l'intera storia aggiornata su `main`.
+Il manifest distingue il commit sorgente, il commit di pubblicazione e il digest
+del programma. La CI verifica la presenza del commit sorgente nella storia,
+i file distribuiti e le prove. I resoconti dei successivi controlli in produzione
+possono essere pubblicati in un commit documentale con lo stesso runtime.
+
+Per ripetere i controlli in un checkout completo e pulito usa la versione
+Node del manifest e una directory di build nuova. Il ripristino usa un
+database SQLite sintetico e il runtime precedente nella storia Git.
 
 ```bash
 sha256sum -c release/SHA256SUMS
-git bundle verify release/source.bundle
+export YED1Z_BUILD_DIR="$(mktemp -d)"
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check
 npm run smoke
 npm run package:vsix
+npm run verify:reproducible
+npm run verify:release
+npm run verify:rollback
 ```
+
+## Archivi storici
+
+Se hai anche lo ZIP storico, esegui `git bundle verify release/source.bundle`
+nella copia che contiene il bundle. Per l'intera storia usa il ramo remoto `main`.
 
 Lo ZIP non contiene `node_modules`, database operativi, chiavi, profili OAuth,
 backup privati o le root private dei canary. Gli screenshot inclusi nel manuale

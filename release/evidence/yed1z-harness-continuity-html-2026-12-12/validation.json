@@ -218,5 +218,49 @@
     "maxExcerptBytes": 12288,
     "textLimitBytes": 262144,
     "oversizeDeclaredAndStreamedRejected": true
-  }
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-12T08:18:53+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
+    "publicHealthDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
+    "apiHealthDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
+    "inferenceHealthDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "runnerBundleUnchanged": true
+  },
+  "ci": {
+    "commit": "095c18049bbcf82eb98f9741839ad7d48331ef95",
+    "id": 48951302481,
+    "conclusion": "success"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-12T08:09:24+00:00",
+    "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "team": {
+    "usersAndServersPassed": 15,
+    "terminalsPassed": 5,
+    "samePathOnTwoHosts": true
+  },
+  "compatibility": {
+    "alias": "qwen38-uncensored-gufo",
+    "actor": "cooper",
+    "before": "Qwen ready",
+    "after": "Qwen ready",
+    "streamingAndJSON": true
+  },
+  "followUp": "The 858295-byte Node.js page was opened successfully, but Node.js was interpreted as a local workspace file. The successor regression covers explicit public links and mixed local reads."
 }

@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T08:15:47+00:00",
-  "revision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
-  "qualificationRevision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
-  "sourceRevision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
-  "sourceTree": "4b32d13842c15fc2a083ac77d640fd7d1f7cc22e",
+  "generatedAt": "2026-12-12T08:23:28+00:00",
+  "revision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
+  "qualificationRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
+  "sourceRevision": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
+  "sourceTree": "abbf189fb9707b225a381ff4cecbd78ae38c49ad",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
+  "runtimeArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
-  "vsixBytes": 2282181,
+  "vsixSha256": "41d97111f4123558383481a6420ce692f45d735b5c148a0aa64c8805a9d92028",
+  "vsixBytes": 2282345,
   "validation": {
     "tests": {
-      "tests": 1383,
-      "pass": 1383,
+      "tests": 1384,
+      "pass": 1384,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json"
+    "detail": "release/evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json"
   },
   "deployment": {
     "status": "qualified",
-    "previousDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "previousDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
     "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+    "head": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json"
+    "release/evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-html-2026-12-12",
-  "operationalIncrement": "Workspace delivery, terminal and model continuity, review evidence, durable web sources and reproducible packages, bounded HTML documentation up to 2 MiB",
+  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-scope-2026-12-12",
+  "operationalIncrement": "Workspace delivery, terminal and model continuity, review evidence, durable web sources and reproducible packages, separation of public links from local file requirements",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json",
+  "verification": "release/evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d927c1dc17db2dab12ddd5f734d52f22fd5db069",
-    "runtimeArtifactDigest": "6910a3f1f120fc0015eb98d38ce5968ea4be1359c269ff01123b9f1da4883422",
+    "sourceRevision": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+    "runtimeArtifactDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4",
     "vsixSha256": "871d2547a0391c974fd801de3fe0e019a692f6441a2497a9d3a0a9ca681719c7",
-    "evidence": "release/evidence/yed1z-harness-continuity-2026-12-12/validation.json"
+    "evidence": "release/evidence/yed1z-harness-continuity-html-2026-12-12/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -122,9 +122,9 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "e534f65fc95714cbec6b1d45eb840f9d7405fbe5",
+    "sourceCommit": "c03ebb71d6fac730650f87c40f102c645bac1ca8",
     "status": "qualified",
-    "runtimeArtifactDigest": "682badf350b68e3a3317154b3bb2dbbcd020cb2bfb059ef6fcf1fd49c8593cd4"
+    "runtimeArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01"
   },
   "ci": {
     "status": "pending-publication-verification"

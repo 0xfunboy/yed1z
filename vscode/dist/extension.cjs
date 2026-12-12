@@ -4077,8 +4077,16 @@ function workspaceLookup(text) {
   const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value2);
   if (find) return { kind: "find", query: find[1] };
 }
+function workspaceReferenceText(text) {
+  return splitRequestSteps(text).map((step) => {
+    const url = step.search(/https?:\/\//iu);
+    const local = url < 0 ? step : step.slice(0, url);
+    if (webSearchQuery(local)) return "";
+    return local;
+  }).join("\n");
+}
 function namedWorkspacePaths(text) {
-  const matches = text.matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
+  const matches = workspaceReferenceText(text).matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
   return [...new Set([...matches].map((match) => match[1].replace(/^\.\//u, "")))];
 }
 
@@ -4129,7 +4137,7 @@ function asksForDeliveryReceipt(value2) {
   return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value2) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value2.replace(location, ""));
 }
 function asksToInspectWorkspace(value2) {
-  const request = value2.replace(greetingPrefix, "").replace(requestPrefix, "");
+  const request = workspaceReferenceText(value2).trim().replace(greetingPrefix, "").replace(requestPrefix, "");
   const inspect2 = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
   const question = /^(?:dove (?:viene|sono|si trova|è)|come (?:funziona|viene)|spiegami|where (?:is|are|does)|how (?:does|is)|explain)\b/u;
   const isQuestion = !inspect2.test(request);
@@ -4196,7 +4204,7 @@ function classifyRequest(text, options = {}) {
   }
   if (terminal) return { mode: "chat", kind: "work", terminal, reason: "Richiesta di lavorare nel terminale della cartella associata." };
   const output2 = requestedTurnOutput(value2);
-  if (output2 !== "workspace" && output2 !== "directory" && asksToInspectWorkspace(splitRequestSteps(value2)[0]))
+  if (output2 !== "workspace" && output2 !== "directory" && splitRequestSteps(value2).some(asksToInspectWorkspace))
     return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
   if (options.mode === "chat") {
     if (output2 === "workspace" || output2 === "directory") return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Azioni nella cartella associata con il modello selezionato." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
