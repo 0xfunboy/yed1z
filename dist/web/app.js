@@ -229,6 +229,11 @@
 
   // web/en.json
   var en_default = {
+    Radice: "Server root",
+    Sottocartella: "Subfolder",
+    "Cambia cartella": "Change folder",
+    "Testo e Markdown": "Text and Markdown",
+    "PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)": "PDF, DOCX and images (PNG, JPEG, WebP, GIF)",
     "Scegli un server e una conversazione.": "Choose a server and a conversation.",
     "File del progetto": "Project files",
     "Agenti del progetto": "Project agents",
@@ -2258,6 +2263,8 @@
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
     eyeOff: "M3 3l18 18 M10 5.2c6-1.6 12 6.8 12 6.8s-1.1 2-3.1 3.8 M6.2 6.5A25 25 0 0 0 2 12s4 7 10 7a11 11 0 0 0 4.6-1.2 M9.5 10.1a3 3 0 0 0 4.4 4.4",
     file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6",
+    filePlus: "M14 2H5v20h14V7zM14 2v6h5M9 15h6M12 12v6",
+    keyboard: "M3 6h18v12H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M7 15h10",
     folder: "M3 5h6l2 2h10v13H3z",
     folderPlus: "M3 5h6l2 2h10v13H3z M12 10v7m-3.5-3.5h7",
     git: "M6 6v11a3 3 0 0 0 3 3h5 M6 9h9a3 3 0 0 0 3-3 M8 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M20 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M18 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
@@ -7145,6 +7152,7 @@
     let resizeTimer;
     let disposed = false;
     let focused = false;
+    let controlsKey = "";
     let lastCols = 100;
     let lastRows = 30;
     let viewError = "";
@@ -7183,8 +7191,15 @@
     ime.setAttribute("autocomplete", "off");
     ime.setAttribute("spellcheck", "false");
     const quickKeys = el("div", "wb-terminal-quickkeys");
+    const keyMenu = el("details", "wb-terminal-keys");
+    const keyTrigger = el("summary", "wb-button wb-icon-button");
+    const keyLabel = t("Tasti rapidi", "Quick keys");
+    keyTrigger.title = keyLabel;
+    keyTrigger.setAttribute("aria-label", keyLabel);
+    keyTrigger.append(createIcon(doc, "keyboard"));
+    keyMenu.append(keyTrigger, quickKeys);
     viewport.append(probe, screen, ime);
-    element.append(header, tabsBar, statusBanner, viewport, quickKeys);
+    element.append(header, statusBanner, viewport);
     const inContext = (serverId, cwd) => {
       if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
       const root = activeServerPath.replace(/\/+$/, "");
@@ -7328,14 +7343,20 @@
       const payload = current.emulator.bracketedPaste ? `\x1B[200~${text}\x1B[201~` : text;
       sendInput(current.session.id, payload);
     });
-    function renderMain() {
-      renderScheduled = false;
-      if (disposed) return;
-      const current = activeEntry();
-      const available = contextSessions();
-      const enabled = !!current && writable(current);
-      ime.disabled = !enabled;
-      for (const key of quickKeys.querySelectorAll("button")) key.disabled = !enabled;
+    function renderControls(current, available, enabled) {
+      const key = JSON.stringify([
+        doc.documentElement.lang,
+        activeServer?.id,
+        activeServer?.label,
+        activeServerPath,
+        activeCanOpen,
+        activeId,
+        enabled,
+        current?.session.status,
+        available.map(({ session }) => [session.id, session.serverLabel, session.cwd, session.kind])
+      ]);
+      if (key === controlsKey) return;
+      controlsKey = key;
       header.replaceChildren();
       tabsBar.replaceChildren();
       const serverInfo = el("div", "wb-terminal-server-info");
@@ -7343,8 +7364,9 @@
         const badge = el("span", "wb-terminal-badge", current.session.serverLabel);
         const kind = el("span", "wb-terminal-kind", current.session.kind === "ssh" ? "SSH" : t("Locale", "Local"));
         const cwd = el("code", "wb-terminal-cwd", current.session.cwd);
+        cwd.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + current.session.cwd;
         const state = el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused"));
-        serverInfo.append(badge, kind, el("span", "wb-terminal-origin", t("Avvio", "Started in")), cwd, state);
+        serverInfo.append(badge, kind, cwd, state);
       } else if (activeServer) {
         serverInfo.append(el("span", "wb-terminal-badge", activeServer.label), el("code", "wb-terminal-cwd", activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ""));
       } else {
@@ -7355,32 +7377,27 @@
         const server = activeServer, path = activeServerPath;
         const launch = button(t("Nuovo terminale", "New terminal"), () => {
           void openSession(server.id, path);
-        }, "plus");
+        }, "plus", "wb-button wb-icon-button");
         launch.title += ` \xB7 ${server.label} \xB7 ${path}`;
         actions.append(launch);
       }
       if (current) {
-        const interrupt = button("Ctrl+C", () => sendInput(current.session.id, ""), "stop");
-        interrupt.disabled = !enabled;
         actions.append(
+          keyMenu,
           button(t("Copia percorso iniziale", "Copy starting path"), () => {
             void copy(current.session.cwd);
-          }, "copy"),
-          interrupt,
+          }, "copy", "wb-button wb-icon-button"),
           button(t("Pulisci", "Clear"), () => {
             current.emulator.clear();
             scheduleRender();
             ime.focus({ preventScroll: true });
-          }),
+          }, "trash", "wb-button wb-icon-button"),
           button(t("Riconnetti", "Reconnect"), () => {
             void syncSnapshot(current.session.id, true);
-          }, "refresh"),
-          button(t("Chiudi terminale", "Close terminal"), () => {
-            void closeSession(current.session.id);
-          }, "close")
+          }, "refresh", "wb-button wb-icon-button")
         );
       }
-      header.append(serverInfo, actions);
+      header.append(serverInfo, tabsBar, actions);
       for (const item of available) {
         const tabWrap = el("div", "wb-terminal-tab-wrap");
         const tab = button(`${item.session.serverLabel} \xB7 ${item.session.cwd.split("/").filter(Boolean).at(-1) || "/"}`, () => {
@@ -7397,6 +7414,15 @@
         tabsBar.append(tabWrap);
       }
       tabsBar.hidden = available.length === 0;
+    }
+    function renderMain() {
+      renderScheduled = false;
+      if (disposed) return;
+      const current = activeEntry();
+      const enabled = !!current && writable(current);
+      ime.disabled = !enabled;
+      for (const key of quickKeys.querySelectorAll("button")) key.disabled = !enabled;
+      renderControls(current, contextSessions(), enabled);
       const inputNotice = current?.inputError && current.session.status === "running" ? t(
         "Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.",
         "Some input may be missing. Select Reconnect and check the command line before continuing."
@@ -7410,6 +7436,7 @@
       ].filter(Boolean).join(" ");
       statusBanner.hidden = !statusBanner.textContent;
       if (!current) {
+        keyMenu.open = false;
         viewport.hidden = true;
         quickKeys.hidden = true;
         screen.replaceChildren();
@@ -7425,7 +7452,7 @@
           empty.append(launch);
         }
         element.querySelector("#wb-terminal-empty")?.remove();
-        tabsBar.after(empty);
+        statusBanner.after(empty);
         return;
       }
       element.querySelector("#wb-terminal-empty")?.remove();
@@ -7769,6 +7796,8 @@
     const expandedFolders = /* @__PURE__ */ new Set();
     const treePages = /* @__PURE__ */ new Map();
     let currentFile, currentConversationId;
+    const fileDialogs = /* @__PURE__ */ new Set();
+    const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
     const files = /* @__PURE__ */ new Map();
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
     let contextMenuState;
@@ -7903,15 +7932,19 @@
       contextMenuState = { anchor, close: remove };
     };
     function createFolderDialog(parentPath, server, onCreated) {
+      createEntryDialog(parentPath, server, "folder", onCreated);
+    }
+    function createEntryDialog(parentPath, server, kind, onCreated) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Nuova cartella", "New folder"), `${server.label} \xB7 ${parentPath}`);
+      const file = kind === "file";
+      const { dialog: modal, body } = dialog(file ? t("Nuovo file", "New file") : t("Nuova cartella", "New folder"), `${server.label} \xB7 ${parentPath}`);
       const form = el("form", void 0, "wb-folder-create");
       const name = el("input");
-      const label = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
+      const label = el("label", file ? t("Nome del file", "File name") : t("Nome della nuova cartella", "New folder name"), "wb-field");
       name.required = true;
       name.maxLength = 120;
       label.append(name);
-      const submit = el("button", t("Crea cartella", "Create folder"), "wb-button primary");
+      const submit = el("button", file ? t("Crea file", "Create file") : t("Crea cartella", "Create folder"), "wb-button primary");
       submit.type = "submit";
       const cancel = button(t("Annulla", "Cancel"), () => modal.close());
       const actionsRow = el("div", void 0, "wb-actions");
@@ -7930,12 +7963,12 @@
           return;
         }
         submit.disabled = cancel.disabled = true;
-        void api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/folders`, {
+        void api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/${file ? "file" : "folders"}`, {
           parent: parentPath,
           name: name.value
         }).then((created) => {
           if (!valid(captured) || !modal.isConnected) return;
-          if (created.targetId && created.targetId !== server.targetId) {
+          if ("targetId" in created && created.targetId && created.targetId !== server.targetId) {
             throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
           }
           modal.close();
@@ -7950,6 +7983,9 @@
     function serverRootActions(server, path, onFolderCreated) {
       const result = [];
       if (canCreateFolder(server)) {
+        result.push({ label: t("Nuovo file\u2026", "New file\u2026"), action: () => {
+          createEntryDialog(path, server, "file", onFolderCreated);
+        } });
         result.push({ label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => {
           createFolderDialog(path, server, onFolderCreated);
         } });
@@ -8263,6 +8299,9 @@
         });
         toolbar2.append(rootCode, iconButton(t("Aggiorna file", "Refresh files"), refreshExplorer, "refresh"));
         if (canCreateFolder(activeServer)) {
+          toolbar2.append(iconButton(t("Nuovo file\u2026", "New file\u2026"), () => {
+            createEntryDialog(activeRoot, activeServer, "file", refreshExplorer);
+          }, "filePlus"));
           toolbar2.append(iconButton(t("Nuova cartella\u2026", "New folder\u2026"), () => {
             createFolderDialog(activeRoot, activeServer, refreshExplorer);
           }, "folderPlus"));
@@ -8367,20 +8406,19 @@
         const baseRoot = directory?.rootPath ?? rootPath ?? "";
         const result = [];
         if (server && entry.kind === "directory" && canCreateFolder(server)) {
-          result.push({
-            label: t("Nuova cartella\u2026", "New folder\u2026"),
-            action: () => {
-              createFolderDialog(entry.path, server, () => {
-                const rel = relativePath(entry.path, baseRoot);
-                if (rel) expandedFolders.add(rel);
-                directory = void 0;
-                treePages.clear();
-                search.value = "";
-                ++searchRevision;
-                void renderProjectFiles();
-              });
-            }
-          });
+          const refreshBranch = () => {
+            const rel = relativePath(entry.path, baseRoot);
+            if (rel) expandedFolders.add(rel);
+            directory = void 0;
+            treePages.clear();
+            search.value = "";
+            ++searchRevision;
+            void renderProjectFiles();
+          };
+          result.push(
+            { label: t("Nuovo file\u2026", "New file\u2026"), action: () => createEntryDialog(entry.path, server, "file", refreshBranch) },
+            { label: t("Nuova cartella\u2026", "New folder\u2026"), action: () => createFolderDialog(entry.path, server, refreshBranch) }
+          );
         }
         result.push(
           { label: t("Copia percorso", "Copy path"), action: () => {
@@ -8729,6 +8767,12 @@
         if (!current()) return;
         if (shell.hasAttribute("data-awaiting-chat")) {
           const preview = dialog(entry.name, entry.path);
+          fileDialogs.add(preview.dialog);
+          updatePreview();
+          preview.dialog.addEventListener("close", () => {
+            fileDialogs.delete(preview.dialog);
+            updatePreview();
+          }, { once: true });
           preview.body.append(el("pre", file.content, "wb-code"));
           return;
         }
@@ -8744,6 +8788,7 @@
       currentFile = path;
       const conversation = q(".conversation");
       conversation.dataset.document = path ? "file" : "chat";
+      updatePreview();
       const tabs = q("#wb-document-tabs"), editor = q("#wb-file-editor");
       tabs.replaceChildren();
       tabs.hidden = !files.size;
@@ -10506,17 +10551,15 @@
         const names = ui.el("span", "message-route-names");
         if (ui.providerLabel) {
           names.append(ui.el("span", "message-provider", ui.providerLabel));
-          const separator = ui.el("span", "message-route-separator", " \xB7 ");
-          separator.setAttribute("aria-hidden", "true");
-          names.append(separator);
         }
         names.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
         route.append(names);
         if (ui.inferenceBadge) route.append(ui.inferenceBadge);
       }
       if (ui.observedWorkspace) {
-        const workspace = ui.el("span", "turn-workspace", "Workspace \xB7 " + ui.observedWorkspace);
-        workspace.title = (english ? "Workspace for this turn" : "Workspace di questo turno") + " \xB7 " + ui.observedWorkspace;
+        const workspace = ui.el("span", "turn-workspace");
+        workspace.append(ui.icon("folder"), ui.el("span", "turn-workspace-path", ui.observedWorkspace));
+        workspace.title = (english ? "Folder for this turn" : "Cartella di questo turno") + " \xB7 " + ui.observedWorkspace;
         route.append(workspace);
       }
       header.append(route);
@@ -12197,6 +12240,10 @@
           if (views.includes(view)) this.goToView(view);
         },
         refresh: () => this.refresh(),
+        onFilePreviewChange: (previewing) => {
+          this.previewingFile = previewing;
+          this.updateNewConversationButtons();
+        },
         setPanelOpen: (panel, open, trigger) => this.setPanelOpen(panel, open, trigger),
         hasMission: () => !this.choosingHome && !!this.drawerMission,
         openEditorProject: () => this.openEditorProject(),
@@ -13900,7 +13947,7 @@
       const people = this.q("#add-developer");
       people.hidden = this.serverConversationMode() || !this.project || !this.data.workbenchFeatures?.projectDevelopers;
       people.lastChild.textContent = this.t(this.managesProject ? "Gestisci sviluppatori" : "Team della cartella");
-      this.q("#new-conversation").disabled = this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite;
+      this.updateNewConversationButtons();
       for (const view of ["knowledge", "releases"]) {
         const nav = this.q(`[data-view="${view}"]`);
         nav.querySelector(".dot-badge")?.remove();
@@ -16163,6 +16210,7 @@
           this.q("#new-project").click();
         }, { className: "button primary", icon: "plus" });
         create.id = project ? "home-new-conversation" : "home-new-project";
+        if (project) create.disabled = this.previewingFile;
         inner.append(create);
       }
       if (project) {
@@ -16200,6 +16248,7 @@
           await this.newConversation();
         }, { className: "button primary", icon: "plus" });
         create.id = "home-new-conversation";
+        create.disabled = this.previewingFile;
         head.append(create);
       } else if (!active && this.operator) {
         head.append(this.button(this.t("Gestisci server"), () => {
@@ -16408,10 +16457,18 @@
       const destination = this.chatWorkspace();
       if (destination?.blocked) return;
       const machine = destination?.machine ?? this.workspaceLocation(project).server;
-      const { dialog, body } = this.modal(this.t("Cartella della chat"), this.serverConversationMode() ? machine : project.name);
-      body.append(this.el("strong", "chat-folder-server", machine));
-      const description = this.el("p", "fine-print", scoped ? this.t("Questa chat lavora nella cartella selezionata.") : this.serverConversationMode() ? this.english ? "This conversation starts in the server directory." : "Questa conversazione parte dalla cartella del server." : this.t("Questa chat lavora nella radice del progetto."));
-      body.append(description, this.el("code", "server-root-path", scoped ?? base));
+      const { dialog, body } = this.modal(this.t("Cartella della chat"), "", "chat-folder-dialog");
+      const location = this.el("div", "chat-folder-location");
+      const symbol = this.el("span", "chat-folder-icon");
+      symbol.append(this.icon("folder"));
+      const details = this.el("div", "chat-folder-details");
+      const heading = this.el("div", "chat-folder-heading");
+      heading.append(this.el("strong", "chat-folder-server", machine), this.el("span", "chat-folder-kind", scoped ? this.t("Sottocartella") : this.t("Radice")));
+      const directory = this.el("code", "chat-folder-path", scoped ?? base ?? "\u2014");
+      directory.title = scoped ?? base ?? "";
+      details.append(heading, directory);
+      location.append(symbol, details);
+      body.append(location);
       if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
       const local = !!project.editorFolder?.deviceRoot;
       if (local && project.editorFolder?.device !== this.host?.localDevice) {
@@ -16438,7 +16495,8 @@
       };
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const choose = this.button(this.t(local ? "Scegli una cartella" : "Scegli o crea una cartella"), () => {
+      const actions = this.el("div", "chat-folder-actions");
+      const choose = this.button(this.t("Cambia cartella"), () => {
         if (local) return this.formAction(choose, error, () => save("choose"));
         if (serverId && base) return this.workbench.openFolderPicker({
           serverId,
@@ -16451,16 +16509,16 @@
           }
         });
       }, { className: "button primary", icon: "folder" });
-      body.append(choose);
+      actions.append(choose);
       if (local) {
         const create = this.button(this.t("Nuova cartella"), () => this.formAction(create, error, () => save("create")), { className: "button subtle", icon: "folderPlus" });
-        body.append(create);
+        actions.append(create);
       }
       if (scoped) {
         const reset = this.button(this.serverConversationMode() ? this.english ? "Use the server root" : "Usa la radice del server" : this.t("Usa la radice del progetto"), () => this.formAction(reset, error, () => save("reset")), { className: "button subtle" });
-        body.append(reset);
+        actions.append(reset);
       }
-      body.append(error);
+      body.append(actions, error);
     }
     conversationWorkspace() {
       const project = this.project;
@@ -21076,10 +21134,15 @@
         this.toast(this.t("Limiti aggiornati per la prossima missione."));
       });
     }
+    previewingFile = false;
+    updateNewConversationButtons() {
+      const disabled = this.previewingFile || (this.serverConversationMode() ? !this.activeServerEntry()?.canCreate : !this.project || !this.canWrite);
+      for (const button of this.root.querySelectorAll("#new-conversation, #home-new-conversation")) button.disabled = disabled;
+    }
     async newConversation() {
       const server = this.serverConversationMode() ? this.activeServerEntry() : void 0;
       if (this.serverConversationMode() ? !server?.canCreate : !this.projectId) return;
-      if (!this.canWrite || this.creatingConversation) return;
+      if (!this.canWrite || this.creatingConversation || this.previewingFile) return;
       const epoch = this.identityEpoch, projectId = this.projectId, previousChat = this.conversationId;
       const selectedServer = this.homeServerId;
       const previousView = this.view, homePhase = this.homePhase;
@@ -21484,11 +21547,14 @@
         dialog.close();
         this.api.attachSelection?.();
       }, { className: "button full", icon: "code", disabled: full }));
-      body.append(
-        actions,
-        this.el("p", "fine-print", this.t("Testo e Markdown fino a 1 MiB \xB7 PDF, DOCX e immagini fino a 5 MiB")),
-        this.el("p", "fine-print", this.t("Immagini supportate: PNG, JPEG, WebP e GIF."))
-      );
+      const formats = this.el("dl", "attachment-formats");
+      for (const [label, limit] of [
+        [this.t("Testo e Markdown"), "1 MiB"],
+        [this.t("PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)"), "5 MiB"]
+      ]) {
+        formats.append(this.el("dt", "", label), this.el("dd", "", limit));
+      }
+      body.append(actions, formats);
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
       const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment" && (!item.diffSelection || item.diffSelection.conversationId === this.conversationId));
       if (!files.length) return;

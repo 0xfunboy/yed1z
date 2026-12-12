@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**12 dicembre 2026 · Comandi nella home e interfaccia del workbench**
+
+Il candidato `63b3fb8dc6df` dai sorgenti `d6277fba96ae` ha superato 1386 test, 71 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-compact-workbench-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+I comandi approvati possono avviarsi nella home del coordinatore. La ricevuta di approvazione mostra le sottocartelle incluse. L’Explorer crea file vuoti e sospende la creazione di conversazioni durante l’anteprima. Terminale, messaggi, menu e dialoghi condividono la stessa impaginazione tra web e pannello YED1Z.
+
 **12 dicembre 2026 · Continuità del lavoro e verifica delle consegne**
 
 Il candidato `6632295de816` dai sorgenti `c03ebb71d6fa` ha superato 1384 test, smoke, 71 controlli Chromium e la prova in VS Code su Linux con profilo isolato. Due build pulite hanno prodotto gli stessi byte. Il ripristino su SQLite sintetico conserva cronologia e ricevute incerte. [Verbale](release/evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il servizio locale, il sito, l’API e il dominio di inferenza espongono `6632295de816`. Controllati i 42 file del runtime e il VSIX sul server. Superate 15 verifiche di accesso, 5 sessioni di terminale e la lettura di due file omonimi sui due EVO. L’alias di Cooper ha risposto in JSON e streaming. La prova in chat ha confermato 4/4 letture della pagina Node.js con citazione. Claude Sonnet ha interrotto una ricerca nativa. La prova successiva usa Haiku nella stessa conversazione. Il verbale distingue le fonti native dalle letture del coordinatore. Le finestre VS Code aperte prima dell’installazione richiedono un ricaricamento.
+Al rilascio, il servizio locale, il sito, l’API e il dominio di inferenza esponevano `6632295de816`. Controllati i 42 file del runtime e il VSIX sul server. Superate 15 verifiche di accesso, 5 sessioni di terminale e la lettura di due file omonimi sui due EVO. L’alias di Cooper ha risposto in JSON e streaming. La prova in chat ha confermato 4/4 letture della pagina Node.js con citazione. Claude Sonnet ha interrotto una ricerca nativa. La prova successiva usa Haiku nella stessa conversazione. Il verbale distingue le fonti native dalle letture del coordinatore. Le finestre VS Code aperte prima dell’installazione richiedono un ricaricamento.
 
 La chat distingue una consegna parziale e conserva le modifiche già confermate. La bozza mantiene il modello scelto. Dopo una perdita di input il terminale richiede una riconnessione esplicita e mostra la cartella iniziale. La revisione usa le prove relative ai cambiamenti effettivi. Link web e nomi di tecnologie in una ricerca vengono separati dai file locali esplicitamente richiesti. Le fonti aperte hanno precedenza sugli estratti. Il lettore HTML ammette documenti fino a 2 MiB e limita gli estratti a 12 KiB.
 

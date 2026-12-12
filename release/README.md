@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Comandi nella home e interfaccia del workbench](evidence/yed1z-compact-workbench-2026-12-12/validation.json) | Comandi approvati dalla home di 01-EVO-X3, Explorer, terminale, Chromium, VS Code e ripristino sintetico. |
 | [Continuità del lavoro e verifica delle consegne](evidence/yed1z-harness-continuity-scope-2026-12-12/validation.json) | 1384 test, 71 controlli Chromium, VS Code Linux, cinque riproduzioni dell’audit, build riproducibili e ripristino sintetico. |
 | [Chiusura parità harness e terminale server](evidence/yed1z-harness-terminal-closure-2026-12-11/validation.json) | 1.352 test, terminale PTY locale/SSH su 5 server, azioni rapide server/Explorer, ripresa ricevute, ricerca web nativa, browser JS Chromium isolato qualificato e 15/15 utenti/server in produzione. |
 | [Etichetta della chat](evidence/yed1z-workspace-badge-text-2026-12-11/validation.json) | Nome del server e percorso nel riquadro colorato. |

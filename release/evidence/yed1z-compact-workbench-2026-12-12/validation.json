@@ -1,0 +1,87 @@
+{
+  "scope": "compact-workbench-and-home-commands",
+  "qualifiedAt": "2026-12-12T12:35:38+00:00",
+  "sourceRevision": "d6277fba96aea1ea12615bbfff06531167751887",
+  "sourceTree": "2bbdd42853f6a97b63588a3bcca58985d4a524f7",
+  "sourceTests": {
+    "tests": 1386,
+    "pass": 1386,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release does not change remote runner registrations or permissions."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2284130,
+  "vsixSha256": "912db9443d990d6eef0348b0d0756351ed8f8ed2305ebae7a33ec37de303ea5c",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "6632295de81659831f1db8d248f1df0f9a4fb47ae20b0c2883997e3f65803a01",
+    "runtimeArtifactDigest": "63b3fb8dc6df83f257acea05ed66721bb2be29c553a6be9eae38fbcee000be1d",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 71,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "86a0f8b185bd79989a59e9ea6759523e3af511ab9f3a450b5e6db4c3b8a46477",
+      "style.css": "2acd7863424bc02cb7a213ecb72a8394b3f176b3383adbefb786bbc5fd314a12",
+      "index.html": "28a62c0d11772ac22331b0e8f842ca004d9eeec150dfece5582b5e2f272af50b"
+    },
+    "extraSyntheticChecks": [
+      "start A",
+      "input A",
+      "same-page switch A to B, same home and no implicit input to A",
+      "input B",
+      "real SSE missing seq 2 restored through snapshot",
+      "reconnect restored same sequence",
+      "failed x stops y and Enter",
+      "manual reconnect permits new input only",
+      "effort readable at 320",
+      "effort readable at 480",
+      "effort readable at 1366",
+      "attachment formats and chat folder panels",
+      "single compact terminal bar with quick keys on demand"
+    ]
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete"
+  },
+  "coordinatorHomeCanary": {
+    "realHome": true,
+    "scriptWasSynthetic": true,
+    "manualApprovalGate": true,
+    "unselectedDirectoryMasked": true,
+    "protectedFileMasked": true,
+    "fixtureRemoved": true
+  },
+  "explorerHttpTest": {
+    "emptyFileCreated": true,
+    "conversationDisabledDuringPreview": true,
+    "selectedDestinationRetained": true
+  }
+}
