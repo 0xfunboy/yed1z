@@ -43,7 +43,7 @@ function requestedOutput(value: string): 'inline' | 'workspace' | 'directory' | 
   const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
   if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return 'workspace';
   if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return 'inline';
-  if (artifact.test(object) || destination.test(object) || filename.test(object)) return 'workspace';
+  if (artifact.test(object) || destination.test(object) || filename.test(object) || /^(?:readme|license|dockerfile|makefile|procfile|changelog)\b/u.test(object)) return 'workspace';
 }
 
 function requestedTurnOutput(value: string): ReturnType<typeof requestedOutput> {

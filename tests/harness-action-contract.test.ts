@@ -339,3 +339,55 @@ test('one invalid call rejects the complete batch before the valid first write c
     assert.deepEqual(evidence.map(item => item.details?.callId).sort(), ['invalid-read', 'valid-write']);
     assert.ok(evidence.every(item => JSON.parse(item.output).code === 'ACTION_ARGUMENTS_INVALID' && JSON.parse(item.output).executed === false));
 });
+
+for (const bridge of [false,true]) test(`an incomplete pair never publishes a false completion, bridge=${bridge}`,async t=>{
+    const f=await fixture(t,async request=>{
+        const proposed={path:'alfa.txt',content:'one approved effect'};
+        if(request.messages.some(m=>m.role==='tool'||m.content.includes('"workspaceResult"'))){
+            const answer='Ho creato entrambi i file alfa.txt e beta.txt.';
+            return response(bridge ? JSON.stringify({answer}) : answer);
+        }
+        return bridge ? response(JSON.stringify({tool:'write_file',arguments:proposed}))
+            : response('',[{id:'one-file',name:'write_file',arguments:JSON.stringify(proposed)}]);
+    });
+    if(bridge) f.app.store.put('model',{...f.route,capabilities:['chat']});
+    const accepted=await f.send('Crea i due file alfa.txt e beta.txt nel workspace.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id && item.status==='pending');
+    await eventually(()=>!!pending());
+    assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
+    const run=await f.done(accepted);
+    const reply=f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!;
+    assert.equal(run.status,'failed');
+    assert.equal(run.errorCode,'WORKSPACE_ACTION_PARTIAL');
+    assert.equal(reply.status,'error');
+    assert.match(reply.text,/Consegna parziale.*beta\.txt/);
+    assert.doesNotMatch(reply.text,/entrambi/);
+    assert.equal(run.operations?.length,1);
+    assert.equal(run.operations?.[0].state,'succeeded');
+    assert.equal(f.calls.length,2);
+    assert.equal(await readFile(path.join(f.workspace,'alfa.txt'),'utf8'),'one approved effect');
+    await assert.rejects(readFile(path.join(f.workspace,'beta.txt')),{code:'ENOENT'});
+    assert.deepEqual(f.tools(run.id).find(item=>item.details?.workspaceDelivery)?.details?.workspaceDelivery,
+        {complete:false,applied:['alfa.txt'],missing:['beta.txt'],missingCount:1,denied:[],failed:[]});
+});
+
+for(const approved of [false,true]) test(`independent output paths reflect both decisions, second approval=${approved}`,async t=>{
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')?response('Done.'):
+        response('',['one.txt','two.txt'].map(name=>({id:name,name:'write_file',arguments:JSON.stringify({path:name,content:name})}))));
+    const accepted=await f.send('Create two files one.txt and two.txt.');
+    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
+    for(const allow of [true,approved]) {
+        await eventually(()=>!!pending());
+        assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:allow})).status,200);
+    }
+    const run=await f.done(accepted);
+    assert.equal(run.status,approved?'succeeded':'failed',run.error);
+    assert.equal(run.operations?.length,2);
+    assert.equal(await readFile(path.join(f.workspace,'one.txt'),'utf8'),'one.txt');
+    if(approved)assert.equal(await readFile(path.join(f.workspace,'two.txt'),'utf8'),'two.txt');
+    else{
+        assert.equal(run.errorCode,'WORKSPACE_ACTION_PARTIAL');
+        assert.match(run.error!,/rifiutate per two\.txt/);
+        await assert.rejects(readFile(path.join(f.workspace,'two.txt')),{code:'ENOENT'});
+    }
+});

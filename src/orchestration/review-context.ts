@@ -4,6 +4,8 @@ import type { ReviewContextScope, ReviewReceiptReference } from '../context.ts';
 import type { Retrieved } from '../knowledge.ts';
 import type { Store } from '../store.ts';
 import { currentReceiptDetails } from '../turn-evidence.ts';
+import { isFileObservation } from '../execution/file-changes.ts';
+import { deliveredReviewReads, reviewReadCoverage } from './review-evidence.ts';
 import { sha256 } from '../execution/workspace.ts';
 import { assert } from '../util.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -36,7 +38,7 @@ function reviewReceipts(store:Store,run:Run,task:AgentTask):Evidence[] {
 }
 
 export const reviewEvidenceTool:ToolDefinition={name:'read_turn_evidence',
-    description:'Discover current-run receipts with {} (follow nextCursor with {cursor}), or read recorded output, command result or diff with {evidenceId}. Only this review task and its direct dependencies, current attempts, are visible. Discovery lists references, not output. This never executes a command. Output may be partial; inspect current files separately with read_file.',
+    description:'Discover current-run receipts with {} (follow nextCursor with {cursor}), or read recorded output, command result or diff with {evidenceId}. Scope covers this review and direct dependencies, including confirmed prior effects marked resumedFromPriorAttempt. Discovery lists references, not output. This never executes a command. Output may be partial; inspect current files separately with read_file.',
     parameters:{type:'object',properties:{evidenceId:{type:'string',minLength:1,maxLength:120},cursor:{type:'string',minLength:1,maxLength:1024}},additionalProperties:false,
         oneOf:[{required:['evidenceId'],not:{required:['cursor']}},{not:{required:['evidenceId']}}]}};
 
@@ -50,13 +52,13 @@ function currentReview(store:Store,thread:Conversation,run:Run,task:AgentTask) {
 }
 
 export function readReviewEvidence(store:Store,thread:Conversation,run:Run,task:AgentTask,evidenceId:unknown) {
-    const {receipts}=currentReview(store,thread,run,task);
+    const {current,receipts}=currentReview(store,thread,run,task);
     const proof=typeof evidenceId==='string' && evidenceId.length<=120 ? receipts.find(item=>item.id===evidenceId) : undefined;
     assert(proof,404,'TURN_EVIDENCE','Ricevuta non disponibile in questa revisione.');
-    return currentReceiptDetails(proof,2200);
+    return {...currentReceiptDetails(proof,REVIEW_DETAIL_LIMIT), ...(receiptReference(proof,current).resumedFromPriorAttempt && {resumedFromPriorAttempt:true})};
 }
 
-const REVIEW_INDEX_PAGE_SIZE=16, REVIEW_SCOPE_INDEX_SIZE=8;
+const REVIEW_INDEX_PAGE_SIZE=16, REVIEW_SCOPE_INDEX_SIZE=8, REVIEW_DETAIL_LIMIT=2200;
 function receiptReference(proof:Evidence, run?:Run):ReviewReceiptReference {
     const tool=proof.title.slice(0,96).replace(/[\uD800-\uDBFF]$/u,'');
     const source=run?.tasks.find(item=>item.id===proof.taskId);
@@ -99,6 +101,42 @@ export function queryReviewEvidence(store:Store,thread:Conversation,run:Run,task
         nextCursor:next<count ? Buffer.from(JSON.stringify({scope,snapshot,count,offset:next})).toString('base64url') : null};
 }
 
+/** A changed path needs either the delivered chain of complete worker diffs
+ * or a complete read of its last observed revision. An index, a report or
+ * a read of some other file cannot cover the change. A single observed
+ * defect, however, is sufficient to block approval. */
+export function reviewCoverage(store: Store, run: Run, task: AgentTask, direct: ReadonlySet<string>, issues: readonly string[]) {
+    const receipts=reviewReceipts(store,run,task).filter(item=>item.taskId!==task.id);
+    const included = new Set(task.context?.sources.filter(source=>source.kind==='task' && source.included).map(source=>source.id));
+    const changes = new Map<string,{sha256:string|null;complete:boolean;evidenceId:string}>();
+    const named = (value:string) => issues.some(issue=>issue.includes(value));
+    let inspected=false;
+    for (const proof of receipts) {
+        const detail = direct.has(proof.id);
+        const delivered = detail || included.has(proof.id);
+        if ((detail && (proof.kind==='test' || proof.title==='run_command')) || (delivered && named(proof.id))) inspected=true;
+        const files = proof.details?.fileChanges;
+        if (!proof.ok || !Array.isArray(files)) continue;
+        const patches = delivered ? currentReceiptDetails(proof,detail ? REVIEW_DETAIL_LIMIT : undefined).patches : undefined;
+        for (const change of files.filter(isFileObservation)) {
+            const previous=changes.get(change.path);
+            const diff=patches?.some(patch=>patch.path===change.path && !patch.partial) ?? false;
+            if (detail || diff && named(change.path)) inspected=true;
+            changes.set(change.path, {sha256:change.sha256, evidenceId:proof.id,
+                complete:diff && (!previous || previous.complete && previous.sha256===change.beforeSha256)});
+        }
+    }
+    const reads=deliveredReviewReads(store,run,task);
+    const missing: Array<{path:string;evidenceId:string}> = [];
+    for (const [path,change] of changes) {
+        const read = change.sha256 && reviewReadCoverage(reads,path,change.sha256);
+        if (read && read.inspected) inspected=true;
+        if (!change.complete && !(read && read.complete)) missing.push({path,evidenceId:change.evidenceId});
+    }
+    if (!changes.size) inspected ||= !!reads.length || receipts.some(proof=>direct.has(proof.id));
+    return {missing,inspected,available:receipts.length>0};
+}
+
 /** Durable provenance for review; prior runs remain history and never become the current candidate. */
 export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved: readonly Retrieved[], discoveryAvailable=false): ReviewContextScope | undefined {
     if (task.role !== 'reviewer') return;
@@ -126,7 +164,7 @@ export function reviewContext(store: Store, run: Run, task: AgentTask, retrieved
             ...(sourceRead && typeof sourceRead.path === 'string' && typeof sourceRead.sha256 === 'string'
                 ? { read: { path: sourceRead.path, sha256: sourceRead.sha256, first: sourceRead.first, last: sourceRead.last, lines: sourceRead.lines } } : {}),
             ...(fileChanges.length ? { fileChanges, ...(rawChanges.length > fileChanges.length ? { fileChangesTruncated: true } : {}) } : {}),
-            ...(proof.kind==='test' || Array.isArray(details.execution) && details.execution.some(item=>item?.terminal)
+            ...(proof.kind==='test' || Array.isArray(details.execution) && details.execution.some(item=>item?.terminal || item?.patch)
                 ? {recordedResult:currentReceiptDetails(proof)} : {}),
         };
     });

@@ -98,7 +98,7 @@ const maximumObservedSources = 20;
 
 /** Only successful, immutable observations from this run may name source indexes. */
 export function turnWebSourceSnapshots(store:Store,run:Run):WebResearch[] {
-    return store.all<Evidence & {ownerId?:string}>('evidence').flatMap(receipt=>{
+    return store.evidenceForRun(run,'web').flatMap(receipt=>{
         const research=receipt.details?.webResearch as WebResearch|undefined;
         return receipt.ownerId===run.ownerId && receipt.runId===run.id && receipt.projectId===run.projectId && receipt.ok &&
             ['search_web','Ricerca sul web','open_web_source'].includes(receipt.title) && research
@@ -111,7 +111,7 @@ export function turnWebSourceSnapshots(store:Store,run:Run):WebResearch[] {
  * protocol provenance stored with its original receipt. */
 export function observedWebCompletion(store:Store,run:Run) {
     let sourcesObserved=false, pageObserved=false, nativeSearchObserved=false;
-    for(const receipt of store.all<Evidence & {ownerId?:string}>('evidence')) {
+    for(const receipt of store.evidenceForRun(run,'web')) {
         if(receipt.ownerId!==run.ownerId || receipt.runId!==run.id || receipt.projectId!==run.projectId || !receipt.ok ||
             !['search_web','Ricerca sul web','open_web_source'].includes(receipt.title)) continue;
         const research=receipt.details?.webResearch as WebResearch|undefined;
@@ -160,9 +160,10 @@ export const searchWebTool: ToolDefinition = {
 export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, action:PreparedAction, signal:AbortSignal, select:()=>Promise<RouteReservation>, authorize?:()=>void) {
     this.assertExecutionAuthority(run);
     const query = typeof action.arguments.query === 'string' ? publicToolResearchQuery(action.arguments.query) : undefined;
-    const previous = run.tasks.flatMap(item=>item.evidenceIds).map(key=>this.store.get<Evidence>('evidence',key)).filter(item=>item?.title==='search_web');
-    const represented = new Set(previous.map(item=>(item?.details?.webResearch as WebResearch|undefined)?.evidenceId));
-    const eagerSearches = this.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='Ricerca sul web' && !represented.has(item.id)).length;
+    const observations = this.store.evidenceForRun(run,'web');
+    const previous = observations.filter(item=>item.title==='search_web');
+    const represented = new Set(previous.map(item=>(item.details?.webResearch as WebResearch|undefined)?.evidenceId));
+    const eagerSearches = observations.filter(item=>item.title==='Ricerca sul web' && !represented.has(item.id)).length;
     const activity: ChatMessageAction = {kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running'};
     (task.actions ??= []).push(activity);
     this.emit(run,'tool.started',activity.title,{action:action.provenance},task.id);

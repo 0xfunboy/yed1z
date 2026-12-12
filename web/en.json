@@ -1259,6 +1259,7 @@
   "Server predefinito non disponibile": "Default server unavailable",
   "Consegna verificata": "Verified delivery",
   "Apri consegna": "Open delivery",
+  "Conferma di lettura non riuscita. Usa Chiudi per riprovare.": "Could not mark the delivery as read. Select Close to retry.",
   "Stesso modello": "Same model",
   "Cerca un altro account nello stesso provider.": "Try another account with the same provider.",
   "Usa un modello dall’elenco che autorizzi.": "Use a model from your authorized list.",

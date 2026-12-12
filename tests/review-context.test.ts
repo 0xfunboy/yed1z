@@ -7,9 +7,9 @@ import { Store } from '../src/store.ts';
 import type { AgentTask, Artifact, ChatMessage, Conversation, Evidence, Project, Run } from '../src/contracts.ts';
 import type { Retrieved } from '../src/knowledge.ts';
 import { compileContext } from '../src/context.ts';
-import { queryReviewEvidence, readReviewEvidence, reviewContext, reviewEvidenceTool } from '../src/orchestration/review-context.ts';
+import { queryReviewEvidence, readReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool } from '../src/orchestration/review-context.ts';
 import { currentReceiptDetails, readTurnEvidence } from '../src/turn-evidence.ts';
-import { observedRead } from '../src/orchestration/review-evidence.ts';
+import { confirmReviewReads, observedRead } from '../src/orchestration/review-evidence.ts';
 import { executeTool, toolDefinitions, type ExecutionTarget } from '../src/execution/index.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
@@ -30,6 +30,32 @@ function run(id: string): Run {
         tasks: [writer, reviewer], iteration: 0, maxIterations: 1, maxParallel: 1, budget: { maxModelCalls: 10, maxOutputTokens: 1000, callsUsed: 0, outputTokensUsed: 0 },
         permissions: { write: true, commands: false, deploy: false }, createdAt: now(), updatedAt: now() };
 }
+
+test('ordinary review covers only delivered ranges of the last worker revision', async t=>{
+    const root=await mkdtemp(path.join(tmpdir(),'yed1z-review-coverage-')),store=new Store(root);
+    t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+    const current=run('review-coverage'),[writer,reviewer]=current.tasks;
+    const recorded=(who:AgentTask,id:string,title:string,details:Record<string,unknown>)=>{
+        who.evidenceIds.push(id);
+        store.put<Evidence>('evidence',{id,runId:current.id,taskId:who.id,projectId:project.id,kind:'tool',title,ok:true,output:'',createdAt:now(),
+            details:{attemptId:who.attempts![0].id,...details}});
+    };
+    const file='note.txt',hash=sha256('current'),stale=sha256('old');
+    recorded(writer,'change','write_file',{fileChanges:[{path:file,sha256:hash,beforeSha256:stale}]});
+    const read=(id:string,digest:string,first:number,last:number,excerpt=false)=>{
+        recorded(reviewer,id,'read_file',{sourceRead:{path:file,sha256:digest,first,last,lines:2}});
+        confirmReviewReads(store,current,reviewer.id,[{role:'tool',content:JSON.stringify({evidenceId:id,contextExcerpt:excerpt})}]);
+    };
+    const coverage=()=>reviewCoverage(store,current,reviewer,new Set(),[]);
+    read('old',stale,1,2);
+    read('shortened',hash,1,2,true);
+    assert.equal(coverage().inspected,false);
+    read('end',hash,2,2);
+    assert.equal(coverage().inspected,true);
+    assert.deepEqual(coverage().missing,[{path:file,evidenceId:'change'}]);
+    read('beginning',hash,1,1);
+    assert.deepEqual(coverage().missing,[]);
+});
 
 test('a later file correction has its own byte hashes and review scope while earlier reports remain explicitly historical', async t => {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-review-provenance-'));
@@ -358,5 +384,6 @@ test('resumed mission dependency exposes reconciled prior-attempt receipts while
     assert.deepEqual(index.receipts.map(r => r.evidenceId), ['prior-applied', 'latest-read']);
     const priorDetail = queryReviewEvidence(store, thread, current, reviewer, { evidenceId: 'prior-applied' });
     assert.ok('output' in priorDetail && priorDetail.output === 'Applied write_file on prior attempt');
+    assert.ok('resumedFromPriorAttempt' in priorDetail && priorDetail.resumedFromPriorAttempt);
     assert.throws(() => queryReviewEvidence(store, thread, current, reviewer, { evidenceId: 'prior-stale' }), { code: 'TURN_EVIDENCE' });
 });

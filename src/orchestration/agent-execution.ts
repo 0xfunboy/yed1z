@@ -4,7 +4,7 @@ import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
-import { unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
+import { assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, type ProviderSummary } from '../shared/turn-trace.ts';
 import { completeWorkspaceText, workspaceTextRequestTokens, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
@@ -29,10 +29,10 @@ import { sha256, Workspace, workspaceDigest } from '../execution/workspace.ts';
 import { fileChange, previousTurnFiles } from '../delivery.ts';
 import { compareFileSnapshots, isFileObservation, previousTextSnapshot, observedPatches } from '../execution/file-changes.ts';
 import { confirmReviewReads, observedRead } from './review-evidence.ts';
-import { queryReviewEvidence, reviewContext, reviewEvidenceTool } from './review-context.ts';
+import { queryReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments, parseReview } from './structured-output.ts';
-import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
+import { SYSTEM, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS, WORKSPACE_ACTION_ROUNDS, WORKSPACE_INSPECTION_ROUNDS } from './policy.ts';
 import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, runTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
 import { executeTeamTool, taskMessages, teamToolDefinitions } from './team-runtime.ts';
@@ -59,8 +59,6 @@ function localToolProtocol(provider: Provider): boolean {
 const capacityWait = new Set(['QUEUE_TIMEOUT','MODEL_CAPACITY','EXTERNAL_BUSY','LOAD_UNAVAILABLE','LIFECYCLE_BUSY','RESIDENCY_WAIT']);
 const quotaWait = new Set(['QUOTA','QUOTA_RESERVE']);
 
-export const WORKSPACE_INSPECTION_ROUNDS = 5;
-export const WORKSPACE_ACTION_ROUNDS = 10;
 
 export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void, afterResearch?: () => Promise<void>): Promise<{
     text: string;
@@ -255,7 +253,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         }
         const pageObservationRequired = run.webExpandDocumentation === true;
-        let webReadAttempted=this.store.all<Evidence>('evidence').some(receipt=>receipt.runId===run.id && receipt.projectId===run.projectId && receipt.taskId===task.id && receipt.title==='open_web_source');
+        // A resumed chat creates a new primary task for the same turn. Missions
+        // keep independent worker tasks and share only successful observations.
+        const webTaskId = isChat ? undefined : task.id;
+        let webReadAttempted=this.store.evidenceForRun(run,'web').some(receipt=>
+            (!webTaskId || receipt.taskId===webTaskId) && receipt.title==='open_web_source');
         const needsWebPage = () => {
             if(planning) return false;
             const observation=observedWebCompletion(this.store,run);
@@ -467,12 +469,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             recordContext(assembled,chosen);
             return assembled;
         };
+        const reviewerObservedReceipts = new Set<string>();
+        const assertReviewCoverage = (missing: {path:string}[]) => {
+            assert(!missing.length,409,'REVIEW_SOURCE_REQUIRED',
+                'Revisione incompleta. Leggi i file modificati o i relativi diff completi: '+missing.slice(0,8).map(item=>item.path).join(', '));
+        };
         const historicalReceipt = (args:Record<string,unknown>, action?:PreparedAction['provenance']) => {
             const thread = this.store.own<Conversation>(user,'conversation',conversation.id);
             try {
                 const receipt = workspaceTextReview && run.mode==='mission'
                     ? queryReviewEvidence(this.store,thread,run,task,args) : readTurnEvidence(this.store,thread,run,args.evidenceId);
-                if (workspaceTextReview && run.mode === 'mission' && 'id' in receipt) reviewerObservedReceipts.add(receipt.id);
+                if (workspaceTextReview && action?.transport==='native-callback' && 'id' in receipt) reviewerObservedReceipts.add(receipt.id);
                 const output = JSON.stringify(receipt);
                 const title = 'title' in receipt ? 'Ricevuta · '+receipt.title : 'Indice ricevute della revisione';
                 const proof = this.evidence(run,task,'tool',title,true,output,
@@ -623,6 +630,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     source: usage ? 'official-runtime' : 'unknown'
                 };
                 assertWebObservation();
+                if (workspaceTextReview) {
+                    let assessment: ReturnType<typeof parseReview> | undefined;
+                    try { assessment=parseReview(result.text); }
+                    catch { /* The orchestrator handles malformed native verdicts. */ }
+                    if (assessment?.approved) assertReviewCoverage(reviewCoverage(this.store,run,task,reviewerObservedReceipts,[]).missing);
+                }
                 task.output = result.text;
                 task.metrics = metrics;
                 task.reasoningSummary = result.reasoningSummary;
@@ -674,9 +687,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let reselections = 0;
         let repairRound = -1;
         let reviewDecisionRepaired = false;
-        let reviewCoverageRepaired = false;
-        let reviewerFileReads = 0;
-        const reviewerObservedReceipts = new Set<string>();
+        let reviewCoverageRepaired = workspaceTextReview && this.store.hasRunEvent(run,'review.coverage_retry',task.id);
         let invalidActionRounds = 0;
         const failedInspections = new Map<string,string>();
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
@@ -687,7 +698,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let partialLookupSearch = false;
         let requestedReadRepair = false;
         let completionRepaired = false;
-        let webCompletionRepaired=this.store.replay(user.id).some(event=>event.runId===run.id && event.taskId===task.id && event.type==='task.web_completion_retry');
+        let webCompletionRepaired=this.store.hasRunEvent(run,'task.web_completion_retry',webTaskId);
         const completionState = () => workspaceCompletion(run,task,task.evidenceIds.flatMap(id=>{
             const receipt=this.store.get<Evidence>('evidence',id);return receipt ? [receipt] : [];
         }));
@@ -734,6 +745,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const state=completionState();
                 assert(state.completed.length,409,'WORKSPACE_ACTION_NOT_PERFORMED',
                     'La modifica richiesta non ha una ricevuta di esecuzione riuscita su questo workspace. Nessuna dichiarazione del modello certifica il completamento.');
+                const delivery=assessWorkspaceDelivery(run,state);
+                if (!delivery.complete) {
+                    const message=partialDeliveryMessage(delivery);
+                    this.evidence(run,task,'tool','Consegna parziale',false,message,
+                        {workspaceDelivery:delivery,sourceEvidenceIds:state.mutations.map(item=>item.id)});
+                    throw new AppError(409,'WORKSPACE_ACTION_PARTIAL',message);
+                }
                 const known = new Set([...task.evidenceIds,...handoff?.receipts.map(receipt=>receipt.id) ?? []]);
                 const historyProofs=runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id));
                 for(const history of Object.values(historyProofs.historyRuns))
@@ -822,7 +840,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     });
                     display.finish();
                     wire?.finish();
-                    if(task.role==='reviewer' && project.releaseProfile?.reviewPaths.length) confirmReviewReads(this.store,run,task.id,packed.messages);
+                    if (workspaceTextReview) {
+                        for (const id of confirmReviewReads(this.store,run,task.id,packed.messages)) reviewerObservedReceipts.add(id);
+                    }
                 }
             }
             catch (error) {
@@ -980,19 +1000,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             continue;
                         }
                     }
-                    if (assessment && !assessment.approved && !reviewCoverageRepaired && reviewerFileReads === 0 && reviewerObservedReceipts.size === 0 &&
-                        round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
-                        const reviewScope = reviewContext(this.store, run, task, retrieved, effectiveTools().some(tool => tool.name === reviewEvidenceTool.name));
-                        const hasReviewTools = effectiveTools().some(tool => tool.name === 'read_file' || tool.name === reviewEvidenceTool.name);
-                        const hasInspectableEvidence = !!reviewScope && (reviewScope.observations.length > 0 || (reviewScope.receiptIndex?.total ?? 0) > 0 ||
-                            !!run.operations?.some(op => op.state === 'succeeded' || op.reconciliation?.outcome === 'applied'));
-                        if (hasReviewTools && hasInspectableEvidence) {
+                    if (assessment) {
+                        const coverage = reviewCoverage(this.store,run,task,reviewerObservedReceipts,assessment.issues);
+                        const needsProof = assessment.approved ? coverage.missing.length>0 : coverage.available && !coverage.inspected;
+                        if (needsProof && !reviewCoverageRepaired && round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls &&
+                            tools.some(tool => tool.name === 'read_file' || tool.name === reviewEvidenceTool.name)) {
                             reviewCoverageRepaired = true;
                             output = '';
-                            messages.push({role:'system',content:'REVIEW EVIDENCE NOT INSPECTED. You returned approved:false without reading any current workspace file (read_file) or recorded worker receipt (read_turn_evidence with {evidenceId}). Inspect the relevant file(s) or recorded worker receipt(s) before issuing a blocking rejection, then return one JSON review grounded in your observations. Keep approved:false if a concrete defect or unmet requirement is verified; return approved:true with issues:[] only if verified.'});
-                            this.emit(run,'review.coverage_retry','Il revisore deve verificare file o ricevute prima di respingere il candidato.',{attemptId:task.attempts?.at(-1)?.id},task.id);
+                            messages.push({role:'system',content:'REVIEW EVIDENCE NOT INSPECTED. Inspect the relevant candidate files with read_file or complete diffs with read_turn_evidence({evidenceId}). A receipt index or unrelated file is insufficient. Keep approved:false if any concrete defect or missing requirement is observed. Approve only after every change is covered. Never rerun effects. Uncovered files (first 8): '+JSON.stringify(coverage.missing.slice(0,8))});
+                            this.emit(run,'review.coverage_retry','Il revisore deve verificare le modifiche con file o ricevute pertinenti.',{attemptId:task.attempts?.at(-1)?.id,uncovered:coverage.missing.length},task.id);
                             continue;
                         }
+                        if (assessment.approved) assertReviewCoverage(coverage.missing);
                     }
                 }
                 if(needsWebPage() && !webCompletionRepaired &&
@@ -1115,7 +1134,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                     resultTool = { ok: false, output: safeError(error), evidence: [] };
                 }
-                if (call.name === 'read_file' && resultTool.ok) reviewerFileReads++;
                 if (inspectingFiles) {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
                     if (resultTool.ok) this.workbench.inspectConversationTool(user,project,call.name,args,resultTool);
@@ -1135,7 +1153,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     ? resultTool.data as WorkspaceFileObservation : undefined;
                 const inspectionKey = JSON.stringify([call.name,args]);
                 const inspectionError = resultTool.ok ? '' : 'Consultazione non riuscita. ' + resultTool.output.slice(0,600);
-                if (call.name === 'read_file' && resultTool.ok) reviewerFileReads++;
                 if (inspectingFiles) {
                     if (resultTool.ok) {
                         failedInspections.delete(inspectionKey);
@@ -1151,7 +1168,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         }
                     } else failedInspections.set(inspectionKey,inspectionError);
                 }
-                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(observation && {workspaceObservation:observation}), ...(lookup && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...(lookup && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                     outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
                 if (lookup) {
@@ -1193,7 +1210,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
-        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
+        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));

@@ -1,11 +1,15 @@
 import { runtimeIdentity } from '../src/runtime-identity.ts';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { buildRoot, sourceRoot as root } from './build-root.ts';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { checkDestination, extensionFiles } from './release-files.ts';
+import { buildRoot as outputRoot, sourceRoot as root } from './build-root.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const buildRoot = await mkdtemp(path.join(tmpdir(), 'yed1z-build-'));
+try {
 await mkdir(path.join(buildRoot,'dist/web'),{recursive:true});await mkdir(path.join(buildRoot,'vscode/dist'),{recursive:true});
 await cp(path.join(root,'static'),path.join(buildRoot,'dist/classic'),{recursive:true});
 // Index the same API contracts that ship with the repository. Plain data keeps
@@ -20,16 +24,16 @@ for (const file of ['RIFERIMENTO-FUNZIONI.md', 'WORKSPACE-GIT.md', 'WORKBENCH-SE
   }
 }
 await Promise.all([
-  build({entryPoints:[path.join(root,'scripts/update-native-runtimes.ts')],outfile:path.join(buildRoot,'dist/update-native-runtimes.mjs'),bundle:true,platform:'node',format:'esm',target:'node22'}),
-  build({entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(buildRoot,'dist/classic/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
-  build({entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(buildRoot,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(buildRoot,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
-  build({entryPoints:[path.join(root,'src/execution/typescript-worker.ts')],outfile:path.join(buildRoot,'dist/typescript-worker.cjs'),bundle:true,minify:true,platform:'node',format:'cjs',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(buildRoot,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'src/cli.ts')],outfile:path.join(buildRoot,'dist/cli.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'src/execution/runner-entry.ts')],outfile:path.join(buildRoot,'dist/runner.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
-  build({entryPoints:[path.join(root,'web/app.ts')],define:{__YED1Z_MANUAL_API__:JSON.stringify(Object.fromEntries(manualApi))},outfile:path.join(buildRoot,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
-  build({entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(buildRoot,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
+  build({absWorkingDir:root,entryPoints:[path.join(root,'scripts/update-native-runtimes.ts')],outfile:path.join(buildRoot,'dist/update-native-runtimes.mjs'),bundle:true,platform:'node',format:'esm',target:'node22'}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(buildRoot,'dist/classic/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(buildRoot,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'web/cockpit.ts')],outfile:path.join(buildRoot,'dist/web/cockpit.js'),bundle:true,platform:'browser',format:'iife',target:'es2022'}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'src/execution/typescript-worker.ts')],outfile:path.join(buildRoot,'dist/typescript-worker.cjs'),bundle:true,minify:true,platform:'node',format:'cjs',target:'node24',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'src/server.ts')],outfile:path.join(buildRoot,'dist/server.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'src/cli.ts')],outfile:path.join(buildRoot,'dist/cli.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'src/execution/runner-entry.ts')],outfile:path.join(buildRoot,'dist/runner.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'web/app.ts')],define:{__YED1Z_MANUAL_API__:JSON.stringify(Object.fromEntries(manualApi))},outfile:path.join(buildRoot,'dist/web/app.js'),bundle:true,platform:'browser',format:'iife',target:'es2022',sourcemap:false}),
+  build({absWorkingDir:root,entryPoints:[path.join(root,'vscode/src/extension.ts')],outfile:path.join(buildRoot,'vscode/dist/extension.cjs'),bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],sourcemap:false})
 ]);
 await mkdir(path.join(buildRoot,'dist/native-http'),{recursive:true});
 for (const file of ['legacy_entry.py','yed1z_native_ingress.py'])
@@ -60,15 +64,19 @@ for (const page of ['web/index.html', 'web/cockpit.html', 'classic/index.html'])
 }
 await cp(path.join(root,'examples/vscode-local-models.json'),path.join(buildRoot,'dist/vscode-local-models.json'));
 await cp(path.join(buildRoot,'dist/web'),path.join(buildRoot,'vscode/web'),{recursive:true});
-if (path.resolve(root) !== buildRoot) {
-  for (const file of ['package.json', 'README.md', '.vscodeignore', 'media'])
-    await cp(path.join(root, 'vscode', file), path.join(buildRoot, 'vscode', file), { recursive: true });
-} else {
-  await cp(path.join(buildRoot, 'dist/classic/hud.js'), path.join(root, 'static/hud.js'));
-}
+for (const file of ['package.json', 'README.md', '.vscodeignore', 'media'])
+  await cp(path.join(root, 'vscode', file), path.join(buildRoot, 'vscode', file), { recursive: true });
 await cp(path.join(root,'LICENSE.md'),path.join(buildRoot,'vscode/LICENSE.md'));
 await cp(path.join(root,'THIRD_PARTY_NOTICES.md'),path.join(buildRoot,'dist/THIRD_PARTY_NOTICES.md'));
 await cp(path.join(root,'THIRD_PARTY_NOTICES.md'),path.join(buildRoot,'vscode/dist/THIRD_PARTY_NOTICES.md'));
 const manifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
 await writeFile(path.join(buildRoot,'dist/build.json'),JSON.stringify({...runtimeIdentity(path.join(buildRoot,'dist')),version:manifest.version,node:process.version,language:'TypeScript',entrypoints:['server.mjs','cli.mjs','runner.mjs','node-bridge.mjs','typescript-worker.cjs']},null,2)+'\n');
+const inPlace = path.resolve(root) === outputRoot;
+const names = ['dist', ...(inPlace ? ['dist', 'web', 'LICENSE.md'] : extensionFiles).map(name => 'vscode/' + name)];
+checkDestination(buildRoot, outputRoot, names);
+for (const name of names) await cp(path.join(buildRoot, name), path.join(outputRoot, name), { recursive: true });
+if (inPlace) await cp(path.join(buildRoot, 'dist/classic/hud.js'), path.join(root, 'static/hud.js'));
+} finally {
+  await rm(buildRoot, {recursive:true, force:true});
+}
 process.stdout.write('Build server, CLI, runner SSH, web e VS Code completata.\n');

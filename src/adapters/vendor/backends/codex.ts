@@ -42,22 +42,38 @@ export class CodexBackend implements ExternalBackend {
     const webSearch = includedUsage && request.webSearch === true;
     const forbiddenTextTool = (type:string) => includedUsage && supportedTools.includes(type) && !(webSearch && type === 'webSearch');
     const webSources = new Map<string,WebSource>();
+    // Keep room for pages opened after the search listing. A repeated event
+    // can add metadata, but never downgrade an observed page to a snippet.
+    const rememberSource = (source:WebSource, opened = false) => {
+      const previous = webSources.get(source.url);
+      if (!previous && webSources.size >= 20) {
+        if (!opened) return;
+        const expendable = [...webSources.values()].reverse().find(row=>row.retrieval !== 'page');
+        if (!expendable) return;
+        webSources.delete(expendable.url);
+      }
+      webSources.set(source.url, {
+        ...source,
+        title: previous && source.title === new URL(source.url).hostname ? previous.title : source.title,
+        excerpt: source.excerpt || previous?.excerpt || '',
+        ...(opened || previous?.retrieval === 'page' ? {retrieval:'page'} : {}),
+      });
+    };
     let webSearchCompleted = false;
     const observeWebSearch = (item: Data) => {
       if (!webSearch || item.type !== 'webSearch' || !string(item.id)) return;
       webSearchCompleted = true;
       if (Array.isArray(item.results)) {
         for (const entry of item.results.slice(0, 20)) {
-          if (webSources.size >= 8) break;
           const row = record(entry);
           const source = providerWebSource(row.url ?? row.uri ?? row.link, row.title, row.snippet ?? row.description ?? row.excerpt);
-          if (source && !webSources.has(source.url)) webSources.set(source.url, source);
+          if (source) rememberSource(source);
         }
       }
       const action = record(item.action);
       if (action.type !== 'openPage' && action.type !== 'findInPage') return;
       const source = providerWebSource(action.url);
-      if (source && (webSources.has(source.url) || webSources.size < 8)) webSources.set(source.url, { ...source, retrieval: 'page' });
+      if (source) rememberSource(source,true);
     };
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });
@@ -399,7 +415,8 @@ export class CodexBackend implements ExternalBackend {
       }
       return {
         text,
-        ...(webSearchCompleted && { webResearch:providerWebReceipt('Codex',webSources.values(),[...messages.values()].at(-1) ?? '') }),
+        ...(webSearchCompleted && { webResearch:providerWebReceipt('Codex',[...webSources.values()]
+          .sort((a,b)=>Number(b.retrieval==='page')-Number(a.retrieval==='page')).slice(0,8),[...messages.values()].at(-1) ?? '') }),
         sessionId: threadId,
         ...(usage ? { usage } : {}),
         reasoningSummary: publicSummary(),

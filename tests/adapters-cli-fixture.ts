@@ -141,6 +141,14 @@ async function handle(message: Data): Promise<void> {
         }
       }
       if (mode === 'subscription-search' || mode === 'subscription-search-command') {
+        if (input === 'search with full results') {
+          const results=Array.from({length:20},(_,index)=>({url:'https://docs.example.org/'+index,title:'Title '+index,snippet:'Snippet '+index}));
+          notify('item/completed',{item:{id:'full',type:'webSearch',results}});
+          for (const [id,type,url] of [['new','openPage','https://docs.example.org/new'],['existing','findInPage',results[0]!.url]])
+            notify('item/completed',{item:{id,type:'webSearch',action:{type,url}}});
+          notify('turn/completed',{turn:{id:turnId,status:'completed',items:[{type:'agentMessage',id:'answer',text:'Research response.'}]}});
+          return;
+        }
         const searchItem = {type:'webSearch',id:'s1',query:'public docs',action:{type:'search',query:'public docs'}};
         notify('item/started',{item:searchItem});
         if (mode === 'subscription-search-command') notify('item/started',{item:{id:'cmd',type:'commandExecution',command:'pwd'}});

@@ -109,7 +109,6 @@ export class ControlRoom {
   private readonly savedWorkspaceSelections = new Set<string>();
   private conversationId = '';
   private routeId = '';
-  private draftRouteScope?: string;
   private bannerKind: 'none' | 'transient-refresh' | 'persistent' = 'none';
   private shortcutProvider = '';
   private shortcutModel = '';
@@ -1182,7 +1181,12 @@ export class ControlRoom {
         if (removedSelection) this.restoreAfterRemoval(removedSelection.id);
         if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
-        if (!this.shortcutProvider && this.draftRouteScope !== this.routingKey && !this.automaticModel &&
+        // The draft and picker settings belong to this conversation, including after a
+        // round trip through another chat or a remote draft restore.
+        const draft = this.drafts.get(this.routingKey);
+        const hasDraftChoice = draft?.routeId && (this.routingOverrides.has(this.routingKey) ||
+          draft.reasoningEffort !== undefined || draft.text || draft.attachmentIds.length);
+        if (!this.shortcutProvider && !hasDraftChoice && !this.automaticModel &&
           this.conversation?.routeId && this.data.models.some(item => item.id === this.conversation!.routeId && this.usableRoute(item))) {
           this.routeId = this.conversation.routeId;
         } else if (!this.shortcutProvider && !this.data.models.some(item => item.id === this.routeId && this.usableRoute(item))) {
@@ -5253,7 +5257,6 @@ export class ControlRoom {
   private useCatalogChat(model: ModelRoute): void {
     if (!this.navigateToChat()) return;
     this.routeId = model.id;
-    this.draftRouteScope = this.routingKey;
     this.setShortcutScope(true);
     this.recordShortcutSelection(model);
     this.q<HTMLSelectElement>('#mode-select').value = 'chat';
@@ -6176,7 +6179,7 @@ export class ControlRoom {
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.loading = undefined; this.data = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
-    this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.draftRouteScope = undefined; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
+    this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
@@ -6794,7 +6797,7 @@ export class ControlRoom {
           if (accountId && (this.view === 'connections' || this.view === 'models')) {
             if (!this.navigateToChat()) { accessDialog?.close(); dialog.close(); return; }
           }
-          this.routeId=model.id; this.draftRouteScope=this.routingKey; this.routingOverrides.set(this.routingKey,policy);
+          this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
           this.recordShortcutSelection(model); this.saveDraft();
         }
         accessDialog?.close(); dialog.close();
@@ -7777,7 +7780,6 @@ export class ControlRoom {
     this.draftTimer = setTimeout(() => { this.draftTimer = undefined; void this.draftSync?.save(key); }, 500);
   }
   private restoreDraft(loadRemote = true): void {
-    if (loadRemote) this.draftRouteScope = undefined;
     const key = `${this.projectId}/${this.conversationId || 'new'}`, draft = this.drafts.get(key);
     this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
     this.selectedAttachments = this.data?.artifacts.filter(item => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
@@ -8282,7 +8284,9 @@ export class ControlRoom {
       const project = this.data?.projects.find(project => project.id === row.projectId);
       notice.append(this.el('strong','',this.t('Consegna verificata')), this.el('span','',[project?.name,row.goal].filter(Boolean).join(' · ')));
       const actions = this.el('div','row');
+      let failedReadMessage = '';
       const markDismissed = () => {
+        if (failedReadMessage && this.q('#banner > span').textContent === failedReadMessage) this.clearBanner();
         this.dismissedDeliveryNotices.add(key);
         if (this.data?.pendingDeliveries) {
           this.data.pendingDeliveries = this.data.pendingDeliveries.filter(
@@ -8293,21 +8297,33 @@ export class ControlRoom {
       };
       const finish = async (open: boolean) => {
         for (const button of actions.querySelectorAll('button')) button.disabled = true;
+        let opened = false;
         try {
           const run = open
             ? (this.data?.runs.find(item => item.id === row.runId) ??
               await this.api.request<Run>('GET','/api/runs/' + encodeURIComponent(row.runId)))
             : undefined;
           if (epoch !== this.identityEpoch || this.disposed) return;
+          if (run) {
+            if (!notice.isConnected) return;
+            this.openRun(run,'control');
+            this.setTeamDrawer(false);
+            this.root.querySelector('.thread-deliveries')?.scrollIntoView?.({ block:'nearest' });
+            opened = true;
+          }
           if (durable) await this.api.request('POST','/api/me/deliveries/' + encodeURIComponent(row.runId) + '/read',{digest:row.digest});
           if (epoch !== this.identityEpoch || this.disposed) return;
           markDismissed();
-          if (run) { this.openRun(run,'control'); this.setTeamDrawer(false); this.root.querySelector('.thread-deliveries')?.scrollIntoView?.({ block:'nearest' }); }
           if (durable) this.scheduleRefresh();
         } catch (error) {
           if (epoch !== this.identityEpoch || this.disposed) return;
-          markDismissed();
-          if (open) this.showBanner(this.errorMessage(error), true);
+          if (open) {
+            for (const button of actions.querySelectorAll('button')) button.disabled = false;
+            failedReadMessage = opened
+              ? this.t('Conferma di lettura non riuscita. Usa Chiudi per riprovare.') + ' ' + this.errorMessage(error)
+              : this.errorMessage(error);
+            this.showBanner(failedReadMessage, true);
+          } else markDismissed();
           if (durable) this.scheduleRefresh();
         }
       };

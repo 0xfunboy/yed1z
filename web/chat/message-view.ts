@@ -181,12 +181,15 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
     const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
     const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
+    const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
     const notice = ui.el('div', 'chat-failure');
-    const title = antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
+    const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
+      : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
-    const description = antigravityVerification
+    const description = partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
+      : antigravityVerification
       ? ui.verifyAccount
         ? (english ? 'Check what Google requires for the account used in this turn.' : 'Controlla quale verifica Google richiede per l’account usato in questo turno.')
         : (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
@@ -201,7 +204,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       link.target = '_blank'; link.rel = 'noopener noreferrer';
       next.append(link);
     }
-    if (ui.recover) {
+    if (ui.recover && !partial) {
       next.append(ui.button(ui.t(searchFailed || terminalFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
         ui.recover, {className:'button small',icon:searchFailed ? 'search' : terminalFailed ? 'terminal' : 'chip'}));
     }

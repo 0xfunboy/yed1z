@@ -6,11 +6,11 @@ import { admitTaskCalls, taskPage, taskMessages, delegateTask, sendTaskMessage, 
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
-import { executeAgent, WORKSPACE_ACTION_ROUNDS, WORKSPACE_INSPECTION_ROUNDS } from './orchestration/agent-execution.ts';
+import { executeAgent } from './orchestration/agent-execution.ts';
 import { citesOpenedDocumentation, type NativeWebLookup } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
-import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS, MAX_QUOTA_RESELECTIONS } from './orchestration/policy.ts';
+import { chatCallBudget, uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
 import { availableTaskModels, offeredTaskModels, taskAccountSelection } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
@@ -385,8 +385,9 @@ export class Orchestrator {
         assert(Number.isSafeInteger(input.maxIterations ?? 3) && (input.maxIterations ?? 3) >= 1 && (input.maxIterations ?? 3) <= 6, 400, 'TEAM_LIMIT', 'I cicli di revisione devono essere compresi fra uno e sei.');
         const sourceMessageId = id('msg');
         const research = !lookup && !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
-        const chatReselections = routing?.strategy === 'auto' ? Math.min(MAX_QUOTA_RESELECTIONS,
-            routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length) : 0;
+        const chatReselections = routing?.strategy === 'auto'
+            ? routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length
+            : 0;
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
@@ -402,8 +403,10 @@ export class Orchestrator {
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations: input.maxIterations ?? 3, maxParallel: parallel, planRevision: 0,
-            budget: { maxModelCalls: intent.mode === 'chat' ? (workspaceActions ? Math.min(WORKSPACE_ACTION_ROUNDS,team.limits.maxModelCalls)
-                    : workspaceInspection || serverReadTools ? WORKSPACE_INSPECTION_ROUNDS : Math.min(WORKSPACE_ACTION_ROUNDS,team.limits.maxModelCalls)) + Math.max(0, chatReselections) + (research ? 2 : 0) : team.limits.maxModelCalls,
+            budget: { maxModelCalls: intent.mode === 'chat' ? chatCallBudget({
+                    teamLimit:team.limits.maxModelCalls, inspectionOnly:!workspaceActions && !!(workspaceInspection || serverReadTools),
+                    research:!!research, alternatives:chatReselections,
+                }) : team.limits.maxModelCalls,
                 maxOutputTokens: intent.mode === 'chat' ? (workspaceActions ? Math.min(16384,team.limits.maxOutputTokens)
                     : 8192) : team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
@@ -505,7 +508,7 @@ export class Orchestrator {
                 const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
                 for (const message of pending) {
                     if (run.mode === 'chat') {
-                        if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED'].includes(code)) {
+                        if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','WORKSPACE_ACTION_PARTIAL'].includes(code)) {
                             message.text = run.phase;
                             message.actions = run.tasks[0]?.actions;
                         } else if (message.source !== 'service') message.text = run.tasks[0]?.output || message.text;
@@ -744,10 +747,14 @@ export class Orchestrator {
     async chat(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         run.status = 'executing';
         run.phase = 'Risposta dell’orchestratore';
-        const task = this.task(run, 'Orchestratore', 'primary', run.goal, run.routeId, []);
+        // A resumed turn gets its own task, but keeps the operator's last
+        // queued selection. An automatic quota fallback is not a user choice.
+        const selected = run.tasks.findLast(t => t.role === 'primary' && t.accountSelection && !t.quotaFallbackFrom);
+        const task = this.task(run, 'Orchestratore', 'primary', run.goal, selected?.routeId ?? run.routeId, []);
+        if (selected) task.accountSelection = selected.accountSelection;
         run.tasks.push(task);
         this.save(run);
-        const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: run.routeId,
+        const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: task.routeId,
             ...(run.reasoningEffort ? { reasoningEffort: run.reasoningEffort } : {}), runId: run.id, source: 'model', status: 'streaming' };
         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
         conversation.messages.push(message);
@@ -1569,7 +1576,7 @@ export class Orchestrator {
         return e;
     }
     deliveryReport(user:User,project:Project,run:Run,stage:'verifica'|'rilascio'):string | undefined {
-        const evidence=this.store.all<Evidence>('evidence').filter(e=>e.runId===run.id);
+        const evidence=this.store.evidenceForRun(run,'report');
         const cell=(value:string)=>value.replaceAll('|','\\|').replace(/[\r\n]+/g,' ');
         const text=[`# ${project.name} · ${stage}`,`\nMissione: ${run.id}\nMessaggio di origine: ${run.sourceMessageId??'non registrato'}\nData: ${now()}`,`\n## Obiettivo\n\n${run.goal}`,`\n## Risultato\n\n${run.summary??''}`,`\nDistribuzione verificata: ${run.releasedAt??'non eseguita'}\nTarget: ${project.targetId??'non configurato'}\nVerifica SHA256: ${run.verification?.digest??'non registrata'}\nWorkspace SHA256: ${run.verification?.workspaceDigest??'non registrato'}\nCommit verificato: ${run.verification?.gitCommit??'non rilevato'}`,...(run.verification?.deliveryBill ? ['\n## Distinta del candidato\n\n'+'```json\n'+JSON.stringify(run.verification.deliveryBill,null,2)+'\n```'] : []),`\n## Squadra\n\n| Agente | Ruolo | Modello richiesto dal planner | Rotta richiesta | Rotta effettiva | Stato |\n|---|---|---|---|---|---|`,...run.tasks.map(t=>`| ${cell(t.label)} | ${t.role} | ${cell(t.plannerModel?.label ?? 'Default')} | ${cell(t.routing?.requestedRouteId ?? t.plannerModel?.requestedRouteId ?? t.routeId)} | ${cell(t.routing?.chosenRouteId ?? '—')} | ${t.status} |`),`\n## Evidenze osservate\n`,...evidence.filter(e=>['test','review','deployment'].includes(e.kind)).map(e=>`### ${e.title}\n\nID: ${e.id}\nEsito: ${e.ok?'positivo':'negativo'}\nData: ${e.createdAt}\n\n\`\`\`text\n${e.output.slice(0,6000).replaceAll('```','~~~')}\n\`\`\``),`\n## Limite della verifica\n\nIl risultato attesta le ricette e il controllo health configurati, dalla macchina di esecuzione. Non certifica ogni possibile comportamento o la raggiungibilità da qualsiasi rete.`].join('\n');
         try { const artifact=this.knowledge.addArtifact(user,project.id,`${stage}-${run.id}.md`,text.slice(0,250000),'deliverable',run.id);this.emit(run,'artifact.created',artifact.name,{artifactId:artifact.id, verificationDigest: run.verification?.digest}); return artifact.id; }
@@ -1838,7 +1845,7 @@ export class Orchestrator {
         const actor = user;
         const actorId = user.id;
         user = this.store.require<User>('user', saved.ownerId);
-        this.store.projectFor(user, saved.projectId);
+        const project = this.store.projectFor(user, saved.projectId);
         const run = this.active.get(saved.id)?.run ?? saved;
         const task = run.tasks.find(task => task.id === key)!;
         const control = this.taskControls.get(key);
@@ -1860,8 +1867,12 @@ export class Orchestrator {
         if (run.mode === 'chat' && run.budget.callsUsed === 0) {
             const selected = this.store.require<ModelRoute>('model', routeId);
             const siblings = accountSelection === 'same-model' ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
-            delete run.budget.historyReads;
-            run.budget.maxModelCalls = 1 + Math.max(0, Math.min(MAX_QUOTA_RESELECTIONS, siblings));
+            const serverReads = project.serverConversationHome && run.spec?.serverId && !run.spec.terminal;
+            run.budget.maxModelCalls = chatCallBudget({
+                teamLimit:runTeamProfile(this.store,run).limits.maxModelCalls,
+                inspectionOnly:!run.spec?.workspaceActions && !!(run.spec?.workspaceInspection || serverReads),
+                research:!!run.webQuery, alternatives:siblings, historyReads:run.budget.historyReads,
+            });
         }
         control?.initialAdmission?.abort();
         this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection, actorId}, task.id);

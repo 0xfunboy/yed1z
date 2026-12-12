@@ -1831,6 +1831,26 @@ test('opening a second client shows the persistent delivery and acknowledges it 
   assert.deepEqual(call.body,{digest:'b'.repeat(64)});assert.equal(root.querySelector('[data-delivery-notice]'),null);
 });
 
+test('delivery opens even if reading confirmation fails and the user can retry', async t => {
+  const api = new FixtureApi();
+  const run = { ...runFixture('succeeded'), conversationId: 'delivered' };
+  api.state.conversations.push({...api.state.conversations[0]!, id: 'delivered', title: 'Risultato verificato'});
+  api.state.runs = [run];
+  api.state.pendingDeliveries = [{runId:run.id,projectId:run.projectId,goal:run.goal,digest:'b'.repeat(64)}];
+  const path = '/api/me/deliveries/' + run.id + '/read';
+  api.fault = (method, url) => method === 'POST' && url === path ? new ApiError('offline', 503) : undefined;
+  const { root, click, flush, app } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1');
+  click('[data-delivery-notice] button:first-child'); await flush(); await app.refresh();
+  assert.equal(root.querySelector('#page-title')!.textContent, 'Risultato verificato');
+  assert.match(root.querySelector('#banner')!.textContent!, /Conferma di lettura non riuscita/);
+  assert.equal(root.querySelector<HTMLButtonElement>('[data-delivery-notice] button:last-child')!.disabled, false);
+  api.fault = undefined;
+  click('[data-delivery-notice] button:last-child'); await flush();
+  assert.equal(api.calls.filter(call => call.path === path).length, 2);
+  assert.equal(root.querySelector('[data-delivery-notice]'), null);
+  assert.equal(root.querySelector<HTMLElement>('#banner')!.hidden, true);
+});
+
 test('navigating from Home to a chat dismisses delivery notices and failed Chiudi never leaves stale notices stuck', async t => {
   const api = new FixtureApi();
   const run = runFixture('succeeded'); api.state.runs=[run];

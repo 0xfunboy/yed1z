@@ -134,6 +134,12 @@ test('isolated Codex research observes completed official web items and still fo
     assert.equal(result.webResearch.summary,'Research response.');
     assert.ok(events.some(event=>event.name==='webSearch'));
     assert.deepEqual((await runNativeAgent({...request,prompt:'search'})).webResearch?.sources,[]);
+    const full=(await runNativeAgent({...request,prompt:'search with full results'})).webResearch!.sources;
+    assert.equal(full.length,8);
+    assert.deepEqual(full.slice(0,2),[
+      {url:'https://docs.example.org/0',title:'Title 0',excerpt:'Snippet 0',retrieval:'page'},
+      {url:'https://docs.example.org/new',title:'docs.example.org',excerpt:'',retrieval:'page'}
+    ]);
     await assert.rejects(runNativeAgent({...request, webSearch:undefined}), /fuori dalla chat testuale/);
   }
 });

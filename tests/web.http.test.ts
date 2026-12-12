@@ -578,6 +578,18 @@ test('server selector and Explorer quick actions support folder creation, relati
   await eventually(() => /existing-dir$/.test(f.root.querySelector('#page-view .wb-terminal-cwd')?.textContent ?? ''), 'Terminal cwd did not update to subdirectory');
   await eventually(() => f.app.terminals.list(f.identity.user).some(s => s.cwd.endsWith('/existing-dir')), 'Live terminal session not opened in subdirectory');
 
+  const input = f.root.querySelector<HTMLTextAreaElement>('#page-view .wb-term-ime')!;
+  await eventually(() => !input.disabled, 'Terminal input never became available');
+  input.value = 'printf "PTY-%s\\n" verified';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  input.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const screen = f.root.querySelector('.wb-terminal-screen')!;
+  await eventually(() => screen.textContent!.includes('PTY-verified'), 'Shell output did not reach the terminal over SSE');
+  f.button('Pulisci', f.root.querySelector('#page-view .wb-terminal-page')!).click();
+  await eventually(() => !screen.textContent!.includes('PTY-verified'), 'Terminal did not clear');
+  f.button('Riconnetti', f.root.querySelector('#page-view .wb-terminal-page')!).click();
+  await eventually(() => screen.textContent!.includes('PTY-verified'), 'Reconnect did not restore the full terminal snapshot');
+
   // Close terminal cleanly before test cleanup
   f.button('Chiudi terminale', f.root.querySelector('#page-view .wb-terminal-page')!).click();
   await eventually(() => f.app.terminals.list(f.identity.user).length === 0, 'Terminal did not close');

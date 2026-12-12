@@ -3,7 +3,7 @@ import { Store } from '../src/store.ts';
 import { availableTaskModels, configureTaskModelPool } from '../src/task-model-pool.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest, createServer, type RequestListener } from 'node:http';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -1374,6 +1374,54 @@ test('changing a task model while admission is queued withdraws its old lease be
         assert.equal(run.tasks[0].routing?.accountDecision?.accountId,alternate.accountId);
         assert.equal(f.app.scheduler.queue.length,0);
     } finally { hold(); }
+});
+
+test('switching a queued server lookup retains both search and read rounds, including after pause and resume', async t => {
+    const f = await fixture(t);
+    await mkdir(path.join(f.workspace,'nested'));
+    await writeFile(path.join(f.workspace,'nested/base.txt'),'observed fixture bytes');
+    const primary = f.routes['primary-provider'], alternate = f.routes['alternate-provider'];
+    for (const scenario of ['direct','pinned','same-model','resume']) {
+        const queued = scenario !== 'direct', base = queued ? primary : alternate;
+        const created = await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:base.id});
+        assert.equal(created.status,201);
+        const startCalls = f.calls.length;
+        const hold = queued ? await f.app.scheduler.acquire(['primary'],AbortSignal.timeout(6000)) : undefined;
+        try {
+            const sent = await f.send(created.data.conversation,{text:"C'è un file base.txt in questo workspace ? cosa c'è scritto dentro ?",routeId:base.id,
+                mode:'chat',routing:{strategy:'pinned',fallbackRouteIds:[],maxWaitMs:4000}});
+            assert.equal(sent.status,202);
+            if (queued) {
+                const deadline = Date.now()+1500;
+                while (!f.app.scheduler.queue.length && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,5));
+                assert.equal(f.app.scheduler.queue.length,1);
+                const initial = f.app.store.require<Run>('run',sent.data.id);
+                assert.equal(initial.budget.callsUsed,0);
+                if (scenario==='resume') f.app.store.events.on('event', event=>{
+                    if (event.runId===initial.id && event.type==='inference.completed' && f.calls.length===startCalls+1)
+                        f.app.orchestrator.control(f.owner.user,initial.id,'pause');
+                });
+                const changed = await f.api('/api/tasks/'+initial.tasks[0].id+'/route',{routeId:alternate.id,...(scenario==='same-model'?{accountSelection:'same-model'}:{})});
+                assert.equal(changed.status,200);
+                assert.equal(changed.data.budget.maxModelCalls,initial.budget.maxModelCalls);
+            }
+            let run = await f.done(sent.data);
+            if (scenario==='resume') {
+                assert.equal(run.status,'paused',run.error);
+                assert.equal(run.budget.callsUsed,1);
+                f.app.orchestrator.control(f.owner.user,run.id,'resume');
+                run = await f.done(run);
+            }
+            assert.equal(run.status,'succeeded',run.error);
+            assert.equal(run.spec?.serverId,'configured:target');
+            assert.equal(run.budget.maxModelCalls,sent.data.budget.maxModelCalls);
+            assert.equal(run.budget.callsUsed,scenario==='resume' ? 3 : 2);
+            assert.deepEqual(f.calls.slice(startCalls).map(call=>call.model.id),Array(run.budget.callsUsed).fill(alternate.model));
+            const tools=run.tasks.at(-1)!.evidenceIds.map(id=>f.app.store.require<{title:string}>('evidence',id).title);
+            assert.deepEqual(tools,['find_files','read_file']);
+            assert.match(run.summary ?? '',/observed fixture bytes/);
+        } finally { hold?.(); }
+    }
 });
 
 test('an explicit dashboard pin survives reconnect and refuses cooldown until the operator chooses the model pool', async t => {

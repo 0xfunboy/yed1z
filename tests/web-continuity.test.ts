@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Bootstrap, Conversation } from '../src/contracts.ts';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 import { DraftSync } from '../web/drafts.ts';
+import { teamModelProfiles } from '../src/shared/team-models.ts';
 
 function deferred() {
   let resolve!: () => void;
@@ -30,6 +31,47 @@ class DraftApi extends FixtureApi {
     return super.request<T>(method, path, body);
   }
 }
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} retains the selected draft model across chat switches, refresh and submission`, async t => {
+  const api = new DraftApi();
+  api.native = native;
+  api.state.workbenchFeatures = { personalPicker: true, accountRouting: true };
+  api.state.teamModels = teamModelProfiles(api.state.models, api.state.providers);
+  api.state.conversationDefaults = {preferredRouteId:'qwen'};
+  secondThread(api);
+  const { root, click, flush, dom, app } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1');
+  click('#model-picker'); click('[data-route-id="remote"]'); await flush();
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Continua la bozza'; input.dispatchEvent(new dom.window.Event('input'));
+  await app.refresh();
+  click('.history-item[data-conversation-id="other"]'); await flush();
+  assert.match(root.querySelector('#model-label')!.textContent!, /Qwen/);
+  click('.history-item[data-conversation-id="c1"]'); await flush();
+  await app.refresh();
+  assert.equal(input.value, 'Continua la bozza');
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/);
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
+  const sent = api.calls.find(call => call.path === '/api/conversations/c1/messages');
+  assert.equal(sent?.body.routeId, 'remote');
+  assert.equal(sent?.body.text, 'Continua la bozza');
+});
+
+test('a remote picker-only draft survives refresh, a missing route requires an explicit new selection', async t => {
+  const api = new DraftApi();
+  api.state.workbenchFeatures = { personalPicker: true };
+  api.drafts.set('/api/projects/p1/drafts/c1', {
+    text: '', attachmentIds: [], routeId: 'remote', revision: 3, routing: {strategy:'pinned',fallbackRouteIds:[]},
+  });
+  const { app, root, dom, flush } = await setup(t, api);
+  await flush(); await app.refresh();
+  assert.match(root.querySelector('#model-label')!.textContent!, /Gemini/);
+  api.state.models = api.state.models.filter(model => model.id !== 'remote');
+  await app.refresh();
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Attendi conferma'; input.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled, true);
+  assert.match(root.querySelector('#composer-next')!.textContent!, /non è disponibile/);
+});
 
 test('attachment-only edits are persisted without requiring text input, including removal', async t => {
   const api = new DraftApi(), { root, click, buttonText } = await setup(t, api);

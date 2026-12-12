@@ -17,9 +17,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version: '24.18.0'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install document extraction tools
@@ -64,6 +65,18 @@ jobs:
           XDG_RUNTIME_DIR="/run/user/${runner_uid}" systemd-run --user --scope --quiet \
             --property=MemoryMax=2147483648 --property=MemorySwapMax=0 \
             --property=TasksMax=128 --property=CPUQuota=100% --property=RuntimeMaxSec=10 /usr/bin/true
+      - name: Reserve an empty output directory outside the checkout
+        run: echo "YED1Z_BUILD_DIR=$(mktemp -d "$RUNNER_TEMP/yed1z-build.XXXXXXXX")" >> "$GITHUB_ENV"
       - run: npm run check
       - run: npm run smoke
       - run: npm run package:vsix
+      - run: npm run verify:reproducible
+      - name: Verify the published bytes and current receipt
+        run: |
+          # A source-only PR produces a new candidate. Validate release claims
+          # when a PR publishes artifacts, as well as on every main push.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- dist vscode/dist vscode/web artifacts release; then
+            exit 0
+          fi
+          npm run verify:release
+          npm run verify:rollback

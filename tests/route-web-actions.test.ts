@@ -168,6 +168,34 @@ test('a model-selected search also requires page evidence after a generic chat p
     assert.equal(f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id&&event.type==='task.web_completion_retry').length,1);
 });
 
+test('a resumed lookup spends a single web repair even after the first 500 events and scopes evidence by run',async t=>{
+    const f=await fixture(t,async()=>answer('Unverified snippet.'));
+    const store=f.app.store;
+    for(let i=0;i<501;i++)store.emit({ownerId:f.owner.user.id,projectId:f.project.id,runId:'previous',type:'fixture'});
+    const unrelated = {id:id('ev'),ownerId:f.owner.user.id,runId:'previous',projectId:f.project.id,kind:'tool' as const,
+        title:'open_web_source',ok:true,output:'',createdAt:now(),details:{webResearch:{sources:[{retrieval:'page'}]}}};
+    store.put('evidence',unrelated);
+    let repairs=0;
+    store.events.on('event',event=>{
+        if(event.type==='task.web_completion_retry' && ++repairs===1) f.app.orchestrator.control(f.owner.user,event.runId,'pause');
+    });
+    const paused=await f.send('Cerca online first public reference');
+    assert.equal(paused.status,'paused',paused.error);
+    assert.equal(paused.budget.callsUsed,1);
+    assert.equal(store.hasRunEvent(paused,'task.web_completion_retry',paused.tasks[0].id),true);
+    assert.equal(store.hasRunEvent(paused,'task.web_completion_retry','different-task'),false);
+    assert.equal(store.evidenceForRun(paused,'web').some(item=>item.id===unrelated.id),false);
+    f.app.orchestrator.control(f.owner.user,paused.id,'resume');
+    await f.app.orchestrator.idle(paused.id);
+    const run=store.require<Run>('run',paused.id);
+    assert.equal(run.status,'failed');
+    assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED');
+    assert.equal(run.budget.maxModelCalls,paused.budget.maxModelCalls);
+    assert.equal(run.budget.callsUsed,2);
+    assert.equal(repairs,1);
+    assert.equal(f.searches.length,1);
+});
+
 test('web completion excludes foreign owners and native attestations with an unrelated task or account',async t=>{
     const f=await fixture(t,async()=>answer('Ordinary conversation.'));
     const run=await f.send();

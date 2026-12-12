@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentTask, Evidence, Run } from '../src/contracts.ts';
-import { unknownReceiptReferences, workspaceCompletion } from '../src/orchestration/action-completion.ts';
+import { assessWorkspaceDelivery, unknownReceiptReferences, workspaceCompletion } from '../src/orchestration/action-completion.ts';
 
 const task={id:'task',attempts:[{id:'attempt'}]} as AgentTask;
 const run={id:'run',projectId:'project',ownerId:'owner',spec:{serverId:'server',targetId:'runner',workspace:'team'},
@@ -42,4 +42,39 @@ test('receipt reference validation ignores inert code examples and accepts only 
     assert.deepEqual(unknownReceiptReferences('Ricevuta operativa `'+bad+'`',known),[bad]);
     assert.deepEqual(unknownReceiptReferences('Esempio:\n\n```json\n{"evidenceId":"'+bad+'"}\n```',known),[]);
     assert.deepEqual(unknownReceiptReferences('~~~text\n'+bad+'\n~~~\nRicevuta: '+good,known),[]);
+});
+
+test('delivery reconciles paths rather than operation counts or similarly named files',()=>{
+    const evaluate=(goal:string,paths:string[],removed?:string)=>{
+        const proofs:Evidence[]=paths.map((path,i)=>({...receipt,id:'ev_'+i,details:{...receipt.details,fileChanges:[{path,sha256:'v'+i,beforeSha256:null}]}}));
+        if(removed)proofs.push({...receipt,id:'ev_removed',details:{...receipt.details,fileChanges:[{path:removed,sha256:null,beforeSha256:null}]}});
+        return assessWorkspaceDelivery({...run,goal},workspaceCompletion(run,task,proofs));
+    };
+    assert.deepEqual(evaluate('Crea src/data.json e src/report.md',['other/data.json','src/report.md']).missing,['src/data.json']);
+    assert.equal(evaluate('Create two files in the workspace',['one.txt','one.txt']).complete,false);
+    assert.equal(evaluate('Crea "nome completo.txt" usando dati.csv',['nome completo.txt']).complete,true);
+    assert.equal(evaluate('Modifica src/a.ts e src/b.ts',['src/a.ts','src/b.ts']).complete,true);
+    assert.equal(evaluate('Leggi input.txt e crea output.txt',['output.txt']).complete,true);
+    assert.equal(evaluate('Crea output.txt nel workspace',['output.txt'],'output.txt').complete,false);
+});
+
+test('folder-scoped counts, explicit parents, extensionless files and failed commands constrain delivery',()=>{
+    const check=(goal:string,paths:string[],later?:Evidence)=>{
+        const proofs:Evidence[]=[{...receipt,details:{...receipt.details,fileChanges:paths.map(path=>({path,kind:'created'}))}}];
+        if(later)proofs.push(later);
+        return assessWorkspaceDelivery({...run,goal},workspaceCompletion(run,task,proofs));
+    };
+    assert.deepEqual(check('Modifica README e LICENSE',['README']).missing,['LICENSE']);
+    assert.equal(check('Scrivi "ciao" nel file prova.txt',['prova.txt']).complete,true);
+    assert.deepEqual(check('Write "hello" to the file output.md',['other.md']).missing,['output.md']);
+    assert.equal(check('Crea il file report.txt nella cartella docs',['report.txt']).complete,false);
+    assert.equal(check('Crea il file report.txt nella cartella docs',['docs/report.txt']).complete,true);
+    const grouped='Crea due file nella cartella X e tre file nella cartella Y';
+    assert.equal(check(grouped,['X/a','X/b','X/c','Y/a','Y/b']).complete,false);
+    assert.equal(check(grouped,['X/a','X/b','Y/a','Y/b','Y/c']).complete,true);
+    const deleted={...receipt,id:'last',title:'run_command',ok:false,details:{...receipt.details,fileChanges:[{path:'a.txt',sha256:null}]}};
+    assert.equal(check('Crea a.txt e b.txt',['a.txt','b.txt'],deleted).complete,false);
+    const folder={...receipt,id:'dir',title:'create_directory',details:{...receipt.details,directory:{path:'docs',created:true}}};
+    assert.deepEqual(check('Crea le cartelle docs e assets',[],folder).missing,['assets']);
+    assert.equal(check('Crea la cartella docs e scrivi README.md al suo interno',['docs/README.md'],folder).complete,true);
 });

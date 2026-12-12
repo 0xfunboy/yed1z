@@ -722,6 +722,56 @@ test('reviewer zero-read rejection triggers bounded coverage retry once and acce
     assert.equal(stubbornCalls, 2);
 });
 
+test('ordinary review requires relevant coverage for every change and preserves an observed blocker', async t => {
+    for (const scenario of ['recover','unrelated','refuse','exhausted','reject']) await t.test(scenario, async t => {
+        let reviewerCalls=0, writes=0;
+        const content='observed candidate payload '.repeat(130)+'end of candidate\n';
+        const tool=(name:string,args:Record<string,string>)=>reply('',[{id:id('tool'),name,arguments:JSON.stringify(args)}]);
+        const f=await fixture(t,async request=>{
+            if(roleOf(request)==='primary') return reply(JSON.stringify({tasks:[
+                {id:'w',title:'Write candidate',role:'developer',instruction:'Prepare two documents',dependsOn:[]}
+            ]}));
+            if(roleOf(request)!=='reviewer') {
+                if(request.messages.some(message=>message.role==='tool'))return reply('Documents ready.');
+                writes++;
+                return reply('',[ {path:'small.txt',content:'small delivered diff\n'}, {path:'large.txt',content} ].map(args=>({
+                    id:id('tool'),name:'write_file',arguments:JSON.stringify(args),
+                })));
+            }
+            reviewerCalls++;
+            const retry=request.messages.find(m=>m.role==='system' && m.content.includes('REVIEW EVIDENCE NOT INSPECTED'));
+            if (reviewerCalls===1) {
+                assert(request.messages.some(m=>m.content.startsWith('CURRENT RUN RECEIPT METADATA') && m.content.includes('small delivered diff')));
+                assert(!request.messages.some(m=>m.content.includes('end of candidate')));
+                if(scenario==='unrelated')return tool('read_file',{path:'unrelated.txt'});
+                if(scenario==='reject')return tool('read_file',{path:'small.txt'});
+                return review();
+            }
+            if(scenario==='reject')return reply(JSON.stringify({approved:false,issues:['Observed wrong document heading.'],summary:'Heading is missing.',methodCandidate:null}));
+            if(scenario==='unrelated' && reviewerCalls===2)return review();
+            assert(retry && retry.content.includes('large.txt') && !retry.content.includes('small.txt'));
+            if(scenario==='recover' && reviewerCalls===2)return tool('read_file',{path:'large.txt'});
+            if(scenario==='recover')assert(request.messages.some(m=>m.role==='tool' && m.content.includes('end of candidate')));
+            return review();
+        });
+        await writeFile(path.join(f.workspace,'unrelated.txt'),'unrelated');
+        f.configure([f.role('developer','write')],scenario==='exhausted'?{maxModelCalls:4,maxTasks:2,maxParallel:1}:{});
+        const run=await f.done(f.start('Create small.txt and large.txt with the requested headings.'));
+        assert.equal(writes,1);
+        assert.equal(run.status,scenario==='recover'?'succeeded':'failed',run.error);
+        assert.equal(reviewerCalls,scenario==='exhausted'?1:scenario==='recover'||scenario==='unrelated'?3:2,run.error);
+        const retries=f.app.store.replay(f.owner.id).filter(event=>event.type==='review.coverage_retry');
+        assert.equal(retries.length,['reject','exhausted'].includes(scenario)?0:1);
+        if(scenario==='reject') {
+            assert.equal(run.errorCode,'REVIEW_FAILED');
+            assert.match(run.error ?? '',/Observed wrong document heading/);
+        } else if(scenario!=='recover') {
+            assert.equal(run.errorCode,'REVIEW_SOURCE_REQUIRED');
+            assert.match(run.error ?? '',/large\.txt/);
+        }
+    });
+});
+
 test('contradictory positive review with blocking issues triggers single format retry without coercing approval', async t => {
     let reviewerCalls = 0;
     const events: string[] = [];

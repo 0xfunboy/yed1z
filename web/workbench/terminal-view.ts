@@ -1,6 +1,6 @@
 import type { RunEvent } from '../../src/contracts.ts';
 import type { WorkbenchServer, WorkbenchTerminalSession, WorkbenchTerminalSnapshot } from '../../src/workbench-types.ts';
-import type { ClientApi } from '../api.ts';
+import { ApiError, type ClientApi } from '../api.ts';
 import { createIcon, type IconName } from '../ui/icons.ts';
 import { TerminalEmulator } from './terminal-emulator.ts';
 
@@ -9,7 +9,16 @@ interface LiveUiSession {
   emulator: TerminalEmulator;
   seq: number;
   writeQueue: Promise<void>;
-  error?: string;
+  ready: boolean;
+  gap?: { through: number; tail: string[]; size: number };
+  recovering?: boolean;
+  inputError?: string;
+  syncError?: string;
+  closing?: boolean;
+}
+
+function liveSession(session: WorkbenchTerminalSession): LiveUiSession {
+  return { session, emulator: new TerminalEmulator(session.cols, session.rows), seq: 0, writeQueue: Promise.resolve(), ready: false };
 }
 
 export interface TerminalViewOptions {
@@ -79,6 +88,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   let activeServer: WorkbenchServer | undefined;
   let activeCanOpen = false;
   let activeServerPath: string | undefined;
+  let listRevision = 0;
+  let selectionRevision = 0;
+  let openingRevision: number | undefined;
   let sidebarContainer: HTMLElement | undefined;
   let renderScheduled = false;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -127,7 +139,37 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   viewport.append(probe, screen, ime);
   element.append(header, tabsBar, statusBanner, viewport, quickKeys);
 
-  const activeEntry = () => (activeId ? sessions.get(activeId) : undefined);
+  const inContext = (serverId: string, cwd: string) => {
+    if (!activeCanOpen || serverId !== activeServer?.id || !activeServerPath) return false;
+    const root = activeServerPath.replace(/\/+$/, '');
+    return cwd === activeServerPath || cwd.startsWith(root + '/');
+  };
+  const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
+  const activeEntry = () => {
+    const entry = sessions.get(activeId);
+    return entry && inContext(entry.session.serverId, entry.session.cwd) ? entry : undefined;
+  };
+  const bind = (id: string) => {
+    ++selectionRevision;
+    activeId = id;
+    const entry = sessions.get(id);
+    if (entry) entry.ready = false;
+    ime.value = '';
+    ime.blur();
+  };
+  const setContext = (server: WorkbenchServer | undefined, canOpen: boolean, path?: string) => {
+    const directory = path ?? server?.defaultPath ?? server?.rootPath;
+    if (server?.id !== activeServer?.id || directory !== activeServerPath || canOpen !== activeCanOpen) {
+      ++listRevision;
+      bind('');
+      viewError = '';
+    }
+    activeServer = server;
+    activeCanOpen = canOpen;
+    activeServerPath = directory;
+  };
+  const writable = (entry: LiveUiSession) => visible && entry === activeEntry() && entry.ready && !entry.closing &&
+    !entry.inputError && !entry.syncError && !entry.gap && entry.session.status === 'running';
 
   const measureGrid = () => {
     const rect = viewport.getBoundingClientRect();
@@ -143,16 +185,24 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
 
   const sendInput = (sessionId: string, data: string) => {
     const entry = sessions.get(sessionId);
-    if (!entry || entry.session.status !== 'running' || !data) return;
-    entry.writeQueue = entry.writeQueue
-      .then(() => api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data }))
-      .then(() => {
-        if (entry.error) { entry.error = undefined; scheduleRender(); }
-      })
-      .catch(reason => {
-        entry.error = reason instanceof Error ? reason.message : String(reason);
-        scheduleRender();
-      });
+    if (!entry || !writable(entry) || !data) return;
+    const selection = selectionRevision;
+    entry.writeQueue = entry.writeQueue.then(async () => {
+      // Discard the whole unsent suffix (including Enter) on failure or context change.
+      // Only a successful explicit reconnect can resume input, never a background refresh.
+      if (entry.inputError || entry.session.status !== 'running') return;
+      if (selection !== selectionRevision || !writable(entry)) {
+        entry.inputError = t('Invio interrotto.', 'Input interrupted.');
+      } else {
+        try {
+          await api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
+          return;
+        } catch (reason) {
+          entry.inputError = reason instanceof Error ? reason.message : String(reason);
+        }
+      }
+      scheduleRender();
+    });
   };
 
   const requestResize = () => {
@@ -235,6 +285,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     renderScheduled = false;
     if (disposed) return;
     const current = activeEntry();
+    const available = contextSessions();
+    const enabled = !!current && writable(current);
+    ime.disabled = !enabled;
+    for (const key of quickKeys.querySelectorAll('button')) key.disabled = !enabled;
     header.replaceChildren();
     tabsBar.replaceChildren();
 
@@ -243,9 +297,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       const badge = el('span', 'wb-terminal-badge', current.session.serverLabel);
       const kind = el('span', 'wb-terminal-kind', current.session.kind === 'ssh' ? 'SSH' : t('Locale', 'Local'));
       const cwd = el('code', 'wb-terminal-cwd', current.session.cwd);
-      cwd.title = current.session.cwd;
-      const state = el('span', `wb-terminal-state ${current.session.status}`, current.session.status === 'running' ? t('Connesso', 'Connected') : t('Chiuso', 'Closed'));
-      serverInfo.append(badge, kind, cwd, state);
+      const state = el('span', `wb-terminal-state ${enabled ? 'running' : 'closed'}`, current.session.status === 'closed'
+        ? t('Chiuso', 'Closed') : enabled ? t('Connesso', 'Connected') : t('Input sospeso', 'Input paused'));
+      serverInfo.append(badge, kind, el('span', 'wb-terminal-origin', t('Avvio', 'Started in')), cwd, state);
     } else if (activeServer) {
       serverInfo.append(el('span', 'wb-terminal-badge', activeServer.label), el('code', 'wb-terminal-cwd', activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? ''));
     } else {
@@ -253,21 +307,26 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
 
     const actions = el('div', 'wb-terminal-actions');
-    if (activeServer && activeCanOpen) {
-      actions.append(button(t('Nuovo terminale', 'New terminal'), () => { void openSession(activeServer!.id, activeServerPath, activeServer!.label); }, 'plus'));
+    if (activeServer && activeCanOpen && activeServerPath) {
+      const server = activeServer, path = activeServerPath;
+      const launch = button(t('Nuovo terminale', 'New terminal'), () => { void openSession(server.id, path); }, 'plus');
+      launch.title += ` · ${server.label} · ${path}`;
+      actions.append(launch);
     }
     if (current) {
+      const interrupt = button('Ctrl+C', () => sendInput(current.session.id, '\x03'), 'stop');
+      interrupt.disabled = !enabled;
       actions.append(
-        button(t('Copia percorso', 'Copy path'), () => { void copy(current.session.cwd); }, 'copy'),
-        button('Ctrl+C', () => sendInput(current.session.id, '\x03'), 'stop'),
+        button(t('Copia percorso iniziale', 'Copy starting path'), () => { void copy(current.session.cwd); }, 'copy'),
+        interrupt,
         button(t('Pulisci', 'Clear'), () => { current.emulator.clear(); scheduleRender(); ime.focus({ preventScroll: true }); }),
-        button(t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id); }, 'refresh'),
+        button(t('Riconnetti', 'Reconnect'), () => { void syncSnapshot(current.session.id, true); }, 'refresh'),
         button(t('Chiudi terminale', 'Close terminal'), () => { void closeSession(current.session.id); }, 'close'),
       );
     }
     header.append(serverInfo, actions);
 
-    for (const item of sessions.values()) {
+    for (const item of available) {
       const tabWrap = el('div', 'wb-terminal-tab-wrap');
       const tab = button(`${item.session.serverLabel} · ${item.session.cwd.split('/').filter(Boolean).at(-1) || '/'}`, () => { void selectSession(item.session.id); }, 'terminal', 'wb-button wb-terminal-tab');
       tab.setAttribute('role', 'tab');
@@ -278,15 +337,15 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       tabWrap.append(tab, closeBtn);
       tabsBar.append(tabWrap);
     }
-    tabsBar.hidden = sessions.size === 0;
+    tabsBar.hidden = available.length === 0;
 
-    if (viewError || current?.error) {
-      statusBanner.hidden = false;
-      statusBanner.textContent = viewError || current?.error || '';
-    } else {
-      statusBanner.hidden = true;
-      statusBanner.textContent = '';
-    }
+    const inputNotice = current?.inputError && current.session.status === 'running' ? t(
+      'Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.',
+      'Some input may be missing. Select Reconnect and check the command line before continuing.',
+    ) : '';
+    statusBanner.textContent = [viewError, inputNotice, current?.inputError, current?.syncError,
+      current?.gap && !current.syncError ? t('Recupero output…', 'Restoring output…') : ''].filter(Boolean).join(' ');
+    statusBanner.hidden = !statusBanner.textContent;
 
     if (!current) {
       viewport.hidden = true;
@@ -297,9 +356,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       empty.append(el('p', undefined, activeServer && activeCanOpen
         ? t(`Apri una sessione terminale interattiva su ${activeServer.label}.`, `Open an interactive terminal session on ${activeServer.label}.`)
         : t('Seleziona un server con accesso developer per aprire il terminale.', 'Select a server with developer access to open a terminal.')));
-      if (activeServer && activeCanOpen) {
-        const launch = button(t(`Apri terminale su ${activeServer.label}`, `Open terminal on ${activeServer.label}`), () => {
-          void openSession(activeServer!.id, activeServerPath, activeServer!.label);
+      if (activeServer && activeCanOpen && activeServerPath) {
+        const server = activeServer, path = activeServerPath;
+        const launch = button(t(`Apri terminale su ${server.label}`, `Open terminal on ${server.label}`), () => {
+          void openSession(server.id, path);
         }, 'terminal', 'wb-button primary');
         launch.dataset.openTerminal = activeServer.id;
         empty.append(launch);
@@ -330,24 +390,26 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   function renderSidebarList() {
     if (!sidebarContainer || !sidebarContainer.isConnected) return;
     sidebarContainer.replaceChildren();
+    const available = contextSessions();
+    const server = activeServer, path = activeServerPath;
     const toolbar = el('div', 'wb-panel-toolbar');
-    if (activeServer) toolbar.append(el('code', undefined, activeServerPath ?? activeServer.defaultPath ?? activeServer.rootPath ?? activeServer.label));
-    if (activeServer && activeCanOpen) {
+    if (server) toolbar.append(el('code', undefined, path ?? server.label));
+    if (server && activeCanOpen && path) {
       toolbar.append(button(t('Nuovo terminale', 'New terminal'), () => {
-        void openSession(activeServer!.id, activeServerPath, activeServer!.label);
+        void openSession(server.id, path);
       }, 'plus', 'wb-button wb-icon-button'));
     }
     toolbar.append(button(t('Aggiorna sessioni', 'Refresh sessions'), () => { void refreshList(); }, 'refresh', 'wb-button wb-icon-button'));
     sidebarContainer.append(toolbar);
 
-    if (!sessions.size) {
+    if (!available.length) {
       const empty = el('p', 'wb-help', activeCanOpen && activeServer
         ? t(`Nessun terminale aperto su ${activeServer.label}.`, `No open terminals on ${activeServer.label}.`)
         : t('Nessun terminale attivo.', 'No active terminals.'));
       sidebarContainer.append(empty);
-      if (activeServer && activeCanOpen) {
+      if (server && activeCanOpen && path) {
         const launch = button(t('Apri terminale', 'Open terminal'), () => {
-          void openSession(activeServer!.id, activeServerPath, activeServer!.label);
+          void openSession(server.id, path);
         }, 'terminal');
         launch.classList.add('primary');
         sidebarContainer.append(launch);
@@ -356,7 +418,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
 
     const list = el('div', 'wb-terminal-sidebar-list');
-    for (const item of sessions.values()) {
+    for (const item of available) {
       const row = el('div', 'wb-terminal-sidebar-row');
       const openBtn = button(`${item.session.serverLabel} · ${item.session.cwd.split('/').filter(Boolean).at(-1) || '/'}`, () => {
         void selectSession(item.session.id);
@@ -370,100 +432,155 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     sidebarContainer.append(list);
   }
 
-  async function syncSnapshot(sessionId: string): Promise<void> {
+  async function syncSnapshot(sessionId: string, reconnect = false): Promise<void> {
+    const entry = sessions.get(sessionId);
+    if (!entry || entry !== activeEntry()) return;
+    const selection = selectionRevision;
+    const current = () => !disposed && selection === selectionRevision && entry === activeEntry();
+    if (reconnect) {
+      entry.ready = false;
+      scheduleRender();
+      await entry.writeQueue;
+      if (!current()) return;
+    }
     try {
       const snap = await api.request<WorkbenchTerminalSnapshot>('GET', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
-      if (disposed) return;
-      let item = sessions.get(snap.id);
-      if (!item) {
-        item = { session: snap, emulator: new TerminalEmulator(snap.cols, snap.rows), seq: 0, writeQueue: Promise.resolve() };
-        sessions.set(snap.id, item);
-      } else {
-        item.session = snap;
-        item.emulator.resize(snap.cols, snap.rows);
+      if (!current()) return;
+      if (snap.id !== sessionId || snap.serverId !== entry.session.serverId || snap.cwd !== entry.session.cwd) {
+        throw new Error(t('Destinazione del terminale cambiata. Aggiorna le sessioni.', 'Terminal destination changed. Refresh sessions.'));
       }
-      if (snap.seq > item.seq || !item.seq) {
-        item.emulator.clear();
-        if (snap.buffer) item.emulator.write(snap.buffer);
-        item.seq = snap.seq;
+      if (entry.session.status === 'closed' && snap.status !== 'closed') return;
+      if (entry.gap && snap.seq < entry.gap.through) {
+        throw new Error(t('Output incompleto. Seleziona Riconnetti.', 'Incomplete output. Select Reconnect.'));
       }
-      viewError = '';
+      // Never roll back later contiguous events. A reconnect also rebuilds the
+      // parser when the snapshot has the same sequence as the last event.
+      if (snap.seq >= entry.seq && (reconnect || !entry.ready || snap.seq > entry.seq || entry.gap)) {
+        const tail = entry.gap?.tail.slice(snap.seq - entry.gap.through) ?? [];
+        entry.session = snap;
+        entry.emulator = new TerminalEmulator(snap.cols, snap.rows);
+        if (snap.buffer) entry.emulator.write(snap.buffer);
+        for (const chunk of tail) entry.emulator.write(chunk);
+        entry.seq = snap.seq + tail.length;
+        entry.gap = undefined;
+      }
+      entry.ready = true;
+      entry.syncError = undefined;
+      if (reconnect) {
+        entry.inputError = undefined;
+        viewError = '';
+      }
+      ime.disabled = !writable(entry);
       scheduleRender();
     } catch (reason) {
-      viewError = reason instanceof Error ? reason.message : String(reason);
+      if (!current()) return;
+      entry.syncError = reason instanceof Error ? reason.message : String(reason);
       scheduleRender();
     }
   }
 
   async function refreshList(): Promise<void> {
+    if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
+    const request = ++listRevision;
     try {
       const result = await api.request<{ sessions: WorkbenchTerminalSession[] }>('GET', '/api/workbench/terminals');
-      if (disposed) return;
+      if (disposed || request !== listRevision) return;
       const incoming = new Set(result.sessions.map(item => item.id));
-      for (const id of [...sessions.keys()]) {
+      for (const id of sessions.keys()) {
         if (!incoming.has(id)) sessions.delete(id);
       }
       for (const item of result.sessions) {
         const existing = sessions.get(item.id);
-        if (existing) {
-          existing.session = item;
-        } else {
-          sessions.set(item.id, { session: item, emulator: new TerminalEmulator(item.cols, item.rows), seq: 0, writeQueue: Promise.resolve() });
-        }
+        if (!existing) sessions.set(item.id, liveSession(item));
+        else if (existing.session.status !== 'closed') existing.session = item;
       }
-      if (activeId && !sessions.has(activeId)) activeId = '';
-      if (!activeId && result.sessions.length) activeId = result.sessions[result.sessions.length - 1]!.id;
+      // Only resume the exact selected starting directory. Child folders require
+      // explicit selection through their tab or "Open terminal here".
+      if (!activeEntry()) {
+        const match = result.sessions.findLast(item => item.status === 'running' &&
+          item.serverId === activeServer?.id && item.cwd === activeServerPath);
+        bind(match?.id ?? '');
+      }
       viewError = '';
+      scheduleRender();
       if (activeId) await syncSnapshot(activeId);
-      else scheduleRender();
-    } catch {
-      // Viewers/members without terminal permissions simply keep empty list.
+    } catch (reason) {
+      if (disposed || request !== listRevision) return;
+      viewError = reason instanceof Error ? reason.message : String(reason);
+      bind('');
+      scheduleRender();
     }
   }
 
-  async function openSession(serverId: string, path?: string, _serverLabel?: string): Promise<void> {
+  async function openSession(serverId: string, path = activeServerPath): Promise<void> {
+    if (!path || !inContext(serverId, path)) return;
     viewError = '';
     openTerminalView();
+    if (!inContext(serverId, path)) return;
+    ++listRevision;
+    bind('');
+    scheduleRender();
+    const selection = selectionRevision;
+    openingRevision = selection;
     const { cols, rows } = measureGrid();
     try {
       const created = await api.request<WorkbenchTerminalSession>('POST', `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {
-        ...(path ? { path } : {}),
-        cols,
-        rows,
+        path, cols, rows,
       });
-      if (disposed) return;
-      const entry: LiveUiSession = {
-        session: created,
-        emulator: new TerminalEmulator(created.cols, created.rows),
-        seq: 0,
-        writeQueue: Promise.resolve(),
-      };
-      sessions.set(created.id, entry);
-      activeId = created.id;
+      if (disposed || selection !== selectionRevision) return;
+      if (created.serverId !== serverId || created.cwd !== path) {
+        throw new Error(t('Destinazione del terminale cambiata. Aggiorna le sessioni.', 'Terminal destination changed. Refresh sessions.'));
+      }
+      sessions.set(created.id, liveSession(created));
+      bind(created.id);
       options.onSessionsChanged?.();
       scheduleRender();
-      ime.focus({ preventScroll: true });
-      setTimeout(() => { if (!disposed && sessions.has(created.id)) void syncSnapshot(created.id); }, 60);
+      await syncSnapshot(created.id);
+      if (visible && activeId === created.id) ime.focus({ preventScroll: true });
     } catch (reason) {
+      if (disposed || selection !== selectionRevision) return;
       viewError = reason instanceof Error ? reason.message : String(reason);
       scheduleRender();
+    } finally {
+      if (openingRevision === selection) openingRevision = undefined;
     }
   }
 
   async function selectSession(sessionId: string): Promise<void> {
-    if (!sessions.has(sessionId)) return;
-    activeId = sessionId;
+    const item = sessions.get(sessionId);
+    if (!item || !inContext(item.session.serverId, item.session.cwd)) return;
     openTerminalView();
+    if (!inContext(item.session.serverId, item.session.cwd)) return;
+    ++listRevision;
+    bind(sessionId);
+    scheduleRender();
     await syncSnapshot(sessionId);
-    ime.focus({ preventScroll: true });
+    if (visible && activeId === sessionId) ime.focus({ preventScroll: true });
   }
 
   async function closeSession(sessionId: string): Promise<void> {
+    const entry = sessions.get(sessionId);
+    if (!entry || entry.closing || !inContext(entry.session.serverId, entry.session.cwd)) return;
+    entry.closing = true;
+    ++listRevision;
+    scheduleRender();
     try {
       await api.request('DELETE', `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
-    } catch { /* Session may already be closed/reaped. */ }
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 404)) {
+        entry.closing = false;
+        entry.inputError = t('Chiusura non confermata.', 'Close not confirmed.');
+        if (sessions.get(sessionId) === entry && inContext(entry.session.serverId, entry.session.cwd)) {
+          viewError = reason instanceof Error ? reason.message : String(reason);
+          scheduleRender();
+        }
+        return;
+      }
+    }
+    if (sessions.get(sessionId) !== entry) return;
+    ++listRevision;
     sessions.delete(sessionId);
-    if (activeId === sessionId) activeId = [...sessions.keys()].at(-1) ?? '';
+    if (activeId === sessionId) bind('');
     options.onSessionsChanged?.();
     scheduleRender();
   }
@@ -475,6 +592,22 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (!entry) return;
     if (event.type === 'terminal.output' && typeof data.chunk === 'string' && typeof data.seq === 'number') {
       if (data.seq <= entry.seq) return;
+      if (entry.gap || data.seq !== entry.seq + 1) {
+        // Live chunks can overtake the HTTP response. Keep a bounded contiguous
+        // tail and replay only the part newer than the returned snapshot.
+        const gap = entry.gap;
+        if (gap && data.seq <= gap.through + gap.tail.length) return;
+        if (gap && data.seq === gap.through + gap.tail.length + 1 && gap.tail.length < 128 && gap.size + data.chunk.length <= 256 * 1024) {
+          gap.tail.push(data.chunk);
+          gap.size += data.chunk.length;
+        } else entry.gap = {through: data.seq, tail: [], size: 0};
+        if (visible && entry === activeEntry() && !entry.recovering && !entry.syncError) {
+          entry.recovering = true;
+          void syncSnapshot(data.sessionId).finally(() => { entry.recovering = false; });
+        }
+        scheduleRender();
+        return;
+      }
       entry.seq = data.seq;
       entry.emulator.write(data.chunk);
       scheduleRender();
@@ -491,10 +624,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   return {
     element,
     renderSidebar(container, server, canOpenTerminal, activePath) {
-      sidebarContainer = container;
-      activeServer = server;
-      activeCanOpen = canOpenTerminal;
-      activeServerPath = activePath;
+      // The host panel is shared with Explorer. Only redraw our own connected subtree.
+      sidebarContainer = el('div', 'wb-terminal-sidebar');
+      container.replaceChildren(sidebarContainer);
+      setContext(server, canOpenTerminal, activePath);
       renderSidebarList();
     },
     openSession,
@@ -502,12 +635,15 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     closeSession,
     handleEvent,
     syncVisible(isVisible, server, canOpen = false, activePath) {
+      if (visible && !isVisible) {
+        ++selectionRevision;
+        ++listRevision;
+        ime.blur();
+      }
       visible = isVisible;
-      activeServer = server;
-      activeCanOpen = canOpen;
-      activeServerPath = activePath;
-      if (visible) {
-        if (activeId && sessions.has(activeId)) void syncSnapshot(activeId);
+      setContext(server, canOpen, activePath);
+      if (visible && activeCanOpen) {
+        if (activeEntry()) void syncSnapshot(activeId);
         else void refreshList();
         scheduleResize();
       }
@@ -515,8 +651,12 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     },
     refreshList,
     resetUser() {
+      ++listRevision;
       sessions.clear();
-      activeId = '';
+      bind('');
+      activeServer = undefined;
+      activeServerPath = undefined;
+      activeCanOpen = false;
       viewError = '';
       scheduleRender();
     },

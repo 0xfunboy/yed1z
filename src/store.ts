@@ -199,6 +199,23 @@ export class Store {
             .all(...(includeGranted ? [owner, owner, after, limit] : [owner, after, limit]))
             .map(r => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
     }
+    /** A UI replay is a page, not the durable retry state for a task. */
+    hasRunEvent(run: Run, type: string, taskId?: string): boolean {
+        return !!this.db.prepare(`SELECT 1 FROM events WHERE owner=? AND run=? AND project=?
+            AND json_extract(data,'$.type')=? AND (? IS NULL OR json_extract(data,'$.taskId')=?)
+            LIMIT 1`).get(run.ownerId, run.id, run.projectId, type, taskId ?? null, taskId ?? null);
+    }
+    /** Internal observations scoped to one owner and run. The existing run
+     * projection index avoids parsing unrelated tool outputs on every round. */
+    evidenceForRun(run: Run, purpose: 'web' | 'report'): Array<Evidence & {ownerId:string}> {
+        const filter = purpose === 'web'
+            ? "json_extract(data,'$.title') IN ('search_web','Ricerca sul web','open_web_source')"
+            : "json_extract(data,'$.kind') IN ('test','review','deployment')";
+        return this.db.prepare(`SELECT data FROM entities INDEXED BY entities_run_projection
+            WHERE kind='evidence' AND json_extract(data,'$.runId')=? AND owner=? AND project=?
+              AND ${filter} ORDER BY updated DESC,id DESC`)
+            .all(run.id, run.ownerId, run.projectId).map(row => JSON.parse(String(row.data)));
+    }
     projectFor(user: User, key: string): Project { const p = this.require<Project>('project', key); if (!canSeeProject(user, p))
         throw new AppError(404, 'NOT_FOUND', 'Progetto non trovato.'); return p; }
     own<T extends Entity>(user: User, kind: string, key: string): T { const x = this.require<T>(kind, key); if (x.ownerId !== user.id)
