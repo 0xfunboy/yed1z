@@ -35,7 +35,7 @@ if (process.platform !== 'win32') {
         await mkdir(cwd, {recursive:true});
         const folder = await editorChatDirectory(mount, chat);
         const marker = path.join(cwd, 'receipt.txt');
-        const command = "Set-Content -LiteralPath 'receipt.txt' -Value (Get-Location).Path -Encoding UTF8; Write-Output 'chat-ok'";
+        const command = "Set-Content -LiteralPath 'receipt.txt' -Value (Get-Location).Path -Encoding UTF8; Write-Output 'chat-ok · città · 東京'";
         const operation = {kind:'process' as const, executable:nativeShell, cwd:'Source files/Nested', observeChanges:true, timeoutMs:15000,
             args:['-NoProfile', '-NonInteractive', '-Command', command]};
         const job: EditorJob = {id:'prepare', operationId:'op_'+'2'.repeat(32), folder, expiresAt:Date.now()+60000, operation};
@@ -68,6 +68,6 @@ if (process.platform !== 'win32') {
         assert.equal(terminal?.cwd, cwd);
         assert.equal(terminal?.exitCode, 0);
         assert.match(terminal?.command ?? '', /Set-Content/);
-        assert.match(terminal?.output ?? '', /chat-ok/);
+        assert.match(terminal?.output ?? '', /chat-ok · città · 東京/);
     });
 }

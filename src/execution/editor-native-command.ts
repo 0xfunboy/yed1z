@@ -151,11 +151,12 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     };
     const plan = await inspect();
     const {root,cwd,file} = plan;
-    // Keep the command visible as authored. Only the legacy PowerShell needs
-    // an explicit UTF-8 output setting for the editor's redirected pipe.
+    // Both Windows PowerShell and pwsh can inherit an OEM code page when
+    // launched without a console. Keep the original script in the preview
+    // and include the actual UTF-8 setup in the approved argument vector.
     const scriptFlag = args.findIndex(arg=>/^-(?:Command|c)$/iu.test(arg));
     const script = scriptFlag>=0 && scriptFlag===args.length-2 ? args[scriptFlag+1] : undefined;
-    if (windows && script && path.basename(file).toLowerCase()==='powershell.exe' &&
+    if (windows && script && /^(?:pwsh|powershell)\.exe$/iu.test(path.basename(file)) &&
         !/^\s*(?:using\s|param\s*\(|#requires|\[CmdletBinding)/iu.test(script)) {
         args[scriptFlag+1] = '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); '+script;
     }
