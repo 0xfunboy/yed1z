@@ -310,7 +310,7 @@ test('a queued dialog close does not take focus back from the next user control'
   assert.equal(dialog.isConnected,false);
 });
 
-test('quick approval is scoped to the next mission and a pending decision is actionable in the chat', async t => {
+test('automatic approval stays with one chat and a pending decision remains actionable', async t => {
   const api = new FixtureApi();
   api.state.conversations.push({ ...api.state.conversations[0]!, id:'approval-other-thread', title:'Altra conversazione' });
   const {root, dom, app, click, flush} = await setup(t, api);
@@ -318,6 +318,9 @@ test('quick approval is scoped to the next mission and a pending decision is act
   const choose = (value:string) => { selector.value = value; selector.dispatchEvent(new dom.window.Event('change')); };
   assert.equal(selector.value,'manual');
   choose('automatic');
+  assert.equal(selector.value,'manual');
+  click('.automatic-approval-dialog[open] .button.primary');
+  assert.equal(selector.value,'automatic');
   click('.history-item[data-conversation-id="approval-other-thread"]');
   assert.equal(selector.value,'manual');
   click('.history-item[data-conversation-id="c1"]');
@@ -330,7 +333,7 @@ test('quick approval is scoped to the next mission and a pending decision is act
   await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'));
   assert.deepEqual(request?.body.permissions,{write:true,commands:true,deploy:false});
-  assert.equal(selector.value,'manual');
+  assert.equal(selector.value,'automatic');
 
   api.state.approvals.push({id:'approval-fixture',ownerId:'u1',projectId:'p1',runId:'r1',taskId:'t2',kind:'write',title:'Crea cartella',detail:'cartella di prova',status:'pending',createdAt:'2026-12-01T10:00:00Z',expiresAt:'2027-01-01T10:00:00Z'});
   await app.refresh();
@@ -343,6 +346,10 @@ test('quick approval is scoped to the next mission and a pending decision is act
   assert.equal(dom.window.document.activeElement,allow);
   allow.click(); await flush();
   assert.deepEqual(api.calls.find(call=>call.path==='/api/approvals/approval-fixture')?.body,{approved:true});
+  choose('manual');
+  click('.history-item[data-conversation-id="approval-other-thread"]');
+  click('.history-item[data-conversation-id="c1"]');
+  assert.equal(selector.value,'manual');
 });
 
 test('il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere', async t => {

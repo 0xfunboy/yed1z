@@ -95,7 +95,13 @@ Per regolare il ragionamento in Web e VS Code, scegli un modello locale specific
 
 Per una modifica circoscritta esplicita nella domanda file, risultato desiderato e verifica. Per lavoro in squadra specifica anche le dipendenze e il criterio di consegna. L’operatore può seguire i task, concedere le approvazioni previste e aprire i risultati. La scheda dell’operazione deve permettere di distinguere una proposta, un’esecuzione, un test riuscito e un rilascio verificato.
 
-In una chat su un workspace autorizzato puoi passare da una domanda a una lettura, una modifica o una ricetta di comando senza cambiare conversazione. Le approvazioni sono manuali per impostazione iniziale; un operatore può scegliere quelle automatiche per le capacità consentite. Controlla server, cartella e proposta prima di approvare. La riga dell’attività distingue azioni con ricevuta, rifiuti, errori ed esiti incerti dalla sola risposta del modello. Se l’attività storica non è caricata, apri i dettagli prima di valutarla.
+Ogni nuova chat parte in **Manuale**. Se sei un operatore, scegli **Approvazioni → Automatica**, controlla macchina e cartella e premi **Attiva**. Se chiudi la finestra o premi **Annulla**, la modalità resta invariata.
+
+La scelta vale solo per te, per questa chat e per la destinazione confermata. La ritrovi alla riapertura nello stesso browser o in VS Code sullo stesso dispositivo. Se passi dal browser a VS Code o viceversa, attivala anche lì. Se YED1Z segnala che il salvataggio non è disponibile, la modifica vale solo nella finestra aperta.
+
+Per disattivare la modalità automatica scegli **Approvazioni → Manuale**. Il cambio vale per i prossimi invii. Se imposti autorizzazioni personalizzate in **Autonomia e limiti**, valgono per un solo invio, poi ritrovi la modalità della chat.
+
+In **Automatica** YED1Z esegue le modifiche consentite e le ricette autorizzate. Sui server devi ancora approvare i singoli comandi fuori dalle ricette. I rilasci hanno un’autorizzazione separata. In **Attività** puoi verificare ricevute, rifiuti, errori ed esiti incerti. Se l’attività storica non è caricata, apri i dettagli prima di valutarla.
 
 Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occorre coordinare le scritture. Le missioni possono usare worktree isolati dove supportati e verificare il candidato integrato. In caso di connessione interrotta, riapri la stessa attività. Un effetto incerto va riconciliato con il runner prima di ripetere una modifica. [Squadra e approvazioni](https://yed1z.ai/control#view=manual&topic=permissions) · [Consegna](https://yed1z.ai/control#view=manual&topic=delivery) · [Ripresa](https://yed1z.ai/control#view=manual&topic=recovery)
 
@@ -108,8 +114,8 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 ## Comandi su Questo PC
 
 1. Installa l’estensione aggiornata in VS Code desktop e apri una finestra attendibile. Scegli **Questo PC** e la cartella di lavoro. Puoi riaprire una chat che usa già quella cartella.
-2. Scegli **Approvazioni** prima di inviare il messaggio. In **Manuale** controlla ogni comando nativo in chat e confermalo nella finestra di VS Code. In **Automatica** autorizzi modifiche e comandi locali per tutta la richiesta, anche se parte dalla coda. I processi nativi possono usare la rete e leggere o modificare file anche fuori dalla cartella con i tuoi permessi.
-3. Prova con «Esegui git --version qui e mostrami il risultato». Lascia il PC acceso, connesso e con VS Code aperto. Dopo l’invio il selettore torna su **Manuale** per il messaggio successivo. Se modifichi il testo in coda o disconnetti l’editor, il consenso automatico decade.
+2. In **Manuale** controlla ogni comando nativo in chat e confermalo nella finestra di VS Code. Se scegli **Approvazioni → Automatica**, leggi l’avviso prima di confermare. In questa chat i comandi locali partono senza altre conferme e possono usare la rete e leggere o modificare file anche fuori dalla cartella con i tuoi permessi.
+3. Prova con «Esegui git --version qui e mostrami il risultato». Lascia il PC acceso, connesso e con VS Code aperto. In **Automatica** ogni invio riceve la propria autorizzazione, anche quando il messaggio va in coda. Se modifichi il testo in coda o disconnetti l’editor, l’autorizzazione di quella richiesta decade.
 4. Apri **Attività → Passaggi** per controllare comando, output e codice di uscita. Il terminale interattivo ha una sessione separata. Il modello non legge le altre schede del terminale.
 
 Su Windows, **Programma** può indicare PowerShell in `System32`. **Cartella di avvio** indica dove parte il comando. Un percorso assoluto può puntare altrove. In modalità manuale hai due minuti per rispondere alla finestra di VS Code. Una conferma tardiva non avvia il programma.

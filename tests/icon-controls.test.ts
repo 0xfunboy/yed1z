@@ -92,9 +92,9 @@ test('guest entry exposes the sign-in action in the focused dialog', async t => 
   assert.equal(root.querySelector<HTMLElement>('.control-room-interface')!.inert,true);
 });
 
-test('a command entered in chat uses its own approval setting without starting a mission', async t => {
+test('a command entered in chat uses the chat approval setting without starting a mission', async t => {
   const api = new FixtureApi();
-  const { root, dom, flush } = await setup(t, api);
+  const { root, dom, flush, click } = await setup(t, api);
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
   const approval = root.querySelector<HTMLSelectElement>('#approval-mode')!;
   input.value = 'Esegui npm test nel terminale';
@@ -102,13 +102,14 @@ test('a command entered in chat uses its own approval setting without starting a
   assert.equal(approval.title, 'Approvazione per questo comando');
   approval.value = 'automatic';
   approval.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  click('.automatic-approval-dialog[open] .button.primary');
   assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled, false);
   root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
   await flush();
   const request = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
   assert.equal(request?.body.useSelectedWorkspaceModel, undefined);
   assert.deepEqual(request?.body.permissions, { write: false, commands: true, deploy: false });
-  assert.equal(approval.value, 'manual');
+  assert.equal(approval.value, 'automatic');
 });
 
 test('model catalogue retains one page heading in English and Italian', async t => {

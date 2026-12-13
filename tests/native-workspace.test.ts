@@ -4,6 +4,16 @@ import { FixtureApi, recordDetails, runFixture, setup } from './fixtures/control
 import type { HostContext } from '../web/api.ts';
 import type { LocalProjectFolderAction } from '../src/workbench-types.ts';
 
+function requestAutomatic(f: Awaited<ReturnType<typeof setup>>) {
+  const approval = f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  approval.value = 'automatic';
+  approval.dispatchEvent(new f.dom.window.Event('change'));
+  assert.equal(approval.value, 'manual', 'Choosing Automatic still requires confirmation.');
+  const dialog = f.root.querySelector<HTMLDialogElement>('dialog.automatic-approval-dialog[open]');
+  assert.ok(dialog);
+  return dialog;
+}
+
 for (const text of ['Controlla il materiale disponibile per questo turno.','Crea il file approved.txt con il contenuto concordato.'])
 for (const automatic of [false,true]) test(`linked desktop chat preserves the selected mode and authenticated session with ${automatic ? 'explicit automatic' : 'manual default'} approvals: ${text}`,async t=>{
   const api=new FixtureApi();api.native=true;
@@ -25,7 +35,7 @@ for (const automatic of [false,true]) test(`linked desktop chat preserves the se
   input.dispatchEvent(new f.dom.window.Event('input'));
   const approval=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
   assert.equal(approval.value,'manual');
-  if(automatic){approval.value='automatic';approval.dispatchEvent(new f.dom.window.Event('change'));}
+  if(automatic) f.buttonText('Attiva', requestAutomatic(f)).click();
   assert.equal(f.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
   f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
   await f.flush();
@@ -37,10 +47,10 @@ for (const automatic of [false,true]) test(`linked desktop chat preserves the se
   assert.equal(message.editorRootHint,undefined);
   assert.deepEqual(message.editorAutomatic,automatic ? {path:project.editorFolder.path} : undefined);
   assert.deepEqual(message.permissions,{write:automatic,commands:automatic,deploy:false});
-  assert.equal(approval.value,'manual','Automatic approval applies only to the explicitly selected turn.');
+  assert.equal(approval.value,automatic ? 'automatic' : 'manual');
 });
 
-test('registered server chat keeps direct writes in Chat and forwards the explicit per-turn approval choice',async t=>{
+test('registered server chat confirms automatic writes without requesting local execution',async t=>{
   const api=new FixtureApi();
   api.state.projects[0]!.serverId='configured:coordinator';
   const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
@@ -50,7 +60,9 @@ test('registered server chat keeps direct writes in Chat and forwards the explic
   input.value='Crea il file approved.txt con il contenuto concordato.';
   input.dispatchEvent(new f.dom.window.Event('input'));
   const approval=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
-  approval.value='automatic';approval.dispatchEvent(new f.dom.window.Event('change'));
+  const dialog = requestAutomatic(f);
+  assert.doesNotMatch(dialog.textContent!, /comandi locali|file fuori dalla cartella/);
+  f.buttonText('Attiva',dialog).click();
   f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
   await f.flush();
   const message=api.calls.find(call=>call.method==='POST'&&call.path.endsWith('/messages'))?.body;
@@ -60,6 +72,7 @@ test('registered server chat keeps direct writes in Chat and forwards the explic
   assert.deepEqual(message.permissions,{write:true,commands:true,deploy:false});
   assert.equal('editorScope' in message,false);
   assert.equal('editorAutomatic' in message,false);
+  assert.equal(approval.value,'automatic');
 });
 
 class WindowsChatApi extends FixtureApi {
@@ -89,7 +102,7 @@ class WindowsChatApi extends FixtureApi {
   get turns() { return this.calls.filter(call => call.path.endsWith('/messages') || call.path.endsWith('/rewrite')); }
 }
 
-for (const flow of ['direct','queued','rewrite','terminal']) test('explicit Windows automation binds one '+flow+' request to the selected folder', async t => {
+for (const flow of ['direct','queued','rewrite','terminal']) test('Windows chat keeps confirmed automation after a '+flow+' request until Manual is selected', async t => {
   const api = new WindowsChatApi();
   if (flow === 'queued') {
     api.state.followupQueues = {c1:{items:[]}};
@@ -100,14 +113,17 @@ for (const flow of ['direct','queued','rewrite','terminal']) test('explicit Wind
   const notice = f.root.querySelector<HTMLElement>('#composer-next')!;
   const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   const prompt = flow === 'terminal' ? 'Terminale: Get-Command Godot' : 'Controlla con PowerShell se Godot è installato.';
-  approval.value='automatic'; approval.dispatchEvent(new f.dom.window.Event('change'));
-  assert.equal(notice.hidden,false);
-  assert.match(notice.textContent!,/senza altre conferme.*rete.*file fuori dalla cartella/);
+  const dialog = requestAutomatic(f);
+  assert.match(dialog.textContent!,/senza altre conferme.*rete.*file fuori dalla cartella/);
+  f.buttonText('Attiva',dialog).click();
+  assert.equal(approval.value,'automatic');
+  assert.equal(notice.hidden,true);
+  assert.doesNotMatch(f.root.textContent!,/senza altre conferme.*rete.*file fuori dalla cartella/);
   if (flow === 'rewrite') {
     f.click('.chat-message-edit');
     const edit = f.root.querySelector<HTMLTextAreaElement>('.message-rewrite-dialog textarea')!;
     edit.value=prompt; edit.dispatchEvent(new f.dom.window.Event('input'));
-    assert.equal(f.root.querySelector<HTMLElement>('.message-rewrite-dialog .composer-next')!.hidden,false);
+    assert.equal(f.root.querySelector('.message-rewrite-dialog .composer-next'),null);
     f.buttonText('Salva e reinvia').click();
   } else {
     input.value=prompt; input.dispatchEvent(new f.dom.window.Event('input')); f.click('#send');
@@ -121,13 +137,87 @@ for (const flow of ['direct','queued','rewrite','terminal']) test('explicit Wind
   assert.deepEqual(first.body.permissions,{write:flow!=='terminal',commands:true,deploy:false});
   assert.equal(first.body.editorProjectId,'p1');
   assert.equal(first.body.editorScope,null);
-  assert.equal(approval.value,'manual');
+  assert.equal(approval.value,'automatic');
   assert.equal(notice.hidden,true);
   input.value='Controlla anche Blender.'; input.dispatchEvent(new f.dom.window.Event('input'));
   f.click('#send'); await f.flush();
   assert.equal(api.turns.length,2);
-  assert.equal('editorAutomatic' in api.turns[1]!.body,false);
-  assert.deepEqual(api.turns[1]!.body.permissions,{write:false,commands:false,deploy:false});
+  assert.deepEqual(api.turns[1]!.body.editorAutomatic,first.body.editorAutomatic);
+  assert.deepEqual(api.turns[1]!.body.permissions,{write:true,commands:true,deploy:false});
+  assert.equal(f.root.querySelector('.automatic-approval-dialog[open]'),null);
+
+  approval.value='manual'; approval.dispatchEvent(new f.dom.window.Event('change'));
+  input.value='Controlla la versione.'; input.dispatchEvent(new f.dom.window.Event('input'));
+  f.click('#send'); await f.flush();
+  assert.equal(api.turns.length,3);
+  assert.equal('editorAutomatic' in api.turns[2]!.body,false);
+  assert.deepEqual(api.turns[2]!.body.permissions,{write:false,commands:false,deploy:false});
+  assert.equal(approval.value,'manual');
+});
+
+for (const action of ['cancel','close','change folder']) test('Windows chat stays manual on unconfirmed automation: '+action,async t=>{
+  const api = new WindowsChatApi();
+  const f = await setup(t,api);
+  const dialog = requestAutomatic(f);
+  if (action==='cancel') f.buttonText('Annulla',dialog).click();
+  else if (action==='close') dialog.close();
+  else {
+    api.folder.directoryIdentity = 'dir2';
+    await f.app.refresh();
+    if (dialog.open) f.buttonText('Attiva',dialog).click();
+  }
+  assert.equal(f.root.querySelector<HTMLSelectElement>('#approval-mode')!.value,'manual');
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Controlla la versione di PowerShell.'; input.dispatchEvent(new f.dom.window.Event('input'));
+  f.click('#send'); await f.flush();
+  assert.equal(api.turns.length,1);
+  assert.equal('editorAutomatic' in api.turns[0]!.body,false);
+  assert.deepEqual(api.turns[0]!.body.permissions,{write:false,commands:false,deploy:false});
+});
+
+test('Windows chat restores only the same user, device and directory after reopening',async t=>{
+  const first = await setup(t,new WindowsChatApi());
+  const dialog = requestAutomatic(first);
+  assert.equal(dialog.querySelector('.conversation-tool-location code')?.textContent,new WindowsChatApi().folder.path);
+  first.buttonText('Attiva',dialog).click();
+  const saved = {...first.dom.window.localStorage};
+  for (const change of ['none','device','directory','user']) {
+    const api = new WindowsChatApi();
+    if (change==='device') api.device='b'.repeat(64);
+    if (change==='directory') api.folder.directoryIdentity='different';
+    if (change==='user') {
+      api.state.user.id='u2';
+      api.state.projects[0]!.ownerId='u2';
+      api.state.conversations[0]!.ownerId='u2';
+    }
+    const f=await setup(t,api,win=>Object.assign(win.localStorage,saved));
+    const approval=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+    assert.equal(approval.value,change==='none'?'automatic':'manual',change);
+    if (change==='none') {
+      f.click('#mission-settings');
+      f.buttonText('Usa questi limiti').click();
+      assert.equal(approval.value,'automatic','Saving unrelated limits preserves the choice.');
+    }
+  }
+});
+
+test('a custom turn pauses native automation without replacing the confirmed chat preference',async t=>{
+  const api = new WindowsChatApi();
+  const f = await setup(t,api);
+  f.buttonText('Attiva', requestAutomatic(f)).click();
+  f.click('#mission-settings');
+  const commands = f.root.querySelectorAll<HTMLInputElement>('.autonomy-actions input')[1]!;
+  assert.equal(commands.checked,true);
+  commands.click();
+  f.buttonText('Usa questi limiti').click();
+  const approval = f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  assert.equal(approval.value,'custom');
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Controlla la versione di PowerShell.'; input.dispatchEvent(new f.dom.window.Event('input'));
+  f.click('#send'); await f.flush();
+  assert.equal('editorAutomatic' in api.turns[0]!.body,false);
+  assert.deepEqual(api.turns[0]!.body.permissions,{write:true,commands:false,deploy:false});
+  assert.equal(approval.value,'automatic');
 });
 
 for (const change of ['folder','unselected','trash','custom']) test('no native automation for '+change+' in a desktop chat',async t=>{
@@ -142,7 +232,7 @@ for (const change of ['folder','unselected','trash','custom']) test('no native a
     f.buttonText('Usa questi limiti').click();
     assert.equal(approval.value,'custom');
   } else {
-    approval.value='automatic'; approval.dispatchEvent(new f.dom.window.Event('change'));
+    f.buttonText('Attiva',requestAutomatic(f)).click();
   }
   if (change==='folder') {
     api.folder.directoryIdentity='dir2';
@@ -156,6 +246,7 @@ for (const change of ['folder','unselected','trash','custom']) test('no native a
   assert.equal(api.turns.length,1);
   assert.equal('editorAutomatic' in api.turns[0]!.body,false);
   if (change==='folder' || change==='trash') assert.deepEqual(api.turns[0]!.body.permissions,{write:false,commands:false,deploy:false});
+  if (change==='trash') assert.equal(approval.value,'automatic');
 });
 
 test('a project can create a folder on the local PC and open the native Explorer',async t=>{

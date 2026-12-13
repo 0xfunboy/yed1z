@@ -1685,6 +1685,57 @@ try {
             return {sizes, fullWidth:true, equalActionHeights:true, checkpointRemainsAvailable:true};
         } finally { await page.setViewportSize(viewport); }
     });
+    await check('automatic-approvals-require-confirmation-and-persist-only-in-this-chat', async () => {
+        const ui = await context.newPage(); observe(ui,'chat-approvals');
+        const {store} = application!;
+        const chats = ['qa-confirmed', 'qa-manual'].map(id => store.put<Conversation>('conversation', {
+            id,projectId:project.id,ownerId:user.id,title:'Prova approvazioni',messages:[],createdAt:now(),updatedAt:now()
+        }));
+        const select = ui.locator('#approval-mode');
+        const dialog = ui.locator('.automatic-approval-dialog[open]');
+        const open = async (id:string) => {
+            // Navigate as a new document so a hash change cannot race a position save.
+            await ui.goto('about:blank');
+            await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${id}`);
+            await select.waitFor();
+            await settled(ui);
+        };
+        try {
+            await ui.setViewportSize({width:1366,height:850});
+            await open(chats[0]!.id);
+            assert.equal(await select.inputValue(),'manual');
+            await select.selectOption('automatic');
+            await dialog.waitFor();
+            assert.equal(await select.inputValue(),'manual');
+            await layout(ui,'chat-approvals-1366');
+            await ui.keyboard.press('Escape');
+            await dialog.waitFor({state:'detached'});
+            assert.equal(await select.inputValue(),'manual');
+            await ui.setViewportSize({width:360,height:800});
+            await select.selectOption('automatic');
+            await layout(ui,'chat-approvals-360');
+            const buttons = await dialog.locator('.dialog-actions button').evaluateAll((items:HTMLElement[]) =>
+                items.map(item => item.getBoundingClientRect().toJSON()));
+            assert.equal(buttons.length,2);
+            assert.equal(buttons[0].y,buttons[1].y);
+            assert.ok(Math.abs(buttons[0].width-buttons[1].width)<1);
+            await dialog.getByRole('button',{name:'Attiva',exact:true}).click();
+            assert.equal(await select.inputValue(),'automatic');
+            await open(chats[1]!.id);
+            assert.equal(await select.inputValue(),'manual');
+            await open(chats[0]!.id);
+            assert.equal(await select.inputValue(),'automatic');
+            await select.selectOption('manual');
+            await ui.reload();
+            await select.waitFor();
+            await settled(ui);
+            assert.equal(await select.inputValue(),'manual');
+            return {widths:[1366,360],escapeCancels:true,inlineActions:true,otherChatManual:true,automaticAfterReload:true,manualAfterReload:true};
+        } finally {
+            await ui.close();
+            for (const chat of chats) store.remove('conversation',chat.id);
+        }
+    });
     await check('local-qwen4-gpu-reasoning-in-picker-and-saved-draft', async () => {
         const ui = await context.newPage(); observe(ui,'local-reasoning');
         const {store,catalog} = application!;

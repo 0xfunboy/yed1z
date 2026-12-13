@@ -679,6 +679,7 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   assert.match(ui.root.querySelector('#model-label')!.textContent!, /Claude Sonnet/);
   approval.value = 'automatic';
   approval.dispatchEvent(new ui.dom.window.Event('change'));
+  ui.click('.automatic-approval-dialog[open] .button.primary');
   assert.equal(approval.value, 'automatic');
   ui.click('#send'); await ui.flush();
   const workspaceRequest = api.calls.filter(entry => entry.method === 'POST' && entry.path.endsWith('/messages')).at(-1);
@@ -690,6 +691,7 @@ for (const native of [false, true]) test(`Claude personal uses the current chat 
   ui.click('dialog[open] [data-route-id="qwen"]');
   await ui.flush();
   assert.match(ui.root.querySelector('#model-label')!.textContent!, /Qwen/);
+  assert.equal(approval.value, 'automatic');
   assert.equal(ui.root.querySelector<HTMLOptionElement>('#mode-select [value=auto]')!.disabled, false);
 });
 

@@ -161,6 +161,7 @@ export class ControlRoom {
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
   private autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
   private nextApproval?: { key: string; destination: string; automatic: boolean; permissions: Run['permissions'] };
+  private readonly temporaryApprovals = new Map<string, string>();
   private inlineApprovalKey = '';
   private composerBlockerKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
@@ -367,6 +368,7 @@ export class ControlRoom {
       if (this.data) {
         if (changed) void this.restoreDesktopWorkspace();
         this.renderHome(); this.renderWorkingFolderTrigger(); this.workingFolderPickerRender?.(); this.updateWorkbench();
+        this.updateComposer();
       }
       this.syncEditorWorkspace();
       if (this.view === 'workspace') this.renderPage();
@@ -578,12 +580,20 @@ export class ControlRoom {
     this.q('#stop').addEventListener('click', () => { const run = this.stopTarget; if (run) void this.runAction(run, 'cancel'); });
     this.q('#add-developer').addEventListener('click', () => this.projectPeopleDialog());
     this.q('#attach-file').addEventListener('click', () => this.attachmentDialog('chat'));
-    this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
-      if (!this.operator || !this.project) return;
-      const automatic = (event.target as HTMLSelectElement).value === 'automatic';
-      this.nextApproval = { key:this.routingKey, destination:this.approvalDestination, automatic, permissions:{ write:automatic, commands:automatic, deploy:false } };
+    const approvalMode = this.q<HTMLSelectElement>('#approval-mode');
+    approvalMode.addEventListener('change', () => {
+      const selected = approvalMode.value;
+      // Restore the actual selection before showing the dialog. Closing it is always a cancellation.
       this.updateComposer();
+      if (!this.operator || !this.project || this.readingSharedChat || approvalMode.disabled) return;
+      if (selected === 'automatic') this.confirmAutomaticApproval();
+      else if (selected === 'manual') this.setChatApproval(false);
     });
+    const approvalChanged = (event: StorageEvent) => {
+      if (this.data && (!event.key || event.key === this.approvalStorageKey())) this.updateComposer();
+    };
+    this.win.addEventListener('storage', approvalChanged);
+    this.disposers.push(() => this.win.removeEventListener('storage', approvalChanged));
     this.q('#composer-context').addEventListener('click', () => this.composerContextDialog());
     this.q('#guest-login-btn').addEventListener('click', () => this.showLogin());
     const closeNavigation = () => this.setPanelOpen('sidebar', false);
@@ -738,11 +748,79 @@ export class ControlRoom {
   private get approvalDestination(): string {
     if (!this.project) return '';
     const workspace = conversationDestination(this.project, this.conversation);
-    return this.usesEditorWorkspace ? JSON.stringify([workspace, this.host?.localDevice, this.host?.trusted]) : workspace;
+    return this.usesEditorWorkspace ? JSON.stringify([workspace, this.host?.localDevice, this.host?.editorMachineIdentity,
+      this.host?.remoteName, this.host?.trusted, this.project.editorFolder ? undefined : this.editorHostFolder()?.path]) : workspace;
+  }
+  // Persist the UI choice only. The extension still issues a new, scoped proof for every turn.
+  private approvalStorageKey(project = this.projectId, chat = this.conversationId): string {
+    return 'yed1z.approval.' + JSON.stringify([this.host?.endpoint, this.data?.user.id, project, chat]);
+  }
+  private saveChatApproval(key: string, destination?: string): void {
+    try {
+      if (destination) this.win.localStorage.setItem(key, destination);
+      else this.win.localStorage.removeItem(key);
+      this.temporaryApprovals.delete(key);
+    } catch {
+      this.temporaryApprovals.set(key, destination ?? '');
+      this.toast(this.english ? 'Storage unavailable. This change only applies in this window.'
+        : 'Salvataggio non disponibile. La modifica vale solo in questa finestra.', true);
+    }
+  }
+  private get chatAutomatic(): boolean {
+    if (!this.operator || !this.project || !this.conversation || this.readingSharedChat ||
+        (this.usesEditorWorkspace && !this.host?.trusted)) return false;
+    const key = this.approvalStorageKey();
+    try {
+      const saved = this.temporaryApprovals.get(key) ?? this.win.localStorage.getItem(key);
+      return !!saved && saved === this.approvalDestination;
+    } catch { return false; }
+  }
+  private setChatApproval(automatic: boolean): void {
+    this.nextApproval = undefined;
+    if (this.conversationId) this.saveChatApproval(this.approvalStorageKey(), automatic ? this.approvalDestination : undefined);
+    else if (automatic) {
+      // A blank composer has no durable ID. Never reuse its choice for another new chat.
+      this.nextApproval = { key:this.routingKey, destination:this.approvalDestination, automatic, permissions:{write:true,commands:true,deploy:false} };
+    }
+    this.updateComposer();
+  }
+  private confirmAutomaticApproval(): void {
+    const epoch = this.identityEpoch, key = this.approvalStorageKey(), destination = this.approvalDestination;
+    const { dialog, body } = this.modal(this.english ? 'Enable automatic approvals?' : 'Attivare le approvazioni automatiche?',
+      this.english ? 'Only for this chat, until you switch back to Manual.' : 'La scelta vale solo per questa chat, finché non torni a Manuale.',
+      'automatic-approval-dialog');
+    const warning = this.usesEditorWorkspace
+      ? this.english ? 'Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions.'
+        : 'I comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.'
+      : this.english ? 'File changes and approved command recipes run without further confirmation. Releases require separate approval.'
+        : 'Le modifiche ai file e le ricette di comando autorizzate partono senza altre conferme. I rilasci richiedono un’approvazione separata.';
+    const identity = this.el('div', 'conversation-identity');
+    const title = this.el('p', '', shortConversationTitle(this.conversation?.title ?? '') || this.t('Nuova conversazione'));
+    title.prepend(this.icon('conversations'));
+    identity.append(title);
+    const location = this.chatWorkspace() ?? this.workspaceDestination(this.project!, this.usesEditorWorkspace);
+    const path = this.conversation?.editorChatFolder?.path ?? location.path;
+    if (path && location.kind !== 'missing') identity.append(this.conversationLocation(location, path));
+    const detail = this.el('p', '', warning);
+    const description = dialog.getAttribute('aria-describedby')!;
+    identity.id = description + '-chat';
+    detail.id = description + '-warning';
+    dialog.setAttribute('aria-describedby', [description, identity.id, detail.id].join(' '));
+    const actions = this.el('div', 'dialog-actions');
+    actions.append(this.button(this.t('Annulla'), () => dialog.close(), {className:'button subtle'}),
+      this.button(this.english ? 'Enable' : 'Attiva', () => {
+        if (!dialog.open) return;
+        dialog.close();
+        if (this.disposed || epoch !== this.identityEpoch || !this.operator || this.readingSharedChat ||
+            key !== this.approvalStorageKey() || destination !== this.approvalDestination || this.sending) return;
+        this.setChatApproval(true);
+      }, {className:'button primary'}));
+    body.append(identity, detail, actions);
   }
   private get currentApproval() {
     const choice = this.nextApproval;
-    return this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination ? choice : undefined;
+    if (this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination) return choice;
+    if (this.chatAutomatic) return { key:this.routingKey, destination:this.approvalDestination, automatic:true, permissions:{write:true,commands:true,deploy:false} };
   }
   private get approvalPermissions(): Run['permissions'] {
     return this.currentApproval?.permissions ?? { write:false, commands:false, deploy:false };
@@ -755,10 +833,6 @@ export class ControlRoom {
     const folder = this.conversation?.editorChatFolder;
     if (folder?.path && folder.directoryIdentity) return {path:folder.path, directoryIdentity:folder.directoryIdentity};
     if (!folder && !editor.deviceRoot && editor.path) return {path:editor.path};
-  }
-  private get editorApprovalNotice(): string {
-    return this.english ? 'For this request, local commands run without further confirmation. They can use the network and access files outside the folder with your permissions.'
-      : 'Per questa richiesta i comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.';
   }
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
@@ -2534,6 +2608,7 @@ export class ControlRoom {
   }
 
   private forgetConversation(conversation: Conversation): void {
+    this.saveChatApproval(this.approvalStorageKey(conversation.projectId, conversation.id));
     if (this.conversationId === conversation.id) {
       this.selectedAttachments = [];
       this.requestedSelection = undefined;
@@ -2663,6 +2738,17 @@ export class ControlRoom {
     this.conversationOptions(this.conversation, position);
   }
 
+  private conversationLocation(location: ChatWorkspace, path: string): HTMLElement {
+    const scope = this.el('div', 'conversation-tool-location');
+    this.setWorkspaceHue(scope, location.machineKey);
+    const machine = this.el('strong', '', displayWorkspacePart(location.machine ?? ''));
+    machine.prepend(this.icon(location.kind === 'editor' ? 'remote' : 'server'));
+    const folder = this.el('span');
+    folder.append(this.icon('folder'), this.el('code', '', displayWorkspacePart(path)));
+    scope.append(machine, folder);
+    return scope;
+  }
+
   private conversationOptions(conversation: Conversation | undefined, position?: ConversationMenuPosition): void {
     if (this.view !== 'control' || this.choosingHome) return;
     const { dialog, body } = this.modal(this.t('Impostazioni della conversazione'),
@@ -2788,14 +2874,8 @@ export class ControlRoom {
       const account = this.account(model?.accountId);
       const location = this.chatWorkspace();
       if (this.project?.id === conversation.projectId && location?.path && !location.blocked) {
-        const scope = this.el('div', 'conversation-tool-location');
+        const scope = this.conversationLocation(location, location.path);
         scope.id = title.id + '-location';
-        this.setWorkspaceHue(scope, location.machineKey);
-        const machine = this.el('strong', '', displayWorkspacePart(location.machine ?? ''));
-        machine.prepend(this.icon(location.kind === 'editor' ? 'remote' : 'server'));
-        const folder = this.el('span');
-        folder.append(this.icon('folder'), this.el('code', '', displayWorkspacePart(location.path)));
-        scope.append(machine, folder);
         identity.append(scope);
         dialog.setAttribute('aria-describedby', title.id + ' ' + scope.id);
         for (const {view, label, icon} of sharedFolderTools) {
@@ -3236,13 +3316,11 @@ export class ControlRoom {
       const attachmentCount = message.attachmentIds?.filter(id => this.data?.artifacts.some(artifact => artifact.id === id)).length;
       return this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
     };
-    const notice = this.el('div', 'composer-next', this.editorApprovalNotice);
     const syncSubmit = () => {
       save.disabled = !validText() || this.sending;
-      notice.hidden = !this.currentApproval?.automatic || !this.automaticEditorFolder(classifyEdit().intent);
     };
     text.addEventListener('input', syncSubmit);
-    form.append(this.field(this.english ? 'Your message' : 'Il tuo messaggio', text), notice, error, actions);
+    form.append(this.field(this.english ? 'Your message' : 'Il tuo messaggio', text), error, actions);
     body.append(form); syncSubmit(); text.focus();
     const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id && this.projectId === chat.projectId;
     form.addEventListener('submit', event => {
@@ -3448,12 +3526,11 @@ export class ControlRoom {
     this.updateReasoningSelect(route, guide);
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
-    if (this.nextApproval?.key === this.routingKey && !this.currentApproval) this.nextApproval = undefined;
-    const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), permissions = this.approvalPermissions;
+    if (this.nextApproval?.key === this.routingKey && (!this.operator || this.nextApproval.destination !== this.approvalDestination)) this.nextApproval = undefined;
+    const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), approval = this.currentApproval;
     const trash = intent.terminal?.kind === 'trash';
-    const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
-    const approveAutomatically = this.currentApproval?.automatic === true;
-    const editorNotice = !guide && this.automaticEditorFolder(intent) ? this.editorApprovalNotice : undefined;
+    const approveManually = !approval;
+    const approveAutomatically = approval?.automatic === true;
     this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
     approvalMode.disabled = this.sending || trash;
     approvalMode.options[0]!.textContent = this.t('Manuale');
@@ -3463,16 +3540,16 @@ export class ControlRoom {
     approvalMode.value = trash || approveManually ? 'manual' : approveAutomatically ? 'automatic' : 'custom';
     approvalMode.title = trash ? (this.english ? 'Approval for moving to trash' : 'Approvazione per lo spostamento nel cestino') : intent.terminal?.kind === 'recipe'
       ? (this.english ? 'Approval for this command' : 'Approvazione per questo comando')
-      : this.english ? 'Approvals for this request' : 'Approvazioni per questa richiesta';
+      : this.english ? 'Approvals for this chat' : 'Approvazioni per questa chat';
     this.q('#approval-label').textContent = this.t('Approvazioni');
-    this.q('#approval-mode-hint').textContent = editorNotice ?? (trash
+    this.q('#approval-mode-hint').textContent = trash
       ? (this.english ? 'Confirm the exact path before moving it to trash.' : 'Conferma il percorso prima di spostarlo nel cestino.') : intent.terminal?.kind === 'recipe'
-      ? (permissions.commands
+      ? (approval?.permissions.commands
         ? this.english ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
         : this.english ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
       : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.')
-      : approveAutomatically ? (this.english ? 'File changes and approved recipes run automatically for this request. Deployment requires separate approval.' : 'Per questa richiesta, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.')
-      : this.english ? 'This request uses your custom permissions.' : 'La richiesta usa le autorizzazioni personalizzate.');
+      : approveAutomatically ? (this.english ? 'Automatic approvals are on for this chat until you select Manual.' : 'Approvazioni automatiche attive per questa chat finché non scegli Manuale.')
+      : this.english ? 'This request uses your custom permissions.' : 'La richiesta usa le autorizzazioni personalizzate.';
     mode.title = personalChat
       ? account?.teamSubscription ? (this.english ? 'Team subscription' : 'Abbonamento del team')
         : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
@@ -3518,11 +3595,11 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     const next = this.q('#composer-next');
-    next.hidden = (!blocker && !editorNotice) || this.data?.user.id === 'guest';
-    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : editorNotice ?? '';
+    next.hidden = !blocker || this.data?.user.id === 'guest';
+    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : '';
     if (this.composerBlockerKey !== blockerKey) {
       next.replaceChildren();
-      if (blocker || editorNotice) next.append(this.el('span', '', blocker?.text ?? editorNotice));
+      if (blocker) next.append(this.el('span', '', blocker.text));
       if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
     this.composerBlockerKey = blockerKey;
@@ -6953,6 +7030,7 @@ export class ControlRoom {
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.draftEfforts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.serversPage = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
     this.autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 }; this.nextApproval = undefined;
+    this.temporaryApprovals.clear();
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
     this.root.querySelectorAll('dialog').forEach(dialog => dialog.close()); this.loginDialog = undefined;
     this.closeWorkingFolderPicker();
@@ -8499,7 +8577,10 @@ export class ControlRoom {
         this.showBanner(this.english ? 'The workspace changed. Review permissions for the new folder.' : 'La cartella è cambiata. Verifica le autorizzazioni per la nuova destinazione.', true);
         return;
       }
-      this.nextApproval = { key, destination, automatic:false, permissions:{write:checks.write!.checked,commands:checks.commands!.checked,deploy:checks.deploy!.checked} };
+      const { write, commands, deploy } = checks;
+      if (write!.checked !== permissions.write || commands!.checked !== permissions.commands || deploy!.checked !== permissions.deploy) {
+        this.nextApproval = { key, destination, automatic:false, permissions:{write:write!.checked,commands:commands!.checked,deploy:deploy!.checked} };
+      }
       this.autonomy = { maxParallel:Number(parallel.value), maxIterations:Number(iterations.value) };
       this.customParallel = !teamLimits || !inherit.checked;
       this.nextWorkspaceIsolation = executionTarget && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined;
@@ -8674,7 +8755,12 @@ export class ControlRoom {
           if (!viewing()) return;
           this.conversationId = conversation.id;
           thread = conversation.id;
-          if (approval?.key === `${projectId}/new` && this.nextApproval === approval) approval.key = `${projectId}/${thread}`;
+          if (approval?.key === `${projectId}/new` && this.nextApproval === approval) {
+            if (approval.automatic) {
+              this.saveChatApproval(this.approvalStorageKey(), approval.destination);
+              this.nextApproval = undefined;
+            } else approval.key = this.routingKey;
+          }
         }
         const request = { ...settings, text, mode: requestMode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) };
         const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;

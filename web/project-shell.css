@@ -294,6 +294,7 @@
 }
 .folder-menu-group { --group-space: 6px; }
 .conversation-settings-groups { --group-space: var(--room-group-gap); min-inline-size: 0; }
+.automatic-approval-dialog .conversation-identity { margin-block-end: var(--room-group-gap); }
 .conversation-identity {
   container: conversation-identity / inline-size;
   grid-column: 1 / -1; min-inline-size: 0; max-block-size: 40dvh; overflow-y: auto;

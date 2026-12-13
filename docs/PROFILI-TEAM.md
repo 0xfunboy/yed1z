@@ -567,14 +567,14 @@ finestra senza attività e verificare su `/health` il digest ripristinato.
 
 ## Interfaccia e approvazioni
 
-Il composer distingue **Modalità** e **Approvazioni**. In **Manuale**,
-quando serve una decisione, si possono leggere i dettagli e scegliere
-**Approva** o **Nega** sopra il campo di testo. In **Automatica**, le
-modifiche ai file e le ricette di comando autorizzate partono con la
-prossima missione. Il rilascio richiede una decisione separata. Il menu
-**Autonomia e limiti** permette di scegliere le singole autorizzazioni e
-i limiti della squadra. Dopo l’avvio di una missione la scelta rapida
-torna su **Manuale**.
+Ogni nuova chat parte in **Manuale**. Quando serve una decisione, leggi
+i dettagli e scegli **Approva** o **Nega** sopra il campo di testo.
+Per autorizzare le modifiche consentite e le ricette di comando, scegli
+**Approvazioni → Automatica** e conferma con **Attiva**. Il client ricorda la
+tua scelta per quella chat e quella destinazione finché non torni a
+**Manuale**. Le autorizzazioni personalizzate in **Autonomia e limiti**
+valgono per un solo invio. Il rilascio richiede una decisione separata.
+[Guida alle approvazioni](GUIDA-PRODOTTO.md#controllare-squadra-task-e-approvazioni)
 
 Su Web e VS Code, messaggi, stato del lavoro e composer condividono la
 stessa larghezza. Nei pannelli stretti i comandi usano due righe. Sul Web
