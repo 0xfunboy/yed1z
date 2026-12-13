@@ -6377,14 +6377,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Aprire e gestire un terminale", "Open and manage a terminal"),
       destination: "terminal",
       action: c("Apri Terminale", "Open Terminal"),
-      keywords: "terminale shell PTY sessioni scorciatoie tasti rapidi tab escape Ctrl+C ssh",
+      keywords: "terminale shell PTY sessioni scorciatoie tasti rapidi tab escape Ctrl+C ssh PowerShell Bash zsh Windows run_command",
       summary: c("Il terminale di YED1Z apre una sessione interattiva nella cartella selezionata sul server o sul PC locale in VS Code.", "The YED1Z terminal opens an interactive session in the selected folder on a server or on your local PC in VS Code."),
       steps: [
         c("Apri Terminale dalla barra a sinistra. Controlla server e percorso, poi scegli Apri. In Esplora file puoi usare Apri terminale qui sulla cartella desiderata.", "Open Terminal from the activity bar. Check the server and path, then choose Open. In Explorer you can use Open terminal here on the folder you want."),
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC, scrivi i comandi e leggi i risultati direttamente in YED1Z. La chat esegue i propri comandi in un ambiente Linux isolato, se disponibile. Sopra la risposta apri Attivit\xE0 \u2192 Passaggi e scegli il comando.", "On This PC, type commands and read output directly in YED1Z. Chat runs its own commands in an isolated Linux environment when available. Above the reply, open Activity \u2192 Steps and choose a command.")
+      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Per i comandi nativi controlla la proposta in chat e conferma in VS Code. Il processo pu\xF2 usare rete e file con i tuoi permessi. Trovi il risultato in Attivit\xE0 \u2192 Passaggi.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. For native commands, review the proposal in chat and confirm in VS Code. The process can access files and the network with your permissions. Check Activity \u2192 Steps for the result.")
     },
     {
       id: "ssh-alias-import",
