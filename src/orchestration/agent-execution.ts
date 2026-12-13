@@ -382,6 +382,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const editorOS = target?.kind==='editor' && target.editorPlatform
             ? {win32:'Windows',darwin:'macOS',linux:'Linux'}[target.editorPlatform] : undefined;
         const nativeShell = target && editorNativeAvailable(target) ? target.editorShell : undefined;
+        const automaticEditor = target?.kind==='editor' && !!run.spec?.editorWorkspace?.sessionId && run.permissions.commands;
         const terminalIntent = nativeShell && workspaceActions && !run.spec?.terminal ? workspaceTerminalRequest(run.goal) : undefined;
         const requestedCommand = terminalIntent?.kind==='recipe' ? terminalIntent.command : undefined;
         const controlledCommandProposals = () => !toolReadOnly && ['admin','operator'].includes(this.store.require<User>('user',user.id).role);
@@ -448,12 +449,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('YED1Z already performed the requested web lookup for this turn. Use the new WEB SEARCH EXCERPTS and their provenance below, cite the relevant URLs, and distinguish documented facts from gaps in the evidence. Earlier statements about missing web access refer to past turns.');
             if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
+            else if (automaticEditor && tools.some(tool=>tool.name==='run_command')) {
+                instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for necessary steps without asking the user to confirm them in prose. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
+            }
             else if (nativeCommands) {
                 instructions.push('Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.');
-                if (target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.');
             }
             else if (target?.kind==='editor' && !target.commandSandbox) instructions.push('Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.');
             else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
+            if (nativeCommands && target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.');
             if (commandCapabilityReason) instructions.push('Current command capability is unavailable: '+commandCapabilityReason+'. Configured recipes, if offered, retain their separate authorization. Report this limitation rather than inventing terminal execution.');
             instructions.push('Only successful tool-result receipts establish that an action happened. Do not invent tool outputs, file contents, status or paths. If a call fails or is denied, use its error to revise the next call or explain the unresolved task; do not claim success. Never replay a completed or uncertain mutation.');
             if (workspaceChangeRequired) instructions.push('This turn requests a workspace change. A final answer requires a successful mutation receipt from this run and destination. Read-only observations, earlier turns, retrieved documents, proposed prose and invented receipt IDs cannot fulfill it. An approval exists only when the coordinator creates it from a structured tool call.');
@@ -542,7 +546,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const names = effectiveTools().map(tool=>tool.name);
             const text = names.length ? 'Strumenti disponibili per questo turno di chat:\n\n' + names.map(name=>{
                 const command = name==='run_command' && nativeShell
-                    ? ' · '+editorOS+' · '+(target?.editorPlatform==='win32' ? 'PowerShell' : path.posix.basename(nativeShell))+' · approvazione per ogni comando'
+                    ? ' · '+editorOS+' · '+(target?.editorPlatform==='win32' ? 'PowerShell' : path.posix.basename(nativeShell))+
+                        (automaticEditor ? ' · approvazione automatica per questa richiesta' : ' · approvazione per ogni comando')
                     : '';
                 return '- `'+name+'`'+command;
             }).join('\n') :
@@ -1065,7 +1070,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls &&
                     /^\x60{3}[\w-]*\r?\n([^\r\n]+)\r?\n\x60{3}$/u.exec(reply.text.trim())?.[1]?.trim()===requestedCommand) {
                     output='';
-                    messages.push({role:'system',content:'The user requested execution. The code block was only an example and did not execute. If safe and appropriate, propose run_command using the current tool schema and wait for explicit approval. Otherwise explain the limitation.'});
+                    messages.push({role:'system',content:'The user requested execution. The code block was only an example and did not execute. If safe and appropriate, propose run_command using the current tool schema and wait for the actual process receipt. Otherwise explain the limitation.'});
                     this.emit(run,'task.completion_retry','Il comando è stato riportato come testo. Richiesta una proposta da approvare.',{},task.id);
                     continue;
                 }
@@ -1212,6 +1217,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     resultTool = completed
                         ? { ok: true, output: 'This operation was already performed. Inspect the workspace before taking further action.', evidence: [] }
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
+                            automaticTurn:automaticEditor && call.name==='run_command' ? this.editorCommandTurn(run) : undefined,
                             assertReadable:()=>{
                                 assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
                                 if (inspectingFiles) this.workbench.inspectConversationTool(user,project,call.name,args);
@@ -1224,7 +1230,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 catch (error) {
                     const code = String((error as { code?: string }).code);
                     // The editor wraps any loss *after* local confirmation as REMOTE_UNCERTAIN.
-                    const notStarted = !!nativeCommand && ['EDITOR_COMMAND_NOT_STARTED','EDITOR_OFFLINE','COMMAND_SANDBOX_UNAVAILABLE'].includes(code);
+                    const notStarted = target?.kind==='editor' && call.name==='run_command' &&
+                        ['EDITOR_COMMAND_NOT_STARTED','EDITOR_AUTOMATIC','EDITOR_OFFLINE','COMMAND_SANDBOX_UNAVAILABLE'].includes(code);
                     if (uncertainCodes.has(code) || operation?.state === 'running' && !notStarted) {
                         if (operation) this.finishOperation(run, operation, 'uncertain');
                         action.status = 'uncertain';

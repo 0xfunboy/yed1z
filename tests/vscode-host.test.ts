@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import {desktopWorkingRoot,selectedDirectory} from '../src/execution/editor-files.ts';
+import {desktopWorkingRoot,editorChatDirectory,selectedDirectory} from '../src/execution/editor-files.ts';
 import {machineFingerprint} from '../src/execution/workbench-fs.ts';
 import type {EditorJob, EditorJobResult, EditorMount} from '../src/editor-workspace-protocol.ts';
 
@@ -364,9 +364,9 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(((await choose('restore')).data as {path:string}).path,home);
   assert.equal(deliveries.length,sent);
 });
-test('editor native consent declines once, binds to the current connection and still confirms each allowed command',async t=>{
+test('editor native consent in manual mode prompts for every command in the same folder and after reconnection',async t=>{
   const {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose}=await editorConsentFixture(t,{
-    choose:(count,_once,folder)=>count===2?folder:undefined
+    choose:(count,once)=>count===2 || count===3 ? once : undefined
   });
   await sessions.connect(client,projectId);
   await h.wait(()=>receipts.length===3);
@@ -377,13 +377,13 @@ test('editor native consent declines once, binds to the current connection and s
   sessions.dispose();
   assert.ok(shells.length===2 && shells.every(shell=>typeof shell==='string' && path.isAbsolute(shell)));
   assert.deepEqual(confirmations,['2-approved','3-approved']);
-  assert.equal(prompts.length,3);
+  assert.equal(prompts.length,4);
   for(const detail of prompts){
     assert.ok(detail.includes('Cartella di avvio    '+mount.path));
     assert.ok(detail.includes('Programma    '+await realpath(process.execPath)));
     assert.equal(detail.split('console.log("native receipt")').length,2);
     assert.match(detail,/senza isolamento/);
-    assert.match(detail,/fino alla disconnessione/);
+    assert.doesNotMatch(detail,/fino alla disconnessione|Consenti per questa cartella/);
   }
   assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
     ['denied','native receipt','native receipt','denied']);
@@ -413,8 +413,8 @@ test('editor native consent expiry and cancellation release polling and late cho
   t.mock.timers.tick(4000);
   await h.wait(()=>prompts.length===3);
   assert.match((receipts[1] as {error:string}).error,/Richiesta interrotta/);
-  stale.resolve('Consenti per questa cartella');
-  cancelled.resolve('Consenti per questa cartella');
+  stale.resolve('Solo questo comando');
+  cancelled.resolve('Solo questo comando');
   t.mock.timers.tick(4000);
   assert.deepEqual(checks,['2-approved','3-approved']);
   assert.deepEqual(confirmations,[]);
@@ -427,28 +427,148 @@ test('editor native consent expiry and cancellation release polling and late cho
     ['native receipt','denied']);
 });
 
+test('editor native consent automatic mode binds to one submitted turn, clears on completion and never trusts a webview proof',async t=>{
+  const runId='run_'+'a'.repeat(32),otherRun='run_'+'b'.repeat(32),conversationId='chat';
+  const sent:Array<{editorScope:{automaticTurn?:string};[key:string]:unknown}>=[];
+  const endpoint=await server(t,async(req,res)=>{
+    if(req.url==='/api/bootstrap'){
+      res.end(JSON.stringify({runs:[{projectId:'local-consent',id:runId,status:'succeeded'}]}));return;
+    }
+    let raw='';
+    for await(const chunk of req)raw+=chunk;
+    const body=JSON.parse(raw);
+    sent.push(body);
+    res.statusCode=body.text==='failed'?409:202;
+    res.end(JSON.stringify({id:runId,conversationId}));
+  });
+  const {h,sessions,mount,client,projectId,confirmations,prompts,receipts,submit}=await editorConsentFixture(t,{
+    endpoint,choose:()=>undefined
+  });
+  h.connect(endpoint);
+  await sessions.connect(client,projectId);
+  let index=0;
+  const send=(changes:Record<string,unknown>={},action='messages')=>h.send({type:'api',id:String(++index),method:'POST',path:'/api/conversations/chat/'+action,
+    body:{text:'status',editorProjectId:projectId,editorScope:{automaticTurn:'forged'},automaticTurn:'forged',
+      editorAutomatic:{path:mount.path},permissions:{commands:true},...changes}});
+  for(const changes of [{permissions:{commands:false}},{permissions:{commands:'true'}},{editorProjectId:undefined},
+    {editorAutomatic:{path:mount.path,directoryIdentity:'changed'}},{editorAutomatic:{path:path.dirname(mount.path)}}])
+    assert.equal((await send(changes)).ok,false);
+  h.vscode.workspace.isTrusted=false;
+  assert.equal((await send()).ok,false);
+  h.vscode.workspace.isTrusted=true;
+  assert.equal(sent.length,0);
+  assert.equal((await send()).ok,true);
+  const turn={id:sent[0].editorScope.automaticTurn!,runId,conversationId};
+  assert.match(turn.id,/^[a-f0-9]{32}$/);
+  assert.ok(!JSON.stringify(h.posts).includes(turn.id) && !JSON.stringify([...h.state]).includes(turn.id));
+  assert.equal((await send({editorAutomatic:undefined})).ok,true);
+  assert.equal(sent[1].editorScope.automaticTurn,undefined);
+  assert.equal((await send({text:'failed'},'rewrite')).status,409);
+  assert.match(sent[2].editorScope.automaticTurn!,/^[a-f0-9]{32}$/);
+  assert.notEqual(sent[2].editorScope.automaticTurn,turn.id);
+  for(const input of sent)for(const field of ['automaticTurn','editorProjectId','editorAutomatic'])assert.ok(!(field in input));
+  submit('1',{...turn,runId:otherRun});
+  submit('2',{...turn,conversationId:'unrelated'});
+  submit('3',{...turn,id:sent[2].editorScope.automaticTurn!});
+  submit('4',turn);
+  submit('5',turn);
+  submit('6'); // a manual job in the same folder still needs the operator
+  await h.wait(()=>receipts.length===6);
+  assert.equal((await h.send({type:'api',id:'bootstrap',method:'GET',path:'/api/bootstrap'})).ok,true);
+  submit('7',turn);
+  await h.wait(()=>receipts.length===7);
+  sessions.dispose();
+  assert.deepEqual(confirmations,['4-approved','5-approved']);
+  assert.equal(prompts.length,1);
+  assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
+    ['denied','denied','denied','native receipt','native receipt','denied','denied']);
+});
+
+test('editor native consent on This PC pins queued automatic jobs to the chosen folder, first run and session',async t=>{
+  let id='';
+  const endpoint=await server(t,async(req,res)=>{
+    let raw='';
+    for await(const chunk of req)raw+=chunk;
+    id=JSON.parse(raw).editorScope.automaticTurn;
+    res.end(JSON.stringify({queued:true,id:'queue-id'}));
+  });
+  const {h,sessions,mount,client,projectId,confirmations,prompts,receipts,submit}=await editorConsentFixture(t,{
+    endpoint,deviceRoot:true,choose:()=>undefined
+  });
+  h.connect(endpoint);
+  await sessions.connect(client,projectId);
+  const work=path.join(mount.path,'Work'),other=path.join(mount.path,'Other');
+  await mkdir(work);await mkdir(other);
+  const folder=await editorChatDirectory(mount,work),sibling=await editorChatDirectory(mount,other);
+  let index=0;
+  const send=(editorAutomatic:unknown)=>h.send({type:'api',id:String(++index),method:'POST',path:'/api/conversations/chat/messages',
+    body:{editorProjectId:projectId,editorScope:null,editorAutomatic,permissions:{commands:true},queue:{id:'queue-id'}}});
+  for(const choice of [{path:work},{path:work,directoryIdentity:sibling.directoryIdentity},{path:mount.path,directoryIdentity:mount.directoryIdentity}])
+    assert.equal((await send(choice)).ok,false);
+  assert.equal(id,'');
+  assert.equal((await send({path:work,directoryIdentity:folder.directoryIdentity})).ok,true);
+  assert.match(id,/^[a-f0-9]{32}$/);
+  const turn={id,runId:'run_'+'1'.repeat(32),conversationId:'chat'},another={...turn,runId:'run_'+'2'.repeat(32)};
+  submit('1',another,sibling);
+  submit('2',turn,folder);
+  submit('3',another,folder);
+  await h.wait(()=>receipts.length===3);
+  await rename(work,path.join(mount.path,'Previous'));await mkdir(work);
+  const replacement=await editorChatDirectory(mount,work);
+  submit('4',turn,replacement);
+  await h.wait(()=>receipts.length===4);
+  sessions.dispose();
+  await rm(work,{recursive:true});await rename(path.join(mount.path,'Previous'),work);
+  submit('5',turn,folder);
+  await sessions.connect(client,projectId);
+  await h.wait(()=>receipts.length===5);
+  sessions.dispose();
+  assert.deepEqual(confirmations,['2-approved']);
+  assert.equal(prompts.length,0);
+  assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
+    ['denied','native receipt','denied','denied','denied']);
+});
+
 async function editorConsentFixture(t:test.TestContext,options:{
-  choose(count:number,once:string,folder:string):string|undefined|Promise<string>;
+  choose(count:number,once:string):string|undefined|Promise<string>;
+  endpoint?:string;
+  deviceRoot?:boolean;
   consentMs?(id:string):number;
   confirm?(input:Record<string,unknown>):void|Promise<void>;
 }){
   const h=await host(t,true), directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-consent-'));
   t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:3}));
-  const endpoint='http://127.0.0.1:19876',projectId='local-consent',key='c'.repeat(64);
+  const endpoint=options.endpoint??'http://127.0.0.1:19876',projectId='local-consent',key='c'.repeat(64);
+  if(options.deviceRoot){
+    const variable=process.platform==='win32'?'USERPROFILE':'HOME',previous=process.env[variable];
+    process.env[variable]=await realpath(directory);
+    t.after(()=>{if(previous===undefined)delete process.env[variable];else process.env[variable]=previous;});
+    Object.assign(h.vscode.env,{uiKind:h.vscode.UIKind.Desktop,machineId:'pc'});
+  }
   const preference='yed1z.editor-workspace.'+createHash('sha256').update(endpoint).digest('hex')+'/'+projectId;
   const sessions=(h.instance as unknown as {editorSessions:{device():Promise<string>;connect(client:unknown,id:string):Promise<unknown>;dispose():void}}).editorSessions;
-  const mount:EditorMount={...await selectedDirectory(directory),host:os.hostname(),device:await sessions.device(),
+  const mount:EditorMount={...await selectedDirectory(directory,options.deviceRoot),...(options.deviceRoot?{deviceRoot:true}:{}),host:os.hostname(),device:await sessions.device(),
     platform:process.platform as EditorMount['platform'],keyDigest:createHash('sha256').update(key).digest('hex')};
   h.state.set(preference,mount);h.secrets.set(preference,key);
   const prompts:string[]=[],confirmations:string[]=[],receipts:EditorJobResult[]=[],shells:unknown[]=[];
-  Object.assign(h.vscode.window,{showWarningMessage:async(_title:string,dialog:{detail:string},once:string,folder:string)=>{
+  Object.assign(h.vscode.window,{showWarningMessage:async(_title:string,dialog:{detail:string},...actions:string[])=>{
+    assert.deepEqual(actions,['Solo questo comando']);
     prompts.push(dialog.detail);
-    return options.choose(prompts.length,once,folder);
+    return options.choose(prompts.length,actions[0]);
   }});
   const propose=(id:string):EditorJob=>({id,operationId:'op_'+id.padStart(32,'0'),expiresAt:Date.now()+60_000,
     operation:{kind:'process',executable:process.execPath,args:['-e','console.log("native receipt")']}});
-  const queue=['1','2','3'].map(propose);
+  const queue=(options.endpoint?[]:['1','2','3']).map(propose);
+  const automatic=new Map<string,EditorJob['automaticTurn']>();
+  const pending=new Map<string,EditorJob>();
+  let wake:(()=>void)|undefined;
+  function submit(id:string,turn?:EditorJob['automaticTurn'],folder?:EditorJob['folder']){
+    queue.push({...propose(id),folder});
+    automatic.set(id,turn);
+    wake?.();
+  }
   const client={endpoint,editorRequest:async(_id:string,action:string,input:Record<string,unknown>,signal:AbortSignal)=>{
+    if(action==='poll')assert.equal(input.automaticCommands,true);
     if(action==='poll'&&input.wait===false){shells.push(input.nativeShell);return {};}
     if(action==='disconnect')return {};
     if(action==='confirm'){
@@ -459,15 +579,21 @@ async function editorConsentFixture(t:test.TestContext,options:{
     if(action==='complete'){
       const value=input.value as EditorJobResult;
       if('result' in value && value.approval){
-        const job=propose(String(input.jobId));
-        queue.unshift({...job,id:job.id+'-approved',approvalDigest:value.approval.digest,consentMs:options.consentMs?.(job.id)});
+        const job=pending.get(String(input.jobId))!;
+        queue.unshift({...job,id:job.id+'-approved',automaticTurn:automatic.get(job.id),approvalDigest:value.approval.digest,consentMs:options.consentMs?.(job.id)});
       }else receipts.push(value);
       return {};
     }
-    if(queue.length)return {job:queue.shift()};
-    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    if(!queue.length)await new Promise<void>((resolve,reject)=>{
+      const cancel=()=>reject(signal.reason);
+      signal.addEventListener('abort',cancel,{once:true});
+      wake=()=>{signal.removeEventListener('abort',cancel);wake=undefined;resolve();};
+    });
+    const job=queue.shift()!;
+    pending.set(job.id,job);
+    return {job};
   }};
-  return {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose};
+  return {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose,submit};
 }
 
 for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{

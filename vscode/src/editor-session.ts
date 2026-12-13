@@ -19,7 +19,11 @@ type Selection = { id: string; endpoint: string; generation: number } & (
     { key: string; mount: EditorMount; recommendation?: undefined } |
     { directoryIdentity: string; recommendation: Extract<EditorProjectFolderChoice, { editor: object }> }
 );
-type Connection = { id: string; key: string; stop: AbortController; ready: Promise<void> };
+type AutomaticTurn = {conversationId:string; path:string; directoryIdentity:string; runId?:string};
+type Connection = {
+    id: string; key: string; stop: AbortController; ready: Promise<void>;
+    endpoint: string; mount: EditorMount; turns: Map<string,AutomaticTurn>;
+};
 type DesktopScope = {
     generation: number;
     device: string;
@@ -30,11 +34,8 @@ type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:Edi
 
 async function nativeConsent(detail: string, signal: AbortSignal, waitMs: number) {
     signal.throwIfAborted();
-    const once='Solo questo comando',folder='Consenti per questa cartella';
-    const prompt=vscode.window.showWarningMessage('Eseguire il comando su questo PC?',{
-        modal:true,
-        detail:'Con «Consenti per questa cartella» approverai i prossimi comandi solo in chat fino alla disconnessione.\n\n'+detail
-    },once,folder);
+    const once='Solo questo comando';
+    const prompt=vscode.window.showWarningMessage('Eseguire il comando su questo PC?',{modal:true,detail},once);
     // VS Code cannot dismiss a native dialog via its API. Release the poller
     // on expiry or cancellation, and never apply a late choice to another job.
     const done=new AbortController();
@@ -42,12 +43,26 @@ async function nativeConsent(detail: string, signal: AbortSignal, waitMs: number
         const timeout=delay(waitMs,undefined,{signal:AbortSignal.any([signal,done.signal])}).then(()=>{
             throw new Error('La conferma in VS Code è scaduta. Il comando non è stato eseguito.');
         });
-        const choice=await Promise.race([prompt,timeout]);
-        return choice===once ? 'once' : choice===folder ? 'folder' : undefined;
+        return await Promise.race([prompt,timeout])===once;
     } catch (error) {
         signal.throwIfAborted();
         throw error;
     } finally { done.abort(); }
+}
+
+function bindRun(turn:AutomaticTurn, runId:unknown): boolean {
+    if(typeof runId!=='string' || !/^run_[a-f0-9]{32}$/u.test(runId))return false;
+    turn.runId ??= runId;
+    return turn.runId===runId;
+}
+
+function matchesAutomaticTurn(connection:Connection,job:EditorJob): boolean {
+    const claim=job.automaticTurn, folder=job.folder ?? connection.mount;
+    if(!claim)return false;
+    const turn=connection.turns.get(claim.id);
+    return !!turn && job.operation.kind==='process' && !!job.approvalDigest &&
+        turn.conversationId===claim.conversationId && turn.path===folder.path &&
+        turn.directoryIdentity===folder.directoryIdentity && bindRun(turn,claim.runId);
 }
 
 async function observeRegisteredDirectory(selectedPath: string) {
@@ -352,6 +367,46 @@ export class EditorSessions {
         if (!paired) throw new Error('Questa radice è già collegata. Riapri la conversazione nel profilo VS Code che conserva la chiave del dispositivo.');
     }
 
+    // Keep an explicit automatic choice in this extension host. Never persist
+    // it in settings or infer it from a project's default permissions.
+    async prepareAutomatic(client:GatewayClient, projectId:string, conversationId:string, selected:unknown) {
+        secureEditorEndpoint(client.endpoint);
+        const {path,directoryIdentity}=(selected ?? {}) as Record<string,unknown>;
+        if(typeof path!=='string' || !path || path.length>4096 || path.includes('\0'))
+            throw new Error('Scegli una cartella prima di autorizzare i comandi automatici.');
+        const proof=await this.connect(client,projectId);
+        const connection=this.connections.get(projectId);
+        if(!connection || connection.id!==proof.sessionId || (!connection.mount.nativeShell && !connection.mount.commandSandbox) ||
+            connection.mount.device!==await this.device())
+            throw new Error('Ricollega la cartella su questo computer.');
+        const {mount,turns}=connection;
+        const folder=mount.deviceRoot ? await editorChatDirectory(mount,path) : mount;
+        if(!vscode.workspace.isTrusted || connection.stop.signal.aborted || this.connections.get(projectId)!==connection ||
+            folder.path!==path || (mount.deviceRoot && path===mount.path) ||
+            ((mount.deviceRoot || directoryIdentity!==undefined) && folder.directoryIdentity!==directoryIdentity))
+            throw new Error('La cartella della conversazione è cambiata. Verifica la destinazione prima di inviare.');
+        const id=randomBytes(16).toString('hex');
+        const turn:AutomaticTurn={conversationId,path,directoryIdentity:folder.directoryIdentity};
+        // Bound orphaned entries if the event stream missed a completed run.
+        if(turns.size>=256)turns.delete(turns.keys().next().value!);
+        turns.set(id,turn);
+        return {
+            proof:{...proof,automaticTurn:id},
+            finish:(response?:unknown)=>{
+                // A queued message has no run yet. Its first matching job pins the run.
+                const run=response as {queued?:unknown;id?:unknown} | null;
+                if(run?.queued!==true && !bindRun(turn,run?.id))turns.delete(id);
+            }
+        };
+    }
+
+    observeRun(projectId:unknown,runId:unknown,status:unknown) {
+        if(typeof projectId!=='string' || typeof runId!=='string' || typeof status!=='string' ||
+            !['succeeded','failed','cancelled','interrupted'].includes(status))return;
+        const turns=this.connections.get(projectId)?.turns;
+        if(turns)for(const [id,turn] of turns)if(turn.runId===runId)turns.delete(id);
+    }
+
     async connect(client: GatewayClient, projectId: string): Promise<{sessionId:string;key:string;path:string;directoryIdentity:string}> {
         if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile la finestra di VS Code per lavorare sui file.');
         const generation=this.generation,lifetime=this.lifetime.signal;
@@ -369,8 +424,16 @@ export class EditorSessions {
         assertCurrent();
         if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error('La cartella del progetto è cambiata.');
         const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
+        const reuse=async(connection:Connection)=>{
+            await connection.ready;
+            assertCurrent();
+            if(connection.endpoint!==client.endpoint || connection.key!==key || connection.mount.path!==proof.path ||
+                connection.mount.directoryIdentity!==proof.directoryIdentity || connection.stop.signal.aborted)
+                throw new Error('Il collegamento della cartella è cambiato. Riapri la conversazione.');
+            return {sessionId:connection.id,key,...proof};
+        };
         const started = this.connections.get(projectId);
-        if (started) { await started.ready;assertCurrent();return {sessionId:started.id,key:started.key,...proof}; }
+        if (started) return reuse(started);
         if(mount.platform!==process.platform) throw new Error('Il sistema operativo è cambiato. Collega di nuovo la cartella da Questo PC.');
         mount.commandSandbox=await commandSandboxAvailable(AbortSignal.any([lifetime,AbortSignal.timeout(6000)])).catch(()=>false)?COMMAND_SANDBOX:undefined;
         // A registered mount alone cannot authorize an unsandboxed command.
@@ -379,20 +442,20 @@ export class EditorSessions {
         assertCurrent();
         if(mount.deviceRoot && !supportsLocalProjectFolders())throw new Error('Apri il progetto in una finestra desktop locale.');
         const concurrent=this.connections.get(projectId);
-        if(concurrent){await concurrent.ready;assertCurrent();return {sessionId:concurrent.id,key:concurrent.key,...proof};}
+        if(concurrent)return reuse(concurrent);
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
         const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,nativeShell:mount.nativeShell??null,filenameSearch:true};
-        const permittedFolders=new Set<string>();
-        const ready = client.editorRequest(projectId,'poll',{...auth,wait:false},stop.signal).then(()=>{});
-        const connection = {id,key,stop,ready};
+        const poll={...auth,automaticCommands:true};
+        const ready = client.editorRequest(projectId,'poll',{...poll,wait:false},stop.signal).then(()=>{});
+        const connection:Connection = {id,key,stop,ready,endpoint:client.endpoint,mount,turns:new Map()};
         this.connections.set(projectId,connection);
         void ready.then(async()=>{
             while (!stop.signal.aborted && vscode.workspace.isTrusted) {
                 try {
-                    const {job} = await client.editorRequest<{job:EditorJob|null}>(projectId,'poll',auth,stop.signal);
+                    const {job} = await client.editorRequest<{job:EditorJob|null}>(projectId,'poll',poll,stop.signal);
                     if (!job) continue;
                     const processJob=job.operation.kind==='process',jobStop=new AbortController();
-                    const consentMs=processJob && job.approvalDigest && mount.nativeShell && job.consentMs &&
+                    const consentMs=processJob && job.automaticTurn===undefined && job.approvalDigest && mount.nativeShell && job.consentMs &&
                         Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
                     const lifetime=job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
                     const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
@@ -415,15 +478,12 @@ export class EditorSessions {
                     try {
                         value = await executeEditorJob(mount,projectId,job,signal,async proposal=>{
                             assertCurrent();
-                            const folder=job.folder ?? mount;
-                            const identity=JSON.stringify([folder.path,folder.directoryIdentity]);
-                            let remember=false;
-                            if(processJob && mount.nativeShell && !permittedFolders.has(identity)) {
+                            if(job.automaticTurn!==undefined) {
+                                if(!matchesAutomaticTurn(connection,job))return false as const;
+                            } else if(processJob && mount.nativeShell) {
                                 awaitingConsent=consentMs>0;
                                 try {
-                                    const choice=await nativeConsent(proposal.detail,signal,consentMs||lifetime);
-                                    if(!choice)return false as const;
-                                    remember=choice==='folder';
+                                    if(!await nativeConsent(proposal.detail,signal,consentMs||lifetime))return false as const;
                                 } finally { awaitingConsent=false; }
                             }
                             signal.throwIfAborted();
@@ -431,7 +491,7 @@ export class EditorSessions {
                             await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
                             signal.throwIfAborted();
                             assertCurrent();
-                            if(remember)permittedFolders.add(identity);
+                            if(job.automaticTurn!==undefined && !matchesAutomaticTurn(connection,job))return false as const;
                             confirmed=true;
                         });
                     } finally { if(pulse)clearInterval(pulse); }
@@ -442,6 +502,7 @@ export class EditorSessions {
                 }
             }
         }).catch(()=>{}).finally(()=>{
+            connection.turns.clear();
             if (this.connections.get(projectId) === connection) this.connections.delete(projectId);
             void client.editorRequest(projectId,'disconnect',auth,AbortSignal.timeout(4000)).catch(()=>{});
         });
@@ -457,7 +518,10 @@ export class EditorSessions {
         this.selection = undefined;
         this.desktopAccount = undefined;
         this.desktopChoice = undefined;
-        for (const connection of this.connections.values()) connection.stop.abort();
+        for (const connection of this.connections.values()) {
+            connection.turns.clear();
+            connection.stop.abort();
+        }
         this.connections.clear();
     }
 }

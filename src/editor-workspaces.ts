@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import type { Project, User } from './contracts.ts';
+import type { Project, Run, User } from './contracts.ts';
+import type { EditorAutomaticTurn } from './editor-workspace-protocol.ts';
 import type { Store } from './store.ts';
 import type { EditorExecutionScope } from './workbench-types.ts';
 import type { ExecutionRequest, ExecutionTarget } from './execution/types.ts';
@@ -30,6 +31,9 @@ interface Channel {
     seen: number;
     commandSandbox?: 'linux-bwrap-v1';
     nativeShell?: string;
+    automaticCommands?: boolean;
+    usedTurns?: Set<string>;
+    turns?: Map<string, EditorAutomaticTurn & { mode:string; directoryIdentity:string; path:string }>;
     filenameSearch?: boolean;
     pending?: Pending;
     wake?: () => void;
@@ -118,6 +122,7 @@ export class EditorWorkspaces {
         const mount=this.store.require<BoundMount>('editor-mount',mountId(projectId));
         if ('commandSandbox' in input) channel.commandSandbox=mount.platform==='linux' && input.commandSandbox==='linux-bwrap-v1' ? 'linux-bwrap-v1' : undefined;
         channel.nativeShell=!channel.commandSandbox && validEditorShell(mount.platform,input.nativeShell) ? input.nativeShell : undefined;
+        channel.automaticCommands = input.automaticCommands === true;
         if ('filenameSearch' in input) channel.filenameSearch=input.filenameSearch===true;
         channel.seen = Date.now();
         if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
@@ -223,15 +228,21 @@ export class EditorWorkspaces {
         return input.folder === null ? undefined : this.checkedFolder(mount,input.folder);
     }
 
-    scope(user: User, project: Project, session?: string, selection?: EditorChatFolder): EditorExecutionScope {
+    scope(user: User, project: Project, session?: string, selection?: EditorChatFolder, automaticTurn?: unknown): EditorExecutionScope {
         const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
         assert(project.ownerId === user.id && mount,403,'EDITOR_ACCESS','Il progetto è collegato alla finestra del titolare.');
         const channel = this.channels.get(project.id);
         assert(channel && session === channel.id && Date.now() - channel.seen <= freshness,
             409,'EDITOR_OFFLINE','Apri il progetto in YED1Z su VS Code e lascia attiva la finestra collegata.');
         const folder = selection && this.checkedFolder(mount,selection);
+        if (automaticTurn !== undefined) {
+            assert(typeof automaticTurn==='string' && /^[a-f0-9]{32}$/u.test(automaticTurn) &&
+                channel.automaticCommands && (channel.commandSandbox || channel.nativeShell) && (!mount.deviceRoot || folder),
+                409,'EDITOR_AUTOMATIC','Per i comandi automatici seleziona la cartella e collega la versione aggiornata di YED1Z in VS Code.');
+        }
         return {targetId:editorTargetId(project.id),workspace:folder?.workspace ?? '.',proof:{path:folder?.path ?? mount.path,machineIdentity:'machine-sha256:'+mount.device,
-            directoryIdentity:folder?.directoryIdentity ?? mount.directoryIdentity,windowRoot:true,sessionId:channel.id}};
+            directoryIdentity:folder?.directoryIdentity ?? mount.directoryIdentity,windowRoot:true,sessionId:channel.id,
+            ...(automaticTurn !== undefined ? {automaticTurn} : {})}};
     }
 
     launch(user: User, project: Project, proof?: Record<string, unknown>, selection?: EditorChatFolder): EditorExecutionScope {
@@ -240,7 +251,34 @@ export class EditorWorkspaces {
         if (proof.path !== undefined || proof.directoryIdentity !== undefined)
             assert(scope.proof?.path === proof.path && scope.proof?.directoryIdentity === proof.directoryIdentity,
                 409,'WORKSPACE_CHANGED','La cartella scelta in VS Code è diversa dalla cartella collegata.');
-        return selection ? this.scope(user,project,scope.proof?.sessionId,selection) : scope;
+        return selection || proof.automaticTurn !== undefined
+            ? this.scope(user,project,scope.proof?.sessionId,selection,proof.automaticTurn) : scope;
+    }
+
+    /** A run grant only exists in the authenticated connection that admitted it.
+     * Disconnecting or switching the executor cannot revive it from history. */
+    bindAutomaticTurn(run: Run, id: string): void {
+        const channel=this.channels.get(run.projectId), proof=run.spec?.editorWorkspace;
+        const mode=channel?.commandSandbox ?? channel?.nativeShell;
+        assert(channel?.automaticCommands && mode && proof?.sessionId===channel.id &&
+            run.spec?.targetId===editorTargetId(run.projectId) && /^[a-f0-9]{32}$/u.test(id) &&
+            !channel.usedTurns?.has(id),409,'EDITOR_AUTOMATIC','L’autorizzazione automatica è scaduta o già utilizzata. Invia una nuova richiesta da VS Code.');
+        (channel.usedTurns ??= new Set()).add(id);
+        (channel.turns ??= new Map()).set(run.id,{id,runId:run.id,conversationId:run.conversationId,
+            mode,directoryIdentity:proof.directoryIdentity,path:proof.path});
+    }
+
+    releaseAutomaticTurn(run: Run): void {
+        this.channels.get(run.projectId)?.turns?.delete(run.id);
+    }
+
+    automaticTurn(run: Run): EditorAutomaticTurn {
+        const channel=this.channels.get(run.projectId), grant=channel?.turns?.get(run.id), proof=run.spec?.editorWorkspace;
+        assert(channel?.automaticCommands && proof?.sessionId===channel.id && grant && grant.runId===run.id &&
+            grant.conversationId===run.conversationId && grant.directoryIdentity===proof.directoryIdentity &&
+            grant.path===proof.path && grant.mode===(channel.commandSandbox ?? channel.nativeShell),
+            409,'EDITOR_AUTOMATIC','L’autorizzazione del turno non è più valida per questa sessione di VS Code.');
+        return {id:grant.id,runId:run.id,conversationId:run.conversationId};
     }
 
     target(project: Project, session?: string, selection?: EditorChatFolder): ExecutionTarget | undefined {
@@ -257,9 +295,17 @@ export class EditorWorkspaces {
 
     private async execute(projectId: string, session: string | undefined, request: ExecutionRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
+        const automatic = operation.kind==='process' ? request.automaticTurn : undefined;
         assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
         const verifyCommand=operation.kind==='process' ? () => {
             const channel=this.channels.get(projectId);
+            if (automatic) {
+                const grant = channel?.turns?.get(automatic.runId);
+                assert(channel?.automaticCommands && grant && grant.id===automatic.id && grant.conversationId===automatic.conversationId &&
+                    grant.mode===(channel.commandSandbox ?? channel.nativeShell) && grant.path===request.target.editorPath &&
+                    (!folder || grant.directoryIdentity===folder.directoryIdentity),
+                    409,'EDITOR_AUTOMATIC','Autorizzazione del turno scaduta. Ricollega VS Code.');
+            }
             assert(channel && channel.id===session && (
                 request.target.commandSandbox==='linux-bwrap-v1' ? channel.commandSandbox===request.target.commandSandbox :
                 editorNativeAvailable(request.target) && channel.nativeShell===request.target.editorShell && !channel.commandSandbox
@@ -288,15 +334,17 @@ export class EditorWorkspaces {
                     const uncertain = !!approvalDigest && channel.pending?.confirmed;
                     finish();
                     if (uncertain) reject(new RemoteExecutionUncertainError('Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.',request.operationId));
-                    else if (consentMs) reject(new AppError(409,'EDITOR_COMMAND_NOT_STARTED',
+                    else if (nativeCommand || approvalDigest && automatic) reject(new AppError(409,'EDITOR_COMMAND_NOT_STARTED',
                         'Comando non avviato. '+(error instanceof AppError ? error.message : 'Conferma di VS Code non ricevuta.')));
                     else reject(error);
                 };
                 const abort = () => fail(request.signal.reason);
-                const consentMs=approvalDigest && verifyCommand && editorNativeAvailable(request.target) ? EDITOR_NATIVE_CONSENT_MS : 0;
+                const nativeCommand=approvalDigest && verifyCommand && editorNativeAvailable(request.target);
+                const consentMs=nativeCommand && !automatic ? EDITOR_NATIVE_CONSENT_MS : 0;
                 const deadline=consentMs || lifetime;
                 const job:EditorJob={id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,
-                    approvalDigest,...(consentMs ? {consentMs} : {}),expiresAt:Date.now()+consentMs+lifetime};
+                    approvalDigest,...(consentMs ? {consentMs} : {}),...(approvalDigest && automatic ? {automaticTurn:automatic} : {}),
+                    expiresAt:Date.now()+consentMs+lifetime};
                 const expire=()=>fail(new AppError(409,'EDITOR_OFFLINE',consentMs && !channel.pending?.confirmed
                     ? 'Conferma di VS Code scaduta.' : 'La sessione di VS Code non risponde.'));
                 let timer = setTimeout(expire,deadline).unref();
@@ -312,7 +360,7 @@ export class EditorWorkspaces {
                             (value.result.ok || value.result.denied!==true || value.result.evidence.length)) {
                             fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di comando senza conferma dell’editor.'));return;
                         }
-                        if (consentMs && channel.pending?.confirmed && (value.result.denied || !value.result.evidence.some(entry =>
+                        if (nativeCommand && channel.pending?.confirmed && (value.result.denied || !value.result.evidence.some(entry =>
                             entry?.kind==='process' && entry.operationId===request.operationId && entry.targetId===request.target.id &&
                             entry.workspace===(folder?.workspace ?? '.') && entry.terminal?.command && entry.terminal.cwd))) {
                             fail(new AppError(409,'EDITOR_RECEIPT','Ricevuta del processo mancante.'));return;

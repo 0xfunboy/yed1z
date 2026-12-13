@@ -15,10 +15,13 @@ in YED1Z. In Esplora file scegli **Apri terminale qui** per una sottocartella.
 Se la distribuzione di VS Code non offre il modulo PTY, puoi aprire il terminale
 nativo di VS Code. La chat usa un canale separato. Su **Questo PC** rileva
 PowerShell su Windows, zsh su macOS e Bash su Linux, dove dà precedenza al
-runner isolato quando disponibile. Per i comandi nativi verifica la proposta
-in chat e conferma in VS Code. Il consenso locale può durare fino alla
-disconnessione per la cartella scelta. Ogni comando richiede comunque la tua
-approvazione in chat e può accedere ai file e alla rete con i tuoi permessi.
+runner isolato quando disponibile. In **Approvazioni → Manuale** verifica
+ogni comando nativo in chat e confermalo in VS Code. Con **Automatica** autorizzi
+i comandi locali e le modifiche della singola richiesta senza altri popup.
+I processi nativi possono usare la rete e i file anche fuori dalla cartella con
+i tuoi permessi. Lascia VS Code aperto e connesso. Il consenso si applica alla
+chat e alla cartella scelte. Scade a fine turno, alla disconnessione o se
+modifichi il testo in coda. Il prossimo messaggio parte in modalità manuale.
 La finestra distingue la cartella di avvio dal percorso di PowerShell. I due
 minuti per confermare sono separati dal tempo del comando. Dopo un timeout con
 arresto confermato, la chat riceve l’output parziale. Se l’esito resta incerto,

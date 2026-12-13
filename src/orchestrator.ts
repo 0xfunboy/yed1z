@@ -207,6 +207,12 @@ export class Orchestrator {
         if (editorRoot && storedProject.targetId) assert(editor.targetId===storedProject.targetId,
             409,'WORKSPACE_CHANGED','La finestra di VS Code è collegata a un altro server.');
         const restrictedCommands = editorRoot || !!editor?.proof?.sessionId;
+        const automaticTurn = editor?.proof?.automaticTurn;
+        if (automaticTurn !== undefined) {
+            assert(editorRoot && editor?.proof?.sessionId && input.permissions?.commands === true &&
+                storedProject.ownerId===user.id && ['admin','operator'].includes(user.role) && !input.background,
+                409,'EDITOR_AUTOMATIC','La modalità automatica richiede il titolare e una sessione locale attiva.');
+        }
         const boundedWorkspace = restrictedCommands || !!conversation.serverScope || !!storedProject.serverId;
         const models = this.catalog.models(user).filter(model => {
             if (!boundedWorkspace) return true;
@@ -417,7 +423,7 @@ export class Orchestrator {
                 ...(editor?.proof?.sessionId && conversation.editorChatFolder ? {editorChatFolder:structuredClone(conversation.editorChatFolder)} : {}),
                 ...(conversation.serverScope ? {serverScope:structuredClone(conversation.serverScope)} : {}),
                 workspaceIsolation: restrictedCommands || conversation.serverScope ? 'shared' : input.workspaceIsolation ?? project.workspaceIsolation,
-                ...(editor?.proof ? { editorWorkspace: editor.proof } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
+                ...(editor?.proof ? { editorWorkspace: {...editor.proof} } : {}), ...(workspaceWriter ? {workspaceWriter} : {}),
                 ...(terminalRequest ? {terminal:terminalRequest} : {}), ...(workspaceInspection ? {workspaceInspection} : {}), ...(lookup ? {workspaceLookup:lookup} : {}),
                 ...(workspaceActions ? {workspaceActions:true} : {}), ...(workspaceActionRestriction ? {workspaceActionRestriction} : {}),
                 ...(input.webSearch === false ? {webSearchDisabled:true} : {}),
@@ -432,12 +438,13 @@ export class Orchestrator {
                 }) : team.limits.maxModelCalls,
                 maxOutputTokens: team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
-                commands: (workspaceActions || !serverReadTools && !workspaceInspection) && !restrictedCommands && input.permissions?.commands === true,
+                commands: (workspaceActions || !serverReadTools && !workspaceInspection) && (!restrictedCommands || !!automaticTurn) && input.permissions?.commands === true,
                 deploy: !workspaceActions && !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
             webQuery: research?.query,
             ...(research?.expandDocumentation && { webExpandDocumentation: true }),
             createdAt: now(), updatedAt: now()
         };
+        if (run.spec?.editorWorkspace) delete run.spec.editorWorkspace.automaticTurn;
         for (const { diffSelection: source } of attachments) {
             if (source) validateDiffAttachment(this.store,source,conversation,run);
         }
@@ -478,7 +485,12 @@ export class Orchestrator {
             this.save(run);
             return structuredClone(run);
         }
-        persist();
+        if (automaticTurn && run.permissions.commands) {
+            assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
+            this.editorWorkspaces.bindAutomaticTurn(run,automaticTurn);
+        }
+        try { persist(); }
+        catch (error) { this.editorWorkspaces?.releaseAutomaticTurn(run); throw error; }
         this.emit(run, 'request.classified', intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
         if (workspaceWriter) this.emit(run, 'request.workspace_model', 'Il modello selezionato esegue il lavoro nel workspace.', {routeId});
         if (workload && selection) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules', policy: selection.policy });
@@ -558,7 +570,11 @@ export class Orchestrator {
                 }
             }
             this.save(run);
-        }).finally(() => { this.active.delete(run.id); this.onTurnSettled?.(run); });
+        }).finally(() => {
+            if (terminal.has(run.status)) this.editorWorkspaces?.releaseAutomaticTurn(run);
+            this.active.delete(run.id);
+            this.onTurnSettled?.(run);
+        });
     }
     target(project: Project & { editorSessionId?: string; editorChatFolder?: Conversation['editorChatFolder'] }): ExecutionTarget {
         const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project,project.editorSessionId,project.editorChatFolder)
@@ -1626,6 +1642,11 @@ export class Orchestrator {
         try { const artifact=this.knowledge.addArtifact(user,project.id,`${stage}-${run.id}.md`,text.slice(0,250000),'deliverable',run.id);this.emit(run,'artifact.created',artifact.name,{artifactId:artifact.id, verificationDigest: run.verification?.digest}); return artifact.id; }
         catch(error){this.emit(run,'artifact.warning','Report non salvato; evidenze conservate nel registro.',{error:safeError(error)});}
     }
+    editorCommandTurn(run: Run) {
+        if (!run.spec?.editorWorkspace?.sessionId || !run.permissions.commands) return;
+        assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
+        return this.editorWorkspaces.automaticTurn(run);
+    }
     async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall): Promise<boolean> { if (a.kind === 'deployment')
         return false;
         let explicitCommand = false;
@@ -1633,11 +1654,18 @@ export class Orchestrator {
             try { explicitCommand = typeof JSON.parse(call.arguments).executable === 'string'; }
             catch { return false; }
         }
-        const granted = !a.requiresExplicitApproval && !explicitCommand && (a.kind === 'write' ? run.permissions.write : run.permissions.commands); if (granted) {
-        this.emit(run, 'approval.granted', a.title, { kind: a.kind, digest: a.digest, source: 'run-grant' }, task.id);
-        if (operation) this.updateOperation(run, operation, 'running');
-        return true;
-    }
+        const editorGrant = explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
+            operation?.kind==='command' && a.targetId===editorTargetId(run.projectId) && a.workspace===(run.spec?.workspace || '.') &&
+            this.editorCommandTurn(run);
+        const granted = editorGrant || (!a.requiresExplicitApproval && !explicitCommand &&
+            (a.kind === 'write' ? run.permissions.write : run.permissions.commands));
+        if (granted) {
+            this.emit(run, 'approval.granted', a.title, {
+                kind: a.kind, digest: a.digest, source: editorGrant ? 'editor-turn' : 'run-grant'
+            }, task.id);
+            if (operation) this.updateOperation(run, operation, 'running');
+            return true;
+        }
         if (run.background && operation && call) return this.parkedApproval(run, task, a, signal, operation, call);
         return this.approval(run, task, a.kind, a.title, a.detail, signal, operation, a.digest);
     }
@@ -1808,6 +1836,7 @@ export class Orchestrator {
             assert(!terminal.has(run.status), 409, 'STATE', 'Task già concluso.');
             assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di chiudere la missione.');
             run.status = action === 'cancel' ? 'cancelled' : 'paused';
+            if (action === 'cancel') this.editorWorkspaces?.releaseAutomaticTurn(run);
             run.phase = action === 'cancel' ? 'Annullato' : 'In pausa';
             this.save(run);
         }

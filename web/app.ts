@@ -160,7 +160,7 @@ export class ControlRoom {
   private historyLoading = false;
   private evidencePages = new Map<string, { nextCursor: string | null; total: number }>();
   private autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
-  private nextApproval?: { key: string; permissions: Run['permissions'] };
+  private nextApproval?: { key: string; destination: string; automatic: boolean; permissions: Run['permissions'] };
   private inlineApprovalKey = '';
   private composerBlockerKey = '';
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
@@ -581,7 +581,7 @@ export class ControlRoom {
     this.q<HTMLSelectElement>('#approval-mode').addEventListener('change', event => {
       if (!this.operator || !this.project) return;
       const automatic = (event.target as HTMLSelectElement).value === 'automatic';
-      this.nextApproval = { key:this.routingKey, permissions:{ write:automatic, commands:automatic, deploy:false } };
+      this.nextApproval = { key:this.routingKey, destination:this.approvalDestination, automatic, permissions:{ write:automatic, commands:automatic, deploy:false } };
       this.updateComposer();
     });
     this.q('#composer-context').addEventListener('click', () => this.composerContextDialog());
@@ -735,8 +735,30 @@ export class ControlRoom {
   }
   private get canWrite(): boolean { return !!this.data && this.data.user.role !== 'viewer'; }
   private get operator(): boolean { return !!this.data && ['admin', 'operator'].includes(this.data.user.role); }
+  private get approvalDestination(): string {
+    if (!this.project) return '';
+    const workspace = conversationDestination(this.project, this.conversation);
+    return this.usesEditorWorkspace ? JSON.stringify([workspace, this.host?.localDevice, this.host?.trusted]) : workspace;
+  }
+  private get currentApproval() {
+    const choice = this.nextApproval;
+    return this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination ? choice : undefined;
+  }
   private get approvalPermissions(): Run['permissions'] {
-    return this.operator && this.nextApproval?.key === this.routingKey ? this.nextApproval.permissions : { write:false, commands:false, deploy:false };
+    return this.currentApproval?.permissions ?? { write:false, commands:false, deploy:false };
+  }
+  private automaticEditorFolder(intent: RequestIntent) {
+    const editor = this.project?.editorFolder;
+    // The custom file/recipe checkboxes do not opt into native shell access.
+    if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId ||
+        intent.terminal?.kind === 'trash' || this.nextBackground?.key === this.routingKey) return;
+    const folder = this.conversation?.editorChatFolder;
+    if (folder?.path && folder.directoryIdentity) return {path:folder.path, directoryIdentity:folder.directoryIdentity};
+    if (!folder && !editor.deviceRoot && editor.path) return {path:editor.path};
+  }
+  private get editorApprovalNotice(): string {
+    return this.english ? 'For this request, local commands run without further confirmation. They can use the network and access files outside the folder with your permissions.'
+      : 'Per questa richiesta i comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.';
   }
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
@@ -3210,22 +3232,29 @@ export class ControlRoom {
     const actions = this.el('div', 'dialog-actions');
     actions.append(this.button(this.t('Annulla'), () => dialog.close(), { className: 'button subtle' }), save);
     const validText = () => !!text.value.trim() && text.value !== message.text;
-    const syncSubmit = () => { save.disabled = !validText() || this.sending; };
+    const classifyEdit = () => {
+      const attachmentCount = message.attachmentIds?.filter(id => this.data?.artifacts.some(artifact => artifact.id === id)).length;
+      return this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
+    };
+    const notice = this.el('div', 'composer-next', this.editorApprovalNotice);
+    const syncSubmit = () => {
+      save.disabled = !validText() || this.sending;
+      notice.hidden = !this.currentApproval?.automatic || !this.automaticEditorFolder(classifyEdit().intent);
+    };
     text.addEventListener('input', syncSubmit);
-    form.append(this.field(this.english ? 'Your message' : 'Il tuo messaggio', text), error, actions);
+    form.append(this.field(this.english ? 'Your message' : 'Il tuo messaggio', text), notice, error, actions);
     body.append(form); syncSubmit(); text.focus();
     const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id && this.projectId === chat.projectId;
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (!validText() || this.sending || !stillViewing()) return;
       void this.formAction(save, error, async () => {
-        const attachmentCount = message.attachmentIds?.filter(id => this.data?.artifacts.some(artifact => artifact.id === id)).length;
-        const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
+        const { intent, mode } = classifyEdit();
         if (this.openChat || this.activeMission) throw new Error(this.english
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value);
         if (blocker) throw new Error(blocker.text);
-        const approval = this.nextApproval;
+        const approval = this.currentApproval;
         text.readOnly = true; this.sending = true; this.updateComposer();
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
@@ -3233,7 +3262,7 @@ export class ControlRoom {
             ...this.turnSettings(intent), expectedWorkspace, text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
             messageId, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
-          if ((run.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
+          if (this.nextApproval === approval) this.nextApproval = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
           this.customParallel = false;
@@ -3419,10 +3448,12 @@ export class ControlRoom {
     this.updateReasoningSelect(route, guide);
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     const blocker = this.composerBlocker(intent, guide);
+    if (this.nextApproval?.key === this.routingKey && !this.currentApproval) this.nextApproval = undefined;
     const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), permissions = this.approvalPermissions;
     const trash = intent.terminal?.kind === 'trash';
     const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
-    const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
+    const approveAutomatically = this.currentApproval?.automatic === true;
+    const editorNotice = !guide && this.automaticEditorFolder(intent) ? this.editorApprovalNotice : undefined;
     this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
     approvalMode.disabled = this.sending || trash;
     approvalMode.options[0]!.textContent = this.t('Manuale');
@@ -3432,14 +3463,16 @@ export class ControlRoom {
     approvalMode.value = trash || approveManually ? 'manual' : approveAutomatically ? 'automatic' : 'custom';
     approvalMode.title = trash ? (this.english ? 'Approval for moving to trash' : 'Approvazione per lo spostamento nel cestino') : intent.terminal?.kind === 'recipe'
       ? (this.english ? 'Approval for this command' : 'Approvazione per questo comando')
-      : this.t('Approvazioni per la prossima missione');
+      : this.english ? 'Approvals for this request' : 'Approvazioni per questa richiesta';
     this.q('#approval-label').textContent = this.t('Approvazioni');
-    this.q('#approval-mode-hint').textContent = trash
+    this.q('#approval-mode-hint').textContent = editorNotice ?? (trash
       ? (this.english ? 'Confirm the exact path before moving it to trash.' : 'Conferma il percorso prima di spostarlo nel cestino.') : intent.terminal?.kind === 'recipe'
       ? (permissions.commands
         ? this.english ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
         : this.english ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
-      : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.') : approveAutomatically ? this.t('Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.') : this.t('La prossima missione usa le autorizzazioni scelte nelle impostazioni.');
+      : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.')
+      : approveAutomatically ? (this.english ? 'File changes and approved recipes run automatically for this request. Deployment requires separate approval.' : 'Per questa richiesta, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.')
+      : this.english ? 'This request uses your custom permissions.' : 'La richiesta usa le autorizzazioni personalizzate.');
     mode.title = personalChat
       ? account?.teamSubscription ? (this.english ? 'Team subscription' : 'Abbonamento del team')
         : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
@@ -3485,11 +3518,12 @@ export class ControlRoom {
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     const next = this.q('#composer-next');
-    next.hidden = !blocker || this.data?.user.id === 'guest';
-    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : '';
-    if (blocker && this.composerBlockerKey !== blockerKey) {
-      next.replaceChildren(this.el('span', '', blocker.text));
-      if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
+    next.hidden = (!blocker && !editorNotice) || this.data?.user.id === 'guest';
+    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : editorNotice ?? '';
+    if (this.composerBlockerKey !== blockerKey) {
+      next.replaceChildren();
+      if (blocker || editorNotice) next.append(this.el('span', '', blocker?.text ?? editorNotice));
+      if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
     this.composerBlockerKey = blockerKey;
     this.composerShortcuts.sync();
@@ -8414,7 +8448,7 @@ export class ControlRoom {
 
   private autonomyDialog(origin?: ConversationMenuPosition): void {
     if (!this.operator || !this.project) return;
-    const key = this.routingKey, permissions = this.approvalPermissions;
+    const key = this.routingKey, destination = this.approvalDestination, permissions = this.approvalPermissions;
     const { dialog, body } = this.modal(this.t('Autonomia della prossima missione'), this.t('La squadra lavora entro questi limiti. Puoi intervenire in ogni momento.'));
     if (origin) this.enableConversationBack(dialog, origin);
     const form = this.el('form', 'autonomy-form'); const checks: Record<string, HTMLInputElement> = {};
@@ -8460,7 +8494,12 @@ export class ControlRoom {
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (!form.reportValidity() || !this.operator || key !== this.routingKey) return;
-      this.nextApproval = { key, permissions:{write:checks.write!.checked,commands:checks.commands!.checked,deploy:checks.deploy!.checked} };
+      if (destination !== this.approvalDestination) {
+        dialog.close();
+        this.showBanner(this.english ? 'The workspace changed. Review permissions for the new folder.' : 'La cartella è cambiata. Verifica le autorizzazioni per la nuova destinazione.', true);
+        return;
+      }
+      this.nextApproval = { key, destination, automatic:false, permissions:{write:checks.write!.checked,commands:checks.commands!.checked,deploy:checks.deploy!.checked} };
       this.autonomy = { maxParallel:Number(parallel.value), maxIterations:Number(iterations.value) };
       this.customParallel = !teamLimits || !inherit.checked;
       this.nextWorkspaceIsolation = executionTarget && (isolation.value === 'shared' || isolation.value === 'git-worktree') ? isolation.value : undefined;
@@ -8566,6 +8605,7 @@ export class ControlRoom {
     const reasoningEffort = route && this.reasoningPreference(route);
     const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
     const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : undefined;
+    const editorAutomatic = this.automaticEditorFolder(intent);
     const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : undefined;
     return {
       expectedWorkspace: this.turnWorkspace(),
@@ -8574,13 +8614,14 @@ export class ControlRoom {
       ...(reasoningEffort ? {reasoningEffort} : {}),
       routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:!intent.terminal && this.approvalPermissions.write,
-        commands:(!intent.terminal || intent.terminal.kind === 'recipe') && this.approvalPermissions.commands, deploy:false },
+        commands:!!editorAutomatic || (!intent.terminal || intent.terminal.kind === 'recipe') && this.approvalPermissions.commands, deploy:false },
       maxIterations: autonomy.maxIterations,
       ...(!this.data?.workbenchFeatures?.teamProfiles || this.customParallel ? { maxParallel: autonomy.maxParallel } : {}),
       ...(background ? {background:{durationMinutes:background.durationMinutes,acceptanceCriteria:background.acceptanceCriteria}} : {}),
       ...(this.usesEditorWorkspace && !background ? {
         editorScope: null,
         ...(linkedEditor ? {editorProjectId:linkedEditor} : {}),
+        ...(editorAutomatic ? {editorAutomatic} : {}),
         ...(editorRootHint ? {editorRootHint} : {}),
       } : {})
     };
@@ -8606,7 +8647,7 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const settings = this.turnSettings(intent);
-    const approval = this.nextApproval, background = this.nextBackground;
+    const approval = this.currentApproval, background = this.nextBackground;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, expectedWorkspace:settings.expectedWorkspace, ...this.personalPickerDraft() };
@@ -8644,7 +8685,7 @@ export class ControlRoom {
         else run = await this.api.request<Run>('POST', path, request);
       }
       if (epoch !== this.identityEpoch) return;
-      if ((run || submission) && (run?.mode === 'mission' || intent.mode === 'mission' || intent.terminal?.kind === 'recipe') && this.nextApproval === approval) this.nextApproval = undefined;
+      if ((run || submission) && this.nextApproval === approval) this.nextApproval = undefined;
       if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = undefined;
       if (mode === 'mission' && viewing() && this.q<HTMLSelectElement>('#mode-select').value === 'mission') this.q<HTMLSelectElement>('#mode-select').value = 'auto';
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;

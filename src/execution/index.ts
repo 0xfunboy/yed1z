@@ -60,12 +60,12 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
         cwd:{type:'string',description:'Relative working directory inside the authorized workspace; defaults to .'},
         timeoutMs:{type:'integer',minimum:50,maximum:300000}};
       const description=native
-        ? 'Propose one native process on the connected VS Code host. Explicit approval is mandatory. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use '+JSON.stringify({
+        ? 'Propose one native process on the connected VS Code host. The coordinator and editor verify approval for each process under the current turn policy. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use '+JSON.stringify({
             executable:target.editorShell,
             args:target.editorPlatform==='win32' ? ['-NoProfile','-NonInteractive','-Command','Get-Location'] : ['-c','pwd'],
             cwd:'.'
           })+'. Never retry denied or uncertain effects.'
-        : 'Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.';
+        : 'Run a configured recipe, or propose executable/args/cwd for '+(target.kind==='editor' ? 'approval under the current turn policy' : 'a mandatory explicit approval')+'. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.';
       tools.push({name:'run_command',description,
         parameters:{...schema(properties),...(commands.length ? {oneOf:[
           {required:['recipeId'],not:{anyOf:['executable','args','cwd','timeoutMs'].map(key=>({required:[key]}))}},

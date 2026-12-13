@@ -151,6 +151,8 @@ export interface ExecutionResult {
   denied?: boolean;
 }
 export interface ExecutionRequest {
+  /** Editor only. Never sourced from model arguments. */
+  automaticTurn?: import('../editor-workspace-protocol.ts').EditorAutomaticTurn;
   /** Set by the coordinator for a coder command whose output should be collected. */
   captureOutputs?: boolean;
   /** Optional bounded terminal observation, independent of delivery verification. */

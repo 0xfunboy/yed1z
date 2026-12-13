@@ -27,12 +27,20 @@ export interface EditorMount {
 
 export const EDITOR_NATIVE_CONSENT_MS = 120_000;
 
+/** Correlates a local operator's choice with exactly one admitted request. */
+export interface EditorAutomaticTurn {
+    id: string;
+    runId: string;
+    conversationId: string;
+}
+
 export interface EditorJob {
     id: string;
     operation: EditorOperation;
     folder?: EditorChatFolder;
     operationId?: string;
     approvalDigest?: string;
+    automaticTurn?: EditorAutomaticTurn;
     /** Separate from the program's runtime. Only sent with approved native commands. */
     consentMs?: number;
     expiresAt: number;

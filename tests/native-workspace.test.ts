@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FixtureApi, recordDetails, setup } from './fixtures/control-room.ts';
+import { FixtureApi, recordDetails, runFixture, setup } from './fixtures/control-room.ts';
 import type { HostContext } from '../web/api.ts';
 import type { LocalProjectFolderAction } from '../src/workbench-types.ts';
 
@@ -35,6 +35,7 @@ for (const automatic of [false,true]) test(`linked desktop chat preserves the se
   assert.equal(message.editorProjectId,project.id,'The host must connect the project session even without a lexical filesystem intent.');
   assert.equal(message.editorScope,null,'Only the extension host may supply the editor credential.');
   assert.equal(message.editorRootHint,undefined);
+  assert.deepEqual(message.editorAutomatic,automatic ? {path:project.editorFolder.path} : undefined);
   assert.deepEqual(message.permissions,{write:automatic,commands:automatic,deploy:false});
   assert.equal(approval.value,'manual','Automatic approval applies only to the explicitly selected turn.');
 });
@@ -58,6 +59,103 @@ test('registered server chat keeps direct writes in Chat and forwards the explic
   assert.equal(message.useSelectedWorkspaceModel,undefined);
   assert.deepEqual(message.permissions,{write:true,commands:true,deploy:false});
   assert.equal('editorScope' in message,false);
+  assert.equal('editorAutomatic' in message,false);
+});
+
+class WindowsChatApi extends FixtureApi {
+  override native = true;
+  root = 'C:\\Users';
+  device = 'a'.repeat(64);
+  folder = {path:'C:\\Users\\Cooper\\Source\\Repos', workspace:'Source/Repos', directoryIdentity:'dir1', rootIdentity:'root1'};
+  constructor() {
+    super();
+    this.state.workbenchFeatures = {editorWorkspace:true,editorSessions:true,messageEditing:true,turnWorkspaceBinding:true};
+    const project = this.state.projects[0]!;
+    delete project.targetId; delete project.workspace;
+    project.editorFolder = {host:'PC',path:this.root,deviceRoot:true,device:this.device};
+    this.state.conversations[0]!.editorChatFolder = this.folder;
+  }
+  onHost(listener:(host:HostContext)=>void) {
+    listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localServerRoot:this.root,localDevice:this.device});
+    return ()=>{};
+  }
+  override async request<T>(method:string,path:string,body?:any):Promise<T> {
+    if (method === 'POST' && /^\/api\/conversations\/c1\/(messages|rewrite)$/.test(path)) {
+      this.calls.push({method,path,body});
+      return (body.queue ? {queued:true,id:body.queue.id} : {...runFixture('succeeded'),mode:'chat'}) as T;
+    }
+    return super.request<T>(method,path,body);
+  }
+  get turns() { return this.calls.filter(call => call.path.endsWith('/messages') || call.path.endsWith('/rewrite')); }
+}
+
+for (const flow of ['direct','queued','rewrite','terminal']) test('explicit Windows automation binds one '+flow+' request to the selected folder', async t => {
+  const api = new WindowsChatApi();
+  if (flow === 'queued') {
+    api.state.followupQueues = {c1:{items:[]}};
+    api.state.runs.push({...runFixture(),mode:'chat'});
+  }
+  const f = await setup(t,api);
+  const approval = f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  const notice = f.root.querySelector<HTMLElement>('#composer-next')!;
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const prompt = flow === 'terminal' ? 'Terminale: Get-Command Godot' : 'Controlla con PowerShell se Godot è installato.';
+  approval.value='automatic'; approval.dispatchEvent(new f.dom.window.Event('change'));
+  assert.equal(notice.hidden,false);
+  assert.match(notice.textContent!,/senza altre conferme.*rete.*file fuori dalla cartella/);
+  if (flow === 'rewrite') {
+    f.click('.chat-message-edit');
+    const edit = f.root.querySelector<HTMLTextAreaElement>('.message-rewrite-dialog textarea')!;
+    edit.value=prompt; edit.dispatchEvent(new f.dom.window.Event('input'));
+    assert.equal(f.root.querySelector<HTMLElement>('.message-rewrite-dialog .composer-next')!.hidden,false);
+    f.buttonText('Salva e reinvia').click();
+  } else {
+    input.value=prompt; input.dispatchEvent(new f.dom.window.Event('input')); f.click('#send');
+  }
+  await f.flush();
+  const first = api.turns[0]!;
+  assert.ok(first);
+  assert.equal(first.path.endsWith('/rewrite'),flow==='rewrite');
+  assert.equal(!!first.body.queue,flow==='queued');
+  assert.deepEqual(first.body.editorAutomatic,{path:api.folder.path,directoryIdentity:api.folder.directoryIdentity});
+  assert.deepEqual(first.body.permissions,{write:flow!=='terminal',commands:true,deploy:false});
+  assert.equal(first.body.editorProjectId,'p1');
+  assert.equal(first.body.editorScope,null);
+  assert.equal(approval.value,'manual');
+  assert.equal(notice.hidden,true);
+  input.value='Controlla anche Blender.'; input.dispatchEvent(new f.dom.window.Event('input'));
+  f.click('#send'); await f.flush();
+  assert.equal(api.turns.length,2);
+  assert.equal('editorAutomatic' in api.turns[1]!.body,false);
+  assert.deepEqual(api.turns[1]!.body.permissions,{write:false,commands:false,deploy:false});
+});
+
+for (const change of ['folder','unselected','trash','custom']) test('no native automation for '+change+' in a desktop chat',async t=>{
+  const api = new WindowsChatApi();
+  if (change==='unselected') delete api.state.conversations[0]!.editorChatFolder;
+  const f = await setup(t,api);
+  const approval = f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  if (change==='custom') {
+    f.click('#mission-settings');
+    const actions = f.root.querySelectorAll<HTMLInputElement>('.autonomy-actions input');
+    actions[0]!.click(); actions[1]!.click();
+    f.buttonText('Usa questi limiti').click();
+    assert.equal(approval.value,'custom');
+  } else {
+    approval.value='automatic'; approval.dispatchEvent(new f.dom.window.Event('change'));
+  }
+  if (change==='folder') {
+    api.folder.directoryIdentity='dir2';
+    await f.app.refresh();
+    assert.equal(approval.value,'manual');
+  }
+  const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value=change==='trash'?'Elimina il file notes.txt':'Controlla la versione di PowerShell.';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  f.click('#send'); await f.flush();
+  assert.equal(api.turns.length,1);
+  assert.equal('editorAutomatic' in api.turns[0]!.body,false);
+  if (change==='folder' || change==='trash') assert.deepEqual(api.turns[0]!.body.permissions,{write:false,commands:false,deploy:false});
 });
 
 test('a project can create a folder on the local PC and open the native Explorer',async t=>{

@@ -61,7 +61,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
                 const proof = b.editorScope ? object(b.editorScope) : undefined;
                 assert(options.editorAuthorized,403,'EDITOR_ACCESS','Invia il lavoro dalla finestra di VS Code collegata.');
                 if (options.onPersist && proof) {
-                    const scope = app.editorWorkspaces.scope(user, project, str(proof.sessionId, 'Sessione editor'),conversation.editorChatFolder);
+                    const scope = app.editorWorkspaces.scope(user, project, str(proof.sessionId, 'Sessione editor'),conversation.editorChatFolder,proof.automaticTurn);
                     assert(scope.proof?.path === proof.path && scope.proof?.directoryIdentity === proof.directoryIdentity,
                         409, 'WORKSPACE_CHANGED', 'La cartella scelta in VS Code è cambiata.');
                     editorScope = scope;

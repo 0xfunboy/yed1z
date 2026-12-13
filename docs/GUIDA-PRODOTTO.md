@@ -108,11 +108,11 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 ## Comandi su Questo PC
 
 1. Installa l’estensione aggiornata in VS Code desktop e apri una finestra attendibile. Scegli **Questo PC** e la cartella di lavoro. Puoi riaprire una chat che usa già quella cartella.
-2. Scrivi «Esegui git --version qui e mostrami il risultato». Verifica il nome del computer, la directory, il programma e gli argomenti nella richiesta di approvazione.
-3. Per un processo nativo approva il singolo comando in chat. In VS Code puoi consentirlo una volta o per la cartella fino alla disconnessione. Il programma può usare la rete e leggere o modificare altri file accessibili al tuo utente.
+2. Scegli **Approvazioni** prima di inviare il messaggio. In **Manuale** controlla ogni comando nativo in chat e confermalo nella finestra di VS Code. In **Automatica** autorizzi modifiche e comandi locali per tutta la richiesta, anche se parte dalla coda. I processi nativi possono usare la rete e leggere o modificare file anche fuori dalla cartella con i tuoi permessi.
+3. Prova con «Esegui git --version qui e mostrami il risultato». Lascia il PC acceso, connesso e con VS Code aperto. Dopo l’invio il selettore torna su **Manuale** per il messaggio successivo. Se modifichi il testo in coda o disconnetti l’editor, il consenso automatico decade.
 4. Apri **Attività → Passaggi** per controllare comando, output e codice di uscita. Il terminale interattivo ha una sessione separata. Il modello non legge le altre schede del terminale.
 
-Su Windows, **Programma** può indicare PowerShell in `System32`. **Cartella di avvio** indica dove parte il comando. Un percorso assoluto può puntare altrove. Con **Consenti per questa cartella** eviti di ripetere il consenso locale nella stessa connessione. In chat controlli ancora ogni comando. Hai due minuti per rispondere alla finestra di VS Code. Una conferma tardiva non avvia il programma.
+Su Windows, **Programma** può indicare PowerShell in `System32`. **Cartella di avvio** indica dove parte il comando. Un percorso assoluto può puntare altrove. In modalità manuale hai due minuti per rispondere alla finestra di VS Code. Una conferma tardiva non avvia il programma.
 
 Se scade il tempo del comando e l’estensione conferma l’arresto, il modello riceve l’output parziale. Le modifiche già effettuate possono restare sul disco. Se la connessione si interrompe e l’esito resta incerto, apri **Verifica esito**. Controlla sulla macchina indicata che il processo sia terminato e verifica i file prima di registrare l’esito. Usa **Chiudi turno** per scrivere di nuovo. Riprendi la coda solo dopo aver controllato i messaggi in attesa.
 

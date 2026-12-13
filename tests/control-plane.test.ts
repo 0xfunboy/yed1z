@@ -3220,26 +3220,12 @@ test('interactive action turns serialize overlapping workspaces and release the 
   } finally {release();}
 });
 
-async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy'){
+async function nativeChatSession(t:test.TestContext,completion:Completion,automaticCommands:boolean,scenario:'success'|'timeout'|'legacy'='success'){
   const shell=await (await import('../src/execution/editor-native-command.ts')).editorNativeShell();
   assert.ok(shell);
-  const calls:InferenceRequest[]=[];
-  const timeout=scenario!=='success';
-  const script='console.log("checked",process.cwd());require("fs").appendFileSync("proof.txt","checked")'+
-    (timeout?';setInterval(()=>{},1000)':'');
-  let nextTurn=false;
-  const f=await fixture(t,{completion:async request=>{
-    calls.push(request);
-    if(nextTurn)return result('Chat disponibile.');
-    // Simulate an identical command with a different call ID after the partial result.
-    const retry=scenario==='timeout'&&calls.length===2;
-    if(calls.length>1&&!retry)return result(timeout?'Il comando è scaduto dopo il controllo parziale.':'Controllo completato.');
-    return {...result(''),toolCalls:[{id:retry?'workspace-retry':'workspace-check',name:'run_command',arguments:JSON.stringify({
-      executable:process.execPath,args:['-e',script],...(timeout&&{timeoutMs:1000})
-    })}],finishReason:'tool_calls'};
-  }});
+  const f=await fixture(t,{completion});
   const pc=path.join(f.root,'editor PC');await mkdir(pc);
-  const key='c'.repeat(64),session='e'.repeat(32),auth={key,session,nativeShell:shell,commandSandbox:null};
+  const key='c'.repeat(64),auth={key,session:'e'.repeat(32),nativeShell:shell,commandSandbox:null,...(automaticCommands&&{automaticCommands})};
   const mount:EditorMount={...await selectedDirectory(pc),platform:process.platform as EditorMount['platform'],host:'localPC',
     device:'a'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
   const project=(await f.api('/api/projects',{body:{name:'Native PC',editorMount:mount,routes:{primary:f.routes.coder.id}}})).data;
@@ -3250,17 +3236,20 @@ async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'l
     assert.equal(polled.status,200);return polled.data.job as EditorJob;
   };
   await poll(false);
-  const send=(text:string)=>f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text,
-    editorScope:{key,sessionId:auth.session,path:pc,directoryIdentity:mount.directoryIdentity}}});
-  const start=await send('Controlla la directory tramite un comando Node.');
-  assert.equal(start.status,202,JSON.stringify(start.data));
+  const send=(text:string,permissions=false,automaticTurn?:string,queue?:{id:string;afterRunId:string})=>f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text,queue,
+    ...(permissions&&{permissions:{commands:true,write:true}}),
+    editorScope:{key,sessionId:auth.session,path:pc,directoryIdentity:mount.directoryIdentity,automaticTurn}}});
   const perform=async(job:EditorJob)=>{
+    let confirmed=false;
     const value=await executeEditorJob({...mount,nativeShell:shell},project.id,job,AbortSignal.timeout(6000),async()=>{
       assert.ok(job.approvalDigest);
+      assert.equal(confirmed,false);
       assert.equal((await f.api(base+'/confirm',{body:{...auth,jobId:job.id}})).status,200);
+      confirmed=true;
     });
     assert.ok('result' in value,JSON.stringify(value));
-    if(timeout&&job.approvalDigest){
+    assert.equal(confirmed,!!job.approvalDigest);
+    if(scenario!=='success'&&job.approvalDigest){
       const observed=value.result.evidence.find(entry=>entry.kind==='process');
       assert.equal(observed?.timedOut,true);
       assert.equal(observed.nativeStopConfirmed,true);
@@ -3269,33 +3258,76 @@ async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'l
     }
     assert.equal((await f.api(base+'/complete',{body:{...auth,jobId:job.id,value}})).status,200);
   };
-  const proposal=await poll(true);
-  assert.equal(proposal.operation.kind,'process');assert.ok(proposal.operationId);
-  await perform(proposal);
-  const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===start.data.id&&a.status==='pending');
-  await eventually(()=>!!pending());
-  assert.match(pending()!.detail,/senza isolamento/);
-  await assert.rejects(stat(path.join(pc,'proof.txt')),{code:'ENOENT'});
-  f.app.orchestrator.decide(f.alice.user,pending()!.id,true);
-  const approved=await poll(true);
-  assert.equal(approved.operationId,proposal.operationId);
-  assert.ok(approved.approvalDigest);
-  await perform(approved);
+  const commandTurn=async(runId:string,automaticTurn?:string)=>{
+    const proposal=await poll(true);
+    assert.equal(proposal.operation.kind,'process');assert.ok(proposal.operationId);
+    assert.equal(proposal.approvalDigest,undefined);
+    assert.equal(proposal.automaticTurn,undefined);
+    const proof=()=>readFile(path.join(pc,'proof.txt'),'utf8').catch(error=>{assert.equal(error.code,'ENOENT');return undefined;});
+    const before=await proof();
+    await perform(proposal);
+    const approvals=()=>f.app.store.all<Approval>('approval').filter(a=>a.runId===runId);
+    if(!automaticTurn){
+      const pending=()=>approvals().find(a=>a.status==='pending');
+      await eventually(()=>!!pending());
+      assert.match(pending()!.detail,/senza isolamento/);
+      f.app.orchestrator.decide(f.alice.user,pending()!.id,true);
+    }
+    const approved=await poll(true);
+    if(automaticTurn)assert.equal(approvals().length,0);
+    assert.equal(approved.operationId,proposal.operationId);
+    assert.ok(approved.approvalDigest);
+    assert.equal(!!approved.consentMs,!automaticTurn);
+    assert.deepEqual(approved.automaticTurn,automaticTurn?{id:automaticTurn,runId,conversationId:chat.id}:undefined);
+    assert.equal(await proof(),before,'No command executes before editor confirmation');
+    await perform(approved);
+  };
+  return {f,send,commandTurn,poll,auth,chat,base,pc};
+}
+
+async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy',consent:'manual'|'permissions'|'automatic'='manual'){
+  const calls:InferenceRequest[]=[];
+  const timeout=scenario!=='success';
+  const grant=consent==='automatic'?'a'.repeat(32):undefined;
+  const twoCommands=!!grant&&!timeout;
+  const script='console.log("checked",process.cwd());require("fs").appendFileSync("proof.txt","checked")'+
+    (timeout?';setInterval(()=>{},1000)':'');
+  const commands=[{id:'workspace-check',script}];
+  if(twoCommands)commands.push({id:'workspace-second',script:'require("fs").appendFileSync("proof.txt","second")'});
+  // Simulate an identical command with a different call ID after the partial result.
+  if(scenario==='timeout')commands.push({id:'workspace-retry',script});
+  let answer=timeout?'Il comando è scaduto dopo il controllo parziale.':'Controllo completato.';
+  const {f,send,poll,commandTurn,auth,base,pc}=await nativeChatSession(t,async request=>{
+    calls.push(request);
+    const command=commands.shift();
+    if(!command)return result(answer);
+    return {...result(''),toolCalls:[{id:command.id,name:'run_command',arguments:JSON.stringify({
+      executable:process.execPath,args:['-e',command.script],...(timeout&&{timeoutMs:1000})
+    })}],finishReason:'tool_calls'};
+  },consent!=='manual',scenario);
+  const start=await send('Controlla la directory tramite un comando Node.',consent!=='manual',grant);
+  assert.equal(start.status,202,JSON.stringify(start.data));
+  await commandTurn(start.data.id,grant);
+  if(twoCommands)await commandTurn(start.data.id,grant);
   await f.app.orchestrator.idle(start.data.id);
   const run=f.app.store.require<Run>('run',start.data.id);
   const action=run.tasks[0].actions?.[0];
   assert.ok(action?.terminal);
   assert.equal(action.terminal.cwd,pc);
   assert.match(action.terminal.output??'',/checked/);
-  assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checked');
+  assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),twoCommands?'checkedsecond':'checked');
   await assert.rejects(stat(path.join(f.workspace,'proof.txt')),{code:'ENOENT'});
   const continueChat=async()=>{
-    nextTurn=true;
-    const next=await send('Rispondi brevemente.');
+    answer='Chat disponibile.';
+    if(twoCommands)commands.push({id:'workspace-followup',script});
+    const next=await send(twoCommands?'Ripeti il primo controllo.':'Rispondi brevemente.');
     assert.equal(next.status,202,JSON.stringify(next.data));
+    if(twoCommands)await commandTurn(next.data.id);
     await f.app.orchestrator.idle(next.data.id);
     const resumed=f.app.store.require<Run>('run',next.data.id);
     assert.equal(resumed.status,'succeeded',resumed.error);
+    assert.deepEqual(resumed.permissions,{commands:false,write:false,deploy:false});
+    if(twoCommands)assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checkedsecondchecked');
   };
   const disconnect=async()=>{
     assert.equal((await f.api(base+'/disconnect',{body:auth})).status,200);
@@ -3304,7 +3336,7 @@ async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'l
     auth.session='d'.repeat(32);
     await poll(false);
   };
-  return {f,run,action,calls,continueChat,disconnect,reconnect};
+  return {f,run,action,calls,send,continueChat,disconnect,reconnect};
 }
 
 test('native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP',{timeout:20000},async t=>{
@@ -3314,8 +3346,76 @@ test('native chat command needs a fresh editor confirmation and returns the actu
   assert.ok(calls.some(c=>c.messages.some(m=>m.role==='tool'&&m.content.includes('checked'))));
 });
 
-test('confirmed native timeout keeps the partial receipt, suppresses replay and admits the next chat turn',{timeout:20000},async t=>{
-  const {run,action,calls,continueChat}=await nativeChatTurn(t,'timeout');
+test('automatic native commands bind to one editor turn and the next request asks again',{timeout:20000},async t=>{
+  const {f,run,calls,send,continueChat}=await nativeChatTurn(t,'success','automatic');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.permissions,{commands:true,write:true,deploy:false});
+  assert.equal(run.spec?.editorWorkspace?.automaticTurn,undefined);
+  assert.deepEqual(run.operations?.map(op=>op.state),['succeeded','succeeded']);
+  const approvals=f.app.store.replay(f.alice.user.id).filter(event=>event.runId===run.id&&event.type==='approval.granted');
+  assert.deepEqual(approvals.map(event=>event.data?.source),['editor-turn','editor-turn']);
+  assert.equal(calls.length,3);
+  const replay=await send('Usa di nuovo lo stesso permesso.',true,'a'.repeat(32));
+  assert.equal(replay.status,409);
+  assert.equal(replay.data.code,'EDITOR_AUTOMATIC');
+  await continueChat();
+});
+
+test('queued native commands keep their own automatic grant and editing a request restores manual approval',{timeout:20000},async t=>{
+  let command=0;
+  const {f,send,commandTurn,chat,pc}=await nativeChatSession(t,async request=>{
+    if(request.messages.at(-1)?.role==='tool')return result('Controllo completato.');
+    const id=String(++command);
+    return {...result(''),toolCalls:[{id,name:'run_command',arguments:JSON.stringify({
+      executable:process.execPath,args:['-e','require("fs").appendFileSync("proof.txt","'+id+'")']
+    })}],finishReason:'tool_calls'};
+  },true);
+  const first=await send('Controlla la directory tramite un comando Node.');
+  assert.equal(first.status,202);
+  const queue=(id:string,grant:string)=>send('Controlla il file '+id,true,grant,{id,afterRunId:first.data.id});
+  const grant='a'.repeat(32);
+  assert.equal((await queue('unchanged',grant)).status,202);
+  assert.equal((await queue('edited','b'.repeat(32))).status,202);
+  const endpoint='/api/conversations/'+chat.id+'/queue';
+  const edited='Controlla un altro file.';
+  assert.equal((await f.api(endpoint+'/edited',{method:'PATCH',body:{revision:1,text:edited}})).status,200);
+  await commandTurn(first.data.id);
+  for(const [text,turn] of [['Controlla il file unchanged',grant],[edited,undefined]] as const){
+    const admitted=()=>f.app.store.all<Run>('run').find(run=>run.goal===text);
+    await eventually(()=>!!admitted());
+    const run=admitted()!;
+    assert.deepEqual(run.permissions,{commands:!!turn,write:!!turn,deploy:false});
+    await commandTurn(run.id,turn);
+    await f.app.orchestrator.idle(run.id);
+    assert.equal(f.app.store.require<Run>('run',run.id).status,'succeeded');
+  }
+  assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'123');
+  assert.deepEqual((await f.api(endpoint)).data.items,[]);
+});
+
+test('command permissions alone never skip manual editor approval',{timeout:20000},async t=>{
+  const {run,action}=await nativeChatTurn(t,'success','permissions');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.permissions.commands,false);
+  assert.equal(action.terminal?.exitCode,0);
+});
+
+test('invalid automatic turn IDs and unnegotiated editor grants are rejected',async t=>{
+  for(const [negotiated,permissions,turn] of [
+    [false,true,'a'.repeat(32)],
+    [true,true,'not-an-id'],
+    [true,false,'a'.repeat(32)],
+  ] as const){
+    const {f,send}=await nativeChatSession(t,async()=>assert.fail('Invalid grants must be rejected before inference'),negotiated);
+    const rejected=await send('Controlla la directory tramite un comando Node.',permissions,turn);
+    assert.equal(rejected.status,409);
+    assert.equal(rejected.data.code,'EDITOR_AUTOMATIC');
+    assert.equal(f.app.store.all<Run>('run').length,0);
+  }
+});
+
+async function checkNativeTimeout(t:test.TestContext,consent:'manual'|'automatic'){
+  const {run,action,calls,continueChat}=await nativeChatTurn(t,'timeout',consent);
   assert.equal(run.status,'succeeded',run.error);
   assert.equal(run.operations?.length,1);
   assert.equal(run.operations[0].state,'failed');
@@ -3334,7 +3434,10 @@ test('confirmed native timeout keeps the partial receipt, suppresses replay and 
   assert.equal(retry.notRepeated,true);
   assert.equal(retry.evidenceId,action.evidenceId);
   await continueChat();
-});
+}
+
+test('confirmed native timeout keeps the partial receipt, suppresses replay and admits the next chat turn',{timeout:20000},t=>checkNativeTimeout(t,'manual'));
+test('automatic native timeout retains editor confirmation and does not replay a failed command',{timeout:20000},t=>checkNativeTimeout(t,'automatic'));
 
 test('legacy native timeout without stop confirmation still requires manual reconciliation',{timeout:20000},async t=>{
   const {f,run,action,calls,continueChat,disconnect,reconnect}=await nativeChatTurn(t,'legacy');

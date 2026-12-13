@@ -12,7 +12,6 @@ import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-
 import { EditorSessions } from './editor-session.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles } from './desktop-files.ts';
-import { classifyRequest } from '../../src/shared/intent.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
@@ -263,6 +262,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     }
     if((message.type!=='api' && message.type!=='downloadFile')||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
     const id=message.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),gatewayTimeoutMs(message.method, message.path));this.requests.set(id,controller);
+    let finishAutomatic:((response?:unknown)=>void)|undefined;
     try{
       if(this.requests.size>16)throw new Error('Troppe richieste contemporanee.');
       const endpointPath = apiPath(message.path);
@@ -336,21 +336,24 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           body = { serverId: binding.serverId, path: editor.path, editor };
         }
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
-        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && 'editorScope' in input) {
-          const {editorProjectId,editorRootHint,...message} = input;
-          const intent = typeof message.text === 'string' ? classifyRequest(message.text, {
-            webSearch: typeof message.webSearch === 'boolean' ? message.webSearch : undefined
-          }) : undefined;
-          const needsExecution = typeof editorProjectId === 'string' || message.mode === 'mission' || !!intent?.terminal || !!intent?.workspaceInspection;
+        const chat=/^\/api\/conversations\/([a-zA-Z0-9_-]+)\/(?:messages|rewrite)$/.exec(endpointPath);
+        if (chat && ('editorScope' in input || 'editorAutomatic' in input || 'automaticTurn' in input)) {
+          const {editorProjectId,editorRootHint,editorAutomatic,automaticTurn:_turn,editorScope:_scope,...message} = input;
           if (editorRootHint !== undefined && (typeof editorRootHint !== 'string' || editorRootHint !== currentEditorFolder()?.uri.fsPath))
             throw new Error('La cartella aperta in VS Code è cambiata. Controlla la destinazione prima di inviare di nuovo.');
-          const execution = typeof editorProjectId === 'string'
-            ? await this.editorSessions.connect(client,editorProjectId).catch(error=>{
-                if (needsExecution) throw error;
-                return null;
-              })
-            : await editorFolder(false).catch(() => undefined) ?? null;
-          body = {...message,editorScope:execution};
+          if (editorAutomatic!==undefined) {
+            if (!('editorScope' in input) || typeof editorProjectId!=='string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(editorProjectId) ||
+                (message.permissions as {commands?:unknown}|undefined)?.commands!==true)
+              throw new Error('I comandi automatici richiedono un progetto collegato e l’autorizzazione per questo turno.');
+            const automatic=await this.editorSessions.prepareAutomatic(client,editorProjectId,chat[1],editorAutomatic);
+            finishAutomatic=automatic.finish;
+            body={...message,editorScope:automatic.proof};
+          } else if ('editorScope' in input) {
+            const execution = typeof editorProjectId === 'string'
+              ? await this.editorSessions.connect(client,editorProjectId)
+              : await editorFolder(false).catch(() => undefined) ?? null;
+            body = {...message,editorScope:execution};
+          } else body=message;
         }
       }
       if((method==='POST'&&['/api/accounts','/api/connections'].includes(endpointPath) || method==='PATCH'&&/^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath))&&body&&typeof body==='object'&&!Array.isArray(body)){
@@ -381,10 +384,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       }
       const response=await client.request(method,endpointPath,body,controller.signal);
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
+      finishAutomatic?.(response.ok ? data : undefined);
+      finishAutomatic=undefined;
       if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok && !controller.signal.aborted) {
         const bootstrap = data as Bootstrap;
         this.terminals.reconcile(client.endpoint,bootstrap.user,bootstrap);
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client,bootstrap.projects,bootstrap.user.id);
+        if (Array.isArray(bootstrap.runs)) for(const run of bootstrap.runs)this.editorSessions.observeRun(run.projectId,run.id,run.status);
       }
       if (response.status === 401) this.terminals.dispose();
       if (editorSelection) {
@@ -396,7 +402,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
       await this.post({type:'api.result',id,ok:false,status,data:{error:controller.signal.aborted?'Richiesta interrotta.':error instanceof Error?error.message:'Gateway non raggiungibile.',code:'host_error'}});
     }
-    finally{clearTimeout(timer);this.requests.delete(id);}
+    finally{finishAutomatic?.();clearTimeout(timer);this.requests.delete(id);}
   }
   private async subscribe(after:number):Promise<void>{
     this.stream?.abort();const controller=new AbortController();this.stream=controller;
@@ -406,7 +412,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const response=await(await this.client()).request('GET',`/api/events?after=${cursor}`,undefined,controller.signal);
         if(!response.ok)throw new Error(`Streaming HTTP ${response.status}.`);
         await this.post({type:'connection',connected:true});
-        await consumeEvents(response,event=>{if(Number.isSafeInteger(event.id)&&Number(event.id)>cursor)cursor=Number(event.id);void this.post({type:'event',event});},controller.signal);
+        await consumeEvents(response,event=>{
+          if(Number.isSafeInteger(event.id)&&Number(event.id)>cursor)cursor=Number(event.id);
+          if(event.type==='run.updated')this.editorSessions.observeRun(event.projectId,event.runId,(event.data as {status?:unknown}|undefined)?.status);
+          void this.post({type:'event',event});
+        },controller.signal);
         if(!controller.signal.aborted)await this.post({type:'connection',connected:false});
       }catch(error){if(!controller.signal.aborted)await this.post({type:'connection',connected:false,message:error instanceof Error?error.message:'Connessione interrotta.'});}
       if(controller.signal.aborted)break;

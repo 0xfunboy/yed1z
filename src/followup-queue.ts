@@ -34,10 +34,10 @@ const fields = ['text', 'mode', 'routeId', 'routing', 'attachmentIds', 'permissi
 
 function requestDigest(body: Body): string {
     if (!body.editorScope) return hash(JSON.stringify(body));
-    const { sessionId: _session, ...destination } = object(body.editorScope);
+    const { sessionId: _session, automaticTurn, ...destination } = object(body.editorScope);
     // A client retry may reconnect its editor window to the same directory.
     // Dispatch still validates the original live session bound to the queued turn.
-    return hash(JSON.stringify({...body, editorScope:destination}));
+    return hash(JSON.stringify({...body, editorScope:destination, ...(automaticTurn ? {automaticTurn:true} : {})}));
 }
 
 function view(queue?: Queue): FollowupQueueView {
@@ -167,7 +167,13 @@ export class FollowupQueues {
         assert(entry && entry.revision === input.revision, 409, 'QUEUE_CHANGED', 'Il messaggio è cambiato o è già partito.');
         if (remove) queue.entries = queue.entries.filter(item => item !== entry);
         else {
-            entry.body.text = str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
+            const text = str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
+            if (text !== entry.body.text && entry.body.editorScope && object(entry.body.editorScope).automaticTurn) {
+                // Editing the queued request must not transfer its original local grant.
+                delete object(entry.body.editorScope).automaticTurn;
+                entry.body.permissions = {write:false,commands:false,deploy:false};
+            }
+            entry.body.text = text;
             entry.revision++;
         }
         this.save(queue);
