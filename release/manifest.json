@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T13:37:39+00:00",
-  "revision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
-  "qualificationRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
-  "sourceRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
-  "sourceTree": "e3919f200b3c5763553f400c10f0b77e28d943c8",
+  "generatedAt": "2026-12-13T14:55:04+00:00",
+  "revision": "9910dde48fff448ab9d96858e4a9a4723e847a1c",
+  "qualificationRevision": "9910dde48fff448ab9d96858e4a9a4723e847a1c",
+  "sourceRevision": "9910dde48fff448ab9d96858e4a9a4723e847a1c",
+  "sourceTree": "e03f6a974a70d91024cde909ce51a58917675304",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
+  "runtimeArtifactDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
-  "vsixBytes": 1865056,
+  "vsixSha256": "088351c5771fac1338ebbc48b18811a64f94d9b9b46d840cd4c660b9432ab027",
+  "vsixBytes": 1869336,
   "validation": {
     "tests": {
-      "tests": 1513,
-      "pass": 1513,
+      "tests": 1524,
+      "pass": 1524,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,43 +41,43 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-editor-native-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+    "head": "9910dde48fff448ab9d96858e4a9a4723e847a1c",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
+    "release/evidence/yed1z-editor-native-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-local-sessions-2026-12-13",
-  "operationalIncrement": "Keep corrections after a saved checkpoint and reserve selected code and image budget before optional data.",
+  "evidenceDirectory": "release/evidence/yed1z-editor-native-2026-12-13",
+  "operationalIncrement": "Discover the connected editor OS and shell, bind native command execution to explicit approvals and return actual process receipts.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-editor-native-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
-    "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+    "sourceRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+    "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
     "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
-    "evidence": "release/evidence/yed1z-local-web-2026-12-13/validation.json"
+    "evidence": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
   },
   "limits": [
-    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "Native commands run with the local OS user permissions, outside a sandbox. Windows PowerShell CI is distinct from an interactive Windows VS Code session. The new VSIX must be installed locally.",
     "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
     "Terminal labels show the starting directory. A shell cd can change the working directory.",
     "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
     "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
-    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. Runner bundle, registrations, journals and permissions are unchanged.",
+    "Remote targets keep their existing registrations, runner deployments, journals and permissions. A writable subdirectory is required where the home is registered for navigation.",
     "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded.",
     "Only explicit provider summary fields from Codex and OpenAI Responses are displayed. Other models show observed activity and timing where available. Provider tests use fixtures. Writing guidance is a default, not an output guarantee.",
     "Legacy actions display only captured fields. Large results are bounded and marked. Chat previews use authorized raster attachments or validated embedded assistant images. External links are never auto-fetched.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+    "sourceCommit": "9910dde48fff448ab9d96858e4a9a4723e847a1c",
     "status": "qualified",
-    "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
-    "commit": "8d7c17d77498043c39266d4cae188636e4ecd9a0"
+    "runtimeArtifactDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "8d7c17d77498043c39266d4cae188636e4ecd9a0",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49115526174"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "local-session-continuity",
+  "qualificationScope": "editor-native-commands",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

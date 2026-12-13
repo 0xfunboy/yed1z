@@ -2687,7 +2687,7 @@ async function workspaceDigest(workspace, files, options = {}) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path2.relative(workspace.root, directory) || ".");
+    await workspace.resolve(path2.relative(workspace.root, directory).split(path2.sep).join("/") || ".");
     const children2 = (await readdir(directory)).sort();
     for (const name of children2) {
       const absolute = path2.join(directory, name);
@@ -14303,6 +14303,31 @@ async function executeRemote(request) {
   return result2;
 }
 
+// src/execution/command-capability.ts
+function validEditorShell(platform, shell) {
+  if (typeof shell !== "string" || shell.length > 4096 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(shell)) return false;
+  if (platform === "win32") return /^[a-z]:\\(?:[^<>:"/\\|?*]+\\)+(?:PowerShell\\7\\pwsh|System32\\WindowsPowerShell\\v1\.0\\powershell)\.exe$/iu.test(shell) && !shell.split("\\").some((segment) => /[. ]$/u.test(segment));
+  if (platform === "darwin") return shell === "/bin/zsh";
+  return platform === "linux" && (shell === "/bin/bash" || shell === "/usr/bin/bash");
+}
+function editorNativeAvailable(target) {
+  return target.kind === "editor" && !target.commandSandbox && validEditorShell(target.editorPlatform, target.editorShell);
+}
+async function getCommandCapability(target, signal) {
+  signal.throwIfAborted();
+  if (target.kind === "editor") return target.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: target.commandSandbox } : editorNativeAvailable(target) ? {} : { reason: "La sessione di VS Code non offre comandi per questa cartella. Verifica di avere l\u2019estensione aggiornata, una finestra attendibile e una cartella di lavoro selezionata, poi ricollega Questo PC." };
+  try {
+    const request = { target, operation: { kind: "command-capability" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12e3)]), approve: async () => false };
+    const result2 = await (target.kind === "ssh" ? executeRemote(request) : executeLocal(request));
+    const data = result2.data;
+    if (result2.ok && data?.commandSandbox === "linux-bwrap-v1") return { commandSandbox: data.commandSandbox };
+    return { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
+  } catch {
+    signal.throwIfAborted();
+    return { reason: "Impossibile verificare il terminale confinato. Controlla la connessione e aggiorna il runner al protocollo command-capability-v1." };
+  }
+}
+
 // src/execution/leases.ts
 import path18 from "node:path";
 var active2 = /* @__PURE__ */ new Set();
@@ -14360,22 +14385,6 @@ async function acquireWorkspace(target, workspace = ".", signal) {
   });
 }
 
-// src/execution/command-capability.ts
-async function getCommandCapability(target, signal) {
-  signal.throwIfAborted();
-  if (target.kind === "editor") return target.commandSandbox === "linux-bwrap-v1" ? { commandSandbox: target.commandSandbox } : { reason: "Puoi eseguire i comandi manualmente in Terminale su Questo PC. I comandi automatici della chat richiedono un ambiente Linux con bwrap e systemd utente attivi o un server compatibile." };
-  try {
-    const request = { target, operation: { kind: "command-capability" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12e3)]), approve: async () => false };
-    const result2 = await (target.kind === "ssh" ? executeRemote(request) : executeLocal(request));
-    const data = result2.data;
-    if (result2.ok && data?.commandSandbox === "linux-bwrap-v1") return { commandSandbox: data.commandSandbox };
-    return { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
-  } catch {
-    signal.throwIfAborted();
-    return { reason: "Impossibile verificare il terminale confinato. Controlla la connessione e aggiorna il runner al protocollo command-capability-v1." };
-  }
-}
-
 // src/execution/index.ts
 async function execute(request) {
   if (!request.target || !["local", "ssh", "editor"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
@@ -14417,8 +14426,8 @@ function toolDefinitions(target, readOnly = false, editorRoot = false, allowRegi
       parameters: schema({ path: string3("Relative file path"), expectedSha256: string3("Current hash from read_file"), edits: { type: "array", minItems: 1, maxItems: 32, items: schema({ before: string3("Unique exact source fragment"), after: string3("Replacement text") }, ["before", "after"]) } }, ["path", "expectedSha256", "edits"])
     });
     const commands = editorRoot && !allowRegisteredRecipes ? [] : agentCommandRecipes(target);
-    const processAllowed = allowCommandProposals && target.commandSandbox === "linux-bwrap-v1";
-    if (processAllowed) {
+    const native = editorNativeAvailable(target);
+    if (allowCommandProposals && (target.commandSandbox === "linux-bwrap-v1" || native)) {
       const properties = {
         ...commands.length ? { recipeId: { type: "string", enum: commands.map((item) => item.id) } } : {},
         executable: { type: "string", minLength: 1, maxLength: 4096, description: "Executable name or path; a shell is used only when explicitly selected here." },
@@ -14426,9 +14435,14 @@ function toolDefinitions(target, readOnly = false, editorRoot = false, allowRegi
         cwd: { type: "string", description: "Relative working directory inside the authorized workspace; defaults to ." },
         timeoutMs: { type: "integer", minimum: 50, maximum: 3e5 }
       };
+      const description = native ? "Propose one native process on the connected VS Code host. Explicit approval is mandatory. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use " + JSON.stringify({
+        executable: target.editorShell,
+        args: target.editorPlatform === "win32" ? ["-NoProfile", "-NonInteractive", "-Command", "Get-Location"] : ["-c", "pwd"],
+        cwd: "."
+      }) + ". Never retry denied or uncertain effects." : "Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.";
       tools.push({
         name: "run_command",
-        description: "Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.",
+        description,
         parameters: { ...schema(properties), ...commands.length ? { oneOf: [
           { required: ["recipeId"], not: { anyOf: ["executable", "args", "cwd", "timeoutMs"].map((key2) => ({ required: [key2] })) } },
           { required: ["executable", "args"], not: { required: ["recipeId"] } }
@@ -19885,6 +19899,7 @@ var EditorWorkspaces = class {
     this.channels.set(projectId, channel);
     const mount = this.store.require("editor-mount", mountId(projectId));
     if ("commandSandbox" in input) channel.commandSandbox = mount.platform === "linux" && input.commandSandbox === "linux-bwrap-v1" ? "linux-bwrap-v1" : void 0;
+    channel.nativeShell = !channel.commandSandbox && validEditorShell(mount.platform, input.nativeShell) ? input.nativeShell : void 0;
     if ("filenameSearch" in input) channel.filenameSearch = input.filenameSearch === true;
     channel.seen = Date.now();
     if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
@@ -19903,8 +19918,10 @@ var EditorWorkspaces = class {
     }
     signal.throwIfAborted();
     this.authorize(user, projectId, input);
+    assert(this.channels.get(projectId) === channel, 409, "EDITOR_OFFLINE", "La sessione di VS Code \xE8 cambiata.");
     channel.seen = Date.now();
     if (!channel.pending || channel.pending.claimed) return null;
+    channel.pending.verifyCommand?.();
     channel.pending.claimed = true;
     return channel.pending.job;
   }
@@ -19927,9 +19944,11 @@ var EditorWorkspaces = class {
       "EDITOR_JOB",
       "L\u2019approvazione non \xE8 pi\xF9 valida."
     );
-    if (pending.job.operation.kind === "process") assert(channel.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il sandbox del PC non \xE8 pi\xF9 disponibile.");
+    pending.verifyCommand?.();
+    channel.seen = Date.now();
     await pending.authorizeWrite?.();
     this.authorize(user, projectId, input);
+    pending.verifyCommand?.();
     assert(channel.pending === pending && (heartbeat ? pending.confirmed === true : !pending.confirmed) && Date.now() < pending.job.expiresAt, 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
     pending.confirmed = true;
     channel.seen = Date.now();
@@ -19992,15 +20011,20 @@ var EditorWorkspaces = class {
   target(project, session, selection) {
     const mount = this.store.get("editor-mount", mountId(project.id));
     if (!project.editorFolder || !mount) return;
+    const channel = this.channels.get(project.id);
+    const connected = channel && channel.id === session && Date.now() - channel.seen <= freshness ? channel : void 0;
     return {
       id: editorTargetId(project.id),
       nodeId: "editor",
       kind: "editor",
       workspaceRoot: resourcePath(mount),
       editorPath: selection?.path ?? mount.path,
+      editorPlatform: mount.platform,
+      editorHost: mount.host,
+      editorShell: !mount.deviceRoot || selection ? connected?.nativeShell : void 0,
       resourceMachineId: "editor:" + mount.device,
-      commandSandbox: this.channels.get(project.id)?.commandSandbox,
-      editorFindFiles: this.channels.get(project.id)?.filenameSearch,
+      commandSandbox: connected?.commandSandbox,
+      editorFindFiles: connected?.filenameSearch,
       commands: [],
       editorExecute: (request) => this.execute(project.id, session, request, selection && this.checkedFolder(mount, selection))
     };
@@ -20008,7 +20032,10 @@ var EditorWorkspaces = class {
   async execute(projectId, session, request, folder) {
     const operation = request.operation;
     assert(editorOperation(operation) && (request.workspace || ".") === (folder?.workspace ?? "."), 403, "EDITOR_OPERATION", "Strumento non disponibile per la cartella dell\u2019editor.");
-    if (operation.kind === "process") assert(request.target.commandSandbox === "linux-bwrap-v1", 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il PC non offre il terminale confinato.");
+    const verifyCommand = operation.kind === "process" ? () => {
+      const channel = this.channels.get(projectId);
+      assert(channel && channel.id === session && (request.target.commandSandbox === "linux-bwrap-v1" ? channel.commandSandbox === request.target.commandSandbox : editorNativeAvailable(request.target) && channel.nativeShell === request.target.editorShell && !channel.commandSandbox), 409, "COMMAND_SANDBOX_UNAVAILABLE", "La sessione o la modalit\xE0 di esecuzione \xE8 cambiata. Riapri la cartella in VS Code.");
+    } : void 0;
     const lifetime = operation.kind === "process" ? Math.min(3e5, Math.max(50, operation.timeoutMs ?? 9e4)) + 2e4 : 25e3;
     const dispatch = async (approvalDigest) => {
       request.signal.throwIfAborted();
@@ -20019,6 +20046,7 @@ var EditorWorkspaces = class {
         request.signal.throwIfAborted();
         assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness, 409, "EDITOR_OFFLINE", "La sessione di VS Code si \xE8 interrotta.");
       }
+      verifyCommand?.();
       return new Promise((resolve, reject) => {
         let settle = () => {
         };
@@ -20034,7 +20062,7 @@ var EditorWorkspaces = class {
         const fail = (error) => {
           const uncertain = !!approvalDigest && channel.pending?.confirmed;
           finish();
-          reject(uncertain ? new RemoteExecutionUncertainError("L\u2019editor si \xE8 scollegato durante una scrittura. Verifica la cartella prima di riprovare.", request.operationId) : error);
+          reject(uncertain ? new RemoteExecutionUncertainError("Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.", request.operationId) : error);
         };
         const abort = () => fail(request.signal.reason);
         const timer = setTimeout(() => fail(new AppError(409, "EDITOR_OFFLINE", "La sessione di VS Code non risponde.")), lifetime).unref();
@@ -20043,9 +20071,14 @@ var EditorWorkspaces = class {
           finished,
           authorizeWrite: request.assertWritable,
           claimed: false,
+          verifyCommand,
           resolve: (value2) => {
             if ("error" in value2) {
               fail(new AppError(409, "EDITOR_FILE", value2.error.slice(0, 500)));
+              return;
+            }
+            if (verifyCommand && !channel.pending?.confirmed && !value2.result.denied) {
+              fail(new AppError(409, "EDITOR_APPROVAL", "Ricevuta di comando senza conferma dell\u2019editor."));
               return;
             }
             finish();
@@ -33273,7 +33306,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       return provider.kind === "claude-cli" || !(route.effectiveCapabilities ?? route.capabilities).includes("tools");
     };
     let workspaceTextTools = useWorkspaceText();
-    let executionTarget = run.mode === "mission" || canInspect || workspaceActions ? this.target(project) : localTarget;
+    let executionTarget = run.mode === "mission" || canInspect || workspaceActions || run.spec?.editorWorkspace?.windowRoot ? this.target(project) : localTarget;
     let commandCapabilityReason;
     const commandRole = effectiveTaskRole(this.store, run, task);
     if (executionTarget && !toolReadOnly && ["admin", "operator"].includes(user.role) && (!commandRole || commandRole.tools.includes("run_command"))) {
@@ -33288,6 +33321,10 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       assert(run.worktree && run.permissions.write && run.permissions.commands, 409, "ACP_PERMISSIONS", "Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.");
     }
     const target = executionTarget;
+    const editorOS = target?.kind === "editor" && target.editorPlatform ? { win32: "Windows", darwin: "macOS", linux: "Linux" }[target.editorPlatform] : void 0;
+    const nativeShell = target && editorNativeAvailable(target) ? target.editorShell : void 0;
+    const terminalIntent = nativeShell && workspaceActions && !run.spec?.terminal ? workspaceTerminalRequest(run.goal) : void 0;
+    const requestedCommand = terminalIntent?.kind === "recipe" ? terminalIntent.command : void 0;
     const controlledCommandProposals = () => !toolReadOnly && ["admin", "operator"].includes(this.store.require("user", user.id).role);
     let repairEmptyWebCall = false;
     const scopedTools = () => {
@@ -33347,6 +33384,8 @@ ${item.output.slice(0, 2e3)}`).join("\n");
       const checkpoint = this.store.refreshConversationCheckpoint(user, run.conversationId, { excludeRunId: run.id });
       const role = effectiveTaskRole(this.store, run, task);
       const instructions = [SYSTEM, `Your role: ${task.role}.`];
+      const tools = effectiveTools();
+      const nativeCommands = nativeShell && tools.some((tool) => tool.name === "run_command");
       if (planning) instructions.push("Current phase: mission planning. Produce a structured task plan for the workers, not an execution report. The user objective describes their assignment; do not try to fulfill it yourself. Read-only inspection may inform planning when necessary. Do not request broader permissions because worker effects are unavailable to this planning task. Return the plan even when worker file, command or web work has not started; the coordinator admits the plan before workers execute.");
       if (needsWebPage()) instructions.push("This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.");
       if (run.spec?.acceptanceCriteria) instructions.push("The operator requires these acceptance criteria for the mission. Verify what applies to your task and report missing evidence.\n" + run.spec.acceptanceCriteria);
@@ -33363,6 +33402,10 @@ ${role.instructions}`);
         instructions.push("YED1Z already performed the requested web lookup for this turn. Use the new WEB SEARCH EXCERPTS and their provenance below, cite the relevant URLs, and distinguish documented facts from gaps in the evidence. Earlier statements about missing web access refer to past turns.");
       if (isolatedText && !workspaceTextTools) instructions.push("Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.");
       if (toolReadOnly) instructions.push("Read-only task; do not propose tool side effects.");
+      else if (nativeCommands) {
+        instructions.push("Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.");
+        if (target?.editorPlatform === "win32") instructions.push("Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd.");
+      } else if (target?.kind === "editor" && !target.commandSandbox) instructions.push("Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.");
       else instructions.push("Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.");
       if (commandCapabilityReason) instructions.push("Current command capability is unavailable: " + commandCapabilityReason + ". Configured recipes, if offered, retain their separate authorization. Report this limitation rather than inventing terminal execution.");
       instructions.push("Only successful tool-result receipts establish that an action happened. Do not invent tool outputs, file contents, status or paths. If a call fails or is denied, use its error to revise the next call or explain the unresolved task; do not claim success. Never replay a completed or uncertain mutation.");
@@ -33370,8 +33413,9 @@ ${role.instructions}`);
       if (run.spec?.workspaceActionRestriction === "private-descendants") instructions.push("This workspace contains private descendant workspaces. Only scoped read tools are available here. Ask the user to select an authorized subdirectory before proposing changes or commands.");
       if (editorRoot) {
         const workspacePath = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-        instructions.push(`The conversation workspace is ${JSON.stringify({ server: serverLabel, target: executionTarget?.id, directory: workspacePath })}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
-        if (isChat) instructions.push("Current coordinator tools: " + JSON.stringify(effectiveTools().map((tool) => tool.name)) + ". For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.");
+        const destination = target?.kind === "editor" ? { host: target.editorHost, os: editorOS, directory: workspacePath, shell: nativeCommands ? nativeShell : void 0 } : { server: serverLabel, target: target?.id, directory: workspacePath };
+        instructions.push(`The conversation workspace is ${JSON.stringify(destination)}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
+        if (isChat) instructions.push("Current coordinator tools: " + JSON.stringify(tools.map((tool) => tool.name)) + ". For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.");
         else if (registeredRecipes) instructions.push("Configured command recipes remain available alongside any explicitly offered sandboxed command capability.");
       }
       if (!editorRoot && executionTarget && (run.mode === "mission" || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
@@ -33383,7 +33427,7 @@ ${role.instructions}`);
         instructions.push("This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.");
       }
       const input = {
-        reviewScope: reviewContext(this.store, run, task, retrieved, effectiveTools().some((tool) => tool.name === reviewEvidenceTool.name)),
+        reviewScope: reviewContext(this.store, run, task, retrieved, tools.some((tool) => tool.name === reviewEvidenceTool.name)),
         provenance: runContextProvenance(this.store, run, retrieved, conversation.messages.filter((message) => message.runId !== run.id)),
         previousFiles,
         handoff,
@@ -33411,7 +33455,7 @@ ${task.instruction}`,
           output: `Status: ${terminalEvidence.details?.denied ? "denied" : terminalEvidence.ok ? "succeeded" : "failed"}
 ${terminalEvidence.output.slice(0, 2e3)}`
         } } : {},
-        reservedToolTokens: toolSchemaTokens(effectiveTools()),
+        reservedToolTokens: toolSchemaTokens(tools),
         attachmentText: [...attachmentIds.map((key2) => {
           const image = images.get(key2);
           if (image) return { id: key2, name: image.name, content: "Image supplied with this attachment.", sha256: image.sha256, image: true };
@@ -33468,7 +33512,10 @@ ${terminalEvidence.output.slice(0, 2e3)}`
     };
     if (inventoryOnly) {
       const names = effectiveTools().map((tool) => tool.name);
-      const text2 = names.length ? "Strumenti disponibili per questo turno di chat:\n\n" + names.map((name) => "- `" + name + "`").join("\n") : "Questo turno di chat dispone soltanto del contesto testuale.";
+      const text2 = names.length ? "Strumenti disponibili per questo turno di chat:\n\n" + names.map((name) => {
+        const command = name === "run_command" && nativeShell ? " \xB7 " + editorOS + " \xB7 " + (target?.editorPlatform === "win32" ? "PowerShell" : path27.posix.basename(nativeShell)) + " \xB7 approvazione per ogni comando" : "";
+        return "- `" + name + "`" + command;
+      }).join("\n") : "Questo turno di chat dispone soltanto del contesto testuale.";
       task.output = text2;
       task.status = "succeeded";
       task.endedAt = now();
@@ -33855,7 +33902,7 @@ ${m.content}`).join("\n\n");
           startedHttp = true;
           const bufferWebCompletion = needsWebPage();
           const deliver = (delta) => {
-            if (canInspect || workspaceChangeRequired || bufferWebCompletion) return;
+            if (canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round === 0) return;
             checkpointText(delta);
             onText?.(delta);
             this.ephemeral(run, "task.delta", { delta }, task.id);
@@ -34056,6 +34103,12 @@ ${m.content}`).join("\n\n");
       if (!canInspect || !reply.calls.length) output2 += reply.text;
       if (!reply.calls.length) {
         await assertReadsCurrent();
+        if (round === 0 && requestedCommand && !approved && !attemptedToolCalls.size && !run.operations?.length && !task.actions?.length && tools.some((tool) => tool.name === "run_command") && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls && /^\x60{3}[\w-]*\r?\n([^\r\n]+)\r?\n\x60{3}$/u.exec(reply.text.trim())?.[1]?.trim() === requestedCommand) {
+          output2 = "";
+          messages.push({ role: "system", content: "The user requested execution. The code block was only an example and did not execute. If safe and appropriate, propose run_command using the current tool schema and wait for explicit approval. Otherwise explain the limitation." });
+          this.emit(run, "task.completion_retry", "Il comando \xE8 stato riportato come testo. Richiesta una proposta da approvare.", {}, task.id);
+          continue;
+        }
         if (workspaceTextReview) {
           let assessment;
           try {
@@ -34625,7 +34678,7 @@ function resolveTerminalRequest(request, target, project, editorRoot) {
     const configured = matches.filter((recipe3) => project.verifyRecipeIds.includes(recipe3.id));
     if (configured.length) matches = configured;
   }
-  assert(matches.length > 0, 409, "TERMINAL_COMMAND_UNAVAILABLE", recipes.length ? `Il comando non \xE8 autorizzato per questa cartella. Comandi configurati: ${recipes.map((recipe3) => recipe3.id).join(", ")}.` : "Questa cartella non ha comandi configurati. Un operatore pu\xF2 aggiungerli sul runner associato.");
+  assert(matches.length > 0, 409, "TERMINAL_COMMAND_UNAVAILABLE", target.kind === "editor" ? "Per eseguire comandi su Questo PC verifica l\u2019estensione aggiornata, la finestra attendibile e la cartella della chat. Ricollega VS Code e controlla i permessi di esecuzione." : recipes.length ? `Il comando non \xE8 autorizzato per questa cartella. Comandi configurati: ${recipes.map((recipe3) => recipe3.id).join(", ")}.` : "Questa cartella non ha comandi configurati. Un operatore pu\xF2 aggiungerli sul runner associato.");
   assert(
     matches.length === 1,
     409,
@@ -35111,11 +35164,11 @@ var Orchestrator = class {
     if (intent.terminal) assert(project.targetId, 409, "TERMINAL_WORKSPACE", "Collega la cartella di lavoro prima di usare il terminale.");
     let terminalRequest;
     if (intent.terminal) {
-      const target = this.target(project);
+      const target = this.target({ ...project, editorSessionId: editor?.proof?.sessionId, editorChatFolder: conversation.editorChatFolder });
       try {
         terminalRequest = resolveTerminalRequest(intent.terminal, target, project, restrictedCommands);
       } catch (error) {
-        const mayPropose = workspaceAvailable && !workspaceActionRestriction && ["admin", "operator"].includes(user.role) && (target.kind !== "editor" || target.commandSandbox === "linux-bwrap-v1");
+        const mayPropose = workspaceAvailable && !workspaceActionRestriction && ["admin", "operator"].includes(user.role) && (target.kind !== "editor" || target.commandSandbox === "linux-bwrap-v1" || editorNativeAvailable(target));
         if (!(error instanceof AppError) || error.code !== "TERMINAL_COMMAND_UNAVAILABLE" || intent.terminal.kind !== "recipe" || !mayPropose) throw error;
       }
     }
