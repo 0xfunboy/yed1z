@@ -4,6 +4,8 @@
 
 Il candidato `50fb65f353b1` dai sorgenti `d8d81369ae51` ha superato 1458 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-explorer-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `50fb65f353b1` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato l’elenco e la ricerca sulle cinque cartelle iniziali. Le sei registrazioni SSH sui quattro nodi remoti usano il runner aggiornato. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+
 In **Esplora file** ogni percorso protetto, link simbolico e file speciale nella cartella accessibile compare con il proprio nome e una piccola icona. Il menu consente di copiare il percorso assoluto o relativo. Restano riservati i progetti privati degli altri utenti e lo stato interno del runner. La chat e la selezione delle cartelle mantengono i consueti filtri.
 
 **13 dicembre 2026 · Qwen4 sulla RTX 3090 e Cartella e Git**

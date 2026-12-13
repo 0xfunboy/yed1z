@@ -1198,5 +1198,173 @@
     "registrations": 6,
     "capabilityProbePassed": true,
     "runnerDigest": "ddc4167cd430eb2917a3016d6f2fc9dcc6569af930c304b1ba5111151c94b14c"
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "2f527866f71f636d48abf2a58903954727875a31",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49049532909"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T01:09:49+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "publicHealthDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "apiHealthDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "inferenceHealthDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "coherentStateBackup": true,
+    "onlyRunnerReferencesChanged": true,
+    "masterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": true,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T01:10:06+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T01:09:50+00:00",
+    "vsixSha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/2f527866f71f636d48abf2a58903954727875a31/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "conversationSettingsBack": true,
+    "compactExplorer": true,
+    "modelContext": true,
+    "machineArchive": true,
+    "separateLocalPc": true,
+    "localExplorerToolbar": true,
+    "openedFromExplorer": true,
+    "embeddedPty": true,
+    "terminalReconnect": true,
+    "approvedLinuxChatCommand": true,
+    "nativeSubfolderSelected": true,
+    "nativeTerminal": true,
+    "reuseFolder": true,
+    "folderActions": true,
+    "folderGeometry": [
+      {
+        "width": 274,
+        "buttonWidths": [
+          248,
+          120,
+          120
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 320,
+        "buttonWidths": [
+          294,
+          143,
+          143
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 560,
+        "buttonWidths": [
+          521,
+          256.5,
+          256.5
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      }
+    ],
+    "rememberedSelection": true,
+    "reloadWindow": true,
+    "reentryWithSelection": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2,
+    "gitToolbar": true,
+    "gitAccounts": true,
+    "protectedNamesVisible": true,
+    "protectedCopyOnly": true,
+    "protectedSearch": true
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ],
+  "explorerLive": {
+    "observedAt": "2026-12-13T01:10:06.849Z",
+    "serverRoots": 5,
+    "sshRoots": 4,
+    "allRootsReportZeroOmitted": true,
+    "regularEntriesPreserved": true,
+    "restrictedNamesVisible": true,
+    "nameSearchChecked": true,
+    "contentsRead": false,
+    "rootEntryCounts": {
+      "standard": 81,
+      "visible": 143,
+      "namesOnly": 62,
+      "omitted": 0
+    }
+  },
+  "runnerActivation": {
+    "runnerDigest": "ddc4167cd430eb2917a3016d6f2fc9dcc6569af930c304b1ba5111151c94b14c",
+    "at": "2026-12-13T01:09:44.968Z",
+    "staticTargets": 4,
+    "dynamicTargets": 2,
+    "targetIdsPreserved": true,
+    "remoteConfigWrites": 0,
+    "journalReplacements": 0
   }
 }
