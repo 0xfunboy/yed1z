@@ -1,0 +1,1202 @@
+{
+  "scope": "explorer",
+  "qualifiedAt": "2026-12-13T01:08:39+00:00",
+  "sourceRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
+  "sourceTree": "5835ff83227f261134b0cd83298f3817378a9ff5",
+  "sourceTests": {
+    "tests": 1458,
+    "pass": 1458,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release updates runner bundle references only. Registration IDs, journals and permissions stay in place.",
+    "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1833426,
+  "vsixSha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b",
+    "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 74,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "76b9dc0e4470b33b810f00da8bcdaa802bfb214c3d642aa36d9842d49e8f9a14",
+      "style.css": "d01b8f3ec707015c1c4d8853d53d55ec9cd08fe670303ce9429acce5651cfa06",
+      "index.html": "a4a5537f2a89a244d477bb0e685d5ff85cf67f414c35e314495de80e93838099"
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "scope": "VS Code Linux, isolated profile",
+    "version": "1.146.0",
+    "phase": "complete",
+    "manualImagesAndAdminRoles": true,
+    "compactExplorer": true,
+    "modelContext": true,
+    "machineArchive": true,
+    "separateLocalPc": true,
+    "localExplorerToolbar": true,
+    "embeddedPty": true,
+    "terminalReconnect": true,
+    "approvedLinuxChatCommand": true,
+    "nativeSubfolderSelected": true,
+    "nativeTerminal": true,
+    "reuseFolder": true,
+    "folderActions": true,
+    "folderGeometry": [
+      {
+        "width": 274,
+        "buttonWidths": [
+          248,
+          120,
+          120
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 320,
+        "buttonWidths": [
+          294,
+          143,
+          143
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 560,
+        "buttonWidths": [
+          521,
+          256.5,
+          256.5
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      }
+    ],
+    "rememberedSelection": true,
+    "reloadWindow": true,
+    "reentryWithSelection": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "explorerToolbarBoxes": true,
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "conversationSettingsBack": true,
+    "testSourceRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
+    "modelCalls": 0,
+    "gitToolbar": true,
+    "gitAccounts": true,
+    "protectedNamesVisible": true,
+    "protectedCopyOnly": true,
+    "protectedSearch": true
+  },
+  "targetedLayoutChecks": [
+    {
+      "name": "server-conversations-1366",
+      "ok": true,
+      "durationMs": 3689,
+      "details": {
+        "width": 1366,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": true,
+        "deliveryToastVerified": true,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedNamesVisible": true,
+        "protectedMenuCopyOnly": true,
+        "conversationTools": [
+          [
+            "Cartella e Git",
+            "git"
+          ],
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ],
+          [
+            "Percorso di lavoro",
+            "activity"
+          ],
+          [
+            "Consegne e rilasci",
+            "rocket"
+          ]
+        ],
+        "settingsBackRestoresFocus": true,
+        "hiddenOutsideChat": true,
+        "restoredAfterReload": true,
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "server-conversations-360",
+      "ok": true,
+      "durationMs": 1930,
+      "details": {
+        "width": 360,
+        "server": "configured:studio",
+        "directConversation": true,
+        "treeBeforeChat": false,
+        "deliveryToastVerified": false,
+        "explorerFullHeightMenu": true,
+        "folderScopeVerified": true,
+        "protectedNamesVisible": true,
+        "protectedMenuCopyOnly": true,
+        "conversationTools": [
+          [
+            "Cartella e Git",
+            "git"
+          ],
+          [
+            "Agenti",
+            "people"
+          ],
+          [
+            "Conoscenza",
+            "book"
+          ],
+          [
+            "Percorso di lavoro",
+            "activity"
+          ],
+          [
+            "Consegne e rilasci",
+            "rocket"
+          ]
+        ],
+        "settingsBackRestoresFocus": true,
+        "hiddenOutsideChat": true,
+        "restoredAfterReload": true,
+        "categoryDividers": true
+      }
+    },
+    {
+      "name": "archive-machine-and-latest-title",
+      "ok": true,
+      "durationMs": 872,
+      "details": {
+        "renamed": true,
+        "serverPreserved": true,
+        "machineScoped": true,
+        "globalArchiveRemoved": true
+      }
+    },
+    {
+      "name": "profile-keeps-history-in-the-sidebar-and-preserves-the-draft",
+      "ok": true,
+      "durationMs": 956,
+      "details": {
+        "widths": [
+          280,
+          320,
+          390,
+          480,
+          1366
+        ],
+        "displayName": true,
+        "keyboard": true,
+        "personalList": true,
+        "draftPreserved": true
+      }
+    },
+    {
+      "name": "settings-are-scoped-to-app-folder-and-conversation",
+      "ok": true,
+      "durationMs": 1704,
+      "details": {
+        "widths": [
+          1440,
+          320,
+          297
+        ],
+        "keyboardDismissal": true,
+        "exactScopes": true,
+        "persistentProjectAndLocation": true,
+        "iconOnly": true,
+        "iconContrastInBothThemes": true,
+        "draftSettingsAfterLastDeletion": true
+      }
+    },
+    {
+      "name": "sidebar-account-stays-below-long-repository-list",
+      "ok": true,
+      "durationMs": 612,
+      "details": {
+        "widths": [
+          1366,
+          390
+        ],
+        "repositories": 36,
+        "inlineSearchRefresh": true,
+        "retainedFilter": true
+      }
+    },
+    {
+      "name": "context-compaction-action-fills-its-row",
+      "ok": true,
+      "durationMs": 318,
+      "details": {
+        "sizes": [
+          320,
+          1440
+        ],
+        "fullWidth": true,
+        "equalActionHeights": true,
+        "checkpointRemainsAvailable": true
+      }
+    },
+    {
+      "name": "picker-routing-1366",
+      "ok": true,
+      "durationMs": 888,
+      "details": {
+        "dedicatedRoutingSection": true,
+        "automaticOptionFits": true,
+        "collapsedProviderGroups": true,
+        "singleGroupChevron": true,
+        "searchExpandsMatches": true,
+        "keyboardTabs": true,
+        "draftAcrossTabs": true,
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "projectDefaultRow": true,
+        "equalWidthOriginFilters": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "picker-routing-390",
+      "ok": true,
+      "durationMs": 709,
+      "details": {
+        "dedicatedRoutingSection": true,
+        "automaticOptionFits": true,
+        "collapsedProviderGroups": true,
+        "singleGroupChevron": true,
+        "searchExpandsMatches": true,
+        "keyboardTabs": true,
+        "draftAcrossTabs": true,
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "projectDefaultRow": true,
+        "equalWidthOriginFilters": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "picker-routing-320",
+      "ok": true,
+      "durationMs": 684,
+      "details": {
+        "dedicatedRoutingSection": true,
+        "automaticOptionFits": true,
+        "collapsedProviderGroups": true,
+        "singleGroupChevron": true,
+        "searchExpandsMatches": true,
+        "keyboardTabs": true,
+        "draftAcrossTabs": true,
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "projectDefaultRow": true,
+        "equalWidthOriginFilters": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "picker-routing-480",
+      "ok": true,
+      "durationMs": 720,
+      "details": {
+        "dedicatedRoutingSection": true,
+        "automaticOptionFits": true,
+        "collapsedProviderGroups": true,
+        "singleGroupChevron": true,
+        "searchExpandsMatches": true,
+        "keyboardTabs": true,
+        "draftAcrossTabs": true,
+        "fixedAccountExplicit": true,
+        "authorizedPoolExplicit": true,
+        "leastCostSelectable": true,
+        "projectDefaultRow": true,
+        "equalWidthOriginFilters": true,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "cluster-network-reading-survives-live-telemetry",
+      "ok": true,
+      "durationMs": 266,
+      "details": {
+        "expandedNetworkPreserved": true,
+        "keyboardFocusOnScrollableTable": true,
+        "configuredLinksRemainOpen": true
+      }
+    },
+    {
+      "name": "rc6-history-preview-menu-and-account-actions",
+      "ok": true,
+      "durationMs": 3165,
+      "details": {
+        "titleOnlyRows": true,
+        "detailsDialogs": true,
+        "groupedByMachine": true,
+        "keyboardMenu": true,
+        "firstMessageCount": 1,
+        "workingFolderPickerWidths": [
+          320,
+          1440
+        ],
+        "accountActionWidths": [
+          320,
+          480,
+          1440
+        ]
+      }
+    },
+    {
+      "name": "shared-home-settings-and-panels-with-delayed-bootstrap",
+      "ok": true,
+      "durationMs": 8124,
+      "details": {
+        "delayedBootstrap": true,
+        "appearanceButtons": [
+          {
+            "label": "web",
+            "width": 280,
+            "count": 2,
+            "widths": [
+              111,
+              111
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "web",
+            "width": 320,
+            "count": 2,
+            "widths": [
+              131,
+              131
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "web",
+            "width": 390,
+            "count": 2,
+            "widths": [
+              166,
+              166
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "web",
+            "width": 1366,
+            "count": 2,
+            "widths": [
+              185,
+              185
+            ],
+            "heights": [
+              38,
+              38
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "web",
+            "width": 480,
+            "count": 2,
+            "widths": [
+              190.609375,
+              190.609375
+            ],
+            "heights": [
+              38,
+              38
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "editor-rpc",
+            "width": 280,
+            "count": 2,
+            "widths": [
+              111,
+              111
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "editor-rpc",
+            "width": 320,
+            "count": 2,
+            "widths": [
+              131,
+              131
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "editor-rpc",
+            "width": 390,
+            "count": 2,
+            "widths": [
+              166,
+              166
+            ],
+            "heights": [
+              46.375,
+              46.375
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "editor-rpc",
+            "width": 1366,
+            "count": 2,
+            "widths": [
+              185,
+              185
+            ],
+            "heights": [
+              38,
+              38
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          },
+          {
+            "label": "editor-rpc",
+            "width": 480,
+            "count": 2,
+            "widths": [
+              190.609375,
+              190.609375
+            ],
+            "heights": [
+              38,
+              38
+            ],
+            "gap": 8,
+            "rowOffset": 0,
+            "edgeOffset": 0,
+            "divider": "1px",
+            "spacing": true,
+            "fits": true
+          }
+        ],
+        "homeControls": 8,
+        "settingsControls": 11,
+        "hostTransport": "Web HTTP and VS Code RPC fixture"
+      }
+    },
+    {
+      "name": "server-workspace-it-320",
+      "ok": true,
+      "durationMs": 1720,
+      "details": {
+        "language": "it",
+        "width": 320,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "server-workspace-it-480",
+      "ok": true,
+      "durationMs": 769,
+      "details": {
+        "language": "it",
+        "width": 480,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "server-workspace-it-1440",
+      "ok": true,
+      "durationMs": 882,
+      "details": {
+        "language": "it",
+        "width": 1440,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "server-workspace-en-320",
+      "ok": true,
+      "durationMs": 830,
+      "details": {
+        "language": "en",
+        "width": 320,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "server-workspace-en-480",
+      "ok": true,
+      "durationMs": 683,
+      "details": {
+        "language": "en",
+        "width": 480,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "server-workspace-en-1440",
+      "ok": true,
+      "durationMs": 869,
+      "details": {
+        "language": "en",
+        "width": 1440,
+        "server": "02-EVO-X3",
+        "configuredDirectory": "/projects/team/Eliza/nested-checkout",
+        "sshChecked": false,
+        "gitCheckoutAvailable": false,
+        "noGitTransferActions": true,
+        "personalGitProfilesAvailable": true,
+        "configurationStillAvailable": true,
+        "keyboardOpenAndEscape": true,
+        "projectSaved": false,
+        "modelCalls": 0
+      }
+    },
+    {
+      "name": "readiness-1366",
+      "ok": true,
+      "durationMs": 649,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 403,
+            "right": 963,
+            "top": 12,
+            "bottom": 888,
+            "height": 900
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-1366",
+      "ok": true,
+      "durationMs": 936,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true,
+        "guideDialog": true
+      }
+    },
+    {
+      "name": "infrastructure-1366",
+      "ok": true,
+      "durationMs": 336,
+      "details": {
+        "width": 1366,
+        "height": 900,
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": []
+      }
+    },
+    {
+      "name": "readiness-390",
+      "ok": true,
+      "durationMs": 484,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 378,
+            "top": 12,
+            "bottom": 832,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-390",
+      "ok": true,
+      "durationMs": 851,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true,
+        "guideDialog": true
+      }
+    },
+    {
+      "name": "infrastructure-390",
+      "ok": true,
+      "durationMs": 313,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 230,
+            "right": 461
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 743,
+            "right": 829
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 230,
+            "right": 461
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          }
+        ]
+      }
+    },
+    {
+      "name": "readiness-320",
+      "ok": true,
+      "durationMs": 465,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 308,
+            "top": 12,
+            "bottom": 832,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-320",
+      "ok": true,
+      "durationMs": 862,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true,
+        "guideDialog": true
+      }
+    },
+    {
+      "name": "infrastructure-320",
+      "ok": true,
+      "durationMs": 318,
+      "details": {
+        "width": 320,
+        "height": 844,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 230,
+            "right": 461
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 743,
+            "right": 829
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 230,
+            "right": 461
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          }
+        ]
+      }
+    },
+    {
+      "name": "readiness-480",
+      "ok": true,
+      "durationMs": 526,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [
+          {
+            "left": 12,
+            "right": 468,
+            "top": 12,
+            "bottom": 832,
+            "height": 844
+          }
+        ],
+        "offenders": []
+      }
+    },
+    {
+      "name": "catalog-agents-workspace-guide-480",
+      "ok": true,
+      "durationMs": 932,
+      "details": {
+        "visibleRoles": 4,
+        "searchableCatalog": true,
+        "searchableManual": true,
+        "guideDialog": true
+      }
+    },
+    {
+      "name": "infrastructure-480",
+      "ok": true,
+      "durationMs": 315,
+      "details": {
+        "width": 480,
+        "height": 844,
+        "documentWidth": 480,
+        "bodyWidth": 480,
+        "theme": "light",
+        "motion": "off",
+        "dialogs": [],
+        "offenders": [
+          {
+            "element": "table",
+            "id": "",
+            "className": "data-table",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "thead",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          },
+          {
+            "element": "th",
+            "id": "",
+            "className": "",
+            "left": 743,
+            "right": 829
+          },
+          {
+            "element": "tbody",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "tr",
+            "id": "",
+            "className": "",
+            "left": 15,
+            "right": 829
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 461,
+            "right": 659
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 659,
+            "right": 743
+          },
+          {
+            "element": "td",
+            "id": "",
+            "className": "",
+            "left": 743,
+            "right": 829
+          }
+        ]
+      }
+    }
+  ],
+  "sshStage": {
+    "hosts": 4,
+    "registrations": 6,
+    "capabilityProbePassed": true,
+    "runnerDigest": "ddc4167cd430eb2917a3016d6f2fc9dcc6569af930c304b1ba5111151c94b14c"
+  }
+}

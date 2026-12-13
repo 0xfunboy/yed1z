@@ -380,13 +380,13 @@ function apiPath(raw) {
     const filesPath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
     const filesQuery = filesPath && uniqueKeys && fields.every((field) => {
       const value2 = params.get(field);
-      return field === "path" && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..") || field === "cursor" && /^[a-zA-Z0-9_-]{1,4096}$/.test(value2);
+      return field === "path" && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..") || field === "cursor" && /^[a-zA-Z0-9_-]{1,4096}$/.test(value2) || field === "view" && value2 === "explorer" && !url.pathname.endsWith("/file");
     });
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
-    const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname) && uniqueKeys && !!params.get("q") && fields.every((field) => field === "q" && params.get(field).length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)) || field === "path" && url.pathname.startsWith("/api/workbench/servers/") && params.get(field).length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(params.get(field)) && !params.get(field).split("/").includes(".."));
+    const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname) && uniqueKeys && !!params.get("q") && fields.every((field) => field === "q" && params.get(field).length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)) || field === "view" && params.get(field) === "explorer" || field === "path" && url.pathname.startsWith("/api/workbench/servers/") && params.get(field).length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(params.get(field)) && !params.get(field).split("/").includes(".."));
     const conversationPage = (url.pathname === "/api/conversations" || serverThreads) && uniqueKeys && fields.every((field) => {
       const value2 = params.get(field);
       if (field === "q") return value2.length <= 500 && !/[\x00-\x1f\x7f]/.test(value2);
@@ -1371,8 +1371,13 @@ async function executeWorkbenchTrash(request) {
   return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request.target.id, workspace: request.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 var scanIgnored = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "artifacts", "coverage", ".git", ".next", ".venv", "venv", "__pycache__"]);
+function describeEntry(entry, full, relative) {
+  const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative) ? "protected" : void 0;
+  return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
+}
 async function scan(workspace5, mode, reserved) {
   const repositories = "repositories" in mode && mode.repositories === true;
+  const explorer = !repositories && "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
   assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
   const entries = [];
@@ -1408,14 +1413,19 @@ async function scan(workspace5, mode, reserved) {
         break;
       }
       const item = import_node_path4.default.posix.join(relative, entry.name), full = import_node_path4.default.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+      if (reserved(full)) continue;
+      const child = describeEntry(entry, full, item);
+      const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
+      if (child.restriction) {
+        if (explorer && matches) entries.push(child);
+        continue;
+      }
       if (scanIgnored.has(entry.name.toLowerCase())) {
+        if (explorer && matches) entries.push(child);
         if (!repositories) truncated = true;
         continue;
       }
-      if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
-        entries.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
-      }
+      if (matches) entries.push(child);
       if (entry.isDirectory()) {
         if (depth < 5 && directories.length <= 600) directories.push({ relative: item, depth: depth + 1 });
         else truncated = true;
@@ -1483,17 +1493,23 @@ async function readWorkbench(request) {
         resourceMachineId: request.target.resourceMachineId || "local:" + import_node_os3.default.hostname()
       };
     } else {
+      const explorer = operation.kind === "browse-directory" && operation.view === "explorer";
       const entries = [];
       let omitted = 0, count = 0;
       for await (const entry of await (0, import_promises4.opendir)(resolved)) {
         request.signal.throwIfAborted();
         assert(++count <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
         const entryPath = import_node_path4.default.join(resolved, entry.name), entryRelative = import_node_path4.default.relative(root, entryPath);
-        if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || !entry.isDirectory() && !entry.isFile()) {
+        if (reserved(entryPath)) {
+          if (!explorer) omitted++;
+          continue;
+        }
+        const child = describeEntry(entry, entryPath, entryRelative);
+        if (child.restriction && !explorer) {
           omitted++;
           continue;
         }
-        entries.push({ name: entry.name, path: entryPath, kind: entry.isDirectory() ? "directory" : "file" });
+        entries.push(child);
       }
       entries.sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.name.localeCompare(b.name, "en"));
       const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries]));
@@ -4248,7 +4264,7 @@ async function desktopFiles(root, action, relativePath2, cursor) {
       target: { id: "desktop", nodeId: "editor", kind: "local", workspaceRoot: root, commands: [] },
       signal,
       approve: async () => false,
-      operation: action === "list" ? { kind: "browse-directory", path: relativePath2 || ".", cursor } : { kind: "scan-workbench", query: relativePath2 }
+      operation: action === "list" ? { kind: "browse-directory", path: relativePath2 || ".", cursor, view: "explorer" } : { kind: "scan-workbench", query: relativePath2, view: "explorer" }
     });
     if (action === "list") return result2.data;
     const scan2 = result2.data;

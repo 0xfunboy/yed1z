@@ -11856,8 +11856,13 @@ async function executeWorkbenchTrash(request) {
   return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request.target.id, workspace: request.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 var scanIgnored = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "artifacts", "coverage", ".git", ".next", ".venv", "venv", "__pycache__"]);
+function describeEntry(entry, full, relative2) {
+  const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative2) ? "protected" : void 0;
+  return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
+}
 async function scan(workspace, mode, reserved) {
   const repositories = "repositories" in mode && mode.repositories === true;
+  const explorer = !repositories && "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
   assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
   const entries2 = [];
@@ -11893,14 +11898,19 @@ async function scan(workspace, mode, reserved) {
         break;
       }
       const item = path10.posix.join(relative2, entry.name), full = path10.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+      if (reserved(full)) continue;
+      const child = describeEntry(entry, full, item);
+      const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
+      if (child.restriction) {
+        if (explorer && matches) entries2.push(child);
+        continue;
+      }
       if (scanIgnored.has(entry.name.toLowerCase())) {
+        if (explorer && matches) entries2.push(child);
         if (!repositories) truncated = true;
         continue;
       }
-      if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
-        entries2.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
-      }
+      if (matches) entries2.push(child);
       if (entry.isDirectory()) {
         if (depth < 5 && directories.length <= 600) directories.push({ relative: item, depth: depth + 1 });
         else truncated = true;
@@ -11968,17 +11978,23 @@ async function readWorkbench(request) {
         resourceMachineId: request.target.resourceMachineId || "local:" + os2.hostname()
       };
     } else {
+      const explorer = operation.kind === "browse-directory" && operation.view === "explorer";
       const entries2 = [];
       let omitted = 0, count5 = 0;
       for await (const entry of await opendir(resolved)) {
         request.signal.throwIfAborted();
         assert(++count5 <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
         const entryPath = path10.join(resolved, entry.name), entryRelative = path10.relative(root, entryPath);
-        if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || !entry.isDirectory() && !entry.isFile()) {
+        if (reserved(entryPath)) {
+          if (!explorer) omitted++;
+          continue;
+        }
+        const child = describeEntry(entry, entryPath, entryRelative);
+        if (child.restriction && !explorer) {
           omitted++;
           continue;
         }
-        entries2.push({ name: entry.name, path: entryPath, kind: entry.isDirectory() ? "directory" : "file" });
+        entries2.push(child);
       }
       entries2.sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.name.localeCompare(b.name, "en"));
       const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries2]));
@@ -39324,9 +39340,9 @@ var WorkbenchServers = class {
       "La cartella comprende aree private con accessi diversi. Scegli una sottocartella disgiunta del server."
     );
   }
-  filterPrivateEntries(user, target, result2) {
+  filterPrivateEntries(user, target, result2, view2) {
     const hidden2 = privateProjectFolders(this.store, this.config, this.actor(user), target);
-    return { ...result2, entries: result2.entries.filter((entry) => !workbenchProtectedPath(entry.path) && !folderHidden(hidden2, entry.path)) };
+    return { ...result2, entries: result2.entries.filter((entry) => !folderHidden(hidden2, entry.path) && (entry.restriction ? view2 === "explorer" : !workbenchProtectedPath(entry.path))) };
   }
   inspectConversationTool(user, project, name, args2, result2) {
     if (!project.serverConversationHome || !project.serverId) return;
@@ -39727,14 +39743,14 @@ var WorkbenchServers = class {
     latest.updatedAt = now();
     return this.store.put("conversation", latest);
   }
-  async tree(user, serverId, proposed, cursor, signal) {
+  async tree(user, serverId, proposed, cursor, signal, view2) {
     const record5 = this.record(user, serverId), target = this.target(record5), scope2 = this.root(record5, target), requested = relative(scope2.absolute, proposed || scope2.absolute);
-    const data = await this.run(target, scope2.workspace, { kind: "browse-directory", path: requested, cursor }, () => {
+    const data = await this.run(target, scope2.workspace, { kind: "browse-directory", path: requested, cursor, view: view2 }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record5.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
       this.assertVisibleFolder(user, target, path33.posix.resolve(scope2.absolute, requested), false, current);
     }, signal);
-    return { ...this.filterPrivateEntries(user, target, data), serverId };
+    return { ...this.filterPrivateEntries(user, target, data, view2), serverId };
   }
   terminalTarget(user, serverId, requestedPath) {
     const actor = this.actor(user);
@@ -39885,17 +39901,17 @@ var WorkbenchServers = class {
     }, signal);
     return this.filterPrivateEntries(user, target, data);
   }
-  async findServerFiles(user, serverId, proposed, query, signal) {
+  async findServerFiles(user, serverId, proposed, query, signal, view2) {
     const record5 = this.record(user, serverId), target = this.target(record5), root = this.root(record5, target).absolute;
     const directory = path33.posix.resolve(root, relative(root, proposed ?? root));
     const workspace = relative(record5.observation?.rootPath ?? target.workspaceRoot, directory);
     assert(!workbenchProtectedPath(directory), 403, "PROTECTED_PATH", "Seleziona una cartella visibile.");
-    const result2 = await this.run(target, workspace, { kind: "scan-workbench", query }, () => {
+    const result2 = await this.run(target, workspace, { kind: "scan-workbench", query, view: view2 }, () => {
       const current = this.record(user, serverId);
       assert(current.version === record5.version && this.target(current) === target, 409, "SERVER_CHANGED", "Accesso al server cambiato.");
       this.assertVisibleFolder(user, target, directory, false, current);
     }, signal);
-    return this.filterPrivateEntries(user, target, result2);
+    return this.filterPrivateEntries(user, target, result2, view2);
   }
   async checkConversationHome(user, project, signal) {
     const { serverId, serverDirectory } = project;
@@ -39910,30 +39926,30 @@ var WorkbenchServers = class {
     );
     this.assertDestination(user, serverId, project.targetId, serverDirectory.path, false);
   }
-  async findFiles(user, projectId, query, signal) {
+  async findFiles(user, projectId, query, signal, view2) {
     const project = this.store.projectFor(this.actor(user), projectId);
     const target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella al progetto.");
     if (project.serverConversationHome && project.serverId && project.serverDirectory) {
       await this.checkConversationHome(user, project, signal);
-      const result2 = await this.findServerFiles(user, project.serverId, project.serverDirectory.path, query, signal);
+      const result2 = await this.findServerFiles(user, project.serverId, project.serverDirectory.path, query, signal, view2);
       await this.checkConversationHome(user, project, signal);
       return result2;
     }
-    return this.run(target, project.workspace || ".", { kind: "scan-workbench", query }, () => {
+    return this.run(target, project.workspace || ".", { kind: "scan-workbench", query, view: view2 }, () => {
       const current = this.store.projectFor(this.actor(user), projectId);
       this.assertProjectFiles(user, current);
       assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
     }, signal);
   }
-  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal) {
+  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal, view2) {
     const project = this.store.projectFor(this.actor(user), projectId), target = this.config.targets.find((t) => t.id === project.targetId);
     assert(target, 409, "WORKSPACE_MISSING", "Associa una cartella verificata al progetto.");
     if (project.serverConversationHome && project.serverId && project.serverDirectory) {
       const directory = path33.posix.resolve(project.serverDirectory.path, relativePath2 || ".");
       relative(project.serverDirectory.path, directory);
       await this.checkConversationHome(user, project, signal);
-      const result2 = file ? await this.file(user, project.serverId, directory, signal) : await this.tree(user, project.serverId, directory, cursor, signal);
+      const result2 = file ? await this.file(user, project.serverId, directory, signal) : await this.tree(user, project.serverId, directory, cursor, signal, view2);
       await this.checkConversationHome(user, project, signal);
       return result2;
     }
@@ -39944,7 +39960,7 @@ var WorkbenchServers = class {
       this.assertProjectFiles(user, current);
       assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
     };
-    return this.run(target, project.workspace || ".", file ? { kind: "inspect-file", path: requested } : { kind: "browse-directory", path: relativePath2, cursor }, check, signal);
+    return this.run(target, project.workspace || ".", file ? { kind: "inspect-file", path: requested } : { kind: "browse-directory", path: relativePath2, cursor, view: view2 }, check, signal);
   }
   async attestEditorProject(user, project, editor, signal) {
     const target = this.config.targets.find((item) => item.id === project.targetId);
@@ -40289,6 +40305,7 @@ var WorkbenchFileOperations = class {
 async function workbenchRoutes(context, req, res, user, url2) {
   const parts = url2.pathname.split("/").filter(Boolean).map(decodeURIComponent), method = req.method;
   const signal = AbortSignal.timeout(3e4);
+  const view2 = url2.searchParams.get("view") === "explorer" ? "explorer" : void 0;
   if (parts[0] !== "api") return false;
   if (parts[1] === "conversations" && parts.length === 4 && parts[3] === "workspace-scope" && method === "PATCH") {
     const input = await body(req);
@@ -40326,11 +40343,11 @@ async function workbenchRoutes(context, req, res, user, url2) {
       }
     }
     if (method === "GET" && parts.length === 5 && parts[3] === "files" && parts[4] === "find") {
-      json(res, 200, await context.workbench.findFiles(user, projectId, str(url2.searchParams.get("q"), "Nome file", 120), signal));
+      json(res, 200, await context.workbench.findFiles(user, projectId, str(url2.searchParams.get("q"), "Nome file", 120), signal, view2));
       return true;
     }
     if (method === "GET" && parts.length === 4 && ["files", "file"].includes(parts[3])) {
-      json(res, 200, await context.workbench.projectFiles(user, projectId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, parts[3] === "file", signal));
+      json(res, 200, await context.workbench.projectFiles(user, projectId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, parts[3] === "file", signal, view2));
       return true;
     }
     if (method === "POST" && parts.length === 5 && parts[3] === "workspace") {
@@ -40439,7 +40456,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
   }
   const serverId = parts[3];
   if (parts.length === 6 && parts[4] === "files" && parts[5] === "find" && method === "GET") {
-    json(res, 200, await context.workbench.findServerFiles(user, serverId, url2.searchParams.get("path") || void 0, str(url2.searchParams.get("q"), "Nome file", 120), signal));
+    json(res, 200, await context.workbench.findServerFiles(user, serverId, url2.searchParams.get("path") || void 0, str(url2.searchParams.get("q"), "Nome file", 120), signal, view2));
     return true;
   }
   if (parts.length === 6 && parts[4] === "provision" && parts[5] === "preview" && method === "POST") {
@@ -40468,7 +40485,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
       return true;
     }
     if (parts[4] === "tree" && method === "GET") {
-      json(res, 200, await context.workbench.tree(user, serverId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, signal));
+      json(res, 200, await context.workbench.tree(user, serverId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, signal, view2));
       return true;
     }
     if (parts[4] === "folders" && method === "POST") {

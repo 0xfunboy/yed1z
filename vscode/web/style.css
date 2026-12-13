@@ -4886,6 +4886,8 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-file-tree { min-width: 0; }
 .wb-tree-row { width: 100%; justify-content: flex-start; border-radius: 0; min-height: 27px; text-align: left; white-space: nowrap; font-size: 12px; }
 .wb-tree-row svg { color: var(--muted); }
+.wb-tree-row[aria-disabled="true"] { cursor: default; }
+.wb-tree-row .wb-tree-restriction { margin-inline-start: auto; order: 1; width: 13px; height: 13px; flex-basis: 13px; }
 .wb-tree-row:focus { background: var(--hover); outline-offset: -1px; }
 .wb-explorer-list input { width: 100%; padding: 5px 7px; font-size: 12px; }
 .wb-server-state { font-size: 10px; color: var(--muted); }

@@ -2429,6 +2429,8 @@
     info: "M12 8h.01M12 11v6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
     layers: "m12 3 10 6-10 6L2 9zM2 15l10 6 10-6M2 12l10 6 10-6",
     left: "M4 4h16v16H4z M9 4v16",
+    link: "M10 14l4-4 M8 10l-3 3a4.25 4.25 0 0 0 6 6l3-3 M16 14l3-3a4.25 4.25 0 0 0-6-6l-3 3",
+    lock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3",
     login: "M14 3h7v18h-7 M2 12h13m-4-4 4 4-4 4",
     logout: "M9 3H3v18h6M9 12h13m-4-4 4 4-4 4",
     menu: "M4 6h16M4 12h16M4 18h16",
@@ -4233,6 +4235,7 @@
       steps: [
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
         c("In Esplora file trovi Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. Su Questo PC fai clic sul percorso per aprirlo in VS Code. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "Explorer includes Refresh, New file, New folder, Copy path and Terminal. On a local PC click the path to open it in VS Code. On Home close the file preview before creating a chat."),
+        c("Il lucchetto indica un percorso protetto, la catena un collegamento simbolico e l\u2019icona informativa un file speciale. Puoi cercare queste voci e copiarne il percorso con il tasto destro o Maiusc+F10.", "A lock marks a protected path, a chain marks a symbolic link and an information icon marks a special file. You can search for these entries and copy their paths with a right-click or Shift+F10."),
         c("Per lavorare in una sottocartella, apri Cartella della chat e scegli Cambia cartella. Puoi tornare alla radice dalla stessa finestra. La scelta vale per i prossimi turni.", "To work in a subfolder, open Chat folder and choose Change folder. Return to the root from the same dialog. The selection applies to subsequent turns.")
       ],
       check: c("Le aree private seguono i permessi correnti. Per cercare una chat archiviata, apri la cronologia del server di origine o, in VS Code locale, di Questo PC.", "Private directories follow the current access rules. To find an archived chat, open the history of its original server or, in local VS Code, This PC.")
@@ -9081,7 +9084,7 @@
       const fetchPage = async (key = "", cursor) => {
         if (desktop) return readDesktop(desktop, "list", key, cursor);
         const path = server && rootPath ? key ? rootPath.replace(/\/$/, "") + "/" + key : rootPath : key;
-        const result = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, ...cursor ? { cursor } : {} }));
+        const result = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, view: "explorer", ...cursor ? { cursor } : {} }));
         if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
         return rootPath && server ? { ...result, rootPath } : result;
       };
@@ -9164,9 +9167,13 @@
         const result = page;
         treePages.set(key, result);
         if (!key) directory = result;
+        const partialNotice = !desktop && result.omitted ? t(
+          "Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.",
+          "Partial listing. Update the server runner to see all names."
+        ) : void 0;
         renderTree(container, result, (entry) => {
           if (entry.kind === "file") openFile(entry);
-        }, actions, void 0, (entry, row) => {
+        }, actions, partialNotice, (entry, row) => {
           const child = el("div", void 0, "wb-tree-group");
           child.setAttribute("role", "group");
           const relative = relativePath(entry.path, result.rootPath);
@@ -9225,7 +9232,7 @@
         const searchFiles = async () => {
           if (!current()) return;
           try {
-            const result = desktop ? await readDesktop(desktop, "find", query) : await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, ...server && rootPath ? { path: rootPath } : {} }));
+            const result = desktop ? await readDesktop(desktop, "find", query) : await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...server && rootPath ? { path: rootPath } : {} }));
             if (!current()) return;
             renderTree(tree, { ...result, path: result.rootPath, omitted: 0 }, (entry) => {
               if (entry.kind === "file") openFile(entry);
@@ -9414,17 +9421,32 @@
         if (current()) error(tree, reason);
       }
     }
-    function renderTree(parent, result, open, actions, filter, directoryRow) {
+    function renderTree(parent, result, open, actions, partialNotice, directoryRow) {
       parent.replaceChildren();
-      for (const entry of result.entries.filter((item) => !filter || item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))) {
-        const row = button(entry.name, () => open(entry), entry.kind === "directory" ? "folder" : "file");
+      for (const entry of result.entries) {
+        const folder = entry.kind === "directory", restriction = entry.restriction;
+        const row = button(entry.name, () => {
+          if (!restriction) open(entry);
+        }, folder ? "folder" : "file");
         row.classList.add("wb-tree-row");
-        row.title = entry.path;
         row.dataset.path = entry.path;
         row.setAttribute("role", "treeitem");
-        row.setAttribute("aria-label", `${entry.name} \xB7 ${entry.kind === "directory" ? t("cartella", "folder") : t("file", "file")}`);
         row.tabIndex = parent.children.length ? -1 : 0;
-        const context = (x, y) => contextMenu(row, actions(entry), x, y);
+        let description = folder ? t("cartella", "folder") : "file";
+        if (restriction) {
+          const marker = svg(restriction === "protected" ? "lock" : restriction === "symlink" ? "link" : "info");
+          marker.classList.add("wb-tree-restriction");
+          row.append(marker);
+          row.setAttribute("aria-disabled", "true");
+          description = restriction === "symlink" ? t("collegamento simbolico", "symbolic link") : restriction === "special" ? t("file speciale", "special file") : folder ? t("cartella protetta", "protected folder") : t("file protetto", "protected file");
+          description += t(" \xB7 solo copia percorso", " \xB7 copy path only");
+        }
+        row.title = restriction ? entry.path + "\n" + description : entry.path;
+        row.setAttribute("aria-label", entry.name + " \xB7 " + description);
+        const context = (x, y) => {
+          const items = actions(entry);
+          contextMenu(row, restriction ? items.filter((item) => item.group === "copy") : items, x, y);
+        };
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
           context(event.clientX, event.clientY);
@@ -9443,23 +9465,20 @@
             target.tabIndex = 0;
             target.focus();
           }
-          if (event.key === "ArrowRight" && entry.kind === "directory" && !directoryRow) {
+          if (event.key === "ArrowRight" && !restriction && folder && !directoryRow) {
             event.preventDefault();
             open(entry);
           }
-          if (event.key === "F10" && event.shiftKey) {
+          if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
             event.preventDefault();
             context();
           }
         });
         parent.append(row);
-        if (directoryRow && entry.kind === "directory") directoryRow(entry, row);
+        if (directoryRow && folder && !restriction) directoryRow(entry, row);
       }
-      if (!parent.children.length) info(parent, result.omitted || result.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
-      if (result.omitted) {
-        const count = result.omitted === 1 ? t("1 voce esclusa", "1 excluded entry") : t(`${result.omitted} voci escluse`, `${result.omitted} excluded entries`);
-        info(parent, count + t(" \xB7 percorsi protetti, link simbolici o file speciali.", " \xB7 protected paths, symbolic links or special files."));
-      }
+      if (partialNotice) info(parent, partialNotice);
+      else if (!parent.children.length) info(parent, result.omitted || result.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
     async function openProjectFile(entry) {
       const selected = project, server = fileServer;

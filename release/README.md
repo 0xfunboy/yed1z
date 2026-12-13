@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Nomi e ricerca in Esplora file](evidence/yed1z-explorer-2026-12-13/validation.json) | Nomi protetti, link e file speciali con copia del percorso. Verifiche di accesso, ricerca e paginazione. |
 | [Qwen4 sulla RTX 3090 e Cartella e Git](evidence/yed1z-qwen4-gpu-2026-12-13/validation.json) | Modello CUDA attivo, priorità di Qwen4 e comandi di Cartella e Git in Chromium e VS Code. |
 | [Ritorno alle impostazioni della conversazione](evidence/yed1z-settings-back-2026-12-13/validation.json) | Ritorno al menu, ripristino del focus e cambio di chat. Prove in Chromium e VS Code su Linux. |
 | [Profilo bilanciato e identità del PC](evidence/yed1z-balanced-team-2026-12-13/validation.json) | Assegnazione per operatore, modelli per task e nomi dei dispositivi. Verifiche in Chromium e VS Code su Linux. |

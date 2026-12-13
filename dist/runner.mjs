@@ -636,8 +636,13 @@ async function executeWorkbenchTrash(request) {
   return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request.target.id, workspace: request.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 var scanIgnored = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "artifacts", "coverage", ".git", ".next", ".venv", "venv", "__pycache__"]);
+function describeEntry(entry, full, relative) {
+  const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative) ? "protected" : void 0;
+  return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
+}
 async function scan(workspace, mode, reserved) {
   const repositories = "repositories" in mode && mode.repositories === true;
+  const explorer = !repositories && "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
   assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
   const entries = [];
@@ -673,14 +678,19 @@ async function scan(workspace, mode, reserved) {
         break;
       }
       const item = path2.posix.join(relative, entry.name), full = path2.join(absolute, entry.name);
-      if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+      if (reserved(full)) continue;
+      const child = describeEntry(entry, full, item);
+      const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
+      if (child.restriction) {
+        if (explorer && matches) entries.push(child);
+        continue;
+      }
       if (scanIgnored.has(entry.name.toLowerCase())) {
+        if (explorer && matches) entries.push(child);
         if (!repositories) truncated = true;
         continue;
       }
-      if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
-        entries.push({ name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file" });
-      }
+      if (matches) entries.push(child);
       if (entry.isDirectory()) {
         if (depth < 5 && directories.length <= 600) directories.push({ relative: item, depth: depth + 1 });
         else truncated = true;
@@ -748,17 +758,23 @@ async function readWorkbench(request) {
         resourceMachineId: request.target.resourceMachineId || "local:" + os.hostname()
       };
     } else {
+      const explorer = operation.kind === "browse-directory" && operation.view === "explorer";
       const entries = [];
       let omitted = 0, count = 0;
       for await (const entry of await opendir(resolved)) {
         request.signal.throwIfAborted();
         assert(++count <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
         const entryPath = path2.join(resolved, entry.name), entryRelative = path2.relative(root, entryPath);
-        if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || !entry.isDirectory() && !entry.isFile()) {
+        if (reserved(entryPath)) {
+          if (!explorer) omitted++;
+          continue;
+        }
+        const child = describeEntry(entry, entryPath, entryRelative);
+        if (child.restriction && !explorer) {
           omitted++;
           continue;
         }
-        entries.push({ name: entry.name, path: entryPath, kind: entry.isDirectory() ? "directory" : "file" });
+        entries.push(child);
       }
       entries.sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.name.localeCompare(b.name, "en"));
       const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries]));
