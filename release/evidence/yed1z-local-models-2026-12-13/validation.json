@@ -898,5 +898,498 @@
     "mission workspace changes appear before the answer, persist across updates and load only their own diff"
   ],
   "providerCoverage": "Simulated RPC, local fixtures and recorded activity. No live model calls in browser or desktop checks.",
-  "remoteRunnerBundleUnchanged": true
+  "remoteRunnerBundleUnchanged": true,
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "421ab1832d73c13ad918a1df87199526ecfc78e3",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49109668808"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T12:30:21+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
+    "publicHealthDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
+    "apiHealthDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
+    "inferenceHealthDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T12:42:58+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T12:30:21+00:00",
+    "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/421ab1832d73c13ad918a1df87199526ecfc78e3/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 1,
+        "listItemCount": 4,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 27,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 27,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "naturalLiveHeight": true,
+    "selectedActionClosedOnCompletion": true,
+    "chatBoundAttachment": true,
+    "deletedAttachmentIsolated": true,
+    "actionInitiallyClosed": true,
+    "actionKeyboardToggle": true,
+    "actionSurvivesUpdate": true,
+    "activityBeforeAnswer": true,
+    "terminalBetweenUpdates": true,
+    "outputCopied": true,
+    "liveTerminalOutput": true,
+    "reopenedTerminalOutput": true,
+    "reloadedTerminalOutput": true,
+    "inlineImage": true,
+    "enlargedImage": true,
+    "reloadedImage": true,
+    "imageDownloadButton": true,
+    "imageDownloadVerified": true,
+    "noHorizontalOverflow": true,
+    "liveHeights": [
+      {
+        "size": 24,
+        "list": 2124,
+        "content": 2124,
+        "viewport": 447
+      },
+      {
+        "size": 25,
+        "list": 2202,
+        "content": 2202,
+        "viewport": 447
+      }
+    ],
+    "terminalExitCode": 0,
+    "imageDownloadChannel": "Authenticated fixture HTTP download, native save dialog not exercised",
+    "imageStates": [
+      {
+        "reloaded": false,
+        "width": 298,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 245,
+          "height": 153.125
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 272,
+          "height": 408
+        }
+      },
+      {
+        "reloaded": true,
+        "width": 297,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 244,
+          "height": 152.5
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 271,
+          "height": 406.5
+        }
+      }
+    ],
+    "scope": "VS Code Linux in an isolated profile using the verified installed extension"
+  },
+  "releaseNotes": [
+    "Existing team windows were left open and will use the new assets on reload."
+  ],
+  "postInstallModels": {
+    "observedAt": "2026-12-13T12:42:56.430Z",
+    "models": [
+      {
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "context": 32768,
+        "status": "available"
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash-abliterated",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "context": 131072,
+        "status": "available"
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "context": 131072,
+        "status": "available"
+      },
+      {
+        "provider": "cuda-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "context": 131072,
+        "status": "available"
+      },
+      {
+        "provider": "cuda-qwen",
+        "model": "qwen3.8-flash-next-iq3_s",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "context": 131072,
+        "status": "available"
+      },
+      {
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "context": 196608,
+        "status": "busy"
+      },
+      {
+        "provider": "strix-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "enabled": true,
+        "tools": true,
+        "efforts": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "context": 131072,
+        "status": "busy"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "strix-deepseek",
+        "generation": 11,
+        "uncertainRequests": 0,
+        "activeRequests": 1
+      },
+      {
+        "id": "cuda-qwen4",
+        "generation": 10,
+        "uncertainRequests": 0,
+        "activeRequests": 0
+      }
+    ],
+    "catalogAlias": true,
+    "bindingsUnchanged": true,
+    "probes": [
+      {
+        "time": "2026-12-13T12:30:43.390Z",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "mode": "low",
+        "pub": false,
+        "ms": 395,
+        "reason": true,
+        "finish": "stop",
+        "usage": 23,
+        "ok": true
+      },
+      {
+        "time": "2026-12-13T12:30:43.964Z",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "mode": "tool-low",
+        "pub": false,
+        "ms": 339,
+        "reason": true,
+        "finish": "tool_calls",
+        "usage": 31,
+        "ok": true,
+        "tool": true
+      },
+      {
+        "time": "2026-12-13T12:30:44.127Z",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "mode": "none",
+        "pub": false,
+        "ms": 163,
+        "reason": false,
+        "finish": "stop",
+        "usage": 3,
+        "ok": true
+      },
+      {
+        "time": "2026-12-13T12:30:44.414Z",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "mode": "sse",
+        "pub": true,
+        "ms": 187,
+        "reason": false,
+        "ok": true
+      },
+      {
+        "time": "2026-12-13T12:30:44.540Z",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "mode": "none",
+        "pub": true,
+        "ms": 126,
+        "reason": false,
+        "finish": "stop",
+        "usage": 2,
+        "ok": true
+      }
+    ],
+    "searches": [
+      {
+        "pages": 1,
+        "engine": "glm-5.3-flash-abliterated",
+        "routeProvider": "cuda-glm",
+        "status": "succeeded",
+        "provider": "DuckDuckGo",
+        "sources": 1,
+        "received": true,
+        "steps": [
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          },
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          }
+        ]
+      },
+      {
+        "pages": 1,
+        "engine": "qwen3.8-flash-next-iq3_s",
+        "routeProvider": "cuda-qwen",
+        "status": "succeeded",
+        "provider": "DuckDuckGo",
+        "sources": 5,
+        "received": true,
+        "steps": [
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          },
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          },
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          },
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          }
+        ]
+      },
+      {
+        "engine": "qwen4-35b-a3b-uncensored-gpu",
+        "routeProvider": "cuda-qwen4",
+        "status": "succeeded",
+        "provider": "DuckDuckGo",
+        "sources": 6,
+        "received": true,
+        "steps": [
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          },
+          {
+            "thinking": true,
+            "effort": "low",
+            "tools": [
+              "search_web",
+              "open_web_source"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "postInstallNotes": [
+    "Tool and Qwen4 live probes succeeded before the GPU host restarted during an additional GLM search. The host booted without an NVIDIA module for its new kernel. Catalog eligibility does not prove GPU readiness.",
+    "On Dual Strix, a cold DeepSeek switch continued to readiness after the HTTP test client timed out. A later long page read hit a TP synchronization timeout on both ranks. Both failed inference probes were reconciled after verifying termination. Neither was replayed.",
+    "The isolated search fixture now uses seeded catalog metadata without background upstream discovery. Its generation-only test credential did not apply to a separate discovery timer. Production configuration was unchanged."
+  ]
 }
