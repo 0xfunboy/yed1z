@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T19:21:52+00:00",
-  "revision": "693b3360025d769b499d91ba188f3f158de37024",
-  "qualificationRevision": "693b3360025d769b499d91ba188f3f158de37024",
-  "sourceRevision": "693b3360025d769b499d91ba188f3f158de37024",
-  "sourceTree": "1a85f75020678006fbe61f2ccb1d195bc31528fc",
+  "generatedAt": "2026-12-13T20:11:54+00:00",
+  "revision": "1eddb329ddbb98a0d7e2c6fdd0c8b1630467a8d3",
+  "qualificationRevision": "1eddb329ddbb98a0d7e2c6fdd0c8b1630467a8d3",
+  "sourceRevision": "1eddb329ddbb98a0d7e2c6fdd0c8b1630467a8d3",
+  "sourceTree": "e4d6174bdb982154c066746fc8460926b2c09c25",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c",
+  "runtimeArtifactDigest": "dfed90811394177234ee8ab594c6fad55714d62c04223c4369565d7f73befe63",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "cf8f7ef9f5c7e7c64e15abc91a450f1cfe5e1dfa45d49a6481791d85813f1105",
-  "vsixBytes": 1866724,
+  "vsixSha256": "1587fd3361cea6b383f2a0a45b6dd0fcd41981d35494ba7650ef703c878a8d79",
+  "vsixBytes": 1868449,
   "validation": {
     "tests": {
-      "tests": 1564,
-      "pass": 1564,
+      "tests": 1569,
+      "pass": 1569,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-editor-protection-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-chat-approval-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "693b3360025d769b499d91ba188f3f158de37024",
+    "head": "1eddb329ddbb98a0d7e2c6fdd0c8b1630467a8d3",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-editor-protection-2026-12-13/validation.json"
+    "release/evidence/yed1z-chat-approval-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-editor-protection-2026-12-13",
-  "operationalIncrement": "Guard direct mutations, trash and recognizable destructive commands on Windows, Linux and macOS with user-managed protected folders.",
+  "evidenceDirectory": "release/evidence/yed1z-chat-approval-2026-12-13",
+  "operationalIncrement": "Remember confirmed automatic approval per user, chat and destination on this client. Each submitted editor turn still needs a distinct grant.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-editor-protection-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-chat-approval-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "095971b2f7987088b2417a9209cf8457970f8a5c",
-    "runtimeArtifactDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
-    "vsixSha256": "9be5ebb5d511ca021fcd25846a0d321a276a4c8424d304f40bcdb88c2f4dd99d",
-    "evidence": "release/evidence/yed1z-editor-automatic-2026-12-13/validation.json"
+    "sourceRevision": "693b3360025d769b499d91ba188f3f158de37024",
+    "runtimeArtifactDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c",
+    "vsixSha256": "cf8f7ef9f5c7e7c64e15abc91a450f1cfe5e1dfa45d49a6481791d85813f1105",
+    "evidence": "release/evidence/yed1z-editor-protection-2026-12-13/validation.json"
   },
   "limits": [
     "Recognition of destructive commands is best effort. Native processes retain local user rights. Isolated execution may be required in VS Code machine settings. User-entered terminal input is separate.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "693b3360025d769b499d91ba188f3f158de37024",
+    "sourceCommit": "1eddb329ddbb98a0d7e2c6fdd0c8b1630467a8d3",
     "status": "qualified",
-    "runtimeArtifactDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c",
-    "commit": "175a37b03e1cbf955706dc1a1a4e3a64d9c60242"
+    "runtimeArtifactDigest": "dfed90811394177234ee8ab594c6fad55714d62c04223c4369565d7f73befe63"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "175a37b03e1cbf955706dc1a1a4e3a64d9c60242",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49152275827"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "editor-protection",
+  "qualificationScope": "chat-approval",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

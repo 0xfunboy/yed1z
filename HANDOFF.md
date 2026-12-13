@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Approvazioni per conversazione**
+
+Il candidato `dfed90811394` dai sorgenti `1eddb329ddbb` ha superato 1569 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-approval-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Installa il VSIX sul PC e ricarica la finestra. Per la chat aperta scegli **Approvazioni → Automatica** e conferma con **Attiva**. La preferenza resta in questo client per utente, chat e destinazione. Torna a **Manuale** per disattivarla. Le altre conversazioni mantengono le proprie scelte. Ogni invio ottiene una nuova autorizzazione. Restano attive le protezioni delle cartelle e le decisioni separate per i rilasci.
+
 **13 dicembre 2026 · Protezione delle cartelle locali**
 
 Il candidato `8d9aa665f469` dai sorgenti `693b3360025d` ha superato 1564 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-protection-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Installa il VSIX sulla macchina di lavoro e ricarica la finestra. La protezione locale vale in Manuale e in Automatica. Aggiungi le cartelle personali in `yed1z.protectedFolders`. Uno script nativo può aggirare il controllo dei comandi. Per bloccare i processi senza isolamento verificato abilita `yed1z.requireIsolatedCommands`. I runner SSH restano invariati.
 
-Il runtime `8d9aa665f469` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Consenso di VS Code provato con API simulate. Ricarica le finestre già aperte.
+Il runtime `8d9aa665f469` era attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Consenso di VS Code provato con API simulate. Ricarica le finestre già aperte.
 
 **13 dicembre 2026 · Approvazioni locali per richiesta**
 

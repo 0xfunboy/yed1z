@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Approvazioni per conversazione](evidence/yed1z-chat-approval-2026-12-13/validation.json) | Conferma iniziale per chat, persistenza dopo il riavvio e ritorno a Manuale. |
 | [Protezione delle cartelle locali](evidence/yed1z-editor-protection-2026-12-13/validation.json) | Percorsi di sistema e personali, controllo di scritture, cestino e comandi distruttivi riconoscibili. |
 | [Approvazioni locali per richiesta](evidence/yed1z-editor-automatic-2026-12-13/validation.json) | Modalità manuale e automatica dei comandi locali e verifica dei permessi per ogni richiesta. |
 | [Ripresa dopo un comando interrotto](evidence/yed1z-command-recovery-2026-12-13/validation.json) | Timeout con output parziale, consenso locale e recupero dei turni interrotti. |
