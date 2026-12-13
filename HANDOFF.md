@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Comandi nativi su Questo PC**
+
+Il candidato `9008ec7c5a7b` dai sorgenti `dfb3505d7f32` ha superato 1524 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-native-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il nuovo VSIX va installato sul PC locale. La chat identifica la macchina e la shell della cartella collegata. Per i processi nativi richiede una decisione sul comando e il consenso locale nella finestra attendibile. I permessi del processo sono quelli dell’utente. Le installazioni dei runner SSH restano invariate.
+
 **13 dicembre 2026 · Continuità delle sessioni locali**
 
 Il candidato `a29b31fe9c44` dai sorgenti `9069922a67b7` ha superato 1513 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-sessions-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `a29b31fe9c44` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il VSIX pubblicato in `8d7c17d77498` è stato reinstallato e verificato anche dopo il ricaricamento in VS Code Linux.
+Il runtime `a29b31fe9c44` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il VSIX pubblicato in `8d7c17d77498` è stato reinstallato e verificato anche dopo il ricaricamento in VS Code Linux.
 
 Prima del rilascio, sui sette modelli reali sono stati provati 29 livelli complessivi, una chiamata a uno strumento per modello, una ricerca con lettura della pagina e tre domande su 101 scambi sintetici per profilo. Dopo il rilascio Qwen4 e Qwen Dual Strix hanno recuperato una correzione successiva al salvataggio dello stato in chat compattate di prova. I sette profili risultavano disponibili ed entrambi i gruppi senza richieste incerte.
 
