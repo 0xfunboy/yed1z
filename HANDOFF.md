@@ -6,6 +6,8 @@ Il candidato `b7934bb9298c` dai sorgenti `166d0d868adc` ha superato 1537 test, 7
 
 Installa il VSIX sul PC che esegue i comandi. Il tempo per confermare in VS Code è separato dalla durata del processo. Dopo un timeout con arresto confermato il modello riceve i risultati parziali. Se manca la conferma, il titolare può verificare l’esito e chiudere il turno. I runner SSH restano invariati.
 
+Il runtime `b7934bb9298c` è attivo sul servizio locale e verificato sugli indirizzi pubblici. La CI ha verificato PowerShell su Windows, compresi arresto e output parziale. Il VSIX pubblicato è stato verificato, installato sul server e ricaricato in una finestra di collaudo di VS Code Linux. Le finestre già aperte richiedono un ricaricamento. Il recupero del turno segnalato ha conservato messaggi e ricevute senza rieseguire il comando.
+
 **13 dicembre 2026 · Comandi nativi su Questo PC**
 
 Il candidato `9008ec7c5a7b` dai sorgenti `e392b115caa5` ha superato 1524 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-native-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
