@@ -4,7 +4,9 @@
 
 Il candidato `8aa5af3708d7` dai sorgenti `832a22dcdfc8` ha superato 1455 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-qwen4-gpu-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Qwen4 35B A3B usa la RTX 3090 di Server-Prod-GPU per chat Auto e pianificazione. La telemetria mostra il modello CUDA attivo e il catalogo conserva la priorità del 35B. **Cartella e Git** raccoglie i comandi nelle intestazioni e gli account nella scheda Git.
+Il runtime `8aa5af3708d7` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Tre richieste di prova con il nome GPU e i due alias storici hanno restituito il risultato atteso sulla stessa rotta, anche in streaming. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello è stato avviato e collaudato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+
+Qwen4 35B A3B sulla RTX 3090 di Server-Prod-GPU è il modello preferito per chat Auto e pianificazione. La telemetria mostra il modello CUDA attivo e il catalogo conserva la priorità del 35B. **Cartella e Git** raccoglie i comandi nelle intestazioni e gli account nella scheda Git.
 
 **13 dicembre 2026 · Ritorno alle impostazioni della conversazione**
 

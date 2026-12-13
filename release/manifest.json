@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T00:48:05+00:00",
+  "generatedAt": "2026-12-13T00:51:54+00:00",
   "revision": "832a22dcdfc8811780b86503ba4964769a18536b",
   "qualificationRevision": "832a22dcdfc8811780b86503ba4964769a18536b",
   "sourceRevision": "832a22dcdfc8811780b86503ba4964769a18536b",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-qwen4-gpu-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "12222d0f934060b3fd12a99a5f487973eda58b3fa45ab46931181bb07d4bbd64",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -125,10 +125,13 @@
   "artifactPublication": {
     "sourceCommit": "832a22dcdfc8811780b86503ba4964769a18536b",
     "status": "qualified",
-    "runtimeArtifactDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b"
+    "runtimeArtifactDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b",
+    "commit": "fc4474c5859f6a8c1deaf136b13d617dce1b079d"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "fc4474c5859f6a8c1deaf136b13d617dce1b079d",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49047676335"
   },
   "qualificationScope": "qwen4-gpu",
   "historicalOperationalConfiguration": {
