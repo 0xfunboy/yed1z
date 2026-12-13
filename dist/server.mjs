@@ -2159,6 +2159,90 @@ var require_saxes = __commonJS({
   }
 });
 
+// src/util.ts
+import { createHash, randomUUID } from "node:crypto";
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+var id = (prefix = "id") => `${prefix}_${randomUUID().replaceAll("-", "")}`;
+var hash = (text2) => createHash("sha256").update(text2).digest("hex");
+var AppError = class extends Error {
+  status;
+  code;
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+};
+function assert(condition, status, code, message) {
+  if (!condition)
+    throw new AppError(status, code, message);
+}
+function object(value2) {
+  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
+  return value2;
+}
+function str(value2, name, max = 200, empty = false) {
+  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
+  return value2;
+}
+function integer(value2, fallback, min, max) {
+  if (value2 === void 0)
+    return fallback;
+  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
+  return Number(value2);
+}
+function safeError(error) {
+  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
+}
+function endpoint(value2) {
+  const raw = str(value2, "URL", 4e3);
+  let url2;
+  try {
+    url2 = new URL(raw);
+  } catch {
+    throw new AppError(400, "INVALID", "URL non valido.");
+  }
+  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
+  return url2.href.replace(/\/$/, "");
+}
+function textList(value2, max = 50) {
+  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
+  return [...new Set(value2)];
+}
+
+// src/attachment-scope.ts
+function uploadOrigin(input) {
+  const conversationId = input.conversationId === void 0 ? void 0 : str(input.conversationId, "Conversazione", 120);
+  const scope2 = input.attachmentScope;
+  assert(
+    scope2 === void 0 || scope2 === (conversationId ? "chat" : "project"),
+    400,
+    "ATTACHMENT_SCOPE",
+    "Destinazione dell\u2019allegato non valida."
+  );
+  if (conversationId) return { attachmentScope: "chat", conversationId };
+  return scope2 === "project" || input.kind === void 0 ? { attachmentScope: "project" } : {};
+}
+function canAttach(artifact, conversationId, messages) {
+  if (artifact.diffSelection) return artifact.diffSelection.conversationId === conversationId;
+  if (artifact.attachmentScope !== "chat") return true;
+  return artifact.conversationId === conversationId || messages.some((message) => message.attachmentIds?.includes(artifact.id));
+}
+function turnAttachments(store, user, chat, ids, firstTurn = false) {
+  return ids.map((id2) => {
+    const artifact = store.own(user, "artifact", id2);
+    assert(artifact.projectId === chat.projectId, 400, "PROJECT", "Allegato di un altro progetto.");
+    const pending = firstTurn && !chat.messages.length && artifact.attachmentScope === "chat" && artifact.conversationId === "new";
+    assert(
+      pending || canAttach(artifact, chat.id, chat.messages),
+      409,
+      artifact.diffSelection ? "DIFF_SCOPE" : "ATTACHMENT_SCOPE",
+      "Questo allegato proviene da un\u2019altra conversazione. Scegli il file nella chat corrente."
+    );
+    return artifact;
+  });
+}
+
 // src/shared/context-budget.ts
 var AUTO_COMPACTION_PERCENT = 85;
 var AUTO_COMPACTION_TARGET = 70;
@@ -2358,57 +2442,6 @@ function conversationDestination(project, chat) {
     editor && [editor.host, editor.device, editor.path],
     folder && [folder.rootIdentity, folder.path, folder.directoryIdentity]
   ]);
-}
-
-// src/util.ts
-import { createHash, randomUUID } from "node:crypto";
-var now = () => (/* @__PURE__ */ new Date()).toISOString();
-var id = (prefix = "id") => `${prefix}_${randomUUID().replaceAll("-", "")}`;
-var hash = (text2) => createHash("sha256").update(text2).digest("hex");
-var AppError = class extends Error {
-  status;
-  code;
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-};
-function assert(condition, status, code, message) {
-  if (!condition)
-    throw new AppError(status, code, message);
-}
-function object(value2) {
-  assert(value2 && typeof value2 === "object" && !Array.isArray(value2), 400, "INVALID", "Oggetto JSON non valido.");
-  return value2;
-}
-function str(value2, name, max = 200, empty = false) {
-  assert(typeof value2 === "string" && !value2.includes("\0") && value2.length <= max && (empty || value2.trim().length), 400, "INVALID", `${name} non valido.`);
-  return value2;
-}
-function integer(value2, fallback, min, max) {
-  if (value2 === void 0)
-    return fallback;
-  assert(Number.isSafeInteger(value2) && Number(value2) >= min && Number(value2) <= max, 400, "INVALID", `Intero richiesto tra ${min} e ${max}.`);
-  return Number(value2);
-}
-function safeError(error) {
-  return (error instanceof Error ? error.message : String(error)).replace(/(Bearer\s+)[^\s"']+/gi, "$1[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, "$1[redacted]").slice(0, 2e3);
-}
-function endpoint(value2) {
-  const raw = str(value2, "URL", 4e3);
-  let url2;
-  try {
-    url2 = new URL(raw);
-  } catch {
-    throw new AppError(400, "INVALID", "URL non valido.");
-  }
-  assert(["http:", "https:"].includes(url2.protocol) && !url2.username && !url2.password && !url2.search && !url2.hash, 400, "INVALID", "Endpoint HTTP(S) senza credenziali, query o fragment.");
-  return url2.href.replace(/\/$/, "");
-}
-function textList(value2, max = 50) {
-  assert(Array.isArray(value2) && value2.length <= max && value2.every((v) => typeof v === "string" && v.length <= 200 && !v.includes("\0")), 400, "INVALID", "Elenco non valido.");
-  return [...new Set(value2)];
 }
 
 // src/destination-precondition.ts
@@ -18528,6 +18561,11 @@ var ATTACHMENT_ACCEPT = [
   ...Object.keys(ATTACHMENT_BINARY_MIME).map((extension) => "." + extension),
   ...new Set(Object.values(ATTACHMENT_BINARY_MIME))
 ].join(",");
+function chatAttachmentVisible(file, conversationId, referenced) {
+  if (file.kind !== "attachment") return false;
+  if (file.diffSelection) return file.diffSelection.conversationId === conversationId;
+  return file.attachmentScope === "project" || file.attachmentScope === "chat" && file.conversationId === conversationId || referenced.has(file.id);
+}
 
 // src/knowledge.ts
 var CHUNK_OVERLAP = 180;
@@ -18643,16 +18681,25 @@ var Knowledge = class {
     assert(this.store.db.prepare("SELECT 1 FROM entities WHERE id=? AND kind=? AND owner=?").get(id2, kind2, user.id), 404, "NOT_FOUND", "Fonte non disponibile.");
     return this.store.own(user, kind2, id2);
   }
-  addArtifact(user, projectId, name, content2, kind2 = "attachment", runId) {
+  addArtifact(user, projectId, name, content2, kind2 = "attachment", runId, origin = { attachmentScope: "project" }) {
     this.store.projectFor(user, projectId);
     str(name, "Nome", 200);
     str(content2, "Contenuto", MAX_TEXT_ATTACHMENT_BYTES, true);
     assert(!/[\x00-\x08\x0e-\x1f]/.test(content2), 400, "BINARY", "Sono supportati allegati testuali UTF-8.");
     const bytes = Buffer.from(content2);
     assert(bytes.length <= MAX_TEXT_ATTACHMENT_BYTES, 413, "SIZE", "Allegato oltre 1 MiB.");
-    return this.persistFiles((created) => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, "_"), bytes, kind2, runId, created));
+    return this.persistFiles((created) => this.saveArtifact(
+      user,
+      projectId,
+      name.replace(/[\\/\r\n]/g, "_"),
+      bytes,
+      kind2,
+      runId,
+      created,
+      kind2 === "attachment" ? { mime: "text/plain; charset=utf-8", ...origin } : void 0
+    ));
   }
-  addBinaryArtifact(user, projectId, name, upload) {
+  addBinaryArtifact(user, projectId, name, upload, origin = { attachmentScope: "project" }) {
     this.store.projectFor(user, projectId);
     const textAvailability = upload.text === void 0 ? void 0 : upload.text ? "extracted" : "unavailable";
     return this.persistFiles((created) => this.saveArtifact(
@@ -18663,7 +18710,7 @@ var Knowledge = class {
       "attachment",
       void 0,
       created,
-      { encoding: "base64", mime: upload.mime, textAvailability },
+      { encoding: "base64", mime: upload.mime, textAvailability, ...origin },
       upload.text
     ));
   }
@@ -18719,10 +18766,15 @@ var Knowledge = class {
       "attachment",
       void 0,
       created,
-      { mime: "text/plain; charset=utf-8", diffSelection: origin }
+      { mime: "text/plain; charset=utf-8", diffSelection: origin, attachmentScope: "chat", conversationId: origin.conversationId }
     ));
   }
   saveArtifact(user, projectId, name, bytes, kind2, runId, created, metadata3, extractedText) {
+    if (metadata3?.attachmentScope === "chat" && metadata3.conversationId !== "new") {
+      assert(metadata3.conversationId, 400, "ATTACHMENT_SCOPE", "Seleziona una conversazione.");
+      const chat = this.store.own(user, "conversation", metadata3.conversationId);
+      assert(chat.projectId === projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
+    }
     const owned = this.store.all("artifact").filter((a) => a.ownerId === user.id);
     const extractedBytes = extractedText ? Buffer.byteLength(extractedText) : 0;
     const storedBytes = owned.reduce((n, a) => n + a.bytes + (a.extractedBytes ?? 0), 0);
@@ -18860,7 +18912,7 @@ var Knowledge = class {
     this.store.db.prepare("DELETE FROM chunks WHERE document=?").run(document);
     this.store.db.prepare("DELETE FROM chunks_fts WHERE document=?").run(document);
   }
-  documents(user, projectId) {
+  documents(user, projectId, historyUploads) {
     const documents = /* @__PURE__ */ new Map();
     for (const memory of this.visibleMemory(user, projectId)) if (memory.status === "approved") documents.set(memory.id, {
       id: memory.id,
@@ -18872,19 +18924,23 @@ var Knowledge = class {
       ownerId: memory.ownerId,
       relatedSources: new Set(memory.sourceIds)
     });
-    for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding || artifact.textAvailability === "extracted") documents.set(artifact.id, {
-      id: artifact.id,
-      title: artifact.name,
-      kind: "attachment",
-      scope: "private",
-      sourceHash: artifact.sha256,
-      ownerId: artifact.ownerId,
-      relatedSources: /* @__PURE__ */ new Set()
-    });
+    for (const artifact of this.artifacts(user, projectId)) {
+      if (artifact.encoding && artifact.textAvailability !== "extracted") continue;
+      if (artifact.kind === "attachment" && artifact.attachmentScope !== "project" && !historyUploads?.has(artifact.id)) continue;
+      documents.set(artifact.id, {
+        id: artifact.id,
+        title: artifact.name,
+        kind: "attachment",
+        scope: "private",
+        sourceHash: artifact.sha256,
+        ownerId: artifact.ownerId,
+        relatedSources: /* @__PURE__ */ new Set()
+      });
+    }
     return documents;
   }
   source(user, projectId, id2, expected2 = {}) {
-    const document = this.documents(user, projectId).get(id2);
+    const document = this.documents(user, projectId, /* @__PURE__ */ new Set([id2])).get(id2);
     assert(document, 404, "NOT_FOUND", "Fonte non pi\xF9 disponibile nel progetto: ritirata, cancellata o non accessibile.");
     if (expected2.revision !== void 0) assert(Number.isSafeInteger(expected2.revision) && expected2.revision >= 1, 400, "REVISION", "Revisione non valida.");
     if (expected2.historical && document.kind === "memory" && expected2.revision !== void 0 && expected2.revision !== document.revision) {
@@ -18924,7 +18980,7 @@ var Knowledge = class {
   }
   async search(user, projectId, query, options = {}) {
     options.signal?.throwIfAborted();
-    const selectedDocuments = () => new Map([...this.documents(user, projectId)].filter(([, source2]) => !options.includeSource || options.includeSource(source2)));
+    const selectedDocuments = () => new Map([...this.documents(user, projectId, options.historyUploads)].filter(([, source2]) => !options.includeSource || options.includeSource(source2)));
     let documents = selectedDocuments();
     let rows = this.chunkRows([...documents.keys()], MAX_SCANNED_PASSAGES + 1);
     const limit = Math.max(1, Math.min(24, options.limit ?? 8));
@@ -32687,10 +32743,12 @@ function sameDestination(left, right) {
   const a = recordedContextWorkspace(left), b = recordedContextWorkspace(right);
   return !!a && !!b && a.kind === b.kind && a.targetId === b.targetId && a.serverId === b.serverId && a.path === b.path && a.machineIdentity === b.machineIdentity && a.directoryIdentity === b.directoryIdentity;
 }
-function automaticContextSourceAllowed(store, run, sourceId) {
+function automaticContextSourceAllowed(store, run, sourceId, historyUploads) {
   const artifact = store.get("artifact", sourceId);
-  if (!artifact || artifact.kind === "attachment") return true;
-  if (artifact.projectId !== run.projectId || !artifact.runId) return false;
+  if (!artifact) return true;
+  if (artifact.projectId !== run.projectId || artifact.ownerId !== run.ownerId) return false;
+  if (artifact.kind === "attachment") return artifact.attachmentScope === "project" || !!historyUploads?.has(sourceId);
+  if (!artifact.runId) return false;
   const sourceRun = artifact.runId === run.id ? run : store.get("run", artifact.runId);
   return !!sourceRun && sourceRun.projectId === run.projectId && sourceRun.ownerId === artifact.ownerId && sameDestination(sourceRun, run);
 }
@@ -32880,11 +32938,12 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
         { type: "image_url", image_url: { url: `data:${artifact.mime};base64,${bytes.toString("base64")}` } }
       ] };
     });
-    const includeSource = (source2) => automaticContextSourceAllowed(this.store, run, source2.id);
-    let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8, includeSource });
+    const historyUploads = new Set(conversation.messages.filter((message) => message.runId !== run.id).flatMap((message) => message.attachmentIds ?? []).filter((id2) => !attachmentIds.includes(id2)));
+    const includeSource = (source2) => automaticContextSourceAllowed(this.store, run, source2.id, historyUploads);
+    let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8, historyUploads, includeSource });
     if (project.routes.embedding) {
       try {
-        retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === "chat" ? 600 : 5e3)]), limit: 8, includeSource });
+        retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === "chat" ? 600 : 5e3)]), limit: 8, historyUploads, includeSource });
       } catch (error) {
         this.emit(run, "context.warning", "Ricerca vettoriale non disponibile; usata ricerca testuale.", { error: safeError(error) }, task.id);
       }
@@ -34814,6 +34873,7 @@ var Orchestrator = class {
   start(user, conversationId, input) {
     assert(user.role !== "viewer", 403, "FORBIDDEN", "Il profilo lettore non pu\xF2 avviare task.");
     const conversation = this.store.own(user, "conversation", conversationId);
+    const attachments = turnAttachments(this.store, user, conversation, input.attachmentIds ?? [], true);
     const rewrite = input.rewrite;
     let replaced;
     if (rewrite) {
@@ -34971,10 +35031,6 @@ var Orchestrator = class {
     }
     const parentRun = input.parentRunId ? this.store.own(user, "run", input.parentRunId) : void 0;
     assert(!parentRun || parentRun.projectId === project.id, 400, "PROJECT", "La missione di origine appartiene a un altro progetto.");
-    for (const key2 of input.attachmentIds ?? []) {
-      const artifact = this.store.own(user, "artifact", key2);
-      assert(artifact.projectId === project.id, 400, "PROJECT", "Allegato di un altro progetto.");
-    }
     const missionTeam = intent.mode === "mission" && !project.teamProfile ? balancedTeam(this.catalog, user, models) : void 0;
     const workload = intentRouting && !intent.service && !trash ? input.classifierWorkload ?? teamWorkload(text2, intent.mode === "mission") : void 0;
     const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text2, workload, intent.mode === "mission", resolvedRouting, this.engineReady);
@@ -35149,8 +35205,7 @@ var Orchestrator = class {
       createdAt: now(),
       updatedAt: now()
     };
-    for (const key2 of input.attachmentIds ?? []) {
-      const source2 = this.store.require("artifact", key2).diffSelection;
+    for (const { diffSelection: source2 } of attachments) {
       if (source2) validateDiffAttachment(this.store, source2, conversation, run);
     }
     if (routeId && intent.kind !== "service") {
@@ -35177,6 +35232,9 @@ var Orchestrator = class {
       status: "complete"
     });
     const persist = () => this.store.transaction(() => {
+      for (const file of attachments) {
+        if (file.conversationId === "new") this.store.put("artifact", { ...file, conversationId });
+      }
       if (replaced) this.store.put("conversation-rewrite", {
         id: id("rewrite"),
         ownerId: user.id,
@@ -36657,6 +36715,10 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
     const stored = this.store.require("run", key2);
     assertRunAccess(this.store, user, stored, "steer");
     assert(user.id === stored.ownerId || !attachmentIds?.length, 403, "ATTACHMENT_OWNER", "Condividi esplicitamente gli allegati con il titolare prima di usarli nello steering.");
+    if (attachmentIds?.length) {
+      const chat = this.store.own(user, "conversation", stored.conversationId);
+      turnAttachments(this.store, user, chat, attachmentIds);
+    }
     const active6 = this.active.get(key2);
     const run = active6?.run ?? stored;
     if (run.background) {
@@ -41445,7 +41507,7 @@ var FollowupQueues = class {
     const id2 = str(options.id, "Identificativo messaggio", 100);
     assert(/^[a-zA-Z0-9_-]+$/u.test(id2), 400, "INVALID", "Identificativo messaggio non valido.");
     str(input.text, "Messaggio", MAX_MESSAGE_CHARS);
-    if (input.attachmentIds !== void 0) textList(input.attachmentIds, 12);
+    const attachments = input.attachmentIds === void 0 ? [] : textList(input.attachmentIds, 12);
     const body2 = Object.fromEntries(fields.filter((key2) => input[key2] !== void 0).map((key2) => [key2, input[key2]]));
     const digest4 = requestDigest(body2), receiptId = "followup-receipt:" + chatId + "/" + id2;
     const previous = this.store.get(receiptKind, receiptId);
@@ -41453,6 +41515,7 @@ var FollowupQueues = class {
       assert(previous.digest === digest4, 409, "QUEUE_DUPLICATE", "Identificativo gi\xE0 usato per un altro messaggio.");
       return { queued: true, id: id2 };
     }
+    turnAttachments(this.store, user, chat, attachments);
     checkTurnDestination(this.store, user, chatId, input.expectedWorkspace, fromBrowser);
     let queue = this.store.get(kind, queueId(chatId));
     if (!queue) {
@@ -41790,16 +41853,17 @@ var SessionState = class {
       if (value2.taskId) assert(run.tasks.some((t) => t.id === value2.taskId), 404, "NOT_FOUND", "Agente non disponibile.");
     } else assert(!value2.taskId, 400, "POSITION", "Seleziona prima una missione.");
   }
-  draftId(user, projectId, conversationId) {
+  draftScope(user, projectId, conversationId) {
     this.store.projectFor(user, projectId);
-    if (conversationId !== "new") {
-      const conversation = this.store.own(user, "conversation", conversationId);
+    const conversation = conversationId === "new" ? void 0 : this.store.own(user, "conversation", conversationId);
+    if (conversation) {
       assert(conversation.projectId === projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
     }
-    return "draft_" + hash(JSON.stringify([user.id, projectId, conversationId]));
+    const referenced = new Set(conversation?.messages.flatMap((message) => message.attachmentIds ?? []));
+    return { key: "draft_" + hash(JSON.stringify([user.id, projectId, conversationId])), referenced };
   }
   draft(user, projectId, conversationId) {
-    const key2 = this.draftId(user, projectId, conversationId);
+    const { key: key2, referenced } = this.draftScope(user, projectId, conversationId);
     const current = this.store.get("ui-draft", key2) ?? { projectId, conversationId, text: "", attachmentIds: [], routeId: "", revision: 0 };
     const retired = this.catalog?.retiredRoute(current.routeId);
     const { reasoningEffort, ...draft } = current;
@@ -41808,18 +41872,18 @@ var SessionState = class {
     const routing = retired ? { strategy: "auto", intentRouting: true, fallbackRouteIds: [] } : current.routing && { ...current.routing, fallbackRouteIds: current.routing.fallbackRouteIds.filter((id2) => !this.catalog?.retiredRoute(id2)) };
     return { ...draft, ...retired && { routeId: "" }, ...currentEffort && { reasoningEffort }, routing, attachmentIds: current.attachmentIds.filter((id2) => {
       const artifact = this.store.get("artifact", id2);
-      return artifact?.ownerId === user.id && artifact.projectId === projectId;
+      return artifact?.ownerId === user.id && artifact.projectId === projectId && chatAttachmentVisible(artifact, conversationId, referenced);
     }) };
   }
   saveDraft(user, projectId, conversationId, raw) {
-    const key2 = this.draftId(user, projectId, conversationId), b = object(raw);
+    const { key: key2, referenced } = this.draftScope(user, projectId, conversationId), b = object(raw);
     assert(Object.keys(b).every((k) => ["text", "attachmentIds", "routeId", "routing", "reasoningEffort", "expectedWorkspace", "expectedRevision"].includes(k)), 400, "DRAFT", "Bozza non valida.");
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, "DRAFT_REVISION", "Revisione della bozza richiesta.");
     const text2 = str(b.text, "Bozza", MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, "Modello", 200) : "";
     for (const id2 of attachmentIds) {
       const artifact = this.store.own(user, "artifact", id2);
-      assert(artifact.projectId === projectId, 404, "NOT_FOUND", "Allegato non disponibile.");
+      assert(artifact.projectId === projectId && chatAttachmentVisible(artifact, conversationId, referenced), 404, "NOT_FOUND", "Allegato non disponibile.");
     }
     return this.store.transaction(() => {
       const current = this.store.get("ui-draft", key2);
@@ -44620,6 +44684,7 @@ var Application = class {
       for (const artifactId of ids) {
         const { artifact } = this.knowledge.artifactBytes(user, artifactId);
         assert(artifact.projectId === conversation.projectId, 400, "PROJECT", "Allegato di un altro progetto.");
+        assert(canAttach(artifact, conversation.id, conversation.messages), 409, "ATTACHMENT_SCOPE", "Allegato di un\u2019altra conversazione.");
         assert(artifact.kind === "attachment", 400, "DELIVERY", "Scegli un file caricato per questa consegna.");
       }
       const previous = conversation.messages.find((message2) => message2.deliveryForMessageId === requestId && message2.attachmentIds?.length === ids.length && ids.every((id2) => message2.attachmentIds.includes(id2)));
@@ -44705,10 +44770,6 @@ var Application = class {
         assertRunRevision(run, user, b.expectedUpdatedAt);
         const attachments = b.attachmentIds === void 0 ? [] : textList(b.attachmentIds, 12);
         assert(!attachments.length || run.ownerId === user.id, 400, "SHARED_ATTACHMENT", "Pubblica il documento nella conoscenza condivisa prima di richiamarlo nello steering di una missione altrui.");
-        for (const key3 of attachments) {
-          const a = this.store.own(user, "artifact", key3);
-          assert(a.projectId === run.projectId, 400, "PROJECT", "Allegato di un altro progetto.");
-        }
         json(res, 200, this.orchestrator.control(user, key2, "pause", str(b.text, "Istruzione", 12e3), attachments));
         return;
       }
@@ -44777,19 +44838,20 @@ var Application = class {
       const b = await body(req);
       const projectId = str(b.projectId, "Progetto"), name = str(b.name, "Nome", 200);
       assert(b.encoding === void 0 || b.encoding === "base64", 400, "ATTACHMENT_ENCODING", "Codifica dell\u2019allegato non supportata.");
+      const origin = uploadOrigin(b);
       let a;
       if (b.encoding === "base64") {
         this.store.projectFor(user, projectId);
         const upload = await binaryAttachment(name, b.content);
         const current = this.guestOrUser(req);
         assert(current.user.id === user.id && current.user.role === user.role && current.isGuest === isGuest, 401, "UNAUTHORIZED", "Sessione cambiata durante il caricamento.");
-        a = this.knowledge.addBinaryArtifact(current.user, projectId, name, upload);
+        a = this.knowledge.addBinaryArtifact(current.user, projectId, name, upload, origin);
       } else {
         assert(!binaryAttachmentMime(name), 415, "ATTACHMENT_ENCODING", "Carica il file originale per questo formato.");
-        a = this.knowledge.addArtifact(user, projectId, name, str(b.content, "Contenuto", MAX_TEXT_ATTACHMENT_BYTES, true));
+        a = this.knowledge.addArtifact(user, projectId, name, str(b.content, "Contenuto", MAX_TEXT_ATTACHMENT_BYTES, true), "attachment", void 0, origin);
       }
       this.changed(user, a.projectId);
-      if (!a.encoding || a.textAvailability === "extracted") this.indexLocalSources(user, a.projectId);
+      if (a.attachmentScope === "project" && (!a.encoding || a.textAvailability === "extracted")) this.indexLocalSources(user, a.projectId);
       json(res, 201, a);
       return;
     }

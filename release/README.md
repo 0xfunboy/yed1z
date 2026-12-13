@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Passaggi e allegati della chat](evidence/yed1z-chat-isolation-2026-12-13/validation.json) | Passaggi senza scorrimento interno, chiusura a fine turno e isolamento di bozze, allegati e contesto. |
 | [Azioni espandibili in diretta](evidence/yed1z-disclosures-2026-12-13/validation.json) | Apertura mirata, parametri registrati, stato delle azioni e risposta dopo le attività. |
 | [Comandi, risultati e immagini in chat](evidence/yed1z-output-2026-12-13/validation.json) | Ordine delle azioni, output copiabile, anteprime ingrandibili e download del file originale. |
 | [Passaggi della risposta](evidence/yed1z-steps-2026-12-13/validation.json) | Aggiornamenti pubblici, azioni osservate, misure separate e ricaricamento del pannello. |

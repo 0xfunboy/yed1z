@@ -7186,9 +7186,10 @@ fieldset.choice-panel {
 .message-activity-panel > .turn-trace[open] > summary { border-block-end: 1px solid var(--message-section-border); }
 .message-evidence .turn-trace > summary:hover { background: var(--hover); }
 .message-evidence .turn-trace[open] > summary { background: var(--raised); }
-.message-evidence > .turn-files > h3, .message-section-title {
+.message-evidence > .turn-files > summary, .message-section-title {
   margin: 0; padding: 7px var(--message-section-gutter); background: var(--raised); font-size: 12px;
 }
+.turn-files > summary:hover, .message-evidence > .turn-files > summary:hover { background: var(--hover); }
 .message-evidence > .turn-files > :is(.turn-file-line, .turn-file-diff, .turn-files-more) {
   padding-inline: var(--message-section-gutter);
 }
@@ -7246,9 +7247,9 @@ fieldset.choice-panel {
 .model-progress > .trace-summary {
   margin: 0; padding: 12px var(--message-section-gutter, .75rem); counter-reset: step; list-style: none;
   line-height: 1.6; font-size: 13px; white-space: normal; overflow-wrap: anywhere; min-width: 0;
-  overflow: auto; max-block-size: min(55vh, 36rem);
 }
-.model-progress[data-live-progress] > .trace-summary { max-block-size: min(42vh, 24rem); }
+.message-activity-panel > .model-progress:first-child { border-block-start: 0; }
+.model-progress > .message-operation-summary { margin: 0; background: transparent; padding-block-end: 0; }
 .trace-summary > .progress-step {
   position: relative; counter-increment: step; padding-inline-start: 2.45em; min-block-size: 1.65em;
 }
@@ -7340,10 +7341,11 @@ fieldset.choice-panel {
 .trace-line.remove { background: color-mix(in srgb, #d45b62 20%, var(--nav)); }
 
 .mission-turn-activity { align-self: stretch; min-width: 0; border-inline-start: 2px solid var(--line); padding-inline-start: .7rem; }
-.mission-turn-heading, .turn-files > h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; }
+.mission-turn-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; }
 .mission-turn-heading > span, .turn-file-count, .turn-file-task { color: var(--muted); font-size: .82em; font-weight: normal; }
 .turn-files { margin-block: .65rem; min-width: 0; }
-.turn-files > h3 { margin: 0; padding-block: .45rem; font-size: .9rem; }
+.turn-files > summary { margin: 0; padding-block: .45rem; font-weight: 600; font-size: .9rem; }
+.turn-file-count { margin-inline-start: .65em; }
 .turn-file-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .55rem; padding: .3rem .1rem; }
 .turn-file-line > code { min-width: 0; overflow-wrap: anywhere; font: .85rem/1.45 var(--mono); }
 .turn-file-kind { color: var(--muted); font-size: .8rem; }

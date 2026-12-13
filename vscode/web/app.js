@@ -272,6 +272,9 @@
     "PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)": "PDF, DOCX and images (PNG, JPEG, WebP, GIF)",
     "Scegli un server e una conversazione.": "Choose a server and a conversation.",
     "File del progetto": "Project files",
+    "File di questa chat": "Files in this chat",
+    "Allegato della chat": "Chat attachment",
+    "File precedente": "Earlier upload",
     "Agenti del progetto": "Project agents",
     "Accedi per ritrovare i tuoi progetti e le conversazioni.": "Sign in to find your projects and conversations.",
     "Il team perder\xE0 chat, missioni, allegati e conoscenze di questo progetto. I file e il repository Git restano nella loro posizione.": "The team will lose access to this project\u2019s chats, missions, attachments and knowledge. Its files and Git repository stay in place.",
@@ -2006,7 +2009,12 @@
       } else if (value.type === "configured") {
         for (const handler of configured) handler();
       } else if (value.type === "selection" && typeof value.name === "string" && typeof value.content === "string") {
-        for (const handler of selections) handler({ name: value.name, content: value.content });
+        if (value.requestId !== void 0 && typeof value.requestId !== "string") return;
+        for (const handler of selections) handler({
+          name: value.name,
+          content: value.content,
+          ...value.requestId !== void 0 && { requestId: value.requestId }
+        });
       } else if (value.type === "connection" && typeof value.connected === "boolean") {
         for (const handler of states2) handler(value.connected);
       } else if (value.type === "host-context") {
@@ -2062,7 +2070,7 @@
         };
       },
       configure: () => host.postMessage({ type: "configure" }),
-      attachSelection: () => host.postMessage({ type: "attachSelection" }),
+      attachSelection: (requestId) => host.postMessage({ type: "attachSelection", requestId }),
       openAuth: (url) => host.postMessage({ type: "openAuth", url }),
       openCockpit: (path) => host.postMessage({ type: "openCockpit", path }),
       copyText: (text) => hostRequest({ type: "copyText", text }),
@@ -2585,6 +2593,11 @@
       case "image/webp":
         if (bytes >= 16 && header.startsWith("RIFF") && header.slice(8, 12) === "WEBP") return bytes;
     }
+  }
+  function chatAttachmentVisible(file, conversationId, referenced) {
+    if (file.kind !== "attachment") return false;
+    if (file.diffSelection) return file.diffSelection.conversationId === conversationId;
+    return file.attachmentScope === "project" || file.attachmentScope === "chat" && file.conversationId === conversationId || referenced.has(file.id);
   }
 
   // web/ui/icons.ts
@@ -4573,7 +4586,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const positions = [];
     const nextTables = replacement.querySelectorAll(".message-table-scroll");
     const active = current.ownerDocument.activeElement;
+    const completed = current.hasAttribute("data-turn-pending") && !replacement.hasAttribute("data-turn-pending");
     for (const [index, previous] of current.querySelectorAll(".message-table-scroll").entries()) {
+      if (completed && previous.closest("details[data-trace-key]")) continue;
       const focused = previous.contains(active);
       if (!previous.scrollLeft && !focused) continue;
       const viewport = nextTables[index];
@@ -4587,7 +4602,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       positions.push({ viewport, left: previous.scrollLeft, focus });
     }
     const previousTrace = new Map(Array.from(current.querySelectorAll("details[data-trace-key]")).map((panel) => [panel.dataset.traceKey, panel]));
-    const summaries = [];
     const outputs = [];
     let traceFocus = sameWorkspace ? preserveMessageImages(current, replacement) ?? null : null;
     for (const panel of replacement.querySelectorAll("details[data-trace-key]")) {
@@ -4598,18 +4612,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const alternate = previousTrace.get(key === "summary-" ? "processing" : "summary-");
         if (alternate?.hasAttribute("data-live-progress")) previous = alternate;
       }
+      if (completed || previous?.hasAttribute("data-live-progress") && !live && current.hasAttribute("data-activity-run-id")) {
+        panel.open = false;
+        if (!traceFocus && previous?.contains(active)) traceFocus = panel.querySelector("summary");
+        continue;
+      }
       const viewport = panel.querySelector(":scope > .trace-summary");
       const old = viewport && sameWorkspace && previous?.open ? previous.querySelector(":scope > .trace-summary") : null;
-      const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
-      const top = old?.scrollTop ?? 0;
-      const selected = old?.querySelector("details.trace-tool[open]:focus-within") ?? old?.querySelector("details.trace-tool[open]");
-      const offset = selected && old ? selected.getBoundingClientRect().top - old.getBoundingClientRect().top : void 0;
       if (old) for (const element of old.querySelectorAll(".trace-output,.trace-shell")) {
         if (element.scrollTop || element.scrollLeft) outputs.push({ element, top: element.scrollTop, left: element.scrollLeft });
       }
       if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous, viewport) ?? traceFocus;
       if (previous?.hasAttribute("data-live-progress")) {
-        if (sameWorkspace) panel.open = previous.open && (live || !!viewport?.querySelector("details.trace-tool[open]"));
+        if (sameWorkspace) panel.open = previous.open;
       } else if (previous?.open) {
         const source = previous.querySelector(":scope > .trace-receipt[data-loaded]");
         const target = panel.querySelector(":scope > .trace-receipt");
@@ -4619,11 +4634,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           target.dataset.loaded = "true";
         }
         panel.open = true;
-      }
-      if (viewport && panel.open) {
-        const anchor = selected && viewport.contains(selected) ? selected : void 0;
-        summaries.push({ viewport, top: follow && !selected ? void 0 : top, anchor, offset });
-        if (old && old === active) traceFocus = viewport;
       }
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
     }
@@ -4639,9 +4649,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     current.replaceWith(replacement);
     traceFocus?.focus({ preventScroll: true });
-    for (const { viewport, top, anchor, offset } of summaries) {
-      viewport.scrollTop = anchor && offset !== void 0 ? anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset : top ?? viewport.scrollHeight;
-    }
     for (const { element, top, left } of outputs) {
       element.scrollTop = top;
       element.scrollLeft = left;
@@ -4681,7 +4688,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const active = !!run && working.has(run.status) && !waiting;
     const sources = new Set(run?.tasks.flatMap((task) => task.context?.sources.filter((source) => source.included).map((source) => source.id) ?? []) ?? []);
     const memories = data.memories.filter((memory) => memory.projectId === options.project?.id && memory.status === "approved").length;
-    const files = data.artifacts.filter((artifact) => artifact.projectId === options.project?.id && artifact.kind === "attachment").length;
+    const files = data.artifacts.filter((artifact) => artifact.projectId === options.project?.id && artifact.kind === "attachment" && artifact.attachmentScope === "project").length;
     const running = run?.tasks.filter((task) => task.status === "running").length ?? 0;
     const done = run?.tasks.filter((task) => task.status === "succeeded").length ?? 0;
     const evidence = data.evidence.filter((item) => item.runId === run?.id);
@@ -6650,7 +6657,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
-        c("Sopra la risposta, Attivit\xE0 \u2192 Passaggi mostra gli aggiornamenti pubblici e le azioni in ordine. Apri una o pi\xF9 righe anche durante il lavoro. Se stai leggendo un risultato, il pannello resta aperto alla fine del turno. Token e tempi sono in Misure.", "Above the reply, Activity \u2192 Steps lists public updates and actions in order. Expand one or more rows while work is in progress. If a result is open, it stays open when the turn ends. Find token counts and timing in Measurements."),
+        c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
         c("Per cercare fonti pubbliche, chiedi la ricerca direttamente in chat. La risposta separa testo, Attivit\xE0, file modificati e fonti. Le approvazioni in attesa compaiono accanto al campo di scrittura.", "To find public sources, ask for a search directly in chat. The reply separates the text, Activity, changed files and sources. Pending approvals appear next to the composer.")
       ],
@@ -6838,7 +6845,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Dai tre puntini della chat apri Conoscenza. In Metodi e decisioni scegli Aggiungi conoscenza in alto. Specifica tipo, contenuto e visibilit\xE0. Rivedi la proposta prima di approvarla per il progetto.", "Open Knowledge from the three dots in the chat. Under Methods and decisions choose Add knowledge at the top. Set the type, content and visibility. Review the proposal before approving it for the project."),
         c("In Allegati e documenti premi Carica file in alto. La finestra indica formati e limiti per file. Testo UTF-8 e Markdown arrivano a 1 MiB, PDF, DOCX e immagini PNG, JPEG, WebP e GIF a 5 MiB. Premi Scegli file per continuare.", "In Attachments and documents choose Upload file at the top. The dialog lists formats and per-file limits. UTF-8 text and Markdown allow up to 1 MiB, PDF, DOCX and PNG, JPEG, WebP and GIF images up to 5 MiB. Select Choose file to proceed."),
-        c("I tuoi allegati restano personali. Puoi ritrovarli nelle tue chat della stessa area di lavoro. In Cerca nel contesto inserisci una domanda e apri le fonti. Con un encoder configurato trovi Aggiorna indice vettoriale accanto a Cerca.", "Your attachments stay private and are available across your chats in the same workspace. In Search context, enter a question and open the sources. With an encoder configured, Update vector index appears beside Search.")
+        c("I documenti che carichi qui restano privati e sono disponibili nelle tue chat del progetto. La graffetta salva i file nella singola chat. I file precedenti di origine incerta rimangono scaricabili qui. Puoi caricarli di nuovo in Conoscenza per usarli in altre chat.", "Documents you upload here stay private and are available in your chats in this project. The paperclip keeps files in a single chat. Older files of unknown origin remain available to download here. Upload them again in Knowledge to use them across chats."),
+        c("In Cerca nel contesto inserisci una domanda e apri le fonti. Con un encoder configurato trovi Aggiorna indice vettoriale accanto a Cerca.", "In Search context, enter a question and open the sources. With an encoder configured, Update vector index appears next to Search.")
       ],
       check: c("Il contesto di una run elenca le fonti effettivamente incluse. Un testo ritirato o la cui visibilit\xE0 \xE8 cambiata pu\xF2 risultare indisponibile nel dossier storico.", "A run\u2019s context lists the sources actually included. Retired text or a source whose visibility changed may become unavailable in a historical dossier.")
     },
@@ -13129,8 +13137,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     if (!observations.length && !candidates.size) return;
-    const panel = ui.el("section", "turn-files");
-    const heading = ui.el("h3", "", en ? "Changed files" : "File interessati");
+    const panel = ui.el("details", "turn-files");
+    panel.dataset.traceKey = "files";
+    const heading = ui.el("summary", "", en ? "Changed files" : "File interessati");
     if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
     panel.append(heading);
     const labels2 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
@@ -13438,6 +13447,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const commandRunning = ui.run?.phase === "Lettura del terminale" || ui.run?.phase === "Esecuzione comando";
     const pendingText = searching ? ui.t("Ricerca sul web\u2026") : commandRunning ? english ? "Running in the terminal\u2026" : "Esecuzione nel terminale\u2026" : ui.t("Preparazione della risposta\u2026");
     const live = message.status === "streaming" && (!ui.run || activeRunStatuses.has(ui.run.status)) && chatTask?.control !== "paused";
+    if (assistant && message.status === "streaming" && (!ui.run || !closedRunStatuses.has(ui.run.status) && ui.run.status !== "interrupted")) article2.dataset.turnPending = "";
     const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
     const summary = revoked ? void 0 : live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
     const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
@@ -13519,7 +13529,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           { className: "message-footer-action operation-summary-details", icon: "activity" }
         ));
       }
-      activity.prepend(heading);
+      if (message.status === "complete" && progress?.matches("details") && !heading.querySelector("button") && (!observed || observed.state === "recorded" || observed.state === "empty") && !failed) {
+        if (observed) progress.querySelector("summary").after(heading);
+      } else activity.prepend(heading);
       evidencePanel.prepend(activity);
     }
     if (failed) {
@@ -13641,6 +13653,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const en = ui.document.documentElement.lang === "en";
     const section = ui.el("section", "mission-turn-activity");
     section.dataset.activityRunId = run.id;
+    if (!closedRunStatuses.has(run.status) && run.status !== "interrupted") section.dataset.turnPending = "";
     section.setAttribute("aria-label", en ? "Mission activity" : "Attivit\xE0 della missione");
     const heading = ui.el("div", "mission-turn-heading");
     heading.append(ui.el("strong", "", en ? "Mission activity" : "Attivit\xE0 della missione"), ui.el("span", "", run.phase));
@@ -14972,6 +14985,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     knowledgeTab = "memories";
     taskTab = "output";
     selectedAttachments = [];
+    requestedSelection;
     events = [];
     taskProgress = /* @__PURE__ */ new Map();
     telemetryHistory = /* @__PURE__ */ new Map();
@@ -15190,10 +15204,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
+        if (selection.requestId !== void 0) {
+          const request = this.requestedSelection;
+          if (!request || request.id !== selection.requestId) return;
+          this.requestedSelection = void 0;
+          if (request.epoch !== this.identityEpoch || request.key !== this.routingKey) return;
+        }
         if (this.choosingHome) {
           this.toast(this.t("Scegli un server e una conversazione."), true);
           return;
         }
+        if (this.readingSharedChat) return;
         void this.uploadAttachment(selection.name, selection.content, this.uploadScope("chat"));
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
@@ -16248,13 +16269,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (this.disposed || epoch !== this.identityEpoch) return;
             data.conversations.push(chat);
           }
+          const previousDraft = this.routingKey;
           if (removedSelection && !lostToolChat && !lostSelection) this.restoreAfterRemoval(removedSelection);
           else this.chooseConversation();
           const selectedChat = this.conversation;
           if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(() => {
           });
           if (this.disposed || epoch !== this.identityEpoch) return;
-          if (previousUser !== data.user.id && !this.choosingHome) this.restoreDraft();
+          if (!this.choosingHome && (previousUser !== data.user.id || previousDraft !== this.routingKey && !removedSelection)) this.restoreDraft();
+          if (this.selectedAttachments.length && !this.sending) {
+            this.selectedAttachments = this.draftAttachments(this.selectedAttachments.map((item) => item.id));
+          }
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           const draft = this.drafts.get(this.routingKey);
           const hasDraftChoice = draft?.routeId && (this.routingOverrides.has(this.routingKey) || draft.reasoningEffort !== void 0 || draft.text || draft.attachmentIds.length);
@@ -17688,6 +17713,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (load && paged && !page && (serverId || this.projectId) && (!this.choosingHome || this.homePhase === "conversation")) void this.loadConversationPage();
     }
     forgetConversation(conversation) {
+      if (this.conversationId === conversation.id) {
+        this.selectedAttachments = [];
+        this.requestedSelection = void 0;
+        this.q("#message-input").value = "";
+        this.renderAttachments();
+      }
       this.messageHistory.forget(conversation.id);
       for (const page of this.conversationPages.values()) page.items = page.items.filter((item) => item.id !== conversation.id);
       this.forgetDraft(conversation.projectId + "/" + conversation.id);
@@ -18532,7 +18563,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     recoverChatRequest(original, run) {
       const input = this.q("#message-input");
+      const key = this.routingKey, epoch = this.identityEpoch;
       const restore = () => {
+        if (this.disposed || epoch !== this.identityEpoch || key !== this.routingKey || this.readingSharedChat) return;
         input.value = original.text;
         const query = run?.webQuery;
         if (query && webSearchQuery(original.text, void 0, this.conversation?.messages) !== query) {
@@ -18540,7 +18573,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const recovered = original.text.trim().replace(/[?!.]+$/u, "") === query ? directive : directive + "\n\n" + original.text;
           if (webSearchQuery(recovered) === query) input.value = recovered;
         }
-        this.selectedAttachments = (original.attachmentIds ?? []).flatMap((id) => this.data?.artifacts.find((a) => a.id === id) ?? []);
+        this.selectedAttachments = this.draftAttachments(original.attachmentIds);
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
         if (run?.errorCode?.startsWith("WEB_SEARCH_") || run?.errorCode?.startsWith("TERMINAL_")) input.focus();
@@ -21422,10 +21455,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } else if (this.knowledgeTab === "files") {
         const artifacts = this.data.artifacts.filter((item) => item.projectId === this.projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         for (const artifact of artifacts) {
-          const card = this.el("article", "file-card");
-          const info = this.el("div", "grow");
-          info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${artifact.kind === "attachment" ? this.t("Documento") : artifact.kind === "evidence" ? this.t("Evidenza") : this.t("Consegna")}`));
-          const actions2 = this.el("div", "file-actions");
+          const type = artifact.kind === "evidence" ? this.t("Evidenza") : artifact.kind === "deliverable" ? this.t("Consegna") : artifact.attachmentScope === "project" ? this.t("Documento") : artifact.attachmentScope === "chat" || artifact.diffSelection ? this.t("Allegato della chat") : this.t("File precedente");
+          const card = this.el("article", "file-card"), info = this.el("div", "grow"), actions2 = this.el("div", "file-actions");
+          info.append(this.el("h3", "", artifact.name), this.el("p", "", `${this.bytes(artifact.bytes)} \xB7 ${this.relativeTime(artifact.createdAt)} \xB7 ${type}`));
           if (artifact.textAvailability === "unavailable") info.append(this.el("p", "fine-print", this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")));
           if (artifact.encoding !== "base64") actions2.append(this.button("", () => this.openArtifact(artifact.id), { className: "icon-button", icon: "file", title: this.t("Apri documento") }));
           actions2.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
@@ -24829,6 +24861,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.homePhase = "done";
         this.dismissVisibleDeliveryNotices();
         this.updateThreadPagesForCreation(conversation);
+        this.restoreDraft(false);
         await this.refresh();
         if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id) return conversation;
         this.restoreDraft();
@@ -25040,9 +25073,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (draft.routing) this.routingOverrides.set(key, structuredClone(draft.routing));
           else this.routingOverrides.delete(key);
         }
-        if (key === `${this.projectId}/${this.conversationId || "new"}`) {
+        if (key === this.routingKey) {
           this.restoreDraft(false);
-          this.renderAttachments();
           this.updateComposer();
         }
       }, (key) => {
@@ -25096,7 +25128,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           card.append(preview);
         }
         if (draft.attachmentIds.length) {
-          const files = draft.attachmentIds.map((id) => this.data?.artifacts.find((item) => item.projectId === this.projectId && item.id === id)?.name ?? this.t("Allegato non disponibile"));
+          const available = this.draftAttachments(draft.attachmentIds);
+          const files = draft.attachmentIds.map((id) => available.find((item) => item.id === id)?.name ?? this.t("Allegato non disponibile"));
           card.append(this.el("p", "fine-print", files.join(" \xB7 ")));
         }
         if ((draft.text || draft.attachmentIds.length) && this.turnWorkspace() && draft.expectedWorkspace !== this.turnWorkspace())
@@ -25148,10 +25181,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void this.draftSync?.save(key);
       }, 500);
     }
+    chatFiles() {
+      if (!this.data || this.readingSharedChat) return [];
+      const referenced = new Set(this.conversation?.messages.flatMap((message) => message.attachmentIds ?? []));
+      const owner = this.data.user.id;
+      return this.data.artifacts.filter((file) => file.projectId === this.projectId && file.ownerId === owner && chatAttachmentVisible(file, this.conversationId || "new", referenced));
+    }
+    draftAttachments(ids) {
+      if (!ids?.length) return [];
+      const available = new Map(this.chatFiles().map((file) => [file.id, file]));
+      return [...new Set(ids)].flatMap((id) => available.get(id) ?? []);
+    }
     restoreDraft(loadRemote = true) {
       const key = `${this.projectId}/${this.conversationId || "new"}`, draft = this.drafts.get(key);
+      const picker = this.root.querySelector(".attachment-dialog[open][data-draft-key]");
+      if (picker && picker.dataset.draftKey !== key) picker.close();
+      if (this.requestedSelection?.key !== key) this.requestedSelection = void 0;
       this.q("#message-input").value = draft?.text ?? "";
-      this.selectedAttachments = this.data?.artifacts.filter((item) => item.projectId === this.projectId && draft?.attachmentIds.includes(item.id)) ?? [];
+      this.selectedAttachments = this.draftAttachments(draft?.attachmentIds);
+      this.renderAttachments();
       if (this.shortcutProvider) {
         this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has("route"));
         if (!this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
@@ -25208,18 +25256,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(button);
     }
     attachmentDialog(destination) {
-      if (!this.project || !this.canWrite) return;
+      if (!this.project || !this.canWrite || destination === "chat" && this.readingSharedChat) return;
       const scope = this.uploadScope(destination);
+      const key = this.routingKey;
+      const valid = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
       const { dialog, body } = this.modal(
         scope.attach ? this.t("Allega file") : this.t("Carica file"),
         scope.attach ? "" : this.t("I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro."),
         "attachment-dialog"
       );
+      if (scope.attach) dialog.dataset.draftKey = key;
       const actions = this.el("div", "attachment-actions");
       const full = scope.attach && this.selectedAttachments.length >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
-        if (scope.epoch !== this.identityEpoch || scope.projectId !== this.projectId || !this.canWrite) return;
+        if (!valid()) return;
         const input = this.q("#file-input");
         input.onchange = () => {
           const files2 = Array.from(input.files ?? []);
@@ -25231,7 +25282,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }, { className: "button primary full", icon: "upload", disabled: full }));
       if (scope.attach && this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
-        this.api.attachSelection?.();
+        if (!valid()) return;
+        const id = this.win.crypto.randomUUID();
+        this.requestedSelection = { id, key, epoch: scope.epoch };
+        this.api.attachSelection?.(id);
       }, { className: "button full", icon: "code", disabled: full }));
       const formats = this.el("dl", "attachment-formats");
       for (const [label, limit] of [
@@ -25243,22 +25297,35 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(actions, formats);
       if (!scope.attach) return;
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
-      const files = this.data.artifacts.filter((item) => item.projectId === this.projectId && item.kind === "attachment" && (!item.diffSelection || item.diffSelection.conversationId === this.conversationId));
-      if (!files.length) return;
-      const existing = this.el("details", "attachment-library");
-      existing.append(this.el("summary", "", this.t("File del progetto")));
-      const list = this.el("div", "attachment-library-list");
-      for (const file of files) {
-        list.append(this.button(file.name, () => {
-          if (this.selectedAttachments.length >= 12 || this.selectedAttachments.some((item) => item.id === file.id)) return;
-          this.selectedAttachments.push(file);
-          this.saveDraft();
-          this.renderAttachments();
-          dialog.close();
-        }, { className: "button full", icon: "file", disabled: full || this.selectedAttachments.some((item) => item.id === file.id) }));
+      const files = this.chatFiles().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      for (const project of [false, true]) {
+        const group = files.filter((file) => file.attachmentScope === "project" === project && file.conversationId !== "new");
+        if (!group.length) continue;
+        const existing = this.el("details", "attachment-library");
+        existing.append(this.el("summary", "", this.t(project ? "File del progetto" : "File di questa chat")));
+        const list = this.el("div", "attachment-library-list");
+        const seen = /* @__PURE__ */ new Set();
+        for (const file of group) {
+          const identity = file.diffSelection || !file.sha256 ? file.id : JSON.stringify([file.name, file.sha256]);
+          if (seen.has(identity)) continue;
+          seen.add(identity);
+          const selected = () => this.selectedAttachments.some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
+          list.append(this.button(file.name, () => {
+            if (!valid() || !dialog.open || this.selectedAttachments.length >= 12 || selected()) return;
+            const current = this.draftAttachments([file.id])[0];
+            if (!current) {
+              dialog.close();
+              return;
+            }
+            this.selectedAttachments.push(current);
+            this.saveDraft();
+            this.renderAttachments();
+            dialog.close();
+          }, { className: "button full", icon: "file", title: file.name + " \xB7 " + this.time(file.createdAt), disabled: full || selected() }));
+        }
+        existing.append(list);
+        body.append(existing);
       }
-      existing.append(list);
-      body.append(existing);
     }
     uploadScope(destination) {
       return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat" };
@@ -25306,9 +25373,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (scope.attach && selected()) this.saveDraft();
       try {
         if (scope.attach && count() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
-        const artifact = await this.api.request("POST", "/api/artifacts", { projectId: scope.projectId, name, content: content2, kind: "attachment", ...encoding && { encoding } });
+        const destination = scope.attach ? { conversationId: scope.conversationId || "new" } : { attachmentScope: "project" };
+        const artifact = await this.api.request("POST", "/api/artifacts", {
+          projectId: scope.projectId,
+          name,
+          content: content2,
+          kind: "attachment",
+          ...destination,
+          ...encoding && { encoding }
+        });
         if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
-        if (artifact.projectId !== scope.projectId) throw new Error(this.t("Conversazione non disponibile."));
+        if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
         if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
         const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
         if (scope.attach && exists) {
@@ -25328,7 +25403,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         }
         await this.refresh();
-        if (scope.epoch === this.identityEpoch && !this.disposed) {
+        if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || exists && selected())) {
           const added = this.t`File aggiunto: ${artifact.name}`;
           this.toast(artifact.textAvailability === "unavailable" ? `${added}. ${this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")}` : added);
         }

@@ -5093,7 +5093,7 @@ var CommandView = class {
       return;
     }
     if (message.type === "attachSelection") {
-      await this.addSelection();
+      if (typeof message.requestId === "string") await this.addSelection(message.requestId);
       return;
     }
     if (message.type === "saveFile") {
@@ -5367,7 +5367,7 @@ var CommandView = class {
       void vscode6.window.showErrorMessage(error instanceof Error ? error.message : "Gateway non raggiungibile.");
     }
   }
-  async addSelection() {
+  async addSelection(requestId) {
     if (!vscode6.workspace.isTrusted) {
       void vscode6.window.showErrorMessage("Rendi attendibile il workspace prima di trasferire una selezione.");
       return;
@@ -5380,7 +5380,12 @@ var CommandView = class {
       return;
     }
     await vscode6.commands.executeCommand("haloforge.chat.focus");
-    await this.post({ type: "selection", name: vscode6.workspace.asRelativePath(editor.document.uri), content });
+    await this.post({
+      type: "selection",
+      name: vscode6.workspace.asRelativePath(editor.document.uri),
+      content,
+      ...requestId !== void 0 && { requestId }
+    });
   }
   async openPortal() {
     await vscode6.env.openExternal(vscode6.Uri.parse(gatewayUrl(this.endpoint()) + "/control"));
