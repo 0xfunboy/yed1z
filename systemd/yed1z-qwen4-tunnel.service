@@ -1,3 +1,4 @@
+# Historical CPU fallback only. The RTX 3090 deployment uses yed1z-cuda-admission.service.
 [Unit]
 Description=yed1z Qwen4 · private SSH transport to aireward CPU
 After=network-online.target

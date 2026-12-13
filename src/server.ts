@@ -77,6 +77,17 @@ function explicitConversationTitle(value: unknown): string {
     return title;
 }
 
+/** Preserve the three original dashboard names. For other CUDA deployments
+ * report only an unambiguous model from the public catalogue of the ready engine. */
+function activeAirewardModel(cuda: string | undefined, models: ModelRoute[]) {
+    if (!cuda) return null;
+    if (cuda === 'qwen') return 'qwen38-strata';
+    if (cuda === 'deepseek') return 'ds41-strata';
+    if (cuda === 'glm') return 'glm-5.3-flash';
+    const names = new Set(models.filter(m => m.providerId === 'cuda-' + cuda && m.enabled && !m.archived).map(m => m.model));
+    return names.size === 1 ? [...names][0] : null;
+}
+
 export class Application {
     readonly editorWorkspaces: EditorWorkspaces;
     config: Config;
@@ -582,7 +593,7 @@ export class Application {
             const legacy = actor.isGuest ? undefined : this.dashboardUsage.latestImport(actor.user.id);
             json(res, 200, { ...state, links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
                 stats: { ...state.stats, recent_sessions, legacy }, active_model: strix ?? cuda ?? active[0]?.label ?? null, activeEngines: active,
-                active_strix: strix ?? null, active_aireward: cuda === 'qwen' ? 'qwen38-strata' : cuda === 'deepseek' ? 'ds41-strata' : cuda === 'glm' ? 'glm-5.3-flash' : null,
+                active_strix: strix ?? null, active_aireward: activeAirewardModel(cuda, state.models),
                 speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
                 in_flight: this.inFlightCount, server_time: now(), upstreamTelemetry: state.telemetry });
             return;

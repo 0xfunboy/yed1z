@@ -159,7 +159,7 @@ cluster. L’endpoint del classificatore deve avere risorse dedicate.
 
 In Web e VS Code, una nuova chat parte dalle regole del progetto. Dove
 non c’è un modello di progetto esplicitamente fissato, la scelta è
-**Modello automatico** con **Qwen4 35B A3B Uncensored** come base, su aireward.
+**Modello automatico** con **Qwen4 35B A3B · RTX 3090** come base su **Server-Prod-GPU**.
 Le chat esistenti conservano la propria scelta. Il dettaglio della
 risposta indica il modello e l’account effettivi.
 
@@ -169,7 +169,7 @@ risposta indica il modello e l’account effettivi.
 | Domanda, sintesi, traduzione o spiegazione | Qwen4 locale. Il coordinator prepara il contesto della conversazione e conserva le fonti originali. |
 | Frontend, codice o analisi approfondita | Auto può preferire uno specialista dal pool di alternative approvate, se compatibile e disponibile. La scelta avviene prima dell’invio. |
 | Richiesta lunga | Il router riserva spazio per la risposta e valuta una finestra più ampia tra le alternative autorizzate. Il compilatore rende osservabili le omissioni dalla cronologia. |
-| Qwen4 occupato | Una richiesta alla volta sullo slot CPU. La coda locale è annullabile e attende fino a 120 secondi con le impostazioni predefinite. Se è disponibile un’alternativa già autorizzata, Auto può usarla. |
+| RTX 3090 occupata | Il coordinator ammette una richiesta alla volta sulla GPU condivisa da Qwen4 e dagli altri modelli. Con le impostazioni predefinite puoi attendere in coda fino a 120 secondi o annullare la richiesta. Auto può usare un’alternativa già autorizzata e disponibile. |
 | Generazione Qwen4 | Fino a 10 minuti per la chiamata al modello, con un limite complessivo che include la coda. La risposta rimane in streaming e si può annullare. |
 | Lavoro nel workspace | Missione con verifica dei permessi e del target. Qwen4 resta il planner preferito in Auto. I ruoli della squadra conservano i modelli impostati dal progetto. |
 
@@ -177,38 +177,60 @@ Il pool delle chat Auto contiene il modello base e le sole alternative
 approvate per quella conversazione o progetto. Visibilità del catalogo e
 autorizzazione all’uso automatico restano distinte. Dopo testo, eventi di
 ragionamento osservabili o effetti parziali, il tentativo conserva il
-risultato e chiede una decisione all’operatore. L’API Copilot ha il suo
-modello predefinito e conserva alias e chiavi.
+risultato e chiede una decisione all’operatore. L’API Copilot ha un
+predefinito indipendente e conserva l’accesso a `qwen38-uncensored-gufo`
+su Strix con gli alias e le chiavi esistenti.
 
-La configurazione del coordinator usa
-`defaultConversationModel = {"providerId":"aireward-qwen4-cpu","model":"qwen4-35b-a3b-uncensored"}`.
-Il runtime `b4385b2` è online dal 7 dicembre 2026 alle 18:02 Europe/Rome.
+Il coordinator usa la stessa rotta GPU per le chat Auto e per la pianificazione
+delle missioni. In `config.json` le due preferenze sono distinte.
+
+```json
+{
+  "defaultConversationModel": {"providerId": "cuda-qwen4", "model": "qwen4-35b-a3b-uncensored-gpu"},
+  "defaultMissionPlanner": {"providerId": "cuda-qwen4", "model": "qwen4-35b-a3b-uncensored-gpu"}
+}
+```
+
+### Collaudo del predefinito CPU del 7 dicembre 2026
+
+Il runtime `b4385b2` entrò in servizio alle 18:02 Europe/Rome.
+Allora `defaultConversationModel` indicava il provider `aireward-qwen4-cpu`
+e il modello `qwen4-35b-a3b-uncensored`.
 Sono passati 779 test, 51 scenari Chromium e la prova nel workbench
 VS Code ufficiale. La suite HTTP copre le tre identità del team,
 la coda, lo specialista approvato, la finestra più ampia e la scelta fissa.
 Il collaudo ha usato i profili Funboy e Math per verificare il default
-con chat testuali sul sito pubblico. Cooper mantiene le tre associazioni legacy e l’API Qwen
+con chat testuali sul sito pubblico. Cooper ha conservato le tre associazioni legacy e l’API Qwen
 è stata collaudata in JSON e SSE con la chiave del titolare.
 
-Per ripristinare il comportamento precedente usare `config.json`,
-il drop-in e il VSIX dal backup privato `default-conversation-20261207T180212`.
-Conservare database e ricevute correnti. Verificare il digest
+Per quel rilascio, il backup privato `default-conversation-20261207T180212`
+conteneva `config.json`, il drop-in e il VSIX precedenti. Il ripristino
+prevedeva di conservare database e ricevute e di verificare il digest
 `31a793a9317f2a388a0d8bf026443dcf39eb78700c8e805784147b1f87cc98b9`.
 [Prove del collaudo](../release/evidence/default-conversation-2026-12-07/validation.json).
 
 ## Qwen4 come orchestratore
 
-Seleziona **Qwen4 35B A3B Uncensored** dal filtro **Locale** per usarlo
-direttamente in chat. Per le missioni con **Modello automatico** è la
+Nel filtro **Locale**, sotto **Server-Prod-GPU**, seleziona
+**Qwen4 35B A3B · RTX 3090** per usarlo direttamente in chat.
+Per le missioni con **Modello automatico** è la
 preferenza di pianificazione del coordinator. Una scelta esplicita nella
 conversazione prevale. I ruoli della squadra conservano i modelli del progetto.
 [Politica delle chat Auto](#predefinito-delle-conversazioni).
 
-Il motore usa llama.cpp `b13046`, il GGUF `Q4_K_M`, una finestra di
-32.768 token e uno slot sulla CPU di aireward. Il gateway lo raggiunge
-via tunnel SSH privato con autenticazione. CPU e RTX 3090 hanno slot
-distinti. La RAM CPU ha un limite del servizio. Durante le prove il
-cgroup Qwen4 ha raggiunto circa 17 GiB. Il catalogo riporta chat e strumenti.
+Il catalogo dichiara chat e strumenti, con una finestra di 32.768 token.
+Il provider `cuda-qwen4` usa il nodo `aireward` e dichiara
+`inferenceDevice` pari a `gpu`. Il coordinator prenota il gruppo
+`cuda3090-memory` con capacità uno per tutta la richiesta.
+Il servizio `yed1z-cuda-admission.service` gestisce il cambio di modello
+sulla RTX 3090. Il vecchio servizio CPU e il relativo tunnel sono disattivati.
+
+### Collaudo dell’orchestratore CPU del 7 dicembre 2026
+
+Il motore CPU su aireward usava llama.cpp `b13046`, il GGUF `Q4_K_M`
+e un solo slot con una finestra di 32.768 token. Il gateway lo raggiungeva
+via tunnel SSH privato con autenticazione. CPU e RTX 3090 avevano slot
+distinti. Durante quelle prove il cgroup Qwen4 raggiunse circa 17 GiB.
 [Pesi GGUF](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) ·
 [Runtime llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13046).
 
@@ -223,24 +245,27 @@ completato la verifica configurata. Sono passati il collaudo
 pubblico di Qwen4, i test dell’API Qwen di Cooper in JSON e SSE e una
 richiesta GLM dopo la riconnessione di aireward.
 
-La chat usa una scheda **Richiesta** rientrata e una scheda
-**Orchestratore** con modello, account e sede dell’inferenza. I messaggi
-del servizio hanno una loro etichetta. Verifica eseguita a 320, 480 e
-1366 px e nel workbench VS Code ufficiale. Il VSIX è aggiornato
-sull’host SSH del Gateway. Eseguire **Developer: Reload Window**.
+Il collaudo della chat comprendeva la scheda **Richiesta** rientrata,
+la scheda **Orchestratore** con modello, account e sede dell’inferenza
+e le etichette dei messaggi del servizio. La verifica copriva 320, 480 e
+1366 px e il workbench VS Code ufficiale. Il VSIX fu aggiornato
+sull’host SSH del Gateway.
 
-I template sono `systemd/yed1z-qwen4-cpu.service` su aireward e
+I template CPU erano `systemd/yed1z-qwen4-cpu.service` su aireward e
 `systemd/yed1z-qwen4-tunnel.service` sul coordinator. Il provider
-`aireward-qwen4-cpu` usa il gruppo dedicato con capacità uno e osserva
-`/slots`. La preferenza si configura con
-`defaultMissionPlanner = {"providerId":"aireward-qwen4-cpu","model":"qwen4-35b-a3b-uncensored"}`.
-Le credenziali rimangono nei file privati dei due host. Per ripristinare
-la prima build Qwen4 usare il drop-in in `qwen4-chat-fix-20261207T173939`
-e verificare il digest `e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac`.
-Per ritirare anche Qwen4 disabilitare il provider, ripristinare config e
-drop-in dal backup privato `qwen4-chat-20261207T173515` e verificare il digest
+`aireward-qwen4-cpu` usava un gruppo dedicato con capacità uno e osservava
+`/slots`. La preferenza `defaultMissionPlanner` indicava quel provider e
+il modello `qwen4-35b-a3b-uncensored`. Le credenziali rimanevano nei file
+privati dei due host.
+
+Il ripristino della prima build CPU prevedeva il drop-in in
+`qwen4-chat-fix-20261207T173939` e la verifica del digest
+`e0c50ce95fc4a018d3101ae3fce3599d212a6268f53356e21b5c439ce28b22ac`.
+Per ritirare anche Qwen4, la procedura del 7 dicembre prevedeva di
+disabilitare il provider CPU, ripristinare config e drop-in dal backup
+privato `qwen4-chat-20261207T173515` e verificare il digest
 `e37191dd3a8c9ffd66bb5aa0d340ac9ec1d6c1327cfc34d4aca2c94d98230f06`.
-Conservare database e ricevute correnti. Il backup include il VSIX precedente.
+Database e ricevute restavano invariati. Il backup includeva il VSIX precedente.
 [Dati del collaudo](../release/evidence/qwen4-chat-2026-12-07/validation.json).
 
 ## Origine dell’inferenza
@@ -600,16 +625,16 @@ Apri **Catalogo modelli**. Trovi prima **Claude**, poi i modelli **locali** ragg
 | Dove gira l’inferenza su questo impianto | Cosa trovi |
 |---|---|
 | 01-EVO-X3 + 02-EVO-X3 | Qwen Gufo e DeepSeek distribuiti sui due Strix. |
-| aireward-llm | Qwen4 35B su CPU. GLM, DeepSeek e Qwen CUDA sulla RTX 3090. |
+| Server-Prod-GPU (aireward-llm) | Qwen4 35B A3B, GLM, DeepSeek e Qwen 3.8 CUDA sulla stessa RTX 3090. |
 | 01-EVO-X3 | MiniLM su CPU per gli embedding, consultabile nel catalogo. |
 
-La posizione fisica è indicata da `inferenceHostNodeIds` e, quando disponibile, da `inferenceDevice`. I campi `nodeIds` e `resourceGroupIds` conservano la loro funzione di ammissione. Qwen4 può quindi comparire su aireward senza prenotarne la RTX 3090. Un motore in standby continua a far parte del catalogo della macchina.
+Quando sono dichiarati, `inferenceHostNodeIds` e `inferenceDevice` indicano macchina e dispositivo di inferenza. Il coordinator usa `nodeIds` e `resourceGroupIds` per prenotare le risorse. Su Server-Prod-GPU, anche Qwen4 prenota la RTX 3090. Un motore in standby continua a far parte del catalogo della macchina.
 
 **Antigravity** ha tre fasce di selezione. Il modello leggero, quello bilanciato e quello forte richiedono tre identità di modello effettivamente offerte dalla CLI ufficiale. Sul profilo selezionabile al collaudo del 7 dicembre, sia `agy models` sia il selettore ACP esponevano **Gemini 4 Hydrogen**. I quattro livelli Low, Medium, High e XHigh sono impostazioni dello stesso modello. In **Dettagli** trovi i livelli osservati per il modello selezionato e nel catalogo trovi le fasce ancora scoperte. Il catalogo si aggiorna con il profilo collegato. [Guida ufficiale ai modelli Antigravity](https://antigravity.google/docs/models/).
 
 Il collaudo con tre modelli Claude collegati è visibile in queste schermate del progetto di prova. [Catalogo Web](../release/evidence/model-directory-2026-12-07/web-catalog-fixture.png) · [Selettore in VS Code](../release/evidence/model-directory-2026-12-07/vscode-picker-fixture.png).
 
-Per ripristinare questa distribuzione, il backup privato `model-layout-*` conserva il drop-in, il VSIX precedente e la configurazione originale in `state/config.json`. Le uniche modifiche alla configurazione operativa descrivono CPU, GPU e posizione dei modelli. Il dossier identifica il digest atteso per il ripristino. [Prove e identità](../release/evidence/model-directory-2026-12-07/validation.json) · [Procedura di rollback](ROLLOUT-RC6.md).
+Il backup privato `model-layout-*` del 7 dicembre 2026 riguardava il catalogo con Qwen4 ancora su CPU. Comprendeva il drop-in, il VSIX precedente e la configurazione originale in `state/config.json`. Il dossier identifica il digest atteso per il ripristino di quella versione. [Prove e identità](../release/evidence/model-directory-2026-12-07/validation.json) · [Procedura di rollback](ROLLOUT-RC6.md).
 
 ## Leggere le risposte nella chat
 

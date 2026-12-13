@@ -15,6 +15,16 @@ test('exact upstream IDs match across cloud accounts, CLI defaults and separate 
     assert.deepEqual(modelPresentation({...route,model:'qwen38-uncensored-gufo'},{id:'legacy-cluster',kind:'cluster'}).tags,['FAST','LOCAL','NSFW']);
 });
 
+test('Qwen4 CUDA keeps the 35B catalogue rank and its operator label without merging deployments', () => {
+    const provider = {id:'cuda-qwen4',tag:'local' as const,kind:'openai-compatible' as const};
+    const route:ModelRoute = {id:'gpu',providerId:provider.id,accountId:'primary',model:'qwen4-35b-a3b-uncensored-gpu',
+        label:'Qwen4 35B A3B · RTX 3090',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,capabilities:['chat','tools']};
+    const cpu = {...route,model:'qwen4-35b-a3b-uncensored'};
+    assert.deepEqual(modelPresentation(route,provider),{tier:8,label:route.label,tags:['LOCAL','NSFW']});
+    assert.equal(modelPresentation(cpu,provider).tier,modelPresentation(route,provider).tier);
+    assert.notEqual(modelIdentity(cpu,provider),modelIdentity(route,provider));
+});
+
 test('specific route placement wins over shared locks, copied bindings defer to declared physical hosts', () => {
     const route = {nodeIds:['b','a'], resourceGroupIds:[]};
     const provider = {nodeIds:['a','b'], resourceGroupIds:[], inferenceHostNodeIds:['c']};

@@ -19,7 +19,7 @@ flowchart TD
     P --> C
 ```
 
-Per esempio, **Qwen su Server-Prod-GPU CPU** indica dove viene generata una risposta. **Server-Dev-RPC · /home/funboy** indica dove deve avvenire la lettura. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
+Per esempio, **Qwen4 35B A3B · RTX 3090** genera la risposta su **Server-Prod-GPU**. Se nella testata leggi **Server-Dev-RPC · /home/funboy**, la lettura dei file avviene in quella cartella su Server-Dev-RPC. Se al turno successivo scegli Codex per analizzare un file trovato da Qwen4, restano la stessa conversazione, lo stesso server e la stessa cartella. Per sapere dove si trova un file conta il percorso restituito dal server in quel turno. Il modello può riprendere una lettura precedente identificandola come tale.
 
 **Come riconoscere la destinazione.** Prima del titolo trovi il nome della macchina e la cartella della conversazione. Su schermi stretti va a capo e il percorso resta leggibile. Se il collegamento è riservato o non verificabile, leggi lo stato prima di agire. Se qualcuno cambia la cartella mentre scrivi, la bozza resta disponibile e richiede una scelta esplicita sul nuovo workspace. Le versioni distribuite e i risultati del collaudo sono nel registro delle consegne. [Handoff](../HANDOFF.md)
 
@@ -70,6 +70,8 @@ In **Account e connessioni** si collegano e si verificano le fonti. Ogni profilo
 | Motore locale | Controlla macchina di inferenza, modello esposto e capacità disponibile. Il server dei file è quello indicato nella testata della chat. |
 
 Nel composer scegli un modello o lascia **Modello automatico**. Con **Se il modello è occupato** decidi le alternative ammesse. Il cambio vale per i turni successivi. La risposta indica il modello che ha effettivamente lavorato. Se la quota è esaurita o la risorsa locale è occupata, valgono le regole della conversazione, dell’account e del team. Quando manca una rotta idonea il lavoro può restare in attesa. La cronologia resta sul coordinatore. [Routing nel manuale](https://yed1z.ai/control#view=manual&topic=routing)
+
+Per scegliere **Qwen4 35B A3B · RTX 3090**, cerca **Server-Prod-GPU** tra i modelli locali. Con **Modello automatico**, il team usa Qwen4 come base per la chat e lo preferisce per pianificare le missioni. Una scelta esplicita ha la precedenza. Se un altro modello sta usando la RTX 3090, la richiesta a Qwen4 può restare in coda. [Configurazione e coda di Qwen4](PROFILI-TEAM.md#predefinito-delle-conversazioni)
 
 <a id="cercare-sul-web-dalla-chat"></a>
 <a id="chat"></a>
