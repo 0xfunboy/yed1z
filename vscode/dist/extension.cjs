@@ -324,6 +324,15 @@ var ATTACHMENT_BINARY_MIME = {
   webp: "image/webp",
   gif: "image/gif"
 };
+function attachmentExtension(name) {
+  const dot = name.lastIndexOf(".");
+  return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
+}
+function binaryAttachmentMime(name) {
+  const extension = attachmentExtension(name);
+  if (Object.hasOwn(ATTACHMENT_BINARY_MIME, extension))
+    return ATTACHMENT_BINARY_MIME[extension];
+}
 var ATTACHMENT_ACCEPT = [
   ".txt",
   ".md",
@@ -355,6 +364,25 @@ var ATTACHMENT_ACCEPT = [
   ...Object.keys(ATTACHMENT_BINARY_MIME).map((extension) => "." + extension),
   ...new Set(Object.values(ATTACHMENT_BINARY_MIME))
 ].join(",");
+function rasterBytes(content, mime, limit = MAX_BINARY_ATTACHMENT_BYTES) {
+  if (!content || content.length > Math.ceil(limit / 3) * 4 || content.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return;
+  const bytes = content.length / 4 * 3 - (content.endsWith("==") ? 2 : content.endsWith("=") ? 1 : 0);
+  if (bytes > limit || btoa(atob(content.slice(-4))) !== content.slice(-4)) return;
+  const header = atob(content.slice(0, 24));
+  switch (mime) {
+    case "image/png":
+      if (bytes >= 33 && header.startsWith("\x89PNG\r\n\n") && header.slice(12, 16) === "IHDR") return bytes;
+      break;
+    case "image/jpeg":
+      if (bytes >= 4 && header.startsWith("\xFF\xD8\xFF")) return bytes;
+      break;
+    case "image/gif":
+      if (bytes >= 13 && /^GIF8[79]a/.test(header)) return bytes;
+      break;
+    case "image/webp":
+      if (bytes >= 16 && header.startsWith("RIFF") && header.slice(8, 12) === "WEBP") return bytes;
+  }
+}
 
 // vscode/src/client.ts
 function gatewayUrl(raw) {
@@ -5073,12 +5101,15 @@ var CommandView = class {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
         const name = import_node_path18.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
+        const image = typeof message.mime === "string" && message.mime.startsWith("image/") ? message.mime : void 0;
+        if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
+          throw new Error("Immagine non valida per questo formato.");
         const destination = await vscode6.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode6.Uri.file(name) });
         if (!destination) {
           await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
         }
-        await vscode6.workspace.fs.writeFile(destination, Buffer.from(message.content, "utf8"));
+        await vscode6.workspace.fs.writeFile(destination, Buffer.from(message.content, image ? "base64" : "utf8"));
         await this.post({ type: "savedFile", ok: true });
       } catch (error) {
         await this.post({ type: "savedFile", ok: false, error: error instanceof Error ? error.message : "Esportazione non riuscita." });

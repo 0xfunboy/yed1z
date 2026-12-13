@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Comandi, risultati e immagini in chat](evidence/yed1z-output-2026-12-13/validation.json) | Ordine delle azioni, output copiabile, anteprime ingrandibili e download del file originale. |
 | [Passaggi della risposta](evidence/yed1z-steps-2026-12-13/validation.json) | Aggiornamenti pubblici, azioni osservate, misure separate e ricaricamento del pannello. |
 | [Azioni della discussione condivisa](evidence/yed1z-thread-actions-2026-12-13/validation.json) | Comandi per autore e collaboratori, larghezza dei pulsanti e ritorno alla chat originale. |
 | [Risposte in chat e attività del modello](evidence/yed1z-chat-progress-2026-12-13/validation.json) | Stile delle risposte, Markdown, sintesi pubbliche in diretta e riepilogo delle attività nel browser e in VS Code. |

@@ -2196,6 +2196,39 @@ function terminalReceipt(command, cwd, output2, truncated, exitCode) {
     exitCode
   };
 }
+function visibleToolText(text2) {
+  return redactSensitiveText(text2.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
+}
+function toolExcerpt(text2, partial = false, limit = 2048) {
+  const clean = visibleToolText(text2);
+  return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };
+}
+function workspaceToolExcerpt(name, output2, observation, limit = 2048) {
+  if (!observation && ["list_files", "find_files", "query_typescript"].includes(name) && output2.trimStart().startsWith("{")) {
+    try {
+      observation = JSON.parse(output2);
+    } catch {
+      return;
+    }
+  }
+  const data = observation;
+  const partial = !!(data?.truncated || data?.nextCursor || data?.omitted || data?.complete === false);
+  if (name === "list_files" || name === "find_files") {
+    const paths = Array.isArray(data?.entries) ? data.entries.flatMap((entry) => typeof entry?.path === "string" ? [entry.path + (entry.kind === "directory" ? "/" : "")] : []) : data?.files;
+    if (!Array.isArray(paths)) {
+      if (output2.trimStart().startsWith("{")) return;
+      return toolExcerpt(output2.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output2.includes("\nNext page cursor: "), limit);
+    }
+    const lines2 = paths.filter((path37) => typeof path37 === "string").map((path37) => /[\p{Cc}\p{Cf}]/u.test(path37) ? JSON.stringify(path37) : path37);
+    return toolExcerpt(lines2.join("\n"), partial, limit);
+  }
+  if (name === "query_typescript") {
+    if (!Array.isArray(data?.matches)) return;
+    return toolExcerpt(data.matches.flatMap((item) => typeof item?.path === "string" ? [item.path + ":" + item.line + ":" + item.column + " " + (item.name ?? item.message ?? "")] : []).join("\n"), partial, limit);
+  }
+  const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
+  return toolExcerpt(output2, partial || partialRead, limit);
+}
 
 // src/shared/conversation-title.ts
 var MAX_TITLE_WORDS = 5;
@@ -7856,8 +7889,8 @@ async function enrichOllamaModels(connection, models, secret, signal) {
         }
         const metadata3 = record(info.model_info), architecture = metadata3["general.architecture"];
         const maximum = typeof architecture === "string" ? integer2(metadata3[`${architecture}.context_length`]) : void 0;
-        const parameters = record(info.parameters);
-        const configured = integer2(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
+        const parameters2 = record(info.parameters);
+        const configured = integer2(parameters2.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
         if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
       } catch (error) {
         if (signal.aborted) throw error;
@@ -30598,7 +30631,7 @@ async function searchTurnWeb(run, task, action, signal, select, authorize) {
   const previous = observations2.filter((item) => item.title === "search_web");
   const represented = new Set(previous.map((item) => item.details?.webResearch?.evidenceId));
   const eagerSearches = observations2.filter((item) => item.title === "Ricerca sul web" && !represented.has(item.id)).length;
-  const activity = { kind: "tool", title: query ? "search_web \xB7 " + query : "search_web", status: "running" };
+  const activity = { kind: "tool", title: query ? "search_web \xB7 " + query : "search_web", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
   (task.actions ??= []).push(activity);
   this.emit(run, "tool.started", activity.title, { action: action.provenance }, task.id);
   let selected;
@@ -30661,7 +30694,7 @@ async function openTurnSource(run, task, args2, signal, provenance, authorize, b
   const research = archived;
   let number2 = parsed?.source;
   this.assertExecutionAuthority(run);
-  const action = { kind: "tool", title: "open_web_source", status: "running" };
+  const action = { kind: "tool", title: "open_web_source", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
   (task.actions ??= []).push(action);
   this.store.put("run", run);
   this.emit(run, "tool.started", action.title, void 0, task.id);
@@ -31352,6 +31385,45 @@ function workspaceCompletion(run, task, receipts) {
 function unknownReceiptReferences(text2, known) {
   const prose = text2.replace(/(^|\n)( {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2\3[^\n]*(?=\n|$)/gu, "$1");
   return [...new Set(prose.match(/\bev_[a-f0-9]{32}\b/gu) ?? [])].filter((id2) => !known.has(id2));
+}
+
+// src/orchestration/workspace-tool-trace.ts
+var parameters = {
+  list_files: ["directory"],
+  find_files: ["query", "directory"],
+  search_files: ["query", "directory"],
+  read_file: ["path", "startLine", "endLine"],
+  query_typescript: ["path", "mode", "line", "column"],
+  create_directory: ["path"],
+  write_file: ["path"],
+  apply_patch: ["path"],
+  run_command: ["recipeId", "executable", "cwd", "timeoutMs"]
+};
+function workspaceInvocation(name, args2) {
+  if (!Object.hasOwn(parameters, name)) return;
+  const displayed = [];
+  for (const key2 of parameters[name]) {
+    const value2 = args2[key2];
+    if (typeof value2 === "string") displayed.push(key2 + "=" + JSON.stringify(visibleToolText(value2)));
+    else if (typeof value2 === "number") displayed.push(key2 + "=" + value2);
+  }
+  if (displayed.length < Object.keys(args2).length) displayed.push("\u2026");
+  const text2 = name + "(" + displayed.join(", ") + ")";
+  return text2.length > 1024 ? text2.slice(0, 1023) + "\u2026" : text2;
+}
+function workspaceActionResult(name, result2) {
+  const terminal3 = result2.evidence.find((entry) => entry.terminal)?.terminal;
+  if (name === "run_command" && terminal3) {
+    return { terminal: terminalReceipt(
+      visibleToolText(terminal3.command),
+      terminal3.cwd && visibleToolText(terminal3.cwd),
+      visibleToolText(terminal3.output ?? result2.output),
+      terminal3.outputTruncated,
+      terminal3.exitCode === void 0 ? result2.exitCode : terminal3.exitCode
+    ) };
+  }
+  if (!result2.ok) return toolExcerpt(result2.output);
+  return workspaceToolExcerpt(name, result2.output, result2.data) ?? {};
 }
 
 // src/orchestration/text-workspace-tools.ts
@@ -32971,7 +33043,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
           JSON.stringify({ ok: false, code: error.code, error: safeError(error) }),
           { query: run.webQuery, prefetch: true }
         );
-        (task.actions ??= []).push({ kind: "tool", title: "search_web", status: "failed", evidenceId: proof.id });
+        (task.actions ??= []).push({ kind: "tool", title: "search_web", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         this.store.put("run", run);
         this.emit(run, "web.search_failed", "Ricerca iniziale non disponibile. Restano utilizzabili gli strumenti web autorizzati.", { evidenceId: proof.id, code: error.code }, task.id);
       }
@@ -33196,13 +33268,13 @@ ${terminalEvidence.output.slice(0, 2e3)}`
           output3,
           { action, ..."id" in receipt2 ? { sourceEvidenceId: receipt2.id } : { reviewEvidenceIndex: true } }
         );
-        (task.actions ??= []).push({ kind: "tool", title: proof.title, status: "succeeded", evidenceId: proof.id });
+        (task.actions ??= []).push({ kind: "tool", title: proof.title, status: "succeeded", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         return { ok: true, output: output3 };
       } catch (error) {
         if (!(error instanceof AppError) || error.code !== "TURN_EVIDENCE") throw error;
         const output3 = JSON.stringify({ error: error.code, message: error.message });
         const proof = this.evidence(run, task, "tool", "read_turn_evidence", false, output3, { action });
-        (task.actions ??= []).push({ kind: "tool", title: "read_turn_evidence", status: "failed", evidenceId: proof.id });
+        (task.actions ??= []).push({ kind: "tool", title: "read_turn_evidence", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         return { ok: false, output: output3 };
       }
     };
@@ -33334,7 +33406,9 @@ ${m.content}`).join("\n\n");
           } else if (event.type === "tool") {
             sawNonTextOutput = true;
             if (event.action && event.actionId && (observedActions.has(event.actionId) || observedActions.size < 256)) {
-              observedActions.set(event.actionId, event.action);
+              const action = event.action;
+              action.progressOffset = observedActions.get(event.actionId)?.progressOffset ?? task.reasoningSummary?.text.length ?? 0;
+              observedActions.set(event.actionId, action);
               task.actions = [...existingActions, ...observedActions.values()];
               this.store.put("run", run);
             }
@@ -33759,9 +33833,16 @@ ${m.content}`).join("\n\n");
         if (retryable) messages.push({ role: "assistant", content: "", toolCalls: reply.calls });
         for (const call2 of reply.calls.slice(0, 32)) {
           const output3 = JSON.stringify({ ok: false, code: code ?? "TOOL_FORMAT", error: safeError(error), executed: false, batchRejected: true });
-          const title = safeError(call2.name).slice(0, 160);
+          const title = visibleToolText(safeError(call2.name)).slice(0, 160);
           const proof = this.evidence(run, task, "tool", title, false, output3, { callId: call2.id, actionRejected: true, action: { ...actionScope(workspaceTextTools ? "json-proposals" : "native-tools"), callId: call2.id, tool: call2.name } });
-          (task.actions ??= []).push({ kind: "tool", title, status: "failed", evidenceId: proof.id });
+          (task.actions ??= []).push({
+            kind: "tool",
+            title,
+            status: "failed",
+            evidenceId: proof.id,
+            progressOffset: task.reasoningSummary?.text.length ?? 0,
+            ...isChat && toolExcerpt(safeError(error))
+          });
           if (retryable) {
             attemptedToolCalls.add(call2.id);
             messages.push({ role: "tool", toolCallId: call2.id, content: output3 });
@@ -33898,9 +33979,15 @@ ${m.content}`).join("\n\n");
         const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
         const completed = digest4 && run.operations?.find((op) => (op.digest === digest4 || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === "succeeded"));
         const subject2 = effect === "write" ? args2?.path : effect === "command" ? args2?.recipeId ?? args2?.executable : canInspect ? args2?.path ?? args2?.query ?? args2?.directory : void 0;
-        const label2 = typeof subject2 === "string" ? `${call2.name} \xB7 ${safeError(subject2).slice(0, 300)}` : call2.name;
+        const label2 = typeof subject2 === "string" ? `${call2.name} \xB7 ${visibleToolText(subject2).slice(0, 300)}` : call2.name;
         const operation = effect && !completed ? this.beginOperation(run, task, effect, label2, digest4) : void 0;
-        const action = { title: label2, kind: "tool", status: "running" };
+        const action = {
+          title: label2,
+          kind: call2.name === "run_command" ? "command" : "tool",
+          status: "running",
+          progressOffset: task.reasoningSummary?.text.length ?? 0,
+          ...isChat && { invocation: workspaceInvocation(call2.name, args2) }
+        };
         task.actions.push(action);
         this.store.put("run", run);
         this.emit(run, "tool.started", call2.name, { operationId: operation?.id, digest: digest4 }, task.id);
@@ -33940,6 +34027,7 @@ ${m.content}`).join("\n\n");
           if (uncertainCodes.has(code) || operation?.state === "running") {
             if (operation) this.finishOperation(run, operation, "uncertain");
             action.status = "uncertain";
+            if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
             throw uncertainCodes.has(code) ? error : new AppError(409, "EXECUTION_UNCERTAIN", safeError(error));
           }
           resultTool = { ok: false, output: safeError(error), evidence: [] };
@@ -33952,8 +34040,8 @@ ${m.content}`).join("\n\n");
         if (operation) mutatingToolCompleted = true;
         const uncertain = Boolean(operation && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
         action.status = uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed";
-        if (call2.name === "run_command") {
-          action.kind = "command";
+        if (isChat && action.invocation) Object.assign(action, workspaceActionResult(call2.name, resultTool));
+        else if (call2.name === "run_command") {
           action.terminal = resultTool.evidence.find((entry) => entry.terminal)?.terminal;
         }
         const fileReceipt = (call2.name === "write_file" || call2.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
@@ -34026,6 +34114,14 @@ ${m.content}`).join("\n\n");
   } catch (caught) {
     let error = caught;
     let code = String(caught?.code);
+    if (code === "WORKSPACE_READ_REVOKED") {
+      for (const action of task.actions ?? []) {
+        if (!action.invocation || action.kind !== "tool") continue;
+        delete action.invocation;
+        delete action.output;
+        delete action.outputTruncated;
+      }
+    }
     if (run.background && !signal.aborted && (capacityWait.has(code) || quotaWait.has(code))) {
       const retryAt = Math.min(Date.parse(run.background.deadlineAt), Date.now() + (quotaWait.has(code) ? 3e5 : 15e3));
       run.background.retryAt ??= new Date(retryAt).toISOString();
@@ -34364,17 +34460,18 @@ async function executeWorkspaceTerminal(user, project, run, task, signal) {
       await this.assertWorkspaceWritable(project);
     }
   };
-  const record5 = (result2, label2, operationId) => {
-    const receipt2 = result2.evidence.find((entry) => entry.terminal)?.terminal;
+  const progressOffset = task.reasoningSummary?.text.length ?? 0;
+  const record5 = (result2, label2, operationId, pending) => {
+    const trace = workspaceActionResult("run_command", result2);
+    const receipt2 = trace.terminal;
     if (result2.ok) assert(receipt2, 502, "TERMINAL_RECEIPT_MISSING", "Il runner non ha restituito una prova verificabile del comando.");
     const output2 = receipt2?.output ?? (result2.denied ? "Comando non approvato. Nessun comando \xE8 stato eseguito." : result2.output);
-    const action = {
-      title: receipt2?.command ?? label2,
-      kind: "command",
-      status: result2.denied ? "denied" : result2.ok ? "succeeded" : "failed",
-      terminal: receipt2
-    };
-    (task.actions ??= []).push(action);
+    const action = pending ?? { title: label2, kind: "command", progressOffset };
+    const uncertain = result2.evidence.some((entry) => entry.cancelled || entry.timedOut);
+    action.status = uncertain ? "uncertain" : result2.denied ? "denied" : result2.ok ? "succeeded" : "failed";
+    action.title = receipt2?.command ?? label2;
+    Object.assign(action, trace);
+    if (!pending) (task.actions ??= []).push(action);
     const changes = result2.data;
     const missingChanges = terminal3.kind === "recipe" && !result2.denied && !Array.isArray(changes?.fileChanges);
     const proof = this.evidence(run, task, "tool", label2, result2.ok, output2, {
@@ -34480,8 +34577,16 @@ ${item.path}`, signal, operation2, item.identity);
           "Il runner non ha restituito una ricevuta verificabile."
         );
         const output2 = result2.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result2.output;
-        (task.actions ??= []).push({ title: label3, kind: "file", detail: item.path, status: result2.denied ? "denied" : result2.ok ? "succeeded" : "failed" });
         const proof = this.evidence(run, task, "tool", label3, result2.ok, output2, { execution: result2.evidence, operationId: operation2.id, trash: receipt2 });
+        (task.actions ??= []).push({
+          title: label3,
+          kind: "file",
+          detail: item.path,
+          progressOffset,
+          evidenceId: proof.id,
+          status: result2.denied ? "denied" : result2.ok ? "succeeded" : "failed",
+          ...toolExcerpt(output2)
+        });
         this.finishOperation(run, operation2, result2.denied ? "denied" : result2.ok ? "succeeded" : "failed", proof.id);
         return { ok: result2.ok, denied: result2.denied, output: output2, proof };
       } catch (error) {
@@ -34497,6 +34602,15 @@ ${item.path}`, signal, operation2, item.identity);
     const label2 = recipe2.label;
     const call2 = { id: task.id + "-terminal", name: "run_command", arguments: JSON.stringify({ recipeId: recipe2.id }) };
     const operation = this.beginOperation(run, task, "command", label2, sha256(JSON.stringify([run.spec?.definitionDigest, recipe2.id])));
+    const action = {
+      title: label2,
+      kind: "command",
+      status: "running",
+      progressOffset,
+      invocation: workspaceInvocation(call2.name, { recipeId: recipe2.id })
+    };
+    (task.actions ??= []).push(action);
+    this.store.put("run", run);
     const expected2 = `Target: ${target.id}
 Workspace: ${workspace}
 Recipe: ${recipe2.id}
@@ -34517,7 +34631,7 @@ Directory: ${recipe2.cwd ?? "."}`;
         },
         onEvent: (event) => this.emit(run, "tool.status", event.message, { operationId: operation.id }, task.id)
       });
-      const recorded = record5(result2, label2, operation.id);
+      const recorded = record5(result2, label2, operation.id, action);
       const uncertain = result2.evidence.some((entry) => entry.cancelled || entry.timedOut);
       this.finishOperation(run, operation, uncertain ? "uncertain" : result2.denied ? "denied" : result2.ok ? "succeeded" : "failed", recorded.proof.id);
       if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", "Il terminale \xE8 stato interrotto. Verifica l\u2019esito prima di ripetere il comando.");
@@ -34525,6 +34639,8 @@ Directory: ${recipe2.cwd ?? "."}`;
     } catch (error) {
       if (operation.finishedAt) throw error;
       const uncertain = operation.state === "running" || uncertainCodes.has(String(error?.code));
+      action.status = uncertain ? "uncertain" : "failed";
+      Object.assign(action, toolExcerpt(safeError(error)));
       this.finishOperation(run, operation, uncertain ? "uncertain" : "failed");
       if (uncertain && !uncertainCodes.has(String(error?.code)))
         throw new AppError(409, "EXECUTION_UNCERTAIN", "L\u2019esito del comando non \xE8 confermato. Verifica la cartella prima di ripetere il comando.");

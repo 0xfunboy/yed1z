@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Comandi, risultati e immagini in chat**
+
+Il candidato `9dc1c380bdfe` dai sorgenti `bc140382dd33` ha superato 1485 test, 76 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-output-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Attività**, **Passaggi** riunisce gli aggiornamenti pubblici e le chiamate agli strumenti con i rispettivi risultati. I comandi e gli output si copiano separatamente. Le immagini allegate e quelle incorporate nelle risposte si aprono dalla miniatura. I test hanno usato conversazioni di prova, comandi locali e provider simulati.
+
 **13 dicembre 2026 · Passaggi della risposta**
 
 Il candidato `9bd812cbb4bf` dai sorgenti `f48d4eeb16b2` ha superato 1474 test, 75 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-steps-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `9bd812cbb4bf` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato i passaggi in diretta e la risposta finale su desktop e su schermo stretto. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+Il runtime `9bd812cbb4bf` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato i passaggi in diretta e la risposta finale su desktop e su schermo stretto. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
 
 In **Attività**, **Passaggi** riunisce gli aggiornamenti pubblici del modello oppure le azioni osservate. Il pannello si richiude alla fine del turno. Tempi e token restano in **Misure**. Il collaudo ha usato dati di prova e un simulatore del protocollo Codex.
 
