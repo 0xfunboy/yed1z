@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-12T23:24:58+00:00",
-  "revision": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
-  "qualificationRevision": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
-  "sourceRevision": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
-  "sourceTree": "9ee2235c213b9bc24ad0846f299d092e406c7b18",
+  "generatedAt": "2026-12-13T00:02:20+00:00",
+  "revision": "2aa4dd04a2d3e6999cb872fb3398ed6cd05bce85",
+  "qualificationRevision": "2aa4dd04a2d3e6999cb872fb3398ed6cd05bce85",
+  "sourceRevision": "2aa4dd04a2d3e6999cb872fb3398ed6cd05bce85",
+  "sourceTree": "51d728806174952eb796120c2f9d0e3412beaed0",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+  "runtimeArtifactDigest": "12222d0f934060b3fd12a99a5f487973eda58b3fa45ab46931181bb07d4bbd64",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "2b24a1e76cf128133eef20f04574c38f2f94b8e7cbb990cc0ca52f543c636a78",
-  "vsixBytes": 1831275,
+  "vsixSha256": "1d92d1d88a6fe112d81eea611b54891e6914c35a413413d90febc99846d446cd",
+  "vsixBytes": 1832046,
   "validation": {
     "tests": {
       "tests": 1453,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-balanced-team-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-settings-back-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "e8ba4c148fa9bd4ca5e46e7a46b2744b9ebd7d807eb11d996588951c6d62db59",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
+    "head": "2aa4dd04a2d3e6999cb872fb3398ed6cd05bce85",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-balanced-team-2026-12-13/validation.json"
+    "release/evidence/yed1z-settings-back-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-balanced-team-2026-12-13",
-  "operationalIncrement": "Live balanced role assignments for existing and new conversations, isolated model pools, local PC labels and shared selection controls in Web and VS Code.",
+  "evidenceDirectory": "release/evidence/yed1z-settings-back-2026-12-13",
+  "operationalIncrement": "Return to the invoking conversation settings item from tool pages and secondary dialogs in Web and VS Code.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-balanced-team-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-settings-back-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "2773838303b13535867fd3820b562570f73374a4",
-    "runtimeArtifactDigest": "e8ba4c148fa9bd4ca5e46e7a46b2744b9ebd7d807eb11d996588951c6d62db59",
-    "vsixSha256": "f840e5f7e6f73137bc6d213002455b61e4e88a1dd4e087267e14742555a6dac7",
-    "evidence": "release/evidence/yed1z-control-room-ui-2026-12-12/validation.json"
+    "sourceRevision": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
+    "runtimeArtifactDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
+    "vsixSha256": "2b24a1e76cf128133eef20f04574c38f2f94b8e7cbb990cc0ca52f543c636a78",
+    "evidence": "release/evidence/yed1z-balanced-team-2026-12-13/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -123,17 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "5b0cb519e8ec8f15c0057cfb00d794cbd5b62c6c",
+    "sourceCommit": "2aa4dd04a2d3e6999cb872fb3398ed6cd05bce85",
     "status": "qualified",
-    "runtimeArtifactDigest": "cf1c01b760d859f9a39ff93473df396de73b97b121960e5d6f2e7b216e40069f",
-    "commit": "06c9cf90768b78201566f2d502990f3c9a626f4c"
+    "runtimeArtifactDigest": "12222d0f934060b3fd12a99a5f487973eda58b3fa45ab46931181bb07d4bbd64"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "06c9cf90768b78201566f2d502990f3c9a626f4c",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49039508935"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "balanced-team",
+  "qualificationScope": "settings-back",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
