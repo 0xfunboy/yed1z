@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T13:13:32+00:00",
-  "revision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
-  "qualificationRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
-  "sourceRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
-  "sourceTree": "ff0b5008334a0cc569a7b1d408b996137e2f3af0",
+  "generatedAt": "2026-12-13T13:28:29+00:00",
+  "revision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+  "qualificationRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+  "sourceRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+  "sourceTree": "e3919f200b3c5763553f400c10f0b77e28d943c8",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+  "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 1865056,
   "validation": {
     "tests": {
-      "tests": 1511,
-      "pass": 1511,
+      "tests": 1513,
+      "pass": 1513,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-local-web-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
+    "head": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-local-web-2026-12-13/validation.json"
+    "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-local-web-2026-12-13",
-  "operationalIncrement": "Reserve time for cold local chats and require explicit page selection after empty local tool calls. No additional retries or implicit page reads.",
+  "evidenceDirectory": "release/evidence/yed1z-local-sessions-2026-12-13",
+  "operationalIncrement": "Keep corrections after a saved checkpoint and reserve selected code and image budget before optional data.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-local-web-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a68767c2d21fde059dfaba257069ef41de4d5dc5",
-    "runtimeArtifactDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
+    "sourceRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
+    "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
     "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
-    "evidence": "release/evidence/yed1z-local-models-2026-12-13/validation.json"
+    "evidence": "release/evidence/yed1z-local-web-2026-12-13/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
+    "sourceCommit": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
     "status": "qualified",
-    "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
-    "commit": "dd6819115230c9e0c419c1b491c3e02e18499383"
+    "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "dd6819115230c9e0c419c1b491c3e02e18499383",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49111533026"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "local-web-repair-and-cold-launch",
+  "qualificationScope": "local-session-continuity",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

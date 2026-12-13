@@ -1,0 +1,424 @@
+{
+  "scope": "local-session-continuity",
+  "qualifiedAt": "2026-12-13T13:28:29+00:00",
+  "sourceRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
+  "sourceTree": "e3919f200b3c5763553f400c10f0b77e28d943c8",
+  "sourceTests": {
+    "tests": 1513,
+    "pass": 1513,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+  "declaredLimits": [
+    "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. Runner bundle, registrations, journals and permissions are unchanged.",
+    "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded.",
+    "Only explicit provider summary fields from Codex and OpenAI Responses are displayed. Other models show observed activity and timing where available. Provider tests use fixtures. Writing guidance is a default, not an output guarantee.",
+    "Legacy actions display only captured fields. Large results are bounded and marked. Chat previews use authorized raster attachments or validated embedded assistant images. External links are never auto-fetched.",
+    "Historical calls may lack selectors or argv. The UI distinguishes proposed commands from execution receipts and does not synthesize missing commands. Output appears as soon as reported by the provider or runner.",
+    "Unscoped files uploaded by older clients remain available to their owner. Automatic context and the picker require a message reference for those files. Files explicitly uploaded to Knowledge are project documents for that owner.",
+    "Reasoning settings reflect each installed model and engine. Seven live local chat models called a test function. Each of the seven local chat routes searched the web and retrieved a public page in a diagnostic conversation. This does not guarantee every site or every tool call. The desktop check ran on Linux."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1865056,
+  "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+    "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 78,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "52ec336b0c542a780b112e80fc2d592df76a8e561f01271a4e8d6db6224a44b8",
+      "style.css": "5c1c50a52bed2dcde17f6076e2a3a3d247982ef0ffa4c80a33756c1928e7efc4",
+      "index.html": "bb86f42eb8134565366c0659fbfa5a59479c94039de2269715b2ac5e7fe5c363"
+    },
+    "outputAndImage": {
+      "widths": [
+        1366,
+        360
+      ],
+      "publicSteps": 2,
+      "orderedActions": [
+        "list_files",
+        "find_files",
+        "node --version"
+      ],
+      "terminalExitCode": 0,
+      "outputCopied": true,
+      "inlineImage": true,
+      "enlargedImage": true,
+      "originalDownload": true,
+      "actionsInitiallyClosed": true,
+      "keyboardToggle": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "attachmentIsolation": {
+      "widths": [
+        1440,
+        320,
+        297
+      ],
+      "keyboardDismissal": true,
+      "exactScopes": true,
+      "persistentProjectAndLocation": true,
+      "iconOnly": true,
+      "iconContrastInBothThemes": true,
+      "draftSettingsAfterLastDeletion": true,
+      "attachmentClearedAfterDeletion": true,
+      "hiddenAfterDeletion": true,
+      "projectDocumentRetained": true
+    },
+    "reviewedProgressWidths": [
+      1366,
+      360
+    ],
+    "stepsWithoutSummary": true,
+    "publicSteps": 2,
+    "measurementsSeparate": true,
+    "localQwen4": {
+      "model": "qwen4-35b-a3b-uncensored-gpu",
+      "levels": [
+        "none",
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "persistedAfterReload": true,
+      "widths": [
+        1366,
+        360
+      ]
+    },
+    "directlyAccessibleFiles": 19
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 1,
+        "listItemCount": 4,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 27,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 27,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "naturalLiveHeight": true,
+    "selectedActionClosedOnCompletion": true,
+    "chatBoundAttachment": true,
+    "deletedAttachmentIsolated": true,
+    "actionInitiallyClosed": true,
+    "actionKeyboardToggle": true,
+    "actionSurvivesUpdate": true,
+    "activityBeforeAnswer": true,
+    "terminalBetweenUpdates": true,
+    "outputCopied": true,
+    "liveTerminalOutput": true,
+    "reopenedTerminalOutput": true,
+    "reloadedTerminalOutput": true,
+    "inlineImage": true,
+    "enlargedImage": true,
+    "reloadedImage": true,
+    "imageDownloadButton": true,
+    "imageDownloadVerified": true,
+    "noHorizontalOverflow": true,
+    "liveHeights": [
+      {
+        "size": 24,
+        "list": 2124,
+        "content": 2124,
+        "viewport": 447
+      },
+      {
+        "size": 25,
+        "list": 2202,
+        "content": 2202,
+        "viewport": 447
+      }
+    ],
+    "terminalExitCode": 0,
+    "imageDownloadChannel": "Authenticated fixture HTTP download, native save dialog not exercised",
+    "imageStates": [
+      {
+        "reloaded": false,
+        "width": 298,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 245,
+          "height": 153.125
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 272,
+          "height": 408
+        }
+      },
+      {
+        "reloaded": true,
+        "width": 297,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 244,
+          "height": 152.5
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 271,
+          "height": 406.5
+        }
+      }
+    ],
+    "scope": "VS Code Linux in an isolated profile"
+  },
+  "previousLiveChecks": {
+    "path": "release/evidence/yed1z-local-web-2026-12-13/validation.json",
+    "scope": "Initial live model and hardware probes belong to the previous runtime. The VSIX has identical bytes because the follow-up changes run in the coordinator."
+  },
+  "regressionTests": [
+    "a later correction takes priority over an explicit checkpoint when older turns fill the local window",
+    "a large optional upload leaves room for selected code and images in their original order",
+    "a local chat keeps the long deadline and repairs empty page calls with one required selector",
+    "empty web proposals never choose a page by default or extend the correction budget",
+    "a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt",
+    "cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates",
+    "an aborted node preflight has not issued a switch and cannot strand a resource awaiting a missing receipt",
+    "one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator",
+    "the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race",
+    "a refused stop has no effect, a dispatched stop observes idle even after a disconnect",
+    "Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses",
+    "local reasoning is scoped to the deployed provider and model with no duplicated Maya levels",
+    "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+    "local connection checks keep room for the tool response and isolate activation failures from capability evidence",
+    "mission workspace changes appear before the answer, persist across updates and load only their own diff"
+  ],
+  "providerCoverage": "Simulated RPC, local fixtures and recorded activity. No live model calls in browser or desktop checks.",
+  "remoteRunnerBundleUnchanged": true,
+  "longChatFixtures": {
+    "scope": "Temporary local chats with synthetic history, simulated streaming inference, web response fixtures and workspace reads. These are separate from physical model checks.",
+    "profiles": [
+      {
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "context": 32768,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "xhigh",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 23308,
+        "budget": 23756
+      },
+      {
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "context": 196608,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "xhigh",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 120250,
+        "budget": 163020
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash-abliterated",
+        "context": 131072,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "max",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 84921,
+        "budget": 107315
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash",
+        "context": 131072,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "max",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 84921,
+        "budget": 107315
+      },
+      {
+        "provider": "cuda-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "context": 131072,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "max",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 84942,
+        "budget": 107315
+      },
+      {
+        "provider": "cuda-qwen",
+        "model": "qwen3.8-flash-next-iq3_s",
+        "context": 131072,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "xhigh",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 84921,
+        "budget": 107315
+      },
+      {
+        "provider": "strix-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "context": 131072,
+        "historyMessages": 324,
+        "requests": 13,
+        "effort": "xhigh",
+        "correctionRetained": true,
+        "toolReceipts": 13,
+        "transcriptPreserved": true,
+        "estimatedInput": 84945,
+        "budget": 107315
+      }
+    ]
+  }
+}
