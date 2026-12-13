@@ -163,12 +163,11 @@ export class ProjectJourney {
     controls.setAttribute('aria-label',say('Azioni della discussione','Discussion actions'));
     head.append(controls);
     if(mine)controls.append(button(say('Apri la mia chat','Open my chat'),()=>this.actions.myChat(thread.id),'button small primary'));
-    if(!this.actions.viewer){
-      const continuation=mine?say('Usa discussione con l’orchestratore','Use discussion with orchestrator'):say('Continua nella mia chat','Continue in my chat');
-      const c=button(continuation,()=>action(c,async()=>{
+    else if(!this.actions.viewer){
+      const c=button(say('Continua nella mia chat','Continue in my chat'),()=>action(c,async()=>{
         const {conversation}=await this.api.request<{conversation:Conversation}>('POST',this.threadUrl+'/continue',{});
         if(this.active&&this.selected===selected)await this.actions.continued(conversation);
-      }),mine?'button small subtle':'button small primary');controls.append(c);
+      }),'button small primary');controls.append(c);
     }
     controls.append(button(say('Collegamento al thread','Thread link'),()=>this.actions.copyLink(thread.id)));
     if(mine&&!this.actions.viewer)controls.append(button(say('Modifica passaggio condiviso','Edit shared handoff'),()=>this.actions.publish(thread)));

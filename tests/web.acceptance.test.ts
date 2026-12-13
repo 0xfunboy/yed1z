@@ -2107,7 +2107,10 @@ test('journey mostra il progetto, il dossier del collega e la continuazione pers
   assert.equal(root.querySelector('#messages .branch-origin'),null);
   click('.topbar-actions #chat-shared-discussion:not([hidden])');await flush();
   assert.ok(root.querySelector('[data-project-thread="coworker"][aria-current]'));
-  click('[data-project-thread="c1"]');await flush();click('[data-project-run="r1"]');await flush();
+  click('[data-project-thread="c1"]');await flush();
+  assert.deepEqual(Array.from(root.querySelectorAll('.project-thread-actions > button'), button => button.textContent),
+    ['Apri la mia chat', 'Collegamento al thread', 'Modifica passaggio condiviso']);
+  click('[data-project-run="r1"]');await flush();
   assert.ok(api.calls.some(c=>c.path==='/api/runs/r1/events?after=0'));
   click('#view-back');await flush();assert.ok(root.querySelector('[data-project-thread=c1][aria-current]'));
   click('[data-project-run="r1"]');await flush();
@@ -2139,7 +2142,8 @@ for (const native of [false,true]) test((native?'VS Code':'Web')+' opens the sou
   assert.equal(source.hidden,true);
   assert.equal(root.querySelector('.project-journey-index'),null);
   assert.equal(root.querySelector('.project-thread-head h3')?.textContent,'Handoff Cooper');
-  assert.equal(root.querySelectorAll('.project-thread-actions > button').length,2);
+  assert.deepEqual(Array.from(root.querySelectorAll('.project-thread-actions > button'), button => button.textContent),
+    ['Continua nella mia chat', 'Collegamento al thread']);
   click('#view-back');await flush();
   assert.ok(dom.window.location.hash.includes('conversation=c1'));
   assert.equal(source.hidden,false);
