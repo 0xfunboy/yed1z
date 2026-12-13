@@ -4,6 +4,8 @@
 
 Il candidato `da6f4cfdc4c4` dai sorgenti `198f1c9bc0bc` ha superato 1490 test, 77 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-disclosures-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `da6f4cfdc4c4` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. In Chromium un risultato aperto su 24 azioni è rimasto visibile dopo la venticinquesima e alla conclusione del turno. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+
 In **Attività**, ogni azione si apre separatamente e rimane consultabile mentre arriva la risposta. Il terminale distingue la proposta dal comando eseguito. Le chiamate storiche segnalano eventuali parametri mancanti. La risposta finale segue le attività. I test hanno usato conversazioni di prova, comandi locali e provider simulati.
 
 **13 dicembre 2026 · Comandi, risultati e immagini in chat**
