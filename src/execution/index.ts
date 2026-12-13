@@ -5,6 +5,7 @@ import { sha256 } from './workspace.ts';
 import { applyTextEdits } from './patch.ts';
 import { executeLocal } from './local.ts';
 import { executeRemote } from './remote.ts';
+import { editorNativeAvailable } from './command-capability.ts';
 import { workbenchProtectedPath } from './workbench-fs.ts';
 import { validateActionArguments } from '../action-validation.ts';
 import type { DirectoryListing } from '../workbench-types.ts';
@@ -15,7 +16,7 @@ export { acquireWorkspace } from './leases.ts';
 export { sshArguments, quoteRemote, RemoteExecutionUncertainError } from './remote.ts';
 export { runProcess } from './process.ts';
 export { artifactManifest, stageArtifact } from './artifacts.ts';
-export { getCommandCapability } from './command-capability.ts';
+export { getCommandCapability, editorNativeAvailable } from './command-capability.ts';
 export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceNotQuarantined, WorkspaceQuarantinedError } from '../resource-quarantine.ts';
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
@@ -51,14 +52,21 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     tools.push({name:'apply_patch',description:'Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.',
       parameters:schema({path:string('Relative file path'),expectedSha256:string('Current hash from read_file'),edits:{type:'array',minItems:1,maxItems:32,items:schema({before:string('Unique exact source fragment'),after:string('Replacement text')},['before','after'])}},['path','expectedSha256','edits'])});
     const commands=editorRoot && !allowRegisteredRecipes ? [] : agentCommandRecipes(target);
-    const processAllowed=allowCommandProposals && target.commandSandbox==='linux-bwrap-v1';
-    if(processAllowed) {
+    const native=editorNativeAvailable(target);
+    if(allowCommandProposals && (target.commandSandbox==='linux-bwrap-v1' || native)) {
       const properties={...(commands.length ? {recipeId:{type:'string',enum:commands.map(item=>item.id)}} : {}),
         executable:{type:'string',minLength:1,maxLength:4096,description:'Executable name or path; a shell is used only when explicitly selected here.'},
         args:{type:'array',maxItems:99,items:{type:'string',maxLength:16384}},
         cwd:{type:'string',description:'Relative working directory inside the authorized workspace; defaults to .'},
         timeoutMs:{type:'integer',minimum:50,maximum:300000}};
-      tools.push({name:'run_command',description:'Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.',
+      const description=native
+        ? 'Propose one native process on the connected VS Code host. Explicit approval is mandatory. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use '+JSON.stringify({
+            executable:target.editorShell,
+            args:target.editorPlatform==='win32' ? ['-NoProfile','-NonInteractive','-Command','Get-Location'] : ['-c','pwd'],
+            cwd:'.'
+          })+'. Never retry denied or uncertain effects.'
+        : 'Run a configured recipe, or propose executable/args/cwd for a mandatory explicit approval. Proposed commands run in the verified Linux sandbox: workspace access only, private files hidden, temporary home, no network. Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.';
+      tools.push({name:'run_command',description,
         parameters:{...schema(properties),...(commands.length ? {oneOf:[
           {required:['recipeId'],not:{anyOf:['executable','args','cwd','timeoutMs'].map(key=>({required:[key]}))}},
           {required:['executable','args'],not:{required:['recipeId']}}

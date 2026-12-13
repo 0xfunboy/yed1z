@@ -10,6 +10,7 @@ import { AppError, assert, object, str } from './util.ts';
 import { editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
 import { workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
+import { editorNativeAvailable, validEditorShell } from './execution/command-capability.ts';
 
 const freshness = 18_000;
 interface Pending {
@@ -20,11 +21,13 @@ interface Pending {
     finished: Promise<void>;
     authorizeWrite?: () => Promise<void>;
     confirmed?: boolean;
+    verifyCommand?: () => void;
 }
 interface Channel {
     id: string;
     seen: number;
     commandSandbox?: 'linux-bwrap-v1';
+    nativeShell?: string;
     filenameSearch?: boolean;
     pending?: Pending;
     wake?: () => void;
@@ -112,6 +115,7 @@ export class EditorWorkspaces {
         this.channels.set(projectId,channel);
         const mount=this.store.require<BoundMount>('editor-mount',mountId(projectId));
         if ('commandSandbox' in input) channel.commandSandbox=mount.platform==='linux' && input.commandSandbox==='linux-bwrap-v1' ? 'linux-bwrap-v1' : undefined;
+        channel.nativeShell=!channel.commandSandbox && validEditorShell(mount.platform,input.nativeShell) ? input.nativeShell : undefined;
         if ('filenameSearch' in input) channel.filenameSearch=input.filenameSearch===true;
         channel.seen = Date.now();
         if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
@@ -130,8 +134,10 @@ export class EditorWorkspaces {
         }
         signal.throwIfAborted();
         this.authorize(user,projectId,input);
+        assert(this.channels.get(projectId)===channel,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata.');
         channel.seen = Date.now();
         if (!channel.pending || channel.pending.claimed) return null;
+        channel.pending.verifyCommand?.();
         channel.pending.claimed = true;
         return channel.pending.job;
     }
@@ -156,9 +162,13 @@ export class EditorWorkspaces {
         assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId &&
             pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && pending.job.operation.kind==='process' : !pending.confirmed) && Date.now() < pending.job.expiresAt,
             409,'EDITOR_JOB','L’approvazione non è più valida.');
-        if(pending.job.operation.kind==='process') assert(channel.commandSandbox==='linux-bwrap-v1',409,'COMMAND_SANDBOX_UNAVAILABLE','Il sandbox del PC non è più disponibile.');
+        pending.verifyCommand?.();
+        // The authenticated editor cannot poll while its native confirmation
+        // dialog is open. The matching, unexpired job proves it is still here.
+        channel.seen=Date.now();
         await pending.authorizeWrite?.();
         this.authorize(user,projectId,input);
+        pending.verifyCommand?.();
         assert(channel.pending === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) && Date.now() < pending.job.expiresAt,409,'EDITOR_JOB','L’approvazione è scaduta.');
         pending.confirmed = true;
         channel.seen=Date.now();
@@ -218,15 +228,25 @@ export class EditorWorkspaces {
     target(project: Project, session?: string, selection?: EditorChatFolder): ExecutionTarget | undefined {
         const mount = this.store.get<BoundMount>('editor-mount',mountId(project.id));
         if (!project.editorFolder || !mount) return;
+        const channel=this.channels.get(project.id);
+        const connected=channel && channel.id===session && Date.now()-channel.seen<=freshness ? channel : undefined;
         return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:selection?.path ?? mount.path,
-            resourceMachineId:'editor:'+mount.device,commandSandbox:this.channels.get(project.id)?.commandSandbox,
-            editorFindFiles:this.channels.get(project.id)?.filenameSearch, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
+            editorPlatform:mount.platform,editorHost:mount.host,
+            editorShell:!mount.deviceRoot || selection ? connected?.nativeShell : undefined,
+            resourceMachineId:'editor:'+mount.device,commandSandbox:connected?.commandSandbox,
+            editorFindFiles:connected?.filenameSearch, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
     }
 
     private async execute(projectId: string, session: string | undefined, request: ExecutionRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
         assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
-        if(operation.kind==='process') assert(request.target.commandSandbox==='linux-bwrap-v1',409,'COMMAND_SANDBOX_UNAVAILABLE','Il PC non offre il terminale confinato.');
+        const verifyCommand=operation.kind==='process' ? () => {
+            const channel=this.channels.get(projectId);
+            assert(channel && channel.id===session && (
+                request.target.commandSandbox==='linux-bwrap-v1' ? channel.commandSandbox===request.target.commandSandbox :
+                editorNativeAvailable(request.target) && channel.nativeShell===request.target.editorShell && !channel.commandSandbox
+            ),409,'COMMAND_SANDBOX_UNAVAILABLE','La sessione o la modalità di esecuzione è cambiata. Riapri la cartella in VS Code.');
+        } : undefined;
         const lifetime=operation.kind==='process' ? Math.min(300000,Math.max(50,operation.timeoutMs??90000))+20000 : 25000;
         const dispatch = async (approvalDigest?: string) => {
             request.signal.throwIfAborted();
@@ -237,6 +257,7 @@ export class EditorWorkspaces {
                 request.signal.throwIfAborted();
                 assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code si è interrotta.');
             }
+            verifyCommand?.();
             return new Promise<Exclude<EditorJobResult,{error:string}>>((resolve,reject) => {
                 let settle = () => {};
                 const finished = new Promise<void>(done=>{ settle=done; });
@@ -248,14 +269,17 @@ export class EditorWorkspaces {
                 const fail = (error: unknown) => {
                     const uncertain = !!approvalDigest && channel.pending?.confirmed;
                     finish();
-                    reject(uncertain ? new RemoteExecutionUncertainError('L’editor si è scollegato durante una scrittura. Verifica la cartella prima di riprovare.',request.operationId) : error);
+                    reject(uncertain ? new RemoteExecutionUncertainError('Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.',request.operationId) : error);
                 };
                 const abort = () => fail(request.signal.reason);
                 const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),lifetime).unref();
                 channel.pending = {job:{id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,approvalDigest,expiresAt:Date.now()+lifetime},
-                    finished,authorizeWrite:request.assertWritable,claimed:false,
+                    finished,authorizeWrite:request.assertWritable,claimed:false,verifyCommand,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
+                        if (verifyCommand && !channel.pending?.confirmed && !value.result.denied) {
+                            fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di comando senza conferma dell’editor.'));return;
+                        }
                         finish();resolve(value);
                     },reject:fail};
                 request.signal.addEventListener('abort',abort,{once:true});

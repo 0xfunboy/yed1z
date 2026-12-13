@@ -4,8 +4,9 @@ import path from 'node:path';
 import { type EditorChatFolder, type EditorMount, type EditorJob, type EditorJobResult, editorOperation } from '../editor-workspace-protocol.ts';
 import { executeLocal } from './local.ts';
 import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
-import type { ExecutionApproval } from './types.ts';
+import type { ExecutionApproval, ExecutionRequest } from './types.ts';
 import { COMMAND_SANDBOX } from './controlled-command.ts';
+import { executeEditorNativeCommand } from './editor-native-command.ts';
 
 export function desktopWorkingRoot(platform: NodeJS.Platform = process.platform, home = homedir()): string {
     // Keep the registered Windows device for standard profiles and their existing conversations.
@@ -58,11 +59,14 @@ export async function editorChatDirectory(mount: Pick<EditorMount,'path'|'direct
 }
 
 export async function executeEditorJob(mount: EditorMount, projectId: string, job: EditorJob, signal: AbortSignal,
-    confirmWrite: () => Promise<void>): Promise<EditorJobResult> {
+    confirmWrite: (proposal:ExecutionApproval) => Promise<void | false>): Promise<EditorJobResult> {
     if (!job.operation || !editorOperation(job.operation)) return {error:'Strumento non autorizzato per questo progetto.'};
     const op = job.operation;
-    if (op.kind==='process' && (process.platform!=='linux' || mount.commandSandbox!==COMMAND_SANDBOX))
-        return {error:'Il terminale confinato non è disponibile su questo PC. Seleziona un server Linux configurato.'};
+    const nativeShell=op.kind==='process' && !mount.commandSandbox ? mount.nativeShell : undefined;
+    if (op.kind==='process' && (mount.platform!==process.platform ||
+        (!nativeShell && (process.platform!=='linux' || mount.commandSandbox!==COMMAND_SANDBOX)) ||
+        (nativeShell && mount.deviceRoot && !job.folder)))
+        return {error:'Il PC non offre una shell utilizzabile per questa cartella. Verifica la cartella e la sessione di VS Code.'};
     if ('path' in op && op.path !== undefined && (typeof op.path !== 'string' || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) ||
         process.platform === 'win32' && op.path.split('/').some(part=>part!=='.' && (/[<>?"|*]|[. ]$/u.test(part) ||
             /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
@@ -82,17 +86,17 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
     try {
         await check();
         let approval: ExecutionApproval | undefined;
-        const result = await executeLocal({
+        const request:ExecutionRequest = {
             target:{id:'editor:'+projectId,nodeId:'editor',kind:'local',workspaceRoot:mount.path,commands:[],
                 ...(mount.deviceRoot && op.kind==='process' ? {workspaceSubdirectoriesOnly:true} : {})},
             workspace:job.folder?.workspace ?? '.',operation:op,operationId:job.operationId,signal,assertWritable:check,
             approve:async proposed=>{
                 if (!job.approvalDigest) { approval=proposed;return false; }
                 if (proposed.digest !== job.approvalDigest) return false;
-                await confirmWrite();
-                return true;
+                return await confirmWrite(proposed)!==false;
             },
-        });
+        };
+        const result = nativeShell ? await executeEditorNativeCommand(request,nativeShell) : await executeLocal(request);
         await check();
         if (JSON.stringify(result).length > 2_000_000) return {error:'Il risultato supera il limite della sessione di VS Code.'};
         return {result,...(approval ? {approval} : {})};

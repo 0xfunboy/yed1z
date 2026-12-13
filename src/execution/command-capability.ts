@@ -3,11 +3,26 @@ import { executeRemote } from './remote.ts';
 import type { ExecutionTarget } from './types.ts';
 
 export interface CommandCapability { commandSandbox?:'linux-bwrap-v1'; reason?:string }
+
+/** Match only the system interpreters the host probes. Treat this as a display
+ * and routing hint. The host resolves the executable again for every approval. */
+export function validEditorShell(platform:ExecutionTarget['editorPlatform'], shell:unknown): shell is string {
+    if(typeof shell!=='string' || shell.length>4096 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(shell)) return false;
+    if(platform==='win32') return /^[a-z]:\\(?:[^<>:"/\\|?*]+\\)+(?:PowerShell\\7\\pwsh|System32\\WindowsPowerShell\\v1\.0\\powershell)\.exe$/iu.test(shell)
+        && !shell.split('\\').some(segment=>/[. ]$/u.test(segment));
+    if(platform==='darwin') return shell==='/bin/zsh';
+    return platform==='linux' && (shell==='/bin/bash' || shell==='/usr/bin/bash');
+}
+
+export function editorNativeAvailable(target:ExecutionTarget): boolean {
+    return target.kind==='editor' && !target.commandSandbox && validEditorShell(target.editorPlatform,target.editorShell);
+}
 /** Probe the actual execution host before advertising a tool. Never persist this observation as a grant. */
 export async function getCommandCapability(target:ExecutionTarget,signal:AbortSignal):Promise<CommandCapability> {
     signal.throwIfAborted();
     if(target.kind==='editor')return target.commandSandbox==='linux-bwrap-v1'?{commandSandbox:target.commandSandbox}:
-        {reason:'Puoi eseguire i comandi manualmente in Terminale su Questo PC. I comandi automatici della chat richiedono un ambiente Linux con bwrap e systemd utente attivi o un server compatibile.'};
+        editorNativeAvailable(target)?{}:
+        {reason:'La sessione di VS Code non offre comandi per questa cartella. Verifica di avere l’estensione aggiornata, una finestra attendibile e una cartella di lavoro selezionata, poi ricollega Questo PC.'};
     try {
         const request={target,operation:{kind:'command-capability' as const},signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),approve:async()=>false};
         const result=await (target.kind==='ssh'?executeRemote(request):executeLocal(request));

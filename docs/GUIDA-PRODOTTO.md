@@ -105,6 +105,15 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 <a id="hud"></a>
 <a id="infrastruttura"></a>
 <a id="consumi"></a>
+## Comandi su Questo PC
+
+1. Installa l’estensione aggiornata in VS Code desktop e apri una finestra attendibile. Scegli **Questo PC** e la cartella di lavoro. Puoi riaprire una chat che usa già quella cartella.
+2. Scrivi «Esegui git --version qui e mostrami il risultato». Verifica il nome del computer, la directory, il programma e gli argomenti nella richiesta di approvazione.
+3. Per un processo nativo approva il singolo comando in chat. In VS Code puoi consentirlo una volta o per la cartella fino alla disconnessione. Il programma può usare la rete e leggere o modificare altri file accessibili al tuo utente.
+4. Apri **Attività → Passaggi** per controllare comando, output e codice di uscita. Il terminale interattivo ha una sessione separata. Il modello non legge le altre schede del terminale.
+
+YED1Z rileva PowerShell 7 o Windows PowerShell, zsh su macOS e Bash su Linux. Su Linux usa il runner isolato quando disponibile. Se manca lo strumento, ricarica la finestra, controlla il profilo e la cartella di **Questo PC**, poi chiedi «Quali strumenti hai?». La scelta del provider non sposta l’esecuzione. Il browser da solo non dà accesso alla shell del PC.
+
 ## Altre superfici dello stesso servizio
 
 | Superficie | Quando usarla |

@@ -9,11 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {desktopWorkingRoot,selectedDirectory} from '../src/execution/editor-files.ts';
 import {machineFingerprint} from '../src/execution/workbench-fs.ts';
-import type {EditorMount} from '../src/editor-workspace-protocol.ts';
+import type {EditorJob, EditorJobResult, EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
 interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure():Promise<void>;addSelection():Promise<void>;dispose():void;}
-async function host(t:test.TestContext){
+async function host(t:test.TestContext, noLinuxSandbox=false){
   const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-vscode-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const {build}=require('esbuild') as {build:(options:unknown)=>Promise<unknown>};
   const bundle=path.join(directory,'extension.cjs');await build({entryPoints:[path.resolve(import.meta.dirname,'../vscode/src/extension.ts')],outfile:bundle,bundle:true,platform:'node',format:'cjs',target:'node20',external:['vscode'],logLevel:'silent'});
@@ -29,7 +29,15 @@ async function host(t:test.TestContext){
     commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
   const context={extensionUri:uri(directory),globalState:{get:<T>(key:string,fallback:T)=>state.has(key)?state.get(key):fallback,update:async(key:string,value:unknown)=>{state.set(key,value);}},secrets:{get:async(key:string)=>secrets.get(key),store:async(key:string,value:string)=>{secrets.set(key,value);},delete:async(key:string)=>{secrets.delete(key);}},subscriptions:[]};
   const loader=Module as unknown as {_load:(...args:unknown[])=>unknown};const original=loader._load;
-  loader._load=function(name:unknown,...args:unknown[]){if(name==='vscode')return vscode;return original.call(this,name,...args);};
+  loader._load=function(name:unknown,...args:unknown[]){
+    if(name==='vscode')return vscode;
+    const dependency=original.call(this,name,...args);
+    if(noLinuxSandbox && name==='node:fs/promises'){
+      const fs=dependency as typeof import('node:fs/promises');
+      return {...fs,lstat:(file:string)=>file==='/usr/bin/bwrap'?Promise.reject(new Error('no bwrap')):fs.lstat(file)};
+    }
+    return dependency;
+  };
   let CommandView:new(context:unknown)=>HostView;try{CommandView=require(bundle).CommandView;}finally{loader._load=original;}
   const instance=new CommandView(context);t.after(()=>instance.dispose());
   const webview={html:'',options:{},cspSource:'vscode-webview://fixture',asWebviewUri:(asset:{path:string})=>uri('vscode-webview://fixture/'+path.basename(asset.path)),postMessage:async(value:Record<string,unknown>)=>{posts.push(value);return true;},onDidReceiveMessage:(callback:(value:unknown)=>void)=>{receive=callback;return{dispose(){}};}};
@@ -356,6 +364,53 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(((await choose('restore')).data as {path:string}).path,home);
   assert.equal(deliveries.length,sent);
 });
+test('editor native consent declines once, binds to the current connection and still confirms each allowed command',async t=>{
+  const h=await host(t,true), directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-consent-'));
+  t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:3}));
+  const endpoint='http://127.0.0.1:19876',projectId='local-consent',key='c'.repeat(64);
+  const preference='yed1z.editor-workspace.'+createHash('sha256').update(endpoint).digest('hex')+'/'+projectId;
+  const sessions=(h.instance as unknown as {editorSessions:{device():Promise<string>;connect(client:unknown,id:string):Promise<unknown>;dispose():void}}).editorSessions;
+  const mount:EditorMount={...await selectedDirectory(directory),host:os.hostname(),device:await sessions.device(),
+    platform:process.platform as EditorMount['platform'],keyDigest:createHash('sha256').update(key).digest('hex')};
+  h.state.set(preference,mount);h.secrets.set(preference,key);
+  const prompts:string[]=[],confirmations:string[]=[],receipts:EditorJobResult[]=[],shells:unknown[]=[];
+  Object.assign(h.vscode.window,{showWarningMessage:async(_title:string,options:{detail:string},_once:string,folder:string)=>{
+    prompts.push(options.detail);
+    return prompts.length===2?folder:undefined;
+  }});
+  const propose=(id:string):EditorJob=>({id,operationId:'op_'+id.padStart(32,'0'),expiresAt:Date.now()+60_000,
+    operation:{kind:'process',executable:process.execPath,args:['-e','console.log("native receipt")']}});
+  const queue=['1','2','3'].map(propose);
+  const client={endpoint,editorRequest:async(_id:string,action:string,input:Record<string,unknown>,signal:AbortSignal)=>{
+    if(action==='poll'&&input.wait===false){shells.push(input.nativeShell);return {};}
+    if(action==='disconnect')return {};
+    if(action==='confirm'){if(!input.heartbeat)confirmations.push(String(input.jobId));return {};}
+    if(action==='complete'){
+      const value=input.value as EditorJobResult;
+      if('result' in value && value.approval){
+        const job=propose(String(input.jobId));
+        queue.unshift({...job,id:job.id+'-approved',approvalDigest:value.approval.digest});
+      }else receipts.push(value);
+      return {};
+    }
+    if(queue.length)return {job:queue.shift()};
+    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  }};
+  await sessions.connect(client,projectId);
+  await h.wait(()=>receipts.length===3);
+  sessions.dispose();
+  queue.push(propose('4'));
+  await sessions.connect(client,projectId);
+  await h.wait(()=>receipts.length===4);
+  sessions.dispose();
+  assert.ok(shells.length===2 && shells.every(shell=>typeof shell==='string' && path.isAbsolute(shell)));
+  assert.deepEqual(confirmations,['2-approved','3-approved']);
+  assert.equal(prompts.length,3);
+  assert.ok(prompts.every(detail=>detail.includes('native receipt') && detail.includes(mount.path)));
+  assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
+    ['denied','native receipt','native receipt','denied']);
+});
+
 for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{
   const h=await host(t),directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-lifecycle-'));
   t.after(()=>rm(directory,{recursive:true,force:true}));

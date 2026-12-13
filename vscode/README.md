@@ -13,8 +13,12 @@ server accessibile, lo trovi in **Questo PC** con il suo nome e la sua cronologi
 In una finestra desktop locale, **Terminale** usa la shell del PC direttamente
 in YED1Z. In Esplora file scegli **Apri terminale qui** per una sottocartella.
 Se la distribuzione di VS Code non offre il modulo PTY, puoi aprire il terminale
-nativo di VS Code. La chat usa un canale separato per i comandi automatici, che
-richiedono un ambiente Linux con Bubblewrap e systemd utente.
+nativo di VS Code. La chat usa un canale separato. Su **Questo PC** rileva
+PowerShell su Windows, zsh su macOS e Bash su Linux, dove dà precedenza al
+runner isolato quando disponibile. Per i comandi nativi verifica la proposta
+in chat e conferma in VS Code. Il consenso locale può durare fino alla
+disconnessione per la cartella scelta. Ogni comando richiede comunque la tua
+approvazione in chat e può accedere ai file e alla rete con i tuoi permessi.
 I comandi sui file usano la macchina e la cartella della conversazione. Il modello
 può essere eseguito da un altro provider o su un’altra macchina.
 

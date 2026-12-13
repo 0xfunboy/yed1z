@@ -1820,6 +1820,61 @@ test('an operator uses the linked editor project over HTTP with a private runner
   assert.equal((await api(messages,{...body,editorScope:{sessionId:session,key}})).data.code,'EDITOR_OFFLINE');
 });
 
+test('Windows editor offers native PowerShell with the current folder to structured and text-only models',async t=>{
+  const calls:InferenceRequest[]=[];
+  const example='\x60\x60\x60powershell\ngit --version\n\x60\x60\x60';
+  let answer=example;
+  const f=await fixture(t,{completion:async request=>{
+    calls.push(request);
+    return result(request.model.id==='chat-only'?JSON.stringify({answer:'Osservato.'}):answer);
+  }});
+  const key='a'.repeat(64),session='b'.repeat(32),nativeShell='C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  const mount:EditorMount={path:'C:\\Users',deviceRoot:true,directoryIdentity:'d'.repeat(64),host:'DESKTOP-WORK',platform:'win32',device:'c'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+  const created=await f.api('/api/projects',{body:{name:'Computer',editorMount:mount,routes:{primary:f.routes.coder.id}}});
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const projectId=created.data.id;
+  const auth={key,session,nativeShell,commandSandbox:null,wait:false};
+  const transport='/api/editor-workspaces/'+projectId;
+  assert.equal((await f.api(transport+'/poll',{body:auth})).status,200);
+  const proof={key,sessionId:session,path:mount.path,directoryIdentity:mount.directoryIdentity};
+  const folder={path:'C:\\Users\\Tester\\Source\\Repos',workspace:'Tester/Source/Repos',directoryIdentity:'e'.repeat(64),rootIdentity:mount.directoryIdentity};
+  const chat=await f.api('/api/conversations/editor',{body:{projectId,proof,folder}});
+  assert.equal(chat.status,201,JSON.stringify(chat.data));
+  const endpoint='/api/conversations/'+chat.data.id+'/messages';
+  const send=async(text:string,routeId=f.routes.coder.id)=>{
+    const response=await f.api(endpoint,{body:{text,mode:'chat',routeId,editorScope:proof}});
+    assert.equal(response.status,202,JSON.stringify(response.data));
+    await f.app.orchestrator.idle(response.data.id);
+    const run=f.app.store.require<Run>('run',response.data.id);
+    assert.equal(run.status,'succeeded',run.error);
+    return run.tasks[0]?.output;
+  };
+  const inventory=await send('Quali strumenti hai?');
+  assert.match(inventory!,/run_command.*Windows.*PowerShell/);
+  assert.equal(calls.length,0);
+  await send('Se provo a usare comandi Windows, cosa mi consigli?');
+  assert.equal(calls.length,1);
+  const request=calls[0],system=request.messages.find(m=>m.role==='system')!.content;
+  assert.ok(system.includes(JSON.stringify(folder.path)));
+  assert.match(system,/Windows/);
+  assert.match(system,/DESKTOP-WORK/);
+  assert.doesNotMatch(system,/verified runner sandbox|bwrap/);
+  assert.match(request.tools!.find(t=>t.name==='run_command')!.description!,/NoProfile/);
+  await send('Esegui git --version');
+  assert.equal(calls.length,3,'A literal command echo can be repaired only once.');
+  assert.match(calls.at(-1)!.messages.at(-1)!.content,/did not execute/);
+  answer='Non posso procedere.';
+  await send('Esegui git --version');
+  assert.equal(calls.length,4,'Refusals are final.');
+  assert.equal(f.app.store.all<Approval>('approval').length,0,'Code snippets cannot create proposals.');
+  const chatOnly=f.app.store.put<ModelRoute>('model',{...f.routes.planner,id:'chat-only',model:'chat-only',capabilities:['chat']});
+  await send('Esegui git --version',chatOnly.id);
+  assert.deepEqual(calls.at(-1)?.tools,[]);
+  assert.match(calls.at(-1)!.messages.at(-1)!.content,/run_command.*NoProfile/s);
+  assert.equal((await f.api(transport+'/poll',{body:{...auth,nativeShell:null}})).status,200);
+  assert.equal((await f.api(endpoint,{body:{text:'Esegui git --version',mode:'chat',routeId:f.routes.coder.id,editorScope:proof}})).data.code,'TERMINAL_COMMAND_UNAVAILABLE');
+});
+
 test('HTTP editor chat attests every connected turn and shares the action registry, approval and workspace lease', {timeout:15_000}, async t => {
   const calls:InferenceRequest[]=[];
   let destination:string|undefined;
@@ -3163,4 +3218,61 @@ test('interactive action turns serialize overlapping workspaces and release the 
       assert.equal(run.spec?.resource?.path,f.workspace);
     }
   } finally {release();}
+});
+
+test('native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP',{timeout:20000},async t=>{
+  const shell=await (await import('../src/execution/editor-native-command.ts')).editorNativeShell();
+  assert.ok(shell);
+  const calls:InferenceRequest[]=[];
+  const f=await fixture(t,{completion:async request=>{
+    calls.push(request);
+    if(request.messages.some(m=>m.role==='tool'))return result('Controllo completato.');
+    return {...result(''),toolCalls:[{id:'workspace-check',name:'run_command',arguments:JSON.stringify({
+      executable:process.execPath,args:['-e','console.log("checked",process.cwd());require("fs").writeFileSync("proof.txt","checked")']
+    })}],finishReason:'tool_calls'};
+  }});
+  const pc=path.join(f.root,'editor PC');await mkdir(pc);
+  const key='c'.repeat(64),session='e'.repeat(32),auth={key,session,nativeShell:shell,commandSandbox:null};
+  const mount:EditorMount={...await selectedDirectory(pc),platform:process.platform as EditorMount['platform'],host:'localPC',
+    device:'a'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+  const project=(await f.api('/api/projects',{body:{name:'Native PC',editorMount:mount,routes:{primary:f.routes.coder.id}}})).data;
+  const chat=(await f.api('/api/conversations',{body:{projectId:project.id}})).data;
+  const endpoint='/api/conversations/'+chat.id+'/messages',base='/api/editor-workspaces/'+project.id;
+  const poll=async(wait:boolean)=>{
+    const polled=await f.api(base+'/poll',{body:{...auth,wait}});
+    assert.equal(polled.status,200);return polled.data.job as EditorJob;
+  };
+  await poll(false);
+  const start=await f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text:'Controlla la directory tramite un comando Node.',
+    editorScope:{key,sessionId:session,path:pc,directoryIdentity:mount.directoryIdentity}}});
+  assert.equal(start.status,202,JSON.stringify(start.data));
+  const perform=async(job:EditorJob)=>{
+    const value=await executeEditorJob({...mount,nativeShell:shell},project.id,job,AbortSignal.timeout(6000),async()=>{
+      assert.ok(job.approvalDigest);
+      assert.equal((await f.api(base+'/confirm',{body:{...auth,jobId:job.id}})).status,200);
+    });
+    assert.ok('result' in value,JSON.stringify(value));
+    assert.equal((await f.api(base+'/complete',{body:{...auth,jobId:job.id,value}})).status,200);
+  };
+  const proposal=await poll(true);
+  assert.equal(proposal.operation.kind,'process');assert.ok(proposal.operationId);
+  await perform(proposal);
+  const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===start.data.id&&a.status==='pending');
+  await eventually(()=>!!pending());
+  assert.match(pending()!.detail,/senza isolamento/);
+  await assert.rejects(stat(path.join(pc,'proof.txt')),{code:'ENOENT'});
+  f.app.orchestrator.decide(f.alice.user,pending()!.id,true);
+  const approved=await poll(true);
+  assert.equal(approved.operationId,proposal.operationId);
+  assert.ok(approved.approvalDigest);
+  await perform(approved);
+  await f.app.orchestrator.idle(start.data.id);
+  const run=f.app.store.require<Run>('run',start.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.tasks[0].actions?.[0].terminal?.cwd,pc);
+  assert.equal(run.tasks[0].actions?.[0].terminal?.exitCode,0);
+  assert.match(run.tasks[0].actions?.[0].terminal?.output??'',/checked/);
+  assert.ok(calls.some(c=>c.messages.some(m=>m.role==='tool'&&m.content.includes('checked'))));
+  assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checked');
+  await assert.rejects(stat(path.join(f.workspace,'proof.txt')),{code:'ENOENT'});
 });

@@ -34,6 +34,10 @@ export interface ExecutionTarget {
   /** In-memory transport for an authenticated, project-scoped editor session. */
   editorExecute?: (request: ExecutionRequest) => Promise<ExecutionResult>;
   editorPath?: string;
+  editorPlatform?: 'win32' | 'darwin' | 'linux';
+  editorHost?: string;
+  /** Absolute shell of the authenticated editor host. This is not a sandbox. */
+  editorShell?: string;
   /** Negotiated OS confinement, never inferred from an editor folder or role. */
   commandSandbox?: 'linux-bwrap-v1';
   commandSandboxUnavailableReason?: string;

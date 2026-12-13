@@ -36,7 +36,9 @@ export function resolveTerminalRequest(request: WorkspaceTerminalRequest, target
         const configured = matches.filter(recipe => project.verifyRecipeIds.includes(recipe.id));
         if (configured.length) matches = configured;
     }
-    assert(matches.length > 0, 409, 'TERMINAL_COMMAND_UNAVAILABLE', recipes.length
+    assert(matches.length > 0, 409, 'TERMINAL_COMMAND_UNAVAILABLE', target.kind==='editor'
+        ? 'Per eseguire comandi su Questo PC verifica l’estensione aggiornata, la finestra attendibile e la cartella della chat. Ricollega VS Code e controlla i permessi di esecuzione.'
+        : recipes.length
         ? `Il comando non è autorizzato per questa cartella. Comandi configurati: ${recipes.map(recipe => recipe.id).join(', ')}.`
         : 'Questa cartella non ha comandi configurati. Un operatore può aggiungerli sul runner associato.');
     assert(matches.length === 1, 409, 'TERMINAL_COMMAND_AMBIGUOUS',

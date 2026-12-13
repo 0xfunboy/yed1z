@@ -10,6 +10,24 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  windows-editor:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.18.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check approved editor commands on Windows with real PowerShell
+        env:
+          YED1Z_WINDOWS_SMOKE: '1'
+        run: node --test tests/editor-windows-native.test.ts tests/editor-native-command.test.ts
+      - name: Check extension consent and reconnection on Windows
+        run: node --test --test-name-pattern="editor native consent" tests/vscode-host.test.ts
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

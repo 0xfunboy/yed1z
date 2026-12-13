@@ -14,6 +14,8 @@ export interface EditorChatFolder {
 
 export interface EditorMount {
     commandSandbox?: 'linux-bwrap-v1';
+    /** Probed for this connection only. Never accepted as a persistent mount grant. */
+    nativeShell?: string;
     deviceRoot?: true;
     path: string;
     host: string;

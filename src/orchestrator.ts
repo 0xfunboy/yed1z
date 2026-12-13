@@ -46,7 +46,7 @@ import { routingPreferences } from './request-policy.ts';
 import { complete } from './adapters/index.ts';
 import { serialDeliveryPlan } from './adapters/planner-policy.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from './adapters/types.ts';
-import { acquireWorkspace, execute, recipeDigest } from './execution/index.ts';
+import { acquireWorkspace, editorNativeAvailable, execute, recipeDigest } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
 import { candidateBill, reviewEvidence } from './release-candidates.ts';
 import { sha256 } from './execution/workspace.ts';
@@ -271,14 +271,14 @@ export class Orchestrator {
         if (intent.terminal) assert(project.targetId, 409, 'TERMINAL_WORKSPACE', 'Collega la cartella di lavoro prima di usare il terminale.');
         let terminalRequest: RunSpec['terminal'];
         if(intent.terminal) {
-            const target=this.target(project);
+            const target=this.target({...project,editorSessionId:editor?.proof?.sessionId,editorChatFolder:conversation.editorChatFolder});
             try { terminalRequest=resolveTerminalRequest(intent.terminal,target,project,restrictedCommands); }
             catch(error) {
                 // A missing recipe is not a missing tool. Route the original
                 // request through structured proposals; never parse prose into
                 // executable argv or bypass the new command's approval.
                 const mayPropose=workspaceAvailable && !workspaceActionRestriction && ['admin','operator'].includes(user.role) &&
-                    (target.kind!=='editor' || target.commandSandbox==='linux-bwrap-v1');
+                    (target.kind!=='editor' || target.commandSandbox==='linux-bwrap-v1' || editorNativeAvailable(target));
                 if(!(error instanceof AppError) || error.code!=='TERMINAL_COMMAND_UNAVAILABLE' || intent.terminal.kind!=='recipe' || !mayPropose)throw error;
             }
         }

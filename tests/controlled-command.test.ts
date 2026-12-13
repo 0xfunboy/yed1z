@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { execute, executeTool, toolDefinitions, quoteRemote, getCommandCapability } from '../src/execution/index.ts';
 import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
+import { editorNativeShell } from '../src/execution/editor-native-command.ts';
 import { commandSandboxAvailable, COMMAND_SANDBOX } from '../src/execution/controlled-command.ts';
 import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
 import { runProcess } from '../src/execution/process.ts';
@@ -228,13 +229,70 @@ test('SSH negotiated process execution keeps a durable once-only receipt and the
     assert.equal((receipt.data as any).state,'succeeded');assert.ok((receipt.data as any).processes.length>0);
 });
 
-test('editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain',linux,async t=>{
+async function editorChannel(t:test.TestContext) {
     const f=await fixture(t),state=f.root+'-state';const store=new Store(state);t.after(()=>{store.close();return rm(state,{recursive:true,force:true});});
     const {user}=store.createUser('Operator','operator');
-    const key='a'.repeat(64),session='b'.repeat(32),auth={key,session,commandSandbox:COMMAND_SANDBOX,filenameSearch:true};
+    const key='a'.repeat(64),session='b'.repeat(32);
     const mount:EditorMount={...await selectedDirectory(f.root),platform:'linux',host:'fixture',device:'c'.repeat(64),keyDigest:sha256(key)};
     const project={id:'project',ownerId:user.id} as Project;
     const editor=new EditorWorkspaces(store);editor.bind(project,mount);store.put('project',project);
+    return {f,store,user,key,session,mount,project,editor};
+}
+
+test('editor native command never dispatches when a new poll loses the shell during approval',linux,async t=>{
+    const {user,key,session,mount,project,editor}=await editorChannel(t);
+    const nativeShell=await editorNativeShell();assert.ok(nativeShell);
+    const signal=AbortSignal.timeout(5000),auth={key,session,nativeShell};
+    await editor.poll(user,project.id,{...auth,wait:false},signal);
+    const target=editor.target(project,session)!;
+    assert.equal(target.editorShell,nativeShell);
+    let decisions=0;
+    const run=executeTool({name:'run_command',arguments:{executable:nativeShell,args:['-c','pwd']}},
+        {target,signal,operationId:'native-once',approve:async approval=>{
+            assert.equal(approval.requiresExplicitApproval,true);
+            decisions++;
+            assert.equal(await editor.poll(user,project.id,{key,session,wait:false},signal),null);
+            return true;
+        }},false,true,false,true,true);
+    const rejected=assert.rejects(run,{code:'COMMAND_SANDBOX_UNAVAILABLE'});
+    const job=await editor.poll(user,project.id,auth,signal);
+    assert.ok(job && !job.approvalDigest);
+    const value=await executeEditorJob({...mount,nativeShell},project.id,job,signal,async()=>assert.fail('preparation only'));
+    editor.complete(user,project.id,{...auth,jobId:job.id,value});
+    await rejected;
+    assert.equal(decisions,1);
+    assert.equal(editor.target(project,session)?.editorShell,undefined);
+    assert.equal(await editor.poll(user,project.id,{...auth,wait:false},signal),null);
+    editor.revoke(project.id);
+});
+
+test('editor confirmation after reading a native prompt refreshes only the matching unexpired session',linux,async t=>{
+    const {user,key,session,mount,project,editor}=await editorChannel(t);
+    const nativeShell=await editorNativeShell();assert.ok(nativeShell);
+    const signal=AbortSignal.timeout(6000),auth={key,session,nativeShell};
+    await editor.poll(user,project.id,{...auth,wait:false},signal);
+    const target=editor.target(project,session)!;
+    const result=executeTool({name:'run_command',arguments:{executable:nativeShell,args:['-c','pwd']}},
+        {target,signal,operationId:'native-wait',approve:async()=>true,
+            assertWritable:async()=>{editor.scope(user,project,session);}},false,true,false,true,true);
+    const proposed=await editor.poll(user,project.id,auth,signal);assert.ok(proposed);
+    const value=await executeEditorJob({...mount,nativeShell},project.id,proposed,signal,async()=>assert.fail('preparation only'));
+    editor.complete(user,project.id,{...auth,jobId:proposed.id,value});
+    const approved=await editor.poll(user,project.id,auth,signal);assert.ok(approved?.approvalDigest);
+    const later=Date.now()+25_000;
+    t.mock.method(Date,'now',()=>later);
+    await assert.rejects(editor.confirm(user,project.id,{...auth,jobId:proposed.id}),{code:'EDITOR_JOB'});
+    assert.throws(()=>editor.scope(user,project,session),{code:'EDITOR_OFFLINE'});
+    const receipt=await executeEditorJob({...mount,nativeShell},project.id,approved,signal,()=>
+        editor.confirm(user,project.id,{...auth,jobId:approved.id}));
+    editor.complete(user,project.id,{...auth,jobId:approved.id,value:receipt});
+    assert.equal((await result).ok,true);
+    editor.revoke(project.id);
+});
+
+test('editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain',linux,async t=>{
+    const {f,store,user,key,session,mount,project,editor}=await editorChannel(t);
+    const auth={key,session,commandSandbox:COMMAND_SANDBOX,filenameSearch:true};
     await editor.poll(user,project.id,{key,session,wait:false},AbortSignal.timeout(1000));
     assert.equal(editor.target(project,session)?.commandSandbox,undefined);
     assert.equal(toolDefinitions(editor.target(project,session)!,true,true,false,true).some(tool=>tool.name==='find_files'),false);

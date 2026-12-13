@@ -9,6 +9,7 @@ import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDire
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
 import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/controlled-command.ts';
+import { editorNativeShell } from '../../src/execution/editor-native-command.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
@@ -348,13 +349,18 @@ export class EditorSessions {
         const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
         const started = this.connections.get(projectId);
         if (started) { await started.ready;assertCurrent();return {sessionId:started.id,key:started.key,...proof}; }
+        if(mount.platform!==process.platform) throw new Error('Il sistema operativo è cambiato. Collega di nuovo la cartella da Questo PC.');
         mount.commandSandbox=await commandSandboxAvailable(AbortSignal.any([lifetime,AbortSignal.timeout(6000)])).catch(()=>false)?COMMAND_SANDBOX:undefined;
+        // A registered mount alone cannot authorize an unsandboxed command.
+        // Negotiate the actual host on every connection and keep consent in this window only.
+        mount.nativeShell=!mount.commandSandbox && mount.device===await this.device() ? await editorNativeShell() : undefined;
         assertCurrent();
         if(mount.deviceRoot && !supportsLocalProjectFolders())throw new Error('Apri il progetto in una finestra desktop locale.');
         const concurrent=this.connections.get(projectId);
         if(concurrent){await concurrent.ready;assertCurrent();return {sessionId:concurrent.id,key:concurrent.key,...proof};}
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
-        const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,filenameSearch:true};
+        const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,nativeShell:mount.nativeShell??null,filenameSearch:true};
+        const permittedFolders=new Set<string>();
         const ready = client.editorRequest(projectId,'poll',{...auth,wait:false},stop.signal).then(()=>{});
         const connection = {id,key,stop,ready};
         this.connections.set(projectId,connection);
@@ -377,9 +383,24 @@ export class EditorSessions {
                     },4000):undefined;
                     let value;
                     try {
-                        value = await executeEditorJob(mount,projectId,job,signal,async()=>{
-                            if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
+                        value = await executeEditorJob(mount,projectId,job,signal,async proposal=>{
+                            assertCurrent();
+                            const identity=job.folder?.directoryIdentity ?? mount.directoryIdentity;
+                            let remember=false;
+                            if(processJob && mount.nativeShell && !permittedFolders.has(identity)) {
+                                const once='Solo questo comando',folder='Consenti per questa cartella';
+                                const choice=await vscode.window.showWarningMessage(
+                                    'Consentire a YED1Z di eseguire comandi su questo computer?',
+                                    {modal:true,detail:proposal.detail+'\n\nIl permesso per la cartella termina alla disconnessione. Dovrai comunque approvare ogni comando in chat.'},
+                                    once,folder);
+                                if(choice!==once && choice!==folder)return false as const;
+                                remember=choice===folder;
+                            }
+                            signal.throwIfAborted();
+                            assertCurrent();
                             await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
+                            assertCurrent();
+                            if(remember)permittedFolders.add(identity);
                             confirmed=true;
                         });
                     } finally { if(pulse)clearInterval(pulse); }
