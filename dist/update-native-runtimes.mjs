@@ -84,6 +84,7 @@ var package_default = {
     "@vscode/vsce": "4.1.0",
     esbuild: "^0.28.2",
     jsdom: "31.0.0",
+    marked: "18.2.1",
     typescript: "5.9.3",
     yauzl: "3.4.0"
   },

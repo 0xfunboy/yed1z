@@ -2,8 +2,8 @@
   "files": [
     {
       "name": "THIRD_PARTY_NOTICES.md",
-      "bytes": 5532,
-      "sha256": "b50bb0a2790aa9bbe2cc13c99524571521a35dd0d042e64a5855eccab533ad09"
+      "bytes": 8353,
+      "sha256": "3288023f8652ac5033cbcedfdd9bb5d5bdc4cff37c359dfa715ceae1405e2af1"
     },
     {
       "name": "classic/app.js",
@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 747567,
-      "sha256": "6e10983d11c49c652d8c19a76ba082df7b6e6e0bdce0b75a0635204c13f7e4d9"
+      "bytes": 752459,
+      "sha256": "a79ce65a2a0911f4a7f9f2a33870287d99c0aa085ccc1537dca24b745d6cc6be"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 2339583,
-      "sha256": "dd74849811a1b5d9370673914d8c4ef4f116176e34f7625f8c4e6341968246bd"
+      "bytes": 2345498,
+      "sha256": "796018da36dd78c30aae0ce6ea8f92075071aaf393c6310d09a2414d648c77b2"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -87,8 +87,8 @@
     },
     {
       "name": "update-native-runtimes.mjs",
-      "bytes": 30989,
-      "sha256": "572cd4698f839e7fcad96456a9680e00b0bcf4fd1b211ad3142cf89a17e1f8d2"
+      "bytes": 31011,
+      "sha256": "7c524370c0e99a8c43a393c71d42f312845bfe03795b79ddd369bb6a007e4795"
     },
     {
       "name": "vscode-local-models.json",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1519099,
-      "sha256": "76b9dc0e4470b33b810f00da8bcdaa802bfb214c3d642aa36d9842d49e8f9a14"
+      "bytes": 1596261,
+      "sha256": "98952a6efc6338df0125579ad2ad6e2f3314b00f53086fe36573b9b963336f42"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "a4a5537f2a89a244d477bb0e685d5ff85cf67f414c35e314495de80e93838099"
+      "sha256": "108a70e6e5aa1ae30504696a48d7918b166f67df115244e1c5ecf83cc4cbe268"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 312321,
-      "sha256": "d01b8f3ec707015c1c4d8853d53d55ec9cd08fe670303ce9429acce5651cfa06"
+      "bytes": 315535,
+      "sha256": "a6771fc0515b04c8fcc5099edb56c28cb9920abc44ead1ff1952b476ee1c62e6"
     }
   ],
-  "artifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+  "artifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

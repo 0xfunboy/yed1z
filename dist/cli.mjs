@@ -4814,6 +4814,11 @@ async function completeClaude(request, subscription) {
     search?.observe(event);
     if (event.type !== "stream_event" || event.parent_tool_use_id != null) return;
     const inner = record(event.event);
+    const block = record(inner.content_block);
+    if (!reasoningObserved && inner.type === "content_block_start" && (block.type === "thinking" || block.type === "redacted_thinking")) {
+      reasoningObserved = true;
+      request.onReasoningActivity?.();
+    }
     if (inner.type !== "content_block_delta") return;
     const delta = record(inner.delta);
     if (delta.type === "thinking_delta" && !reasoningObserved) {
@@ -5053,6 +5058,7 @@ async function completeOllama(request) {
   }
   let text3 = "", terminal;
   const calls = [];
+  let observed = false;
   for await (const line of lines(response.body, signal)) {
     let chunk;
     try {
@@ -5062,6 +5068,10 @@ async function completeOllama(request) {
     }
     if (chunk.error) throw new AdapterError("Ollama reported an inference error.");
     const message = record(chunk.message);
+    if (!observed && typeof message.thinking === "string" && message.thinking) {
+      observed = true;
+      request.onReasoningActivity?.();
+    }
     if (typeof message.content === "string" && message.content) {
       first ??= performance4.now();
       text3 += message.content;
@@ -5104,8 +5114,9 @@ async function completeOllama(request) {
 // src/shared/turn-trace.ts
 var summaryLimit = 12e3;
 function providerSummary(source, text3) {
-  if (!text3.trim()) return;
-  return { source, text: text3.slice(0, summaryLimit), truncated: text3.length > summaryLimit };
+  const visible = redactSensitiveText(text3.slice(0, summaryLimit + 1).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ""));
+  if (!visible.trim()) return;
+  return { source, text: visible.slice(0, summaryLimit), truncated: text3.length > summaryLimit || visible.length > summaryLimit };
 }
 function redactSensitiveText(value2) {
   return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
@@ -5119,6 +5130,57 @@ function terminalReceipt(command, cwd, output2, truncated, exitCode) {
     output: clean?.slice(-4096),
     outputTruncated: truncated || (clean?.length ?? 0) > 4096,
     exitCode
+  };
+}
+
+// src/adapters/vendor/core/summary.ts
+function publicSummaries(source, publish) {
+  const items = /* @__PURE__ */ new Map();
+  let size = 0;
+  let lastUpdate = -Infinity;
+  const snapshot = () => {
+    const sections = [...items.values()].flatMap((parts) => [...parts].sort(([a], [b]) => a - b).map(([, text3]) => text3));
+    return providerSummary(source, sections.join("\n\n"));
+  };
+  const update = (complete2) => {
+    if (!publish || !complete2 && performance.now() - lastUpdate < 350) return;
+    lastUpdate = performance.now();
+    const value2 = snapshot();
+    if (!value2) return;
+    if (!complete2) {
+      let end = value2.text.length;
+      while (end && !/\s/u.test(value2.text[end - 1])) end--;
+      value2.text = value2.text.slice(0, end).trimEnd();
+    }
+    if (!value2.text) return;
+    publish(value2);
+  };
+  const set = (id2, index, text3, replace) => {
+    if (!text3 || !Number.isSafeInteger(index) || index < 0 || index >= 128) return;
+    const parts = items.get(id2) ?? /* @__PURE__ */ new Map();
+    if (!items.has(id2) && items.size >= 128) return;
+    const previous = parts.get(index) ?? "";
+    const room = summaryLimit + 1 - size + (replace ? previous.length : 0);
+    if (room <= 0) return;
+    const next = (replace ? "" : previous) + text3.slice(0, room);
+    size += next.length - previous.length;
+    parts.set(index, next);
+    items.set(id2, parts);
+    update(replace);
+  };
+  return {
+    snapshot,
+    delta: (id2, index, text3) => set(id2, index, text3, false),
+    section: (id2, index, text3) => set(id2, index, text3, true),
+    item(id2, text3) {
+      if (!text3.trim()) return;
+      const previous = items.get(id2);
+      if (previous) {
+        for (const part of previous.values()) size -= part.length;
+        previous.clear();
+      }
+      set(id2, 0, text3, true);
+    }
   };
 }
 
@@ -5239,7 +5301,7 @@ function claudeBody(request, history2) {
   if (profile2.stop) body.stop_sequences = profile2.stop;
   return body;
 }
-async function claudeStream(events, onText) {
+async function claudeStream(events, onText, onReasoningActivity) {
   const blocks = /* @__PURE__ */ new Map();
   const inputs = /* @__PURE__ */ new Map();
   let response = {}, usage2 = {}, bytes = 0;
@@ -5253,6 +5315,7 @@ async function claudeStream(events, onText) {
       usage2 = object2(response.usage);
     } else if (value2.type === "content_block_start") {
       const block = object2(value2.content_block);
+      if (block.type === "thinking" || block.type === "redacted_thinking") onReasoningActivity?.();
       blocks.set(Number(value2.index), { ...block });
       if (block.type === "text" && text(block.text)) onText(text(block.text));
     } else if (value2.type === "content_block_delta") {
@@ -5281,6 +5344,7 @@ function claudeResult(value2, request, url2, streamed = false) {
   const result2 = object2(value2), usage2 = object2(result2.usage);
   if (!Array.isArray(result2.content) || typeof result2.stop_reason !== "string") throw new Error("Risposta Claude incompleta.");
   const blocks = result2.content.map(object2);
+  if (!streamed && blocks.some((block) => block.type === "thinking" || block.type === "redacted_thinking")) request.onReasoningActivity?.();
   const answer = blocks.filter((block) => block.type === "text").map((block) => text(block.text)).join("");
   const toolCalls = blocks.filter((block) => block.type === "tool_use").map((block) => {
     if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== "object" || Array.isArray(block.input))
@@ -5368,7 +5432,7 @@ function createHttpCompleter(options = {}) {
           const events = parseSse(response.body, signal);
           if (request.profile.kind === "openai-compatible") result2 = await chatStream(events, request);
           else if (request.profile.kind === "openai-responses") result2 = await responsesStream(events, request, url2);
-          else if (request.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request.onText), request, url2, true);
+          else if (request.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request.onText, request.onReasoningActivity), request, url2, true);
           else result2 = await geminiStream(events, request, url2);
         } else if (contentType.includes("json")) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
@@ -5630,7 +5694,10 @@ function requestBody(request, messages, url2) {
     if (profile2.toolChoice !== void 0) body2.tool_choice = typeof profile2.toolChoice === "string" ? profile2.toolChoice : { type: "function", name: profile2.toolChoice.function.name };
     if (profile2.parallelToolCalls !== void 0) body2.parallel_tool_calls = profile2.parallelToolCalls;
     if (profile2.topP !== void 0) body2.top_p = profile2.topP;
-    if (profile2.reasoningEffort !== void 0) body2.reasoning = { effort: profile2.reasoningEffort };
+    if (profile2.reasoningEffort !== void 0) body2.reasoning = {
+      effort: profile2.reasoningEffort,
+      ...request.onReasoningSummary && profile2.reasoningEffort !== "none" && { summary: "auto" }
+    };
     if (profile2.maxOutputTokens !== void 0) body2.max_output_tokens = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
     return body2;
@@ -5776,6 +5843,7 @@ async function chatStream(events, request) {
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
     const delta = object3(choice.delta);
     const reasoning = string(delta.reasoning_content);
+    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request.onReasoningActivity?.();
     if (reasoning) {
       reasoningContent = append(reasoningContent, reasoning);
       request.onReasoning?.(reasoning);
@@ -5831,6 +5899,7 @@ function chatJson(value2, request) {
   const message = object3(choice.message), finishReason = string(choice.finish_reason) || void 0;
   const text3 = contentText(message.content) || string(message.refusal);
   const reasoningContent = string(message.reasoning_content);
+  if (reasoningContent || string(message.reasoning) || string(message.thinking)) request.onReasoningActivity?.();
   if (text3.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
     const call2 = object3(raw), fn = object3(call2.function);
@@ -5846,6 +5915,9 @@ function chatJson(value2, request) {
 }
 function responseOutput(value2) {
   return array(value2.output).map(object3).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
+}
+function responseSummary(item) {
+  return array(item.summary).map(object3).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
 }
 function responseText(items) {
   return items.filter((item) => item.type === "message").map((item) => array(item.content).map((part) => {
@@ -5869,13 +5941,16 @@ function responsesJson(value2, request, url2, streamed = "") {
   if (!Array.isArray(value2.output)) throw new HttpProviderError("The provider returned no Responses output array.");
   const finishReason = status2 === "incomplete" ? string(object3(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
   const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
+  const reasoning = output2.filter((item) => item.type === "reasoning");
+  if (reasoning.length) request.onReasoningActivity?.();
+  const summary = reasoning.map(responseSummary).filter(Boolean).join("\n\n");
   emitRemainder(text3, streamed, request);
-  const summary = output2.filter((item) => item.type === "reasoning").flatMap((item) => array(item.summary).map(object3)).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
   return { text: text3, toolCalls, finishReason, reasoningSummary: providerSummary("openai-responses", summary), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
 }
 async function responsesStream(events, request, url2) {
   let text3 = "";
   const items = /* @__PURE__ */ new Map();
+  const summaries = publicSummaries("openai-responses", request.onReasoningSummary);
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
     const chunk = object3(parseJson(event.data));
@@ -5886,10 +5961,23 @@ async function responsesStream(events, request, url2) {
       const delta = string(chunk.delta);
       text3 = append(text3, delta);
       if (delta) request.onText(delta);
+    } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_part.added") {
+      request.onReasoningActivity?.();
+    } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_summary_text.done") {
+      request.onReasoningActivity?.();
+      const id2 = String(chunk.output_index ?? chunk.item_id ?? 0);
+      const section = Number(chunk.summary_index ?? 0);
+      if (type === "response.reasoning_summary_text.delta") summaries.delta(id2, section, string(chunk.delta));
+      else summaries.section(id2, section, string(chunk.text));
     } else if (type === "response.output_item.added" || type === "response.output_item.done") {
       const index = count4(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
-      items.set(index, object3(chunk.item));
+      const item = object3(chunk.item);
+      items.set(index, item);
+      if (item.type === "reasoning") {
+        request.onReasoningActivity?.();
+        if (type === "response.output_item.done") summaries.item(String(index), responseSummary(item));
+      }
     } else if (type === "response.function_call_arguments.delta") {
       const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
@@ -5903,7 +5991,9 @@ async function responsesStream(events, request, url2) {
       const response = object3(chunk.response);
       if (!response.status) response.status = type === "response.completed" ? "completed" : "incomplete";
       if (!Array.isArray(response.output)) response.output = [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-      return responsesJson(response, request, url2, text3);
+      const result2 = responsesJson(response, request, url2, text3);
+      result2.reasoningSummary ??= summaries.snapshot();
+      return result2;
     } else if (type === "response.failed") {
       const response = object3(chunk.response);
       throw new HttpProviderError(string(object3(response.error).message) || "The Responses API failed to complete the request.");
@@ -5923,6 +6013,7 @@ function geminiChunk(value2, state, request) {
   if (finishReason) state.finishReason = finishReason;
   for (const raw of array(object3(candidate.content).parts)) {
     const part = object3(raw);
+    if (part.thought === true) request.onReasoningActivity?.();
     state.metadataBytes += Buffer.byteLength(JSON.stringify(part));
     if (state.metadataBytes > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
     state.parts.push(part);
@@ -6000,6 +6091,11 @@ async function complete(request) {
   request.signal.throwIfAborted();
   const started = performance5.now();
   let first;
+  let observed = false;
+  const onReasoningActivity = () => {
+    if (!observed) request.onReasoningActivity?.();
+    observed = true;
+  };
   try {
     const result2 = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 6e4 }).complete({
       profile: profile(request.connection, request.model),
@@ -6010,6 +6106,8 @@ async function complete(request) {
       outputSchema: request.outputSchema,
       onReasoning: request.onReasoning,
       onToolDelta: request.onToolDelta,
+      onReasoningActivity,
+      onReasoningSummary: request.onReasoningSummary,
       onText: (text3) => {
         first ??= performance5.now();
         request.onText(text3);
@@ -6621,6 +6719,7 @@ var package_default = {
     "@vscode/vsce": "4.1.0",
     esbuild: "^0.28.2",
     jsdom: "31.0.0",
+    marked: "18.2.1",
     typescript: "5.9.3",
     yauzl: "3.4.0"
   },
@@ -13484,7 +13583,7 @@ var Store = class {
   /** Streaming checkpoints write one task rather than the complete team DAG.
    * Journal/approval/tool boundaries still commit the complete canonical run. */
   checkpointTask(run, task) {
-    if (task.status !== "running" || task.output === void 0) return;
+    if (task.status !== "running" || task.output === void 0 && !task.reasoningStartedAt) return;
     this.put("task-progress", {
       id: "progress_" + task.id,
       ownerId: run.ownerId,
@@ -13493,7 +13592,9 @@ var Store = class {
       taskId: task.id,
       attempt: task.attempt,
       attemptId: task.attempts?.at(-1)?.id,
-      output: task.output
+      output: task.output,
+      reasoningStartedAt: task.reasoningStartedAt,
+      reasoningSummary: task.reasoningSummary
     });
   }
   hydrateRun(run) {
@@ -13502,7 +13603,10 @@ var Store = class {
     for (const row of rows) {
       const progress = JSON.parse(String(row.data));
       const task = run.tasks.find((task2) => task2.id === progress.taskId && task2.status === "running" && task2.attempt === progress.attempt && task2.attempts?.at(-1)?.id === progress.attemptId);
-      if (task && progress.output.startsWith(task.output ?? "")) task.output = progress.output;
+      if (!task) continue;
+      if (progress.output?.startsWith(task.output ?? "")) task.output = progress.output;
+      if (progress.reasoningStartedAt) task.reasoningStartedAt = progress.reasoningStartedAt;
+      if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
     }
     return run;
   }

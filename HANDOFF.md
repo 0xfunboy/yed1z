@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Risposte in chat e attività del modello**
+
+Il candidato `f2e1f0faae18` dai sorgenti `d39106ef2ebb` ha superato 1469 test, 75 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-progress-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Attività**, il riquadro del modello resta visibile durante il lavoro e si richiude alla fine. Le sintesi pubbliche di Codex e OpenAI Responses compaiono quando fornite. Gli altri modelli mostrano le fasi osservate e i tempi disponibili. Il testo salvato resta disponibile per la copia in Markdown. Le prove dei provider usano dati di collaudo senza chiamate ai modelli in produzione.
+
 **13 dicembre 2026 · Nomi e ricerca in Esplora file**
 
 Il candidato `50fb65f353b1` dai sorgenti `d8d81369ae51` ha superato 1458 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-explorer-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `50fb65f353b1` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato l’elenco e la ricerca sulle cinque cartelle iniziali. Le sei registrazioni SSH sui quattro nodi remoti usano il runner aggiornato. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+Il runtime `50fb65f353b1` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato l’elenco e la ricerca sulle cinque cartelle iniziali. Le sei registrazioni SSH sui quattro nodi remoti usano il runner aggiornato. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
 
 In **Esplora file** ogni percorso protetto, link simbolico e file speciale nella cartella accessibile compare con il proprio nome e una piccola icona. Il menu consente di copiare il percorso assoluto o relativo. Restano riservati i progetti privati degli altri utenti e lo stato interno del runner. La chat e la selezione delle cartelle mantengono i consueti filtri.
 

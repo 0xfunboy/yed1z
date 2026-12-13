@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T01:12:02+00:00",
-  "revision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
-  "qualificationRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
-  "sourceRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
-  "sourceTree": "5835ff83227f261134b0cd83298f3817378a9ff5",
+  "generatedAt": "2026-12-13T01:25:46+00:00",
+  "revision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+  "qualificationRevision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+  "sourceRevision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+  "sourceTree": "8892579495af81a43e563ea59f469531846a6dcd",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+  "runtimeArtifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
-  "vsixBytes": 1833426,
+  "vsixSha256": "b180f27220dbf7ca5891d72fe5eadd852da87717ddca60022a18278160bbf559",
+  "vsixBytes": 1853725,
   "validation": {
     "tests": {
-      "tests": 1458,
-      "pass": 1458,
+      "tests": 1469,
+      "pass": 1469,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-explorer-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-chat-progress-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d8d81369ae5195cb8ef832025192f95bda3115e9",
+    "head": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-explorer-2026-12-13/validation.json"
+    "release/evidence/yed1z-chat-progress-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-explorer-2026-12-13",
-  "operationalIncrement": "List and search restricted names in Explorer on registered servers and This PC. Opening, file operations and tool access remain scoped.",
+  "evidenceDirectory": "release/evidence/yed1z-chat-progress-2026-12-13",
+  "operationalIncrement": "Shared chat writing guidance, Markdown rendering and live progress with collapsible provider summaries or observed activity.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-explorer-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-chat-progress-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "832a22dcdfc8811780b86503ba4964769a18536b",
-    "runtimeArtifactDigest": "8aa5af3708d729791944e98e89c6677410023a97277a2e7716c1213e3ce2125b",
-    "vsixSha256": "ca03f2f1bf12c49b024718026c996d9e252baf38c300142f73126a1fc044bc8f",
-    "evidence": "release/evidence/yed1z-qwen4-gpu-2026-12-13/validation.json"
+    "sourceRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
+    "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
+    "vsixSha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
+    "evidence": "release/evidence/yed1z-explorer-2026-12-13/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -77,8 +77,9 @@
     "Terminal labels show the starting directory. A shell cd can change the working directory.",
     "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
     "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
-    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. This release updates runner bundle references only. Registration IDs, journals and permissions stay in place.",
-    "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded."
+    "Remote targets whose home is registered for navigation still require a writable subdirectory for controlled commands. Runner bundle, registrations, journals and permissions are unchanged.",
+    "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded.",
+    "Only explicit provider summary fields from Codex and OpenAI Responses are displayed. Other models show observed activity and timing where available. Provider tests use fixtures. Writing guidance is a default, not an output guarantee."
   ],
   "priorArchive": {
     "historical": true,
@@ -124,17 +125,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d8d81369ae5195cb8ef832025192f95bda3115e9",
+    "sourceCommit": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
     "status": "qualified",
-    "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
-    "commit": "2f527866f71f636d48abf2a58903954727875a31"
+    "runtimeArtifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "2f527866f71f636d48abf2a58903954727875a31",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49049532909"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "explorer",
+  "qualificationScope": "chat-progress",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
