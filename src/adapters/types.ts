@@ -101,6 +101,8 @@ export interface InferenceRequest {
   onText: (text: string) => void;
   onReasoning?: (delta: string) => void;
   onReasoningActivity?: () => void;
+  /** Full public snapshot for the current model invocation, never a private delta. */
+  onReasoningSummary?: (summary: import('../shared/turn-trace.ts').ProviderSummary) => void;
   onToolDelta?: (delta: ChatToolDelta) => void;
   timeoutMs?: number;
 }

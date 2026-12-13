@@ -11,6 +11,9 @@ import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
 import { now } from '../src/util.ts';
 import { reviewEvidence } from '../src/release-candidates.ts';
+import { CHAT_ANSWER_STYLE } from '../src/orchestration/policy.ts';
+import { prepareWorkspaceText } from '../src/orchestration/text-workspace-tools.ts';
+import { prepareClaudePrompt } from '../src/adapters/claude-prompt.ts';
 
 const answer = (text: string): InferenceResult => ({ text, toolCalls: [], finishReason: 'stop', usage: { inputTokens: 20, outputTokens: 10 }, metrics: { totalMs: 1, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: now() } });
 async function fixture(t: test.TestContext, options: { complete?: Completion; verificationScript?: string } = {}) {
@@ -40,6 +43,65 @@ async function fixture(t: test.TestContext, options: { complete?: Completion; ve
     app.store.put('conversation', conversation);
     return { app, owner, colleague, project, conversation, route, calls, workspace };
 }
+
+test('chat style belongs to the accounted system prompt across transports, never the literal answer', async t => {
+    const literal = '---\n**`deploy/`** — 🧪';
+    const f = await fixture(t, { complete: async () => answer(literal) });
+    const goal = 'Repeat these characters exactly:\n' + literal;
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, {text:goal, mode:'chat'});
+    await f.app.orchestrator.idle(run.id);
+    const completed = f.app.store.require<Run>('run', run.id);
+    assert.equal(completed.status, 'succeeded', completed.error);
+    assert.equal(f.app.store.require<Conversation>('conversation', f.conversation.id).messages.at(-1)?.text, literal);
+    assert.equal(f.calls.length, 1);
+    const {messages, tools} = f.calls[0];
+    assert.equal(messages.at(-1)?.content, goal);
+    const manifest = f.app.store.contextManifests(f.owner, run.id, {includeMessages:true})[0];
+    assert.equal(manifest.assembledMessages![0].content, messages[0].content);
+    assert.equal(messages[0].role, 'system');
+    assert.ok(messages[0].content.includes(CHAT_ANSWER_STYLE));
+    for (const kind of ['codex', 'claude-cli', 'antigravity'] as const) {
+        const prepared = prepareWorkspaceText({connection:{id:kind, label:kind, kind}, messages, tools}, {kind:'answer'}, true);
+        const system = kind === 'claude-cli'
+            ? prepareClaudePrompt(prepared.messages, prepared.outputSchema, true).system
+            : prepared.native!.systemInstructions!;
+        assert.equal(system.split(CHAT_ANSWER_STYLE).length, 2, kind);
+    }
+});
+
+test('live reasoning checkpoints survive refresh, replace partial summaries and never publish private fields', async t => {
+    const preview = {source:'codex' as const, text:'Reviewing the example.', truncated:false};
+    const final = {...preview,text:'Reviewed the example.'};
+    const f = await fixture(t, {complete:async request => {
+        request.onReasoning?.('PRIVATE_REASONING');
+        request.onReasoningActivity?.();
+        request.onReasoningSummary?.(preview);
+        request.onReasoningSummary?.(preview);
+        request.onText('<thi');
+        request.onText('nk>PRIVATE_THOUGHT</think>Answer');
+        return {...answer('<think>PRIVATE_THOUGHT</think>Answer'), reasoningSummary:final};
+    }});
+    const snapshots: string[] = [];
+    f.app.store.events.on('event', event => {
+        if (event.type !== 'task.summary_updated') return;
+        const live = f.app.store.require<Run>('run', event.runId).tasks.find(task => task.id === event.taskId)!;
+        assert(live.reasoningStartedAt);
+        assert.deepEqual(event.data,{});
+        snapshots.push(live.reasoningSummary!.text);
+    });
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, {text:'Explain the example', mode:'chat'});
+    await f.app.orchestrator.idle(run.id);
+    const completed = f.app.store.require<Run>('run',run.id);
+    assert.equal(completed.status,'succeeded',completed.error);
+    assert.deepEqual(snapshots,[preview.text,final.text]);
+    const message = f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!;
+    const events = f.app.store.replay(f.owner.id);
+    assert.equal(events.filter(event => event.type === 'task.reasoning_started').length,1);
+    assert.equal(message.text,'Answer');
+    assert.deepEqual(message.reasoningSummary,final);
+    assert(message.reasoningStartedAt && message.reasoningStartedAt === completed.tasks[0].reasoningStartedAt);
+    assert.doesNotMatch(JSON.stringify({message,completed,events}),/PRIVATE_REASONING|PRIVATE_THOUGHT/);
+});
 
 test('mixed full turns and extracted intent keep corrections after the superseded instruction', () => {
     const project: Project = { id: 'p', name: 'P', description: '', ownerId: 'o', memberIds: [], routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() };
@@ -107,6 +169,7 @@ test('verification may produce generated build artifacts without invalidating re
     assert.equal(final.verificationPassed, true);
     assert.equal(await readFile(path.join(f.workspace, 'dist/app.js'), 'utf8'), 'compiled');
     assert(final.verification?.artifactDigest);
+    assert.ok(f.calls.every(call => !call.messages.some(message => message.content.includes(CHAT_ANSWER_STYLE))));
 });
 
 test('a verbose source read is excerpted with evidence provenance before the next coding call', async t => {

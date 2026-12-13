@@ -16,7 +16,9 @@ type Entity = {
     projectId?: string;
 };
 interface TaskProgress extends Entity {
-    runId: string; taskId: string; attempt: number; attemptId?: string; output: string;
+    runId: string; taskId: string; attempt: number; attemptId?: string; output?: string;
+    reasoningStartedAt?: string;
+    reasoningSummary?: AgentTask['reasoningSummary'];
 }
 export class Store {
     conversationServerIds: (user: User) => string[] = () => [];
@@ -104,9 +106,10 @@ export class Store {
     /** Streaming checkpoints write one task rather than the complete team DAG.
      * Journal/approval/tool boundaries still commit the complete canonical run. */
     checkpointTask(run: Run, task: AgentTask): void {
-        if (task.status !== 'running' || task.output === undefined) return;
+        if (task.status !== 'running' || (task.output === undefined && !task.reasoningStartedAt)) return;
         this.put<TaskProgress>('task-progress', {id:'progress_'+task.id,ownerId:run.ownerId,projectId:run.projectId,
-            runId:run.id,taskId:task.id,attempt:task.attempt,attemptId:task.attempts?.at(-1)?.id,output:task.output});
+            runId:run.id,taskId:task.id,attempt:task.attempt,attemptId:task.attempts?.at(-1)?.id,output:task.output,
+            reasoningStartedAt:task.reasoningStartedAt,reasoningSummary:task.reasoningSummary});
     }
     private hydrateRun(run: Run): Run {
         if (!run.tasks?.some(task => task.status === 'running')) return run;
@@ -117,7 +120,10 @@ export class Store {
                 && task.attempt === progress.attempt && task.attempts?.at(-1)?.id === progress.attemptId);
             // A checkpoint left behind after a full commit cannot replace newer
             // text, another attempt, a completed task or an unrelated run.
-            if (task && progress.output.startsWith(task.output ?? '')) task.output = progress.output;
+            if (!task) continue;
+            if (progress.output?.startsWith(task.output ?? '')) task.output = progress.output;
+            if (progress.reasoningStartedAt) task.reasoningStartedAt = progress.reasoningStartedAt;
+            if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
         }
         return run;
     }

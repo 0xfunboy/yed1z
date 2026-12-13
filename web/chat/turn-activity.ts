@@ -2,6 +2,7 @@ import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import type { ProviderSummary, TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
+import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
 
 type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'>;
@@ -11,31 +12,73 @@ export interface TraceAccess {
     readEvidence(id: string): Promise<Evidence>;
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
-export function summaryDetails(value: ProviderSummary | undefined, ui: Controls, title?: string): HTMLDetailsElement | undefined {
-    if (!value?.text.trim() || !['codex', 'openai-responses'].includes(value.source)) return;
-    const en = ui.document.documentElement.lang === 'en';
-    const panel = ui.el('details', 'turn-trace');
-    panel.dataset.traceKey = 'summary-' + (title ?? '');
-    panel.append(ui.el('summary', '', title ?? (en ? 'Model reasoning summary' : 'Sintesi del ragionamento')));
-    panel.append(ui.el('small', 'fine-print', value.source === 'codex' ? 'Codex CLI' : 'OpenAI Responses'),
-        ui.el('p', 'trace-summary', value.text));
-    if (value.truncated) panel.append(ui.el('small', 'fine-print', en ? 'Recorded excerpt' : 'Estratto registrato'));
-    return panel;
+interface Progress {
+    summary?: ProviderSummary;
+    startedAt?: string;
+    reasoningStartedAt?: string;
+    thinkingMs?: number;
+    durationMs?: number;
+    contextTokens?: number;
+    liveStatus?: string;
+    taskLabel?: string;
 }
-/** Some providers signal computation or its duration without returning a displayable summary. */
-export function processingDetails(ui: Controls, startedAt?: string, durationMs?: number): HTMLDetailsElement | undefined {
-    const measured = typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0;
-    if (!startedAt && !measured) return;
+
+/** Never derive a summary from private reasoning, the answer, or a tool command.
+ * A provider may expose just a start signal or a measured time. */
+export function modelActivity(ui: Controls, progress: Progress): HTMLDetailsElement | undefined {
+    const {summary, startedAt, reasoningStartedAt, thinkingMs, durationMs, liveStatus, taskLabel} = progress;
+    const value = summary?.text.trim() && (summary.source === 'codex' || summary.source === 'openai-responses') ? summary : undefined;
     const en = ui.document.documentElement.lang === 'en';
-    const panel = ui.el('details','turn-trace');
-    panel.dataset.traceKey = 'processing';
-    panel.append(ui.el('summary','',en ? 'Model activity' : 'Elaborazione del modello'));
-    if (startedAt) panel.append(ui.el('p','fine-print',(en ? 'Reasoning started at ' : 'Inizio del ragionamento alle ') + ui.time(startedAt)));
-    if (measured) {
-        const elapsed = new Intl.NumberFormat(en ? 'en' : 'it', {maximumFractionDigits:2}).format(durationMs / 1000);
-        panel.append(ui.el('p','fine-print',(en ? 'Recorded reasoning time' : 'Durata del ragionamento registrata') + ' · ' + elapsed + ' s'));
+    const seconds = (ms?: number) => typeof ms === 'number' && Number.isFinite(ms) && ms > 0
+        ? new Intl.NumberFormat(en ? 'en' : 'it', {maximumFractionDigits:2}).format(ms < 1000 ? ms : ms / 1000)
+            + (ms < 1000 ? ' ms' : ' s') : undefined;
+    const measured = seconds(thinkingMs);
+    const total = seconds(durationMs);
+    if (!value && !reasoningStartedAt && !measured && !startedAt && !total && !liveStatus) return;
+    const panel = ui.el('details', 'turn-trace model-progress');
+    panel.dataset.traceKey = value ? 'summary-' : 'processing';
+    const heading = ui.el('summary');
+    const label = value ? (en ? 'Model reasoning summary' : 'Sintesi del ragionamento')
+        : (en ? 'Model activity' : 'Elaborazione del modello');
+    const row = ui.el('span','model-progress-heading');
+    row.append(ui.el('span','model-progress-title', taskLabel ? label + ' · ' + taskLabel : label));
+    if (liveStatus) {
+        panel.open = true;
+        panel.dataset.liveProgress = '';
+        const status = ui.el('span','model-progress-state',liveStatus);
+        status.setAttribute('role','status');
+        row.append(status);
+    } else if (measured && (value || reasoningStartedAt || total)) {
+        row.append(ui.el('span','model-progress-time',value ? measured : (en ? 'Reasoning' : 'Ragionamento') + ' · ' + measured));
+    }
+    heading.append(row);
+    panel.append(heading);
+    const info = ui.el('div','model-progress-info');
+    if (value) {
+        info.append(ui.el('span','', value.source === 'codex' ? 'Codex CLI' : 'OpenAI Responses'));
+        if (value.truncated) info.append(ui.el('span','',en ? 'Recorded excerpt' : 'Estratto registrato'));
+    }
+    if (startedAt && !value && !reasoningStartedAt) info.append(ui.el('span','',(en ? 'Task started at ' : 'Avvio attività alle ') + ui.time(startedAt)));
+    if (reasoningStartedAt) {
+        const label = value ? (en ? 'Started at ' : 'Inizio alle ') : (en ? 'Reasoning started at ' : 'Inizio del ragionamento alle ');
+        info.append(ui.el('span','',label + ui.time(reasoningStartedAt)));
+    }
+    if (!value && progress.contextTokens && progress.contextTokens > 0) {
+        const tokens = progress.contextTokens.toLocaleString(en ? 'en' : 'it');
+        info.append(ui.el('span','',(en ? 'Context ≈ ' : 'Contesto ≈ ') + tokens + (en ? ' tokens' : ' token')));
+    }
+    if (!value && !reasoningStartedAt && !total && measured) info.append(ui.el('span','',(en ? 'Reasoning time' : 'Tempo di ragionamento') + ' · ' + measured));
+    if (total && !liveStatus) info.append(ui.el('span','',(en ? 'Recorded time' : 'Durata registrata') + ' · ' + total));
+    if (info.childElementCount) panel.append(info);
+    if (value) {
+        const content = ui.el('div','trace-summary');
+        content.append(renderMarkdown(ui.document,value.text));
+        panel.append(content);
     }
     return panel;
+}
+export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLDetailsElement | undefined {
+    return modelActivity(ui, {summary});
 }
 export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
     const en = ui.document.documentElement.lang === 'en';

@@ -1,4 +1,5 @@
 import { providerSummary } from '../../../shared/turn-trace.ts';
+import { publicSummaries } from '../core/summary.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   ChatToolDelta, CompletionRequest, CompletionResult, HttpCompleter, Message,
@@ -76,7 +77,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
           const events = parseSse(response.body, signal);
           if (request.profile.kind === 'openai-compatible') result = await chatStream(events, request);
           else if (request.profile.kind === 'openai-responses') result = await responsesStream(events, request, url);
-          else if (request.profile.kind === 'anthropic') result = claudeResult(await claudeStream(events, request.onText), request, url, true);
+          else if (request.profile.kind === 'anthropic') result = claudeResult(await claudeStream(events, request.onText, request.onReasoningActivity), request, url, true);
           else result = await geminiStream(events, request, url);
         } else if (contentType.includes('json')) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
@@ -318,7 +319,8 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
       ? profile.toolChoice : { type: 'function', name: profile.toolChoice.function.name };
     if (profile.parallelToolCalls !== undefined) body.parallel_tool_calls = profile.parallelToolCalls;
     if (profile.topP !== undefined) body.top_p = profile.topP;
-    if (profile.reasoningEffort !== undefined) body.reasoning = { effort: profile.reasoningEffort };
+    if (profile.reasoningEffort !== undefined) body.reasoning = { effort: profile.reasoningEffort,
+      ...(request.onReasoningSummary && profile.reasoningEffort !== 'none' && { summary: 'auto' }) };
     if (profile.maxOutputTokens !== undefined) body.max_output_tokens = profile.maxOutputTokens;
     if (profile.temperature !== undefined) body.temperature = profile.temperature;
     return body;
@@ -453,6 +455,7 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
     if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
     const delta = object(choice.delta);
     const reasoning = string(delta.reasoning_content);
+    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request.onReasoningActivity?.();
     if (reasoning) { reasoningContent = append(reasoningContent, reasoning); request.onReasoning?.(reasoning); }
     const added = contentText(delta.content) || string(delta.refusal);
     if (added) { text = append(text, added); request.onText(added); }
@@ -502,6 +505,7 @@ function chatJson(value: JsonObject, request: CompletionRequest): CompletionResu
   const message = object(choice.message), finishReason = string(choice.finish_reason) || undefined;
   const text = contentText(message.content) || string(message.refusal);
   const reasoningContent = string(message.reasoning_content);
+  if (reasoningContent || string(message.reasoning) || string(message.thinking)) request.onReasoningActivity?.();
   if (text.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError('The provider output exceeds the size limit.');
   const toolCalls = checkedCalls(array(message.tool_calls).map(raw => {
     const call = object(raw), fn = object(call.function);
@@ -518,6 +522,10 @@ function chatJson(value: JsonObject, request: CompletionRequest): CompletionResu
 
 function responseOutput(value: JsonObject): JsonObject[] {
   return array(value.output).map(object).filter(item => ['message', 'reasoning', 'function_call'].includes(string(item.type)));
+}
+function responseSummary(item: JsonObject): string {
+  return array(item.summary).map(object).filter(part => part.type === 'summary_text' && typeof part.text === 'string')
+    .map(part => part.text).join('\n\n');
 }
 function responseText(items: JsonObject[]): string {
   return items.filter(item => item.type === 'message').map(item => array(item.content).map(part => {
@@ -541,14 +549,16 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
   if (!Array.isArray(value.output)) throw new HttpProviderError('The provider returned no Responses output array.');
   const finishReason = status === 'incomplete' ? string(object(value.incomplete_details).reason) || 'incomplete' : status || 'completed';
   const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status === 'incomplete' ? 'incomplete' : finishReason);
+  const reasoning = output.filter(item => item.type === 'reasoning');
+  if (reasoning.length) request.onReasoningActivity?.();
+  const summary = reasoning.map(responseSummary).filter(Boolean).join('\n\n');
   emitRemainder(text, streamed, request);
-  const summary = output.filter(item => item.type === 'reasoning').flatMap(item => array(item.summary).map(object))
-    .filter(part => part.type === 'summary_text' && typeof part.text === 'string').map(part => part.text).join('\n\n');
   return { text, toolCalls, finishReason, reasoningSummary: providerSummary('openai-responses', summary), usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
 }
 async function responsesStream(events: AsyncIterable<{ event?: string; data: string }>, request: CompletionRequest, url: URL): Promise<CompletionResult> {
   let text = '';
   const items = new Map<number, JsonObject>();
+  const summaries = publicSummaries('openai-responses', request.onReasoningSummary);
   for await (const event of events) {
     if (event.data.trim() === '[DONE]') break;
     const chunk = object(parseJson(event.data));
@@ -559,10 +569,23 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       const delta = string(chunk.delta);
       text = append(text, delta);
       if (delta) request.onText(delta);
+    } else if (type === 'response.reasoning_text.delta' || type === 'response.reasoning_summary_part.added') {
+      request.onReasoningActivity?.();
+    } else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_summary_text.done') {
+      request.onReasoningActivity?.();
+      const id = String(chunk.output_index ?? chunk.item_id ?? 0);
+      const section = Number(chunk.summary_index ?? 0);
+      if (type === 'response.reasoning_summary_text.delta') summaries.delta(id, section, string(chunk.delta));
+      else summaries.section(id, section, string(chunk.text));
     } else if (type === 'response.output_item.added' || type === 'response.output_item.done') {
       const index = count(chunk.output_index);
       if (index === undefined || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError('The Responses stream returned an invalid output index.');
-      items.set(index, object(chunk.item));
+      const item = object(chunk.item);
+      items.set(index, item);
+      if (item.type === 'reasoning') {
+        request.onReasoningActivity?.();
+        if (type === 'response.output_item.done') summaries.item(String(index), responseSummary(item));
+      }
     } else if (type === 'response.function_call_arguments.delta') {
       const index = count(chunk.output_index);
       const item = index === undefined ? undefined : items.get(index);
@@ -578,7 +601,9 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       // Official servers provide the complete snapshot. The collected items also
       // support compatible implementations that only send item.done snapshots.
       if (!Array.isArray(response.output)) response.output = [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-      return responsesJson(response, request, url, text);
+      const result = responsesJson(response, request, url, text);
+      result.reasoningSummary ??= summaries.snapshot();
+      return result;
     } else if (type === 'response.failed') {
       const response = object(chunk.response);
       throw new HttpProviderError(string(object(response.error).message) || 'The Responses API failed to complete the request.');
@@ -600,6 +625,7 @@ function geminiChunk(value: JsonObject, state: GeminiState, request: CompletionR
   if (finishReason) state.finishReason = finishReason;
   for (const raw of array(object(candidate.content).parts)) {
     const part = object(raw);
+    if (part.thought === true) request.onReasoningActivity?.();
     state.metadataBytes += Buffer.byteLength(JSON.stringify(part));
     if (state.metadataBytes > MAX_BODY_BYTES) throw new HttpProviderError('Gemini response metadata exceeds the size limit.');
     state.parts.push(part);

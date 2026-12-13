@@ -11,6 +11,7 @@ import type { Approval, Run } from '../src/contracts.ts';
 import { codexWorkspaceReply, workspaceProposalSchema, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
 import { parseReview } from '../src/orchestration/structured-output.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
+import { CHAT_ANSWER_STYLE } from '../src/orchestration/policy.ts';
 
 async function eventually(predicate:()=>boolean) {
     const until=Date.now()+5000;
@@ -92,11 +93,13 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     assert.equal(proof.details.action.transport,'json-proposals');
     assert.equal(proof.details.action.accountId,route.accountId);
     assert.equal(calls.length,2);
+    for (const call of calls) assert.ok(call.messages[0].content.includes(CHAT_ANSWER_STYLE));
     const publicResponse=await api('/v1/chat/completions',{model:route.id,messages:[{role:'user',content:'Use the supplied client tool.'}],
         tools:[{type:'function',function:{name:'caller_tool',parameters:{type:'object',properties:{}}}}]});
     assert.equal(publicResponse.status,200,JSON.stringify(publicResponse.data));
     assert.equal(publicResponse.data.choices[0].message.tool_calls[0].function.name,'caller_tool');
     assert.equal(calls.length,3);
+    assert.deepEqual(calls[2].messages,[{role:'user',content:'Use the supplied client tool.'}]);
 });
 
 test('configured JSON transport validates its endpoint and retains only coordinator-owned route projection',async t=>{

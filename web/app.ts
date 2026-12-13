@@ -2919,7 +2919,9 @@ export class ControlRoom {
         const activityKey = run ? [
           run.operations?.map(op => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
           run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
-          run.tasks.map(task => [task.label, task.reasoningSummary, reasoningStarts.get(task.id), task.thinkingMs, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, !!task.context]),
+          run.tasks.map(task => [task.id, task.label, task.status, task.control, task.startedAt, task.reasoningSummary,
+            task.reasoningStartedAt ?? reasoningStarts.get(task.id), task.thinkingMs, task.metrics?.thinkingMs, task.metrics?.durationMs,
+            !!task.output, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, task.context?.estimatedTokens]),
           run.webQuery, run.webResearch, run.phase, turnReceipts?.map(proof => proof.id)
         ] : undefined;
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
@@ -2940,7 +2942,7 @@ export class ControlRoom {
         next.push(rendered.element);
         if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
           const id = 'activity-' + run.id;
-          const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, activityKey]);
+          const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, activityKey]);
           let previous = this.renderedMessages.get(id);
           if (!previous || previous.key !== activityRevision) {
             const element = missionActivity(run,turnReceipts ?? [], {

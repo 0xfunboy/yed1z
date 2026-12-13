@@ -374,6 +374,8 @@ export interface ChatMessage {
     deliveryForMessageId?: string;
     /** Historical, unclassified private text. Do not present. */
     thinking?: string;
+    /** First observed provider signal for this turn, even without public summary text. */
+    reasoningStartedAt?: string;
     reasoningSummary?: import('./shared/turn-trace.ts').ProviderSummary;
     thinkingMs?: number;
     actions?: ChatMessageAction[];
@@ -587,6 +589,7 @@ export interface AgentTask {
     metrics?: Metrics;
     /** Historical, unclassified private text. Do not present. */
     thinking?: string;
+    reasoningStartedAt?: string;
     reasoningSummary?: import('./shared/turn-trace.ts').ProviderSummary;
     thinkingMs?: number;
     actions?: ChatMessageAction[];

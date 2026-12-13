@@ -1,6 +1,6 @@
 /** Some chat-compatible models put an initial <think> block in their text channel.
  * Buffer only a possible tag, including when a delimiter crosses stream packets. */
-export function visibleAnswerStream(deliver: (chunk: string) => void) {
+export function visibleAnswerStream(deliver: (chunk: string) => void, onReasoningActivity?: () => void) {
     let state: 'prefix' | 'hidden' | 'visible' = 'prefix';
     let pending = '';
     function write(chunk: string): void {
@@ -13,6 +13,7 @@ export function visibleAnswerStream(deliver: (chunk: string) => void) {
             if (!start.startsWith('<think>')) { state = 'visible'; deliver(pending); pending = ''; return; }
             pending = start.slice(7);
             state = 'hidden';
+            onReasoningActivity?.();
         }
         const end = pending.indexOf('</think>');
         if (end < 0) { pending = pending.slice(-7); return; }

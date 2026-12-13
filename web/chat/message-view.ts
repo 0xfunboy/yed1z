@@ -1,6 +1,7 @@
 import { fileActivity } from './file-activity.ts';
 import { operationSummary } from './operation-summary.ts';
-import { evidenceOnExpand, processingDetails, savedTerminalDetails, summaryDetails, terminalRow, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { evidenceOnExpand, modelActivity, savedTerminalDetails, terminalRow, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { activeRunStatuses } from '../agents/status.ts';
 import type { Artifact, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
@@ -119,15 +120,26 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
     : commandRunning ? (english ? 'Running in the terminal…' : 'Esecuzione nel terminale…') : ui.t('Preparazione della risposta…');
+  const live = message.status === 'streaming' && (!ui.run || activeRunStatuses.has(ui.run.status)) && chatTask?.control !== 'paused';
+  const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
+  const summary = live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
+  const progress = assistant && !service && ui.run?.mode !== 'mission' ? modelActivity(ui, {
+    summary, reasoningStartedAt: started, startedAt: chatTask?.startedAt, contextTokens: chatTask?.context?.estimatedTokens,
+    thinkingMs: message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs ?? chatTask?.metrics?.thinkingMs,
+    durationMs: message.metrics?.durationMs ?? chatTask?.metrics?.durationMs,
+    liveStatus: live && (started || summary || chatTask?.startedAt)
+      ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, !!summary) : undefined,
+  }) : undefined;
   const body = ui.el('div', 'message-body message-content message-section');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
     const notice = ui.el('p', 'fine-print', english ? 'Cloud quota limit reached. This turn was routed to the model shown above.' : 'Limite di quota cloud raggiunto. Per questo turno è stato scelto il modello indicato sopra.');
     notice.setAttribute('role', 'status');
     body.append(notice);
   }
-  body.append(renderMarkdown(ui.document, answer.trim() ? answer : message.status === 'streaming' && !failed ? pendingText : ''));
+  if (answer.trim()) body.append(renderMarkdown(ui.document, answer));
+  else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
-  if (body.textContent || answer.trim() || message.status === 'streaming') article.append(body);
+  if (body.childElementCount) article.append(body);
   if (canCopy) {
     for (const pre of body.querySelectorAll('pre')) {
       const code = pre.querySelector('code');
@@ -140,11 +152,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       frame.append(tools, pre);
     }
   }
-  if (assistant && !service) {
-    const summary = summaryDetails(message.reasoningSummary ?? chatTask?.reasoningSummary, ui)
-      ?? processingDetails(ui, ui.reasoningStartedAt, message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs);
-    if (summary) activity.append(summary);
-  }
+  if (progress) activity.append(progress);
   if (actions?.length) activity.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
   if (assistant) {
     const observed = message.webResearch;
@@ -175,7 +183,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (observed) heading.dataset.state = observed.state;
     const description = ui.el('div', 'operation-summary-copy record-fields');
     description.append(ui.el('strong', 'operation-summary-label', activityLabel));
-    if (observed) {
+    if (observed && !(progress && live && !observed.hasActivity)) {
       const status = ui.el('span', 'operation-summary-status', observed.text);
       status.setAttribute('role', 'status');
       description.append(status);
@@ -346,6 +354,22 @@ function toolActivity(entries: ToolEntry[], ui: ActivityControls, runId?: string
   return panel;
 }
 
+/** Keep waiting, tool use and response streaming distinct from a reasoning signal. */
+function progressLabel(run: Run | undefined, task: Run['tasks'][number] | undefined, en: boolean, writing: boolean, reasoning: boolean, summary: boolean): string {
+  const operations = run?.operations?.filter(op => op.taskId === task?.id);
+  if (operations?.some(op => op.state === 'awaiting_approval')) return en ? 'Awaiting approval' : 'In attesa di approvazione';
+  if (task?.status === 'queued') return en ? 'Waiting for model' : 'In attesa del modello';
+  if (run?.phase === 'Ricerca sul web' || task?.actions?.some(a => a.title === 'web_search' && a.status === 'running'))
+    return en ? 'Searching the web' : 'Ricerca sul web';
+  if (operations?.some(op => op.state === 'running' || op.state === 'dispatched') ||
+      task?.actions?.some(a => a.status === 'running' || a.status === 'inProgress'))
+    return en ? 'Using tools' : 'Uso degli strumenti';
+  if (writing) return en ? 'Writing reply' : 'Scrittura della risposta';
+  if (summary || task?.actions?.length) return en ? 'In progress' : 'In corso';
+  if (reasoning) return en ? 'Reasoning' : 'Ragionamento in corso';
+  return en ? 'Preparing reply' : 'Preparazione della risposta';
+}
+
 /** One live activity record per mission, including the interval before its first reply. */
 export function missionActivity(run: Run, evidence: readonly Evidence[], ui: ActivityControls & TraceAccess, reasoningStarts: ReadonlyMap<string,string>): HTMLElement {
   const en = ui.document.documentElement.lang === 'en';
@@ -359,8 +383,13 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     .map(action => ({action,taskId:task.id,taskLabel:task.label})));
   if (tools.length) section.append(toolActivity(tools,ui,run.id));
   for (const task of run.tasks) {
-    const summary = summaryDetails(task.reasoningSummary,ui, (en ? 'Reasoning summary' : 'Sintesi del ragionamento') + ' · ' + task.label)
-      ?? processingDetails(ui, reasoningStarts.get(task.id),task.thinkingMs ?? task.metrics?.thinkingMs);
+    const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
+    const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
+    const summary = modelActivity(ui, {summary: task.reasoningSummary, taskLabel: task.label, reasoningStartedAt: started,
+      startedAt: task.startedAt, thinkingMs: task.thinkingMs ?? task.metrics?.thinkingMs, durationMs: task.metrics?.durationMs,
+      contextTokens: task.context?.estimatedTokens,
+      liveStatus: live && (started || task.reasoningSummary || task.startedAt)
+        ? progressLabel(run, task, en, !!task.output, !!started, !!task.reasoningSummary) : undefined});
     if (summary) { summary.dataset.traceKey = 'summary-' + task.id; section.append(summary); }
   }
   const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);

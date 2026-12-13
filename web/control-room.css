@@ -1534,13 +1534,43 @@ fieldset.choice-panel {
 .trace-operation-meta, .trace-command-meta {
   display: block; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere;
 }
-.trace-shell, .trace-output, .trace-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-shell, .trace-output { white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-command { display: grid; gap: .3rem; padding-block: .45rem; }
 .trace-command-label { color: var(--muted); font-size: .78rem; font-weight: 600; }
 .trace-shell, .trace-output { margin: .22rem 0; padding: .45rem .6rem; border-inline-start: 2px solid var(--line); background: var(--nav); font: 12px/1.5 var(--mono); max-height: 23rem; overflow: auto; }
 .trace-command > :is(.trace-shell, .trace-output) { margin: 0; }
 .trace-command > .trace-command-label:not(:first-child) { margin-block-start: .25rem; }
-.trace-summary { line-height: 1.55; }
+.model-progress-heading, .model-progress-info {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0;
+  line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.model-progress-heading { inline-size: calc(100% - 1.4em); vertical-align: middle; justify-content: space-between; }
+.model-progress-title { overflow-wrap: anywhere; }
+.model-progress-state, .model-progress-time, .model-progress-info { font-size: 12px; font-weight: 400; color: var(--muted); }
+.model-progress-state { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); }
+.model-progress-state::before { content: ""; flex: 0 0 6px; height: 6px; background: currentColor; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion=on] .model-progress-state::before { animation: model-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes model-pulse { 50% { opacity: .4; } }
+.model-progress > .model-progress-info {
+  display: flex; margin: 0; padding: 8px var(--message-section-gutter, .75rem); overflow-wrap: anywhere;
+}
+.model-progress-info > span + span { padding-inline-start: 10px; border-inline-start: 1px solid var(--line); }
+@media (max-width: 480px) {
+  .model-progress-info > span + span { padding-inline-start: 0; border: 0; }
+}
+.model-progress > .trace-summary {
+  margin: 0 var(--message-section-gutter, .75rem) 10px; padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--accent); line-height: 1.6; font-size: 13px;
+  white-space: normal; overflow-wrap: anywhere; min-width: 0; overflow: auto;
+  max-block-size: min(45vh, 30rem);
+}
+.model-progress[data-live-progress] > .trace-summary { max-block-size: min(25vh, 12rem); }
+.trace-summary :is(p, ul, ol, blockquote, pre, h2, h3, h4) { font-size: inherit; margin: 0 0 .45rem; }
+.trace-summary :is(ul, ol) { padding-inline-start: 1.4rem; }
+.trace-summary pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-summary > :last-child { margin-block-end: 0; }
 .trace-tools { display: grid; gap: 6px; list-style: none; padding: 0; }
 .trace-tool { min-width: 0; padding: .5rem .7rem; border: 1px solid var(--line); background: var(--panel); }
 .trace-tool-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }

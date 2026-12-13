@@ -65,7 +65,10 @@ test('Claude API discovers paginated models and preserves native tool IDs, think
     const request = { connection, secret, model:{id:model,reasoningEffort:'medium'}, signal:signal(),
       tools:[{name:'lookup',description:'Look up colour',parameters:{type:'object'}}], onText:(value:string)=>deltas.push(value) };
     const user = {role:'user' as const,content:'Look up the colour.'};
-    const first = await complete({...request,messages:[user]});
+    let active = 0;
+    const first = await complete({...request,messages:[user], onReasoningActivity: () => active++,
+      onReasoningSummary: () => assert.fail('thinking signatures are private')});
+    assert.equal(active,1);
     assert.equal(first.toolCalls[0].id,'toolu_fixture');
     assert.equal(first.quota.remainingRequests,17);
     assert.equal(first.usage?.inputTokens,38);
@@ -263,7 +266,10 @@ test('Ollama NDJSON handles multibyte text, tools, cached prefill and exact engi
     res.end(JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: 100, prompt_eval_cached_count: 80, prompt_eval_duration: 100_000_000, eval_count: 4, eval_duration: 200_000_000 }));
   });
   try {
-    const result = await complete({ connection: conn(app.url, 'ollama'), model: { id: 'qwen', maxOutputTokens: 50 }, messages: [{ role: 'user', content: 'read' }], tools: [{ name: 'read_file', description: 'Read', parameters: { type: 'object', properties: { path: { type: 'string' } } } }], signal: signal(), onText: () => {} });
+    const events: string[] = [];
+    const result = await complete({ connection: conn(app.url, 'ollama'), model: { id: 'qwen', maxOutputTokens: 50 }, messages: [{ role: 'user', content: 'read' }], tools: [{ name: 'read_file', description: 'Read', parameters: { type: 'object', properties: { path: { type: 'string' } } } }], signal: signal(), onText: text => events.push(text),
+      onReasoningActivity: () => events.push('active'), onReasoningSummary: summary => events.push(summary.text) });
+    assert.deepEqual(events,['active','Ciao 🦊']);
     assert.equal(result.text, 'Ciao 🦊'); assert.equal(result.toolCalls[0].name, 'read_file'); assert.equal(result.usage?.cachedInputTokens, 80); assert.equal(result.metrics.prefillTokensPerSecond, 200); assert.equal(result.metrics.decodeTokensPerSecond, 20); assert(!JSON.stringify(result).includes('PRIVATE_REASONING'));
   } finally { await app.close(); }
 });
@@ -282,11 +288,44 @@ test('Gemini paginated discovery and native completion preserve provider usage',
     assert.equal(req.headers['x-goog-api-key'], 'GEMINI_KEY');
     if (req.method === 'GET') { pages++; return json(res, pages === 1 ? { models: [{ name: 'models/gemini-fixture', displayName: 'Gemini fixture', inputTokenLimit: 12000, supportedGenerationMethods: ['generateContent'] }], nextPageToken: 'second' } : { models: [{ name: 'models/embed-fixture', supportedGenerationMethods: ['embedContent'] }] }); }
     assert.equal(req.url, '/v1beta/models/gemini-fixture:streamGenerateContent?alt=sse'); const payload = await body(req); assert.equal(payload.contents[0].parts[0].text, 'Ciao');
-    json(res, { candidates: [{ content: { role: 'model', parts: [{ text: 'Risposta' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3, thoughtsTokenCount: 2, cachedContentTokenCount: 0 } });
+    json(res, { candidates: [{ content: { role: 'model', parts: [{thought:true,text:'PRIVATE_THOUGHT'}, { text: 'Risposta' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3, thoughtsTokenCount: 2, cachedContentTokenCount: 0 } });
   });
   try {
     const connection = conn(app.url + '/v1beta', 'gemini'); const catalog = await discoverModels(connection, 'GEMINI_KEY', signal()); assert.equal(catalog.models.length, 2); assert.deepEqual(catalog.models[1].capabilities, ['embedding']);
-    const answer = await complete({ connection, secret: 'GEMINI_KEY', model: { id: 'gemini-fixture' }, messages: [{ role: 'user', content: 'Ciao' }], signal: signal(), onText: () => {} }); assert.equal(answer.text, 'Risposta'); assert.equal(answer.usage?.outputTokens, 5);
+    const events: string[] = [];
+    const answer = await complete({ connection, secret: 'GEMINI_KEY', model: { id: 'gemini-fixture' }, messages: [{ role: 'user', content: 'Ciao' }], signal: signal(),
+      onText: text => events.push(text), onReasoningActivity: () => events.push('active'), onReasoningSummary: summary => events.push(summary.text) });
+    assert.deepEqual(events,['active','Risposta']);
+    assert.equal(answer.text, 'Risposta'); assert.equal(answer.usage?.outputTokens, 5);
+  } finally { await app.close(); }
+});
+
+test('Responses SSE streams only redacted public snapshots before text and keeps them when terminal output omits summaries', async () => {
+  const app = await server(async (req, res) => {
+    assert.deepEqual((await body(req)).reasoning,{effort:'medium',summary:'auto'});
+    res.writeHead(200, {'content-type':'text/event-stream'});
+    const emit = (value: object) => res.write('data: ' + JSON.stringify(value) + '\n\n');
+    emit({type:'response.output_item.added', output_index:0, item:{type:'reasoning', encrypted_content:'PRIVATE'}});
+    emit({type:'response.reasoning_text.delta', delta:'PRIVATE'});
+    emit({type:'response.reasoning_summary_text.delta',output_index:0,summary_index:0, delta:'Reading files. sk-exam'});
+    emit({type:'response.reasoning_summary_text.delta',output_index:0,summary_index:0, delta:'ple000000001'});
+    emit({type:'response.reasoning_summary_text.done',output_index:0,summary_index:0, text:'Read files. sk-example000000001'});
+    emit({type:'response.reasoning_summary_text.delta',output_index:0,summary_index:1, delta:'Checking data.'});
+    emit({type:'response.output_text.delta',delta:'Done'});
+    emit({type:'response.completed', response:{output:[{type:'message', content:[{type:'output_text',text:'Done'}]}]}});
+    res.end();
+  });
+  try {
+    const events: string[] = [];
+    const result = await complete({connection:conn(app.url + '/v1','openai-responses'),model:{id:'fixture',reasoningEffort:'medium'},
+      messages:[{role:'user',content:'hi'}], signal:signal(),
+      onReasoningActivity: () => events.push('active'), onReasoningSummary: s => events.push(s.text), onText:t => events.push(t)});
+    assert.deepEqual(events.slice(0,2),['active','Reading files.']);
+    assert.equal(events.at(-1),'Done');
+    assert(events.includes('Read files. [redacted]'));
+    assert.doesNotMatch(events.join(' '),/PRIVATE|sk-exam/);
+    assert.equal(result.reasoningSummary?.text,'Read files. [redacted]\n\nChecking data.');
+    assert.equal(result.text,'Done');
   } finally { await app.close(); }
 });
 

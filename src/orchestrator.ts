@@ -896,6 +896,7 @@ export class Orchestrator {
             message.inference ??= task.inference;
         }
         message.metrics = result.metrics;
+        message.reasoningStartedAt = task.reasoningStartedAt;
         message.reasoningSummary = task.reasoningSummary;
         message.thinkingMs = task.thinkingMs;
         message.actions = task.actions;

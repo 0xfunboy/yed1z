@@ -42,7 +42,7 @@ export function claudeBody(request: CompletionRequest, history: Message[]): Json
     return body;
 }
 
-export async function claudeStream(events: AsyncIterable<{ data: string }>, onText: (delta: string) => void): Promise<Json> {
+export async function claudeStream(events: AsyncIterable<{ data: string }>, onText: (delta: string) => void, onReasoningActivity?: () => void): Promise<Json> {
     const blocks = new Map<number, Json>();
     const inputs = new Map<number, string>();
     let response: Json = {}, usage: Json = {}, bytes = 0;
@@ -56,6 +56,7 @@ export async function claudeStream(events: AsyncIterable<{ data: string }>, onTe
             usage = object(response.usage);
         } else if (value.type === 'content_block_start') {
             const block = object(value.content_block);
+            if (block.type === 'thinking' || block.type === 'redacted_thinking') onReasoningActivity?.();
             blocks.set(Number(value.index), { ...block });
             if (block.type === 'text' && text(block.text)) onText(text(block.text));
         } else if (value.type === 'content_block_delta') {
@@ -85,6 +86,7 @@ export function claudeResult(value: unknown, request: CompletionRequest, url: UR
     const result = object(value), usage = object(result.usage);
     if (!Array.isArray(result.content) || typeof result.stop_reason !== 'string') throw new Error('Risposta Claude incompleta.');
     const blocks = result.content.map(object);
+    if (!streamed && blocks.some(block => block.type === 'thinking' || block.type === 'redacted_thinking')) request.onReasoningActivity?.();
     const answer = blocks.filter(block => block.type === 'text').map(block => text(block.text)).join('');
     const toolCalls = blocks.filter(block => block.type === 'tool_use').map(block => {
         if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== 'object' || Array.isArray(block.input))

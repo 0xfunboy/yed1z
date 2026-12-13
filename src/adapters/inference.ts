@@ -36,10 +36,16 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
   baseURL(request.connection); // Reject query credentials before the shared transport.
   request.signal.throwIfAborted();
   const started = performance.now(); let first: number | undefined;
+  let observed = false;
+  const onReasoningActivity = () => {
+    if (!observed) request.onReasoningActivity?.();
+    observed = true;
+  };
   try {
     const result = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 60_000 }).complete({ profile: profile(request.connection, request.model), apiKey: request.secret,
       messages: request.messages, tools: request.tools ?? [], signal: request.signal, outputSchema:request.outputSchema,
       onReasoning: request.onReasoning, onToolDelta: request.onToolDelta,
+      onReasoningActivity, onReasoningSummary: request.onReasoningSummary,
       onText: text => { first ??= performance.now(); request.onText(text); } });
     const metrics = baseMetrics(started, first, request.model);
     addUsageMetrics(metrics, result.usage); if (result.usage) metrics.sources.usage = 'provider';

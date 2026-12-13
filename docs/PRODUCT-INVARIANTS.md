@@ -25,6 +25,8 @@ Nel turno si devono poter aprire le fonti della ricerca, il risultato degli stru
 
 ### Interfaccia e attività in chat
 
+Le risposte privilegiano il risultato, poi le prove e i limiti rilevanti. Il formato esplicito richiesto dall’utente ha precedenza. Web e VS Code interpretano la stessa formattazione e conservano il testo originale per la copia. In **Attività**, il riquadro del modello si apre durante il lavoro, rispetta la chiusura manuale e si richiude a fine turno accanto agli strumenti. Accetta solo le sintesi destinate all’utente. In loro assenza mostra gli stati osservati e i tempi disponibili, senza generare pensieri sostitutivi.
+
 Nella Home, la barra delle attività e il controllo della barra laterale richiedono un server selezionato. Dopo la scelta ogni attività segue il proprio ambito: Git richiede una conversazione e il terminale richiede un operatore.
 
 La testata della chat mostra in ordine il server, il percorso effettivo e il titolo della conversazione. Il nome server usa il colore associato alla macchina. L’icona della cartella e i separatori rendono leggibile il gruppo anche senza distinguere i colori. Su schermi stretti e nel pannello VS Code il gruppo può scendere sotto i controlli di navigazione e mantiene lo stesso ordine. La registrazione della chat prevale sulla selezione di navigazione. Con destinazione non verificabile la UI mostra il motivo del blocco. Se il workspace cambia mentre l’utente prepara una richiesta, la bozza resta leggibile e l’utente deve scegliere esplicitamente la nuova destinazione prima dell’invio. Il coordinatore confronta la destinazione osservata anche in caso di coda o reinvio. Le approvazioni e le ricevute riportano l’ambito del turno a cui si riferiscono.

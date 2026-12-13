@@ -1694,8 +1694,7 @@ try {
                 await tools.getByText('Contenuto di prova.').waitFor();
                 await work.locator('[data-trace-key="execution"] > summary').click();
                 assert.equal(await work.locator('.trace-shell').innerText(),'pwd');
-                await work.locator('[data-trace-key="summary-qa-inline-task"] > summary').click();
-                await work.getByText('Sintesi pubblica di prova.').waitFor();
+                await work.locator('[data-trace-key="summary-qa-inline-task"][open][data-live-progress]').getByText('Sintesi pubblica di prova.').waitFor();
                 const search = work.locator('.message-web-sources');
                 await search.locator('summary').click();
                 assert.equal(await search.locator('.web-source-provider').innerText(),'Codex');
@@ -1749,6 +1748,71 @@ try {
             application!.store.remove('conversation',directChat.id);
             application!.store.remove('run',runId);
             application!.store.remove('conversation',chat.id);
+        }
+    });
+    await check('live-model-progress-and-readable-markdown', async () => {
+        const runId = 'progress-run', taskId = 'progress-task', conversationId = 'progress-chat';
+        const chat: Conversation = {id:conversationId, projectId:project.id, ownerId:user.id,
+            title:'Verifica della distribuzione', createdAt:now(), updatedAt:now(),
+            messages:[{id:'progress-request',role:'user',text:'Verifica la distribuzione.',createdAt:now(),runId},
+                {id:'progress-answer',role:'assistant',routeId:route.id,text:'',source:'model',createdAt:now(),runId,status:'streaming'}]};
+        const answer = chat.messages[1]!;
+        const run: Run = {...application!.store.require<Run>('run','qa-run-000'), id:runId, conversationId,
+            sourceMessageId:'progress-request',mode:'chat',status:'executing',phase:'Risposta diretta dell’orchestratore',operations:[],
+            createdAt:now(),updatedAt:now(),tasks:[{id:taskId,runId,label:'Chat',role:'primary',status:'running',startedAt:now(),
+                routeId:route.id,reasoningStartedAt:now(),instruction:'Verifica',dependencies:[],attempt:1,evidenceIds:[]}]};
+        const task = run.tasks[0]!;
+        const publish = () => {
+            run.updatedAt = chat.updatedAt = now();
+            application!.store.put('conversation',chat);
+            application!.store.put('run',run);
+            application!.store.emit({ownerId:user.id,projectId:project.id,runId,taskId,type:'task.summary_updated'});
+        };
+        const ui = await context.newPage(); observe(ui,'live-progress');
+        try {
+            for (const width of [1366,360]) {
+                await ui.setViewportSize({width,height:800});
+                answer.text = ''; answer.status = 'streaming'; run.status = 'executing'; task.status = 'running';
+                delete task.reasoningSummary; delete task.thinkingMs;
+                publish();
+                await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversationId}`);
+                const reply = ui.locator('[data-message-id="progress-answer"]');
+                const panel = reply.locator('.message-activity-panel .model-progress');
+                await panel.getByText('Ragionamento in corso').waitFor();
+                assert.equal(await panel.locator('.trace-summary').count(),0);
+                task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
+                publish();
+                await panel.locator('.trace-summary strong code').waitFor();
+                assert.equal(await reply.locator('.message-content').count(),0);
+                await layout(ui,'chat-progress-'+width);
+                await panel.locator('summary').press('Enter');
+                task.reasoningSummary.text += '\n\nConfronto i risultati dei test.';
+                publish();
+                await panel.getByText('Confronto i risultati dei test.').waitFor({state:'attached'});
+                assert.equal(await panel.getAttribute('open'),null);
+                await panel.locator('summary').press('Enter');
+                await panel.getByText('Confronto i risultati dei test.').waitFor();
+                answer.text = '## Verifica\n\n**File `src/app.ts`**\n\n---\n\n4. **Distribuzione**\n   - `npm test`';
+                answer.status = 'complete'; task.status = run.status = 'succeeded'; task.thinkingMs = 1250;
+                publish();
+                const body = reply.locator('.message-content');
+                await body.locator('ol[start="4"] > li > ul li code').waitFor();
+                assert.equal(await body.locator('strong code').innerText(),'src/app.ts');
+                assert.equal(await body.locator('hr').count(),1);
+                assert.doesNotMatch(await body.innerText(),/---|\*\*|`/);
+                assert.equal(await panel.getAttribute('open'),null);
+                assert.equal(await panel.getAttribute('data-live-progress'),null);
+                await panel.locator('summary').press('Enter');
+                await panel.getByText('Confronto i risultati dei test.').waitFor();
+                assert.ok(await reply.evaluate((el:HTMLElement)=>el.scrollWidth <= el.clientWidth + 1));
+                await layout(ui,'chat-progress-result-'+width);
+                await ui.goto('about:blank');
+            }
+            return {widths:[1366,360],publicSummary:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
+        } finally {
+            await ui.close();
+            application!.store.remove('run',runId);
+            application!.store.remove('conversation',conversationId);
         }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {

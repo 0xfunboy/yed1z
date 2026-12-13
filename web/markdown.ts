@@ -1,72 +1,199 @@
-/** Deliberately small Markdown renderer. HTML, images and executable links are never interpreted. */
+import { Lexer, Tokenizer, type MarkedToken, type Token, type Tokens } from 'marked';
+
+/** Use Marked only for tokenization. No provider or user text is parsed as HTML. */
 export function renderMarkdown(document: Document, text: string): DocumentFragment {
   const fragment = document.createDocumentFragment();
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index]!;
-    if (line.startsWith('```')) {
-      const language = line.slice(3).trim(); const body: string[] = []; index++;
-      while (index < lines.length && !lines[index]!.startsWith('```')) body.push(lines[index++]!);
-      if (index < lines.length) index++;
-      const pre = document.createElement('pre'); const code = document.createElement('code');
-      if (/^[a-z0-9+-]{1,25}$/i.test(language)) code.dataset.language = language;
-      code.textContent = body.join('\n'); pre.append(code); fragment.append(pre); continue;
-    }
-    if (!line.trim()) { index++; continue; }
-    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
-    if (heading) {
-      const element = document.createElement(`h${Math.min(4, heading[1]!.length + 1)}`);
-      inline(document, element, heading[2]!); fragment.append(element); index++; continue;
-    }
-    const list = /^(?:[-*+]\s+|\d+[.)]\s+)(.+)$/.exec(line);
-    if (list) {
-      const ordered = /^\d/.test(line); const element = document.createElement(ordered ? 'ol' : 'ul');
-      while (index < lines.length) {
-        const match = /^(?:[-*+]\s+|\d+[.)]\s+)(.+)$/.exec(lines[index]!); if (!match) break;
-        const item = document.createElement('li'); inline(document, item, match[1]!); element.append(item); index++;
-      }
-      fragment.append(element); continue;
-    }
-    if (line.startsWith('> ')) {
-      const quote = document.createElement('blockquote'); inline(document, quote, line.slice(2)); fragment.append(quote); index++; continue;
-    }
-    const columns = tableColumns(line, lines[index + 1]);
-    if (columns) {
-      const table = document.createElement('table');
-      const headers = splitRow(line);
-      const appendCells = (row: HTMLTableRowElement, values: string[], header = false) => {
-        for (const [position, align] of columns.entries()) {
-          const cell = document.createElement(header ? 'th' : 'td');
-          if (header) cell.scope = 'col';
-          if (align) cell.dataset.align = align;
-          inline(document, cell, values[position] ?? '');
-          row.append(cell);
-        }
-      };
-      appendCells(table.createTHead().insertRow(), headers, true);
-      const tbody = table.createTBody();
-      index += 2;
-      while (index < lines.length && lines[index]!.includes('|') && !blockStart.test(lines[index]!)) {
-        appendCells(tbody.insertRow(), splitRow(lines[index++]!));
-      }
-      const scroll = document.createElement('div');
-      scroll.className = 'message-table-scroll';
-      scroll.tabIndex = 0;
-      scroll.setAttribute('role', 'group');
-      scroll.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'Table' : 'Tabella');
-      scroll.append(table);
-      fragment.append(scroll);
-      continue;
-    }
-    const paragraph = document.createElement('p'); const body: string[] = [line]; index++;
-    while (index < lines.length && lines[index]!.trim() && !blockStart.test(lines[index]!) && !tableColumns(lines[index]!, lines[index + 1])) body.push(lines[index++]!);
-    inline(document, paragraph, body.join('\n')); fragment.append(paragraph);
+  try {
+    const tokens = Lexer.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
+    appendTokens(document, fragment, tokens);
+  } catch (error) {
+    // Deeply nested markup must not stop the rest of the conversation from rendering.
+    if (!(error instanceof RangeError)) throw error;
+    const fallback = document.createElement('p');
+    fallback.textContent = text;
+    fragment.replaceChildren(fallback);
   }
   return fragment;
 }
 
-/** Repainting a streamed reply replaces its tables. Keep the reader at the same column. */
+function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[]): void {
+  for (const token of tokens as MarkedToken[]) {
+    switch (token.type) {
+      case 'space':
+      case 'def':
+        break;
+      case 'heading':
+      case 'paragraph':
+      case 'blockquote':
+      case 'strong':
+      case 'em':
+      case 'del':
+      case 'list_item': {
+        const tag = token.type === 'heading' ? 'h' + Math.min(6, token.depth + 1)
+          : token.type === 'paragraph' ? 'p' : token.type === 'list_item' ? 'li' : token.type;
+        const element = document.createElement(tag);
+        appendTokens(document, element, token.tokens);
+        parent.append(element);
+        break;
+      }
+      case 'list': {
+        const list = document.createElement(token.ordered ? 'ol' : 'ul');
+        if (token.ordered && token.start !== 1) list.setAttribute('start', String(token.start));
+        appendTokens(document, list, token.items);
+        parent.append(list);
+        break;
+      }
+      case 'checkbox':
+        parent.append(token.checked ? '☑ ' : '☐ ');
+        break;
+      case 'br':
+      case 'hr':
+        parent.append(document.createElement(token.type));
+        break;
+      case 'code': {
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        if (token.lang && /^[a-z0-9#+.-]{1,25}$/i.test(token.lang)) code.dataset.language = token.lang;
+        code.textContent = codeText(token);
+        pre.append(code);
+        parent.append(pre);
+        break;
+      }
+      case 'codespan': {
+        const code = document.createElement('code');
+        code.textContent = token.text;
+        parent.append(code);
+        break;
+      }
+      case 'link': {
+        const url = URL.parse(token.href);
+        if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+          parent.append(token.raw);
+          break;
+        }
+        const anchor = document.createElement('a');
+        anchor.href = url.href;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        appendTokens(document, anchor, token.tokens);
+        parent.append(anchor);
+        break;
+      }
+      case 'table':
+        parent.append(renderTable(document, token));
+        break;
+      case 'text':
+      case 'escape':
+        if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens);
+        else parent.append(token.text);
+        break;
+      default:
+        // Includes raw HTML, images and unknown extensions, even inside links or tables.
+        parent.append(token.raw);
+    }
+  }
+}
+
+/** Keep the exact body for display and clipboard, including blank lines while streaming.
+ * The HTML-oriented lexer normalizes the final newline of a fenced block. */
+function codeText(token: Tokens.Code): string {
+  const opening = /^ {0,3}(`{3,}|~{3,})[^\n]*\n/.exec(token.raw);
+  if (!opening || token.codeBlockStyle === 'indented') return token.text;
+  const closing = /\n {0,3}(`{3,}|~{3,})[ \t]*\n?$/.exec(token.raw);
+  const end = closing && closing[1].startsWith(opening[1]) ? closing.index : undefined;
+  return token.raw.slice(opening[0].length, end);
+}
+
+function renderTable(document: Document, token: Tokens.Table): HTMLElement {
+  const table = document.createElement('table');
+  const appendRow = (row: HTMLTableRowElement, values: Tokens.TableCell[]) => {
+    for (const value of values) {
+      const cell = document.createElement(value.header ? 'th' : 'td');
+      if (value.header) cell.scope = 'col';
+      if (value.align) cell.dataset.align = value.align;
+      appendTokens(document, cell, value.tokens);
+      row.append(cell);
+    }
+  };
+  appendRow(table.createTHead().insertRow(), token.header);
+  const tbody = table.createTBody();
+  for (const values of token.rows) appendRow(tbody.insertRow(), values);
+  const scroll = document.createElement('div');
+  scroll.className = 'message-table-scroll';
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role', 'group');
+  scroll.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'Table' : 'Tabella');
+  scroll.append(table);
+  return scroll;
+}
+
+class ChatTokenizer extends Tokenizer {
+  // Assistants often emit a separator against the preceding paragraph.
+  override lheading(source: string): Tokens.Heading | undefined {
+    const underline = this.rules.block.lheading.exec(source)?.[2];
+    if (underline && !underline.startsWith('---')) return super.lheading(source);
+  }
+
+  // Chat tables accept literal pipes inside code and stop at the first line of prose.
+  override table(source: string): Tokens.Table | undefined {
+    const first = source.indexOf('\n');
+    if (first < 0 || !source.slice(0, first).includes('|')) return;
+    let end = source.indexOf('\n', first + 1);
+    if (end < 0) end = source.length;
+    const separator = source.slice(first + 1, end);
+    if (!/^[\s:|-]+$/.test(separator)) return;
+    const marks = splitRow(separator);
+    if (!marks.length || marks.length > 64 || !marks.every(mark => /^:?-+:?$/.test(mark))) return;
+    const headers = splitRow(source.slice(0, first));
+    if (headers.length !== marks.length) return;
+    const align: Tokens.Table['align'] = marks.map(mark => mark.endsWith(':')
+      ? mark.startsWith(':') ? 'center' : 'right' : mark.startsWith(':') ? 'left' : null);
+    const cells = (values: string[], header: boolean) => align.map((position, index) => {
+      const text = values[index] ?? '';
+      return {text, tokens: this.lexer.inline(text), header, align: position};
+    });
+    const header = cells(headers, true);
+    const rows: Tokens.TableCell[][] = [];
+    while (end < source.length) {
+      const next = source.indexOf('\n', end + 1);
+      const line = source.slice(end + 1, next < 0 ? undefined : next);
+      if (!line.includes('|') || /^ {0,3}(?:```|~~~|#{1,6}\s|>\s|[-*+]\s|\d+[.)]\s)/.test(line)) break;
+      rows.push(cells(splitRow(line), false));
+      end += line.length + 1;
+    }
+    return { type: 'table', header, align, rows, raw: source.slice(0, end) };
+  }
+}
+
+function splitRow(line: string): string[] {
+  const cells: string[] = [];
+  let value = '', codeFence = 0, delimiterAtEnd = false;
+  const row = line.trim();
+  for (let i = row.startsWith('|') ? 1 : 0; i < row.length; i++) {
+    const char = row[i]!;
+    if (char === '\\' && row[i + 1] === '|') {
+      value += '|'; i++;
+    } else if (char === '\\' && !codeFence && row[i + 1] === '`') {
+      value += '\\`'; i++;
+    } else if (char === '`') {
+      const start = i;
+      while (row[i + 1] === '`') i++;
+      const size = i - start + 1;
+      if (!codeFence) codeFence = size;
+      else if (size === codeFence) codeFence = 0;
+      value += row.slice(start, i + 1);
+    } else if (char === '|' && !codeFence) {
+      cells.push(value.trim()); value = '';
+      delimiterAtEnd = i === row.length - 1;
+    } else {
+      value += char;
+    }
+  }
+  if (!delimiterAtEnd) cells.push(value.trim());
+  return cells;
+}
+
+/** Keep focus and reading positions across streamed replies and activity updates. */
 export function replaceMessagePreservingTables(current: HTMLElement, replacement: HTMLElement, sameWorkspace = true): void {
   const positions: { viewport: HTMLElement; left: number; focus?: HTMLElement }[] = [];
   const nextTables = replacement.querySelectorAll<HTMLElement>('.message-table-scroll');
@@ -85,10 +212,20 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     positions.push({ viewport, left: previous.scrollLeft, focus });
   }
   const previousTrace = new Map(Array.from(current.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')).map(panel => [panel.dataset.traceKey, panel]));
+  const summaries: { viewport: HTMLElement; top?: number }[] = [];
   let traceFocus: HTMLElement | null = null;
   for (const panel of replacement.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) {
-    const previous = previousTrace.get(panel.dataset.traceKey);
-    if (previous?.open) {
+    const key = panel.dataset.traceKey;
+    const live = panel.hasAttribute('data-live-progress');
+    let previous = previousTrace.get(key);
+    if (!previous && sameWorkspace && live && (key === 'summary-' || key === 'processing')) {
+      // The first public summary replaces the generic progress indicator in place.
+      const alternate = previousTrace.get(key === 'summary-' ? 'processing' : 'summary-');
+      if (alternate?.hasAttribute('data-live-progress')) previous = alternate;
+    }
+    if (previous?.hasAttribute('data-live-progress')) {
+      if (sameWorkspace) panel.open = live && previous.open;
+    } else if (previous?.open) {
       // The authorized run still references this immutable receipt. Preserve its
       // paged diff and scrolling when an unrelated tool update rerenders the turn.
       const source = previous.querySelector<HTMLElement>(':scope > .trace-receipt[data-loaded]');
@@ -99,6 +236,13 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
         target.dataset.loaded = 'true';
       }
       panel.open = true;
+    }
+    const viewport = panel.querySelector<HTMLElement>(':scope > .trace-summary');
+    if (viewport && panel.open) {
+      const old = sameWorkspace && previous?.open ? previous.querySelector<HTMLElement>(':scope > .trace-summary') : null;
+      const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
+      summaries.push({ viewport, top: follow ? undefined : old?.scrollTop ?? 0 });
+      if (old && old === active) traceFocus = viewport;
     }
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
   }
@@ -114,59 +258,9 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
   }
   current.replaceWith(replacement);
   traceFocus?.focus({preventScroll:true});
+  for (const { viewport, top } of summaries) viewport.scrollTop = top ?? viewport.scrollHeight;
   for (const { viewport, left, focus } of positions) {
     focus?.focus({ preventScroll: true });
     viewport.scrollLeft = left;
   }
-}
-
-const blockStart = /^(?:```|#{1,4}\s|>\s|[-*+]\s|\d+[.)]\s)/;
-
-function splitRow(line: string): string[] {
-  const cells: string[] = [];
-  let value = '', code = false, delimiterAtEnd = false;
-  const row = line.trim();
-  for (let i = row.startsWith('|') ? 1 : 0; i < row.length; i++) {
-    const char = row[i]!;
-    if (char === '\\' && row[i + 1] === '|') {
-      value += '|'; i++;
-    } else if (char === '|' && !code) {
-      cells.push(value.trim()); value = '';
-      delimiterAtEnd = i === row.length - 1;
-    } else {
-      if (char === '`') code = !code;
-      value += char;
-    }
-  }
-  if (!delimiterAtEnd) cells.push(value.trim());
-  return cells;
-}
-
-function tableColumns(header: string, separator?: string): string[] | undefined {
-  if (!header.includes('|') || !separator || !/^[\s:|-]+$/.test(separator)) return;
-  const marks = splitRow(separator);
-  if (!marks.length || marks.length > 64 || !marks.every(mark => /^:?-+:?$/.test(mark)) || marks.length !== splitRow(header).length) return;
-  return marks.map(mark => mark.endsWith(':') ? mark.startsWith(':') ? 'center' : 'right' : mark.startsWith(':') ? 'left' : '');
-}
-
-function inline(document: Document, parent: HTMLElement, text: string): void {
-  const expression = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s)]+\))/g;
-  let previous = 0; let match: RegExpExecArray | null;
-  while ((match = expression.exec(text))) {
-    parent.append(document.createTextNode(text.slice(previous, match.index)));
-    const token = match[0];
-    if (token.startsWith('`')) { const code = document.createElement('code'); code.textContent = token.slice(1, -1); parent.append(code); }
-    else if (token.startsWith('**')) { const strong = document.createElement('strong'); strong.textContent = token.slice(2, -2); parent.append(strong); }
-    else {
-      const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token)!;
-      try {
-        const url = new URL(link[2]!);
-        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Unsafe URL');
-        const anchor = document.createElement('a'); anchor.textContent = link[1]!; anchor.href = url.href;
-        anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; parent.append(anchor);
-      } catch { parent.append(document.createTextNode(token)); }
-    }
-    previous = expression.lastIndex;
-  }
-  parent.append(document.createTextNode(text.slice(previous)));
 }

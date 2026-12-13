@@ -7,8 +7,11 @@ export interface ProviderSummary {
 
 export const summaryLimit = 12_000;
 export function providerSummary(source: ProviderSummary['source'], text: string): ProviderSummary | undefined {
-    if (!text.trim()) return;
-    return { source, text: text.slice(0, summaryLimit), truncated: text.length > summaryLimit };
+    // Summaries are display-only. Apply the same redaction to live and final snapshots.
+    const visible = redactSensitiveText(text.slice(0, summaryLimit + 1)
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ''));
+    if (!visible.trim()) return;
+    return { source, text: visible.slice(0, summaryLimit), truncated: text.length > summaryLimit || visible.length > summaryLimit };
 }
 /** Each tool round can return its own provider-authored public summary. */
 export function appendProviderSummary(previous: ProviderSummary | undefined, next: ProviderSummary): ProviderSummary {

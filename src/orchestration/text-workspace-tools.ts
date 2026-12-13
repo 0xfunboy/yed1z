@@ -6,6 +6,7 @@ import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation, ToolCall, ToolDefinition } from '../adapters/types.ts';
 import { parseReviewShape } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
+import { visibleAnswerStream } from './visible-answer.ts';
 import { validateActionArguments } from '../action-validation.ts';
 
 export type WorkspaceResponsePurpose = {kind:'answer'} | {kind:'review'} | {
@@ -163,8 +164,12 @@ export async function completeWorkspaceText(
     const {connection, model, tools, signal} = request;
     const purpose=purposeOf(purposeInput);
     const prepared=prepareWorkspaceText(request,purpose,allowFinalText,structuredOutput);
-    if (!prepared.native)
-        return complete({...request, messages:prepared.messages, tools: [], ...(prepared.outputSchema ? {outputSchema:prepared.outputSchema} : {}), onText: () => {}, onToolDelta: undefined});
+    if (!prepared.native) {
+        // A buffered JSON proposal can still carry a leading local-model thinking block.
+        // Observe its start without leaking the proposal or the block to the transcript.
+        const probe = visibleAnswerStream(() => {}, request.onReasoningActivity);
+        return complete({...request, messages:prepared.messages, tools: [], ...(prepared.outputSchema ? {outputSchema:prepared.outputSchema} : {}), onText: probe.write, onToolDelta: undefined});
+    }
     const started = performance.now();
     const result = await runNativeAgent({
         connection, model, signal, isolatedText:true, readOnly:true, cwd:'.', observedQuotaReservePercent,
@@ -173,6 +178,7 @@ export async function completeWorkspaceText(
         onEvent: event => {
             if (event.type === 'quota') onQuota(normalizeNativeQuota(event.quota));
             if (event.type === 'reasoning' || event.type === 'summary') request.onReasoningActivity?.();
+            if (event.type === 'summary' && event.summary) request.onReasoningSummary?.(event.summary);
         },
         turnTimeoutMs:request.timeoutMs
     });

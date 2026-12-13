@@ -38,6 +38,18 @@ test('Codex plan_json keeps plan data separate from tool calls and rejects unoff
  assert.equal(workspaceTextReply(codexWorkspaceReply(wrap({tool:'read_file',arguments_json:'{"path":"base.txt"}'}),[read],purpose)!,[read],purpose).calls[0].name,'read_file');
 });
 
+test('buffered workspace provider observes split thinking tags without streaming thoughts or tool proposals',async()=>{
+ let active=0;
+ await completeWorkspaceText({connection:{id:'local',kind:'openai-compatible',label:'Fixture'},model:{id:'model'},
+  messages:[{role:'user',content:'Inspect the file'}],tools:[read],signal:new AbortController().signal,
+  onText:()=>assert.fail('buffered text must remain private'),onReasoningActivity:()=>active++},
+  async request=>{
+   request.onText('<thi');request.onText('nk>Private</think>{"answer":"Done"}');
+   return {text:'{"answer":"Done"}',toolCalls:[],quota:{state:'unknown',source:'unknown'}};
+  },0,()=>{},purpose);
+ assert.equal(active,1);
+});
+
 test('Claude plan transport advertises a plan final object instead of an answer and preserves the planner assignment',async()=>{
  let captured:any;
  const result=await completeWorkspaceText({connection:{id:'claude',kind:'claude-cli',label:'Fixture'},model:{id:'model'},

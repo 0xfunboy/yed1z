@@ -258,6 +258,11 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         search?.observe(event);
         if (event.type !== 'stream_event' || event.parent_tool_use_id != null) return;
         const inner = record(event.event);
+        const block = record(inner.content_block);
+        if (!reasoningObserved && inner.type === 'content_block_start' && (block.type === 'thinking' || block.type === 'redacted_thinking')) {
+            reasoningObserved = true;
+            request.onReasoningActivity?.();
+        }
         if (inner.type !== 'content_block_delta') return;
         const delta = record(inner.delta);
         if (delta.type === 'thinking_delta' && !reasoningObserved) {

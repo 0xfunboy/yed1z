@@ -9,7 +9,8 @@ import {
   type BackendOptions,
 } from './rpc.ts';
 
-import { providerSummary, summaryLimit, terminalReceipt } from '../../../shared/turn-trace.ts';
+import { terminalReceipt } from '../../../shared/turn-trace.ts';
+import { publicSummaries } from '../core/summary.ts';
 import { providerWebReceipt, providerWebSource } from '../../provider-web-search.ts';
 import type { WebSource } from '../../../shared/web-research.ts';
 
@@ -89,20 +90,22 @@ export class CodexBackend implements ExternalBackend {
     let textBytes = 0;
     let usage: Usage | undefined;
     let knownQuotaObserved = false;
-    const summaries = new Map<string, string>();
-    const summarySections = new Map<string, number>();
-    const publicSummary = () => providerSummary('codex', [...summaries.values()].join('\n\n'));
+    const summaries = publicSummaries('codex', summary => request.onEvent({type:'summary', summary}));
     const recordSummaryItem = (item: Data) => {
-      if (item.type !== 'reasoning' || !Array.isArray(item.summary)) return false;
+      if (item.type !== 'reasoning' || !Array.isArray(item.summary)) return;
       const id = string(item.id) || 'reasoning';
-      if (!summaries.has(id) && summaries.size >= 128) return false;
       const text = item.summary.filter((part): part is string => typeof part === 'string').join('\n\n');
-      if (!text.trim()) return false;
-      summaries.set(id, text.slice(0, summaryLimit + 1));
-      return true;
+      summaries.item(id, text);
     };
     let thinkingStart: number | undefined;
     let thinkingEnd: number | undefined;
+    const observeReasoning = () => {
+      if (thinkingStart === undefined) {
+        thinkingStart = performance.now();
+        request.onEvent({ type: 'reasoning' });
+      }
+      thinkingEnd = performance.now();
+    };
     const actions: NonNullable<ExternalResult['actions']> = [];
     // Thread totals must never be charged again when resuming a saved thread.
     let baseline: Usage | undefined = request.resumeId ? undefined : { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
@@ -203,25 +206,23 @@ export class CodexBackend implements ExternalBackend {
       if (method === 'turn/completed') { finish(record(params.turn)); return; }
       if (method === 'item/agentMessage/delta') {
         append(string(params.itemId) || 'assistant', string(params.delta));
+      } else if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryPartAdded') {
+        observeReasoning();
       } else if (method === 'item/reasoning/summaryTextDelta') {
         const delta = string(params.delta);
         const id = string(params.itemId) || 'reasoning';
-        if (delta && (summaries.has(id) || summaries.size < 128)) {
-          thinkingStart ??= performance.now();
-          thinkingEnd = performance.now();
-          const previous = summaries.get(id) ?? '';
+        if (delta) {
+          observeReasoning();
           const section = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0;
-          const separated = previous && summarySections.get(id) !== section ? '\n\n' + delta : delta;
-          summarySections.set(id, section);
-          summaries.set(id, previous + separated.slice(0, Math.max(0, summaryLimit + 1 - previous.length)));
-          request.onEvent({ type: 'summary' });
+          summaries.delta(id, section, delta);
         }
       } else if (method === 'item/started' || method === 'item/completed') {
         const item = record(params.item);
         const id = string(item.id);
         const type = string(item.type);
-        if (method === 'item/completed' && recordSummaryItem(item)) {
-          request.onEvent({ type: 'summary', summary: publicSummary() });
+        if (type === 'reasoning') {
+          observeReasoning();
+          if (method === 'item/completed') recordSummaryItem(item);
         }
         observeMessage(item,method==='item/completed');
         if (supportedTools.includes(type)) {
@@ -419,7 +420,7 @@ export class CodexBackend implements ExternalBackend {
           .sort((a,b)=>Number(b.retrieval==='page')-Number(a.retrieval==='page')).slice(0,8),[...messages.values()].at(-1) ?? '') }),
         sessionId: threadId,
         ...(usage ? { usage } : {}),
-        reasoningSummary: publicSummary(),
+        reasoningSummary: summaries.snapshot(),
         ...(thinkingStart !== undefined ? { thinkingMs: (thinkingEnd ?? performance.now()) - thinkingStart } : {}),
         ...(actions.length ? { actions } : {})
       };

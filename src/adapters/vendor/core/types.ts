@@ -70,6 +70,8 @@ export interface CompletionRequest {
   signal: AbortSignal;
   onText: (text: string) => void;
   onReasoning?: (delta: string) => void;
+  onReasoningActivity?: () => void;
+  onReasoningSummary?: (summary: import('../../../shared/turn-trace.ts').ProviderSummary) => void;
   onToolDelta?: (delta: ChatToolDelta) => void;
 }
 export interface CompletionResult {

@@ -71,12 +71,17 @@ export async function completeOllama(request: InferenceRequest): Promise<Inferen
   const contentType = response.headers.get('content-type') ?? '';
   if (!/json/i.test(contentType)) { await response.body.cancel(); throw new AdapterError('Ollama returned an unsupported content type.'); }
   let text = '', terminal: Record<string, unknown> | undefined; const calls: ToolCall[] = [];
+  let observed = false;
   for await (const line of lines(response.body, signal)) {
     let chunk: Record<string, unknown>; try { chunk = record(JSON.parse(line)); } catch { throw new AdapterError('Ollama returned malformed JSON.'); }
     if (chunk.error) throw new AdapterError('Ollama reported an inference error.');
     const message = record(chunk.message);
-    if (typeof message.content === 'string' && message.content) { first ??= performance.now(); text += message.content; if (text.length > 4 * 1024 * 1024) throw new AdapterError('Ollama output exceeds the size limit.'); request.onText(message.content); }
     // Thinking content is intentionally not exposed or persisted as a transcript.
+    if (!observed && typeof message.thinking === 'string' && message.thinking) {
+      observed = true;
+      request.onReasoningActivity?.();
+    }
+    if (typeof message.content === 'string' && message.content) { first ??= performance.now(); text += message.content; if (text.length > 4 * 1024 * 1024) throw new AdapterError('Ollama output exceeds the size limit.'); request.onText(message.content); }
     for (const raw of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
       const fn = record(record(raw).function); const name = typeof fn.name === 'string' ? fn.name : '';
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== 'object' || Array.isArray(fn.arguments)) throw new AdapterError('Ollama returned an invalid tool call.');
