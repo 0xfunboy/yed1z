@@ -1224,5 +1224,149 @@
       "buffered workspace provider observes split thinking tags"
     ]
   },
-  "remoteRunnerBundleUnchanged": true
+  "remoteRunnerBundleUnchanged": true,
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "b02541af8af53eb0df6513f03124d65dddf7b61d",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49051060972"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T01:26:41+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "publicHealthDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "apiHealthDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "inferenceHealthDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T01:26:59+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T01:26:42+00:00",
+    "vsixSha256": "b180f27220dbf7ca5891d72fe5eadd852da87717ddca60022a18278160bbf559",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/b02541af8af53eb0df6513f03124d65dddf7b61d/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "b180f27220dbf7ca5891d72fe5eadd852da87717ddca60022a18278160bbf559",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "scope": "VS Code Linux in a fresh profile using the verified installed extension assets",
+    "editor": "1.146.0",
+    "modelCalls": 0,
+    "phase": "complete",
+    "explorerBackgroundMenu": true,
+    "chatShortcuts": true,
+    "conversationSettingsBack": true,
+    "compactExplorer": true,
+    "modelContext": true,
+    "machineArchive": true,
+    "separateLocalPc": true,
+    "localExplorerToolbar": true,
+    "openedFromExplorer": true,
+    "embeddedPty": true,
+    "terminalReconnect": true,
+    "approvedLinuxChatCommand": true,
+    "nativeSubfolderSelected": true,
+    "nativeTerminal": true,
+    "reuseFolder": true,
+    "folderActions": true,
+    "folderGeometry": [
+      {
+        "width": 274,
+        "buttonWidths": [
+          248,
+          120,
+          120
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 320,
+        "buttonWidths": [
+          294,
+          143,
+          143
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      },
+      {
+        "width": 560,
+        "buttonWidths": [
+          521,
+          256.5,
+          256.5
+        ],
+        "labels": [
+          "Cambia cartella",
+          "Nuova cartella",
+          "Usa cartella utente"
+        ],
+        "checks": {
+          "fullWidth": true,
+          "even": true,
+          "spacing": true,
+          "padding": true,
+          "fit": true
+        }
+      }
+    ],
+    "rememberedSelection": true,
+    "reloadWindow": true,
+    "reentryWithSelection": true,
+    "profileLogoutOnly": true,
+    "appearanceActions": {
+      "fullWidth": true,
+      "equalWidth": true,
+      "aligned": true,
+      "spaced": true,
+      "visible": true
+    },
+    "fixtureServers": 2,
+    "gitToolbar": true,
+    "gitAccounts": true,
+    "protectedNamesVisible": true,
+    "protectedCopyOnly": true,
+    "protectedSearch": true,
+    "liveModelProgress": true,
+    "nestedChatMarkdown": true
+  },
+  "releaseNotes": [
+    "The VSIX was installed without restarting any existing VS Code window."
+  ]
 }
