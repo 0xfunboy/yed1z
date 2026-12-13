@@ -130,5 +130,104 @@
     "Web opens the source discussion from the chat toolbar",
     "VS Code opens the source discussion from the chat toolbar"
   ],
-  "remoteRunnerBundleUnchanged": true
+  "remoteRunnerBundleUnchanged": true,
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "df331ed0d28ee0456a17e1cff087df8ba2ca5d94",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49052236839"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T01:39:58+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8",
+    "publicHealthDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8",
+    "apiHealthDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8",
+    "inferenceHealthDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T01:42:33+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T01:39:58+00:00",
+    "vsixSha256": "4d5d01094b6647b9f85d54aced7bf727e029f5a32ed108ab56ea90cf779f0ff0",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/df331ed0d28ee0456a17e1cff087df8ba2ca5d94/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "4d5d01094b6647b9f85d54aced7bf727e029f5a32ed108ab56ea90cf779f0ff0",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "ownerThreadActions": [
+      "Apri la mia chat",
+      "Collegamento al thread",
+      "Modifica passaggio condiviso"
+    ],
+    "threadGeometry": [
+      {
+        "panel": 298,
+        "group": 244,
+        "rows": [
+          [
+            244
+          ],
+          [
+            244
+          ],
+          [
+            244
+          ]
+        ],
+        "checks": {
+          "fullWidth": true,
+          "aligned": true,
+          "fit": true
+        }
+      },
+      {
+        "panel": 617,
+        "group": 563,
+        "rows": [
+          [
+            277.5,
+            277.5
+          ],
+          [
+            563
+          ]
+        ],
+        "checks": {
+          "fullWidth": true,
+          "aligned": true,
+          "fit": true
+        }
+      }
+    ],
+    "publishedHandoff": true,
+    "originalChat": true,
+    "threadLink": true,
+    "editHandoff": true,
+    "assetsMatchInstalledVSIX": true,
+    "installedPayloadStarted": true,
+    "reloadWindow": true,
+    "modelCalls": 0,
+    "scope": "VS Code Linux in an isolated profile using the verified installed extension"
+  },
+  "releaseNotes": [
+    "Existing team windows were left open and will use the new assets on reload."
+  ]
 }
