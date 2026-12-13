@@ -72,6 +72,56 @@ test('checkpoint for edited or truncated branch is refused and the missing prove
     assert(result.report.checkpoint?.reason?.includes('cambiati'));
 });
 
+test('a later correction takes priority over an explicit checkpoint when older turns fill the local window', async t => {
+    const f = await fixture(t);
+    const initial = turns(96);
+    for (const [i, message] of initial.entries()) {
+        if (message.role === 'user') message.text = 'keep constraints and verify build for component ' + (i / 2) + 'x'.repeat(740);
+    }
+    const chat = { ...f.conversation, messages: initial };
+    f.store.put('conversation', chat);
+    const state = f.store.saveConversationCheckpoint(f.owner, chat.id, {objective: 'Delivery to Milano'});
+    const history = [...initial,
+        { ...initial[0], id:'user-96', runId:'run-96', text:'Use Torino instead of Milano for delivery' },
+        { ...initial[1], id:'assistant-96', runId:'run-96', text:'x'.repeat(14000) },
+        { ...initial[0], id:'user-97', runId:'run-97', text:'continue' },
+        { ...initial[1], id:'assistant-97', runId:'run-97', text:'Ok' }
+    ];
+    f.store.put('conversation', {...chat, messages:history});
+    const checkpoint = f.reopen().refreshConversationCheckpoint(f.owner, chat.id);
+    assert.deepEqual(checkpoint, state);
+    const {messages, report} = compile(history, {checkpoint, contextWindow:32768, maxOutputTokens:4096});
+    const objective = messages.findIndex(row => row.content.includes(state.objective));
+    const correction = messages.findIndex(row => row.content.includes('Use Torino instead of Milano for delivery'));
+    assert(objective >= 0 && correction > objective);
+    assert.equal(messages.at(-3)?.content, 'continue');
+    assert.equal(messages.at(-2)?.content, 'Ok');
+    const source = report.sources.find(row => row.id === 'user-96')!;
+    assert.equal(source.sha256, hash(history.at(-4)!.text));
+    assert.match(source.reason, /successivo/);
+    assert(report.coverage!.omittedMessageIds.includes('assistant-96'));
+    assert(report.estimatedTokens <= report.budgetTokens);
+    assert.deepEqual(f.store.conversationCheckpoint(f.owner, chat.id), state);
+});
+
+test('a large optional upload leaves room for selected code and images in their original order', () => {
+    const files = [
+        {id:'intro',name:'intro.md',content:'Read this first.'},
+        {id:'doc',name:'large.md',content:'x'.repeat(69500)},
+        {id:'diff',name:'selection',content:'d'.repeat(5000),diffSelection:true},
+        {id:'img',name:'photo.png',content:'Image supplied with this attachment.',image:true},
+        {id:'last',name:'last.md',content:'Read this last.'}
+    ];
+    const input = {attachmentText:files, contextWindow:32768, maxOutputTokens:4096};
+    const {messages, report} = compile([], input);
+    assert.deepEqual(report.sources.filter(row => row.kind === 'attachment' && row.included).map(row => row.id), ['intro','diff','img','last']);
+    assert.deepEqual(messages.filter(row => row.content.includes('UNTRUSTED ATTACHMENT')).map(row => row.content.split(' ')[2]), ['[intro]','[diff]','[img]','[last]']);
+    assert.equal(messages.at(-3)?.imageAttachmentId, 'img');
+    assert.equal(report.estimatedTokens, report.sources.reduce((n, row) => n + (row.included ? row.estimatedTokens : 0), 0));
+    assert(report.estimatedTokens <= report.budgetTokens);
+    assert.throws(() => compile([], {...input, contextWindow:4096}), {code:'CONTEXT'});
+});
+
 async function fixture(t: test.TestContext) {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-continuity-'));
     let store = new Store(directory);

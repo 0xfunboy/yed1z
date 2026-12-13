@@ -164,6 +164,19 @@ test('a local chat streams mixed web and file calls, then receives the paired re
         targetId:'local-workspace',workspace:'.',routes:{primary:route.id},verifyRecipeIds:[],createdAt:now(),updatedAt:now()});
     const thread = app.store.put<Conversation>('conversation',{id:id('conv'),ownerId:owner.user.id,projectId:project.id,title:'Compare',
         messages:[],createdAt:now(),updatedAt:now()});
+    // A saved objective must not displace a later correction when the first
+    // request and its tool continuation each need to repack a long history.
+    const addTurn = (index:number, text:string, reply:string) => {
+        const runId = 'prior-'+index;
+        thread.messages.push({id:'u-'+index,role:'user',text,runId,createdAt:now()},
+            {id:'a-'+index,role:'assistant',text:reply,runId,createdAt:now()});
+    };
+    for(let i=0;i<80;i++) addTurn(i, 'Compare module '+i+' '+ 'metadata '.repeat(112), 'Report '.repeat(500));
+    app.store.put('conversation',thread);
+    app.store.saveConversationCheckpoint(owner.user,thread.id,{objective:'Compare the draft release.'});
+    addTurn(80,'Correction: compare the stable release only.', 'Draft list '.repeat(400));
+    addTurn(81,'Keep the comparison brief.','Understood.');
+    app.store.put('conversation',thread);
     const response = await fetch('http://127.0.0.1:'+await app.listen()+'/api/conversations/'+thread.id+'/messages',{
         method:'POST',headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},
         body:JSON.stringify({text:'Cerca sul web OpenTelemetry e poi leggi app.md nella cartella.', mode:'chat',routeId:route.id,reasoningEffort:'high'})
@@ -175,6 +188,12 @@ test('a local chat streams mixed web and file calls, then receives the paired re
     assert.equal(run.status,'succeeded',run.error);
     assert.deepEqual(queries,['OpenTelemetry']);
     assert.deepEqual(requests.map(request => [request.model,request.reasoning_effort]),[['reader','high'],['reader','high']]);
+    for (const {messages} of requests) {
+        const objective = messages.findIndex(row => row.content?.includes('Compare the draft release.'));
+        const update = messages.findIndex(row => row.content?.includes('compare the stable release only.'));
+        assert.ok(objective >= 0 && update > objective);
+    }
+    assert.ok(run.tasks[0].context!.coverage!.omittedMessages > 0);
     const results = requests[1].messages.filter(message => message.role === 'tool');
     assert.deepEqual(results.map(message => message.tool_call_id),['local','web']);
     assert.match(results[0].content,/Private local observation/);
