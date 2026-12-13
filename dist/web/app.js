@@ -63,22 +63,22 @@
     let digest = 2166136261;
     for (let i = 0; i < value.length; i++) digest = Math.imul(digest ^ value.charCodeAt(i), 16777619);
     const fingerprint = value.length + "/" + (digest >>> 0);
-    let pending2;
+    let pending;
     try {
-      pending2 = JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null") ?? void 0;
+      pending = JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null") ?? void 0;
     } catch {
     }
-    if (!pending2 || pending2.fingerprint !== fingerprint) {
+    if (!pending || pending.fingerprint !== fingerprint) {
       if (!enqueue) return;
       const id2 = Array.from(win.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-      pending2 = { id: id2, fingerprint, afterRunId };
+      pending = { id: id2, fingerprint, afterRunId };
       try {
-        win.sessionStorage.setItem(storageKey, JSON.stringify(pending2));
+        win.sessionStorage.setItem(storageKey, JSON.stringify(pending));
       } catch {
       }
     }
-    const { id } = pending2;
-    return { queue: { id, afterRunId: pending2.afterRunId }, clear() {
+    const { id } = pending;
+    return { queue: { id, afterRunId: pending.afterRunId }, clear() {
       try {
         if (JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null")?.id === id) win.sessionStorage.removeItem(storageKey);
       } catch {
@@ -1992,12 +1992,12 @@
       const value = message.data;
       if (!value || typeof value !== "object") return;
       if (value.type === "api.result" && typeof value.id === "string") {
-        const pending2 = requests.get(value.id);
-        if (!pending2) return;
+        const pending = requests.get(value.id);
+        if (!pending) return;
         requests.delete(value.id);
-        clearTimeout(pending2.timeout);
-        if (value.ok) pending2.resolve(value.data);
-        else pending2.reject(new ApiError(value.data?.error ?? value.error ?? t("Richiesta non riuscita."), Number(value.status) || 500, value.data?.code));
+        clearTimeout(pending.timeout);
+        if (value.ok) pending.resolve(value.data);
+        else pending.reject(new ApiError(value.data?.error ?? value.error ?? t("Richiesta non riuscita."), Number(value.status) || 500, value.data?.code));
       } else if (value.type === "desktop-terminal-event" && (value.event?.type === "terminal.output" || value.event?.type === "terminal.closed")) {
         for (const handler of terminalEvents) handler(value.event);
       } else if (value.type === "event" && value.event && typeof value.event.type === "string") {
@@ -2015,10 +2015,10 @@
         hostContext = context;
         for (const handler of hosts) handler(context);
       } else if (value.type === "savedFile" && saving) {
-        const pending2 = saving;
+        const pending = saving;
         saving = void 0;
-        if (value.ok) pending2.resolve();
-        else pending2.reject(new Error(value.error ?? t("Esportazione non riuscita.")));
+        if (value.ok) pending.resolve();
+        else pending.reject(new Error(value.error ?? t("Esportazione non riuscita.")));
       }
     };
     win.addEventListener("message", listener);
@@ -2227,9 +2227,84 @@
     const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
     return toolExcerpt(output, partial || partialRead, limit);
   }
+  var workspaceParameters = {
+    search_web: ["query"],
+    open_web_source: ["source", "url", "query", "startLine", "render"],
+    list_files: ["directory"],
+    find_files: ["query", "directory"],
+    search_files: ["query", "directory"],
+    read_file: ["path", "startLine", "endLine"],
+    query_typescript: ["path", "mode", "line", "column"],
+    create_directory: ["path"],
+    write_file: ["path"],
+    apply_patch: ["path"],
+    run_command: ["recipeId", "executable", "cwd", "timeoutMs"],
+    "browse-directory": ["path"],
+    "inspect-terminal": ["inspection"],
+    "trash-workbench-entry": ["path"]
+  };
+  function workspaceInvocation(name, args, partial = false) {
+    if (!Object.hasOwn(workspaceParameters, name)) return;
+    if (!partial && workspaceParameters[name].includes("directory") && args.directory === void 0)
+      args = { ...args, directory: "." };
+    const displayed = [];
+    for (const key of workspaceParameters[name]) {
+      const value = args[key];
+      if (typeof value === "string") displayed.push(key + "=" + JSON.stringify(visibleToolText(value)));
+      else if (typeof value === "number") displayed.push(key + "=" + value);
+    }
+    if (partial || displayed.length < Object.keys(args).length) displayed.push("\u2026");
+    const text = name + "(" + displayed.join(", ") + ")";
+    return text.length > 1024 ? text.slice(0, 1023) + "\u2026" : text;
+  }
+  function historicalWorkspaceInvocation(title, proof) {
+    const separator = title.indexOf(" \xB7 ");
+    const tool = (separator < 0 ? title : title.slice(0, separator)).replace(/^yed1z_/, "");
+    const subject2 = separator < 0 ? void 0 : title.slice(separator + 3);
+    const details = proof?.title === tool ? proof.details : void 0;
+    if (details?.actionRejected) return;
+    const args = {};
+    switch (tool) {
+      case "list_files":
+      case "find_files": {
+        let observation = details?.workspaceObservation;
+        if (!observation && proof?.title === tool && proof.output?.trimStart().startsWith("{")) {
+          try {
+            observation = JSON.parse(proof.output);
+          } catch {
+          }
+        }
+        const page = observation;
+        if (page?.kind === tool) {
+          if (typeof page.directory === "string") args.directory = page.directory;
+          if (tool === "find_files" && typeof page.query === "string") args.query = page.query;
+        }
+        if (subject2) args[tool === "list_files" ? "directory" : "query"] ??= subject2;
+        break;
+      }
+      case "search_web":
+      case "search_files":
+        if (subject2) args.query = subject2;
+        break;
+      case "read_file":
+      case "write_file":
+      case "apply_patch":
+      case "create_directory":
+      case "query_typescript": {
+        const read = details?.sourceRead;
+        const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject2;
+        if (typeof path === "string") args.path = path;
+        break;
+      }
+      default:
+        return;
+    }
+    return workspaceInvocation(tool, args, true);
+  }
 
   // web/chat/action-preview.ts
   var outcomes = /* @__PURE__ */ new Map([
+    ["dispatched", ["Inviato", "Dispatched"]],
     ["running", ["In corso", "Running"]],
     ["awaiting_approval", ["In attesa di approvazione", "Awaiting approval"]],
     ["pending", ["In attesa", "Pending"]],
@@ -2301,86 +2376,127 @@
     }
     return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, 32768);
   }
-  var pending = /* @__PURE__ */ new WeakMap();
-  var records = /* @__PURE__ */ new WeakMap();
+  var disclosures = /* @__PURE__ */ new WeakMap();
   function preserveStepOutputs(previous, next) {
     const active = previous.ownerDocument.activeElement;
     let focus;
-    const bodies = /* @__PURE__ */ new Map();
-    for (const body of previous.querySelectorAll(".trace-tool-body")) {
-      const key = records.get(body);
-      if (key && !pending.has(body)) bodies.set(key, body);
+    const cards = /* @__PURE__ */ new Map();
+    for (const card of previous.querySelectorAll("details.trace-tool")) {
+      const record = disclosures.get(card);
+      if (record) cards.set(record.key, card);
     }
-    for (const body of next.querySelectorAll(".trace-tool-body")) {
-      const key = records.get(body);
-      if (!key) continue;
-      const old = bodies.get(key);
+    for (const card of next.querySelectorAll("details.trace-tool")) {
+      const record = disclosures.get(card);
+      if (!record) continue;
+      const old = cards.get(record.key);
       if (!old) continue;
-      bodies.delete(key);
-      if (active && old.contains(active)) focus = active;
-      body.replaceWith(old);
+      cards.delete(record.key);
+      const focused = active && old.contains(active);
+      if (disclosures.get(old)?.signature === record.signature) {
+        if (focused) focus = active;
+        card.replaceWith(old);
+      } else {
+        if (old.open) {
+          card.open = true;
+          record.mount();
+        }
+        if (focused) {
+          const control = ["trace-copy-command", "trace-copy-output", "trace-load"].find((name) => active.classList.contains(name));
+          focus = control && card.querySelector("." + control) || card.querySelector("summary");
+        }
+      }
     }
     return focus;
   }
-  function actionPreview(ui, action, scope) {
+  function actionPreview(ui, action, scope, ordinal) {
     const en = ui.document.documentElement.lang === "en";
     const index = en ? 1 : 0;
-    const card = ui.el("div", "trace-tool");
-    const header = ui.el("div", "trace-tool-header");
+    const card = ui.el("details", "trace-tool");
+    const header = ui.el("summary", "trace-tool-header");
     const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
-    const tool = action.terminal || action.kind === "command" ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
+    const command = action.terminal || action.proposedCommand || action.kind === "command";
+    const tool = listing ? "list_files" : command ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
     const title = toolNames.get(tool)?.[index] ?? (action.kind === "file" ? en ? "File operation" : "Operazione su file" : en ? "Tool" : "Strumento");
-    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" || action.status === "dispatched" ? "running" : action.status;
-    const active = !!status && ["pending", "running", "awaiting_approval"].includes(status);
+    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
+    const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
     const waiting = active && !!scope.liveStatus;
     const state = active && !waiting ? "uncertain" : status ?? "";
-    header.append(ui.el("strong", "", title), ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
-    card.append(header);
-    const body = ui.el("div", "trace-tool-body");
-    card.append(body);
-    const render = (terminal, output, truncated = false, source = "") => {
-      body.replaceChildren();
-      if (terminal?.command) {
-        body.append(terminalRow(terminal, ui, source, waiting));
-        return;
-      }
-      const call = action.invocation ?? action.title;
-      if (call) field(ui, body, action.invocation ? en ? "Call" : "Chiamata" : en ? "Operation" : "Operazione", call, false);
-      if (output !== void 0) result(ui, body, output, truncated, waiting);
-      else if (action.detail && action.detail !== action.title) {
-        field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
-      } else if (state === "denied") body.append(ui.el("small", "fine-print", en ? "Not executed" : "Operazione non eseguita"));
-      else if (!waiting && !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui, body, void 0, false, false);
+    const preview = ui.el("code", "trace-tool-preview");
+    preview.dir = "ltr";
+    const caption = ui.el("strong", "trace-tool-title", title);
+    const proposed = en ? "Proposed command" : "Comando proposto";
+    const setPreview = (value, proposal = false) => {
+      caption.textContent = proposal ? proposed : title;
+      preview.title = preview.textContent = visibleToolText(value);
     };
-    render(action.terminal, action.output, action.outputTruncated);
-    const id = action.evidenceId;
-    records.set(body, JSON.stringify([scope.runId, scope.taskId, ui.document.documentElement.lang, waiting, action]));
-    if (id && ui.readEvidence && scope.runId && (!action.terminal && action.output === void 0 || action.outputTruncated)) {
-      const runId = scope.runId, read = ui.readEvidence;
+    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
+    setPreview(
+      listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
+      !action.terminal && !!action.proposedCommand
+    );
+    header.append(caption, preview, ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
+    card.append(header);
+    const mount = () => {
+      if (card.childElementCount > 1) return;
+      const body = ui.el("div", "trace-tool-body");
+      card.append(body);
+      const render = (terminal, output, truncated = false, proof, source = "") => {
+        body.replaceChildren();
+        if (listing && terminal) {
+          if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
+          field(ui, body, en ? "Call" : "Chiamata", listing, false);
+          result(ui, body, terminal.output, terminal.outputTruncated, waiting);
+          return;
+        }
+        if (terminal?.command) {
+          setPreview(terminal.command);
+          body.append(terminalRow(terminal, ui, source, waiting));
+          return;
+        }
+        if (action.proposedCommand) {
+          const { command: command2, cwd } = action.proposedCommand;
+          if (cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(cwd)));
+          field(ui, body, proposed, command2, false);
+        } else {
+          const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title, proof) : prior);
+          const label = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
+          setPreview(call || action.title);
+          field(ui, body, label, call || action.title, false);
+        }
+        if (output !== void 0) result(ui, body, output, truncated, waiting);
+        else if (action.detail && action.detail !== action.title) {
+          field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
+        } else if (state === "denied") body.append(ui.el("small", "fine-print", en ? "Not executed" : "Operazione non eseguita"));
+        else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui, body, void 0, false, waiting);
+      };
+      render(action.terminal, action.output, action.outputTruncated);
+      const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
+      if (!id || !read || !runId) return;
+      const existing = action.terminal ? action.terminal.output : action.output;
+      const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
+      if (existing !== void 0 && !partial) return;
       const fetch = async () => {
-        if (body.dataset.loaded) return;
-        body.dataset.loaded = "loading";
+        if (retry.hidden) return;
         retry.hidden = true;
         const notice = ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026");
         body.append(notice);
         try {
           const proof = await read(id);
-          if (proof.id !== id || proof.runId !== runId || scope.taskId !== void 0 && scope.taskId !== proof.taskId) throw new Error();
+          if (proof.id !== id || proof.runId !== runId || taskId !== void 0 && taskId !== proof.taskId) throw new Error();
           const record = Array.isArray(proof.details?.execution) && proof.details.execution.find((item) => item?.terminal?.command);
-          if (record) render(record.terminal, void 0, false, ui.targetName?.(record.targetId) ?? "");
-          else {
+          if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
+            render(record.terminal, void 0, false, proof, ui.targetName?.(record.targetId) ?? "");
+          } else if (!action.terminal) {
             const excerpt = recordedOutput(name, proof);
-            if (excerpt && (!action.output || excerpt.output.length > action.output.length)) {
-              render(void 0, excerpt.output, excerpt.outputTruncated || !!proof.details?.storedOutputTruncated);
-            } else {
-              notice.remove();
-              retry.remove();
-              if (!action.output) result(ui, body, void 0, false, false);
-            }
+            if (excerpt && (existing === void 0 || excerpt.output.length > existing.length)) {
+              render(void 0, excerpt.output, excerpt.outputTruncated || !!proof.details?.storedOutputTruncated, proof);
+            } else render(void 0, existing, !!partial, proof);
+          } else {
+            notice.remove();
+            retry.remove();
           }
-          body.dataset.loaded = "true";
         } catch {
-          delete body.dataset.loaded;
           notice.remove();
           retry.textContent = en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova";
           retry.hidden = false;
@@ -2388,21 +2504,14 @@
       };
       const retry = ui.button(en ? "Load recorded output" : "Carica output registrato", fetch, { className: "trace-load button small subtle" });
       body.append(retry);
-      if (action.output === void 0 && !action.terminal) pending.set(body, fetch);
-    }
-    return card;
-  }
-  function loadStepOutputs(panel) {
-    panel.addEventListener("toggle", async () => {
-      if (!panel.open) return;
-      const bodies = Array.from(panel.querySelectorAll(".trace-tool-body")).filter((body) => pending.has(body)).slice(0, 8);
-      for (const body of bodies) {
-        if (!panel.open || !panel.isConnected) break;
-        const load = pending.get(body);
-        pending.delete(body);
-        await load?.();
-      }
+      if (existing === void 0) void fetch();
+    };
+    const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
+    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, action]), mount });
+    card.addEventListener("toggle", () => {
+      if (card.open) mount();
     });
+    return card;
   }
 
   // src/shared/attachment-formats.ts
@@ -4479,17 +4588,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const previousTrace = new Map(Array.from(current.querySelectorAll("details[data-trace-key]")).map((panel) => [panel.dataset.traceKey, panel]));
     const summaries = [];
+    const outputs = [];
     let traceFocus = sameWorkspace ? preserveMessageImages(current, replacement) ?? null : null;
     for (const panel of replacement.querySelectorAll("details[data-trace-key]")) {
       const key = panel.dataset.traceKey;
       const live = panel.hasAttribute("data-live-progress");
       let previous = previousTrace.get(key);
-      if (!previous && sameWorkspace && live && (key === "summary-" || key === "processing")) {
+      if (!previous && sameWorkspace && (key === "summary-" || key === "processing")) {
         const alternate = previousTrace.get(key === "summary-" ? "processing" : "summary-");
         if (alternate?.hasAttribute("data-live-progress")) previous = alternate;
       }
+      const viewport = panel.querySelector(":scope > .trace-summary");
+      const old = viewport && sameWorkspace && previous?.open ? previous.querySelector(":scope > .trace-summary") : null;
+      const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
+      const top = old?.scrollTop ?? 0;
+      const selected = old?.querySelector("details.trace-tool[open]:focus-within") ?? old?.querySelector("details.trace-tool[open]");
+      const offset = selected && old ? selected.getBoundingClientRect().top - old.getBoundingClientRect().top : void 0;
+      if (old) for (const element of old.querySelectorAll(".trace-output,.trace-shell")) {
+        if (element.scrollTop || element.scrollLeft) outputs.push({ element, top: element.scrollTop, left: element.scrollLeft });
+      }
+      if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous, viewport) ?? traceFocus;
       if (previous?.hasAttribute("data-live-progress")) {
-        if (sameWorkspace) panel.open = live && previous.open;
+        if (sameWorkspace) panel.open = previous.open && (live || !!viewport?.querySelector("details.trace-tool[open]"));
       } else if (previous?.open) {
         const source = previous.querySelector(":scope > .trace-receipt[data-loaded]");
         const target = panel.querySelector(":scope > .trace-receipt");
@@ -4500,12 +4620,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         panel.open = true;
       }
-      const viewport = panel.querySelector(":scope > .trace-summary");
-      if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous, viewport) ?? traceFocus;
       if (viewport && panel.open) {
-        const old = sameWorkspace && previous?.open ? previous.querySelector(":scope > .trace-summary") : null;
-        const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
-        summaries.push({ viewport, top: follow ? void 0 : old?.scrollTop ?? 0 });
+        const anchor = selected && viewport.contains(selected) ? selected : void 0;
+        summaries.push({ viewport, top: follow && !selected ? void 0 : top, anchor, offset });
         if (old && old === active) traceFocus = viewport;
       }
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
@@ -4522,7 +4639,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     current.replaceWith(replacement);
     traceFocus?.focus({ preventScroll: true });
-    for (const { viewport, top } of summaries) viewport.scrollTop = top ?? viewport.scrollHeight;
+    for (const { viewport, top, anchor, offset } of summaries) {
+      viewport.scrollTop = anchor && offset !== void 0 ? anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset : top ?? viewport.scrollHeight;
+    }
+    for (const { element, top, left } of outputs) {
+      element.scrollTop = top;
+      element.scrollLeft = left;
+    }
     for (const { viewport, left, focus } of positions) {
       focus?.focus({ preventScroll: true });
       viewport.scrollLeft = left;
@@ -5131,7 +5254,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const submit = element("button", "button primary full", t("Continua"));
     submit.type = "submit";
     form.append(accountField, urlField, secretField, advanced, progress, resultPanel, error, submit);
-    let requestId = newId(), accountId, providerId, pending2 = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
+    let requestId = newId(), accountId, providerId, pending = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
     const current = (attempt) => dialog.isConnected && dialog.open && generation === attempt;
     dialog.addEventListener("close", () => {
       generation++;
@@ -5147,7 +5270,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     });
     function apply() {
       submit.hidden = false;
-      if (pending2) return;
+      if (pending) return;
       generation++;
       nodesChanged = false;
       groupsChanged = false;
@@ -5223,7 +5346,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     choice.addEventListener("change", apply);
     apply();
     url.addEventListener("input", () => {
-      if (pending2) return;
+      if (pending) return;
       generation++;
       requestId = newId();
       accountId = void 0;
@@ -5231,20 +5354,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       resultPanel.hidden = true;
     });
     detect.addEventListener("click", () => {
-      if (pending2 || detecting) return;
+      if (pending || detecting) return;
       detecting = true;
       const attempt = generation;
       detect.disabled = true;
       detected.replaceChildren(element("p", "fine-print", t("Verifico gli indirizzi locali noti e le connessioni configurate dal coordinator\u2026")));
       void api.request("POST", "/api/connections/detect", {}).then((result2) => {
-        if (!current(attempt) || pending2) return;
+        if (!current(attempt) || pending) return;
         detected.replaceChildren(element("p", "fine-print", result2.scope));
         for (const candidate of result2.candidates.filter((candidate2) => candidate2.status !== "unavailable")) {
           const button = element("button", "detected-service");
           button.type = "button";
           button.append(element("strong", "", candidate.label), element("span", "", candidate.message), element("small", "", candidate.baseUrl));
           button.addEventListener("click", () => {
-            if (pending2) return;
+            if (pending) return;
             choice.value = candidate.providerId && data.providers.some((provider) => provider.id === candidate.providerId) ? `existing:${candidate.providerId}` : candidate.preset;
             apply();
             url.value = candidate.baseUrl;
@@ -5261,10 +5384,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           detected.append(details);
         }
       }).catch((reason) => {
-        if (current(attempt) && !pending2) detected.replaceChildren(element("p", "fine-print", message(reason)));
+        if (current(attempt) && !pending) detected.replaceChildren(element("p", "fine-print", message(reason)));
       }).finally(() => {
         detecting = false;
-        if (dialog.isConnected && dialog.open) detect.disabled = pending2;
+        if (dialog.isConnected && dialog.open) detect.disabled = pending;
       });
     });
     async function showResult(result2) {
@@ -5381,8 +5504,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (pending2) return;
-      pending2 = true;
+      if (pending) return;
+      pending = true;
       const attempt = generation;
       const controls = Array.from(form.querySelectorAll("input, select, button")).map((control) => ({ control, disabled: control.disabled }));
       for (const { control } of controls) control.disabled = true;
@@ -5409,7 +5532,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }).finally(() => {
         if (!current(attempt)) return;
-        pending2 = false;
+        pending = false;
         for (const { control, disabled } of controls) control.disabled = disabled;
         detect.disabled = detecting;
         progress.hidden = true;
@@ -6254,7 +6377,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC, scrivi i comandi e leggi i risultati direttamente in YED1Z. La chat esegue i propri comandi in un ambiente Linux isolato, se disponibile. Trovi gli esiti in Attivit\xE0 \u2192 Terminale sotto la risposta.", "On This PC, type commands and read output directly in YED1Z. Chat runs its own commands in an isolated Linux environment when available. See Activity \u2192 Terminal below the reply for results.")
+      check: c("Su Questo PC, scrivi i comandi e leggi i risultati direttamente in YED1Z. La chat esegue i propri comandi in un ambiente Linux isolato, se disponibile. Sopra la risposta apri Attivit\xE0 \u2192 Passaggi e scegli il comando.", "On This PC, type commands and read output directly in YED1Z. Chat runs its own commands in an isolated Linux environment when available. Above the reply, open Activity \u2192 Steps and choose a command.")
     },
     {
       id: "ssh-alias-import",
@@ -6527,7 +6650,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
-        c("In Attivit\xE0, Passaggi riunisce gli aggiornamenti pubblici del modello, le chiamate agli strumenti e i risultati. Puoi chiudere il riquadro durante il lavoro e riaprirlo dopo la risposta. Token e tempi sono in Misure.", "Under Activity, Steps groups public model updates, tool calls and results. Collapse the panel while working and reopen it after the reply. Find token counts and timing in Measurements."),
+        c("Sopra la risposta, Attivit\xE0 \u2192 Passaggi mostra gli aggiornamenti pubblici e le azioni in ordine. Apri una o pi\xF9 righe anche durante il lavoro. Se stai leggendo un risultato, il pannello resta aperto alla fine del turno. Token e tempi sono in Misure.", "Above the reply, Activity \u2192 Steps lists public updates and actions in order. Expand one or more rows while work is in progress. If a result is open, it stays open when the turn ends. Find token counts and timing in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
         c("Per cercare fonti pubbliche, chiedi la ricerca direttamente in chat. La risposta separa testo, Attivit\xE0, file modificati e fonti. Le approvazioni in attesa compaiono accanto al campo di scrittura.", "To find public sources, ask for a search directly in chat. The reply separates the text, Activity, changed files and sources. Pending approvals appear next to the composer.")
       ],
@@ -6616,7 +6739,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
       summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
       steps: [
-        c("Apri Passaggi sotto la risposta. Per il terminale trovi il comando, la cartella, il codice di uscita e l\u2019output registrati. Copia separatamente il comando o il risultato. \xABOutput parziale\xBB indica un estratto. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps below a reply to see the recorded terminal command, folder, exit code and output. Copy the command or result separately. \u201CPartial output\u201D indicates an excerpt. Numbered columns show line positions before and after the edit."),
+        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABOutput parziale\xBB indica un estratto. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CPartial output\u201D indicates an excerpt. Numbered columns show line positions before and after the edit."),
         c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
         c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
         c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
@@ -7081,10 +7204,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const active = page.ownerDocument.activeElement;
     const key = (node) => [node.closest(".node-card, .cluster-diagnostic, #route-availability")?.id || "", node.getAttribute("aria-label") || ""].join("/");
     const tables = new Map(Array.from(page.querySelectorAll(".table-wrap"), (node) => [key(node), { left: node.scrollLeft, focused: node === active }]));
-    const disclosures = ".cluster-diagnostic";
-    const diagnostics = new Map(Array.from(page.querySelectorAll(disclosures), (node) => [key(node), { open: node.open, focused: node.querySelector("summary") === active }]));
+    const disclosures2 = ".cluster-diagnostic";
+    const diagnostics = new Map(Array.from(page.querySelectorAll(disclosures2), (node) => [key(node), { open: node.open, focused: node.querySelector("summary") === active }]));
     return () => {
-      for (const node of page.querySelectorAll(disclosures)) {
+      for (const node of page.querySelectorAll(disclosures2)) {
         const state = diagnostics.get(key(node));
         if (!state) continue;
         node.open = state.open;
@@ -8414,7 +8537,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const state = el("div"), notice = el("p", "fine-print");
     notice.setAttribute("role", "status");
     container.append(state, error, notice);
-    let pending2 = false, sequence2 = 0;
+    let pending = false, sequence2 = 0;
     async function get() {
       const request = ++sequence2;
       try {
@@ -8428,8 +8551,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     async function change(patch, result2) {
-      if (pending2) return;
-      pending2 = true;
+      if (pending) return;
+      pending = true;
       const request = ++sequence2;
       error.hidden = true;
       for (const item of state.querySelectorAll("button,input")) item.disabled = true;
@@ -8447,7 +8570,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         error.hidden = false;
         error.textContent = e.message;
       } finally {
-        pending2 = false;
+        pending = false;
       }
     }
     function draw(team) {
@@ -12813,31 +12936,35 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const list = ui.el("ol", "trace-summary");
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : "";
     let start = 0;
-    for (const action of progress.actions ?? []) {
+    for (const [ordinal, action] of (progress.actions ?? []).entries()) {
       if (action.kind === "status") continue;
       const offset = action.progressOffset;
       const end = offset !== void 0 && Number.isSafeInteger(offset) && offset >= start && offset <= text.length ? offset : text.length;
       if (end > start) publicSteps(ui, text.slice(start, end), list);
       start = end;
       const entry = ui.el("li", "progress-record");
-      entry.append(actionPreview(ui, action, progress));
+      entry.append(actionPreview(ui, action, progress, ordinal));
       list.append(entry);
     }
     if (start < text.length) publicSteps(ui, text.slice(start), list);
     const updates = list.querySelectorAll(":scope > .progress-step").length;
     if (!updates) for (const entry of list.children) entry.classList.add("progress-step");
-    return { list, updates };
+    return { list, updates, actions: list.childElementCount - updates };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
     const en = ui.document.documentElement.lang === "en";
-    const { list, updates } = stepList(ui, progress);
+    const { list, updates, actions } = stepList(ui, progress);
     const count = updates || list.childElementCount;
     if (!count && !liveStatus) return;
     const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
     const label = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
     if (count) label.append(" ", ui.el("span", "progress-count", String(count)));
+    if (updates && actions) {
+      const unit = en ? actions === 1 ? "action" : "actions" : actions === 1 ? "azione" : "azioni";
+      label.append(ui.el("span", "progress-count", "\xB7 " + actions + " " + unit));
+    }
     row.append(label);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state", liveStatus);
@@ -12845,10 +12972,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       row.append(status);
     }
     if (!count) {
-      const pending2 = ui.el("div", "model-progress progress-pending");
-      pending2.dataset.liveProgress = "";
-      pending2.append(row);
-      return pending2;
+      const pending = ui.el("div", "model-progress progress-pending");
+      pending.dataset.liveProgress = "";
+      pending.append(row);
+      return pending;
     }
     const panel = ui.el("details", "turn-trace model-progress");
     panel.dataset.traceKey = updates ? "summary-" : "processing";
@@ -12856,10 +12983,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     heading.append(row);
     list.setAttribute("aria-label", en ? "Updates and actions" : "Aggiornamenti e azioni");
     panel.append(heading, list);
-    if (progress.actions?.length) {
-      panel.classList.add("message-tool-activity");
-      loadStepOutputs(panel);
-    }
+    if (actions) panel.classList.add("message-tool-activity");
     if (liveStatus) {
       panel.open = true;
       panel.dataset.liveProgress = "";
@@ -12921,8 +13045,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return row;
     }
     evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
-      const records2 = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
-      for (const record of records2) {
+      const records = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
+      for (const record of records) {
         if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, access.targetName?.(record.targetId) ?? record.targetId));
         if (record?.patch?.text && operation.kind === "write") {
           const patch = record.patch;
@@ -12942,7 +13066,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const en = ui.document.documentElement.lang === "en";
     const tasks = onlyTask ? [onlyTask] : run.tasks;
     const displayed = new Set(shown?.map((action) => action.evidenceId).filter(Boolean));
-    const operations = (run.operations ?? []).filter((op) => !(op.evidenceId && displayed.has(op.evidenceId) && !op.fileChangesUnavailable) && (!onlyTask || onlyTask.id === op.taskId) && ["command", "verify", "deploy", "write"].includes(op.kind) && !(separateFiles && op.kind === "write" && op.fileChanges?.length));
+    const ids = new Set(shown?.map((action) => action.id).filter(Boolean));
+    const operations = (run.operations ?? []).filter((op) => (op.fileChangesUnavailable || !ids.has(op.id) && !(op.evidenceId && displayed.has(op.evidenceId))) && (!onlyTask || onlyTask.id === op.taskId) && ["command", "verify", "deploy", "write"].includes(op.kind) && !(separateFiles && op.kind === "write" && op.fileChanges?.length));
     const operationReceipts = new Set(operations.map((operation) => operation.evidenceId).filter(Boolean));
     const native = shown ? [] : tasks.flatMap((task) => (task.actions ?? []).filter((action) => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId))).map((action) => ({ task, action })));
     const patches = /* @__PURE__ */ new Map();
@@ -13021,8 +13146,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary.append(line);
       row.append(summary);
       evidenceOnExpand(row, evidenceId, run.id, operation.taskId, access.readEvidence, ui, (proof, body) => {
-        const records2 = proof.details?.execution;
-        const patch = Array.isArray(records2) ? records2.find((record) => record?.patch?.path === change.path)?.patch : void 0;
+        const records = proof.details?.execution;
+        const patch = Array.isArray(records) ? records.find((record) => record?.patch?.path === change.path)?.patch : void 0;
         if (typeof patch?.text !== "string" || !patch.text) {
           body.append(ui.el("small", "fine-print", en ? "File change recorded without a diff preview." : "Modifica registrata senza anteprima del diff."));
           return;
@@ -13332,7 +13457,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
     else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
-    if (body.childElementCount) article2.append(body);
     if (canCopy) {
       for (const pre of body.querySelectorAll("pre")) {
         const code = pre.querySelector("code");
@@ -13429,6 +13553,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       activity.append(notice);
     }
     if (evidencePanel.childElementCount) article2.append(evidencePanel);
+    if (body.childElementCount) article2.append(body);
     if (message.attachmentIds?.length) {
       const attachments = ui.el("section", "message-attachments message-section");
       const title = english ? "Attachments" : "Allegati";
@@ -13666,8 +13791,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!chat.messageWindow?.before) return this.context.current(chat.id);
       const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
       const key = `${generation}/${chat.id}/${revision}/${before}`;
-      const pending2 = this.pending.get(key);
-      if (pending2) return pending2;
+      const pending = this.pending.get(key);
+      if (pending) return pending;
       const work = this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then((page) => {
         if (generation !== this.generation) return;
         const current = this.context.current(chat.id);
@@ -14392,7 +14517,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     form.append(textarea, send);
     root.append(description, refreshButton, list, more, status, form);
     let messages2 = [], nextCursor, loading = false, lastLoaded = 0, serial = 0, sending = false;
-    let pending2;
+    let pending;
     const endpoint = `/api/runs/${encodeURIComponent(run.id)}/tasks/${encodeURIComponent(task.id)}/messages`;
     function render() {
       const scrollTop = list.scrollTop, nearBottom = list.scrollHeight - list.clientHeight - scrollTop < 30;
@@ -14442,13 +14567,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       event.preventDefault();
       const text = textarea.value.trim();
       if (!text || sending || !options.current() || !options.canSend()) return;
-      pending2 = pending2?.text === text ? pending2 : { text, id: ui.document.defaultView.crypto.randomUUID() };
+      pending = pending?.text === text ? pending : { text, id: ui.document.defaultView.crypto.randomUUID() };
       sending = true;
       render();
-      void api.request("POST", endpoint, { text, idempotencyKey: pending2.id, ...options.revision?.() }).then(async () => {
+      void api.request("POST", endpoint, { text, idempotencyKey: pending.id, ...options.revision?.() }).then(async () => {
         if (!options.current()) return;
         if (textarea.value.trim() === text) textarea.value = "";
-        pending2 = void 0;
+        pending = void 0;
         status.textContent = en ? "Message recorded." : "Messaggio registrato.";
         await refresh(true);
       }).catch((error) => {
@@ -17963,7 +18088,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
       if (changed) this.threadOpening = !!conversation;
-      const scrollAtBottom = changed || this.threadOpening || messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+      const inspecting = messages2.querySelector("details.model-progress[open] details.trace-tool[open]:focus-within");
+      const scrollAtBottom = changed || this.threadOpening || !inspecting && messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
       this.renderedHistoryRevision = historyRevision;
       const previousScrollTop = messages2.scrollTop;
@@ -18036,8 +18162,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const evidenceByRun = /* @__PURE__ */ new Map();
         for (const evidence of this.data?.evidence ?? []) {
           if (!lastTurnByRun.has(evidence.runId)) continue;
-          const records2 = evidenceByRun.get(evidence.runId);
-          if (records2) records2.push(evidence);
+          const records = evidenceByRun.get(evidence.runId);
+          if (records) records.push(evidence);
           else evidenceByRun.set(evidence.runId, [evidence]);
         }
         for (const message of visibleMessages) {
@@ -18073,7 +18199,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const currentTask = run?.mode === "chat" ? run.tasks.at(-1) : void 0;
           const previousAttempt = message.role === "assistant" && run?.mode === "chat" && lastTurnByRun.get(run.id) !== message.id;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
-          const workspace = this.observedRunWorkspace(run);
+          const workspaceLabel = this.observedRunWorkspace(run);
+          const workspace = run?.spec?.editorWorkspace ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
           const key = JSON.stringify([
             message,
             restoreTurn,
@@ -18086,6 +18213,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             provider?.label,
             inferenceOrigin(provider),
             workspace,
+            workspaceLabel,
             message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
@@ -18106,7 +18234,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             rendered = { key, element, workspace };
             this.renderedMessages.set(message.id, rendered);
           }
-          next.push(rendered.element);
+          if (message.role !== "assistant") next.push(rendered.element);
           if (run?.mode === "mission" && lastTurnByRun.get(run.id) === message.id) {
             const id = "activity-" + run.id;
             const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, activityKey]);
@@ -18126,6 +18254,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
             next.push(previous.element);
           }
+          if (message.role === "assistant") next.push(rendered.element);
         }
         const deliveries = !changed && messages2.querySelector(".thread-deliveries");
         if (deliveries) next.push(deliveries);
@@ -21861,8 +21990,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.canConfigureTeam()) {
           const choices = this.data.models.filter((m) => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || this.isolatedMission(m) || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
           const editKey = project.id + ":" + role;
-          const pending2 = this.roleEdits.get(editKey);
-          const selected = pending2 === "" || choices.some((m) => m.id === pending2) ? pending2 : model?.id;
+          const pending = this.roleEdits.get(editKey);
+          const selected = pending === "" || choices.some((m) => m.id === pending) ? pending : model?.id;
           const automatic = auto ? this.english ? "Automatic \xB7 Balanced" : "Automatico \xB7 Bilanciato" : this.t("Seleziona modello");
           const pick = this.select([{ value: "", label: automatic }, ...this.groupedOptions(choices, selected)], selected);
           pick.id = "agent-pick-" + role;
@@ -25389,10 +25518,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderLoginSnapshot({ accountId, status: "starting" });
       const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
       try {
-        const pending2 = await this.api.request("GET", loginPath);
+        const pending = await this.api.request("GET", loginPath);
         if (!current()) return;
-        if (pending2.status === "starting" || pending2.status === "pending") {
-          this.renderLoginSnapshot(pending2);
+        if (pending.status === "starting" || pending.status === "pending") {
+          this.renderLoginSnapshot(pending);
           return;
         }
         const login = await this.api.request("POST", loginPath, {});
@@ -25469,9 +25598,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         return;
       }
-      const pending2 = data.status === "pending" || data.status === "starting";
+      const pending = data.status === "pending" || data.status === "starting";
       const checking = data.status === "checking-verification";
-      if (!pending2 && !keepResult && !checking && data.status !== "error") return;
+      if (!pending && !keepResult && !checking && data.status !== "error") return;
       if (!this.accountLoginDialog?.isConnected) {
         const title = verification ? this.english ? "Google account verification" : "Verifica account Google" : this.t("Accedi con il servizio ufficiale");
         const detail = antigravity ? [this.t("Antigravity"), account?.label].filter(Boolean).join(" \xB7 ") : this.t("Completa l\u2019autorizzazione nel sito del provider. Puoi riprendere la procedura da Account e connessioni.");
@@ -25490,7 +25619,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       }
       const fingerprint = JSON.stringify([accountId, data.status, data.operationId, data.phase, data.userCode, data.verificationUri, data.responseRequired, data.message, data.chatAccess, data.accountVerificationUri]);
-      this.scheduleLoginCheck(pending2 ? accountId : void 0);
+      this.scheduleLoginCheck(pending ? accountId : void 0);
       if (this.loginFingerprint === fingerprint) return;
       this.loginFingerprint = fingerprint;
       const body = this.accountLoginDialog.querySelector(".dialog-body");
@@ -25519,7 +25648,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ["auth.openai.com", "auth0.openai.com", "chatgpt.com", "accounts.google.com"]
       );
       if (providerLink) body.append(providerLink);
-      if (data.responseRequired === true && pending2 && accountId && operationId) this.loginResponseForm(body, accountId, operationId, antigravity);
+      if (data.responseRequired === true && pending && accountId && operationId) this.loginResponseForm(body, accountId, operationId, antigravity);
       if (data.status === "error") {
         const error = this.el("p", "form-error", typeof data.message === "string" ? data.message : this.t("Accesso non riuscito."));
         error.setAttribute("role", "alert");
@@ -25784,14 +25913,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     updateBackgroundApprovalNotice() {
       const container = this.q("#toasts");
-      const pending2 = this.data?.approvals.find((approval) => approval.parkedOperationDigest && approval.status === "pending" && Date.parse(approval.expiresAt) > Date.now() && this.data?.runs.some((run2) => run2.id === approval.runId && run2.status === "paused" && run2.conversationId !== this.conversationId && this.canControlRun(run2, "approve")));
+      const pending = this.data?.approvals.find((approval) => approval.parkedOperationDigest && approval.status === "pending" && Date.parse(approval.expiresAt) > Date.now() && this.data?.runs.some((run2) => run2.id === approval.runId && run2.status === "paused" && run2.conversationId !== this.conversationId && this.canControlRun(run2, "approve")));
       const existing = container.querySelector("[data-background-approval]");
-      if (existing?.dataset.backgroundApproval === pending2?.id && existing) return;
+      if (existing?.dataset.backgroundApproval === pending?.id && existing) return;
       existing?.remove();
-      if (!pending2) return;
-      const run = this.data.runs.find((run2) => run2.id === pending2.runId);
+      if (!pending) return;
+      const run = this.data.runs.find((run2) => run2.id === pending.runId);
       const notice = this.el("div", "toast delivery-notice");
-      notice.dataset.backgroundApproval = pending2.id;
+      notice.dataset.backgroundApproval = pending.id;
       notice.append(this.el("strong", "", this.t("Serve approvazione")), this.el("span", "", this.runConversationTitle(run)));
       notice.append(this.button(this.t("Apri missione"), () => {
         notice.remove();

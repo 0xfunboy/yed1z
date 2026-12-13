@@ -7146,7 +7146,7 @@ fieldset.choice-panel {
   display: grid;
   gap: var(--message-section-gap);
   min-width: 0;
-  margin-block-start: var(--message-section-gap);
+  margin-block-end: var(--message-section-gap);
 }
 .messages .message .message-section {
   min-width: 0;
@@ -7271,7 +7271,7 @@ fieldset.choice-panel {
 .progress-record:not(.progress-step) {
   position: relative; padding-inline-start: 2.45em;
 }
-.progress-record:not(:last-child) { padding-block-end: 14px; }
+.progress-record:not(:last-child) { padding-block-end: 8px; }
 .progress-record:not(.progress-step)::after {
   content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 0;
   border-inline-start: 1px solid var(--line);
@@ -7281,16 +7281,38 @@ fieldset.choice-panel {
   content: ""; position: absolute; inset-inline-start: 11px; inset-block-start: 17px;
   inline-size: calc(2.45em - 11px); border-block-start: 1px solid var(--line);
 }
-.trace-tool, .trace-tool-body, .trace-tool .trace-command {
+.trace-tool-body, .trace-tool .trace-command {
   display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 0; padding: 0;
 }
-.trace-tool { border: 1px solid var(--line); background: var(--panel); }
-.trace-tool-header, .trace-field {
-  display: flex; justify-content: space-between; align-items: center; gap: 4px 8px; padding: 3px 10px;
+.trace-tool { container: trace-action / inline-size; min-width: 0; border: 1px solid var(--line); background: var(--panel); }
+.trace-tool-header {
+  display: grid; grid-template-columns: .65rem auto minmax(0, 1fr) auto;
+  gap: 3px 10px; align-items: center; padding: 5px 10px; min-height: 34px;
+  font-size: 12px; line-height: 1.45; color: var(--text);
 }
-.trace-tool-header { flex-wrap: wrap; min-height: 34px; background: var(--hover); border-block-end: 1px solid var(--line); }
-.trace-tool-header > :first-child { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.trace-field { min-height: 30px; padding-inline-end: 4px; }
+.trace-tool-header:hover, .trace-tool[open] > .trace-tool-header { background: var(--hover); }
+.trace-tool[open] > .trace-tool-header { border-block-end: 1px solid var(--line); }
+.trace-tool-header:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.trace-tool-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.trace-tool-header .trace-tool-preview {
+  display: block; min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis;
+  font: 12px/1.5 var(--mono); color: var(--accent); background: transparent; padding: 0;
+}
+/* The expanded body shows the complete, copyable command. Keep the compact
+   preview in the accessible name without repeating the command on screen. */
+.trace-tool[open] > .trace-tool-header { grid-template-columns: .65rem minmax(0, 1fr) fit-content(45%); }
+.trace-tool[open] > .trace-tool-header .trace-tool-preview {
+  position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%);
+}
+.trace-tool-header > .pill { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+@container trace-action (max-width: 32rem) {
+  .trace-tool-header { grid-template-columns: .65rem minmax(0, 1fr) fit-content(45%); gap: 3px 7px; padding: 6px 8px; }
+  .trace-tool-header .trace-tool-preview { grid-column: 2 / -1; grid-row: 2; }
+}
+.trace-field {
+  display: flex; justify-content: space-between; align-items: center; gap: 4px 8px;
+  min-height: 30px; padding: 3px 4px 3px 10px;
+}
 .trace-field > .icon-button { min-width: 26px; min-height: 26px; width: 26px; height: 26px; padding: 4px; }
 .trace-field > .icon-button svg { width: 15px; height: 15px; }
 .trace-tool .trace-command-meta, .trace-tool .fine-print { margin: 0; padding: 6px 10px; overflow-wrap: anywhere; }

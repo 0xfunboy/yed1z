@@ -2229,6 +2229,36 @@ function workspaceToolExcerpt(name, output2, observation, limit = 2048) {
   const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
   return toolExcerpt(output2, partial || partialRead, limit);
 }
+var workspaceParameters = {
+  search_web: ["query"],
+  open_web_source: ["source", "url", "query", "startLine", "render"],
+  list_files: ["directory"],
+  find_files: ["query", "directory"],
+  search_files: ["query", "directory"],
+  read_file: ["path", "startLine", "endLine"],
+  query_typescript: ["path", "mode", "line", "column"],
+  create_directory: ["path"],
+  write_file: ["path"],
+  apply_patch: ["path"],
+  run_command: ["recipeId", "executable", "cwd", "timeoutMs"],
+  "browse-directory": ["path"],
+  "inspect-terminal": ["inspection"],
+  "trash-workbench-entry": ["path"]
+};
+function workspaceInvocation(name, args2, partial = false) {
+  if (!Object.hasOwn(workspaceParameters, name)) return;
+  if (!partial && workspaceParameters[name].includes("directory") && args2.directory === void 0)
+    args2 = { ...args2, directory: "." };
+  const displayed = [];
+  for (const key2 of workspaceParameters[name]) {
+    const value2 = args2[key2];
+    if (typeof value2 === "string") displayed.push(key2 + "=" + JSON.stringify(visibleToolText(value2)));
+    else if (typeof value2 === "number") displayed.push(key2 + "=" + value2);
+  }
+  if (partial || displayed.length < Object.keys(args2).length) displayed.push("\u2026");
+  const text2 = name + "(" + displayed.join(", ") + ")";
+  return text2.length > 1024 ? text2.slice(0, 1023) + "\u2026" : text2;
+}
 
 // src/shared/conversation-title.ts
 var MAX_TITLE_WORDS = 5;
@@ -7889,8 +7919,8 @@ async function enrichOllamaModels(connection, models, secret, signal) {
         }
         const metadata3 = record(info.model_info), architecture = metadata3["general.architecture"];
         const maximum = typeof architecture === "string" ? integer2(metadata3[`${architecture}.context_length`]) : void 0;
-        const parameters2 = record(info.parameters);
-        const configured = integer2(parameters2.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
+        const parameters = record(info.parameters);
+        const configured = integer2(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
         if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
       } catch (error) {
         if (signal.aborted) throw error;
@@ -30631,8 +30661,10 @@ async function searchTurnWeb(run, task, action, signal, select, authorize) {
   const previous = observations2.filter((item) => item.title === "search_web");
   const represented = new Set(previous.map((item) => item.details?.webResearch?.evidenceId));
   const eagerSearches = observations2.filter((item) => item.title === "Ricerca sul web" && !represented.has(item.id)).length;
-  const activity = { kind: "tool", title: query ? "search_web \xB7 " + query : "search_web", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
+  const activity = { id: id("act"), kind: "tool", title: query ? "search_web \xB7 " + query : "search_web", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
+  if (query) activity.invocation = workspaceInvocation("search_web", { query });
   (task.actions ??= []).push(activity);
+  this.store.put("run", run);
   this.emit(run, "tool.started", activity.title, { action: action.provenance }, task.id);
   let selected;
   try {
@@ -30694,10 +30726,8 @@ async function openTurnSource(run, task, args2, signal, provenance, authorize, b
   const research = archived;
   let number2 = parsed?.source;
   this.assertExecutionAuthority(run);
-  const action = { kind: "tool", title: "open_web_source", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
+  const action = { id: id("act"), kind: "tool", title: "open_web_source", status: "running", progressOffset: task.reasoningSummary?.text.length ?? 0 };
   (task.actions ??= []).push(action);
-  this.store.put("run", run);
-  this.emit(run, "tool.started", action.title, void 0, task.id);
   let output2, url2, requestedUrl, readQuery, failure, observed;
   try {
     authorize?.();
@@ -30728,6 +30758,16 @@ async function openTurnSource(run, task, args2, signal, provenance, authorize, b
     requestedUrl = direct ? parsed.url : source2?.url;
     assert(requestedUrl && canOpenWebSource(requestedUrl), 403, "WEB_SOURCE_UNSUPPORTED", "Questa destinazione non \xE8 una fonte HTTPS pubblica consentita.");
     action.title = "open_web_source" + (source2 ? " \xB7 " + source2.title : "");
+    const address = new URL(requestedUrl);
+    const selector = direct ? { url: address.origin + address.pathname } : { source: number2 };
+    action.invocation = workspaceInvocation("open_web_source", {
+      ...selector,
+      ...parsed.query !== void 0 && { query },
+      ...parsed.startLine !== void 0 && { startLine: parsed.startLine },
+      ...parsed.render !== void 0 && { render: parsed.render }
+    }, !!(direct && (address.search || address.hash) || explicitReceipt));
+    this.store.put("run", run);
+    this.emit(run, "tool.started", action.title, void 0, task.id);
     const received = await openWebSource(requestedUrl, signal, { query, startLine: parsed.startLine, render: parsed.render });
     signal.throwIfAborted();
     this.assertExecutionAuthority(run);
@@ -31388,28 +31428,22 @@ function unknownReceiptReferences(text2, known) {
 }
 
 // src/orchestration/workspace-tool-trace.ts
-var parameters = {
-  list_files: ["directory"],
-  find_files: ["query", "directory"],
-  search_files: ["query", "directory"],
-  read_file: ["path", "startLine", "endLine"],
-  query_typescript: ["path", "mode", "line", "column"],
-  create_directory: ["path"],
-  write_file: ["path"],
-  apply_patch: ["path"],
-  run_command: ["recipeId", "executable", "cwd", "timeoutMs"]
-};
-function workspaceInvocation(name, args2) {
-  if (!Object.hasOwn(parameters, name)) return;
-  const displayed = [];
-  for (const key2 of parameters[name]) {
-    const value2 = args2[key2];
-    if (typeof value2 === "string") displayed.push(key2 + "=" + JSON.stringify(visibleToolText(value2)));
-    else if (typeof value2 === "number") displayed.push(key2 + "=" + value2);
-  }
-  if (displayed.length < Object.keys(args2).length) displayed.push("\u2026");
-  const text2 = name + "(" + displayed.join(", ") + ")";
-  return text2.length > 1024 ? text2.slice(0, 1023) + "\u2026" : text2;
+function proposedCommand(args2, recipes) {
+  const recipe2 = recipes.find((item) => item.id === args2.recipeId);
+  const argv = recipe2?.argv ?? (typeof args2.executable === "string" && Array.isArray(args2.args) && args2.args.every((arg) => typeof arg === "string") ? [args2.executable, ...args2.args] : void 0);
+  if (!argv?.length) return;
+  const sensitive = /^--?(?:api[_-]?key|(?:access[_-]?)?token|password|secret|authorization|cookie|user|header)$/i;
+  const safe = argv.map((arg, index) => {
+    if (index && sensitive.test(argv[index - 1])) return "[redacted]";
+    const equals = arg.indexOf("=");
+    if (equals > 0 && sensitive.test(arg.slice(0, equals))) return arg.slice(0, equals + 1) + "[redacted]";
+    return visibleToolText(arg);
+  });
+  const cwd = recipe2?.cwd ?? (typeof args2.cwd === "string" ? args2.cwd : ".");
+  return {
+    command: visibleToolText(terminalReceipt(safe, void 0, void 0, false).command),
+    cwd: visibleToolText(cwd).slice(0, 1024)
+  };
 }
 function workspaceActionResult(name, result2) {
   const terminal3 = result2.evidence.find((entry) => entry.terminal)?.terminal;
@@ -33043,7 +33077,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
           JSON.stringify({ ok: false, code: error.code, error: safeError(error) }),
           { query: run.webQuery, prefetch: true }
         );
-        (task.actions ??= []).push({ kind: "tool", title: "search_web", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
+        (task.actions ??= []).push({ id: id("act"), kind: "tool", title: "search_web", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         this.store.put("run", run);
         this.emit(run, "web.search_failed", "Ricerca iniziale non disponibile. Restano utilizzabili gli strumenti web autorizzati.", { evidenceId: proof.id, code: error.code }, task.id);
       }
@@ -33268,13 +33302,13 @@ ${terminalEvidence.output.slice(0, 2e3)}`
           output3,
           { action, ..."id" in receipt2 ? { sourceEvidenceId: receipt2.id } : { reviewEvidenceIndex: true } }
         );
-        (task.actions ??= []).push({ kind: "tool", title: proof.title, status: "succeeded", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
+        (task.actions ??= []).push({ id: id("act"), kind: "tool", title: proof.title, status: "succeeded", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         return { ok: true, output: output3 };
       } catch (error) {
         if (!(error instanceof AppError) || error.code !== "TURN_EVIDENCE") throw error;
         const output3 = JSON.stringify({ error: error.code, message: error.message });
         const proof = this.evidence(run, task, "tool", "read_turn_evidence", false, output3, { action });
-        (task.actions ??= []).push({ kind: "tool", title: "read_turn_evidence", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
+        (task.actions ??= []).push({ id: id("act"), kind: "tool", title: "read_turn_evidence", status: "failed", evidenceId: proof.id, progressOffset: task.reasoningSummary?.text.length ?? 0 });
         return { ok: false, output: output3 };
       }
     };
@@ -33407,7 +33441,9 @@ ${m.content}`).join("\n\n");
             sawNonTextOutput = true;
             if (event.action && event.actionId && (observedActions.has(event.actionId) || observedActions.size < 256)) {
               const action = event.action;
-              action.progressOffset = observedActions.get(event.actionId)?.progressOffset ?? task.reasoningSummary?.text.length ?? 0;
+              const prior = observedActions.get(event.actionId);
+              action.id = prior?.id ?? id("act");
+              action.progressOffset = prior?.progressOffset ?? task.reasoningSummary?.text.length ?? 0;
               observedActions.set(event.actionId, action);
               task.actions = [...existingActions, ...observedActions.values()];
               this.store.put("run", run);
@@ -33442,6 +33478,7 @@ ${m.content}`).join("\n\n");
         if (result2.reasoningSummary) showSummary(result2.reasoningSummary);
         task.thinkingMs = result2.thinkingMs;
         const nativeActions = result2.actions ?? [...observedActions.values()];
+        for (const action of nativeActions) action.id ??= id("act");
         task.actions = existingActions.length || nativeActions.length ? [...existingActions, ...nativeActions] : void 0;
         task.status = "succeeded";
         task.endedAt = now();
@@ -33836,6 +33873,7 @@ ${m.content}`).join("\n\n");
           const title = visibleToolText(safeError(call2.name)).slice(0, 160);
           const proof = this.evidence(run, task, "tool", title, false, output3, { callId: call2.id, actionRejected: true, action: { ...actionScope(workspaceTextTools ? "json-proposals" : "native-tools"), callId: call2.id, tool: call2.name } });
           (task.actions ??= []).push({
+            id: id("act"),
             kind: "tool",
             title,
             status: "failed",
@@ -33982,12 +34020,15 @@ ${m.content}`).join("\n\n");
         const label2 = typeof subject2 === "string" ? `${call2.name} \xB7 ${visibleToolText(subject2).slice(0, 300)}` : call2.name;
         const operation = effect && !completed ? this.beginOperation(run, task, effect, label2, digest4) : void 0;
         const action = {
+          id: operation?.id ?? id("act"),
           title: label2,
           kind: call2.name === "run_command" ? "command" : "tool",
-          status: "running",
+          status: operation ? "dispatched" : "running",
           progressOffset: task.reasoningSummary?.text.length ?? 0,
-          ...isChat && { invocation: workspaceInvocation(call2.name, args2) }
+          invocation: workspaceInvocation(call2.name, args2)
         };
+        if (isChat && operation?.kind === "command" && controlledCommandProposals())
+          action.proposedCommand = proposedCommand(args2, agentCommandRecipes(target));
         task.actions.push(action);
         this.store.put("run", run);
         this.emit(run, "tool.started", call2.name, { operationId: operation?.id, digest: digest4 }, task.id);
@@ -34044,6 +34085,7 @@ ${m.content}`).join("\n\n");
         else if (call2.name === "run_command") {
           action.terminal = resultTool.evidence.find((entry) => entry.terminal)?.terminal;
         }
+        if (action.terminal) delete action.proposedCommand;
         const fileReceipt = (call2.name === "write_file" || call2.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
         const commandChanges = call2.name === "run_command" ? resultTool.data?.fileChanges : void 0;
         const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter((change) => fileChange(change) || isFileObservation(change)) : [];
@@ -34461,17 +34503,20 @@ async function executeWorkspaceTerminal(user, project, run, task, signal) {
     }
   };
   const progressOffset = task.reasoningSummary?.text.length ?? 0;
-  const record5 = (result2, label2, operationId, pending) => {
+  const start = (action) => {
+    (task.actions ??= []).push(action);
+    this.save(run);
+  };
+  const record5 = (action, result2, label2, operationId) => {
     const trace = workspaceActionResult("run_command", result2);
     const receipt2 = trace.terminal;
     if (result2.ok) assert(receipt2, 502, "TERMINAL_RECEIPT_MISSING", "Il runner non ha restituito una prova verificabile del comando.");
     const output2 = receipt2?.output ?? (result2.denied ? "Comando non approvato. Nessun comando \xE8 stato eseguito." : result2.output);
-    const action = pending ?? { title: label2, kind: "command", progressOffset };
     const uncertain = result2.evidence.some((entry) => entry.cancelled || entry.timedOut);
     action.status = uncertain ? "uncertain" : result2.denied ? "denied" : result2.ok ? "succeeded" : "failed";
     action.title = receipt2?.command ?? label2;
     Object.assign(action, trace);
-    if (!pending) (task.actions ??= []).push(action);
+    if (receipt2) delete action.proposedCommand;
     const changes = result2.data;
     const missingChanges = terminal3.kind === "recipe" && !result2.denied && !Array.isArray(changes?.fileChanges);
     const proof = this.evidence(run, task, "tool", label2, result2.ok, output2, {
@@ -34490,42 +34535,56 @@ async function executeWorkspaceTerminal(user, project, run, task, signal) {
   this.save(run);
   await authorize();
   if (terminal3.kind === "inspect") {
-    if (terminal3.inspection === "entries") {
-      const result3 = await execute({
+    const label2 = terminal3.inspection === "entries" ? "Elenco cartella (filesystem)" : terminal3.inspection === "directory" ? "Cartella di lavoro (pwd)" : "Spazio disponibile (df -h .)";
+    const action = {
+      id: id("act"),
+      title: label2,
+      kind: "command",
+      progressOffset,
+      status: "running",
+      invocation: terminal3.inspection === "entries" ? workspaceInvocation("browse-directory", { path: "." }) : workspaceInvocation("inspect-terminal", { inspection: terminal3.inspection })
+    };
+    start(action);
+    try {
+      if (terminal3.inspection === "entries") {
+        const result3 = await execute({
+          target,
+          workspace,
+          signal,
+          operation: { kind: "browse-directory", path: "." },
+          assertReadable: authorize,
+          approve: async () => false
+        });
+        await authorize();
+        if (!result3.ok) return record5(action, result3, label2);
+        const listing = result3.data;
+        assert(
+          listing && typeof listing.path === "string" && Array.isArray(listing.entries),
+          502,
+          "TERMINAL_RECEIPT_MISSING",
+          "Il runner non ha restituito le voci della cartella."
+        );
+        const visible2 = project.serverConversationHome ? this.workbench.filterPrivateEntries(user, target, listing) : listing;
+        const output2 = visible2.entries.filter((item) => !item.name.startsWith(".")).map((item) => (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === "directory" ? "/" : "")).join("\n");
+        const receipt2 = terminalReceipt(label2, listing.path, output2, !!listing.nextCursor);
+        const observation = result3.evidence.find((entry) => entry.kind === "browse-directory");
+        assert(observation, 502, "TERMINAL_RECEIPT_MISSING", "Manca la ricevuta della lettura della cartella.");
+        return record5(action, { ...result3, output: output2, evidence: [{ ...observation, terminal: receipt2 }] }, label2);
+      }
+      const result2 = await execute({
         target,
         workspace,
+        operation: { kind: "inspect-terminal", inspection: terminal3.inspection },
         signal,
-        operation: { kind: "browse-directory", path: "." },
-        assertReadable: authorize,
-        approve: async () => false
+        approve: async () => false,
+        assertReadable: authorize
       });
       await authorize();
-      const label2 = "Elenco cartella (filesystem)";
-      if (!result3.ok) return record5(result3, label2);
-      const listing = result3.data;
-      assert(
-        listing && typeof listing.path === "string" && Array.isArray(listing.entries),
-        502,
-        "TERMINAL_RECEIPT_MISSING",
-        "Il runner non ha restituito le voci della cartella."
-      );
-      const visible2 = project.serverConversationHome ? this.workbench.filterPrivateEntries(user, target, listing) : listing;
-      const output2 = visible2.entries.filter((item) => !item.name.startsWith(".")).map((item) => (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === "directory" ? "/" : "")).join("\n");
-      const receipt2 = terminalReceipt(label2, listing.path, output2, !!listing.nextCursor);
-      const observation = result3.evidence.find((entry) => entry.kind === "browse-directory");
-      assert(observation, 502, "TERMINAL_RECEIPT_MISSING", "Manca la ricevuta della lettura della cartella.");
-      return record5({ ...result3, output: output2, evidence: [{ ...observation, terminal: receipt2 }] }, label2);
+      return record5(action, result2, label2);
+    } catch (error) {
+      action.status = signal.aborted ? "cancelled" : "failed";
+      throw error;
     }
-    const result2 = await execute({
-      target,
-      workspace,
-      operation: { kind: "inspect-terminal", inspection: terminal3.inspection },
-      signal,
-      approve: async () => false,
-      assertReadable: authorize
-    });
-    await authorize();
-    return record5(result2, terminal3.inspection === "directory" ? "Cartella di lavoro (pwd)" : "Spazio disponibile (df -h .)");
   }
   const release = await acquireWorkspace(target, workspace, signal);
   try {
@@ -34550,6 +34609,16 @@ async function executeWorkspaceTerminal(user, project, run, task, signal) {
       await authorize();
       const label3 = "Sposta nel cestino";
       const operation2 = this.beginOperation(run, task, "write", label3, sha256(JSON.stringify([run.spec?.definitionDigest, item.identity])), void 0, "trash");
+      const action2 = {
+        id: operation2.id,
+        title: label3,
+        kind: "file",
+        detail: item.path,
+        progressOffset,
+        invocation: workspaceInvocation("trash-workbench-entry", { path: terminal3.path }),
+        status: "dispatched"
+      };
+      start(action2);
       try {
         const result2 = await execute({
           target,
@@ -34578,19 +34647,12 @@ ${item.path}`, signal, operation2, item.identity);
         );
         const output2 = result2.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result2.output;
         const proof = this.evidence(run, task, "tool", label3, result2.ok, output2, { execution: result2.evidence, operationId: operation2.id, trash: receipt2 });
-        (task.actions ??= []).push({
-          title: label3,
-          kind: "file",
-          detail: item.path,
-          progressOffset,
-          evidenceId: proof.id,
-          status: result2.denied ? "denied" : result2.ok ? "succeeded" : "failed",
-          ...toolExcerpt(output2)
-        });
+        Object.assign(action2, { evidenceId: proof.id, status: result2.denied ? "denied" : result2.ok ? "succeeded" : "failed", ...toolExcerpt(output2) });
         this.finishOperation(run, operation2, result2.denied ? "denied" : result2.ok ? "succeeded" : "failed", proof.id);
         return { ok: result2.ok, denied: result2.denied, output: output2, proof };
       } catch (error) {
         const uncertain = operation2.state === "running" || uncertainCodes.has(String(error?.code));
+        action2.status = uncertain ? "uncertain" : "failed";
         this.finishOperation(run, operation2, uncertain ? "uncertain" : "failed");
         if (uncertain && !uncertainCodes.has(String(error?.code)))
           throw new AppError(409, "EXECUTION_UNCERTAIN", "Verifica se la voce \xE8 stata spostata nel cestino prima di riprovare.");
@@ -34603,14 +34665,15 @@ ${item.path}`, signal, operation2, item.identity);
     const call2 = { id: task.id + "-terminal", name: "run_command", arguments: JSON.stringify({ recipeId: recipe2.id }) };
     const operation = this.beginOperation(run, task, "command", label2, sha256(JSON.stringify([run.spec?.definitionDigest, recipe2.id])));
     const action = {
+      id: operation.id,
       title: label2,
       kind: "command",
-      status: "running",
+      status: "dispatched",
       progressOffset,
+      proposedCommand: proposedCommand({ recipeId: recipe2.id }, [recipe2]),
       invocation: workspaceInvocation(call2.name, { recipeId: recipe2.id })
     };
-    (task.actions ??= []).push(action);
-    this.store.put("run", run);
+    start(action);
     const expected2 = `Target: ${target.id}
 Workspace: ${workspace}
 Recipe: ${recipe2.id}
@@ -34631,7 +34694,7 @@ Directory: ${recipe2.cwd ?? "."}`;
         },
         onEvent: (event) => this.emit(run, "tool.status", event.message, { operationId: operation.id }, task.id)
       });
-      const recorded = record5(result2, label2, operation.id, action);
+      const recorded = record5(action, result2, label2, operation.id);
       const uncertain = result2.evidence.some((entry) => entry.cancelled || entry.timedOut);
       this.finishOperation(run, operation, uncertain ? "uncertain" : result2.denied ? "denied" : result2.ok ? "succeeded" : "failed", recorded.proof.id);
       if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", "Il terminale \xE8 stato interrotto. Verifica l\u2019esito prima di ripetere il comando.");
@@ -36246,6 +36309,10 @@ ${text2}`;
   }
   updateOperation(run, operation, state) {
     operation.state = state;
+    if (run.mode === "chat" && (state === "awaiting_approval" || state === "running")) {
+      const action = run.tasks.find((task) => task.id === operation.taskId)?.actions?.find((item) => item.id === operation.id);
+      if (action) action.status = state;
+    }
     this.store.put("run", run);
     this.emit(run, "operation.updated", operation.label, { operationId: operation.id, attemptId: operation.attemptId, state, evidenceId: operation.evidenceId }, operation.taskId);
   }
