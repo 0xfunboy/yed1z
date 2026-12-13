@@ -6064,7 +6064,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
-        c("Durante la risposta, in Attivit\xE0 puoi seguire la sintesi pubblica del modello quando disponibile. Con gli altri modelli vedi le fasi osservate e i tempi comunicati. Puoi chiudere il riquadro mentre lavori e riaprirlo a fine turno accanto agli strumenti.", "During a reply, follow the public model summary in Activity when available. Other models show observed steps and reported times. You can collapse the panel while working and reopen it alongside the tools after the turn."),
+        c("In Attivit\xE0, Passaggi mostra in ordine gli aggiornamenti pubblici del modello. Se mancano, trovi le azioni osservate. Puoi chiudere il riquadro durante il lavoro e riaprirlo dopo la risposta. Token e tempi sono in Misure.", "Under Activity, Steps lists public model updates in order. When unavailable, it shows observed actions. Collapse the panel while working and reopen it after the reply. Find token counts and timing in Measurements."),
         c("Per cercare fonti pubbliche, chiedi la ricerca direttamente in chat. La risposta separa testo, Attivit\xE0, file modificati e fonti. Le approvazioni in attesa compaiono accanto al campo di scrittura.", "To find public sources, ask for a search directly in chat. The reply separates the text, Activity, changed files and sources. Pending approvals appear next to the composer.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
@@ -6152,7 +6152,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
       summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
       steps: [
-        c("Apri i dettagli sotto la risposta per leggere la sintesi pubblica fornita dal modello. Per un comando registrato puoi consultare esito e output. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Expand the details below a reply to read the public summary supplied by the model. For a recorded command, inspect its outcome and output. The numbered columns of a diff show line positions before and after the edit."),
+        c("Apri Passaggi sotto la risposta per rileggere gli aggiornamenti e Terminale per verificare esito e output dei comandi. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps below a reply to review updates and Terminal to check command outcomes and output. The numbered columns of a diff show line positions before and after the edit."),
         c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
         c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
         c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
@@ -12382,53 +12382,98 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/turn-activity.ts
-  function modelActivity(ui, progress) {
-    const { summary, startedAt, reasoningStartedAt, thinkingMs, durationMs, liveStatus, taskLabel } = progress;
-    const value = summary?.text.trim() && (summary.source === "codex" || summary.source === "openai-responses") ? summary : void 0;
+  function publicSteps(ui, text, list) {
+    let heading;
+    function append(block) {
+      const step = ui.el("li", "progress-step");
+      if (heading && heading !== block) step.append(heading);
+      heading = void 0;
+      if (block.tagName === "LI") step.append(...Array.from(block.childNodes));
+      else step.append(block);
+      list.append(step);
+    }
+    for (const block of Array.from(renderMarkdown(ui.document, text).children)) {
+      if (block.matches("hr") || !block.textContent?.trim()) continue;
+      if (block.matches("h2,h3,h4,h5,h6") || block.matches("p") && block.childNodes.length === 1 && block.firstElementChild?.matches("strong")) {
+        if (heading) append(heading);
+        heading = block;
+      } else if (block.matches("ol,ul")) {
+        for (const item of Array.from(block.children)) append(item);
+      } else append(block);
+    }
+    if (heading) append(heading);
+  }
+  var toolNames = /* @__PURE__ */ new Map([
+    ["read_file", ["Lettura file", "Reading file"]],
+    ["list_files", ["Esplorazione cartella", "Browsing folder"]],
+    ["find_files", ["Ricerca file", "Finding files"]],
+    ["search_files", ["Ricerca nel codice", "Searching code"]],
+    ["write_file", ["Scrittura file", "Writing file"]],
+    ["apply_patch", ["Modifica del codice", "Editing code"]],
+    ["fileChange", ["Modifica file", "Editing files"]],
+    ["run_command", ["Comando nel terminale", "Terminal command"]],
+    ["web_search", ["Ricerca sul web", "Web search"]],
+    ["open_web_source", ["Consultazione fonte web", "Reading web source"]],
+    ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]]
+  ]);
+  function observedSteps(ui, actions, list, en, live) {
+    for (const action of actions) {
+      if (action.kind === "status") continue;
+      const [name, path] = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 2);
+      const tool = action.kind === "command" || action.terminal ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+      const label = toolNames.get(tool) ?? (action.kind === "file" ? ["Operazione su file", "File operation"] : action.kind === "tool" ? ["Uso dello strumento", "Tool use"] : void 0);
+      if (!label) continue;
+      const item = ui.el("li", "progress-step");
+      item.append(ui.el("span", "", label[en ? 1 : 0]));
+      if (path && ["list_files", "read_file", "write_file"].includes(tool))
+        item.append(" ", ui.el("code", "", redactSensitiveText(path).slice(0, 300)));
+      const state = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
+      if (state && Object.hasOwn(outcomes, state)) {
+        const pending = ["pending", "dispatched", "running", "awaiting_approval"].includes(state);
+        item.dataset.state = pending && !live ? "uncertain" : state;
+        item.append(" ", ui.el("small", "progress-outcome", outcomes[item.dataset.state][en ? 1 : 0]));
+      }
+      list.append(item);
+    }
+  }
+  function hasPublicProgress(summary) {
+    return (summary?.source === "codex" || summary?.source === "openai-responses") && !!summary.text.trim();
+  }
+  function modelActivity(ui, { summary, actions, liveStatus, taskLabel }) {
     const en = ui.document.documentElement.lang === "en";
-    const seconds = (ms) => typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? new Intl.NumberFormat(en ? "en" : "it", { maximumFractionDigits: 2 }).format(ms < 1e3 ? ms : ms / 1e3) + (ms < 1e3 ? " ms" : " s") : void 0;
-    const measured = seconds(thinkingMs);
-    const total = seconds(durationMs);
-    if (!value && !reasoningStartedAt && !measured && !startedAt && !total && !liveStatus) return;
-    const panel = ui.el("details", "turn-trace model-progress");
-    panel.dataset.traceKey = value ? "summary-" : "processing";
-    const heading = ui.el("summary");
-    const label = value ? en ? "Model reasoning summary" : "Sintesi del ragionamento" : en ? "Model activity" : "Elaborazione del modello";
+    const list = ui.el("ol", "trace-summary");
+    if (hasPublicProgress(summary)) publicSteps(ui, summary.text, list);
+    const fromModel = list.childElementCount > 0;
+    if (!fromModel && actions) observedSteps(ui, actions, list, en, !!liveStatus);
+    const count = list.childElementCount;
+    if (!count && !liveStatus) return;
+    const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
-    row.append(ui.el("span", "model-progress-title", taskLabel ? label + " \xB7 " + taskLabel : label));
+    const label = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
+    if (count) label.append(" ", ui.el("span", "progress-count", String(count)));
+    row.append(label);
     if (liveStatus) {
-      panel.open = true;
-      panel.dataset.liveProgress = "";
       const status = ui.el("span", "model-progress-state", liveStatus);
       status.setAttribute("role", "status");
       row.append(status);
-    } else if (measured && (value || reasoningStartedAt || total)) {
-      row.append(ui.el("span", "model-progress-time", value ? measured : (en ? "Reasoning" : "Ragionamento") + " \xB7 " + measured));
     }
+    if (!count) {
+      const pending = ui.el("div", "model-progress progress-pending");
+      pending.dataset.liveProgress = "";
+      pending.append(row);
+      return pending;
+    }
+    const panel = ui.el("details", "turn-trace model-progress");
+    panel.dataset.traceKey = fromModel ? "summary-" : "processing";
+    if (liveStatus) {
+      panel.open = true;
+      panel.dataset.liveProgress = "";
+    }
+    const heading = ui.el("summary");
     heading.append(row);
-    panel.append(heading);
-    const info = ui.el("div", "model-progress-info");
-    if (value) {
-      info.append(ui.el("span", "", value.source === "codex" ? "Codex CLI" : "OpenAI Responses"));
-      if (value.truncated) info.append(ui.el("span", "", en ? "Recorded excerpt" : "Estratto registrato"));
-    }
-    if (startedAt && !value && !reasoningStartedAt) info.append(ui.el("span", "", (en ? "Task started at " : "Avvio attivit\xE0 alle ") + ui.time(startedAt)));
-    if (reasoningStartedAt) {
-      const label2 = value ? en ? "Started at " : "Inizio alle " : en ? "Reasoning started at " : "Inizio del ragionamento alle ";
-      info.append(ui.el("span", "", label2 + ui.time(reasoningStartedAt)));
-    }
-    if (!value && progress.contextTokens && progress.contextTokens > 0) {
-      const tokens = progress.contextTokens.toLocaleString(en ? "en" : "it");
-      info.append(ui.el("span", "", (en ? "Context \u2248 " : "Contesto \u2248 ") + tokens + (en ? " tokens" : " token")));
-    }
-    if (!value && !reasoningStartedAt && !total && measured) info.append(ui.el("span", "", (en ? "Reasoning time" : "Tempo di ragionamento") + " \xB7 " + measured));
-    if (total && !liveStatus) info.append(ui.el("span", "", (en ? "Recorded time" : "Durata registrata") + " \xB7 " + total));
-    if (info.childElementCount) panel.append(info);
-    if (value) {
-      const content2 = ui.el("div", "trace-summary");
-      content2.append(renderMarkdown(ui.document, value.text));
-      panel.append(content2);
-    }
+    list.setAttribute("aria-label", fromModel ? en ? "Model updates" : "Aggiornamenti del modello" : en ? "Observed actions" : "Azioni osservate");
+    panel.append(heading, list);
+    if (fromModel && summary?.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
   }
   function summaryDetails(summary, ui) {
@@ -12457,6 +12502,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     denied: ["Rifiutata", "Denied"],
     uncertain: ["Esito incerto", "Outcome uncertain"],
     reconciled: ["Riconciliata", "Reconciled"]
+  };
+  var outcomes = {
+    ...states,
+    pending: ["In attesa", "Pending"],
+    dispatched: ["Inviato", "Sent"],
+    succeeded: ["OK", "OK"],
+    failed: ["Errore", "Error"],
+    denied: ["Accesso negato", "Denied"],
+    cancelled: ["Interrotto", "Cancelled"],
+    canceled: ["Interrotto", "Cancelled"]
   };
   function evidenceOnExpand(row, id, runId, taskId, read, ui, render) {
     const en = ui.document.documentElement.lang === "en";
@@ -12824,7 +12879,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const request = message.role === "user";
     const assistant = message.role === "assistant";
     const service = message.source === "service";
-    const chatTask = assistant && ui.run?.mode === "chat" ? ui.run.tasks[0] : void 0;
+    const chatTask = assistant && !ui.previousAttempt && ui.run?.mode === "chat" ? ui.run.tasks.at(-1) : void 0;
     const antigravityVerification = !!chatTask && ui.run?.errorCode === ANTIGRAVITY_VERIFICATION_REQUIRED;
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
@@ -12892,7 +12947,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const activityLabel = english ? "Activity" : "Attivit\xE0";
     activity.setAttribute("aria-label", activityLabel);
     const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : void 0;
-    const actions = (message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions)?.filter((action) => !action.terminal);
+    const recorded = message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions;
+    const actions = recorded?.filter((action) => !action.terminal);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || actions?.some((action) => action.title === "web_search" && action.status === "running");
     const commandRunning = ui.run?.phase === "Lettura del terminale" || ui.run?.phase === "Esecuzione comando";
@@ -12902,12 +12958,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const summary = live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
     const progress = assistant && !service && ui.run?.mode !== "mission" ? modelActivity(ui, {
       summary,
-      reasoningStartedAt: started,
-      startedAt: chatTask?.startedAt,
-      contextTokens: chatTask?.context?.estimatedTokens,
-      thinkingMs: message.thinkingMs ?? chatTask?.thinkingMs ?? message.metrics?.thinkingMs ?? chatTask?.metrics?.thinkingMs,
-      durationMs: message.metrics?.durationMs ?? chatTask?.metrics?.durationMs,
-      liveStatus: live && (started || summary || chatTask?.startedAt) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, !!summary) : void 0
+      actions: recorded,
+      liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
     }) : void 0;
     const body = ui.el("div", "message-body message-content message-section");
     if (message.routingNotice === "cloud-quota-local" || message.routingNotice === "cloud-quota-alternative") {
@@ -13039,13 +13091,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       attachments.append(ui.el("h3", "message-section-title", title), files);
       article2.append(attachments);
     }
-    const footer = messageFooter(message, ui);
+    const metrics = message.metrics ?? ui.turnMetrics ?? chatTask?.metrics;
+    const thinkingMs = message.thinkingMs ?? metrics?.thinkingMs ?? chatTask?.thinkingMs;
+    const footer = messageFooter(message, ui, thinkingMs === void 0 ? metrics : { source: "provider", ...metrics, thinkingMs });
     if (footer) article2.append(footer);
     return article2;
   }
-  function messageFooter(message, ui) {
+  function messageFooter(message, ui, metrics) {
     const mission = message.runId && ui.run?.mode === "mission" ? ui.run : void 0;
-    const metrics = message.metrics ?? ui.turnMetrics;
     if (!ui.share && !mission && !metrics && !ui.turnContext && !ui.manageRun) return;
     const footer = ui.el("footer", "message-footer");
     const actions = ui.el("div", "message-footer-actions");
@@ -13136,11 +13189,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function progressLabel(run, task, en, writing, reasoning, summary) {
     const operations = run?.operations?.filter((op) => op.taskId === task?.id);
     if (operations?.some((op) => op.state === "awaiting_approval")) return en ? "Awaiting approval" : "In attesa di approvazione";
-    if (task?.status === "queued") return en ? "Waiting for model" : "In attesa del modello";
     if (run?.phase === "Ricerca sul web" || task?.actions?.some((a) => a.title === "web_search" && a.status === "running"))
       return en ? "Searching the web" : "Ricerca sul web";
+    if (run?.phase === "Lettura del terminale" || run?.phase === "Esecuzione comando") return en ? "Running in the terminal" : "Esecuzione nel terminale";
     if (operations?.some((op) => op.state === "running" || op.state === "dispatched") || task?.actions?.some((a) => a.status === "running" || a.status === "inProgress"))
       return en ? "Using tools" : "Uso degli strumenti";
+    if (task?.status === "queued") return en ? "Waiting for model" : "In attesa del modello";
     if (writing) return en ? "Writing reply" : "Scrittura della risposta";
     if (summary || task?.actions?.length) return en ? "In progress" : "In corso";
     if (reasoning) return en ? "Reasoning" : "Ragionamento in corso";
@@ -13162,12 +13216,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const summary = modelActivity(ui, {
         summary: task.reasoningSummary,
         taskLabel: task.label,
-        reasoningStartedAt: started,
-        startedAt: task.startedAt,
-        thinkingMs: task.thinkingMs ?? task.metrics?.thinkingMs,
-        durationMs: task.metrics?.durationMs,
-        contextTokens: task.context?.estimatedTokens,
-        liveStatus: live && (started || task.reasoningSummary || task.startedAt) ? progressLabel(run, task, en, !!task.output, !!started, !!task.reasoningSummary) : void 0
+        actions: task.actions,
+        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (summary) {
         summary.dataset.traceKey = "summary-" + task.id;
@@ -17697,24 +17747,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               task.reasoningSummary,
               task.reasoningStartedAt ?? reasoningStarts.get(task.id),
               task.thinkingMs,
-              task.metrics?.thinkingMs,
-              task.metrics?.durationMs,
+              task.metrics,
               !!task.output,
               task.worktree?.reviewArtifactId,
               task.worktree?.changedFiles,
-              task.actions,
-              task.context?.estimatedTokens
+              task.actions
             ]),
             run.webQuery,
             run.webResearch,
             run.phase,
             turnReceipts?.map((proof) => proof.id)
           ] : void 0;
+          const currentTask = run?.mode === "chat" ? run.tasks.at(-1) : void 0;
+          const previousAttempt = message.role === "assistant" && run?.mode === "chat" && lastTurnByRun.get(run.id) !== message.id;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
           const workspace = this.observedRunWorkspace(run);
           const key = JSON.stringify([
             message,
             restoreTurn,
+            previousAttempt,
             this.document.documentElement.lang,
             this.canWrite,
             this.data?.workbenchFeatures?.projectJourney,
@@ -17738,7 +17789,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ]);
           let rendered = this.renderedMessages.get(message.id);
           if (!rendered || rendered.key !== key) {
-            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, run?.mode === "chat" && run.tasks[0] ? reasoningStarts.get(run.tasks[0].id) : void 0, restoreTurn);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt);
             if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
             rendered = { key, element, workspace };
             this.renderedMessages.set(message.id, rendered);
@@ -17888,7 +17939,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
-    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false) {
+    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
@@ -17914,6 +17965,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         run,
         evidence,
         reasoningStartedAt,
+        previousAttempt,
         labels: this.labels,
         copyText: async (text) => {
           try {

@@ -10194,7 +10194,7 @@ var CodexBackend = class {
     const workspaceTools = request.workspaceTools;
     const toolNames = new Map(workspaceTools?.definitions.map((tool) => [`yed1z_${tool.name}`, tool]) ?? []);
     let workspaceCalls = 0;
-    const append2 = (id2, text2) => {
+    const append2 = (id2, text2, delta = false) => {
       if (!text2 || finished) return;
       textBytes += Buffer.byteLength(text2);
       if (textBytes > 8 * 1024 * 1024) {
@@ -10202,12 +10202,14 @@ var CodexBackend = class {
         return;
       }
       messages.set(id2, (messages.get(id2) ?? "") + text2);
-      if (!request.outputSchema) request.onEvent({ type: "text", text: text2 });
+      if (messagePhases.get(id2) === "commentary") {
+        if (delta) summaries.delta(id2, 0, text2);
+      } else if (!request.outputSchema) request.onEvent({ type: "text", text: text2 });
     };
     const observeMessage = (item, completed) => {
       const id2 = string2(item.id);
       if (item.type !== "agentMessage" || !id2) return;
-      if (request.outputSchema && typeof item.phase === "string") messagePhases.set(id2, item.phase);
+      if (typeof item.phase === "string") messagePhases.set(id2, item.phase);
       if (!completed) return;
       const text2 = typeof item.text === "string" ? item.text : messages.get(id2) ?? "";
       if (!messages.has(id2)) append2(id2, text2);
@@ -10219,7 +10221,9 @@ var CodexBackend = class {
         }
         messages.set(id2, text2);
       }
-      if (request.outputSchema) completedMessages.set(id2, { text: text2, phase: messagePhases.get(id2) });
+      const phase = messagePhases.get(id2);
+      if (phase === "commentary") summaries.item(id2, text2);
+      else if (request.outputSchema) completedMessages.set(id2, { text: text2, phase });
     };
     const finish = (turn) => {
       if (finished || string2(turn.id) !== turnId) return;
@@ -10282,7 +10286,7 @@ var CodexBackend = class {
         return;
       }
       if (method === "item/agentMessage/delta") {
-        append2(string2(params.itemId) || "assistant", string2(params.delta));
+        append2(string2(params.itemId) || "assistant", string2(params.delta), true);
       } else if (method === "item/reasoning/textDelta" || method === "item/reasoning/summaryPartAdded") {
         observeReasoning();
       } else if (method === "item/reasoning/summaryTextDelta") {
@@ -10502,7 +10506,8 @@ var CodexBackend = class {
       early.length = 0;
       if (turn.status !== "inProgress") finish(turn);
       await completion.promise;
-      let text2 = [...messages.values()].join("\n\n");
+      const answers = [...messages].filter(([id2]) => messagePhases.get(id2) !== "commentary").map(([, text3]) => text3);
+      let text2 = answers.join("\n\n");
       if (request.outputSchema) {
         const terminal3 = [...completedMessages.values()];
         const final = terminal3.filter((item) => item.phase === "final_answer").at(-1) ?? terminal3.filter((item) => item.phase === void 0).at(-1);
@@ -10512,7 +10517,7 @@ var CodexBackend = class {
       }
       return {
         text: text2,
-        ...webSearchCompleted && { webResearch: providerWebReceipt("Codex", [...webSources.values()].sort((a, b) => Number(b.retrieval === "page") - Number(a.retrieval === "page")).slice(0, 8), [...messages.values()].at(-1) ?? "") },
+        ...webSearchCompleted && { webResearch: providerWebReceipt("Codex", [...webSources.values()].sort((a, b) => Number(b.retrieval === "page") - Number(a.retrieval === "page")).slice(0, 8), answers.at(-1) ?? "") },
         sessionId: threadId,
         ...usage ? { usage } : {},
         reasoningSummary: summaries.snapshot(),
@@ -35076,11 +35081,17 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
         const pending = c.messages.filter((m) => m.runId === run.id && m.status === "streaming");
         for (const message of pending) {
           if (run.mode === "chat") {
+            const task = run.tasks.at(-1);
             if (["WORKSPACE_NOT_INSPECTED", "WORKSPACE_TOOL_UNAVAILABLE", "WORKSPACE_READ_REVOKED", "WORKSPACE_ACTION_PARTIAL"].includes(code)) {
               message.text = run.phase;
-              message.actions = run.tasks[0]?.actions;
-            } else if (message.source !== "service") message.text = run.tasks[0]?.output || message.text;
-            if (message.source !== "service") message.routeId = run.tasks[0]?.routeId ?? message.routeId;
+            } else if (message.source !== "service") message.text = task?.output || message.text;
+            if (task && message.source !== "service") {
+              message.routeId = task.routeId ?? message.routeId;
+              if (code !== "WORKSPACE_READ_REVOKED") {
+                message.reasoningSummary = task.reasoningSummary;
+                message.actions = task.actions;
+              }
+            }
             message.webResearch = this.observedWebResearch(run);
           }
           message.status = requested === "cancel" && !uncertain ? "cancelled" : "error";
