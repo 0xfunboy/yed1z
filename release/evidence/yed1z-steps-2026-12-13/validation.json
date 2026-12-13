@@ -169,5 +169,143 @@
     "a resumed chat follows the new task without overwriting earlier steps"
   ],
   "providerCoverage": "Simulated RPC, local fixtures and recorded activity. No live model calls in browser or desktop checks.",
-  "remoteRunnerBundleUnchanged": true
+  "remoteRunnerBundleUnchanged": true,
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "02b4bce9452aabf342e088064ea50411fb4851aa",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49096839230"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T10:12:17+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "9bd812cbb4bfbc2d32920f295d645a9c239472dee4d4e231346ba2a22209e19f",
+    "publicHealthDigest": "9bd812cbb4bfbc2d32920f295d645a9c239472dee4d4e231346ba2a22209e19f",
+    "apiHealthDigest": "9bd812cbb4bfbc2d32920f295d645a9c239472dee4d4e231346ba2a22209e19f",
+    "inferenceHealthDigest": "9bd812cbb4bfbc2d32920f295d645a9c239472dee4d4e231346ba2a22209e19f",
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T10:14:53+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T10:12:18+00:00",
+    "vsixSha256": "340325b280f8372ff7764a806a1f92968a5669e786b7acd8b4833775f5e3e918",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/02b4bce9452aabf342e088064ea50411fb4851aa/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "340325b280f8372ff7764a806a1f92968a5669e786b7acd8b4833775f5e3e918",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 1,
+        "listItemCount": 2,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 2,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 2,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "scope": "VS Code Linux in an isolated profile using the verified installed extension"
+  },
+  "releaseNotes": [
+    "Existing team windows were left open and will use the new assets on reload."
+  ]
 }
