@@ -6,6 +6,8 @@ Il candidato `e3916291fecd` dai sorgenti `095971b2f798` ha superato 1552 test, 7
 
 Installa il VSIX sul PC che esegue i comandi e ricarica VS Code. In Manuale conferma ogni comando nativo. Scegli Approvazioni → Automatica prima di inviare per autorizzare i comandi locali per tutta la richiesta senza altri popup. Il consenso è legato alla chat, alla cartella e alla connessione. I processi nativi possono usare la rete e file esterni alla cartella con i tuoi permessi. I runner SSH restano invariati.
 
+Il runtime `e3916291fecd` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche PowerShell su Windows in CI, consenso provato con API simulate. Ricarica le finestre già aperte.
+
 **13 dicembre 2026 · Ripresa dopo un comando interrotto**
 
 Il candidato `b7934bb9298c` dai sorgenti `166d0d868adc` ha superato 1537 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-command-recovery-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
