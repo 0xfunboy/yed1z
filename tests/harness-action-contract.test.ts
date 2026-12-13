@@ -8,6 +8,7 @@ import { defaultConfig, type Config } from '../src/config.ts';
 import type { Approval, Conversation, Evidence, ModelRoute, Run } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
+import { workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
 
@@ -143,6 +144,81 @@ test('manual chat executes a structured read with the bound path and byte hash, 
     assert.equal(run.spec?.serverScope?.serverId, f.destination.serverId);
 });
 
+test('older file receipts expose observed paths, excluding cursors and incomplete envelopes', () => {
+    const raw = JSON.stringify({targetId:'private-id',entries:[{path:'src',kind:'directory'}],nextCursor:'opaque'});
+    assert.deepEqual(workspaceToolExcerpt('list_files',raw), {output:'src/',outputTruncated:true});
+    assert.deepEqual(workspaceToolExcerpt('list_files','notes.txt\nNext page cursor: opaque'), {output:'notes.txt',outputTruncated:true});
+    assert.deepEqual(workspaceToolExcerpt('find_files','{"entries":[]}'), {output:'',outputTruncated:false});
+    assert.equal(workspaceToolExcerpt('find_files',raw.slice(0,20)), undefined);
+});
+
+test('chat records ordered, bounded display receipts without copying envelopes, hidden paths or credentials', async t => {
+    const first = 'Cerco la cartella.';
+    const second = 'Leggo il file.';
+    const f = await fixture(t, async request => {
+        const replies = request.messages.filter(message => message.role === 'tool').length;
+        if (replies === 0) return {...response('', [
+            {id:'list', name:'list_files', arguments:'{"directory":"src"}'},
+            {id:'find', name:'find_files', arguments:'{"query":"note","directory":"src"}'},
+        ]), reasoningSummary:{source:'codex', text:first, truncated:false}};
+        if (replies === 2) return {...response('', [
+            {id:'read', name:'read_file', arguments:'{"path":"src/note.txt","startLine":2,"endLine":3}'},
+            {id:'match', name:'search_files', arguments:'{"query":"Bearer sensitive-value","directory":"src"}'},
+        ]), reasoningSummary:{source:'codex', text:second, truncated:false}};
+        return response('Ricerca completata.');
+    });
+    await mkdir(path.join(f.workspace, 'src'));
+    await writeFile(path.join(f.workspace,'src','.env'), 'NEVER_DISPLAY');
+    await writeFile(path.join(f.workspace,'src','note.txt'),
+        'omitted line\n{"token":"private-value"} Bearer sensitive-value\n' + 'x'.repeat(2200));
+    const run = await f.done(await f.send('Verifica il materiale e dimmi cosa hai osservato.'));
+    assert.equal(run.status, 'succeeded', run.error);
+    const actions = run.tasks[0]!.actions!;
+    const persisted = await f.api('/api/conversations/' + f.conversation.id + '/window');
+    assert.deepEqual(persisted.data.messages.at(-1).actions, actions);
+    assert.deepEqual(actions.map(action => action.progressOffset), [first.length, first.length,
+        first.length + second.length + 2, first.length + second.length + 2]);
+    assert.deepEqual(actions.map(action => action.invocation), [
+        'list_files(directory="src")', 'find_files(query="note", directory="src")',
+        'read_file(path="src/note.txt", startLine=2, endLine=3)',
+        'search_files(query="Bearer [redacted]", directory="src")',
+    ]);
+    assert.equal(actions[0]!.output,'src/note.txt');
+    assert.equal(actions[1]!.output,'src/note.txt');
+    assert.equal(actions[2]!.output?.length, 2048);
+    assert.equal(actions[2]!.outputTruncated, true);
+    assert.match(actions[3]!.output!, /src\/note\.txt:2:/);
+    assert.doesNotMatch(JSON.stringify(actions), /private-value|sensitive-value|omitted line|\.env|workspacePath|targetId|nextCursor/);
+    assert.match(f.tools(run.id).find(item => item.title === 'read_file')!.output, /private-value/);
+});
+
+for (const approved of [false,true]) test('chat distinguishes command denial from a recorded nonzero exit, approved=' + approved, async t => {
+    const f = await fixture(t, async request => request.messages.some(message => message.role === 'tool')
+        ? response('Esito osservato.')
+        : response('', [{id:'check', name:'run_command', arguments:'{"recipeId":"check-exit"}'}]));
+    f.app.config.targets[0].commands.push({id:'check-exit',label:'Fixture check',
+        argv:[process.execPath,'-e','console.log("observed");process.exitCode=7']});
+    const accepted = await f.send('Verifica il materiale e dimmi cosa hai osservato.');
+    const pending = () => f.app.store.all<Approval>('approval').find(item => item.runId === accepted.id && item.status === 'pending');
+    await eventually(() => !!pending());
+    const action = f.app.store.require<Run>('run', accepted.id).tasks[0]!.actions![0]!;
+    assert.equal(action.invocation,'run_command(recipeId="check-exit")');
+    assert.equal(action.status,'running');
+    assert.equal(action.terminal,undefined);
+    assert.equal((await f.api('/api/approvals/' + pending()!.id, {approved})).status,200);
+    const run = await f.done(accepted);
+    const recorded = run.tasks[0]!.actions![0]!;
+    assert.equal(recorded.status, approved ? 'failed' : 'denied');
+    if (approved) {
+        assert.match(recorded.terminal!.command,/process\.exitCode=7/);
+        assert.equal(recorded.terminal!.exitCode,7);
+        assert.equal(recorded.terminal!.output,'observed\n');
+    } else {
+        assert.equal(recorded.terminal,undefined);
+        assert.match(recorded.output!, /denied/i);
+    }
+});
+
 test('manual write remains a proposal and another operator cannot approve a private conversation', async t => {
     const f = await fixture(t, async request => request.messages.some(message => message.role === 'tool')
         ? response('The decision was observed.')
@@ -160,7 +236,9 @@ test('manual write remains a proposal and another operator cannot approve a priv
     assert.ok([403, 404].includes(unauthorized.status), JSON.stringify(unauthorized.data));
     assert.equal(pending()?.id, proposal.id);
     assert.equal((await f.api(`/api/approvals/${proposal.id}`, { approved: false })).status, 200);
-    await f.done(accepted);
+    const run = await f.done(accepted);
+    assert.equal(run.tasks[0]?.actions?.[0]?.invocation, 'write_file(path="proposed.txt", …)');
+    assert.doesNotMatch(JSON.stringify(run.tasks[0]?.actions), /exact approved bytes/);
     await assert.rejects(readFile(path.join(f.workspace, 'proposed.txt')), { code: 'ENOENT' });
     assert.ok(f.tools(accepted.id).some(item => item.title === 'write_file' && !item.ok));
 });
@@ -296,6 +374,7 @@ test('a command timeout retains an uncertain effect and never triggers completio
     const run=await f.done(accepted);
     assert.notEqual(run.status,'succeeded');
     assert.equal(run.operations?.[0]?.state,'uncertain');
+    assert.equal(run.tasks[0]?.actions?.[0]?.status,'uncertain');
     assert.equal(f.calls.length,1);
     assert.equal(await readFile(path.join(f.workspace,'uncertain.txt'),'utf8'),'once\n');
     assert.equal(f.app.store.all<Approval>('approval').filter(item=>item.runId===run.id).length,1);

@@ -4,6 +4,13 @@ import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 
 const wire = '<tool_call>\n<function=web_search>\n<parameter=query>city gardens</parameter>\n</function>\n</tool_call>';
 
+function actionSteps(scope: ParentNode): HTMLDetailsElement {
+  const steps = scope.querySelectorAll<HTMLDetailsElement>('details.model-progress.message-tool-activity');
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0]!.querySelector('details'), null, 'The same disclosure shows both actions and their results');
+  return steps[0]!;
+}
+
 test('only bare legacy tool envelopes leave the local answer and clipboard', async t => {
   const api = new FixtureApi();
   const copied: string[] = [];
@@ -55,12 +62,13 @@ test('the chat shows observed tool state and sources without claiming private re
   Object.assign(answer, {runId: chat.id, text: '', status: 'streaming'});
   const {root, dom, app} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
-  const tools = () => reply().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
-  assert.match(reply().querySelector('.model-progress .progress-step')!.textContent!, /Ricerca sul web In corso/);
+  const tools = () => actionSteps(reply());
+  assert.match(tools().querySelector('summary')!.textContent!, /Passaggi/);
+  assert.equal(tools().querySelector('.trace-tool-header strong')?.textContent, 'Ricerca sul web');
+  assert.equal(tools().querySelector('.trace-tool-header .pill')?.textContent, 'In corso');
+  assert.equal(tools().querySelector('.trace-shell')?.textContent, 'web_search');
   assert.equal(reply().querySelector('.message-body'),null);
-  assert.match(tools().textContent!, /Ricerca sul webIn corso/);
-  assert.equal(tools().open, false);
-  tools().open = true;
+  assert.equal(tools().open, true);
   tools().querySelector('summary')!.focus();
 
   chat.tasks[0]!.actions![0]!.status = 'succeeded';
@@ -82,7 +90,7 @@ test('the chat shows observed tool state and sources without claiming private re
   assert.equal(sources.querySelector('.web-source-query')?.textContent, 'city gardens');
   assert.equal(sources.querySelector('a')?.hostname, 'garden.example');
   assert.doesNotMatch(sources.textContent!, /Invalid source|Private address|Loopback address/);
-  assert.equal(reply().querySelector('[data-trace-key^="summary-"]'), null);
+  assert.equal(reply().querySelectorAll('.model-progress').length, 1);
   chat.webQuery = 'new topic';
   await app.refresh();
   assert.equal(reply().querySelector('.message-web-sources'), null);
@@ -130,7 +138,7 @@ test('mission workspace changes appear before the answer, persist across updates
   task.actions = [{title:'read_file',status:'succeeded',evidenceId:'other'}];
   api.state.runs.push(run);
   const original = api.request.bind(api);
-  let requests = 0;
+  let requests = 0, toolRequests = 0;
   api.request = async function<T>(method: string, path: string, body?: any): Promise<T> {
     if (path === '/api/evidence/proof') {
       requests++;
@@ -139,10 +147,15 @@ test('mission workspace changes appear before the answer, persist across updates
         {patch:{path:'src/work.ts',text:'--- /dev/null\n+++ b/src/work.ts\n@@ -0,0 +1 @@\n+hello\n'}},
       ]}} as T;
     }
-    if (path === '/api/evidence/other') return {id:'other',runId:'other-run',taskId:task.id,output:'foreign output'} as T;
+    if (path === '/api/evidence/other') {
+      toolRequests++;
+      if (toolRequests === 1) return {id:'other',runId:'other-run',taskId:task.id,output:'foreign output'} as T;
+      if (toolRequests === 2) return {id:'other',runId:run.id,taskId:run.tasks[0]!.id,output:'foreign output'} as T;
+      return {id:'other',runId:run.id,taskId:task.id,output:'Recorded output'} as T;
+    }
     return original<T>(method,path,body);
   };
-  const {root,app} = await setup(t,api);
+  const {root,app,flush} = await setup(t,api);
   const panel = () => root.querySelector<HTMLElement>('.mission-turn-activity')!;
   const file = () => panel().querySelector<HTMLDetailsElement>('.turn-file-diff')!;
   assert.match(file().textContent!,/src\/work.tsCreato/);
@@ -158,22 +171,76 @@ test('mission workspace changes appear before the answer, persist across updates
   assert.equal(root.querySelectorAll('.mission-turn-activity').length,1);
   assert.equal(file().open,true);
   assert.equal(requests,1);
-  panel().querySelector<HTMLDetailsElement>('.trace-tool-receipt')!.open = true;
-  await new Promise(resolve => setTimeout(resolve,30));
-  assert.match(panel().textContent!, /Ricevuta non disponibile/);
-  assert.doesNotMatch(panel().textContent!, /foreign output/);
+  const steps = actionSteps(panel());
+  assert.equal(steps.open,false);
+  assert.equal(toolRequests,0);
+  assert.ok(steps.querySelector('summary')!.textContent!.includes(task.label));
+  steps.querySelector('summary')!.click();
+  for (const attempt of [1,2]) {
+    await flush();
+    assert.equal(toolRequests,attempt);
+    assert.match(steps.textContent!, /Ricevuta non disponibile/);
+    assert.doesNotMatch(steps.textContent!, /foreign output/);
+    steps.querySelector<HTMLButtonElement>('.trace-load')!.click();
+  }
+  await flush();
+  assert.equal(steps.querySelector('.trace-output')?.textContent,'Recorded output');
+  assert.equal(steps.querySelector('.trace-load'),null);
+  assert.equal(requests,1);
 });
 
 test('older chat turns retain saved terminal receipts when the run is outside the current history page', async t => {
   const api = new FixtureApi();
+  const copied: string[] = [];
+  Object.assign(api, {copyText: (text: string) => copied.push(text)});
   const reply = api.state.conversations[0]!.messages[1]!;
   Object.assign(reply,{runId:'older',actions:[{title:'pwd',kind:'command',status:'succeeded',
     terminal:{command:'pwd',cwd:'/workspace',output:'/workspace\n',outputTruncated:false,exitCode:0}}]});
   const {root} = await setup(t,api);
-  const saved = root.querySelector('[data-message-id="m2"] [data-trace-key="execution"]')!;
+  const message = root.querySelector('[data-message-id="m2"]')!;
+  const saved = actionSteps(message);
+  assert.equal(saved.open,false);
+  saved.querySelector('summary')!.click();
   assert.equal(saved.querySelector('.trace-shell')?.textContent,'pwd');
+  assert.equal(saved.querySelector('.trace-output')?.textContent,'/workspace\n');
+  saved.querySelector<HTMLButtonElement>('.trace-copy-command')!.click();
+  saved.querySelector<HTMLButtonElement>('.trace-copy-output')!.click();
+  assert.deepEqual(copied,['pwd','/workspace\n']);
   assert.match(saved.textContent!,/exit 0/);
   assert.doesNotMatch(saved.textContent!,/Codex CLI/);
+  assert.equal(message.querySelector('[data-trace-key="execution"]'),null);
+});
+
+test('a pending receipt survives an unrelated update and cannot replace a different action', async t => {
+  const api = new FixtureApi();
+  const reply = api.state.conversations[0]!.messages[1]!;
+  reply.runId = 'older';
+  reply.actions = [{title:'read_file',status:'succeeded',evidenceId:'first'}];
+  const request = api.request.bind(api);
+  const first = Promise.withResolvers<string>();
+  const reads: string[] = [];
+  api.request = async function<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/api/evidence/')) return request<T>(method,path,body);
+    const id = path.split('/').at(-1)!;
+    reads.push(id);
+    return {id,runId:reply.runId,output:id === 'first' ? await first.promise : 'New output'} as T;
+  };
+  const {root,app,flush} = await setup(t,api);
+  actionSteps(root).querySelector('summary')!.click();
+  await flush();
+  assert.deepEqual(reads,['first']);
+  reply.text += ' Updated.';
+  await app.refresh();
+  await flush();
+  assert.deepEqual(reads,['first']);
+  reply.actions[0]!.evidenceId = 'second';
+  await app.refresh();
+  await flush();
+  first.resolve('Late output');
+  await flush();
+  assert.deepEqual(reads,['first','second']);
+  assert.equal(actionSteps(root).querySelector('.trace-output')?.textContent,'New output');
+  assert.doesNotMatch(actionSteps(root).textContent!,/Late output/);
 });
 
 test('archived mission activity loads on demand for the matching owner, project and conversation', async t => {
@@ -241,24 +308,38 @@ for (const native of [false, true]) test('editor replies retain the recorded pat
     routes:project.routes,verifyRecipeIds:[]};
   run.tasks[0]!.actions = [{title:'run_command',status:'succeeded',evidenceId:'pc-command'}];
   const request = api.request.bind(api);
+  let reads = 0;
   api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
-    if (url === '/api/evidence/pc-command') return {id:'pc-command',runId:run.id,taskId:run.tasks[0]!.id,
-      details:{execution:[{targetId:run.spec!.targetId,terminal:{command:'pwd',cwd:path,exitCode:0}}]}} as T;
+    if (url === '/api/evidence/pc-command') {
+      reads++;
+      return {id:'pc-command',runId:run.id,taskId:run.tasks[0]!.id,
+        details:{execution:[{targetId:run.spec!.targetId,terminal:{command:'pwd',cwd:path,exitCode:0,output:path,outputTruncated:false}}]}} as T;
+    }
     return request<T>(method,url,body);
   };
   api.state.runs.push(run);
   Object.assign(api.state.conversations[0]!.messages[1]!,{runId:run.id,status:'complete'});
-  const {root,app,setLanguage} = await setup(t, api);
+  const {root,app,setLanguage,flush} = await setup(t, api);
   const checkLocation = async (label: string) => {
     const workspace = label + ' · ' + path;
     assert.equal(root.querySelector('[data-message-id="m2"] .turn-workspace')?.textContent,workspace);
-    await new Promise(resolve => setTimeout(resolve,30));
-    assert.equal(root.querySelector('.trace-command-meta')?.textContent,workspace + ' · exit 0');
+    await flush();
+    const steps = actionSteps(root);
+    assert.equal(steps.open,true);
+    assert.equal(steps.querySelector('.trace-command-meta')?.textContent,workspace + ' · exit 0');
+    assert.equal(steps.querySelector('.trace-shell')?.textContent,'pwd');
+    assert.equal(steps.querySelector('.trace-output')?.textContent,path);
   };
-  root.querySelector<HTMLDetailsElement>('.trace-tool-receipt')!.open = true;
+  assert.equal(actionSteps(root).open,false);
+  assert.equal(reads,0);
+  actionSteps(root).querySelector('summary')!.click();
   await checkLocation('Questo PC · DESKTOP-WORK');
+  assert.equal(reads,1);
+  assert.equal(actionSteps(root).querySelector('.trace-command-label')?.textContent,'Comando');
   setLanguage('en');
   await checkLocation('This PC · DESKTOP-WORK');
+  assert.equal(actionSteps(root).querySelector('.trace-command-label')?.textContent,'Command');
+  assert.match(actionSteps(root).querySelector('summary')!.textContent!,/Steps/);
   project.editorFolder = {...project.editorFolder,device:'b'.repeat(64),host:'LAPTOP'};
   await app.refresh();
   await checkLocation('VS Code');
@@ -277,7 +358,16 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   transcript[0]!.attachmentIds = ['doc1'];
   const answer = transcript[1]!;
   Object.assign(answer, {runId:run.id,status:'complete',text:'Fatto! Ho letto e modificato tutti i file.'});
-  const {root,app,setLanguage} = await setup(t, api);
+  const requestApi = api.request.bind(api);
+  let reads = 0;
+  api.request = async function<T>(method: string,path: string,body?: unknown): Promise<T> {
+    if (path === '/api/evidence/same-proof') {
+      reads++;
+      return {id:'same-proof',runId:run.id,taskId:run.tasks[0]!.id,output:'File contents'} as T;
+    }
+    return requestApi<T>(method,path,body);
+  };
+  const {root,app,setLanguage,flush} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
   const panel = () => reply().querySelector<HTMLElement>('.message-evidence > .message-section.message-activity-panel')!;
@@ -307,7 +397,8 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   run.status = 'succeeded'; answer.status = 'complete';
   delete run.tasks[0]!.error;
 
-  run.tasks[0]!.actions = [{title:'read_file',kind:'tool',status:'succeeded',evidenceId:'same-proof'}];
+  const invocation = 'read_file({"path":"src/main.ts"})';
+  run.tasks[0]!.actions = [{title:'read_file',kind:'tool',status:'succeeded',evidenceId:'same-proof',invocation}];
   run.operations = [{id:'operation',taskId:run.tasks[0]!.id,kind:'write',state:'succeeded',label:'write_file',
     digest:'proof',startedAt:now,evidenceId:'same-proof'}];
   api.state.projects[0]!.workspace = 'changed-after-turn';
@@ -315,15 +406,20 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.match(summary().textContent!,/1 azione con ricevuta/);
   assert.doesNotMatch(summary().textContent!,/2 azioni/);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/\/home\/operator\/original/);
-  const details = panel().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
+  const details = actionSteps(panel());
   assert.equal(summary().closest('.message-activity-panel'),panel());
   assert.equal(summary().querySelector('.operation-summary-details'),null);
+  assert.equal(panel().querySelector('[data-trace-key="execution"]'),null);
+  assert.equal(reads,0);
   const disclosure = details.querySelector('summary')!;
   disclosure.focus();
   disclosure.click();
   assert.equal(details.open,true);
   assert.equal(root.ownerDocument.activeElement,disclosure);
-  assert.equal(api.calls.filter(call=>call.path.startsWith('/api/evidence/')).length,0);
+  await flush();
+  assert.equal(reads,1);
+  assert.equal(details.querySelector('.trace-shell')?.textContent,invocation);
+  assert.equal(details.querySelector('.trace-output')?.textContent,'File contents');
 
   run.status = 'failed'; answer.status = 'error';
   await app.refresh();
@@ -333,7 +429,11 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(summary().closest('.message-activity-panel'),panel());
   assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
   assert.ok(panel().querySelector('.chat-failure'));
-  assert.equal(panel().querySelector<HTMLDetailsElement>('.message-tool-activity')?.open,true);
+  assert.equal(actionSteps(panel()).open,true);
+  assert.equal(root.ownerDocument.activeElement,actionSteps(panel()).querySelector('summary'));
+  await flush();
+  assert.equal(actionSteps(panel()).querySelector('.trace-output')?.textContent,'File contents');
+  assert.equal(reads,1);
 
   run.tasks[0]!.actions![0]!.status = 'denied';
   run.operations[0]!.state = 'uncertain';

@@ -343,6 +343,12 @@ export interface ChatMessageAction {
     evidenceId?: string;
     title: string;
     kind?: 'command' | 'tool' | 'file' | 'status';
+    /** UTF-16 length of the public summary at the first observation of this action. */
+    progressOffset?: number;
+    /** Display-only, bounded workspace tool call and result. A terminal receipt takes precedence. */
+    invocation?: string;
+    output?: string;
+    outputTruncated?: boolean;
     terminal?: import('./shared/turn-trace.ts').TerminalReceipt;
     detail?: string;
     status?: string;

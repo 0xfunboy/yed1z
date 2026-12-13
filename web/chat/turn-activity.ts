@@ -1,11 +1,12 @@
+import { actionPreview, loadStepOutputs, terminalRow } from './action-preview.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
-import { redactSensitiveText, type ProviderSummary, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
+import type { ProviderSummary } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
 
-type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'>;
+type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName'>> & { copyText?(text: string): Promise<void> };
 export interface TraceAccess {
     askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
     targetName?(id: string): string | undefined;
@@ -13,6 +14,8 @@ export interface TraceAccess {
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
 interface Progress {
+    runId?: string;
+    taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
     liveStatus?: string;
@@ -43,51 +46,39 @@ function publicSteps(ui: Controls, text: string, list: HTMLElement) {
     if (heading) append(heading);
 }
 
-const toolNames = new Map<string, [string,string]>([
-    ['read_file',['Lettura file','Reading file']], ['list_files',['Esplorazione cartella','Browsing folder']],
-    ['find_files',['Ricerca file','Finding files']], ['search_files',['Ricerca nel codice','Searching code']],
-    ['write_file',['Scrittura file','Writing file']], ['apply_patch',['Modifica del codice','Editing code']],
-    ['fileChange',['Modifica file','Editing files']], ['run_command',['Comando nel terminale','Terminal command']],
-    ['web_search',['Ricerca sul web','Web search']], ['open_web_source',['Consultazione fonte web','Reading web source']],
-    ['read_turn_evidence',['Verifica dei risultati','Checking results']],
-]);
-
-/** Use observed operations when a provider has no public updates. Never repeat
- * arbitrary commands, arguments, private text or tool output as a step. */
-function observedSteps(ui: Controls, actions: readonly ChatMessageAction[], list: HTMLElement, en: boolean, live: boolean) {
-    for (const action of actions) {
-        if (action.kind === 'status') continue;
-        const [name, path] = action.title.replace(/^yed1z_/, '').split(' · ', 2);
-        const tool = action.kind === 'command' || action.terminal ? 'run_command'
-            : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
-        const label = toolNames.get(tool) ?? (action.kind === 'file' ? ['Operazione su file','File operation']
-            : action.kind === 'tool' ? ['Uso dello strumento','Tool use'] : undefined);
-        if (!label) continue;
-        const item = ui.el('li','progress-step');
-        item.append(ui.el('span','',label[en ? 1 : 0]));
-        if (path && ['list_files','read_file','write_file'].includes(tool))
-            item.append(' ', ui.el('code','',redactSensitiveText(path).slice(0,300)));
-        const state = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
-        if (state && Object.hasOwn(outcomes, state)) {
-            const pending = ['pending','dispatched','running','awaiting_approval'].includes(state);
-            item.dataset.state = pending && !live ? 'uncertain' : state;
-            item.append(' ', ui.el('small','progress-outcome',outcomes[item.dataset.state][en ? 1 : 0]));
-        }
-        list.append(item);
-    }
-}
-
 export function hasPublicProgress(summary?: ProviderSummary): summary is ProviderSummary {
     return (summary?.source === 'codex' || summary?.source === 'openai-responses') && !!summary.text.trim();
 }
 
-export function modelActivity(ui: Controls, {summary, actions, liveStatus, taskLabel}: Progress): HTMLElement | undefined {
-    const en = ui.document.documentElement.lang === 'en';
+/** The coordinator records where each action occurred in the public text.
+ * Without that marker, retain recorded order after the updates rather than
+ * guessing a relationship from the prose. */
+function stepList(ui: Controls, progress: Progress) {
     const list = ui.el('ol','trace-summary');
-    if (hasPublicProgress(summary)) publicSteps(ui, summary.text, list);
-    const fromModel = list.childElementCount > 0;
-    if (!fromModel && actions) observedSteps(ui, actions, list, en, !!liveStatus);
-    const count = list.childElementCount;
+    const text = hasPublicProgress(progress.summary) ? progress.summary.text : '';
+    let start = 0;
+    for (const action of progress.actions ?? []) {
+        if (action.kind === 'status') continue;
+        const offset = action.progressOffset;
+        const end = offset !== undefined && Number.isSafeInteger(offset) && offset >= start && offset <= text.length
+            ? offset : text.length;
+        if (end > start) publicSteps(ui, text.slice(start, end), list);
+        start = end;
+        const entry = ui.el('li','progress-record');
+        entry.append(actionPreview(ui,action,progress));
+        list.append(entry);
+    }
+    if (start < text.length) publicSteps(ui,text.slice(start),list);
+    const updates = list.querySelectorAll(':scope > .progress-step').length;
+    if (!updates) for (const entry of list.children) entry.classList.add('progress-step');
+    return {list, updates};
+}
+
+export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
+    const {summary, liveStatus, taskLabel} = progress;
+    const en = ui.document.documentElement.lang === 'en';
+    const {list, updates} = stepList(ui,progress);
+    const count = updates || list.childElementCount;
     if (!count && !liveStatus) return;
     const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
@@ -106,43 +97,29 @@ export function modelActivity(ui: Controls, {summary, actions, liveStatus, taskL
         return pending;
     }
     const panel = ui.el('details', 'turn-trace model-progress');
-    panel.dataset.traceKey = fromModel ? 'summary-' : 'processing';
+    panel.dataset.traceKey = updates ? 'summary-' : 'processing';
+    const heading = ui.el('summary');
+    heading.append(row);
+    list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
+    panel.append(heading,list);
+    if (progress.actions?.length) {
+        panel.classList.add('message-tool-activity');
+        loadStepOutputs(panel);
+    }
     if (liveStatus) {
         panel.open = true;
         panel.dataset.liveProgress = '';
     }
-    const heading = ui.el('summary');
-    heading.append(row);
-    list.setAttribute('aria-label', fromModel ? (en ? 'Model updates' : 'Aggiornamenti del modello')
-        : (en ? 'Observed actions' : 'Azioni osservate'));
-    panel.append(heading,list);
-    if (fromModel && summary?.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
+    if (updates && summary?.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
 export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLElement | undefined {
     return modelActivity(ui, {summary});
 }
-export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
-    const en = ui.document.documentElement.lang === 'en';
-    const row = ui.el('div', 'trace-command');
-    const metadata = [source, receipt.cwd, typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
-    if (metadata) row.append(ui.el('small', 'trace-command-meta', metadata));
-    row.append(ui.el('span', 'trace-command-label', en ? 'Command' : 'Comando'),
-        ui.el('pre', 'trace-shell', receipt.command));
-    if (receipt.output?.length) row.append(ui.el('span', 'trace-command-label', 'Output'), ui.el('pre', 'trace-output', receipt.output));
-    else row.append(ui.el('small', 'fine-print', receipt.output === undefined ? (en ? 'Output unavailable' : 'Output non comunicato') : (en ? 'No output' : 'Nessun output')));
-    if (receipt.outputTruncated) row.append(ui.el('small', 'fine-print', en ? 'Showing the end of the recorded output.' : 'È visibile la parte finale dell’output.'));
-    return row;
-}
 const states: Record<string, [string, string]> = {
     dispatched: ['Inviata', 'Dispatched'], awaiting_approval: ['In attesa di approvazione', 'Awaiting approval'],
     running: ['In corso', 'Running'], succeeded: ['Riuscita', 'Succeeded'], failed: ['Fallita', 'Failed'],
     denied: ['Rifiutata', 'Denied'], uncertain: ['Esito incerto', 'Outcome uncertain'], reconciled: ['Riconciliata', 'Reconciled'],
-};
-const outcomes: typeof states = {
-    ...states, pending: ['In attesa','Pending'], dispatched: ['Inviato','Sent'],
-    succeeded: ['OK','OK'], failed: ['Errore','Error'], denied: ['Accesso negato','Denied'],
-    cancelled: ['Interrotto','Cancelled'], canceled: ['Interrotto','Cancelled'],
 };
 /** Resolve each receipt on demand and bind it to the displayed turn and task. */
 export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: string, taskId: string | undefined,
@@ -200,20 +177,14 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
     return row;
 }
 
-export function savedTerminalDetails(actions: ChatMessageAction[] | undefined, ui: Controls): HTMLElement | undefined {
-    const commands = actions?.filter(action => action.terminal);
-    if (!commands?.length) return;
-    const panel = ui.el('details', 'turn-trace'); panel.dataset.traceKey = 'execution';
-    panel.append(ui.el('summary', '', ui.document.documentElement.lang === 'en' ? 'Terminal' : 'Terminale'));
-    for (const action of commands) panel.append(terminalRow(action.terminal!, ui, action.status ?? ''));
-    return panel;
-}
-export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask, separateFiles = false): HTMLElement | undefined {
+export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask, separateFiles = false, shown?: readonly ChatMessageAction[]): HTMLElement | undefined {
     const en = ui.document.documentElement.lang === 'en';
     const tasks = onlyTask ? [onlyTask] : run.tasks;
-    const operations = (run.operations ?? []).filter(op => (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind) && !(separateFiles && op.kind === 'write' && op.fileChanges?.length));
+    const displayed = new Set(shown?.map(action=>action.evidenceId).filter(Boolean));
+    const operations = (run.operations ?? []).filter(op => !(op.evidenceId && displayed.has(op.evidenceId) && !op.fileChangesUnavailable) &&
+        (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind) && !(separateFiles && op.kind === 'write' && op.fileChanges?.length));
     const operationReceipts = new Set(operations.map(operation => operation.evidenceId).filter(Boolean));
-    const native = tasks.flatMap(task => (task.actions ?? [])
+    const native = shown ? [] : tasks.flatMap(task => (task.actions ?? [])
         .filter(action => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId)))
         .map(action => ({task, action})));
     const patches = new Map<string,string>();

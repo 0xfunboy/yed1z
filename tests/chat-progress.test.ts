@@ -30,7 +30,8 @@ for (const native of [false,true]) test('model activity follows the current turn
     heading.click();
     assert.ok(!panel().open);
     task.reasoningSummary = {source:'codex',text:'Ho verificato **`app.ts`**.',truncated:false};
-    task.actions = [{title:'read_file',status:'succeeded'}];
+    task.actions = [{title:'read_file',status:'succeeded',progressOffset:task.reasoningSummary.text.length,
+        invocation:'read_file(path="app.ts")', output:'export const answer = 42;'}];
     api.emit({type:'task.summary_updated', runId:run.id, taskId:task.id});
     await app.refresh();
     assert.ok(!panel().open);
@@ -45,7 +46,10 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.match(panel().textContent!,/Confronto i test/);
     assert.equal(reply().querySelector('.message-body')?.textContent,answer.text);
     assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
-    assert.equal(panel().parentElement,reply().querySelector('.message-tool-activity')?.parentElement);
+    assert.equal(panel(),reply().querySelector('.message-tool-activity'));
+    assert.equal(panel().querySelector('.trace-summary > .progress-step + .progress-record + .progress-step')?.textContent,'Confronto i test.');
+    assert.equal(panel().querySelector('.trace-shell')?.textContent,'read_file(path="app.ts")');
+    assert.equal(panel().querySelector('.trace-output')?.textContent,'export const answer = 42;');
     run.status = task.status = 'succeeded';
     answer.status = 'complete';
     answer.reasoningSummary = task.reasoningSummary;
@@ -85,19 +89,57 @@ test('observed steps use outcomes and safe labels across local, native and archi
     const api = new FixtureApi();
     const answer = api.state.conversations[0]!.messages[1]!;
     answer.actions = [
-        {title:'yed1z_read_file · src/app.ts',kind:'tool',status:'completed',detail:'RAW OUTPUT'},
-        {title:'RAW COMMAND',kind:'command',status:'failed',terminal:{command:'RAW COMMAND',output:'RAW OUTPUT',outputTruncated:false}},
+        {title:'yed1z_read_file · src/app.ts',kind:'tool',status:'completed',output:'const result = true;'},
+        {title:'bash',kind:'command',status:'failed',terminal:{command:'bash verify.sh --token secret123',
+            output:'\u001b[31merror\u001b[0m\nBearer secret456',outputTruncated:true,cwd:'/workspace',exitCode:1}},
         {title:'write_file · src/index.ts',kind:'tool',status:'denied'},
-        {title:'search_files · RAW QUERY',status:'running'},
+        {title:'search_files · config',status:'running'},
         {title:'RAW STATUS',kind:'status'},
     ];
     const {root} = await setup(t,api);
     const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .model-progress')!;
     assert.equal(panel.open,false);
-    assert.deepEqual(Array.from(panel.querySelectorAll('.progress-step'),s=>s.textContent),[
-        'Lettura file src/app.ts OK','Comando nel terminale Errore','Scrittura file src/index.ts Accesso negato','Ricerca nel codice Esito incerto',
-    ]);
-    assert.doesNotMatch(panel.textContent!,/RAW|In corso/);
+    assert.deepEqual(Array.from(panel.querySelectorAll('.progress-step .pill'),s=>s.textContent),
+        ['Completato','Errore','Rifiutato','Esito incerto']);
+    assert.equal(panel.querySelector('.trace-command .trace-shell')?.textContent,'bash verify.sh --token [redacted]');
+    assert.equal(panel.querySelector('.trace-command .trace-output')?.textContent,'error\nBearer [redacted]');
+    assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
+    assert.match(panel.textContent!,/Output parziale/);
+    assert.match(panel.textContent!,/Operazione non eseguita/);
+    assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
+});
+
+test('legacy paths display without runner metadata, preserve empty output and hide revoked actions', async t => {
+    const api = new FixtureApi();
+    const run = runFixture('succeeded');
+    run.mode = 'chat';
+    const task = run.tasks[0]!;
+    run.tasks = [task];
+    task.actions = [
+        {title:'find_files · defi',evidenceId:'found',kind:'tool',status:'succeeded'},
+        {title:'list_files · src',kind:'tool',status:'succeeded',output:''},
+    ];
+    task.reasoningSummary = {source:'codex',text:'Cerco i file.',truncated:false};
+    api.state.runs.push(run);
+    api.state.conversations[0]!.messages[1]!.runId=run.id;
+    const original = api.request.bind(api);
+    api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
+        if (url === '/api/evidence/found') return {id:'found',runId:run.id,taskId:task.id,
+            output:JSON.stringify({entries:[{path:'src/defi',kind:'directory'}],nextCursor:'internal123',serverId:'node12'})} as T;
+        return original<T>(method,url,body);
+    };
+    const {root,app,flush} = await setup(t,api);
+    const panel = root.querySelector<HTMLDetailsElement>('.model-progress')!;
+    panel.open = true;
+    await flush();
+    assert.equal(panel.querySelector('.trace-output')?.textContent,'src/defi/');
+    assert.match(panel.textContent!,/Nessun output/);
+    assert.doesNotMatch(panel.textContent!,/internal123|node12/);
+    run.status = 'failed';
+    run.errorCode = 'WORKSPACE_READ_REVOKED';
+    await app.refresh();
+    assert.equal(root.querySelector('.model-progress'),null);
+    assert.doesNotMatch(root.textContent!,/Cerco i file|src\/defi/);
 });
 
 test('public steps preserve headings, list nesting and code without parsing literal HTML', async t => {

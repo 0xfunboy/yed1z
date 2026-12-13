@@ -164,7 +164,7 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
     const previous = observations.filter(item=>item.title==='search_web');
     const represented = new Set(previous.map(item=>(item.details?.webResearch as WebResearch|undefined)?.evidenceId));
     const eagerSearches = observations.filter(item=>item.title==='Ricerca sul web' && !represented.has(item.id)).length;
-    const activity: ChatMessageAction = {kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running'};
+    const activity: ChatMessageAction = {kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
     (task.actions ??= []).push(activity);
     this.emit(run,'tool.started',activity.title,{action:action.provenance},task.id);
     let selected: RouteReservation | undefined;
@@ -217,7 +217,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     const research = archived;
     let number = parsed?.source;
     this.assertExecutionAuthority(run);
-    const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running'};
+    const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
     (task.actions ??= []).push(action);
     this.store.put('run',run);
     this.emit(run,'tool.started',action.title,undefined,task.id);

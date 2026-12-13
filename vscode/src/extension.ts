@@ -13,6 +13,7 @@ import { EditorSessions } from './editor-session.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles } from './desktop-files.ts';
 import { classifyRequest } from '../../src/shared/intent.ts';
+import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
@@ -242,9 +243,12 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if(typeof message.name!=='string'||typeof message.content!=='string'||Buffer.byteLength(message.content)>16_000_000)throw new Error('File da esportare non valido o troppo grande.');
         const name=path.basename(message.name.replace(/\\/g,'/')).replace(/[\x00-\x1f\x7f]/g,'').slice(0,180);
         if(!name||name==='.'||name==='..')throw new Error('Nome del file non valido.');
+        const image = typeof message.mime === 'string' && message.mime.startsWith('image/') ? message.mime : undefined;
+        if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
+          throw new Error('Immagine non valida per questo formato.');
         const destination=await vscode.window.showSaveDialog({title:'Salva esportazione YED1Z',defaultUri:vscode.Uri.file(name)});
         if(!destination){await this.post({type:'savedFile',ok:false,error:'Esportazione annullata.'});return;}
-        await vscode.workspace.fs.writeFile(destination,Buffer.from(message.content,'utf8'));
+        await vscode.workspace.fs.writeFile(destination,Buffer.from(message.content,image ? 'base64' : 'utf8'));
         await this.post({type:'savedFile',ok:true});
       }catch(error){await this.post({type:'savedFile',ok:false,error:error instanceof Error?error.message:'Esportazione non riuscita.'});}return;
     }

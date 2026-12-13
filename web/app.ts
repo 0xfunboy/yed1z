@@ -2948,7 +2948,7 @@ export class ControlRoom {
           let previous = this.renderedMessages.get(id);
           if (!previous || previous.key !== activityRevision) {
             const element = missionActivity(run,turnReceipts ?? [], {
-              ...this.viewControls(), openArtifact:this.openArtifact.bind(this),
+              ...this.viewControls(), openArtifact:this.openArtifact.bind(this), copyText:this.copyChatText.bind(this),
               askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
               targetName:id => this.serverLabels.runTarget(run,id),
               readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
@@ -3107,15 +3107,9 @@ export class ControlRoom {
       workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
       localInference: inference?.origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, previousAttempt, labels: this.labels,
-      copyText: async text => {
-        try {
-          if (this.api.copyText) await this.api.copyText(text);
-          else await this.document.defaultView!.navigator.clipboard.writeText(text);
-        } catch {
-          throw new Error(this.english ? 'Clipboard unavailable. Select the text and copy it manually.' : 'Appunti non disponibili. Seleziona il testo e copialo manualmente.');
-        }
-        this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
-      },
+      copyText: this.copyChatText.bind(this),
+      saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : undefined,
+      readArtifact: id => this.api.request<Artifact & {content:string}>('GET','/api/artifacts/' + encodeURIComponent(id)),
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       targetName: id => this.serverLabels.runTarget(run,id),
       askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
@@ -3128,6 +3122,16 @@ export class ControlRoom {
       } : undefined,
       manageRun: manageRun ? () => this.runAccessDialog(run) : undefined,
     });
+  }
+
+  private async copyChatText(text: string): Promise<void> {
+    try {
+      if (this.api.copyText) await this.api.copyText(text);
+      else await this.document.defaultView!.navigator.clipboard.writeText(text);
+    } catch {
+      throw new Error(this.english ? 'Clipboard unavailable. Select the text and copy it manually.' : 'Appunti non disponibili. Seleziona il testo e copialo manualmente.');
+    }
+    this.toast(this.english ? 'Copied to clipboard' : 'Copiato negli appunti');
   }
 
   private async restoreTurnActivity(chat: Conversation, message: ChatMessage): Promise<void> {

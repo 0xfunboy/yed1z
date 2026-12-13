@@ -1,8 +1,9 @@
+import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
 import { operationSummary } from './operation-summary.ts';
-import { evidenceOnExpand, hasPublicProgress, modelActivity, savedTerminalDetails, terminalRow, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses } from '../agents/status.ts';
-import type { Artifact, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
+import type { Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
@@ -25,6 +26,8 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   previousAttempt?: boolean;
   labels: Record<string, string>;
   downloadArtifact(artifact: Artifact): Promise<void>;
+  readArtifact?(id: string): Promise<Artifact & {content: string}>;
+  saveInlineImage?(name: string, content: string, mime: string): Promise<void>;
   openArtifact(id: string, diff?: boolean): Promise<void>;
   askAboutDiff?: TraceAccess['askAboutDiff'];
   readEvidence?: TraceAccess['readEvidence'];
@@ -117,28 +120,29 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const activityLabel = english ? 'Activity' : 'Attività';
   activity.setAttribute('aria-label', activityLabel);
   const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
-  const recorded = message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions;
-  const actions = recorded?.filter(action => !action.terminal);
+  const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
+  const recorded = revoked ? undefined : message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions;
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
-  const searching = ui.run?.phase === 'Ricerca sul web' || actions?.some(action => action.title === 'web_search' && action.status === 'running');
+  const searching = ui.run?.phase === 'Ricerca sul web' || recorded?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
     : commandRunning ? (english ? 'Running in the terminal…' : 'Esecuzione nel terminale…') : ui.t('Preparazione della risposta…');
   const live = message.status === 'streaming' && (!ui.run || activeRunStatuses.has(ui.run.status)) && chatTask?.control !== 'paused';
   const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
-  const summary = live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
-  const progress = assistant && !service && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    summary, actions: recorded,
+  const summary = revoked ? undefined : live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
+  const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
+    summary, actions: recorded, runId: message.runId, taskId: chatTask?.id,
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
   }) : undefined;
+  const images = messageImages(message, ui);
   const body = ui.el('div', 'message-body message-content message-section');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
     const notice = ui.el('p', 'fine-print', english ? 'Cloud quota limit reached. This turn was routed to the model shown above.' : 'Limite di quota cloud raggiunto. Per questo turno è stato scelto il modello indicato sopra.');
     notice.setAttribute('role', 'status');
     body.append(notice);
   }
-  if (answer.trim()) body.append(renderMarkdown(ui.document, answer));
+  if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (body.childElementCount) article.append(body);
@@ -155,7 +159,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
   }
   if (progress) activity.append(progress);
-  if (actions?.length) activity.append(toolActivity(actions.map(action => ({action,taskId:chatTask?.id})), ui, message.runId));
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
@@ -166,18 +169,15 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       sources.classList.add('message-section');
       evidencePanel.append(sources);
     }
-    if (ui.run?.mode === 'chat' && ui.readEvidence) {
+    if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
       const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
-      const execution = executionDetails(ui.run, access, ui, undefined, true);
+      const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
       if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
       if (files) {
         files.classList.add('message-section');
         evidencePanel.append(files);
       }
-    } else if (!ui.run) {
-      const terminal = savedTerminalDetails(message.actions,ui);
-      if (terminal) activity.append(terminal);
     }
   }
   if (observed || ui.loadActivity || activity.childElementCount || failed || message.status === 'error' || message.status === 'cancelled') {
@@ -246,7 +246,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const title = english ? 'Attachments' : 'Allegati';
     attachments.setAttribute('aria-label', title);
     const files = ui.el('div', 'response-metrics');
-    for (const id of message.attachmentIds) {
+    for (const id of new Set(message.attachmentIds)) {
+      if (images.has(id)) continue;
       const artifact = ui.artifacts.find(item => item.id === id);
       if (!artifact) { files.append(ui.el('span', 'fine-print', ui.t('File non più disponibile'))); continue; }
       if (message.role === 'assistant') {
@@ -255,8 +256,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: 'context-chip', icon: 'file' }));
       }
     }
-    attachments.append(ui.el('h3', 'message-section-title', title), files);
-    article.append(attachments);
+    const gallery = images.gallery();
+    if (gallery) attachments.append(gallery);
+    if (files.childElementCount) attachments.append(ui.el('h3', 'message-section-title', title), files);
+    if (attachments.childElementCount) article.append(attachments);
   }
   const metrics = message.metrics ?? ui.turnMetrics ?? chatTask?.metrics;
   const thinkingMs = message.thinkingMs ?? metrics?.thinkingMs ?? chatTask?.thinkingMs;
@@ -303,60 +306,7 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext, metrics?: C
   return footer;
 }
 
-const actionStates: Record<string, [string, string]> = {
-  pending: ['pending', 'In attesa'],
-  running: ['pending', 'In corso'],
-  inProgress: ['pending', 'In corso'],
-  succeeded: ['ready', 'Completato'],
-  completed: ['ready', 'Completato'],
-  failed: ['error', 'Fallito'],
-  denied: ['error', 'Rifiutato'],
-  uncertain: ['error', 'Esito incerto'],
-};
-
-type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'|'targetName'>;
-interface ToolEntry { action: ChatMessageAction; taskId?: string; taskLabel?: string; }
-
-function toolActivity(entries: ToolEntry[], ui: ActivityControls, runId?: string): HTMLElement {
-  const panel = ui.el('details', 'turn-trace message-tool-activity');
-  panel.dataset.traceKey = 'tools';
-  const summary = ui.el('summary', '', ui.t`Attività degli strumenti · ${entries.length}`);
-  const active = entries.findLast(entry => ['running','inProgress'].includes(entry.action.status ?? ''));
-  const toolTitle = (title: string) => title === 'web_search' ? ui.t('Ricerca sul web')
-    : title.replace(/^open_web_source(?=$| · )/u, ui.t('Lettura della fonte web'));
-  if (active) summary.append(ui.el('span','trace-current-tool', toolTitle(active.action.title)));
-  panel.append(summary);
-  const list = ui.el('ul', 'trace-tools');
-  for (const {action,taskId,taskLabel} of entries) {
-    const item = ui.el('li', 'trace-tool');
-    const header = ui.el('div', 'trace-tool-header');
-    const [state, label] = actionStates[action.status ?? ''] ?? ['unknown', 'Osservato'];
-    const title = toolTitle(action.title);
-    header.append(ui.el('span', '', title), ui.pill(state, ui.t(label)));
-    item.append(header);
-    if (taskLabel) item.append(ui.el('small','fine-print',taskLabel));
-    if (action.detail && action.detail !== action.title) item.append(ui.el('pre', 'trace-output', action.detail));
-    if (action.evidenceId && runId && ui.readEvidence) {
-      const details = ui.el('details','trace-tool-receipt');
-      details.dataset.traceKey = 'tool-' + action.evidenceId;
-      details.append(ui.el('summary','',ui.document.documentElement.lang === 'en' ? 'Tool result' : 'Risultato dello strumento'));
-      evidenceOnExpand(details,action.evidenceId,runId,taskId,ui.readEvidence,ui,(proof,body) => {
-        const terminal = Array.isArray(proof.details?.execution) && proof.details.execution.find(record => record?.terminal?.command);
-        if (terminal) {
-          body.append(terminalRow(terminal.terminal,ui,ui.targetName?.(terminal.targetId) ?? terminal.targetId));
-          return;
-        }
-        if (proof.output) body.append(ui.el('pre','trace-output',proof.output.slice(0,4096)));
-        else body.append(ui.el('small','fine-print',ui.document.documentElement.lang === 'en' ? 'No output' : 'Nessun output'));
-        if (proof.output.length > 4096 || proof.details?.storedOutputTruncated) body.append(ui.el('small','fine-print', ui.document.documentElement.lang === 'en' ? 'Recorded excerpt' : 'Estratto registrato'));
-      });
-      item.append(details);
-    }
-    list.append(item);
-  }
-  panel.append(list);
-  return panel;
-}
+type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'|'targetName'|'copyText'>;
 
 /** Keep waiting, tool use and response streaming distinct from a reasoning signal. */
 function progressLabel(run: Run | undefined, task: Run['tasks'][number] | undefined, en: boolean, writing: boolean, reasoning: boolean, summary: boolean): string {
@@ -384,20 +334,17 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   const heading = ui.el('div','mission-turn-heading');
   heading.append(ui.el('strong','',en ? 'Mission activity' : 'Attività della missione'), ui.el('span','',run.phase));
   section.append(heading);
-  const tools = run.tasks.flatMap(task => (task.actions ?? []).filter(action => !action.terminal)
-    .map(action => ({action,taskId:task.id,taskLabel:task.label})));
-  if (tools.length) section.append(toolActivity(tools,ui,run.id));
   for (const task of run.tasks) {
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
-    const summary = modelActivity(ui, {summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
+    const summary = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (summary) { summary.dataset.traceKey = 'summary-' + task.id; section.append(summary); }
   }
   const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);
   if (sources) section.append(sources);
-  const execution = executionDetails(run,ui,ui,undefined,true);
+  const execution = executionDetails(run,ui,ui,undefined,true,run.tasks.flatMap(task=>task.actions ?? []));
   if (execution) section.append(execution);
   const files = fileActivity(run,evidence,ui,ui);
   if (files) section.append(files);

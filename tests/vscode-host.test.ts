@@ -848,3 +848,14 @@ test('native downloads keep opaque file bytes and credentials in the extension h
   assert.deepEqual(observed,[path,archive]);
   assert.doesNotMatch(JSON.stringify(h.posts), /host-private-key|%PDF|JVBERg/);
 });
+
+test('native image export validates the format and writes the original bytes', async t => {
+  const h = await host(t);
+  const content = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
+  h.receive({type:'saveFile',name:'image.png',mime:'image/png',content});
+  await h.wait(() => h.posts.some(p => p.type === 'savedFile' && p.ok));
+  assert.deepEqual(h.writtenBytes, [Buffer.from(content, 'base64')]);
+  h.receive({type:'saveFile',name:'image.gif',mime:'image/gif',content});
+  await h.wait(() => h.posts.some(p => p.type === 'savedFile' && !p.ok));
+  assert.equal(h.writtenBytes.length, 1);
+});

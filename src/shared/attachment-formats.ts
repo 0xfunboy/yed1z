@@ -31,3 +31,25 @@ export const ATTACHMENT_ACCEPT = [
     ...Object.keys(ATTACHMENT_BINARY_MIME).map(extension => '.' + extension),
     ...new Set(Object.values(ATTACHMENT_BINARY_MIME)),
 ].join(',');
+
+/** Only a bounded, canonical raster payload can be displayed or saved from Markdown. */
+export function rasterBytes(content: string, mime: string, limit = MAX_BINARY_ATTACHMENT_BYTES): number | undefined {
+    if (!content || content.length > Math.ceil(limit / 3) * 4 || content.length % 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return;
+    const bytes = content.length / 4 * 3 - (content.endsWith('==') ? 2 : content.endsWith('=') ? 1 : 0);
+    if (bytes > limit || btoa(atob(content.slice(-4))) !== content.slice(-4)) return;
+    const header = atob(content.slice(0, 24));
+    switch (mime) {
+        case 'image/png':
+            if (bytes >= 33 && header.startsWith('\x89PNG\r\n\x1a\n') && header.slice(12, 16) === 'IHDR') return bytes;
+            break;
+        case 'image/jpeg':
+            if (bytes >= 4 && header.startsWith('\xff\xd8\xff')) return bytes;
+            break;
+        case 'image/gif':
+            if (bytes >= 13 && /^GIF8[79]a/.test(header)) return bytes;
+            break;
+        case 'image/webp':
+            if (bytes >= 16 && header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') return bytes;
+    }
+}

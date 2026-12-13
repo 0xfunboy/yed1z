@@ -7,7 +7,8 @@ import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
 import { assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
-import { appendProviderSummary, type ProviderSummary } from '../shared/turn-trace.ts';
+import { appendProviderSummary, toolExcerpt, visibleToolText, type ProviderSummary } from '../shared/turn-trace.ts';
+import { workspaceActionResult, workspaceInvocation } from './workspace-tool-trace.ts';
 import { completeWorkspaceText, workspaceTextRequestTokens, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
@@ -311,7 +312,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 run.phase = previousPhase;
                 const proof = this.evidence(run,task,'tool','Ricerca sul web',false,
                     JSON.stringify({ok:false,code:error.code,error:safeError(error)}),{query:run.webQuery,prefetch:true});
-                (task.actions ??= []).push({kind:'tool',title:'search_web',status:'failed',evidenceId:proof.id});
+                (task.actions ??= []).push({kind:'tool',title:'search_web',status:'failed',evidenceId:proof.id,progressOffset:task.reasoningSummary?.text.length ?? 0});
                 this.store.put('run',run);
                 this.emit(run,'web.search_failed','Ricerca iniziale non disponibile. Restano utilizzabili gli strumenti web autorizzati.',{evidenceId:proof.id,code:error.code},task.id);
             }
@@ -501,13 +502,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const title = 'title' in receipt ? 'Ricevuta · '+receipt.title : 'Indice ricevute della revisione';
                 const proof = this.evidence(run,task,'tool',title,true,output,
                     {action,...('id' in receipt ? {sourceEvidenceId:receipt.id} : {reviewEvidenceIndex:true})});
-                (task.actions ??= []).push({kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id});
+                (task.actions ??= []).push({kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id,progressOffset:task.reasoningSummary?.text.length ?? 0});
                 return {ok:true,output};
             } catch (error) {
                 if (!(error instanceof AppError) || error.code!=='TURN_EVIDENCE') throw error;
                 const output = JSON.stringify({error:error.code,message:error.message});
                 const proof = this.evidence(run,task,'tool','read_turn_evidence',false,output,{action});
-                (task.actions ??= []).push({kind:'tool',title:'read_turn_evidence',status:'failed',evidenceId:proof.id});
+                (task.actions ??= []).push({kind:'tool',title:'read_turn_evidence',status:'failed',evidenceId:proof.id,progressOffset:task.reasoningSummary?.text.length ?? 0});
                 return {ok:false,output};
             }
         };
@@ -629,7 +630,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     else if (event.type === 'tool') {
                         sawNonTextOutput = true;
                         if (event.action && event.actionId && (observedActions.has(event.actionId) || observedActions.size < 256)) {
-                            observedActions.set(event.actionId, event.action);
+                            // Native adapters retain the completed event object in the final result.
+                            const action: ChatMessageAction = event.action;
+                            action.progressOffset = observedActions.get(event.actionId)?.progressOffset ?? task.reasoningSummary?.text.length ?? 0;
+                            observedActions.set(event.actionId, action);
                             task.actions = [...existingActions, ...observedActions.values()];
                             this.store.put('run', run);
                         }
@@ -994,9 +998,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (retryable) messages.push({role:'assistant',content:'',toolCalls:reply.calls});
                 for (const call of reply.calls.slice(0,32)) {
                     const output = JSON.stringify({ok:false,code:code ?? 'TOOL_FORMAT',error:safeError(error),executed:false,batchRejected:true});
-                    const title = safeError(call.name).slice(0,160);
+                    const title = visibleToolText(safeError(call.name)).slice(0,160);
                     const proof = this.evidence(run,task,'tool',title,false,output,{callId:call.id,actionRejected:true,action:{...actionScope(workspaceTextTools ? 'json-proposals' : 'native-tools'),callId:call.id,tool:call.name}});
-                    (task.actions ??= []).push({kind:'tool',title,status:'failed',evidenceId:proof.id});
+                    (task.actions ??= []).push({kind:'tool',title,status:'failed',evidenceId:proof.id,
+                        progressOffset:task.reasoningSummary?.text.length ?? 0, ...(isChat && toolExcerpt(safeError(error)))});
                     if (retryable) {
                         attemptedToolCalls.add(call.id);
                         messages.push({role:'tool',toolCallId:call.id,content:output});
@@ -1131,9 +1136,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
                 const subject = effect === 'write' ? args?.path : effect === 'command' ? args?.recipeId ?? args?.executable
                     : canInspect ? args?.path ?? args?.query ?? args?.directory : undefined;
-                const label = typeof subject === 'string' ? `${call.name} · ${safeError(subject).slice(0, 300)}` : call.name;
+                const label = typeof subject === 'string' ? `${call.name} · ${visibleToolText(subject).slice(0, 300)}` : call.name;
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
-                const action: ChatMessageAction = { title: label, kind: 'tool' as const, status: 'running' };
+                const action: ChatMessageAction = { title: label, kind: call.name === 'run_command' ? 'command' : 'tool', status: 'running',
+                    progressOffset:task.reasoningSummary?.text.length ?? 0, ...(isChat && {invocation:workspaceInvocation(call.name,args)}) };
                 task.actions.push(action);
                 this.store.put('run', run);
                 this.emit(run, 'tool.started', call.name, { operationId: operation?.id, digest }, task.id);
@@ -1159,6 +1165,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (uncertainCodes.has(code) || operation?.state === 'running') {
                         if (operation) this.finishOperation(run, operation, 'uncertain');
                         action.status = 'uncertain';
+                        if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
                         throw uncertainCodes.has(code) ? error : new AppError(409, 'EXECUTION_UNCERTAIN', safeError(error));
                     }
                     resultTool = { ok: false, output: safeError(error), evidence: [] };
@@ -1171,8 +1178,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (operation) mutatingToolCompleted = true;
                 const uncertain = Boolean(operation && resultTool.evidence.some(e => e.cancelled || e.timedOut));
                 action.status = uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed';
-                if (call.name === 'run_command') {
-                    action.kind = 'command';
+                if (isChat && action.invocation) Object.assign(action, workspaceActionResult(call.name, resultTool));
+                else if (call.name === 'run_command') {
                     action.terminal = resultTool.evidence.find(entry=>entry.terminal)?.terminal;
                 }
                 const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
@@ -1233,6 +1240,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
     catch (caught) {
         let error = caught;
         let code = String((caught as { code?: string })?.code);
+        if (code === 'WORKSPACE_READ_REVOKED') {
+            // The authorized evidence stays in its own store. Do not retain a
+            // display copy on a task whose reads could not be published.
+            for (const action of task.actions ?? []) {
+                if (!action.invocation || action.kind !== 'tool') continue;
+                delete action.invocation;
+                delete action.output;
+                delete action.outputTruncated;
+            }
+        }
         if (run.background && !signal.aborted && (capacityWait.has(code) || quotaWait.has(code))) {
             const retryAt = Math.min(Date.parse(run.background.deadlineAt),Date.now()+(quotaWait.has(code) ? 300_000 : 15_000));
             run.background.retryAt ??= new Date(retryAt).toISOString();

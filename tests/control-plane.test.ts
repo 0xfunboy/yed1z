@@ -421,10 +421,14 @@ test('registered chat lists and locates from receipts across models and keeps th
   await mkdir(pages);
   await Promise.all(Array.from({length:202},(_,i)=>writeFile(path.join(pages,'p-'+String(i).padStart(3,'0')+'.txt'),'test')));
   const firstPage=await send(chat,'Elenca i file in pages');
+  assert.equal(firstPage.answer.actions?.[0]?.outputTruncated,true);
+  assert.doesNotMatch(firstPage.answer.actions?.[0]?.output ?? '',/nextCursor|workspacePath/);
   assert.match(firstPage.answer.text,/p-199\.txt/u);
   assert.match(firstPage.answer.text,/pagina successiva/u);
   assert.doesNotMatch(firstPage.answer.text,/p-200\.txt/u);
   const lastPage=await send(chat,'pagina successiva',f.routes.planner.id);
+  assert.equal(lastPage.answer.actions?.[0]?.invocation,'list_files(directory="pages", …)');
+  assert.equal(lastPage.answer.actions?.[0]?.output,'pages/p-200.txt\npages/p-201.txt');
   assert.match(lastPage.answer.text,/p-200\.txt/u);
   assert.doesNotMatch(lastPage.answer.text,/p-199\.txt/u);
   const inline = await send(chat,'Scrivimi solo in chat un esempio chiamato main.ts');
@@ -517,6 +521,7 @@ test('an ordinary server chat rechecks private grants before publishing an auton
   assert.equal(run.spec?.workspaceInspection,undefined);
   assert.equal(run.status,'failed');
   assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED');
+  assert.equal(run.tasks[0]?.actions?.[0]?.output,undefined);
   assert.doesNotMatch(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,/private payload|original value/u);
 });
 
@@ -2907,7 +2912,9 @@ test('a chat at the registered home lists the server and reads a public file bes
   };
   const ls=await send('Esegui ls nel terminale');
   assert.equal(ls.tasks[0].actions?.[0].terminal?.output,'public.txt');
-  await send('Leggi public.txt nella cartella e dimmi il contenuto.');
+  const read = await send('Leggi public.txt nella cartella e dimmi il contenuto.');
+  assert.equal(read.tasks[0].actions?.[0]?.output,'public.txt');
+  assert.doesNotMatch(JSON.stringify(read.tasks[0].actions), /closed-folder|secret-value/);
   assert.equal(observed.length,2);
 });
 

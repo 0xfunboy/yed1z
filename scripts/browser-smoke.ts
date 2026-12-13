@@ -1,5 +1,6 @@
 /** Real Chromium + the application HTTP/SQLite stack; no external inference or deployment. */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -1688,13 +1689,12 @@ try {
                 await file.locator('summary').click();
                 await file.locator('.trace-line.add code').waitFor();
                 assert.equal(await file.locator('.trace-line.remove code').innerText(),'-prima');
-                const tools = work.locator('.message-tool-activity');
-                await tools.locator(':scope > summary').click();
-                await tools.locator('.trace-tool-receipt > summary').click();
-                await tools.getByText('Contenuto di prova.').waitFor();
-                await work.locator('[data-trace-key="execution"] > summary').click();
-                assert.equal(await work.locator('.trace-shell').innerText(),'pwd');
-                await work.locator('[data-trace-key="summary-qa-inline-task"][open][data-live-progress]').getByText('Sintesi pubblica di prova.').waitFor();
+                const tools = work.locator('.model-progress.message-tool-activity[data-trace-key="summary-qa-inline-task"][open][data-live-progress]');
+                await tools.getByText('Sintesi pubblica di prova.').waitFor();
+                await tools.locator('.trace-output').filter({hasText:'Contenuto di prova.'}).waitFor();
+                assert.equal(await tools.locator('.trace-command .trace-shell').innerText(),'pwd');
+                assert.equal(await tools.locator('.trace-command .trace-output').innerText(),'/workspace');
+                assert.equal(await work.locator('[data-trace-key="execution"], .trace-tool-receipt').count(),0);
                 const search = work.locator('.message-web-sources');
                 await search.locator('summary').click();
                 assert.equal(await search.locator('.web-source-provider').innerText(),'Codex');
@@ -1734,11 +1734,16 @@ try {
                 await line.press('Enter');
                 assert.ok(await ask.isVisible());
                 assert.ok(await ask.isEnabled());
-                for (const selector of ['.message-tool-activity', '[data-trace-key="execution"]', '[data-trace-key^="summary-"]']) {
-                    const disclosure = activity.locator(selector);
-                    await disclosure.locator(':scope > summary').press('Enter');
-                    assert.equal(await disclosure.getAttribute('open'),'');
-                }
+                const disclosure = activity.locator('.model-progress.message-tool-activity');
+                assert.equal(await disclosure.getAttribute('open'),null);
+                await disclosure.locator(':scope > summary').press('Enter');
+                await disclosure.getByText('Sintesi pubblica di prova.').waitFor();
+                await disclosure.locator('.trace-output').filter({hasText:'Lettura della chat diretta.'}).waitFor();
+                const failed = disclosure.locator('.trace-command');
+                assert.equal(await failed.locator('.trace-shell').innerText(),'verifica');
+                assert.equal(await failed.locator('.trace-output').innerText(),'Verifica non riuscita');
+                assert.match(await failed.locator('.trace-command-meta').innerText(),/exit 1/);
+                assert.equal(await activity.locator('[data-trace-key="execution"], .trace-tool-receipt').count(),0);
             }
             return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true, askVisibleOnlyAfterSelection:true };
         } finally {
@@ -1782,7 +1787,7 @@ try {
                 assert.equal(await panel.locator('.trace-summary,summary').count(),0);
                 task.actions = [{title:'read_file · src/app.ts',kind:'tool',status:'succeeded'}];
                 publish();
-                await panel.locator('.progress-step').getByText('src/app.ts').waitFor();
+                await panel.locator('.progress-step .trace-shell').filter({hasText:'src/app.ts'}).waitFor();
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 delete task.actions;
                 task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
@@ -1821,6 +1826,117 @@ try {
             await ui.close();
             application!.store.remove('run',runId);
             application!.store.remove('conversation',conversationId);
+        }
+    });
+    await check('ordered-tool-output-and-chat-image-download', async () => {
+        const ui = await context.newPage(); observe(ui,'chat-output');
+        const chatId = 'qa-output-chat';
+        let artifactId: string | undefined;
+        try {
+            // Only the local Node version probe runs. No model or remote workspace is involved.
+            const probe = spawnSync(process.execPath, ['--version'], {cwd:directory, encoding:'utf8'});
+            assert.equal(probe.status,0);
+            assert.equal(probe.stdout.trim(),process.version);
+            const terminal = {command:'node --version',output:probe.stdout,exitCode:probe.status,outputTruncated:false};
+            const first = 'Cerco il file di avvio.', second = 'Controllo la versione di Node.js.';
+            const text = first + '\n\n' + second;
+            const list = {title:'list_files',invocation:'list_files(directory="src")',output:'src/app.ts\nsrc/config.ts'};
+            const find = {title:'find_files',invocation:'find_files(query="app", directory="src")',output:'src/app.ts'};
+            const png = await ui.evaluate((version:string) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 640; canvas.height = 480;
+                const g = canvas.getContext('2d')!;
+                g.fillStyle = '#15364b'; g.fillRect(0,0,640,480);
+                g.fillStyle = '#58dfc4'; g.font = 'bold 28px sans-serif';
+                g.fillText('File di avvio',48,100); g.fillText('Node.js',48,300);
+                g.fillStyle = '#ffffff'; g.font = '48px monospace';
+                g.fillText('src/app.ts',48,174); g.fillText(version,48,374);
+                return canvas.toDataURL('image/png');
+            },process.version);
+            const bytes = Buffer.from(png.split(',')[1],'base64');
+            const file = application!.knowledge.addBinaryArtifact(user,project.id,'verifica.png',{mime:'image/png',bytes});
+            artifactId = file.id;
+            application!.store.put<Conversation>('conversation',{
+                id:chatId,projectId:project.id,ownerId:user.id,title:'Avvio del progetto',createdAt:now(),updatedAt:now(),
+                messages:[
+                    {id:'qa-output-request',role:'user',text:'Trova il file di avvio e controlla la versione di Node.js.',createdAt:now()},
+                    {id:'qa-output-answer',role:'assistant',routeId:route.id,status:'complete',source:'model',createdAt:now(),
+                        text:'Il file di avvio è **`src/app.ts`**.\n\n![Riepilogo della verifica](./verifica.png)',
+                        attachmentIds:[file.id],reasoningSummary:{source:'codex',text,truncated:false},
+                        actions:[{...list,kind:'tool',status:'succeeded',progressOffset:first.length},
+                            {...find,kind:'tool',status:'succeeded',progressOffset:first.length},
+                            {title:terminal.command,kind:'command',status:'succeeded',terminal,progressOffset:text.length}]},
+                ],
+            });
+            await context.grantPermissions(['clipboard-write','clipboard-read'],{origin});
+            const reply = ui.locator('[data-message-id="qa-output-answer"]');
+            const panel = reply.locator('.model-progress.message-tool-activity');
+            const preview = reply.locator('.message-content .message-image-preview');
+            const imageSize = async (image:any) => {
+                await image.waitFor();
+                assert.ok(await image.getAttribute('src') === png,'The rendered PNG must match the original');
+                const size = await image.evaluate(async (node:HTMLImageElement) => {
+                    await node.decode();
+                    const box = node.getBoundingClientRect();
+                    return {width:node.naturalWidth,height:node.naturalHeight,
+                        scale:Math.min(box.width/node.naturalWidth,box.height/node.naturalHeight)};
+                });
+                assert.equal(size.width,640); assert.equal(size.height,480);
+                assert.ok(size.scale > 0);
+                return size.scale;
+            };
+            const widths = [1366,360];
+            for (const width of widths) {
+                await ui.setViewportSize({width,height:1000});
+                await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chatId}`);
+                await preview.scrollIntoViewIfNeeded();
+                const open = preview.locator('.message-image-open:enabled');
+                await open.waitFor();
+                assert.equal(await reply.locator('.message-image-preview').count(),1);
+                const thumbnail = await imageSize(preview.getByRole('img',{name:'Riepilogo della verifica'}));
+                await layout(ui,'chat-image-'+width);
+                await open.press('Enter');
+                const dialog = ui.getByRole('dialog',{name:file.name,exact:true});
+                assert.ok(await imageSize(dialog.locator('img')) > thumbnail);
+                await layout(ui,'chat-image-dialog-'+width);
+                const [download] = await Promise.all([ui.waitForEvent('download'),dialog.locator('.message-image-download').click()]);
+                assert.equal(download.suggestedFilename(),file.name);
+                assert.deepEqual(await readFile(await download.path()),bytes);
+                await ui.keyboard.press('Escape');
+                await dialog.waitFor({state:'detached'});
+                await preview.locator('.message-image-open:focus').waitFor();
+
+                assert.equal(await panel.getAttribute('open'),null);
+                assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                await panel.locator(':scope > summary').press('Enter');
+                const items = panel.locator('.trace-summary > li');
+                await items.nth(4).waitFor();
+                assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row =>
+                    row.querySelector('.trace-shell')?.textContent ?? row.textContent)),
+                    [first,list.invocation,find.invocation,second,terminal.command]);
+                const outputs = panel.locator('.trace-output:visible');
+                assert.deepEqual(await outputs.allTextContents(),[list.output,find.output,terminal.output]);
+                assert.match(await panel.locator('.trace-command-meta').innerText(),/exit 0/);
+                assert.equal(await reply.locator('.trace-command').count(),1);
+                assert.ok(await reply.evaluate((node:HTMLElement) => [node,...node.querySelectorAll<HTMLElement>(
+                    '.trace-summary,.trace-tool,.trace-shell,.trace-output,.message-image-preview')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+                await panel.scrollIntoViewIfNeeded();
+                await layout(ui,'chat-output-'+width);
+                await panel.locator('.trace-command .trace-output').scrollIntoViewIfNeeded();
+                await layout(ui,'chat-command-'+width);
+                await ui.bringToFront();
+                await ui.evaluate(() => navigator.clipboard.writeText(''));
+                await panel.locator('.trace-command .trace-copy-output').click();
+                await ui.waitForFunction(async (value:string) => await navigator.clipboard.readText() === value,terminal.output);
+                await ui.goto('about:blank');
+            }
+            return {widths,publicSteps:2,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
+                outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true};
+        } finally {
+            await context.clearPermissions();
+            await ui.close();
+            application!.store.remove('conversation',chatId);
+            if (artifactId) application!.knowledge.removeArtifact(user,artifactId);
         }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {

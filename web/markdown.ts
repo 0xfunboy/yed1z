@@ -1,11 +1,15 @@
+import { preserveStepOutputs } from './chat/action-preview.ts';
+import { preserveMessageImages } from './chat/image-preview.ts';
 import { Lexer, Tokenizer, type MarkedToken, type Token, type Tokens } from 'marked';
 
+type InlineImage = (href: string, alt: string) => HTMLElement | undefined;
+
 /** Use Marked only for tokenization. No provider or user text is parsed as HTML. */
-export function renderMarkdown(document: Document, text: string): DocumentFragment {
+export function renderMarkdown(document: Document, text: string, inlineImage?: InlineImage): DocumentFragment {
   const fragment = document.createDocumentFragment();
   try {
     const tokens = Lexer.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
-    appendTokens(document, fragment, tokens);
+    appendTokens(document, fragment, tokens, inlineImage);
   } catch (error) {
     // Deeply nested markup must not stop the rest of the conversation from rendering.
     if (!(error instanceof RangeError)) throw error;
@@ -16,7 +20,7 @@ export function renderMarkdown(document: Document, text: string): DocumentFragme
   return fragment;
 }
 
-function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[]): void {
+function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[], inlineImage?: InlineImage): void {
   for (const token of tokens as MarkedToken[]) {
     switch (token.type) {
       case 'space':
@@ -32,14 +36,14 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         const tag = token.type === 'heading' ? 'h' + Math.min(6, token.depth + 1)
           : token.type === 'paragraph' ? 'p' : token.type === 'list_item' ? 'li' : token.type;
         const element = document.createElement(tag);
-        appendTokens(document, element, token.tokens);
+        appendTokens(document, element, token.tokens, inlineImage);
         parent.append(element);
         break;
       }
       case 'list': {
         const list = document.createElement(token.ordered ? 'ol' : 'ul');
         if (token.ordered && token.start !== 1) list.setAttribute('start', String(token.start));
-        appendTokens(document, list, token.items);
+        appendTokens(document, list, token.items, inlineImage);
         parent.append(list);
         break;
       }
@@ -65,6 +69,12 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         parent.append(code);
         break;
       }
+      case 'image': {
+        const image = inlineImage?.(token.href, token.text);
+        // Keep unknown URLs inert. Never dump a rejected binary payload into the transcript.
+        parent.append(image ?? (/^data:/i.test(token.href) ? token.text || (document.documentElement.lang === 'en' ? 'Image unavailable' : 'Immagine non disponibile') : token.raw));
+        break;
+      }
       case 'link': {
         const url = URL.parse(token.href);
         if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
@@ -80,15 +90,15 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         break;
       }
       case 'table':
-        parent.append(renderTable(document, token));
+        parent.append(renderTable(document, token, inlineImage));
         break;
       case 'text':
       case 'escape':
-        if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens);
+        if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens, inlineImage);
         else parent.append(token.text);
         break;
       default:
-        // Includes raw HTML, images and unknown extensions, even inside links or tables.
+        // Includes raw HTML and unknown extensions, even inside links or tables.
         parent.append(token.raw);
     }
   }
@@ -104,14 +114,14 @@ function codeText(token: Tokens.Code): string {
   return token.raw.slice(opening[0].length, end);
 }
 
-function renderTable(document: Document, token: Tokens.Table): HTMLElement {
+function renderTable(document: Document, token: Tokens.Table, inlineImage?: InlineImage): HTMLElement {
   const table = document.createElement('table');
   const appendRow = (row: HTMLTableRowElement, values: Tokens.TableCell[]) => {
     for (const value of values) {
       const cell = document.createElement(value.header ? 'th' : 'td');
       if (value.header) cell.scope = 'col';
       if (value.align) cell.dataset.align = value.align;
-      appendTokens(document, cell, value.tokens);
+      appendTokens(document, cell, value.tokens, inlineImage);
       row.append(cell);
     }
   };
@@ -213,7 +223,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
   }
   const previousTrace = new Map(Array.from(current.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')).map(panel => [panel.dataset.traceKey, panel]));
   const summaries: { viewport: HTMLElement; top?: number }[] = [];
-  let traceFocus: HTMLElement | null = null;
+  let traceFocus: HTMLElement | null = sameWorkspace ? preserveMessageImages(current, replacement) ?? null : null;
   for (const panel of replacement.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) {
     const key = panel.dataset.traceKey;
     const live = panel.hasAttribute('data-live-progress');
@@ -238,6 +248,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       panel.open = true;
     }
     const viewport = panel.querySelector<HTMLElement>(':scope > .trace-summary');
+    if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous,viewport) ?? traceFocus;
     if (viewport && panel.open) {
       const old = sameWorkspace && previous?.open ? previous.querySelector<HTMLElement>(':scope > .trace-summary') : null;
       const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);

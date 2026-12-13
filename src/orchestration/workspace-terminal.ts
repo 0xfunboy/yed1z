@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { terminalReceipt } from '../shared/turn-trace.ts';
+import { terminalReceipt, toolExcerpt } from '../shared/turn-trace.ts';
 import { isFileObservation } from '../execution/file-changes.ts';
 import type { AgentTask, ChatMessageAction, Project, Run, RunSpec, User } from '../contracts.ts';
 import { acquireWorkspace, agentCommandRecipes, execute, executeTool } from '../execution/index.ts';
@@ -7,7 +7,8 @@ import type { ExecutionResult, ExecutionTarget } from '../execution/types.ts';
 import { sha256 } from '../execution/workspace.ts';
 import { workbenchProtectedPath } from '../execution/workbench-fs.ts';
 import type { WorkspaceTerminalRequest } from '../shared/terminal-request.ts';
-import { AppError, assert } from '../util.ts';
+import { AppError, assert, safeError } from '../util.ts';
+import { workspaceActionResult, workspaceInvocation } from './workspace-tool-trace.ts';
 import { currentActor } from './authority.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { DirectoryListing, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../workbench-types.ts';
@@ -62,13 +63,18 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
             await this.assertWorkspaceWritable(project);
         }
     };
-    const record = (result: ExecutionResult, label: string, operationId?: string) => {
-        const receipt = result.evidence.find(entry => entry.terminal)?.terminal;
+    const progressOffset = task.reasoningSummary?.text.length ?? 0;
+    const record = (result: ExecutionResult, label: string, operationId?: string, pending?: ChatMessageAction) => {
+        const trace = workspaceActionResult('run_command', result);
+        const receipt = trace.terminal;
         if (result.ok) assert(receipt, 502, 'TERMINAL_RECEIPT_MISSING', 'Il runner non ha restituito una prova verificabile del comando.');
         const output = receipt?.output ?? (result.denied ? 'Comando non approvato. Nessun comando è stato eseguito.' : result.output);
-        const action: ChatMessageAction = { title: receipt?.command ?? label, kind: 'command' as const,
-            status: result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed', terminal: receipt };
-        (task.actions ??= []).push(action);
+        const action: ChatMessageAction = pending ?? {title:label,kind:'command',progressOffset};
+        const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
+        action.status = uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed';
+        action.title = receipt?.command ?? label;
+        Object.assign(action, trace);
+        if (!pending) (task.actions ??= []).push(action);
         const changes = result.data as { fileChanges?:unknown; fileChangesTruncated?:boolean } | undefined;
         const missingChanges = terminal.kind === 'recipe' && !result.denied && !Array.isArray(changes?.fileChanges);
         const proof = this.evidence(run, task, 'tool', label, result.ok, output, {
@@ -131,8 +137,9 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
                 if (result.ok) assert(receipt?.path === item.path && typeof receipt.trashPath === 'string',
                     502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito una ricevuta verificabile.');
                 const output = result.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result.output;
-                (task.actions ??= []).push({title:label,kind:'file',detail:item.path,status:result.denied?'denied':result.ok?'succeeded':'failed'});
                 const proof = this.evidence(run,task,'tool',label,result.ok,output,{execution:result.evidence,operationId:operation.id,trash:receipt});
+                (task.actions ??= []).push({title:label,kind:'file',detail:item.path,progressOffset,evidenceId:proof.id,
+                    status:result.denied?'denied':result.ok?'succeeded':'failed', ...toolExcerpt(output)});
                 this.finishOperation(run,operation,result.denied?'denied':result.ok?'succeeded':'failed',proof.id);
                 return {ok:result.ok,denied:result.denied,output,proof};
             } catch (error) {
@@ -148,6 +155,10 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         const label = recipe.label;
         const call = { id:task.id + '-terminal', name:'run_command', arguments:JSON.stringify({recipeId:recipe.id}) };
         const operation = this.beginOperation(run, task, 'command', label, sha256(JSON.stringify([run.spec?.definitionDigest, recipe.id])));
+        const action: ChatMessageAction = {title:label,kind:'command',status:'running',progressOffset,
+            invocation:workspaceInvocation(call.name,{recipeId:recipe.id})};
+        (task.actions ??= []).push(action);
+        this.store.put('run',run);
         // The peer is the node that executes the command. An automatic grant
         // must never authorize argv or a working directory different from the
         // configured definition used to select the command.
@@ -160,7 +171,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
                     return this.approveExecution(run, task, proposed, signal, operation, call);
                 },
                 onEvent: event => this.emit(run, 'tool.status', event.message, {operationId:operation.id}, task.id) });
-            const recorded = record(result, label, operation.id);
+            const recorded = record(result, label, operation.id, action);
             const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
             this.finishOperation(run, operation, uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed', recorded.proof.id);
             if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il terminale è stato interrotto. Verifica l’esito prima di ripetere il comando.');
@@ -168,6 +179,8 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         } catch (error) {
             if (operation.finishedAt) throw error;
             const uncertain = operation.state === 'running' || uncertainCodes.has(String((error as {code?:string})?.code));
+            action.status = uncertain ? 'uncertain' : 'failed';
+            Object.assign(action, toolExcerpt(safeError(error)));
             this.finishOperation(run, operation, uncertain ? 'uncertain' : 'failed');
             if (uncertain && !uncertainCodes.has(String((error as {code?:string})?.code)))
                 throw new AppError(409, 'EXECUTION_UNCERTAIN', 'L’esito del comando non è confermato. Verifica la cartella prima di ripetere il comando.');
