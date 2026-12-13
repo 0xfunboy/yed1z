@@ -393,6 +393,30 @@ test('editor native consent in manual mode prompts for every command in the same
     ['denied','native receipt','native receipt','denied']);
 });
 
+test('editor native consent uses only machine settings to opt into the additional PC guard',async t=>{
+  const {h,sessions,client,projectId,confirmations,prompts,receipts,queue,propose}=await editorConsentFixture(t,{
+    endpoint:'http://127.0.0.1:19876',
+    choose:(_,once)=>once
+  });
+  const printHelp = {kind:'process' as const,executable:process.execPath,args:['-e','console.log("Try git clean --dry-run")']};
+  h.state.set('workspace.yed1z.enableFolderGuard',true);
+  queue.push({...propose('1'),operation:printHelp});
+  await sessions.connect(client,projectId);
+  await h.wait(()=>receipts.length===1);
+  sessions.dispose();
+  assert.ok('result' in receipts[0] && receipts[0].result.ok && receipts[0].result.output.trim()==='Try git clean --dry-run');
+  h.state.set('yed1z.enableFolderGuard',true);
+  h.state.set('workspace.yed1z.enableFolderGuard',false);
+  queue.push({...propose('2'),operation:printHelp});
+  await sessions.connect(client,projectId);
+  await h.wait(()=>receipts.length===2);
+  sessions.dispose();
+  assert.ok('result' in receipts[1] && receipts[1].result.denied);
+  assert.match(receipts[1].result.output,/Protezione del PC/);
+  assert.equal(prompts.length,1);
+  assert.deepEqual(confirmations,['1-approved']);
+});
+
 test('editor native consent respects the PC guard before prompts and rechecks after acceptance',async t=>{
   const {h,sessions,mount,client,projectId,confirmations,prompts,receipts,submit}=await editorConsentFixture(t,{
     endpoint:'http://127.0.0.1:19876',

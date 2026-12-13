@@ -296,9 +296,10 @@ export class RouteRouter {
         return base;
     }
 
-    /** Synchronous, ACL-filtered coordinator observations. GPU% is never capacity. */
-    availability(user: User, options: RouteRequirements = {}): RouteAvailability[] {
-        return this.catalog.models(user).map(route => this.describe(this.candidate(user, route, options)));
+    /** Synchronous coordinator observations. Reuse only this user's ACL-filtered
+     * models from the same synchronous projection. GPU% is never capacity. */
+    availability(user: User, options: RouteRequirements = {}, models: readonly ModelRoute[] = this.catalog.models(user)): RouteAvailability[] {
+        return models.map(route => this.describe(this.candidate(user, route, options)));
     }
 
     async reserve(request: RoutingRequest): Promise<RouteReservation> {

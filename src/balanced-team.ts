@@ -14,7 +14,7 @@ export function balancedTeam(catalog: Catalog, user: User, models = catalog.mode
     const providers = catalog.store.all<Provider>('provider');
     const status = new Map(new RouteRouter(catalog).availability(user, {
         purpose: 'coder', accessUse: 'orchestration', isolatedMission: true, nativeAllowed: false, ownCodexOnly: true
-    }).map(entry => [entry.routeId, entry.status]));
+    }, models).map(entry => [entry.routeId, entry.status]));
     const candidates = models.flatMap(route => {
         const state = status.get(route.id);
         if (state !== 'available' && state !== 'busy' && state !== 'unknown') return [];

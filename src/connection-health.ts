@@ -87,7 +87,9 @@ export class ConnectionHealth {
     this.catalog.store.put<Observation>('route-health', { id, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
   }
 
-  list(user: User): RouteReadiness[] { return this.catalog.models(user).map(route => this.route(route)); }
+  list(user: User, models: readonly ModelRoute[] = this.catalog.models(user)): RouteReadiness[] {
+    return models.map(route => this.route(route));
+  }
 
   route(route: ModelRoute): RouteReadiness {
     const account = this.catalog.store.require<Account>('account', route.accountId);

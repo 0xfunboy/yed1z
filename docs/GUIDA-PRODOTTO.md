@@ -126,9 +126,9 @@ YED1Z rileva PowerShell 7 o Windows PowerShell, zsh su macOS e Bash su Linux. Su
 
 ### Proteggere le cartelle su Questo PC
 
-In **Manuale** e **Automatica** l’estensione controlla le scritture, il cestino e i comandi della chat prima di chiedere conferma. Blocca le operazioni distruttive riconoscibili sulle aree di sistema, sulla radice dei dischi o del profilo e sui percorsi protetti. Controlla in **Attività → Passaggi** il motivo del rifiuto. Puoi proseguire con le altre operazioni.
+Il filtro aggiuntivo è disattivato per impostazione predefinita. Per attivarlo su questo computer cerca `@id:yed1z.enableFolderGuard` nelle impostazioni utente di VS Code. In **Manuale** e **Automatica** il filtro controlla le scritture, il cestino e i comandi della chat. Blocca le operazioni distruttive riconoscibili sulle aree di sistema, sulle radici dei dischi e del profilo e sulle cartelle protette. Può fermare anche script che calcolano il percorso di destinazione. Trovi il motivo in **Attività → Passaggi**.
 
-Per proteggere un’intera cartella personale apri le impostazioni di VS Code e cerca `@id:yed1z.protectedFolders`. Aggiungi un percorso per voce, ad esempio `D:\Archivio` oppure `~/Documenti/Contratti`. La protezione si estende alle sottocartelle. Le impostazioni restano sulla macchina. Solo i percorsi predefiniti sono attivi alla prima installazione.
+Per proteggere una cartella personale e le sue sottocartelle cerca `@id:yed1z.protectedFolders`. Aggiungi un percorso per voce, ad esempio `D:\Archivio` oppure `~/Documenti/Contratti`. Se hai già aggiunto cartelle o richiesto l’isolamento dei comandi, il filtro resta attivo dopo l’aggiornamento. Per tornare alle impostazioni predefinite, ripristina le tre opzioni sulla macchina in cui gira l’estensione.
 
 Un programma nativo può nascondere le proprie operazioni e accedere ai file con i tuoi permessi. Per escludere questi processi abilita `yed1z.requireIsolatedCommands`. Senza un esecutore isolato compatibile la chat potrà comunque usare i suoi strumenti sui file. Le regole riguardano il lavoro affidato alla chat locale. I comandi che digiti nel terminale interattivo e le operazioni sui server SSH sono separati.
 

@@ -43,6 +43,30 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   verifyAccount?: () => Promise<void>;
 }
 
+// A later token can change Markdown that was already parsed, including earlier
+// lines. Parse with the same renderer, retaining the unchanged prefix in place.
+export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage): boolean {
+  if (!article.hasAttribute('data-turn-pending') || message.routingNotice ||
+      message.attachmentIds?.length || message.text.includes('![') ||
+      message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL) return false;
+  const body = article.querySelector<HTMLElement>(':scope > .message-body');
+  if (!body || body.querySelector('.message-table-scroll')) return false;
+  const content = renderMarkdown(article.ownerDocument, message.text);
+  if (!content.childElementCount || content.querySelector('.message-table-scroll')) return false;
+  let current = body.firstChild;
+  while (current && content.firstChild?.isEqualNode(current)) {
+    current = current.nextSibling;
+    content.firstChild.remove();
+  }
+  while (current) {
+    const next = current.nextSibling;
+    current.remove();
+    current = next;
+  }
+  if (content.firstChild) body.append(content);
+  return true;
+}
+
 /** Presentation receives already-authorized actions. It cannot choose a project,
  * target or provider, and never interprets provider output as HTML. */
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {

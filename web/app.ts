@@ -57,7 +57,7 @@ import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workb
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
-import { missionActivity, renderMessage } from './chat/message-view.ts';
+import { missionActivity, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
@@ -238,7 +238,7 @@ export class ControlRoom {
   private renderedConversationId = '';
   private renderedHistoryRevision = 0;
   private threadOpening = false;
-  private renderedMessages = new Map<string, { key: string; element: HTMLElement; workspace?: string }>();
+  private renderedMessages = new Map<string, { key: string; text?: string; element: HTMLElement; workspace?: string }>();
   private panelTriggers: Partial<Record<'sidebar' | 'team', HTMLElement>> = {};
   private readonly resizeComposer?: () => void;
 
@@ -404,12 +404,26 @@ export class ControlRoom {
 
   private errorMessage(error: unknown): string { return error instanceof Error ? this.t(error.message) : this.t('Operazione non riuscita.'); }
   private value(input: unknown, suffix = '', digits = 1): string { return typeof input === 'number' && Number.isFinite(input) ? `${this.formatNumber(input, digits)}${suffix}` : '—'; }
-  private formatNumber(input: number, digits = 0): string { return input.toLocaleString(this.document.documentElement.lang, { maximumFractionDigits: digits }); }
+  private localeFormats?: ReturnType<typeof createLocaleFormats>;
+  private get formats() {
+    const language = this.document.documentElement.lang;
+    if (this.localeFormats?.language !== language) this.localeFormats = createLocaleFormats(language);
+    return this.localeFormats;
+  }
+  private formatNumber(input: number, digits = 0): string {
+    const formats = this.formats;
+    let formatter = formats.numbers.get(digits);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat(formats.language, { maximumFractionDigits: digits });
+      formats.numbers.set(digits, formatter);
+    }
+    return formatter.format(input);
+  }
   private bytes(input?: number): string { if (input === undefined || !Number.isFinite(input)) return '—'; if (input < 1024) return `${input} B`; if (input < 1024 ** 2) return `${this.formatNumber(input / 1024, 1)} KB`; if (input < 1024 ** 3) return `${this.formatNumber(input / 1024 ** 2, 1)} MB`; return `${this.formatNumber(input / 1024 ** 3, 1)} GB`; }
-  private time(date?: string): string { if (!date) return '—'; const value = new Date(date); return Number.isFinite(value.getTime()) ? value.toLocaleTimeString(this.document.documentElement.lang, { hour: '2-digit', minute: '2-digit' }) : '—'; }
+  private time(date?: string): string { if (!date) return '—'; const value = new Date(date); return Number.isFinite(value.getTime()) ? this.formats.time.format(value) : '—'; }
   private dateTime(date: string): string {
     const value = new Date(date);
-    return Number.isFinite(value.getTime()) ? value.toLocaleString(this.document.documentElement.lang, { dateStyle: 'short', timeStyle: 'short' }) : '—';
+    return Number.isFinite(value.getTime()) ? this.formats.dateTime.format(value) : '—';
   }
   private eventTitle(type: string): string {
     const titles: Record<string, string> = { 'approval.decided': this.t('Approvazione aggiornata'), 'task.attempt_started': this.t('Tentativo avviato'), 'task.attempt_finished': this.t('Tentativo concluso'), 'operation.started': this.t('Operazione avviata'), 'operation.updated': this.t('Operazione aggiornata'), 'operation.reconciled': this.t('Effetto riconciliato'), 'run.recovered': this.t('Attività recuperata'), 'plan.created': this.t('Piano registrato') };
@@ -418,7 +432,7 @@ export class ControlRoom {
   private reconciliationLabel(outcome: 'applied' | 'not_applied' | 'rolled_back'): string {
     return { applied: this.t('Effetto applicato'), not_applied: this.t('Effetto non applicato'), rolled_back: this.t('Effetto annullato sul target') }[outcome];
   }
-  private relativeTime(date?: string): string { if (!date) return this.t('mai'); const timestamp = new Date(date).getTime(); if (!Number.isFinite(timestamp)) return '—'; const seconds = Math.round((timestamp - Date.now()) / 1000); const relative = new Intl.RelativeTimeFormat(this.document.documentElement.lang, { numeric: 'auto' }); if (Math.abs(seconds) < 60) return seconds > 0 ? this.t('tra poco') : this.t('ora'); if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), 'minute'); if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), 'hour'); return relative.format(Math.round(seconds / 86400), 'day'); }
+  private relativeTime(date?: string): string { if (!date) return this.t('mai'); const timestamp = new Date(date).getTime(); if (!Number.isFinite(timestamp)) return '—'; const seconds = Math.round((timestamp - Date.now()) / 1000); const relative = this.formats.relative; if (Math.abs(seconds) < 60) return seconds > 0 ? this.t('tra poco') : this.t('ora'); if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), 'minute'); if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), 'hour'); return relative.format(Math.round(seconds / 86400), 'day'); }
 
   private q<T extends HTMLElement = HTMLElement>(selector: string): T { const node = this.root.querySelector<T>(selector); if (!node) throw new Error(`UI node missing: ${selector}`); return node; }
   private el<K extends ElementTag>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
@@ -565,7 +579,7 @@ export class ControlRoom {
       if (this.composerShortcuts.keydown(event)) { event.preventDefault(); return; }
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.q<HTMLFormElement>('#composer').requestSubmit(); }
     });
-    this.q('#message-input').addEventListener('input', () => { this.updateComposer(); this.saveDraft(); });
+    this.q('#message-input').addEventListener('input', () => this.composerInput());
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
     this.q<HTMLSelectElement>('#reasoning-effort').addEventListener('change', event => {
@@ -1045,13 +1059,19 @@ export class ControlRoom {
     });
     theme.focus();
   }
-  private paintStream(): void {
+  private pendingReply?: ChatMessage | 'full';
+
+  private paintStream(reply?: ChatMessage | 'full'): void {
+    // Metadata changes or multiple turns in one frame need the complete transcript diff.
+    if (reply) this.pendingReply = this.pendingReply && this.pendingReply !== reply ? 'full' : reply;
     if (this.streamFrame !== undefined || this.disposed) return;
     this.streamFrame = this.win.requestAnimationFrame(() => {
       this.streamFrame = undefined;
       if (this.disposed) return;
+      const pending = this.pendingReply;
+      this.pendingReply = undefined;
       if (this.view === 'control') {
-        this.renderMessages();
+        if (pending) this.renderMessages(pending === 'full' ? undefined : pending);
         if (this.taskId) this.renderTaskDetail();
       } else if (this.view === 'journey' && this.journeyEventId === undefined) {
         const detail = this.root.querySelector<HTMLElement>('#journey-active-task');
@@ -1061,9 +1081,11 @@ export class ControlRoom {
   }
   private pulseActivity(destination: ActivityDestination): void {
     if (!this.motionEnabled || this.disposed) return;
-    for (const node of this.root.querySelectorAll<HTMLElement>('[data-activity-node]')) node.classList.toggle('packet', node.dataset.activityNode === destination);
+    const host = this.q('#activity-strip');
+    if (host.hidden) return;
+    for (const node of host.querySelectorAll<HTMLElement>('[data-activity-node]')) node.classList.toggle('packet', node.dataset.activityNode === destination);
     if (this.packetTimer) clearTimeout(this.packetTimer);
-    this.packetTimer = setTimeout(() => { this.packetTimer = undefined; for (const node of this.root.querySelectorAll('.activity-node.packet')) node.classList.remove('packet'); }, 650);
+    this.packetTimer = setTimeout(() => { this.packetTimer = undefined; for (const node of host.querySelectorAll('.activity-node.packet')) node.classList.remove('packet'); }, 650);
   }
   private createActivity(run: Run | undefined): HTMLElement {
     const activityKey = run?.id ?? 'idle:' + this.projectId;
@@ -1090,6 +1112,7 @@ export class ControlRoom {
     const host = this.q('#activity-strip'), focused = host.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const mission = this.drawerMission;
     const run = mission && (!closedRunStatuses.has(mission.status) || mission.status === 'failed') ? mission : undefined;
+    if (!run && host.hidden && !host.hasChildNodes()) return;
     host.hidden = !run;
     if (!run) {
       host.replaceChildren();
@@ -1782,7 +1805,13 @@ export class ControlRoom {
           if (group && usage) usage.textContent = this.t`${this.data.resourceUsage[group.id] ?? 0}/${group.capacity} slot occupati`;
         }
       }
-      this.modelPickerRender?.(); this.updateComposer();
+      this.modelPickerRender?.();
+      if (event.type === 'routing.updated') this.updateComposer();
+      else {
+        const intent = this.requestIntent();
+        const guide = this.q<HTMLSelectElement>('#mode-select').value === 'steer' && intent.kind !== 'service';
+        this.updateSendControls(this.q<HTMLTextAreaElement>('#message-input'), intent, guide);
+      }
       return;
     }
     if (!event.runId || event.runId === this.currentRun?.id || event.runId === this.activeMission?.id || event.runId === this.openChat?.id) {
@@ -1799,9 +1828,11 @@ export class ControlRoom {
       if (typeof messageId === 'string' && typeof delta === 'string') {
         let found = false;
         for (const conversation of this.data.conversations) {
-          const message = conversation.messages.find(item => item.id === messageId);
+          const message = conversation.messages.findLast(item => item.id === messageId);
           if (message) {
             found = true;
+            const textOnly = message.status === 'streaming' && message.role === 'assistant' && !!message.text.trim()
+              && routeId === undefined && !inference && !routingNotice;
             if (typeof offset === 'number' && Number.isSafeInteger(offset)) {
               if (offset > message.text.length) { this.scheduleRefresh(); break; }
               if (offset + delta.length <= message.text.length) break;
@@ -1814,7 +1845,7 @@ export class ControlRoom {
             }
             if (inference && typeof inference.providerLabel === 'string' && typeof inference.modelLabel === 'string' &&
               ['local', 'cloud', 'endpoint'].includes(inference.origin)) message.inference = inference;
-            message.status = 'streaming'; if (conversation.id === this.conversationId) this.paintStream(); break;
+            message.status = 'streaming'; if (conversation.id === this.conversationId) this.paintStream(textOnly ? message : 'full'); break;
           }
         }
         if (!found) this.scheduleRefresh();
@@ -2981,7 +3012,8 @@ export class ControlRoom {
     this.threadOpening = false;
   }
 
-  private renderMessages(): void {
+  private renderMessages(reply?: ChatMessage): void {
+    this.pendingReply = undefined;
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
@@ -2996,6 +3028,20 @@ export class ControlRoom {
       Array.from(messages.querySelectorAll<HTMLElement>('[data-message-id]')).find(node => node.getBoundingClientRect().bottom > viewportTop);
     const anchorTop = anchor?.getBoundingClientRect().top;
     if (changed) this.renderedMessages.clear();
+    const rendered = !changed && reply && this.renderedMessages.get(reply.id);
+    if (rendered && conversation?.messages.includes(reply) && rendered.element.parentElement === messages &&
+        updateStreamingAnswer(rendered.element, reply)) {
+      rendered.text = reply.text;
+    } else {
+      this.syncTranscript(messages, conversation, changed);
+    }
+    if (this.threadOpening) this.scrollOpenedThread(messages);
+    else if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+    else if (anchor?.isConnected && anchorTop !== undefined) messages.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
+    else messages.scrollTop = previousScrollTop;
+  }
+
+  private syncTranscript(messages: HTMLElement, conversation: Conversation | undefined, changed: boolean): void {
     const next: HTMLElement[] = [];
     this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t('Conversazione'));
     const reader = this.readingSharedChat;
@@ -3044,8 +3090,9 @@ export class ControlRoom {
         const records = evidenceByRun.get(evidence.runId);
         if (records) records.push(evidence); else evidenceByRun.set(evidence.runId,[evidence]);
       }
+      const runsById = new Map(this.data?.runs.map(run => [run.id, run]));
       for (const message of visibleMessages) {
-        const route = this.route(message.routeId), run = this.data?.runs.find(item => item.id === message.runId);
+        const route = this.route(message.routeId), run = message.runId ? runsById.get(message.runId) : undefined;
         const provider = this.provider(route?.providerId);
         const reauthAccountId = this.antigravityRecoveryAccount(message, run);
         const turnMetrics = message.role === 'user' && message.runId
@@ -3069,17 +3116,21 @@ export class ControlRoom {
         const workspace = run?.spec?.editorWorkspace
           ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
           : workspaceLabel;
-        const key = JSON.stringify([message, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
+        const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
           workspace, workspaceLabel,
           message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.openChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
-        if (!rendered || rendered.key !== key) {
+        if (rendered && rendered.key === key && rendered.text !== message.text && rendered.text?.trim()
+            && message.status === 'streaming' && message.text.startsWith(rendered.text)
+            && updateStreamingAnswer(rendered.element, message)) {
+          rendered.text = message.text;
+        } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
           const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt);
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
-          rendered = { key, element, workspace }; this.renderedMessages.set(message.id, rendered);
+          rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
         if (message.role !== 'assistant') next.push(rendered.element);
         if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
@@ -3116,10 +3167,6 @@ export class ControlRoom {
     }
     for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
     if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages, conversation, changed);
-    if (this.threadOpening) this.scrollOpenedThread(messages);
-    else if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
-    else if (anchor?.isConnected && anchorTop !== undefined) messages.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
-    else messages.scrollTop = previousScrollTop;
   }
 
   private appendThreadDeliveries(messages: HTMLElement, conversation: Conversation, changed: boolean): void {
@@ -3503,6 +3550,44 @@ export class ControlRoom {
     });
   }
 
+  private terminalIntent?: string;
+
+  private composerInput(): void {
+    // Typing can change dispatch and validation without changing the model, folder or approvals.
+    const intent = this.requestIntent();
+    if (intent.terminal?.kind !== this.terminalIntent || this.q<HTMLSelectElement>('#mode-select').value === 'steer') {
+      this.updateComposer();
+    } else {
+      this.updateSendControls(this.q<HTMLTextAreaElement>('#message-input'), intent, false);
+      this.resizeComposer?.();
+    }
+    this.saveDraft();
+  }
+
+  private updateSendControls(input: HTMLTextAreaElement, intent: RequestIntent, guide: boolean): void {
+    const blocker = this.composerBlocker(intent, guide);
+    const service = intent.kind === 'service';
+    const sendButton = this.q<HTMLButtonElement>('#send');
+    const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
+    const title = enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
+    if (sendButton.title !== title) {
+      sendButton.title = title;
+      sendButton.setAttribute('aria-label', title);
+    }
+    const disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
+    if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
+    const next = this.q('#composer-next');
+    const hidden = !blocker || this.data?.user.id === 'guest';
+    if (next.hidden !== hidden) next.hidden = hidden;
+    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : '';
+    if (this.composerBlockerKey !== blockerKey) {
+      next.replaceChildren();
+      if (blocker) next.append(this.el('span', '', blocker.text));
+      if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
+    }
+    this.composerBlockerKey = blockerKey;
+  }
+
   private updateComposer(): void {
     this.renderFollowupQueue();
     this.renderDraftConflict();
@@ -3525,7 +3610,7 @@ export class ControlRoom {
     this.renderWorkspaceContext();
     this.updateReasoningSelect(route, guide);
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
-    const blocker = this.composerBlocker(intent, guide);
+    this.terminalIntent = intent.terminal?.kind;
     if (this.nextApproval?.key === this.routingKey && (!this.operator || this.nextApproval.destination !== this.approvalDestination)) this.nextApproval = undefined;
     const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), approval = this.currentApproval;
     const trash = intent.terminal?.kind === 'trash';
@@ -3587,22 +3672,9 @@ export class ControlRoom {
       activeMissionBadge.hidden = true;
     }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
-    const sendButton = this.q<HTMLButtonElement>('#send');
-    const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
-    sendButton.title = enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
-    sendButton.setAttribute('aria-label', sendButton.title);
-    this.q<HTMLButtonElement>('#send').disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     this.q<HTMLButtonElement>('#stop').disabled = this.sending;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
-    const next = this.q('#composer-next');
-    next.hidden = !blocker || this.data?.user.id === 'guest';
-    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : '';
-    if (this.composerBlockerKey !== blockerKey) {
-      next.replaceChildren();
-      if (blocker) next.append(this.el('span', '', blocker.text));
-      if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
-    }
-    this.composerBlockerKey = blockerKey;
+    this.updateSendControls(input, intent, guide);
     this.composerShortcuts.sync();
     this.renderInlineApprovals();
     this.resizeComposer?.();
@@ -7013,7 +7085,7 @@ export class ControlRoom {
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
     this.historyArchived = false;
-    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.threadOpening = false;
+    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
@@ -8834,7 +8906,8 @@ export class ControlRoom {
     const button = this.root.querySelector<HTMLButtonElement>('#draft-conflict');
     if (!button) return;
     const remote = this.draftSync?.conflictFor(this.routingKey);
-    button.hidden = !remote || this.choosingHome || this.readingSharedChat;
+    const hidden = !remote || this.choosingHome || this.readingSharedChat;
+    if (button.hidden !== hidden) button.hidden = hidden;
     if (button.hidden || !remote) return;
     const local = this.drafts.get(this.routingKey);
     button.disabled = this.sending;
@@ -9643,3 +9716,13 @@ function initials(name: string): string { return name.split('·')[0].match(/[\p{
 function safeFilename(input: string): string { return input.replace(/[^\p{L}\p{N}._-]/gu, '-').slice(0, 80) || 'conversazione'; }
 
 if (typeof document !== 'undefined') { const root = document.getElementById('app'); if (root && !root.dataset.mounted) { root.dataset.mounted = 'true'; mountApp(root, createApi()); } }
+
+function createLocaleFormats(language: string) {
+  return {
+    language,
+    time: new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }),
+    dateTime: new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }),
+    relative: new Intl.RelativeTimeFormat(language, { numeric: 'auto' }),
+    numbers: new Map<number, Intl.NumberFormat>(),
+  };
+}

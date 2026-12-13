@@ -19,7 +19,7 @@ async function fixture(t:test.TestContext) {
     assert.ok(nativeShell);
     const mount:EditorMount = {...await selectedDirectory(root),platform:process.platform as EditorMount['platform'],
         host:'pc',device:'a'.repeat(64),keyDigest:'b'.repeat(64),nativeShell};
-    const policy = {protectedFolders:[protectedDir],requireIsolatedCommands:false};
+    const policy = {enableFolderGuard:false,protectedFolders:[protectedDir],requireIsolatedCommands:false};
     let confirmations = 0;
     const execute = (operation:EditorJob['operation'],approvalDigest?:string) => executeEditorJob(mount,'project',{
         id:'job',operationId:(operation.kind==='trash-workbench-entry'?'trash_':'op_')+'a'.repeat(32),
@@ -35,6 +35,28 @@ function denied(value:EditorJobResult) {
     assert.deepEqual(value.result.evidence,[]);
     assert.equal(value.approval,undefined);
 }
+
+test('PC guard is optional for build scripts with variable output paths and still requires an approved command',async t=>{
+    const f=await fixture(t);
+    f.policy.protectedFolders=[];
+    const args=process.platform==='win32'
+        ? ['-NoProfile','-NonInteractive','-Command',"$out='build-report.txt'; Set-Content -Path $out -Value ready -Encoding ASCII"]
+        : ['-c','out=build-report.txt; echo ready > "$out"'];
+    const command={kind:'process' as const,executable:f.nativeShell,args};
+    const output=path.join(f.root,'build-report.txt');
+    const prepared=await f.execute(command);
+    assert.ok('approval' in prepared && prepared.approval,JSON.stringify(prepared));
+    f.policy.enableFolderGuard=true;
+    denied(await f.execute(command,prepared.approval.digest));
+    assert.equal(f.confirmations(),0);
+    await assert.rejects(stat(output),{code:'ENOENT'});
+    f.policy.enableFolderGuard=false;
+    const completed=await f.execute(command,prepared.approval.digest);
+    assert.ok('result' in completed && completed.result.ok,JSON.stringify(completed));
+    assert.equal(f.confirmations(),1);
+    assert.equal((await readFile(output,'utf8')).trim(),'ready');
+    denied(await f.execute({kind:'write',path:'.ssh/config',content:'private'}));
+});
 
 test('PC guard denies writing or trashing protected data and parents while allowing sibling writes and reads',async t=>{
     const f=await fixture(t);

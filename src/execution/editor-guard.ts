@@ -7,6 +7,7 @@ import { checkEditorMutation, editorProtection } from './editor-protection.ts';
 
 /** Supplied by the extension host, never by a job, the model or the workspace. */
 export interface EditorGuardSettings {
+    enableFolderGuard: boolean;
     protectedFolders: readonly string[];
     requireIsolatedCommands: boolean;
 }
@@ -18,22 +19,25 @@ export function editorGuard(mount:EditorMount, job:EditorJob, settings?:()=>Edit
     return async (resolved?:string) => {
         if (operation.kind!=='write' && operation.kind!=='create-directory' &&
             operation.kind!=='trash-workbench-entry' && operation.kind!=='process') return;
+        if (operation.kind==='process') validateProposedProcess(operation);
+        if (resolved) executable = resolved;
         const options = settings?.();
-        const policy = editorProtection(options?.protectedFolders);
+        // Keep explicit machine restrictions across upgrades. Re-read them
+        // after any consent prompt, even if the first check was a no-op.
+        if (!options || (!options.enableFolderGuard && !options.protectedFolders.length && !options.requireIsolatedCommands)) return;
+        const policy = editorProtection(options.protectedFolders);
         if (operation.kind!=='process') {
             await checkEditorMutation(policy,path.resolve(root,operation.path));
             return;
         }
-        validateProposedProcess(operation);
-        if (!mount.commandSandbox && options?.requireIsolatedCommands)
+        if (!mount.commandSandbox && options.requireIsolatedCommands)
             throw new AppError(403,'EDITOR_PROTECTED','La protezione di questo PC richiede un ambiente isolato. Usa gli strumenti per i file o un esecutore isolato.');
         const cwd = path.resolve(root,operation.cwd ?? '.');
         // A sandbox can write to its entire project mount. In isolation-only
         // mode require a disjoint mount. Otherwise check the working directory
         // and individual operands, allowing work beside a protected folder.
-        if (options?.requireIsolatedCommands) await checkEditorMutation(policy,root,{writableMount:true});
+        if (options.requireIsolatedCommands) await checkEditorMutation(policy,root,{writableMount:true});
         await checkEditorMutation(policy,cwd,{workingDirectory:true});
-        if (resolved) executable = resolved;
         await checkEditorCommand(policy,operation.executable,operation.args,cwd,root);
         if (executable && executable!==operation.executable)
             await checkEditorCommand(policy,executable,operation.args,cwd,root);

@@ -34,19 +34,25 @@
     "configuration": {
       "title": "YED1Z",
       "properties": {
+        "yed1z.enableFolderGuard": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": false,
+          "description": "Attiva il filtro aggiuntivo della chat per le cartelle di sistema e i comandi distruttivi riconoscibili. Può bloccare anche script con destinazioni variabili. Il filtro si attiva anche se hai aggiunto cartelle protette o richiesto l’isolamento dei comandi."
+        },
         "yed1z.protectedFolders": {
           "type": "array",
           "scope": "machine",
           "default": [],
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 },
-          "description": "Aggiungi un percorso assoluto per voce oppure usa ~/ per partire dalla cartella utente. YED1Z blocca le modifiche dirette, lo spostamento nel cestino e i comandi distruttivi riconoscibili anche nelle sottocartelle. Le regole valgono solo su questa macchina."
+          "description": "Aggiungi un percorso assoluto per voce oppure usa ~/ per partire dalla cartella utente. Una lista non vuota attiva il filtro anche per le aree di sistema. La protezione si estende alle sottocartelle sulla macchina in uso."
         },
         "yed1z.requireIsolatedCommands": {
           "type": "boolean",
           "scope": "machine",
           "default": false,
-          "description": "Consenti alla chat solo comandi eseguiti in un ambiente isolato verificato. Su un computer senza isolamento, compresi Windows e macOS, i comandi vengono bloccati senza popup. Gli strumenti per i file restano disponibili. Con questa opzione disattivata il filtro sui comandi nativi riconosce le operazioni distruttive più comuni, ma un programma può accedere ad altri file con i tuoi permessi."
+          "description": "Attiva il filtro sulle cartelle e consenti alla chat solo comandi eseguiti in un ambiente isolato verificato. Su un computer senza isolamento, compresi Windows e macOS, i comandi vengono bloccati senza popup. Gli strumenti per i file restano disponibili."
         }
       }
     },

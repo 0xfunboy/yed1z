@@ -37,11 +37,13 @@ type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:Edi
 function guardSettings(): EditorGuardSettings {
     // Machine scope only. Files in an opened repository must not set or relax these rules.
     const config = vscode.workspace.getConfiguration('yed1z');
+    const enabled = config.inspect<unknown>('enableFolderGuard')?.globalValue;
     const folders = config.inspect<unknown>('protectedFolders')?.globalValue;
     const isolated = config.inspect<unknown>('requireIsolatedCommands')?.globalValue;
-    if ((folders !== undefined && !Array.isArray(folders)) || (isolated !== undefined && typeof isolated!=='boolean'))
+    if ((enabled !== undefined && typeof enabled!=='boolean') ||
+        (folders !== undefined && !Array.isArray(folders)) || (isolated !== undefined && typeof isolated!=='boolean'))
         throw new AppError(403,'EDITOR_PROTECTED','Correggi le impostazioni di protezione di YED1Z in VS Code.');
-    return {protectedFolders:folders ?? [],requireIsolatedCommands:isolated ?? false};
+    return {enableFolderGuard:enabled ?? false,protectedFolders:folders ?? [],requireIsolatedCommands:isolated ?? false};
 }
 
 async function nativeConsent(detail: string, signal: AbortSignal, waitMs: number) {

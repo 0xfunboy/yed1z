@@ -536,6 +536,51 @@ test('member crea un progetto senza campi esecutivi riservati e usa chat senza m
   for (const key of ['targetId', 'workspace', 'verifyRecipeIds', 'deploymentRecipeId', 'memberIds']) assert.equal(key in payload, false, key);
 });
 
+test('ordinary typing keeps the composer mounted and updates command approvals immediately', async t => {
+  const {root, dom} = await setup(t, new FixtureApi());
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const approval = root.querySelector<HTMLSelectElement>('#approval-mode')!;
+  const send = root.querySelector<HTMLButtonElement>('#send')!;
+  const label = root.querySelector('#model-label')!.firstChild;
+  const type = (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new dom.window.Event('input'));
+  };
+  type('Scrivi');
+  type('Scrivi una guida');
+  assert.equal(send.disabled, false);
+  assert.ok(label && label === root.querySelector('#model-label')!.firstChild);
+  type('Elimina il file notes.txt');
+  assert.equal(approval.disabled, true);
+  type('');
+  assert.equal(approval.disabled, false);
+  assert.equal(send.disabled, true);
+});
+
+test('streamed text preserves the active turn and completed paragraphs until metadata or status changes', async t => {
+  const api = new FixtureApi();
+  const reply = {id:'streaming',role:'assistant' as const,text:'Inizio.\n\n**Pr',status:'streaming' as const,createdAt:now};
+  api.state.conversations[0]!.messages.push(reply);
+  const {root, app} = await setup(t, api);
+  const turn = () => root.querySelector<HTMLElement>('[data-message-id=streaming]')!;
+  const initial = turn(), first = initial.querySelector('.message-body p');
+  const frame = () => new Promise(resolve => setTimeout(resolve, 40));
+  for (const delta of ['ov', 'a**']) api.emit({type:'message.delta',data:{messageId:reply.id,delta}});
+  await frame();
+  assert.equal(turn(), initial);
+  assert.ok(first && first === turn().querySelector('.message-body p'));
+  assert.equal(turn().querySelector('.message-body strong')?.textContent,'Prova');
+  api.emit({type:'message.delta',data:{messageId:reply.id,delta:' nuova',routeId:'qwen'}});
+  api.emit({type:'message.delta',data:{messageId:reply.id,delta:' risposta'}});
+  await frame();
+  assert.notEqual(turn(), initial);
+  assert.match(turn().textContent!,/nuova risposta/);
+  api.state.conversations[0]!.messages.pop();
+  api.state.conversations[0]!.messages.push({...reply,text:'Testo finale'});
+  await app.refresh();
+  assert.equal(turn().querySelector('.message-body')!.textContent,'Testo finale');
+});
+
 test('stream con offset ignora delta già compresi nello snapshot e conserva il risultato', async t => {
   const api = new FixtureApi(); api.state.conversations[0]!.messages[1]!.text = 'Risposta'; const { root } = await setup(t, api);
   api.emit({ type: 'message.delta', data: { messageId: 'm2', delta: 'posta', offset: 3 } });

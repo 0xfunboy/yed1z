@@ -372,6 +372,7 @@ export class Application {
         const providers = this.store.all<Provider>('provider').filter(p => this.catalog.sourceAllowed(p) && this.catalog.teamCanAccess(user, p) && (p.ownerId === user.id || providerIds.has(p.id))).map(p => { const { env, command, args, inferenceHostNodeIds, ...publicProvider } = p;
             return inferenceHostNodeIds ? { ...publicProvider, inferenceHostNodeIds: inferenceHostNodeIds.filter(id => this.workbench.canBrowseNode(user, id)) } : publicProvider; });
         const models = this.catalog.models(user);
+        const router = new RouteRouter(this.catalog);
         const chatDefault = this.config.defaultConversationModel;
         const chatRoute = chatDefault && models.find(route => matchesConfiguredModel(route, chatDefault) && route.enabled && !route.archived &&
             accounts.some(account => account.id === route.accountId && account.accessPolicy?.permissions.interactive !== false &&
@@ -413,7 +414,7 @@ export class Application {
             teamModels: teamModelProfiles(models, providers),
             ...(chatDefault && { conversationDefaults: { preferredRouteId: chatRoute?.id } }),
             defaultMissionPlannerRouteId: planner?.id,
-            connectionHealth: new ConnectionHealth(this.catalog).list(user),
+            connectionHealth: new ConnectionHealth(this.catalog).list(user, models),
             nodes: this.config.nodes.filter(n=>this.workbench.canBrowseNode(user,n.id)).map(n => { const { telemetry, ...visible } = n; return visible; }),
             links: this.catalog.measuredLinks().filter(link=>this.workbench.canBrowseNode(user,link.from)&&this.workbench.canBrowseNode(user,link.to)),
             resourceGroups: this.config.resourceGroups,
@@ -444,11 +445,11 @@ export class Application {
                 deployments: (t.deployments ?? []).map(d => ({ id: d.id, label: d.label }))
             })),
             resourceUsage: this.scheduler.snapshot(),
-            routeAvailability: new RouteRouter(this.catalog).availability(user,{accessUse:'orchestration',isolatedMission:true}),
-            interactiveRouteAvailability: new RouteRouter(this.catalog).availability(user, {
+            routeAvailability: router.availability(user,{accessUse:'orchestration',isolatedMission:true}, models),
+            interactiveRouteAvailability: router.availability(user, {
                 purpose:'chat',accessUse:'interactive',accessAccountRotation:false,isolatedChat:true,
                 nativeAllowed:['admin','operator'].includes(user.role) && this.config.targets.some(target=>target.kind==='local')
-            }),
+            }, models),
             residency: this.config.providers.filter(p=>providerIds.has(p.id) && (p.activation || p.residency)).map(p=>({
                 providerId:p.id, service:p.residency?.service ?? 'chat', priority:p.residency?.priority ?? 0,
                 control:p.residency?.mode ?? 'manual', ready:this.engineStatus(p.id), resourceGroupIds:p.resourceGroupIds,
@@ -1143,7 +1144,8 @@ export class Application {
                 q: url.searchParams.get('q') ?? undefined, scope: url.searchParams.get('scope') ?? undefined, cursor: url.searchParams.get('cursor') ?? undefined,
                 limit: integer(url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined, 24, 1, 100)
             });
-            json(res, 200, {...page, items: page.items.map(c => personalConversationModel(this.catalog, c, this.catalog.models(user)))});
+            const models = page.items.some(c => c.accountSelection === 'same-model' && c.routeId) ? this.catalog.models(user) : [];
+            json(res, 200, {...page, items: page.items.map(c => personalConversationModel(this.catalog, c, models))});
             return;
         }
         const editorConversation = pathname === '/api/conversations/editor';
@@ -1731,18 +1733,22 @@ export class Application {
     }
 
     broadcastTelemetry(): void {
+        if (!this.streams.size) return;
         const router = new RouteRouter(this.catalog), telemetry = [...this.catalog.telemetry.values()];
+        const loads = this.catalog.loadMonitor.snapshot(this.config.providers);
         for (const user of this.store.all<User>('user')) {
+            if (!this.streams.has(user.id)) continue;
             const allowed = new Set(this.catalog.accounts(user).map(a => a.providerId));
             this.store.events.emit('event', { id: 0, ownerId: user.id, type: 'telemetry', data: {
                 telemetry:telemetry.filter(value=>this.workbench.canBrowseNode(user,value.nodeId)), resourceUsage: this.scheduler.snapshot(), routeAvailability: router.availability(user,{accessUse:'orchestration',isolatedMission:true}),
-                providerLoads: this.catalog.loadMonitor.snapshot(this.config.providers).filter(p => allowed.has(p.providerId))
+                providerLoads: loads.filter(p => allowed.has(p.providerId))
             }, createdAt: now() });
         }
-        if (this.config.publicDashboard !== false) this.store.events.emit('event', { id: 0, ownerId: 'guest', type: 'telemetry', data: { telemetry: publicTelemetry(telemetry.filter(value=>this.workbench.canBrowseNode(guestUser,value.nodeId))), resourceUsage: this.scheduler.snapshot() }, createdAt: now() });
+        if (this.config.publicDashboard !== false && this.streams.has('guest')) this.store.events.emit('event', { id: 0, ownerId: 'guest', type: 'telemetry', data: { telemetry: publicTelemetry(telemetry.filter(value=>this.workbench.canBrowseNode(guestUser,value.nodeId))), resourceUsage: this.scheduler.snapshot() }, createdAt: now() });
     }
 
     broadcastRouting(): void {
+        if (!this.streams.size) return;
         const router = new RouteRouter(this.catalog), resourceUsage = this.scheduler.snapshot();
         const loads = this.catalog.loadMonitor.snapshot(this.config.providers);
         for (const user of this.store.all<User>('user')) {
