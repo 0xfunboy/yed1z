@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Avvio a freddo e ricerca locale](evidence/yed1z-local-web-2026-12-13/validation.json) | Tempi di avvio dei modelli locali e selezione delle fonti dopo richieste vuote. |
 | [Modelli locali e file interessati](evidence/yed1z-local-models-2026-12-13/validation.json) | Dual Strix, livelli del ragionamento e strumenti sui sette modelli di chat locali. Elenco completo dei file interessati. |
 | [Passaggi e allegati della chat](evidence/yed1z-chat-isolation-2026-12-13/validation.json) | Passaggi senza scorrimento interno, chiusura a fine turno e isolamento di bozze, allegati e contesto. |
 | [Azioni espandibili in diretta](evidence/yed1z-disclosures-2026-12-13/validation.json) | Apertura mirata, parametri registrati, stato delle azioni e risposta dopo le attività. |

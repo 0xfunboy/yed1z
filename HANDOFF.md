@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Avvio a freddo e ricerca locale**
+
+Il candidato `5953a6542da9` dai sorgenti `4cc0042a30b3` ha superato 1511 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-web-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La chat locale tiene conto della coda e del caricamento a freddo. Quando il modello chiama la lettura web con argomenti vuoti, il tentativo di correzione richiede un solo selettore valido. Una proposta vuota non autorizza alcuna lettura. Il pacchetto VSIX rimane identico alla pubblicazione precedente perché la correzione riguarda il coordinator.
+
 **13 dicembre 2026 · Modelli locali e file interessati**
 
 Il candidato `9db41b531069` dai sorgenti `a68767c2d21f` ha superato 1509 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-models-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `9db41b531069` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Dopo il riavvio sono stati ricontrollati i profili di tutti e sette i modelli, il ragionamento e gli strumenti di Qwen4, oltre al catalogo e alle risposte JSON e SSE dell’alias pubblico Qwen con accesso del proprietario. Le associazioni delle chiavi sono invariate. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+Il runtime `9db41b531069` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Dopo il riavvio sono stati ricontrollati i profili di tutti e sette i modelli, il ragionamento e gli strumenti di Qwen4, oltre al catalogo e alle risposte JSON e SSE dell’alias pubblico Qwen con accesso del proprietario. Le associazioni delle chiavi sono invariate. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
 
 Dual Strix mantiene prenotati entrambi i nodi durante un cambio già avviato anche se la chat viene annullata. Un esito incerto richiede la riconciliazione. Le chat dei sette modelli locali offrono i livelli del rispettivo motore. Qwen4 35B usa **Basso** come impostazione iniziale. I test reali hanno verificato una funzione di prova su ciascun modello e una ricerca web con Qwen4. DeepSeek su Dual Strix usa una finestra di 131.072 token. **File interessati** elenca tutte le modifiche senza gruppi intermedi.
 

@@ -30752,10 +30752,15 @@ function observedWebCompletion(store, run) {
   }
   return { sourcesObserved, pageObserved, nativeSearchObserved };
 }
-function webSourceTool(currentEvidenceId, observations2 = []) {
+function webSourceTool(currentEvidenceId, observations2 = [], repairEmptyCall = false) {
   const snapshots = new Map(observations2.filter((item) => item.evidenceId).map((item) => [item.evidenceId, item]));
   const research = currentEvidenceId ? snapshots.get(currentEvidenceId) : void 0;
   const available2 = research?.sources.flatMap((source2, index) => canOpenWebSource(source2.url) && index < maximumObservedSources ? [index + 1] : []) ?? [];
+  if (repairEmptyCall) return [{
+    name: "open_web_source",
+    description: available2.length ? "Choose one relevant source from the current search. Send only its numeric source index. Never send an empty object." : "Provide one complete public HTTPS URL to read. Never send private data or credentials.",
+    parameters: available2.length ? { type: "object", properties: { source: { type: "integer", enum: available2 } }, required: ["source"], additionalProperties: false } : { type: "object", properties: { url: { type: "string", minLength: 1, maxLength: 2e3 } }, required: ["url"], additionalProperties: false }
+  }];
   const receiptBranches = [...snapshots].flatMap(([evidenceId, item]) => {
     const source2 = item.sources.flatMap((value2, index) => canOpenWebSource(value2.url) && index < maximumObservedSources ? [index + 1] : []);
     return source2.length ? [{ required: ["source", "evidenceId"], properties: { evidenceId: { const: evidenceId }, source: { enum: source2 } }, not: { required: ["url"] } }] : [];
@@ -33089,6 +33094,7 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
       const preferredProvider = preferred && this.store.get("provider", preferred.providerId);
       const pinned = task.accountSelection === "pinned";
       const localQueue = preferredProvider?.tag === "local" || preferredProvider?.tag === "cluster" || preferredProvider?.kind === "ollama";
+      if (isChat && localQueue) this.active.get(run.id)?.extendChatDeadline?.();
       const result2 = await router.reserve({
         ...assigned ? plannedTaskRequirements(run) : {},
         user,
@@ -33268,10 +33274,11 @@ async function executeAgent(user, project, run, task, readOnly, signal, onText, 
     }
     const target = executionTarget;
     const controlledCommandProposals = () => !toolReadOnly && ["admin", "operator"].includes(this.store.require("user", user.id).role);
+    let repairEmptyWebCall = false;
     const scopedTools = () => {
       const role = effectiveTaskRole(this.store, run, task);
       const workspace = target && (!isChat || canInspect || workspaceActions) ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals()).filter((tool) => !role || role.tools.includes(tool.name)) : [];
-      const web = webAllowed && (workspaceTextTools || !["codex", "antigravity"].includes(provider.kind)) ? [searchWebTool, ...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : void 0, turnWebSourceSnapshots(this.store, run))].filter((tool) => !role || role.tools.includes(tool.name)) : [];
+      const web = webAllowed && (workspaceTextTools || !["codex", "antigravity"].includes(provider.kind)) ? [searchWebTool, ...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : void 0, turnWebSourceSnapshots(this.store, run), repairEmptyWebCall)].filter((tool) => !role || role.tools.includes(tool.name)) : [];
       const history2 = workspaceTextReview && run.mode === "mission" ? [reviewEvidenceTool] : handoff ? [historicalEvidenceTool] : [];
       return role && !isChat ? [...workspace, ...history2, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace, ...history2, ...web];
     };
@@ -33402,8 +33409,9 @@ ${terminalEvidence.output.slice(0, 2e3)}`
       const assembled = compileContext(frozenContextInput);
       if (run.mode === "chat") {
         const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32768;
-        chatTimeoutMs = longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel) ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
-        if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
+        const localChat = localToolProtocol(provider) && Boolean(chosen.supportedReasoningEfforts?.length || run.webQuery);
+        chatTimeoutMs = localChat || longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel) ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
+        if (localChat || longContext) this.active.get(run.id)?.extendChatDeadline?.();
       }
       recordContext(assembled, chosen);
       return assembled;
@@ -34018,10 +34026,15 @@ ${m.content}`).join("\n\n");
           }
         }
         if (!retryable) throw error;
+        repairEmptyWebCall = localToolProtocol(provider) && reply.calls.every((call2) => {
+          const args2 = canonicalToolArguments(call2.arguments);
+          return call2.name === "open_web_source" && args2 && Object.keys(args2).length === 0;
+        });
         invalidActionRounds++;
         this.emit(run, "tool.arguments_retry", "Argomenti rifiutati prima dell\u2019esecuzione. Il modello corregge la proposta.", { round }, task.id);
         continue;
       }
+      repairEmptyWebCall = false;
       reply.calls = preparedActions.map((action) => action.call);
       for (const call2 of reply.calls) attemptedToolCalls.add(call2.id);
       messages.push({ role: "assistant", content: reply.text, toolCalls: reply.calls.length ? reply.calls : void 0, providerMetadata: result2.providerMetadata });
