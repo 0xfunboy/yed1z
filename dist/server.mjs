@@ -33511,6 +33511,8 @@ ${role.instructions}`);
       if (run.webResearch)
         instructions.push("YED1Z already performed the requested web lookup for this turn. Use the new WEB SEARCH EXCERPTS and their provenance below, cite the relevant URLs, and distinguish documented facts from gaps in the evidence. Earlier statements about missing web access refer to past turns.");
       if (isolatedText && !workspaceTextTools) instructions.push("Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.");
+      if (target?.kind === "editor" && !toolReadOnly)
+        instructions.push("Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.");
       if (toolReadOnly) instructions.push("Read-only task; do not propose tool side effects.");
       else if (automaticEditor && tools.some((tool) => tool.name === "run_command")) {
         instructions.push("Automatic execution is enabled for this request on the connected VS Code host. Use run_command for necessary steps without asking the user to confirm them in prose. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.");

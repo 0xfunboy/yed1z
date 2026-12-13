@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Protezione delle cartelle locali**
+
+Il candidato `8d9aa665f469` dai sorgenti `693b3360025d` ha superato 1564 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-protection-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Installa il VSIX sulla macchina di lavoro e ricarica la finestra. La protezione locale vale in Manuale e in Automatica. Aggiungi le cartelle personali in `yed1z.protectedFolders`. Uno script nativo può aggirare il controllo dei comandi. Per bloccare i processi senza isolamento verificato abilita `yed1z.requireIsolatedCommands`. I runner SSH restano invariati.
+
 **13 dicembre 2026 · Approvazioni locali per richiesta**
 
 Il candidato `e3916291fecd` dai sorgenti `095971b2f798` ha superato 1552 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-automatic-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Installa il VSIX sul PC che esegue i comandi e ricarica VS Code. In Manuale conferma ogni comando nativo. Scegli Approvazioni → Automatica prima di inviare per autorizzare i comandi locali per tutta la richiesta senza altri popup. Il consenso è legato alla chat, alla cartella e alla connessione. I processi nativi possono usare la rete e file esterni alla cartella con i tuoi permessi. I runner SSH restano invariati.
 
-Il runtime `e3916291fecd` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche PowerShell su Windows in CI, consenso provato con API simulate. Ricarica le finestre già aperte.
+Il runtime `e3916291fecd` era attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche PowerShell su Windows in CI, consenso provato con API simulate. Ricarica le finestre già aperte.
 
 **13 dicembre 2026 · Ripresa dopo un comando interrotto**
 

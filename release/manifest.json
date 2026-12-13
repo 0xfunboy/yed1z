@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T18:47:35+00:00",
-  "revision": "095971b2f7987088b2417a9209cf8457970f8a5c",
-  "qualificationRevision": "095971b2f7987088b2417a9209cf8457970f8a5c",
-  "sourceRevision": "095971b2f7987088b2417a9209cf8457970f8a5c",
-  "sourceTree": "77dab9099d1ce2253cb30d329d042f7faeffe295",
+  "generatedAt": "2026-12-13T19:17:32+00:00",
+  "revision": "693b3360025d769b499d91ba188f3f158de37024",
+  "qualificationRevision": "693b3360025d769b499d91ba188f3f158de37024",
+  "sourceRevision": "693b3360025d769b499d91ba188f3f158de37024",
+  "sourceTree": "1a85f75020678006fbe61f2ccb1d195bc31528fc",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
+  "runtimeArtifactDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "9be5ebb5d511ca021fcd25846a0d321a276a4c8424d304f40bcdb88c2f4dd99d",
-  "vsixBytes": 1860559,
+  "vsixSha256": "cf8f7ef9f5c7e7c64e15abc91a450f1cfe5e1dfa45d49a6481791d85813f1105",
+  "vsixBytes": 1866724,
   "validation": {
     "tests": {
-      "tests": 1552,
-      "pass": 1552,
+      "tests": 1564,
+      "pass": 1564,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,38 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-editor-automatic-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-editor-protection-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "b7934bb9298c9ad9ab550302b87e51c8c45f6f391da54961893bebee2cdd034a",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "095971b2f7987088b2417a9209cf8457970f8a5c",
+    "head": "693b3360025d769b499d91ba188f3f158de37024",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-editor-automatic-2026-12-13/validation.json"
+    "release/evidence/yed1z-editor-protection-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-editor-automatic-2026-12-13",
-  "operationalIncrement": "Bind explicit automatic commands to one connected editor turn and confirm every native process in manual mode.",
+  "evidenceDirectory": "release/evidence/yed1z-editor-protection-2026-12-13",
+  "operationalIncrement": "Guard direct mutations, trash and recognizable destructive commands on Windows, Linux and macOS with user-managed protected folders.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-editor-automatic-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-editor-protection-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
-    "runtimeArtifactDigest": "b7934bb9298c9ad9ab550302b87e51c8c45f6f391da54961893bebee2cdd034a",
-    "vsixSha256": "a6c5f7bc29734f4f100454a051de900d72349ef1b183851e0b87294176af3210",
-    "evidence": "release/evidence/yed1z-command-recovery-2026-12-13/validation.json"
+    "sourceRevision": "095971b2f7987088b2417a9209cf8457970f8a5c",
+    "runtimeArtifactDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
+    "vsixSha256": "9be5ebb5d511ca021fcd25846a0d321a276a4c8424d304f40bcdb88c2f4dd99d",
+    "evidence": "release/evidence/yed1z-editor-automatic-2026-12-13/validation.json"
   },
   "limits": [
-    "Native commands run with the local OS user permissions, outside a sandbox. Windows PowerShell CI is distinct from an interactive Windows VS Code session. The new VSIX must be installed locally.",
+    "Recognition of destructive commands is best effort. Native processes retain local user rights. Isolated execution may be required in VS Code machine settings. User-entered terminal input is separate.",
     "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
     "Terminal labels show the starting directory. A shell cd can change the working directory.",
     "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "095971b2f7987088b2417a9209cf8457970f8a5c",
+    "sourceCommit": "693b3360025d769b499d91ba188f3f158de37024",
     "status": "qualified",
-    "runtimeArtifactDigest": "e3916291fecd304d19d52b5c002bbba665eed35cf8e73d210561c30912761f1e",
-    "commit": "5bbd790dc7a7fbb179aa01acc4d7c8d8f90312a3"
+    "runtimeArtifactDigest": "8d9aa665f4691a3c26b68eb6cee300a83ef2cdbf4859df0c82b1362c0b05b80c"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "5bbd790dc7a7fbb179aa01acc4d7c8d8f90312a3",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49148610601"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "editor-automatic",
+  "qualificationScope": "editor-protection",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

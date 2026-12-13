@@ -13,24 +13,24 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
-var __export = (target, all) => {
+var __export = (target2, all) => {
   for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
+    __defProp(target2, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
   }
   return to;
 };
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+var __toESM = (mod, isNodeMode, target2) => (target2 = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
   // If the importer is in node compatibility mode or this is not an ESM
   // file that has been converted to a CommonJS file using a Babel-
   // compatible transform (i.e. "__esModule" has not been set), then set
   // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target2, "default", { value: mod, enumerable: true }) : target2,
   mod
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
@@ -142,8 +142,8 @@ async function nvidia(signal) {
     const values = fields.map((x) => numeric(x));
     const keys = ["utilization", "temperatureC", "memoryUsedBytes", "memoryTotalBytes", "powerWatts", "clockMHz", "fanPercent"];
     const gpu = { name: name.slice(0, 180), vendor: "nvidia" };
-    keys.forEach((key, i) => {
-      if (values[i] !== void 0) gpu[key] = values[i] * (key.startsWith("memory") ? 1024 ** 2 : 1);
+    keys.forEach((key2, i) => {
+      if (values[i] !== void 0) gpu[key2] = values[i] * (key2.startsWith("memory") ? 1024 ** 2 : 1);
     });
     return [gpu];
   });
@@ -179,8 +179,8 @@ async function network() {
       value((0, import_node_path12.join)(root, "statistics", "tx_errors"))
     ]);
     if (speed !== void 0) result2.speedMbps = speed;
-    for (const [key, n] of [["rxBytes", rx], ["txBytes", tx], ["rxErrors", rxErrors], ["txErrors", txErrors]]) {
-      if (n !== void 0 && Number.isSafeInteger(n)) result2[key] = n;
+    for (const [key2, n] of [["rxBytes", rx], ["txBytes", tx], ["rxErrors", rxErrors], ["txErrors", txErrors]]) {
+      if (n !== void 0 && Number.isSafeInteger(n)) result2[key2] = n;
     }
     return result2;
   }));
@@ -256,23 +256,23 @@ __export(extension_exports, {
 module.exports = __toCommonJS(extension_exports);
 
 // web/transport-limits.ts
-function isConversationTransfer(method, path18) {
-  if (typeof path18 !== "string") return false;
-  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path18) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path18) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path18);
+function isConversationTransfer(method, path21) {
+  if (typeof path21 !== "string") return false;
+  return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path21) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path21) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path21);
 }
-function gatewayTimeoutMs(method, path18) {
-  return isConversationTransfer(method, path18) ? 3e5 : 12e4;
+function gatewayTimeoutMs(method, path21) {
+  return isConversationTransfer(method, path21) ? 3e5 : 12e4;
 }
 
 // vscode/src/extension.ts
 var vscode6 = __toESM(require("vscode"), 1);
 var import_node_crypto12 = require("node:crypto");
-var import_node_os14 = require("node:os");
-var import_node_path19 = __toESM(require("node:path"), 1);
+var import_node_os15 = require("node:os");
+var import_node_path22 = __toESM(require("node:path"), 1);
 
 // web/download.ts
-function isDeliveryDownload(path18) {
-  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path18) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path18);
+function isDeliveryDownload(path21) {
+  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path21) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path21);
 }
 function downloadFilename(input) {
   const basename2 = input.replaceAll("\\", "/").split("/").pop() ?? "";
@@ -538,8 +538,8 @@ var GatewayClient = class {
     if (!response.ok) throw new Error(data?.error ?? "Connessione alla cartella di VS Code non riuscita.");
     return data;
   }
-  async request(method, path18, body, signal) {
-    const target = apiPath(path18);
+  async request(method, path21, body, signal) {
+    const target2 = apiPath(path21);
     const scopedPut = method === "PUT" && [
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/journey\/[a-zA-Z0-9_-]+\/share$/,
       /^\/api\/accounts\/[a-zA-Z0-9_-]+\/delegates$/,
@@ -547,12 +547,12 @@ var GatewayClient = class {
       /^\/api\/conversations\/[a-zA-Z0-9_-]+\/checkpoint$/,
       /^\/api\/projects\/[a-zA-Z0-9_-]+\/team-profile$/,
       /^\/api\/runs\/[a-zA-Z0-9_-]+\/grants$/
-    ].some((pattern) => pattern.test(target));
+    ].some((pattern) => pattern.test(target2));
     if (!scopedPut && !["GET", "POST", "PATCH", "DELETE"].includes(method)) throw new Error("Metodo API non consentito.");
     const text = method === "GET" ? void 0 : JSON.stringify(body ?? {});
-    const limit = method === "POST" && target === "/api/artifacts" ? MAX_ATTACHMENT_REQUEST_BYTES : isConversationTransfer(method, target) ? 7 * 1024 * 1024 : 3e6;
+    const limit = method === "POST" && target2 === "/api/artifacts" ? MAX_ATTACHMENT_REQUEST_BYTES : isConversationTransfer(method, target2) ? 7 * 1024 * 1024 : 3e6;
     if (text && Buffer.byteLength(text) > limit) throw new Error("Richiesta troppo grande.");
-    return await fetch(this.endpoint + target, { method, signal, redirect: "error", headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json", "X-Client-App": "yed1z-vscode" }, ...text === void 0 ? {} : { body: text } });
+    return await fetch(this.endpoint + target2, { method, signal, redirect: "error", headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json", "X-Client-App": "yed1z-vscode" }, ...text === void 0 ? {} : { body: text } });
   }
 };
 
@@ -620,7 +620,7 @@ function previewSshImport(text) {
       if (!current.values.has(keyword)) current.values.set(keyword, value2.replace(/^"(.*)"$/u, "$1"));
     }
   }
-  const aliases = [...new Set(blocks.flatMap((block) => block.patterns).filter((pattern) => identifier.test(pattern)))];
+  const aliases = [...new Set(blocks.flatMap((block2) => block2.patterns).filter((pattern) => identifier.test(pattern)))];
   assert(aliases.length <= 256, 400, "SSH_IMPORT", "Al massimo 256 alias per importazione.");
   function applies(pattern, alias) {
     if (!/^[a-zA-Z0-9_.*?!-]+$/u.test(pattern)) return false;
@@ -628,10 +628,10 @@ function previewSshImport(text) {
   }
   for (const alias of aliases) {
     const values = /* @__PURE__ */ new Map(), diagnostics = [];
-    for (const block of blocks) {
-      if (block.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
-      for (const [key, value2] of block.values) if (!values.has(key)) values.set(key, value2);
-      diagnostics.push(...block.diagnostics);
+    for (const block2 of blocks) {
+      if (block2.patterns.some((pattern) => pattern.startsWith("!") && applies(pattern.slice(1), alias)) || !block2.patterns.some((pattern) => !pattern.startsWith("!") && applies(pattern, alias))) continue;
+      for (const [key2, value2] of block2.values) if (!values.has(key2)) values.set(key2, value2);
+      diagnostics.push(...block2.diagnostics);
     }
     const hostname7 = values.get("hostname") || alias, username = values.get("user"), rawPort = values.get("port"), proxyJump = values.get("proxyjump");
     const valid = host.test(hostname7) && (!username || identifier.test(username)) && (!rawPort || /^\d{1,5}$/u.test(rawPort) && Number(rawPort) > 0 && Number(rawPort) <= 65535);
@@ -686,9 +686,9 @@ async function editorFolder(interactive = true) {
     folder
   })), { title: "YED1Z \xB7 Cartella dell\u2019editor" }))?.folder;
   if (!chosen) return;
-  const canonical = await (0, import_promises.realpath)(chosen.uri.fsPath);
-  if (!(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella dell\u2019editor non \xE8 disponibile.");
-  return { path: canonical, machineIdentity: await editorMachineIdentity() };
+  const canonical2 = await (0, import_promises.realpath)(chosen.uri.fsPath);
+  if (!(await (0, import_promises.stat)(canonical2)).isDirectory()) throw new Error("La cartella dell\u2019editor non \xE8 disponibile.");
+  return { path: canonical2, machineIdentity: await editorMachineIdentity() };
 }
 async function pickEditorWorkspaceFolder(expectedCurrent) {
   if (!runsOnEditorHost()) throw new Error("Apri YED1Z nell\u2019host remoto di questa finestra di VS Code.");
@@ -732,10 +732,10 @@ async function openFolder(uri) {
 }
 async function openVerifiedProjectFolder(directory) {
   if (!runsOnEditorHost()) throw new Error("Apri YED1Z nell\u2019host remoto di questa finestra di VS Code.");
-  const canonical = await (0, import_promises.realpath)(directory);
-  if (canonical !== directory || !(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella del progetto \xE8 cambiata. Riapri la destinazione dalla chat.");
+  const canonical2 = await (0, import_promises.realpath)(directory);
+  if (canonical2 !== directory || !(await (0, import_promises.stat)(canonical2)).isDirectory()) throw new Error("La cartella del progetto \xE8 cambiata. Riapri la destinazione dalla chat.");
   const remote = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "vscode-remote")?.uri;
-  return openFolder(remote ? remote.with({ path: canonical, query: "", fragment: "" }) : vscode.Uri.file(canonical));
+  return openFolder(remote ? remote.with({ path: canonical2, query: "", fragment: "" }) : vscode.Uri.file(canonical2));
 }
 async function chooseEditorFolder() {
   const chosen = await pickEditorWorkspaceFolder();
@@ -779,9 +779,9 @@ async function chooseLocalProjectFolder(create, scope) {
   return scope ? directory : await (0, import_promises.realpath)(directory);
 }
 async function openLocalProjectFolder(directory) {
-  const canonical = await (0, import_promises.realpath)(directory);
-  if (canonical !== directory || !(await (0, import_promises.stat)(canonical)).isDirectory()) throw new Error("La cartella salvata \xE8 cambiata. Sceglila di nuovo.");
-  const uri = vscode.Uri.file(canonical), folders = vscode.workspace.workspaceFolders ?? [];
+  const canonical2 = await (0, import_promises.realpath)(directory);
+  if (canonical2 !== directory || !(await (0, import_promises.stat)(canonical2)).isDirectory()) throw new Error("La cartella salvata \xE8 cambiata. Sceglila di nuovo.");
+  const uri = vscode.Uri.file(canonical2), folders = vscode.workspace.workspaceFolders ?? [];
   if (!folders.length) {
     await openFolder(uri);
     return;
@@ -854,7 +854,7 @@ async function openIdeSurface(value2) {
 function controlRoomUrl(endpoint2, value2) {
   if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new IdeHandoffError("invalid_portal_link", "Destinazione Control Room non valida.");
   const context = value2;
-  if (Object.keys(context).some((key) => key !== "view" && key !== "projectId") || !["workspace", "servers", "control"].includes(String(context.view)) || typeof context.view !== "string" || context.projectId !== void 0 && (typeof context.projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(context.projectId))) {
+  if (Object.keys(context).some((key2) => key2 !== "view" && key2 !== "projectId") || !["workspace", "servers", "control"].includes(String(context.view)) || typeof context.view !== "string" || context.projectId !== void 0 && (typeof context.projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(context.projectId))) {
     throw new IdeHandoffError("invalid_portal_link", "Destinazione Control Room non valida.");
   }
   const link = context;
@@ -934,7 +934,7 @@ async function findCli(cli, name) {
 }
 function personalEnvironment(overrides) {
   const env6 = { ...process.env };
-  for (const key of Object.keys(env6)) if (overrides.includes(key.toUpperCase())) delete env6[key];
+  for (const key2 of Object.keys(env6)) if (overrides.includes(key2.toUpperCase())) delete env6[key2];
   return env6;
 }
 async function claudeLoginStatus(executable, cwd, env6) {
@@ -1021,10 +1021,10 @@ function showPersonalTerminal(name, cwd, executable, overrides, args, model = ""
 
 // vscode/src/editor-session.ts
 var import_node_crypto10 = require("node:crypto");
-var import_promises17 = require("node:fs/promises");
-var import_node_os11 = require("node:os");
-var import_node_path16 = require("node:path");
-var import_promises18 = require("node:timers/promises");
+var import_promises18 = require("node:fs/promises");
+var import_node_os12 = require("node:os");
+var import_node_path19 = require("node:path");
+var import_promises19 = require("node:timers/promises");
 var vscode4 = __toESM(require("vscode"), 1);
 
 // src/editor-workspace-protocol.ts
@@ -1035,9 +1035,9 @@ function editorOperation(operation) {
 var EDITOR_NATIVE_CONSENT_MS = 12e4;
 
 // src/execution/editor-files.ts
-var import_promises16 = require("node:fs/promises");
-var import_node_os10 = require("node:os");
-var import_node_path15 = __toESM(require("node:path"), 1);
+var import_promises17 = require("node:fs/promises");
+var import_node_os11 = require("node:os");
+var import_node_path18 = __toESM(require("node:path"), 1);
 
 // src/execution/write-patch.ts
 function changedRanges(old, next) {
@@ -1081,10 +1081,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path18, before, after) {
+function writePatch(path21, before, after) {
   const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(before ?? ""), next = lines(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path18) ? JSON.stringify(prefix + path18) : prefix + path18;
+  const name = (prefix) => /[\s"\\]/.test(path21) ? JSON.stringify(prefix + path21) : prefix + path21;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -1119,7 +1119,7 @@ function writePatch(path18, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path18 };
+  return { text: patch, truncated, path: path21 };
 }
 
 // src/execution/workspace.ts
@@ -1149,17 +1149,17 @@ function relativePath(value2, label = "path") {
 }
 async function workspaceRoot(configuredRoot, workspace5 = ".") {
   if (!import_node_path3.default.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await (0, import_promises3.realpath)(configuredRoot), target = import_node_path3.default.resolve(root, workspace5);
+  const root = await (0, import_promises3.realpath)(configuredRoot), target2 = import_node_path3.default.resolve(root, workspace5);
   if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace5)) {
-    if (import_node_path3.default.isAbsolute(workspace5) || workspace5.includes("\\") || workspace5.split("/").includes("..") || !target.startsWith(root.endsWith(import_node_path3.default.sep) ? root : root + import_node_path3.default.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await (0, import_promises3.realpath)(target) !== target) throw new Error("Managed worktree must not use a symlink.");
+    if (import_node_path3.default.isAbsolute(workspace5) || workspace5.includes("\\") || workspace5.split("/").includes("..") || !target2.startsWith(root.endsWith(import_node_path3.default.sep) ? root : root + import_node_path3.default.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await (0, import_promises3.realpath)(target2) !== target2) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace5, "workspace");
     const check = new Workspace(root, new AbortController().signal);
     await check.resolve(workspace5);
   }
-  if (!(await (0, import_promises3.lstat)(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
-  return target;
+  if (!(await (0, import_promises3.lstat)(target2)).isDirectory()) throw new Error("Configured workspace is not a directory.");
+  return target2;
 }
 var Workspace = class {
   root;
@@ -1171,10 +1171,10 @@ var Workspace = class {
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
     relativePath(relative);
-    const root = await (0, import_promises3.realpath)(this.root), target = import_node_path3.default.resolve(root, relative);
-    if (target !== root && !target.startsWith(root.endsWith(import_node_path3.default.sep) ? root : root + import_node_path3.default.sep)) throw new Error("Path escapes the workspace.");
+    const root = await (0, import_promises3.realpath)(this.root), target2 = import_node_path3.default.resolve(root, relative);
+    if (target2 !== root && !target2.startsWith(root.endsWith(import_node_path3.default.sep) ? root : root + import_node_path3.default.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
-    for (const part of import_node_path3.default.relative(root, target).split(import_node_path3.default.sep).filter(Boolean)) {
+    for (const part of import_node_path3.default.relative(root, target2).split(import_node_path3.default.sep).filter(Boolean)) {
       cursor = import_node_path3.default.join(cursor, part);
       try {
         if ((await (0, import_promises3.lstat)(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
@@ -1183,7 +1183,7 @@ var Workspace = class {
         throw error;
       }
     }
-    return target;
+    return target2;
   }
   async readOutput(relative) {
     return this.readBytes(relative, MAX_OUTPUT_BYTES, "8 MiB");
@@ -1191,8 +1191,8 @@ var Workspace = class {
   /** One byte reader for context, patches and delivery: same identity boundary,
    * different explicit size ceilings. Validate before allocating or decoding. */
   async readBytes(relative, maximum, limit) {
-    const target = await this.resolve(relative);
-    const handle = await (0, import_promises3.open)(target, import_node_fs2.constants.O_RDONLY | import_node_fs2.constants.O_NONBLOCK | (import_node_fs2.constants.O_NOFOLLOW ?? 0));
+    const target2 = await this.resolve(relative);
+    const handle = await (0, import_promises3.open)(target2, import_node_fs2.constants.O_RDONLY | import_node_fs2.constants.O_NONBLOCK | (import_node_fs2.constants.O_NOFOLLOW ?? 0));
     try {
       const stat3 = await handle.stat();
       if (!stat3.isFile() || stat3.nlink !== 1 || stat3.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
@@ -1245,7 +1245,7 @@ var Workspace = class {
   }
   async write(relative, after, expectedBefore) {
     if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
-    const target = await this.resolve(relative, true);
+    const target2 = await this.resolve(relative, true);
     let before;
     try {
       before = await this.read(relative);
@@ -1253,10 +1253,10 @@ var Workspace = class {
       if (error.code !== "ENOENT") throw error;
     }
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await (0, import_promises3.mkdir)(import_node_path3.default.dirname(target), { recursive: true });
+    await (0, import_promises3.mkdir)(import_node_path3.default.dirname(target2), { recursive: true });
     await this.resolve(relative, true);
     const flags = import_node_fs2.constants.O_RDWR | (import_node_fs2.constants.O_NOFOLLOW ?? 0) | (before === void 0 ? import_node_fs2.constants.O_CREAT | import_node_fs2.constants.O_EXCL : 0);
-    const handle = await (0, import_promises3.open)(target, flags, 384);
+    const handle = await (0, import_promises3.open)(target2, flags, 384);
     try {
       const stat3 = await handle.stat();
       if (!stat3.isFile() || stat3.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
@@ -1584,12 +1584,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path18, sha2562] of after) {
-    const previous = before.get(path18);
-    if (previous !== sha2562) changes.push({ path: path18, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path21, sha2562] of after) {
+    const previous = before.get(path21);
+    if (previous !== sha2562) changes.push({ path: path21, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path18, beforeSha256] of before) {
-    if (!after.has(path18)) changes.push({ path: path18, beforeSha256, sha256: null });
+  for (const [path21, beforeSha256] of before) {
+    if (!after.has(path21)) changes.push({ path: path21, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -1598,12 +1598,12 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path18, size2) => texts.size < 256 && size2 <= 128e3 && bytes + size2 <= 2e6 && !workbenchProtectedPath(path18),
-    rememberText: (path18, content) => {
+    canRememberText: (path21, size2) => texts.size < 256 && size2 <= 128e3 && bytes + size2 <= 2e6 && !workbenchProtectedPath(path21),
+    rememberText: (path21, content) => {
       if (content.includes(0)) return;
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path18, text);
+        texts.set(path21, text);
         bytes += content.length;
       } catch {
       }
@@ -1645,8 +1645,8 @@ var MAX_OUTPUT = 96e3;
 var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]),n=Number(process.argv[2]||0);const p=cp.spawn(a[0],a.slice(1),{stdio:["inherit","inherit","inherit","ignore",...Array.from({length:n},(_,i)=>4+i)],shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
   const env6 = {};
-  for (const key of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
-    if (process.env[key] !== void 0) env6[key] = process.env[key];
+  for (const key2 of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "COMSPEC", "PATHEXT"]) {
+    if (process.env[key2] !== void 0) env6[key2] = process.env[key2];
   }
   env6.GIT_TERMINAL_PROMPT = "0";
   env6.GIT_CONFIG_NOSYSTEM = "1";
@@ -1662,9 +1662,9 @@ async function runProcess(argv, options) {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     const environment = cleanEnvironment();
     if (options.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
-    for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
-      if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
-      environment[key] = value2;
+    for (const [key2, value2] of Object.entries(options.artifactEnvironment ?? {})) {
+      if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key2) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
+      environment[key2] = value2;
     }
     const child = (0, import_node_child_process2.spawn)(options.onProcess ? process.execPath : argv[0], options.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv), String(options.passFiles?.length ?? 0)] : argv.slice(1), {
       cwd: options.cwd,
@@ -2012,8 +2012,8 @@ async function masks(root, fd, signal, homeDirectories) {
       const relative = import_node_path5.default.posix.join(directory, entry.name), full = import_node_path5.default.join(root, relative);
       const info = await (0, import_promises5.lstat)(import_node_path5.default.join("/proc/self/fd/" + fd, relative));
       const unselectedDirectory = directory === "." && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
-      const privateEntry = unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink !== 1 || !info.isFile() && !info.isDirectory() && !info.isSymbolicLink();
-      if (privateEntry) {
+      const privateEntry2 = unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink !== 1 || !info.isFile() && !info.isDirectory() && !info.isSymbolicLink();
+      if (privateEntry2) {
         assert(!info.isSymbolicLink(), 409, "COMMAND_PRIVATE_LINK", "La cartella contiene un collegamento privato. Seleziona una sottocartella disgiunta.");
         const flags = info.isDirectory() ? ["--tmpfs", full, "--remount-ro", full] : ["--ro-bind", "/dev/null", full];
         result2.push(...flags);
@@ -2210,9 +2210,9 @@ function worktreePath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
   return import_node_path6.default.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
-async function identifyWorktree(target, sourceWorkspace, runId, signal) {
-  assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+async function identifyWorktree(target2, sourceWorkspace, runId, signal) {
+  assert(target2.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
+  const source = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
   assert(await (0, import_promises6.realpath)(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
@@ -2223,11 +2223,11 @@ async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   const sourceRef = ref.ok && ref.output.trim().startsWith("refs/heads/") ? ref.output.trim() : void 0;
   return { workspace: worktreePath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source, signal), state: "preparing", createdAt: now() };
 }
-async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
+async function ensureWorktree(target2, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  const source = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const root = await (0, import_promises6.realpath)(target.workspaceRoot);
+  const root = await (0, import_promises6.realpath)(target2.workspaceRoot);
   const parent = import_node_path6.default.dirname(import_node_path6.default.join(root, info.workspace));
   await (0, import_promises6.mkdir)(parent, { mode: 448, recursive: true });
   assert(await (0, import_promises6.realpath)(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
@@ -2238,10 +2238,10 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   }
   assert(await (0, import_promises6.realpath)(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
 }
-async function createCandidate(target, info, runId, signal) {
+async function createCandidate(target2, info, runId, signal) {
   const suffix = worktreePath(".", runId);
   assert(info.workspace === suffix || info.workspace.endsWith("/" + suffix), 409, "WORKTREE", "Percorso del worktree non valido.");
-  const checkout = await workspaceRoot(target.workspaceRoot, info.workspace);
+  const checkout = await workspaceRoot(target2.workspaceRoot, info.workspace);
   assert(await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di lavoro \xE8 cambiato.");
   const head = (await gitOutput(checkout, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   const detached = await git(checkout, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -2275,9 +2275,9 @@ async function createCandidate(target, info, runId, signal) {
 function candidateBranch(runId, commit) {
   return `refs/heads/yed1z/${runId}-${commit.slice(0, 12)}`;
 }
-async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind, signal) {
-  assert(target.kind === "local" && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, "WORKTREE", "Candidato Git non valido.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+async function inspectWorktreeEffect(target2, sourceWorkspace, info, runId, kind, signal) {
+  assert(target2.kind === "local" && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, "WORKTREE", "Candidato Git non valido.");
+  const source = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const branch = candidateBranch(runId, info.candidateCommit);
   const ref = await git(source, ["rev-parse", "--verify", "--quiet", branch], signal);
@@ -2286,7 +2286,7 @@ async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind,
   const matches = ref.ok && ref.output.trim() === info.candidateCommit;
   assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
   if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
-  const checkout = import_node_path6.default.join(await (0, import_promises6.realpath)(target.workspaceRoot), info.workspace);
+  const checkout = import_node_path6.default.join(await (0, import_promises6.realpath)(target2.workspaceRoot), info.workspace);
   const listing = await gitOutput(source, ["worktree", "list", "--porcelain", "-z"], signal);
   const registered = listing.split("\0").includes("worktree " + checkout);
   const present = await hasPath(checkout);
@@ -2294,9 +2294,9 @@ async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind,
   if (present) assert(await (0, import_promises6.realpath)(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? "presente e registrato" : "assente dal filesystem e dal registro Git"}; ${branch} = ${info.candidateCommit}` };
 }
-async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
+async function promoteCandidate(target2, sourceWorkspace, info, runId, signal) {
   assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, "WORKTREE", "Nessun commit candidato per questa missione.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  const source = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const branch = candidateBranch(runId, info.candidateCommit);
   const prior = await git(source, ["rev-parse", "--verify", "--quiet", branch], signal);
@@ -2317,32 +2317,32 @@ commit
   assert(result2.ok, 409, "WORKTREE_DRIFT", "La base Git \xE8 avanzata o il branch di consegna \xE8 gi\xE0 occupato. Il checkout di origine non \xE8 stato modificato.");
   return branch;
 }
-async function promotedSource(target, sourceWorkspace, info, signal) {
+async function promotedSource(target2, sourceWorkspace, info, signal) {
   assert(info.promotedRef && info.candidateCommit, 409, "WORKTREE_PROMOTION", "La consegna Git non \xE8 stata promossa.");
-  const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
+  const source = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const promoted = await git(source, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
   assert(promoted.ok && promoted.output.trim() === info.candidateCommit, 409, "WORKTREE_PROMOTION", "Il riferimento promosso non identifica pi\xF9 la consegna.");
   return source;
 }
-async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
+async function removeWorktree(target2, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
-  const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = import_node_path6.default.join(await (0, import_promises6.realpath)(target.workspaceRoot), info.workspace);
+  const source = await promotedSource(target2, sourceWorkspace, info, signal);
+  const checkout = import_node_path6.default.join(await (0, import_promises6.realpath)(target2.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
   assert(await (0, import_promises6.realpath)(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
   assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
   await gitOutput(source, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
 }
-async function inspectReleaseTree(target, info, profile, signal) {
+async function inspectReleaseTree(target2, info, profile, signal) {
   const commit = info.candidateCommit;
-  assert(target.kind === "local" && commit && GIT_ID.test(commit), 409, "RC_WORKTREE", "Serve un candidato Git verificabile.");
-  const directory = await workspaceRoot(target.workspaceRoot, info.workspace);
+  assert(target2.kind === "local" && commit && GIT_ID.test(commit), 409, "RC_WORKTREE", "Serve un candidato Git verificabile.");
+  const directory = await workspaceRoot(target2.workspaceRoot, info.workspace);
   assert(await repositoryIdentity(directory, signal) === info.sourceRepository, 409, "RC_REPOSITORY", "Il repository candidato \xE8 cambiato.");
-  const paths = [.../* @__PURE__ */ new Set([...profile.modules.map((m) => m.path), ...profile.reviewPaths])];
+  const paths2 = [.../* @__PURE__ */ new Set([...profile.modules.map((m) => m.path), ...profile.reviewPaths])];
   const objects = /* @__PURE__ */ new Map();
-  for (const file of paths) {
+  for (const file of paths2) {
     const listing = await gitOutput(directory, ["ls-tree", "-z", "--full-tree", commit, "--", ":(literal)" + relativePath(file)], signal);
     const m = /^(100644|100755|040000|160000) (blob|tree|commit) ([a-f0-9]{40}(?:[a-f0-9]{24})?)\t([^\0]+)\0$/u.exec(listing);
     assert(m && m[4] === file, 409, "RC_MODULE", "Percorso assente o tipo di oggetto Git non supportato: " + file);
@@ -2385,15 +2385,15 @@ async function canonicalLocal(candidate) {
     }
   }
 }
-async function canonicalWorkspaceResource(target, workspace5 = ".") {
-  if (!import_node_path7.default.isAbsolute(target.workspaceRoot) || import_node_path7.default.isAbsolute(workspace5) || workspace5.includes("\\") || workspace5.includes("\0") || workspace5.split("/").includes("..")) {
+async function canonicalWorkspaceResource(target2, workspace5 = ".") {
+  if (!import_node_path7.default.isAbsolute(target2.workspaceRoot) || import_node_path7.default.isAbsolute(workspace5) || workspace5.includes("\\") || workspace5.includes("\0") || workspace5.split("/").includes("..")) {
     throw new Error("Invalid configured workspace resource.");
   }
-  const root = import_node_path7.default.resolve(target.workspaceRoot), destination = import_node_path7.default.resolve(root, workspace5);
+  const root = import_node_path7.default.resolve(target2.workspaceRoot), destination = import_node_path7.default.resolve(root, workspace5);
   if (destination !== root && !destination.startsWith(root.endsWith(import_node_path7.default.sep) ? root : root + import_node_path7.default.sep)) throw new Error("Workspace is outside the configured execution root.");
-  const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${import_node_os5.default.hostname()}` : `node:${target.nodeId}`);
+  const machineId = target2.resourceMachineId ?? (target2.kind === "local" ? `local:${import_node_os5.default.hostname()}` : `node:${target2.nodeId}`);
   if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
-  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : import_node_path7.default.posix.normalize(destination) };
+  return { machineId, path: target2.kind === "local" ? await canonicalLocal(destination) : import_node_path7.default.posix.normalize(destination) };
 }
 function workspaceResourcesOverlap(a, b) {
   if (a.machineId !== b.machineId) return false;
@@ -2410,28 +2410,28 @@ async function output(cwd, args, signal) {
   assert(result2.ok && !result2.truncated, 409, "TASK_WORKTREE", "Git non ha completato l\u2019operazione sul checkout isolato: " + result2.output.slice(-1800));
   return result2.output.trim();
 }
-async function prepareTaskWorktree(target, sourceWorkspace, common, taskId, signal) {
-  assert(target.kind === "local" && /^task_[a-f0-9]{32}$/u.test(taskId), 409, "TASK_WORKTREE", "Il coding parallelo richiede un target Git locale e un ID del coordinator.");
-  const checkout = await workspaceRoot(target.workspaceRoot, common.workspace);
+async function prepareTaskWorktree(target2, sourceWorkspace, common, taskId, signal) {
+  assert(target2.kind === "local" && /^task_[a-f0-9]{32}$/u.test(taskId), 409, "TASK_WORKTREE", "Il coding parallelo richiede un target Git locale e un ID del coordinator.");
+  const checkout = await workspaceRoot(target2.workspaceRoot, common.workspace);
   assert(await repositoryIdentity(checkout, signal) === common.sourceRepository, 409, "TASK_REPOSITORY", "Il repository del candidato comune \xE8 cambiato.");
   assert(!await output(checkout, ["status", "--porcelain=v1", "--untracked-files=all"], signal), 409, "TASK_INTEGRATION_DIRTY", "Il candidato comune deve essere pulito prima di isolare nuovi writer.");
   const baseCommit = await output(checkout, ["rev-parse", "--verify", "HEAD"], signal);
   assert(objectId.test(baseCommit) && [common.baseCommit, common.candidateCommit].includes(baseCommit), 409, "TASK_BASE_CHANGED", "La base comune \xE8 cambiata fuori dal coordinator.");
   const managedId = "run_" + taskId.slice("task_".length);
-  const info = await identifyWorktree(target, sourceWorkspace, managedId, signal);
+  const info = await identifyWorktree(target2, sourceWorkspace, managedId, signal);
   assert(info.sourceRepository === common.sourceRepository, 409, "TASK_REPOSITORY", "Il writer deve usare il repository della missione.");
   assert(info.baseCommit === common.baseCommit, 409, "TASK_BASE_CHANGED", "Il checkout di origine \xE8 avanzato: prepara una nuova missione sulla base corrente.");
   info.baseCommit = baseCommit;
-  await ensureWorktree(target, sourceWorkspace, info, managedId, signal);
-  return { ...info, managedId, state: "active", resource: await canonicalWorkspaceResource(target, info.workspace) };
+  await ensureWorktree(target2, sourceWorkspace, info, managedId, signal);
+  return { ...info, managedId, state: "active", resource: await canonicalWorkspaceResource(target2, info.workspace) };
 }
-async function captureTaskCandidate(target, info, signal) {
-  const candidate = await createCandidate(target, info, info.managedId, signal);
+async function captureTaskCandidate(target2, info, signal) {
+  const candidate = await createCandidate(target2, info, info.managedId, signal);
   return { ...info, candidateCommit: candidate.commit, candidateRef: candidate.ref, changedFiles: candidate.files };
 }
-async function integrateTaskCandidate(target, common, task, taskId, signal) {
-  assert(target.kind === "local" && task.sourceRepository === common.sourceRepository && task.candidateCommit && objectId.test(task.candidateCommit), 409, "TASK_CANDIDATE", "Candidato del writer non valido.");
-  const checkout = await workspaceRoot(target.workspaceRoot, common.workspace);
+async function integrateTaskCandidate(target2, common, task, taskId, signal) {
+  assert(target2.kind === "local" && task.sourceRepository === common.sourceRepository && task.candidateCommit && objectId.test(task.candidateCommit), 409, "TASK_CANDIDATE", "Candidato del writer non valido.");
+  const checkout = await workspaceRoot(target2.workspaceRoot, common.workspace);
   assert(await repositoryIdentity(checkout, signal) === common.sourceRepository, 409, "TASK_REPOSITORY", "Il repository del candidato comune \xE8 cambiato.");
   const expected = common.candidateCommit ?? common.baseCommit;
   const head = await output(checkout, ["rev-parse", "--verify", "HEAD"], signal);
@@ -2495,7 +2495,7 @@ function isWorkspaceMutation(kind) {
 // src/execution/worktree-operation.ts
 var isWorktreeOperation = (operation) => operation.kind.startsWith("worktree-");
 async function executeWorktreeOperation(request, operation) {
-  const { target, signal } = request;
+  const { target: target2, signal } = request;
   const workspace5 = request.workspace ?? ".";
   const idPattern = /^run_[a-f0-9]{32}$/u;
   const commit = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
@@ -2507,7 +2507,7 @@ async function executeWorktreeOperation(request, operation) {
   const dispatch = async () => {
     switch (operation.kind) {
       case "worktree-identify":
-        return identifyWorktree(target, workspace5, operation.runId, signal);
+        return identifyWorktree(target2, workspace5, operation.runId, signal);
       case "worktree-prepare":
       case "worktree-promote":
       case "worktree-remove":
@@ -2515,31 +2515,31 @@ async function executeWorktreeOperation(request, operation) {
       case "worktree-inspect-effect": {
         const { info, runId } = operation;
         validate(info, runId, workspace5);
-        if (operation.kind === "worktree-prepare") return ensureWorktree(target, workspace5, info, runId, signal);
-        if (operation.kind === "worktree-promote") return promoteCandidate(target, workspace5, info, runId, signal);
-        if (operation.kind === "worktree-remove") return removeWorktree(target, workspace5, info, runId, signal);
-        if (operation.kind === "worktree-promoted-source") return promotedSource(target, workspace5, info, signal);
+        if (operation.kind === "worktree-prepare") return ensureWorktree(target2, workspace5, info, runId, signal);
+        if (operation.kind === "worktree-promote") return promoteCandidate(target2, workspace5, info, runId, signal);
+        if (operation.kind === "worktree-remove") return removeWorktree(target2, workspace5, info, runId, signal);
+        if (operation.kind === "worktree-promoted-source") return promotedSource(target2, workspace5, info, signal);
         assert(operation.kind === "worktree-inspect-effect" && ["promotion", "cleanup"].includes(operation.effect), 400, "WORKTREE", "Tipo di verifica del worktree non valido.");
-        return inspectWorktreeEffect(target, workspace5, info, runId, operation.effect, signal);
+        return inspectWorktreeEffect(target2, workspace5, info, runId, operation.effect, signal);
       }
       case "worktree-candidate":
       case "worktree-release-tree": {
         validate(operation.info, operation.runId);
-        if (operation.kind === "worktree-candidate") return createCandidate(target, operation.info, operation.runId, signal);
+        if (operation.kind === "worktree-candidate") return createCandidate(target2, operation.info, operation.runId, signal);
         assert(Array.isArray(operation.profile?.reviewPaths) && operation.profile.reviewPaths.length <= 64 && Array.isArray(operation.profile?.modules) && operation.profile.modules.length <= 64, 400, "WORKTREE", "Profilo di revisione non valido.");
-        const observed = await inspectReleaseTree(target, operation.info, operation.profile, signal);
+        const observed = await inspectReleaseTree(target2, operation.info, operation.profile, signal);
         return { ...observed, critical: [...observed.critical] };
       }
       case "worktree-prepare-writer":
         validate(operation.common, operation.runId, workspace5);
-        return prepareTaskWorktree(target, workspace5, operation.common, operation.taskId, signal);
+        return prepareTaskWorktree(target2, workspace5, operation.common, operation.taskId, signal);
       case "worktree-capture-writer":
         validate(operation.info, operation.info?.managedId);
-        return captureTaskCandidate(target, operation.info, signal);
+        return captureTaskCandidate(target2, operation.info, signal);
       case "worktree-integrate-writer": {
         validate(operation.common, operation.runId);
         assert(/^task_[a-f0-9]{32}$/u.test(operation.taskId) && operation.task?.managedId === "run_" + operation.taskId.slice(5) && commit.test(operation.task.baseCommit), 400, "WORKTREE", "Identit\xE0 del writer non valida.");
-        return integrateTaskCandidate(target, operation.common, operation.task, operation.taskId, signal);
+        return integrateTaskCandidate(target2, operation.common, operation.task, operation.taskId, signal);
       }
       default:
         throw new AppError(400, "WORKTREE", "Operazione Git del workspace sconosciuta.");
@@ -2856,14 +2856,14 @@ function boundedWritePath(operation) {
   );
   return value2;
 }
-async function assertNarrowWorkspace(target, workspace5, operation) {
-  if (target.workspaceSubdirectoriesOnly !== true) return;
+async function assertNarrowWorkspace(target2, workspace5, operation) {
+  if (target2.workspaceSubdirectoriesOnly !== true) return;
   const leaf = boundedWritePath(operation);
-  const resource = await canonicalWorkspaceResource(target, leaf ? import_node_path10.default.posix.join(workspace5 ?? ".", leaf) : workspace5);
-  const root = target.kind === "local" ? await (0, import_promises10.realpath)(target.workspaceRoot) : import_node_path10.default.posix.normalize(target.workspaceRoot);
+  const resource = await canonicalWorkspaceResource(target2, leaf ? import_node_path10.default.posix.join(workspace5 ?? ".", leaf) : workspace5);
+  const root = target2.kind === "local" ? await (0, import_promises10.realpath)(target2.workspaceRoot) : import_node_path10.default.posix.normalize(target2.workspaceRoot);
   assert(resource.path !== root && resource.path.startsWith(root === "/" ? "/" : root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
-  if (target.runnerStateDirectory) {
-    const protectedPath2 = target.kind === "local" ? await (0, import_promises10.realpath)(target.runnerStateDirectory).catch(() => import_node_path10.default.resolve(target.runnerStateDirectory)) : import_node_path10.default.posix.normalize(target.runnerStateDirectory);
+  if (target2.runnerStateDirectory) {
+    const protectedPath2 = target2.kind === "local" ? await (0, import_promises10.realpath)(target2.runnerStateDirectory).catch(() => import_node_path10.default.resolve(target2.runnerStateDirectory)) : import_node_path10.default.posix.normalize(target2.runnerStateDirectory);
     assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
   }
 }
@@ -2981,17 +2981,17 @@ function recipe(request, id) {
   if (!value2) throw new Error("Command recipe is not configured for this target.");
   return value2;
 }
-function recipeDigest(target, kind, recipeId) {
-  const command = (key) => {
-    const value2 = target.commands.find((item) => item.id === key);
+function recipeDigest(target2, kind, recipeId) {
+  const command = (key2) => {
+    const value2 = target2.commands.find((item) => item.id === key2);
     if (!value2) throw new Error("Command recipe is not configured for this target.");
     return [value2.id, value2.argv, value2.cwd ?? ".", value2.timeoutMs ?? 9e4, value2.verification === true];
   };
-  if (kind === "verify") return sha256(JSON.stringify([target.id, target.workspaceRoot, command(recipeId)]));
-  const deployment = target.deployments?.find((item) => item.id === recipeId);
+  if (kind === "verify") return sha256(JSON.stringify([target2.id, target2.workspaceRoot, command(recipeId)]));
+  const deployment = target2.deployments?.find((item) => item.id === recipeId);
   if (!deployment) throw new Error("Deployment recipe is not configured for this target.");
   const health = deployment.health;
-  return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3, deployment.artifact, health.version]));
+  return sha256(JSON.stringify([target2.id, target2.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3, deployment.artifact, health.version]));
 }
 async function runRecipe(request, workspace5, command, artifactEnvironment) {
   await request.assertWritable?.();
@@ -3338,7 +3338,7 @@ async function checkHealth(request, deployment, expectedArtifactDigest, once = f
       let reported = health.version?.header ? response.headers.get(health.version.header) : void 0;
       if (health.version?.jsonField) {
         let value2 = JSON.parse(text);
-        for (const key of health.version.jsonField.split(".")) value2 = value2 && typeof value2 === "object" && Object.prototype.hasOwnProperty.call(value2, key) ? value2[key] : void 0;
+        for (const key2 of health.version.jsonField.split(".")) value2 = value2 && typeof value2 === "object" && Object.prototype.hasOwnProperty.call(value2, key2) ? value2[key2] : void 0;
         reported = value2;
       }
       artifactDigest = typeof reported === "string" && /^[a-f0-9]{64}$/u.test(reported) ? reported : void 0;
@@ -3579,8 +3579,8 @@ async function runNativeProcess(argv, cwd, timeoutMs, signal) {
     assert(taskkill, 409, "COMMAND_EXECUTABLE", "Impossibile verificare il controllo dei processi di Windows.");
     env6.PATH = searchPath();
     env6.SystemRoot = import_node_path14.default.dirname(system32());
-    for (const key of ["USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "TEMP", "TMP", "WINDIR"]) {
-      if (process.env[key]) env6[key] = process.env[key];
+    for (const key2 of ["USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "TEMP", "TMP", "WINDIR"]) {
+      if (process.env[key2]) env6[key2] = process.env[key2];
     }
   }
   signal.throwIfAborted();
@@ -3654,10 +3654,10 @@ async function binaryIdentity(file) {
   const entry = await (0, import_promises14.lstat)(file);
   return sha256(JSON.stringify([file, entry.dev, entry.ino, entry.size, entry.ctimeMs, entry.mtimeMs]));
 }
-async function executeEditorNativeCommand(request, shell) {
-  const { operation: op, operationId, target, signal, workspace: relative = "." } = request;
+async function executeEditorNativeCommand(request, shell, guard2) {
+  const { operation: op, operationId, target: target2, signal, workspace: relative = "." } = request;
   assert(
-    op.kind === "process" && typeof operationId === "string" && operationId.trim() && target.kind === "local" && target.id.startsWith("editor:") && request.assertWritable,
+    op.kind === "process" && typeof operationId === "string" && operationId.trim() && target2.kind === "local" && target2.id.startsWith("editor:") && request.assertWritable,
     403,
     "EDITOR_JOB",
     "Comando privo di una sessione e di un\u2019operazione autorizzabili."
@@ -3681,9 +3681,9 @@ async function executeEditorNativeCommand(request, shell) {
     signal.throwIfAborted();
     await request.assertWritable();
     assert(shell && shell === await editorNativeShell(), 409, "EDITOR_SHELL", "La shell disponibile sul PC \xE8 cambiata. Ricollega VS Code.");
-    const root2 = await workspaceRoot(target.workspaceRoot, relative);
+    const root2 = await workspaceRoot(target2.workspaceRoot, relative);
     assert(
-      !workbenchProtectedPath(root2) && (!target.workspaceSubdirectoriesOnly || root2 !== await (0, import_promises14.realpath)(target.workspaceRoot)),
+      !workbenchProtectedPath(root2) && (!target2.workspaceSubdirectoriesOnly || root2 !== await (0, import_promises14.realpath)(target2.workspaceRoot)),
       403,
       "WORKSPACE_SCOPE",
       "Scegli una cartella di lavoro sul PC."
@@ -3708,6 +3708,7 @@ async function executeEditorNativeCommand(request, shell) {
   };
   const plan = await inspect2();
   const { root, cwd, file } = plan;
+  await guard2?.(file);
   const scriptFlag = args.findIndex((arg) => /^-(?:Command|c)$/iu.test(arg));
   const script = scriptFlag >= 0 && scriptFlag === args.length - 2 ? args[scriptFlag + 1] : void 0;
   if (windows && script && /^(?:pwsh|powershell)\.exe$/iu.test(import_node_path14.default.basename(file)) && !/^\s*(?:using\s|param\s*\(|#requires|\[CmdletBinding)/iu.test(script)) {
@@ -3733,9 +3734,9 @@ async function executeEditorNativeCommand(request, shell) {
     requiresExplicitApproval: true,
     title: "Esegui sul PC \xB7 " + import_node_path14.default.basename(file),
     detail,
-    targetId: target.id,
+    targetId: target2.id,
     workspace: relative,
-    digest: sha256(JSON.stringify([target.id, operationId, relative, plan.identity, argv, detail]))
+    digest: sha256(JSON.stringify([target2.id, operationId, relative, plan.identity, argv, detail]))
   });
   if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito. Non riproporre l\u2019effetto con altri strumenti.", evidence: [] };
   const previous = previousTextSnapshot();
@@ -3772,7 +3773,7 @@ async function executeEditorNativeCommand(request, shell) {
   const { output: raw, ...receipt } = observed;
   const output2 = visibleToolText(raw).slice(-96e3);
   const terminal = terminalReceipt(argv, cwd, output2, observed.truncated, observed.exitCode);
-  const evidence = { ...receipt, kind: "process", targetId: target.id, workspace: relative, terminal, operationId };
+  const evidence = { ...receipt, kind: "process", targetId: target2.id, workspace: relative, terminal, operationId };
   const result2 = {
     ok: observed.ok,
     output: output2,
@@ -3797,25 +3798,350 @@ async function executeEditorNativeCommand(request, shell) {
   return result2;
 }
 
+// src/execution/editor-guard.ts
+var import_node_path17 = __toESM(require("node:path"), 1);
+
+// src/execution/editor-command-guard.ts
+var import_node_path16 = __toESM(require("node:path"), 1);
+
+// src/execution/editor-protection.ts
+var import_promises16 = require("node:fs/promises");
+var import_node_os10 = require("node:os");
+var import_node_path15 = __toESM(require("node:path"), 1);
+var deny = (message = "Il percorso \xE8 protetto oppure contiene dati protetti.") => {
+  throw new AppError(403, "EDITOR_PROTECTED", message);
+};
+var invalidSettings = () => deny("Controlla le cartelle protette di YED1Z. Usa percorsi assoluti locali o relativi alla cartella utente con ~/.");
+var paths = (platform) => platform === "win32" ? import_node_path15.default.win32 : import_node_path15.default.posix;
+function validAbsolute(platform, value2) {
+  if (typeof value2 !== "string" || /[\x00-\x1f\x7f]/u.test(value2)) return false;
+  if (platform !== "win32") return value2.startsWith("/") && !value2.split("/").includes("..");
+  return /^[a-z]:[\\/]/iu.test(value2) && !value2.slice(3).split(/[\\/]/u).some((part) => part !== "." && (/[<>:"|?*]|[. ]$/u.test(part) || /~\d+(?:\.|$)/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
+}
+function editorProtection(folders = [], platform = process.platform, home = (0, import_node_os10.homedir)(), env6 = process.env) {
+  if (!["win32", "darwin", "linux"].includes(platform) || !validAbsolute(platform, home) || !Array.isArray(folders))
+    return invalidSettings();
+  const os4 = paths(platform);
+  const protectedFolders = /* @__PURE__ */ new Set();
+  for (const raw of folders) {
+    if (typeof raw !== "string" || raw !== raw.trim() || /[*?]/u.test(raw)) return invalidSettings();
+    const value2 = raw === "~" || raw.startsWith("~/") || platform === "win32" && raw.startsWith("~\\") ? home + raw.slice(1) : raw;
+    if (!validAbsolute(platform, value2)) return invalidSettings();
+    protectedFolders.add(os4.normalize(value2));
+  }
+  const policy = { platform, home: os4.normalize(home), protectedFolders: [...protectedFolders] };
+  if (platform !== "win32") return policy;
+  const windowsSystem = [
+    env6.SystemRoot,
+    env6.windir,
+    env6.ProgramFiles,
+    env6["ProgramFiles(x86)"],
+    env6.ProgramW6432,
+    env6.ProgramData,
+    env6.APPDATA
+  ].filter((value2) => !!value2);
+  const windowsLocal = env6.LOCALAPPDATA;
+  if (windowsSystem.some((folder) => !validAbsolute(platform, folder)) || windowsLocal && !validAbsolute(platform, windowsLocal))
+    return invalidSettings();
+  return { ...policy, windowsSystem, windowsLocal };
+}
+function key(platform, absolute) {
+  let value2 = paths(platform).normalize(absolute);
+  if (platform === "win32") value2 = value2.replaceAll("\\", "/");
+  if (platform !== "linux") value2 = value2.toLowerCase();
+  if (platform === "darwin") value2 = value2.normalize("NFC").replace(/^\/private(?=\/(?:var|tmp|etc)(?:\/|$))/u, "");
+  return value2.replace(/\/$/u, "");
+}
+var inside = (target2, root) => target2 === root || target2.startsWith(root + "/");
+var blocked = (target2, folder, cwd) => inside(target2, folder) || !cwd && inside(folder, target2);
+var userPrivate = /* @__PURE__ */ new Set([
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".azure",
+  ".config",
+  ".local",
+  ".docker",
+  ".kube",
+  ".cloudflared",
+  ".vscode",
+  ".vscode-server",
+  ".vscode-insiders",
+  ".codex",
+  ".claude",
+  ".gitconfig",
+  ".git-credentials",
+  ".netrc",
+  ".npmrc",
+  ".profile",
+  ".bash_profile",
+  ".bashrc",
+  ".zprofile",
+  ".zshrc",
+  ".bash_history",
+  ".zsh_history"
+]);
+var personalRoots = /* @__PURE__ */ new Set(["desktop", "documents", "downloads", "pictures", "music", "videos", "movies", "onedrive", "public"]);
+function protectedHome(platform, target2, profile, cwd) {
+  if (inside(profile, target2)) return !cwd;
+  if (!inside(target2, profile)) return false;
+  const child = target2.slice(profile.length + 1);
+  if (userPrivate.has(child.split("/")[0]) || !cwd && personalRoots.has(child.toLowerCase())) return true;
+  if (platform === "darwin") return inside(child, "library");
+  return platform === "win32" && inside(child, "appdata") && !child.startsWith("appdata/local/temp/");
+}
+function protectedSystem(policy, target2, cwd) {
+  const { platform } = policy;
+  if (platform === "win32") {
+    if (/^[a-z]:$/u.test(target2) || /^[a-z]:\/users$/u.test(target2)) return true;
+    if (/^[a-z]:\/(?:windows|program files(?: \(x86\))?|programdata|boot|efi|recovery|system volume information|\$recycle\.bin|pagefile\.sys|swapfile\.sys|hiberfil\.sys|bootmgr)(?:\/|$)/u.test(target2)) return true;
+    if (policy.windowsSystem?.some((folder) => blocked(target2, key(platform, folder), cwd))) return true;
+    if (!policy.windowsLocal) return false;
+    const local = key(platform, policy.windowsLocal);
+    return blocked(target2, local, cwd) && !target2.startsWith(local + "/temp/");
+  }
+  if (!target2 || /^\/(?:home|users|Users|mnt|media|tmp|srv|opt|root)$/u.test(target2)) return true;
+  if (/^\/(?:bin|sbin|boot|dev|etc|lib(?:32|64|x32)?|proc|run|sys|usr)(?:\/|$)/u.test(target2)) return true;
+  if (platform === "darwin" && (/^\/(?:applications|system|library|network|cores)(?:\/|$)/u.test(target2) || target2 === "/private" || /^\/volumes(?:\/[^/]+)?$/u.test(target2))) return true;
+  if (target2.startsWith("/var/tmp/") || platform === "darwin" && target2.startsWith("/var/folders/")) return false;
+  return inside(target2, "/var");
+}
+function privateEntry(name) {
+  return /^(?:\.git|\.ssh|\.gnupg)$/iu.test(name) || /^\.env(?:\.|$)/iu.test(name) && !/^\.env\.(?:example|sample|template)$/iu.test(name);
+}
+function protectedEditorPath(policy, absolute, options = {}) {
+  const cwd = options.workingDirectory === true;
+  const { platform } = policy;
+  if (!validAbsolute(platform, absolute)) return true;
+  const target2 = key(platform, absolute);
+  return target2.split("/").some(privateEntry) || protectedSystem(policy, target2, cwd) || protectedHome(platform, target2, key(platform, policy.home), cwd) || policy.protectedFolders.some((folder) => blocked(target2, key(platform, folder), cwd));
+}
+async function canonical(absolute, mutation = false) {
+  let existing = absolute;
+  while (true) {
+    const entry = await (0, import_promises16.lstat)(existing).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (entry) {
+      if (mutation && !entry.isDirectory() && (existing === absolute ? !entry.isFile() || entry.nlink !== 1 : !entry.isSymbolicLink())) return deny();
+      return {
+        absolute: import_node_path15.default.join(await (0, import_promises16.realpath)(existing), import_node_path15.default.relative(existing, absolute)),
+        directory: existing === absolute && entry.isDirectory()
+      };
+    }
+    const parent = import_node_path15.default.dirname(existing);
+    if (parent === existing) return deny();
+    existing = parent;
+  }
+}
+async function checkEditorMutation(policy, absolute, options = {}) {
+  const cwd = options.workingDirectory === true;
+  const { platform } = policy;
+  if (platform !== process.platform || protectedEditorPath(policy, absolute, options)) deny();
+  try {
+    const resolved = await canonical(absolute, true);
+    const target2 = key(platform, resolved.absolute);
+    const profile = key(platform, (await canonical(policy.home)).absolute);
+    if (target2 !== key(platform, absolute) || protectedHome(platform, target2, profile, cwd)) deny();
+    for (const folder of policy.protectedFolders) {
+      if (blocked(target2, key(platform, (await canonical(folder)).absolute), cwd)) deny();
+    }
+    if (resolved.directory && !cwd && options.writableMount !== true) {
+      let count = 0;
+      for await (const item of await (0, import_promises16.opendir)(absolute, { bufferSize: 256 })) {
+        if (++count > 2e4) deny("Troppi elementi da verificare. Scegli una sottocartella.");
+        if (privateEntry(item.name)) deny();
+      }
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    deny("Operazione bloccata. Non \xE8 stato possibile verificare il percorso o le cartelle protette.");
+  }
+}
+
+// src/execution/editor-command-guard.ts
+function block() {
+  throw new AppError(
+    403,
+    "EDITOR_PROTECTED",
+    "Il comando pu\xF2 eliminare dati protetti o ha una destinazione incerta."
+  );
+}
+var removals = /* @__PURE__ */ new Set([
+  "rm",
+  "rmdir",
+  "unlink",
+  "rimraf",
+  "trash",
+  "srm",
+  "shred",
+  "del",
+  "erase",
+  "rd",
+  "remove-item",
+  "ri",
+  "clear-content",
+  "clc",
+  "mv",
+  "move",
+  "move-item",
+  "mi",
+  "rename",
+  "rename-item",
+  "ren",
+  "rni",
+  "truncate"
+]);
+var shells = /^(?:sh|bash|dash|zsh|ksh|fish|cmd|powershell|pwsh|wsl)$/u;
+var delegates = /^(?:sudo|doas|env|command|exec|nice|nohup|xargs|find|busybox|toybox|npx|npm|pnpm|yarn|corepack|bunx)$/u;
+var interpreters = /^(?:python[\d.]*|py|node(?:js)?|bun|deno|perl|ruby|php|osascript)$/u;
+var destructiveShell = new RegExp("(?:^|[\\s/\\\\;|&({])(?:" + [...removals, "git-rm"].join("|") + ")(?:\\.exe)?(?=$|[\\s;|&)])", "iu");
+var destructiveOperations = [
+  /\b(?:rmtree|removedirs|unlink(?:sync)?|rmdir(?:sync)?|rm(?:sync)?|(?:os|shutil)\.remove|remove_all|remove_dir_all|remove_file)\s*\(/iu,
+  /\b(?:(?:directory|file)(?:\]?::|\.)delete|deletefile|deletefolder|removeitematpath|trashitematurl)\s*\(/iu,
+  /(?:^|[\s/\\;|&({])(?:mkfs(?:\.\w+)?|mkswap|wipefs|blkdiscard|diskpart|fdisk|sfdisk|parted|zpool\s+destroy)(?:\.exe)?(?=$|[\s;|&])/iu,
+  /\bdiskutil\s+(?:erase\w*|partition\w*|zero\w*|secureerase|apfs\s+delete\w*)\b/iu,
+  /\b(?:format(?:\.com)?\s+(?:\/\w+\s+)*[a-z]:|format-volume|clear-disk|remove-partition|initialize-disk|reset-physicaldisk|cipher\s+\/w)/iu,
+  /(?:^|\s)-delete\b|\b(?:rsync\b[^;|&\n]*--delete|robocopy\b[^;|&\n]*\/(?:mir|purge|move?)\b|dd\b[^;|&\n]*\bof=)/iu,
+  /\b(?:invoke-expression|iex|frombase64string)\b/iu,
+  /\b(?:pwsh|powershell)(?:\.exe)?\b[^;|&\n]*\s[-/](?:e|ec|en|enc|enco|encod|encode|encoded\w*)(?=[:\s]|$)/iu
+];
+var nameOf = (file) => import_node_path16.default.win32.basename(file).toLowerCase().replace(/\.(?:exe|com|bat|cmd)$/u, "");
+async function target(policy, cwd, root, value2) {
+  const windows2 = policy.platform === "win32";
+  const paths2 = windows2 ? import_node_path16.default.win32 : import_node_path16.default.posix;
+  if (!value2 || /[\x00-\x1f$%`*?[\]{}~!^]/u.test(value2) || /(?:^|[\\/])\.\.(?:$|[\\/])/u.test(value2) || (windows2 ? /^(?:[\\/]|[a-z]:(?![\\/]))/iu.test(value2) : value2.includes("\\"))) block();
+  const absolute = paths2.resolve(cwd, value2);
+  const relative = paths2.relative(root, absolute);
+  if (!relative || relative === ".." || relative.startsWith(".." + paths2.sep) || paths2.isAbsolute(relative)) block();
+  await checkEditorMutation(policy, absolute);
+}
+function destructive(command) {
+  if (destructiveOperations.some((pattern) => pattern.test(command))) return true;
+  if (!/(?:^|[\s/\\;|&])git(?:\.exe)?\s/iu.test(command)) return false;
+  return /\breset\s+[^;|&\n]*--(?:hard|merge|keep)\b|\b(?:clean|restore|rm|read-tree)\b|\bstash\s+(?:drop|clear)\b/iu.test(command) || /\b(?:checkout|switch)\s+[^;|&\n]*(?:--force\b|-f\b|--discard-changes\b|--\s|\.(?=\s|$))/iu.test(command);
+}
+function literalRemoval(script) {
+  if (/[;&|(),<>$%`*!^?[\]{}~\r\n]/u.test(script)) block();
+  const text = script.trim();
+  const token = /(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?:\s+|$)/uy;
+  const words = [];
+  while (token.lastIndex < text.length) {
+    const match = token.exec(text);
+    if (!match || words.length > 100) block();
+    words.push(match[1] ?? match[2] ?? match[3]);
+  }
+  if (!removals.has(nameOf(words.shift() ?? ""))) block();
+  return words;
+}
+function operands(args, cmd) {
+  const files = [];
+  let options = true;
+  for (const arg of args) {
+    if (options && arg === "--") {
+      options = false;
+      continue;
+    }
+    if (options && /^(?:-[rfidv]+|--(?:force|recursive|verbose|dir)|-(?:recurse|force|path|literalpath))$/iu.test(arg)) continue;
+    if (cmd && /^\/[sqfp]+$/iu.test(arg)) continue;
+    if (options && arg.startsWith("-")) block();
+    files.push(arg);
+  }
+  if (!files.length) block();
+  return files;
+}
+async function checkEditorCommand(policy, executable, args, cwd, root) {
+  const program = nameOf(executable);
+  let remaining = 100;
+  const check = (value2) => {
+    if (--remaining < 0) block();
+    return target(policy, cwd, root, value2);
+  };
+  if (program === "git" && args[0] && !args[0].startsWith("-")) {
+    if (args[0] === "clean" && /^(?:-[dfixn]*n[dfixn]*|--dry-run)$/u.test(args[1] ?? "")) return;
+    if (/^(?:commit|log|status|diff|show|grep|ls-files)$/u.test(args[0])) return;
+  }
+  if (program === "format" || program === "git-rm" || destructive(program + " " + args.join(" "))) block();
+  if (removals.has(program)) {
+    for (const operand of operands(args, false)) await check(operand);
+    return;
+  }
+  if (program === "cp" || program === "copy") {
+    if (args.some((arg) => /^-[a-z]*t|^--target-directory/iu.test(arg))) block();
+    await check(args.at(-1) ?? "");
+    return;
+  }
+  if (program === "tee") {
+    for (const file of args) if (!file.startsWith("-")) await check(file);
+    return;
+  }
+  const shell = shells.test(program);
+  if (!shell && !delegates.test(program) && !interpreters.test(program)) return;
+  const scriptFlag = args.findIndex((arg) => /^[-/](?:[a-z]*c|command|k)$/iu.test(arg));
+  const script = (shell && scriptFlag >= 0 ? args.slice(scriptFlag + 1) : args).join(" ");
+  const normalized = script.replace(/['"]\s*\+\s*['"]/gu, "").replace(/\\\r?\n/gu, "").replace(/['"`^]/gu, "").replace(/\\(?=[a-z])/giu, "");
+  if (destructive(normalized)) block();
+  if (destructiveShell.test(script) || destructiveShell.test(normalized)) {
+    if (!shell) block();
+    for (const operand of operands(literalRemoval(script), program === "cmd")) await check(operand);
+  }
+  const fileWrites = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|writeAllText|writeAllBytes)\s*\(\s*(['"])([^'"]+)\1/giu;
+  for (const m of script.matchAll(fileWrites)) await check(m[2]);
+  if (shell) {
+    const writes = /(?:\b(?:Set-Content|Add-Content|Out-File|sc|ac)\s+(?:-(?:LiteralPath|Path|FilePath)\s+)?|(?<![=>])>>?\s*)('[^']*'|"[^"]*"|[^\s;|]+)/giu;
+    for (const m of script.matchAll(writes)) {
+      const value2 = m[1].replace(/^['"]|['"]$/gu, "");
+      if (value2.startsWith("-")) block();
+      if (!/^(?:\/dev\/null|nul|\$null|&[012])$/iu.test(value2)) await check(value2);
+    }
+  }
+}
+
+// src/execution/editor-guard.ts
+function editorGuard(mount, job, settings) {
+  const operation = job.operation;
+  const root = job.folder?.path ?? mount.path;
+  let executable;
+  return async (resolved) => {
+    if (operation.kind !== "write" && operation.kind !== "create-directory" && operation.kind !== "trash-workbench-entry" && operation.kind !== "process") return;
+    const options = settings?.();
+    const policy = editorProtection(options?.protectedFolders);
+    if (operation.kind !== "process") {
+      await checkEditorMutation(policy, import_node_path17.default.resolve(root, operation.path));
+      return;
+    }
+    validateProposedProcess(operation);
+    if (!mount.commandSandbox && options?.requireIsolatedCommands)
+      throw new AppError(403, "EDITOR_PROTECTED", "La protezione di questo PC richiede un ambiente isolato. Usa gli strumenti per i file o un esecutore isolato.");
+    const cwd = import_node_path17.default.resolve(root, operation.cwd ?? ".");
+    if (options?.requireIsolatedCommands) await checkEditorMutation(policy, root, { writableMount: true });
+    await checkEditorMutation(policy, cwd, { workingDirectory: true });
+    if (resolved) executable = resolved;
+    await checkEditorCommand(policy, operation.executable, operation.args, cwd, root);
+    if (executable && executable !== operation.executable)
+      await checkEditorCommand(policy, executable, operation.args, cwd, root);
+  };
+}
+
 // src/execution/editor-files.ts
-function desktopWorkingRoot(platform = process.platform, home = (0, import_node_os10.homedir)()) {
-  return platform === "win32" && import_node_path15.default.win32.dirname(import_node_path15.default.win32.normalize(home)).toLowerCase() === "c:\\users" ? "C:\\Users" : home;
+function desktopWorkingRoot(platform = process.platform, home = (0, import_node_os11.homedir)()) {
+  return platform === "win32" && import_node_path18.default.win32.dirname(import_node_path18.default.win32.normalize(home)).toLowerCase() === "c:\\users" ? "C:\\Users" : home;
 }
 async function selectedDirectory(directory, deviceRoot = false) {
-  const canonical = await (0, import_promises16.realpath)(directory);
-  const entry = await (0, import_promises16.lstat)(canonical);
-  const home = await (0, import_promises16.realpath)((0, import_node_os10.homedir)());
+  const canonical2 = await (0, import_promises17.realpath)(directory);
+  const entry = await (0, import_promises17.lstat)(canonical2);
+  const home = await (0, import_promises17.realpath)((0, import_node_os11.homedir)());
   if (deviceRoot) {
-    const expected = await (0, import_promises16.realpath)(desktopWorkingRoot(process.platform, home));
-    if (entry.isDirectory() && canonical === expected && canonical !== import_node_path15.default.parse(canonical).root && !workbenchProtectedPath(canonical))
-      return { path: canonical, directoryIdentity: directoryIdentity(entry) };
+    const expected = await (0, import_promises17.realpath)(desktopWorkingRoot(process.platform, home));
+    if (entry.isDirectory() && canonical2 === expected && canonical2 !== import_node_path18.default.parse(canonical2).root && !workbenchProtectedPath(canonical2))
+      return { path: canonical2, directoryIdentity: directoryIdentity(entry) };
     throw new Error("La radice del computer locale \xE8 cambiata.");
   }
-  const relative = import_node_path15.default.relative(canonical, home);
-  const system = process.platform === "win32" && [process.env.SystemRoot, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData].some((directory2) => directory2 && (canonical.toLowerCase() === directory2.toLowerCase() || canonical.toLowerCase().startsWith(directory2.toLowerCase() + import_node_path15.default.sep)));
-  if (!entry.isDirectory() || system || process.getuid && entry.uid !== process.getuid() || !relative || !import_node_path15.default.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + import_node_path15.default.sep) || workbenchProtectedPath(canonical) || process.platform === "win32" && !/^[a-z]:\\/i.test(canonical))
+  const relative = import_node_path18.default.relative(canonical2, home);
+  const system = process.platform === "win32" && [process.env.SystemRoot, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData].some((directory2) => directory2 && (canonical2.toLowerCase() === directory2.toLowerCase() || canonical2.toLowerCase().startsWith(directory2.toLowerCase() + import_node_path18.default.sep)));
+  if (!entry.isDirectory() || system || process.getuid && entry.uid !== process.getuid() || !relative || !import_node_path18.default.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + import_node_path18.default.sep) || workbenchProtectedPath(canonical2) || process.platform === "win32" && !/^[a-z]:\\/i.test(canonical2))
     throw new Error("Scegli una cartella di progetto sul computer, separata dalla home e dalle cartelle di sistema.");
-  return { path: canonical, directoryIdentity: directoryIdentity(entry) };
+  return { path: canonical2, directoryIdentity: directoryIdentity(entry) };
 }
 function normalizedDrive(directory) {
   return process.platform === "win32" ? directory.replace(/^[a-z]:/u, (drive) => drive.toUpperCase()) : directory;
@@ -3824,27 +4150,35 @@ async function editorChatDirectory(mount, directory, options = {}) {
   const current = await selectedDirectory(mount.path, mount.deviceRoot);
   if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
     throw new Error("La radice del progetto \xE8 cambiata.");
-  const resolved = normalizedDrive(import_node_path15.default.resolve(directory));
-  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises16.realpath)((0, import_node_os10.homedir)())) : normalizedDrive(current.path);
+  const resolved = normalizedDrive(import_node_path18.default.resolve(directory));
+  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises17.realpath)((0, import_node_os11.homedir)())) : normalizedDrive(current.path);
   const legacy = options.allowLegacyRoot && resolved === normalizedDrive(current.path);
-  if (!import_node_path15.default.isAbsolute(directory) || directory.split(import_node_path15.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path15.default.sep))
+  if (!import_node_path18.default.isAbsolute(directory) || directory.split(import_node_path18.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path18.default.sep))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
-  const canonical = await (0, import_promises16.realpath)(resolved);
-  const relative = import_node_path15.default.relative(current.path, canonical);
-  if (resolved !== normalizedDrive(canonical) || import_node_path15.default.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + import_node_path15.default.sep) || workbenchProtectedPath(canonical))
+  const canonical2 = await (0, import_promises17.realpath)(resolved);
+  const relative = import_node_path18.default.relative(current.path, canonical2);
+  if (resolved !== normalizedDrive(canonical2) || import_node_path18.default.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + import_node_path18.default.sep) || workbenchProtectedPath(canonical2))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
-  const entry = await (0, import_promises16.lstat)(canonical);
+  const entry = await (0, import_promises17.lstat)(canonical2);
   if (!entry.isDirectory()) throw new Error("Seleziona una cartella.");
-  return { path: canonical, workspace: relative.split(import_node_path15.default.sep).join("/") || ".", directoryIdentity: directoryIdentity(entry), rootIdentity: current.directoryIdentity };
+  return { path: canonical2, workspace: relative.split(import_node_path18.default.sep).join("/") || ".", directoryIdentity: directoryIdentity(entry), rootIdentity: current.directoryIdentity };
 }
-async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
+function protectedJob(reason) {
+  return { result: {
+    ok: false,
+    denied: true,
+    evidence: [],
+    output: "Protezione del PC. " + reason + " Operazione non eseguita."
+  } };
+}
+async function executeEditorJob(mount, projectId, job, signal, confirmWrite, settings) {
   if (!job.operation || !editorOperation(job.operation)) return { error: "Strumento non autorizzato per questo progetto." };
   const op = job.operation;
   const nativeShell = op.kind === "process" && !mount.commandSandbox ? mount.nativeShell : void 0;
   if (op.kind === "process" && (mount.platform !== process.platform || !nativeShell && (process.platform !== "linux" || mount.commandSandbox !== COMMAND_SANDBOX) || nativeShell && mount.deviceRoot && !job.folder))
     return { error: "Il PC non offre una shell utilizzabile per questa cartella. Verifica la cartella e la sessione di VS Code." };
   if ("path" in op && op.path !== void 0 && (typeof op.path !== "string" || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) || process.platform === "win32" && op.path.split("/").some((part) => part !== "." && (/[<>?"|*]|[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
-    return { error: "Il percorso richiesto non \xE8 consentito." };
+    return op.kind === "write" || op.kind === "create-directory" || op.kind === "trash-workbench-entry" ? protectedJob("Il percorso richiesto non \xE8 consentito.") : { error: "Il percorso richiesto non \xE8 consentito." };
   const check = async () => {
     signal.throwIfAborted();
     if (!Number.isSafeInteger(job.expiresAt) || Date.now() >= job.expiresAt) throw new Error("L\u2019operazione \xE8 scaduta.");
@@ -3857,8 +4191,11 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
         throw new Error("La cartella della chat \xE8 cambiata. Selezionala di nuovo.");
     }
   };
+  const guard2 = editorGuard(mount, job, settings);
+  let confirmed = false;
   try {
     await check();
+    await guard2();
     let approval2;
     const request = {
       target: {
@@ -3880,26 +4217,37 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
           return false;
         }
         if (proposed.digest !== job.approvalDigest) return false;
-        return await confirmWrite(proposed) !== false;
+        await guard2();
+        confirmed = await confirmWrite(proposed, guard2) !== false;
+        return confirmed;
       }
     };
-    const result2 = nativeShell ? await executeEditorNativeCommand(request, nativeShell) : await executeLocal(request);
+    const result2 = nativeShell ? await executeEditorNativeCommand(request, nativeShell, guard2) : await executeLocal(request);
     await check();
     if (JSON.stringify(result2).length > 2e6) return { error: "Il risultato supera il limite della sessione di VS Code." };
     return { result: result2, ...approval2 ? { approval: approval2 } : {} };
   } catch (error) {
+    if (!confirmed && error instanceof AppError && error.code === "EDITOR_PROTECTED") return protectedJob(error.message);
     return { error: error instanceof Error ? error.message : "Operazione sulla cartella non riuscita." };
   }
 }
 
 // vscode/src/editor-session.ts
+function guardSettings() {
+  const config = vscode4.workspace.getConfiguration("yed1z");
+  const folders = config.inspect("protectedFolders")?.globalValue;
+  const isolated = config.inspect("requireIsolatedCommands")?.globalValue;
+  if (folders !== void 0 && !Array.isArray(folders) || isolated !== void 0 && typeof isolated !== "boolean")
+    throw new AppError(403, "EDITOR_PROTECTED", "Correggi le impostazioni di protezione di YED1Z in VS Code.");
+  return { protectedFolders: folders ?? [], requireIsolatedCommands: isolated ?? false };
+}
 async function nativeConsent(detail, signal, waitMs) {
   signal.throwIfAborted();
   const once = "Solo questo comando";
   const prompt = vscode4.window.showWarningMessage("Eseguire il comando su questo PC?", { modal: true, detail }, once);
   const done = new AbortController();
   try {
-    const timeout = (0, import_promises18.setTimeout)(waitMs, void 0, { signal: AbortSignal.any([signal, done.signal]) }).then(() => {
+    const timeout = (0, import_promises19.setTimeout)(waitMs, void 0, { signal: AbortSignal.any([signal, done.signal]) }).then(() => {
       throw new Error("La conferma in VS Code \xE8 scaduta. Il comando non \xE8 stato eseguito.");
     });
     return await Promise.race([prompt, timeout]) === once;
@@ -3922,10 +4270,10 @@ function matchesAutomaticTurn(connection, job) {
   return !!turn && job.operation.kind === "process" && !!job.approvalDigest && turn.conversationId === claim.conversationId && turn.path === folder.path && turn.directoryIdentity === folder.directoryIdentity && bindRun(turn, claim.runId);
 }
 async function observeRegisteredDirectory(selectedPath) {
-  const path18 = await (0, import_promises17.realpath)(selectedPath);
-  const entry = await (0, import_promises17.lstat)(path18);
+  const path21 = await (0, import_promises18.realpath)(selectedPath);
+  const entry = await (0, import_promises18.lstat)(path21);
   if (!entry.isDirectory()) throw new Error("La cartella del server non \xE8 disponibile.");
-  return { path: path18, directoryIdentity: directoryIdentity(entry) };
+  return { path: path21, directoryIdentity: directoryIdentity(entry) };
 }
 var EditorSessions = class {
   selection;
@@ -3950,17 +4298,17 @@ var EditorSessions = class {
   async desktopScope() {
     const generation = this.generation;
     this.assertDesktop(generation);
-    const home = await (0, import_promises17.realpath)((0, import_node_os11.homedir)());
+    const home = await (0, import_promises18.realpath)((0, import_node_os12.homedir)());
     const root = await selectedDirectory(desktopWorkingRoot(process.platform, home), true);
     const device = await this.device();
     this.assertDesktop(generation);
     return { mount: { ...root, deviceRoot: true }, home, generation, device };
   }
-  async desktopPath(path18) {
-    if (typeof path18 !== "string" || !path18 || path18.length > 4096 || path18.includes("\0"))
+  async desktopPath(path21) {
+    if (typeof path21 !== "string" || !path21 || path21.length > 4096 || path21.includes("\0"))
       throw new Error("Percorso del computer non valido.");
     const { mount, generation } = await this.desktopScope();
-    const folder = await editorChatDirectory(mount, path18, { allowLegacyRoot: true });
+    const folder = await editorChatDirectory(mount, path21, { allowLegacyRoot: true });
     this.assertDesktop(generation);
     return folder.path;
   }
@@ -3986,17 +4334,17 @@ var EditorSessions = class {
     if (!account?.userId || account.endpoint !== client.endpoint) throw new Error("Ricollega il gateway prima di scegliere la cartella.");
     const previous = this.desktopChoice;
     const scope = await this.desktopScope();
-    const key = "yed1z.desktop-folder." + sha256(JSON.stringify([client.endpoint, account.userId, scope.device, scope.home]));
+    const key2 = "yed1z.desktop-folder." + sha256(JSON.stringify([client.endpoint, account.userId, scope.device, scope.home]));
     let folder;
     if (action === "restore") {
-      const saved = this.context.globalState.get(key);
+      const saved = this.context.globalState.get(key2);
       if (!saved || saved.rootIdentity !== scope.mount.directoryIdentity || typeof saved.path !== "string") return;
       folder = await editorChatDirectory(scope.mount, saved.path).catch(() => void 0);
       if (previous !== this.desktopChoice || !folder || folder.path !== saved.path || folder.directoryIdentity !== saved.directoryIdentity || folder.workspace !== saved.workspace) return;
     } else {
       folder = await this.pickDesktopFolder(scope, action);
       if (!folder) return;
-      await this.context.globalState.update(key, folder);
+      await this.context.globalState.update(key2, folder);
     }
     this.assertDesktop(scope.generation);
     const id = (0, import_node_crypto10.randomBytes)(16).toString("hex");
@@ -4038,9 +4386,9 @@ var EditorSessions = class {
     const generation = this.generation;
     this.assertDesktop(generation);
     secureEditorEndpoint(client.endpoint);
-    const { userId, path: path18, choiceId, conversationId } = value2 ?? {};
+    const { userId, path: path21, choiceId, conversationId } = value2 ?? {};
     const validId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
-    if (!userId || !path18 || (conversationId === void 0 ? !validId(choiceId) : !validId(conversationId) || choiceId !== void 0))
+    if (!userId || !path21 || (conversationId === void 0 ? !validId(choiceId) : !validId(conversationId) || choiceId !== void 0))
       throw new Error("Scegli una cartella su Questo PC.");
     const url = "/api/bootstrap?threads=index&limit=1" + (conversationId ? "&selected=" + conversationId : "");
     const response = await client.request("GET", url, void 0, AbortSignal.timeout(15e3));
@@ -4057,7 +4405,7 @@ var EditorSessions = class {
         throw new Error("Questa conversazione non appartiene a questo computer.");
       const saved = chat.editorChatFolder;
       const directory = saved?.path ?? project.editorFolder.path;
-      if (directory !== path18) throw new Error("La cartella della conversazione \xE8 cambiata.");
+      if (directory !== path21) throw new Error("La cartella della conversazione \xE8 cambiata.");
       await this.desktopProof(client, project.id, scope);
       folder = await editorChatDirectory(scope.mount, directory);
       if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
@@ -4067,7 +4415,7 @@ var EditorSessions = class {
       folder = await this.checkedDesktopFolder(scope, choice);
     }
     this.assertDesktop(generation);
-    if (folder.path !== path18) throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
+    if (folder.path !== path21) throw new Error("La cartella \xE8 cambiata. Sceglila di nuovo.");
     return folder.path;
   }
   desktopTargetCurrent(endpoint2, userId, choiceId) {
@@ -4075,11 +4423,11 @@ var EditorSessions = class {
   }
   // Native editor fallback for older panels. Only the user controls the terminal.
   async openDesktopTerminal(client, value2) {
-    const path18 = await this.authorizeDesktopTarget(client, value2);
-    vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path16.basename)(path18), cwd: vscode4.Uri.file(path18) }).show();
+    const path21 = await this.authorizeDesktopTarget(client, value2);
+    vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path19.basename)(path21), cwd: vscode4.Uri.file(path21) }).show();
   }
   async device() {
-    const machineId = process.platform === "linux" ? await (0, import_promises17.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
+    const machineId = process.platform === "linux" ? await (0, import_promises18.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
     return sha256("yed1z-editor\0" + (machineId || vscode4.env.machineId) + "\0" + process.platform);
   }
   async choose(client, expectedCurrent) {
@@ -4103,13 +4451,13 @@ var EditorSessions = class {
       selection = { id, endpoint: endpoint2, generation, directoryIdentity: folder.directoryIdentity, recommendation: { id, path: folder.path, editor, binding: context.binding } };
     } else {
       const folder = await selectedDirectory(picked.fsPath);
-      const key = (0, import_node_crypto10.randomBytes)(32).toString("hex");
-      selection = { id, endpoint: endpoint2, generation, key, mount: {
+      const key2 = (0, import_node_crypto10.randomBytes)(32).toString("hex");
+      selection = { id, endpoint: endpoint2, generation, key: key2, mount: {
         ...folder,
-        host: (0, import_node_os11.hostname)(),
+        host: (0, import_node_os12.hostname)(),
         device: await this.device(),
         platform: process.platform,
-        keyDigest: sha256(key)
+        keyDigest: sha256(key2)
       } };
     }
     if (generation !== this.generation) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Scegli di nuovo la cartella.");
@@ -4119,21 +4467,21 @@ var EditorSessions = class {
   async prepareDesktop(client) {
     secureEditorEndpoint(client.endpoint);
     const { generation, mount: folder, device } = await this.desktopScope();
-    const key = (0, import_node_crypto10.randomBytes)(32).toString("hex"), keyDigest = sha256(key);
+    const key2 = (0, import_node_crypto10.randomBytes)(32).toString("hex"), keyDigest = sha256(key2);
     const mount = {
       ...folder,
-      host: (0, import_node_os11.hostname)(),
+      host: (0, import_node_os12.hostname)(),
       device,
       platform: process.platform,
       keyDigest
     };
     const pending = this.preference(client, "pending-" + keyDigest);
-    await this.context.secrets.store(pending, key);
+    await this.context.secrets.store(pending, key2);
     if (generation !== this.generation) {
       await this.context.secrets.delete(pending);
       throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Apri di nuovo la conversazione.");
     }
-    return { id: (0, import_node_crypto10.randomBytes)(16).toString("hex"), generation, endpoint: client.endpoint, mount, key };
+    return { id: (0, import_node_crypto10.randomBytes)(16).toString("hex"), generation, endpoint: client.endpoint, mount, key: key2 };
   }
   async prepare(client, selectionId) {
     const selected = this.selection;
@@ -4181,13 +4529,13 @@ var EditorSessions = class {
     const digest2 = created ? selected.mount.keyDigest : registeredDigest ?? this.context.globalState.get(preference)?.keyDigest;
     let paired = false;
     if (digest2 && /^[a-f0-9]{64}$/u.test(digest2)) {
-      let key = await this.context.secrets.get(preference);
-      if (!key || sha256(key) !== digest2) {
-        key = digest2 === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client, "pending-" + digest2));
-        if (!key) key = await this.context.secrets.get(preference);
+      let key2 = await this.context.secrets.get(preference);
+      if (!key2 || sha256(key2) !== digest2) {
+        key2 = digest2 === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client, "pending-" + digest2));
+        if (!key2) key2 = await this.context.secrets.get(preference);
       }
-      if (key && sha256(key) === digest2) {
-        await this.context.secrets.store(preference, key);
+      if (key2 && sha256(key2) === digest2) {
+        await this.context.secrets.store(preference, key2);
         await this.context.globalState.update(preference, { ...selected.mount, keyDigest: digest2 });
         paired = true;
         if (this.generation === selected.generation && (selected.mount.deviceRoot || this.selection === selected))
@@ -4203,19 +4551,19 @@ var EditorSessions = class {
   // it in settings or infer it from a project's default permissions.
   async prepareAutomatic(client, projectId, conversationId, selected) {
     secureEditorEndpoint(client.endpoint);
-    const { path: path18, directoryIdentity: directoryIdentity2 } = selected ?? {};
-    if (typeof path18 !== "string" || !path18 || path18.length > 4096 || path18.includes("\0"))
+    const { path: path21, directoryIdentity: directoryIdentity2 } = selected ?? {};
+    if (typeof path21 !== "string" || !path21 || path21.length > 4096 || path21.includes("\0"))
       throw new Error("Scegli una cartella prima di autorizzare i comandi automatici.");
     const proof = await this.connect(client, projectId);
     const connection = this.connections.get(projectId);
     if (!connection || connection.id !== proof.sessionId || !connection.mount.nativeShell && !connection.mount.commandSandbox || connection.mount.device !== await this.device())
       throw new Error("Ricollega la cartella su questo computer.");
     const { mount, turns } = connection;
-    const folder = mount.deviceRoot ? await editorChatDirectory(mount, path18) : mount;
-    if (!vscode4.workspace.isTrusted || connection.stop.signal.aborted || this.connections.get(projectId) !== connection || folder.path !== path18 || mount.deviceRoot && path18 === mount.path || (mount.deviceRoot || directoryIdentity2 !== void 0) && folder.directoryIdentity !== directoryIdentity2)
+    const folder = mount.deviceRoot ? await editorChatDirectory(mount, path21) : mount;
+    if (!vscode4.workspace.isTrusted || connection.stop.signal.aborted || this.connections.get(projectId) !== connection || folder.path !== path21 || mount.deviceRoot && path21 === mount.path || (mount.deviceRoot || directoryIdentity2 !== void 0) && folder.directoryIdentity !== directoryIdentity2)
       throw new Error("La cartella della conversazione \xE8 cambiata. Verifica la destinazione prima di inviare.");
     const id = (0, import_node_crypto10.randomBytes)(16).toString("hex");
-    const turn = { conversationId, path: path18, directoryIdentity: folder.directoryIdentity };
+    const turn = { conversationId, path: path21, directoryIdentity: folder.directoryIdentity };
     if (turns.size >= 256) turns.delete(turns.keys().next().value);
     turns.set(id, turn);
     return {
@@ -4241,9 +4589,9 @@ var EditorSessions = class {
         throw new Error("L\u2019accesso a YED1Z \xE8 cambiato durante il collegamento. Riapri la conversazione.");
     };
     const preference = this.preference(client, projectId);
-    const savedMount = this.context.globalState.get(preference), key = await this.context.secrets.get(preference);
+    const savedMount = this.context.globalState.get(preference), key2 = await this.context.secrets.get(preference);
     assertCurrent();
-    if (!savedMount || !key) throw new Error("Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.");
+    if (!savedMount || !key2) throw new Error("Apri il progetto in VS Code sul computer che ha collegato la cartella, con la chiave del titolare.");
     const mount = { ...savedMount };
     if (mount.deviceRoot && !supportsLocalProjectFolders()) throw new Error("Apri il progetto in una finestra desktop locale.");
     const current = await selectedDirectory(mount.path, mount.deviceRoot);
@@ -4253,9 +4601,9 @@ var EditorSessions = class {
     const reuse = async (connection2) => {
       await connection2.ready;
       assertCurrent();
-      if (connection2.endpoint !== client.endpoint || connection2.key !== key || connection2.mount.path !== proof.path || connection2.mount.directoryIdentity !== proof.directoryIdentity || connection2.stop.signal.aborted)
+      if (connection2.endpoint !== client.endpoint || connection2.key !== key2 || connection2.mount.path !== proof.path || connection2.mount.directoryIdentity !== proof.directoryIdentity || connection2.stop.signal.aborted)
         throw new Error("Il collegamento della cartella \xE8 cambiato. Riapri la conversazione.");
-      return { sessionId: connection2.id, key, ...proof };
+      return { sessionId: connection2.id, key: key2, ...proof };
     };
     const started = this.connections.get(projectId);
     if (started) return reuse(started);
@@ -4267,11 +4615,11 @@ var EditorSessions = class {
     const concurrent = this.connections.get(projectId);
     if (concurrent) return reuse(concurrent);
     const id = (0, import_node_crypto10.randomBytes)(16).toString("hex"), stop = new AbortController();
-    const auth = { key, session: id, commandSandbox: mount.commandSandbox ?? null, nativeShell: mount.nativeShell ?? null, filenameSearch: true };
+    const auth = { key: key2, session: id, commandSandbox: mount.commandSandbox ?? null, nativeShell: mount.nativeShell ?? null, filenameSearch: true };
     const poll = { ...auth, automaticCommands: true };
     const ready = client.editorRequest(projectId, "poll", { ...poll, wait: false }, stop.signal).then(() => {
     });
-    const connection = { id, key, stop, ready, endpoint: client.endpoint, mount, turns: /* @__PURE__ */ new Map() };
+    const connection = { id, key: key2, stop, ready, endpoint: client.endpoint, mount, turns: /* @__PURE__ */ new Map() };
     this.connections.set(projectId, connection);
     void ready.then(async () => {
       while (!stop.signal.aborted && vscode4.workspace.isTrusted) {
@@ -4304,7 +4652,7 @@ var EditorSessions = class {
           }, 4e3) : void 0;
           let value2;
           try {
-            value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal) => {
+            value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal, recheck) => {
               assertCurrent();
               if (job.automaticTurn !== void 0) {
                 if (!matchesAutomaticTurn(connection, job)) return false;
@@ -4318,19 +4666,20 @@ var EditorSessions = class {
               }
               signal.throwIfAborted();
               assertCurrent();
+              await recheck();
               await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id }, signal);
               signal.throwIfAborted();
               assertCurrent();
               if (job.automaticTurn !== void 0 && !matchesAutomaticTurn(connection, job)) return false;
               confirmed = true;
-            });
+            }, guardSettings);
           } finally {
             if (pulse) clearInterval(pulse);
           }
           await client.editorRequest(projectId, "complete", { ...auth, jobId: job.id, value: value2 }, stop.signal);
         } catch (error) {
           if (stop.signal.aborted || error instanceof EditorConnectionDenied) break;
-          await (0, import_promises18.setTimeout)(1e3, void 0, { signal: stop.signal }).catch(() => {
+          await (0, import_promises19.setTimeout)(1e3, void 0, { signal: stop.signal }).catch(() => {
           });
         }
       }
@@ -4343,7 +4692,7 @@ var EditorSessions = class {
     });
     await ready;
     assertCurrent();
-    return { sessionId: id, key, ...proof };
+    return { sessionId: id, key: key2, ...proof };
   }
   dispose() {
     this.generation++;
@@ -4362,10 +4711,10 @@ var EditorSessions = class {
 
 // vscode/src/desktop-terminal.ts
 var import_node_crypto11 = require("node:crypto");
-var import_promises19 = require("node:fs/promises");
+var import_promises20 = require("node:fs/promises");
 var import_node_module = require("node:module");
-var import_node_os12 = require("node:os");
-var import_node_path17 = __toESM(require("node:path"), 1);
+var import_node_os13 = require("node:os");
+var import_node_path20 = __toESM(require("node:path"), 1);
 var vscode5 = __toESM(require("vscode"), 1);
 var MAX_RUNNING = 4;
 var MAX_BUFFER = 256 * 1024;
@@ -4373,11 +4722,11 @@ var IDLE_TIMEOUT = 30 * 60 * 1e3;
 var CLOSED_RETENTION = 5 * 60 * 1e3;
 function terminalModule() {
   const root = vscode5.env.appRoot;
-  if (root && import_node_path17.default.isAbsolute(root)) {
-    const load = (0, import_node_module.createRequire)(import_node_path17.default.join(root, "package.json"));
+  if (root && import_node_path20.default.isAbsolute(root)) {
+    const load = (0, import_node_module.createRequire)(import_node_path20.default.join(root, "package.json"));
     for (const dir of ["node_modules", "node_modules.asar", "node_modules.asar.unpacked"]) {
       try {
-        const addon = load(import_node_path17.default.join(root, dir, "node-pty"));
+        const addon = load(import_node_path20.default.join(root, dir, "node-pty"));
         if (typeof addon.spawn === "function") return addon;
       } catch {
       }
@@ -4387,9 +4736,9 @@ function terminalModule() {
 }
 function desktopShell(platform, detected, source) {
   const windows2 = platform === "win32";
-  const keys = new Map(Object.keys(source).map((key) => [windows2 ? key.toUpperCase() : key, key]));
+  const keys = new Map(Object.keys(source).map((key2) => [windows2 ? key2.toUpperCase() : key2, key2]));
   const env6 = { TERM: "xterm-256color", COLORTERM: "truecolor" };
-  for (const key of [
+  for (const key2 of [
     "PATH",
     "HOME",
     "USER",
@@ -4418,10 +4767,10 @@ function desktopShell(platform, detected, source) {
     "HOMEPATH",
     "PSModulePath"
   ]) {
-    const actual = keys.get(windows2 ? key.toUpperCase() : key);
-    if (actual && source[actual] !== void 0) env6[key] = source[actual];
+    const actual = keys.get(windows2 ? key2.toUpperCase() : key2);
+    if (actual && source[actual] !== void 0) env6[key2] = source[actual];
   }
-  const host2 = windows2 ? import_node_path17.default.win32 : import_node_path17.default.posix;
+  const host2 = windows2 ? import_node_path20.default.win32 : import_node_path20.default.posix;
   const fallback = windows2 ? env6.ComSpec : env6.SHELL || "/bin/sh";
   const shell = host2.isAbsolute(detected || "") ? detected : fallback;
   if (!shell || !host2.isAbsolute(shell)) throw new Error("Configura una shell predefinita in VS Code.");
@@ -4434,16 +4783,16 @@ function launch(cwd, cols, rows) {
 async function childDirectory(root, relative) {
   if (relative === void 0 || relative === ".") return root;
   if (typeof relative !== "string" || relative.length > 4096 || !relative.split("/").every(validFolderName) || workbenchProtectedPath(relative)) throw new Error("Scegli una sottocartella del percorso attivo.");
-  const cwd = import_node_path17.default.join(root, relative);
-  if (await (0, import_promises19.realpath)(cwd) !== cwd || !(await (0, import_promises19.lstat)(cwd)).isDirectory()) throw new Error("La sottocartella \xE8 cambiata.");
+  const cwd = import_node_path20.default.join(root, relative);
+  if (await (0, import_promises20.realpath)(cwd) !== cwd || !(await (0, import_promises20.lstat)(cwd)).isDirectory()) throw new Error("La sottocartella \xE8 cambiata.");
   return cwd;
 }
 function readTarget(value2) {
-  const { userId, path: path18, choiceId, conversationId } = value2 ?? {};
+  const { userId, path: path21, choiceId, conversationId } = value2 ?? {};
   const id = (v) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(v);
-  if (typeof userId === "string" && userId && typeof path18 === "string" && path18 && path18.length <= 4096) {
-    if (id(choiceId) && conversationId === void 0) return { userId, path: path18, choiceId };
-    if (id(conversationId) && choiceId === void 0) return { userId, path: path18, conversationId };
+  if (typeof userId === "string" && userId && typeof path21 === "string" && path21 && path21.length <= 4096) {
+    if (id(choiceId) && conversationId === void 0) return { userId, path: path21, choiceId };
+    if (id(conversationId) && choiceId === void 0) return { userId, path: path21, conversationId };
   }
   throw new Error("Scegli una cartella su Questo PC.");
 }
@@ -4523,7 +4872,7 @@ var DesktopTerminals = class {
       }
     }, IDLE_TIMEOUT).unref();
   }
-  open(endpoint2, target, cwd, cols, rows) {
+  open(endpoint2, target2, cwd, cols, rows) {
     const records = [...this.sessions.values()];
     if (records.filter((item2) => item2.session.status === "running").length >= MAX_RUNNING)
       throw new Error("Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.");
@@ -4534,7 +4883,7 @@ var DesktopTerminals = class {
     const session = {
       id: "desktop-" + (0, import_node_crypto11.randomUUID)(),
       serverId: "desktop",
-      serverLabel: (0, import_node_os12.hostname)(),
+      serverLabel: (0, import_node_os13.hostname)(),
       kind: "local",
       cwd,
       cols,
@@ -4543,7 +4892,7 @@ var DesktopTerminals = class {
       createdAt: now2,
       updatedAt: now2
     };
-    const item = { session, endpoint: endpoint2, target, process: pty, checkedAt: Date.now(), buffer: "", pending: "", seq: 0, listeners: [] };
+    const item = { session, endpoint: endpoint2, target: target2, process: pty, checkedAt: Date.now(), buffer: "", pending: "", seq: 0, listeners: [] };
     this.sessions.set(session.id, item);
     this.idle(item);
     item.listeners.push(pty.onData((data) => {
@@ -4570,7 +4919,7 @@ var DesktopTerminals = class {
       session.signal = signal ? String(signal) : null;
       this.emit({
         id: 0,
-        ownerId: target.userId,
+        ownerId: target2.userId,
         type: "terminal.closed",
         createdAt: session.updatedAt,
         data: { sessionId: session.id, exitCode, signal: session.signal }
@@ -4580,20 +4929,20 @@ var DesktopTerminals = class {
     return { ...session };
   }
   async request(client, value2, action, message) {
-    const target = readTarget(value2);
+    const target2 = readTarget(value2);
     const { endpoint: endpoint2 } = client, generation = this.generation;
-    const matches = (item2) => item2.endpoint === endpoint2 && item2.target.userId === target.userId && item2.target.choiceId === target.choiceId && item2.target.conversationId === target.conversationId && item2.target.path === target.path;
+    const matches = (item2) => item2.endpoint === endpoint2 && item2.target.userId === target2.userId && item2.target.choiceId === target2.choiceId && item2.target.conversationId === target2.conversationId && item2.target.path === target2.path;
     const check = () => {
-      if (this.generation !== generation || !this.editor.desktopTargetCurrent(endpoint2, target.userId, target.choiceId))
+      if (this.generation !== generation || !this.editor.desktopTargetCurrent(endpoint2, target2.userId, target2.choiceId))
         throw new Error("La sessione o la cartella di Questo PC \xE8 cambiata.");
     };
     for (const item2 of this.sessions.values()) if (!this.current(item2)) this.drop(item2);
     check();
     const authorize = async () => {
       try {
-        const directory = await this.editor.authorizeDesktopTarget(client, target);
+        const directory = await this.editor.authorizeDesktopTarget(client, target2);
         check();
-        if (directory !== target.path) throw new Error("La cartella del terminale \xE8 cambiata.");
+        if (directory !== target2.path) throw new Error("La cartella del terminale \xE8 cambiata.");
         return directory;
       } catch (error) {
         if (generation === this.generation) {
@@ -4609,7 +4958,7 @@ var DesktopTerminals = class {
     if (action === "open") {
       const cwd = await childDirectory(await authorize(), message.relativePath);
       check();
-      return this.open(endpoint2, target, cwd, size(message.cols, 10, 400, 100), size(message.rows, 4, 200, 30));
+      return this.open(endpoint2, target2, cwd, size(message.cols, 10, 400, 100), size(message.rows, 4, 200, 30));
     }
     const item = typeof message.sessionId === "string" && this.sessions.get(message.sessionId);
     if (!item || !matches(item)) throw new Error("Sessione terminale non disponibile per questa cartella.");
@@ -4651,9 +5000,9 @@ var DesktopTerminals = class {
 
 // vscode/src/desktop-files.ts
 var import_node_fs6 = require("node:fs");
-var import_promises20 = require("node:fs/promises");
-var import_node_os13 = require("node:os");
-var import_node_path18 = __toESM(require("node:path"), 1);
+var import_promises21 = require("node:fs/promises");
+var import_node_os14 = require("node:os");
+var import_node_path21 = __toESM(require("node:path"), 1);
 function portablePath(value2) {
   return value2.length <= 4096 && !workbenchProtectedPath(value2) && value2.split("/").every((part) => part && part !== "." && part !== ".." && !/[:\\\p{Cc}]/u.test(part) && (process.platform !== "win32" || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
 }
@@ -4662,11 +5011,11 @@ async function desktopFiles(root, action, relativePath2, cursor) {
     throw new Error("Richiesta Explorer non valida.");
   if (action !== "find" && !(action === "list" && (relativePath2 === "" || relativePath2 === ".")) && !portablePath(relativePath2))
     throw new Error("Percorso non consentito per questa cartella.");
-  if (workbenchProtectedPath(root) || root !== await (0, import_promises20.realpath)(root) || root === import_node_path18.default.parse(root).root)
+  if (workbenchProtectedPath(root) || root !== await (0, import_promises21.realpath)(root) || root === import_node_path21.default.parse(root).root)
     throw new Error("Scegli una cartella di lavoro valida.");
   if (process.platform === "win32") {
-    const fromProfile = import_node_path18.default.relative(await (0, import_promises20.realpath)((0, import_node_os13.homedir)()), root);
-    if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path18.default.isAbsolute(fromProfile))
+    const fromProfile = import_node_path21.default.relative(await (0, import_promises21.realpath)((0, import_node_os14.homedir)()), root);
+    if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path21.default.isAbsolute(fromProfile))
       throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
   }
   const signal = AbortSignal.timeout(15e3);
@@ -4685,28 +5034,28 @@ async function desktopFiles(root, action, relativePath2, cursor) {
   if (action === "open") {
     await workspace5.read(relativePath2);
     const file = await workspace5.resolve(relativePath2);
-    if (file !== await (0, import_promises20.realpath)(file)) throw new Error("Il file \xE8 cambiato. Aggiorna la cartella.");
+    if (file !== await (0, import_promises21.realpath)(file)) throw new Error("Il file \xE8 cambiato. Aggiorna la cartella.");
     const vscode7 = require("vscode");
     const document = await vscode7.workspace.openTextDocument(vscode7.Uri.file(file));
     await vscode7.window.showTextDocument(document, { preview: true });
     return;
   }
   if (action !== "file" && action !== "directory") throw new Error("Azione Explorer non valida.");
-  const name = import_node_path18.default.posix.basename(relativePath2);
+  const name = import_node_path21.default.posix.basename(relativePath2);
   if (!validFolderName(name)) throw new Error("Inserisci un nome, senza percorso.");
-  const directory = await workspace5.resolve(import_node_path18.default.posix.dirname(relativePath2));
-  const parent = await (0, import_promises20.lstat)(directory);
-  if (!parent.isDirectory() || parent.isSymbolicLink() || directory !== await (0, import_promises20.realpath)(directory))
+  const directory = await workspace5.resolve(import_node_path21.default.posix.dirname(relativePath2));
+  const parent = await (0, import_promises21.lstat)(directory);
+  if (!parent.isDirectory() || parent.isSymbolicLink() || directory !== await (0, import_promises21.realpath)(directory))
     throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
-  const handle = process.platform === "linux" ? await (0, import_promises20.open)(directory, import_node_fs6.constants.O_RDONLY | import_node_fs6.constants.O_DIRECTORY | import_node_fs6.constants.O_NOFOLLOW) : void 0;
+  const handle = process.platform === "linux" ? await (0, import_promises21.open)(directory, import_node_fs6.constants.O_RDONLY | import_node_fs6.constants.O_DIRECTORY | import_node_fs6.constants.O_NOFOLLOW) : void 0;
   try {
     if (handle) {
       const current = await handle.stat();
       if (current.dev !== parent.dev || current.ino !== parent.ino) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
     }
-    const dest = import_node_path18.default.join(handle ? "/proc/self/fd/" + handle.fd : directory, name);
-    if (action === "directory") await (0, import_promises20.mkdir)(dest, { mode: 448 });
-    else await (await (0, import_promises20.open)(dest, "wx", 384)).close();
+    const dest = import_node_path21.default.join(handle ? "/proc/self/fd/" + handle.fd : directory, name);
+    if (action === "directory") await (0, import_promises21.mkdir)(dest, { mode: 448 });
+    else await (await (0, import_promises21.open)(dest, "wx", 384)).close();
   } catch (reason) {
     if (reason.code === "EEXIST") throw new Error("Esiste gi\xE0 una voce con questo nome.");
     throw reason;
@@ -4769,7 +5118,7 @@ var CommandView = class {
     const host2 = vscode6.env.remoteName ? `Host remoto (${vscode6.env.remoteName})` : "Host locale";
     let machine;
     try {
-      machine = (0, import_node_os14.hostname)();
+      machine = (0, import_node_os15.hostname)();
     } catch {
     }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
@@ -4822,8 +5171,8 @@ var CommandView = class {
     if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
     return new GatewayClient(endpoint2, token);
   }
-  async openDesktopRoot(path18) {
-    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path18));
+  async openDesktopRoot(path21) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path21));
     if (opened === "unchanged") await vscode6.commands.executeCommand("workbench.view.explorer");
     return opened;
   }
@@ -4974,8 +5323,8 @@ var CommandView = class {
       return;
     }
     if (message.type === "openCockpit") {
-      const path18 = message.path === "/" ? "/" : "/cockpit";
-      await vscode6.env.openExternal(vscode6.Uri.parse(gatewayUrl(this.endpoint()) + path18));
+      const path21 = message.path === "/" ? "/" : "/cockpit";
+      await vscode6.env.openExternal(vscode6.Uri.parse(gatewayUrl(this.endpoint()) + path21));
       return;
     }
     if (message.type === "copyText") {
@@ -5001,7 +5350,7 @@ var CommandView = class {
     if (message.type === "saveFile") {
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
-        const name = import_node_path19.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
+        const name = import_node_path22.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
         const image = typeof message.mime === "string" && message.mime.startsWith("image/") ? message.mime : void 0;
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
