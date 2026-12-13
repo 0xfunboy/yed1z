@@ -6392,7 +6392,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Per i comandi nativi controlla la proposta in chat e conferma in VS Code. Il processo pu\xF2 usare rete e file con i tuoi permessi. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout trovi il risultato parziale in Attivit\xE0 \u2192 Passaggi. Se l\u2019esito \xE8 incerto, controlla il processo e i file sul PC prima di usare Verifica esito e Chiudi turno.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. For native commands, review the proposal in chat and confirm in VS Code. The process can access files and the network with your permissions. Check the start folder and executable separately. After a timeout, look for partial output in Activity \u2192 Steps. If the result is uncertain, check the process and files on the PC before verifying the outcome and closing the turn.")
+      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. In Manuale conferma ogni comando nativo in chat e in VS Code. Scegli Approvazioni \u2192 Automatica prima di inviare per autorizzare comandi locali e modifiche di quella richiesta senza altri popup. Lascia VS Code aperto e connesso. Il messaggio successivo torna in Manuale. I processi nativi possono usare la rete e file esterni alla cartella con i tuoi permessi. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout trovi il risultato parziale in Attivit\xE0 \u2192 Passaggi. Se l\u2019esito \xE8 incerto, controlla il processo e i file sul PC prima di usare Verifica esito e Chiudi turno.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. In Manual mode, confirm each native command in chat and VS Code. Choose Approvals \u2192 Automatic before sending to authorize local commands and edits for that request without further prompts. Keep VS Code open and connected. The next message defaults to Manual. Native processes can access the network and files outside the folder with your permissions. Check the start folder and executable separately. After a timeout, look for partial output in Activity \u2192 Steps. If the result is uncertain, check the process and files on the PC before verifying the outcome and closing the turn.")
     },
     {
       id: "ssh-alias-import",
@@ -15555,7 +15555,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#approval-mode").addEventListener("change", (event) => {
         if (!this.operator || !this.project) return;
         const automatic = event.target.value === "automatic";
-        this.nextApproval = { key: this.routingKey, permissions: { write: automatic, commands: automatic, deploy: false } };
+        this.nextApproval = { key: this.routingKey, destination: this.approvalDestination, automatic, permissions: { write: automatic, commands: automatic, deploy: false } };
         this.updateComposer();
       });
       this.q("#composer-context").addEventListener("click", () => this.composerContextDialog());
@@ -15738,8 +15738,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get operator() {
       return !!this.data && ["admin", "operator"].includes(this.data.user.role);
     }
+    get approvalDestination() {
+      if (!this.project) return "";
+      const workspace = conversationDestination(this.project, this.conversation);
+      return this.usesEditorWorkspace ? JSON.stringify([workspace, this.host?.localDevice, this.host?.trusted]) : workspace;
+    }
+    get currentApproval() {
+      const choice = this.nextApproval;
+      return this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination ? choice : void 0;
+    }
     get approvalPermissions() {
-      return this.operator && this.nextApproval?.key === this.routingKey ? this.nextApproval.permissions : { write: false, commands: false, deploy: false };
+      return this.currentApproval?.permissions ?? { write: false, commands: false, deploy: false };
+    }
+    automaticEditorFolder(intent) {
+      const editor = this.project?.editorFolder;
+      if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId || intent.terminal?.kind === "trash" || this.nextBackground?.key === this.routingKey) return;
+      const folder = this.conversation?.editorChatFolder;
+      if (folder?.path && folder.directoryIdentity) return { path: folder.path, directoryIdentity: folder.directoryIdentity };
+      if (!folder && !editor.deviceRoot && editor.path) return { path: editor.path };
+    }
+    get editorApprovalNotice() {
+      return this.english ? "For this request, local commands run without further confirmation. They can use the network and access files outside the folder with your permissions." : "Per questa richiesta i comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.";
     }
     route(id) {
       return this.data?.models.find((item) => item.id === id);
@@ -18528,11 +18547,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const actions = this.el("div", "dialog-actions");
       actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
       const validText = () => !!text.value.trim() && text.value !== message.text;
+      const classifyEdit = () => {
+        const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
+        return this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
+      };
+      const notice = this.el("div", "composer-next", this.editorApprovalNotice);
       const syncSubmit = () => {
         save.disabled = !validText() || this.sending;
+        notice.hidden = !this.currentApproval?.automatic || !this.automaticEditorFolder(classifyEdit().intent);
       };
       text.addEventListener("input", syncSubmit);
-      form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), error, actions);
+      form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), notice, error, actions);
       body.append(form);
       syncSubmit();
       text.focus();
@@ -18541,12 +18566,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         event.preventDefault();
         if (!validText() || this.sending || !stillViewing()) return;
         void this.formAction(save, error, async () => {
-          const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
-          const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
+          const { intent, mode } = classifyEdit();
           if (this.openChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value);
           if (blocker) throw new Error(blocker.text);
-          const approval = this.nextApproval;
+          const approval = this.currentApproval;
           text.readOnly = true;
           this.sending = true;
           this.updateComposer();
@@ -18562,7 +18586,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               expectedHistoryRevision: chat.historyRevision ?? 0,
               expectedLastMessageId: last.id
             });
-            if ((run.mode === "mission" || intent.terminal?.kind === "recipe") && this.nextApproval === approval) this.nextApproval = void 0;
+            if (this.nextApproval === approval) this.nextApproval = void 0;
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
             this.customParallel = false;
@@ -18766,10 +18790,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.updateReasoningSelect(route, guide);
       input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
       const blocker = this.composerBlocker(intent, guide);
+      if (this.nextApproval?.key === this.routingKey && !this.currentApproval) this.nextApproval = void 0;
       const approvalMode = this.q("#approval-mode"), permissions = this.approvalPermissions;
       const trash = intent.terminal?.kind === "trash";
       const approveManually = !permissions.write && !permissions.commands && !permissions.deploy;
-      const approveAutomatically = permissions.write && permissions.commands && !permissions.deploy;
+      const approveAutomatically = this.currentApproval?.automatic === true;
+      const editorNotice = !guide && this.automaticEditorFolder(intent) ? this.editorApprovalNotice : void 0;
       this.q("#approval-control").hidden = !this.operator || !this.project || this.readingSharedChat || guide;
       approvalMode.disabled = this.sending || trash;
       approvalMode.options[0].textContent = this.t("Manuale");
@@ -18777,9 +18803,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       approvalMode.options[2].textContent = this.t("Personalizzata");
       approvalMode.options[2].hidden = approveManually || approveAutomatically;
       approvalMode.value = trash || approveManually ? "manual" : approveAutomatically ? "automatic" : "custom";
-      approvalMode.title = trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.t("Approvazioni per la prossima missione");
+      approvalMode.title = trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.english ? "Approvals for this request" : "Approvazioni per questa richiesta";
       this.q("#approval-label").textContent = this.t("Approvazioni");
-      this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.t("Per la prossima missione, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente.") : this.t("La prossima missione usa le autorizzazioni scelte nelle impostazioni.");
+      this.q("#approval-mode-hint").textContent = editorNotice ?? (trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.english ? "File changes and approved recipes run automatically for this request. Deployment requires separate approval." : "Per questa richiesta, modifiche e ricette autorizzate partono in automatico. Confermi il rilascio separatamente." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.");
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const showAccount = this.routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
@@ -18821,11 +18847,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#stop").disabled = this.sending;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       const next = this.q("#composer-next");
-      next.hidden = !blocker || this.data?.user.id === "guest";
-      const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : "";
-      if (blocker && this.composerBlockerKey !== blockerKey) {
-        next.replaceChildren(this.el("span", "", blocker.text));
-        if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
+      next.hidden = !blocker && !editorNotice || this.data?.user.id === "guest";
+      const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : editorNotice ?? "";
+      if (this.composerBlockerKey !== blockerKey) {
+        next.replaceChildren();
+        if (blocker || editorNotice) next.append(this.el("span", "", blocker?.text ?? editorNotice));
+        if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
       }
       this.composerBlockerKey = blockerKey;
       this.composerShortcuts.sync();
@@ -24784,7 +24811,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     autonomyDialog(origin) {
       if (!this.operator || !this.project) return;
-      const key = this.routingKey, permissions = this.approvalPermissions;
+      const key = this.routingKey, destination = this.approvalDestination, permissions = this.approvalPermissions;
       const { dialog, body } = this.modal(this.t("Autonomia della prossima missione"), this.t("La squadra lavora entro questi limiti. Puoi intervenire in ogni momento."));
       if (origin) this.enableConversationBack(dialog, origin);
       const form = this.el("form", "autonomy-form");
@@ -24873,7 +24900,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         if (!form.reportValidity() || !this.operator || key !== this.routingKey) return;
-        this.nextApproval = { key, permissions: { write: checks.write.checked, commands: checks.commands.checked, deploy: checks.deploy.checked } };
+        if (destination !== this.approvalDestination) {
+          dialog.close();
+          this.showBanner(this.english ? "The workspace changed. Review permissions for the new folder." : "La cartella \xE8 cambiata. Verifica le autorizzazioni per la nuova destinazione.", true);
+          return;
+        }
+        this.nextApproval = { key, destination, automatic: false, permissions: { write: checks.write.checked, commands: checks.commands.checked, deploy: checks.deploy.checked } };
         this.autonomy = { maxParallel: Number(parallel.value), maxIterations: Number(iterations.value) };
         this.customParallel = !teamLimits || !inherit.checked;
         this.nextWorkspaceIsolation = executionTarget && (isolation.value === "shared" || isolation.value === "git-worktree") ? isolation.value : void 0;
@@ -24992,6 +25024,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const reasoningEffort = route && this.reasoningPreference(route);
       const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
       const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : void 0;
+      const editorAutomatic = this.automaticEditorFolder(intent);
       const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : void 0;
       return {
         expectedWorkspace: this.turnWorkspace(),
@@ -25001,7 +25034,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : {
           write: !intent.terminal && this.approvalPermissions.write,
-          commands: (!intent.terminal || intent.terminal.kind === "recipe") && this.approvalPermissions.commands,
+          commands: !!editorAutomatic || (!intent.terminal || intent.terminal.kind === "recipe") && this.approvalPermissions.commands,
           deploy: false
         },
         maxIterations: autonomy.maxIterations,
@@ -25010,6 +25043,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ...this.usesEditorWorkspace && !background ? {
           editorScope: null,
           ...linkedEditor ? { editorProjectId: linkedEditor } : {},
+          ...editorAutomatic ? { editorAutomatic } : {},
           ...editorRootHint ? { editorRootHint } : {}
         } : {}
       };
@@ -25040,7 +25074,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
       const settings = this.turnSettings(intent);
-      const approval = this.nextApproval, background = this.nextBackground;
+      const approval = this.currentApproval, background = this.nextBackground;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, expectedWorkspace: settings.expectedWorkspace, ...this.personalPickerDraft() };
@@ -25079,7 +25113,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else run = await this.api.request("POST", path, request);
         }
         if (epoch !== this.identityEpoch) return;
-        if ((run || submission) && (run?.mode === "mission" || intent.mode === "mission" || intent.terminal?.kind === "recipe") && this.nextApproval === approval) this.nextApproval = void 0;
+        if ((run || submission) && this.nextApproval === approval) this.nextApproval = void 0;
         if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
         if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;

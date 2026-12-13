@@ -3895,24 +3895,31 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
 // vscode/src/editor-session.ts
 async function nativeConsent(detail, signal, waitMs) {
   signal.throwIfAborted();
-  const once = "Solo questo comando", folder = "Consenti per questa cartella";
-  const prompt = vscode4.window.showWarningMessage("Eseguire il comando su questo PC?", {
-    modal: true,
-    detail: "Con \xABConsenti per questa cartella\xBB approverai i prossimi comandi solo in chat fino alla disconnessione.\n\n" + detail
-  }, once, folder);
+  const once = "Solo questo comando";
+  const prompt = vscode4.window.showWarningMessage("Eseguire il comando su questo PC?", { modal: true, detail }, once);
   const done = new AbortController();
   try {
     const timeout = (0, import_promises18.setTimeout)(waitMs, void 0, { signal: AbortSignal.any([signal, done.signal]) }).then(() => {
       throw new Error("La conferma in VS Code \xE8 scaduta. Il comando non \xE8 stato eseguito.");
     });
-    const choice = await Promise.race([prompt, timeout]);
-    return choice === once ? "once" : choice === folder ? "folder" : void 0;
+    return await Promise.race([prompt, timeout]) === once;
   } catch (error) {
     signal.throwIfAborted();
     throw error;
   } finally {
     done.abort();
   }
+}
+function bindRun(turn, runId) {
+  if (typeof runId !== "string" || !/^run_[a-f0-9]{32}$/u.test(runId)) return false;
+  turn.runId ??= runId;
+  return turn.runId === runId;
+}
+function matchesAutomaticTurn(connection, job) {
+  const claim = job.automaticTurn, folder = job.folder ?? connection.mount;
+  if (!claim) return false;
+  const turn = connection.turns.get(claim.id);
+  return !!turn && job.operation.kind === "process" && !!job.approvalDigest && turn.conversationId === claim.conversationId && turn.path === folder.path && turn.directoryIdentity === folder.directoryIdentity && bindRun(turn, claim.runId);
 }
 async function observeRegisteredDirectory(selectedPath) {
   const path18 = await (0, import_promises17.realpath)(selectedPath);
@@ -4192,6 +4199,40 @@ var EditorSessions = class {
     if (this.selection === selected) this.selection = void 0;
     if (!paired) throw new Error("Questa radice \xE8 gi\xE0 collegata. Riapri la conversazione nel profilo VS Code che conserva la chiave del dispositivo.");
   }
+  // Keep an explicit automatic choice in this extension host. Never persist
+  // it in settings or infer it from a project's default permissions.
+  async prepareAutomatic(client, projectId, conversationId, selected) {
+    secureEditorEndpoint(client.endpoint);
+    const { path: path18, directoryIdentity: directoryIdentity2 } = selected ?? {};
+    if (typeof path18 !== "string" || !path18 || path18.length > 4096 || path18.includes("\0"))
+      throw new Error("Scegli una cartella prima di autorizzare i comandi automatici.");
+    const proof = await this.connect(client, projectId);
+    const connection = this.connections.get(projectId);
+    if (!connection || connection.id !== proof.sessionId || !connection.mount.nativeShell && !connection.mount.commandSandbox || connection.mount.device !== await this.device())
+      throw new Error("Ricollega la cartella su questo computer.");
+    const { mount, turns } = connection;
+    const folder = mount.deviceRoot ? await editorChatDirectory(mount, path18) : mount;
+    if (!vscode4.workspace.isTrusted || connection.stop.signal.aborted || this.connections.get(projectId) !== connection || folder.path !== path18 || mount.deviceRoot && path18 === mount.path || (mount.deviceRoot || directoryIdentity2 !== void 0) && folder.directoryIdentity !== directoryIdentity2)
+      throw new Error("La cartella della conversazione \xE8 cambiata. Verifica la destinazione prima di inviare.");
+    const id = (0, import_node_crypto10.randomBytes)(16).toString("hex");
+    const turn = { conversationId, path: path18, directoryIdentity: folder.directoryIdentity };
+    if (turns.size >= 256) turns.delete(turns.keys().next().value);
+    turns.set(id, turn);
+    return {
+      proof: { ...proof, automaticTurn: id },
+      finish: (response) => {
+        const run = response;
+        if (run?.queued !== true && !bindRun(turn, run?.id)) turns.delete(id);
+      }
+    };
+  }
+  observeRun(projectId, runId, status) {
+    if (typeof projectId !== "string" || typeof runId !== "string" || typeof status !== "string" || !["succeeded", "failed", "cancelled", "interrupted"].includes(status)) return;
+    const turns = this.connections.get(projectId)?.turns;
+    if (turns) {
+      for (const [id, turn] of turns) if (turn.runId === runId) turns.delete(id);
+    }
+  }
   async connect(client, projectId) {
     if (!vscode4.workspace.isTrusted) throw new Error("Rendi attendibile la finestra di VS Code per lavorare sui file.");
     const generation = this.generation, lifetime = this.lifetime.signal;
@@ -4209,37 +4250,36 @@ var EditorSessions = class {
     assertCurrent();
     if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity) throw new Error("La cartella del progetto \xE8 cambiata.");
     const proof = { path: mount.path, directoryIdentity: mount.directoryIdentity };
-    const started = this.connections.get(projectId);
-    if (started) {
-      await started.ready;
+    const reuse = async (connection2) => {
+      await connection2.ready;
       assertCurrent();
-      return { sessionId: started.id, key: started.key, ...proof };
-    }
+      if (connection2.endpoint !== client.endpoint || connection2.key !== key || connection2.mount.path !== proof.path || connection2.mount.directoryIdentity !== proof.directoryIdentity || connection2.stop.signal.aborted)
+        throw new Error("Il collegamento della cartella \xE8 cambiato. Riapri la conversazione.");
+      return { sessionId: connection2.id, key, ...proof };
+    };
+    const started = this.connections.get(projectId);
+    if (started) return reuse(started);
     if (mount.platform !== process.platform) throw new Error("Il sistema operativo \xE8 cambiato. Collega di nuovo la cartella da Questo PC.");
     mount.commandSandbox = await commandSandboxAvailable(AbortSignal.any([lifetime, AbortSignal.timeout(6e3)])).catch(() => false) ? COMMAND_SANDBOX : void 0;
     mount.nativeShell = !mount.commandSandbox && mount.device === await this.device() ? await editorNativeShell() : void 0;
     assertCurrent();
     if (mount.deviceRoot && !supportsLocalProjectFolders()) throw new Error("Apri il progetto in una finestra desktop locale.");
     const concurrent = this.connections.get(projectId);
-    if (concurrent) {
-      await concurrent.ready;
-      assertCurrent();
-      return { sessionId: concurrent.id, key: concurrent.key, ...proof };
-    }
+    if (concurrent) return reuse(concurrent);
     const id = (0, import_node_crypto10.randomBytes)(16).toString("hex"), stop = new AbortController();
     const auth = { key, session: id, commandSandbox: mount.commandSandbox ?? null, nativeShell: mount.nativeShell ?? null, filenameSearch: true };
-    const permittedFolders = /* @__PURE__ */ new Set();
-    const ready = client.editorRequest(projectId, "poll", { ...auth, wait: false }, stop.signal).then(() => {
+    const poll = { ...auth, automaticCommands: true };
+    const ready = client.editorRequest(projectId, "poll", { ...poll, wait: false }, stop.signal).then(() => {
     });
-    const connection = { id, key, stop, ready };
+    const connection = { id, key, stop, ready, endpoint: client.endpoint, mount, turns: /* @__PURE__ */ new Map() };
     this.connections.set(projectId, connection);
     void ready.then(async () => {
       while (!stop.signal.aborted && vscode4.workspace.isTrusted) {
         try {
-          const { job } = await client.editorRequest(projectId, "poll", auth, stop.signal);
+          const { job } = await client.editorRequest(projectId, "poll", poll, stop.signal);
           if (!job) continue;
           const processJob = job.operation.kind === "process", jobStop = new AbortController();
-          const consentMs = processJob && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
+          const consentMs = processJob && job.automaticTurn === void 0 && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
           const lifetime2 = job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 + consentMs : 2e4;
           const remaining = Number.isSafeInteger(job.expiresAt) ? Math.max(0, job.expiresAt - Date.now()) : 0;
           const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(Math.min(lifetime2, remaining))]);
@@ -4266,15 +4306,12 @@ var EditorSessions = class {
           try {
             value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal) => {
               assertCurrent();
-              const folder = job.folder ?? mount;
-              const identity = JSON.stringify([folder.path, folder.directoryIdentity]);
-              let remember = false;
-              if (processJob && mount.nativeShell && !permittedFolders.has(identity)) {
+              if (job.automaticTurn !== void 0) {
+                if (!matchesAutomaticTurn(connection, job)) return false;
+              } else if (processJob && mount.nativeShell) {
                 awaitingConsent = consentMs > 0;
                 try {
-                  const choice = await nativeConsent(proposal.detail, signal, consentMs || lifetime2);
-                  if (!choice) return false;
-                  remember = choice === "folder";
+                  if (!await nativeConsent(proposal.detail, signal, consentMs || lifetime2)) return false;
                 } finally {
                   awaitingConsent = false;
                 }
@@ -4284,7 +4321,7 @@ var EditorSessions = class {
               await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id }, signal);
               signal.throwIfAborted();
               assertCurrent();
-              if (remember) permittedFolders.add(identity);
+              if (job.automaticTurn !== void 0 && !matchesAutomaticTurn(connection, job)) return false;
               confirmed = true;
             });
           } finally {
@@ -4299,6 +4336,7 @@ var EditorSessions = class {
       }
     }).catch(() => {
     }).finally(() => {
+      connection.turns.clear();
       if (this.connections.get(projectId) === connection) this.connections.delete(projectId);
       void client.editorRequest(projectId, "disconnect", auth, AbortSignal.timeout(4e3)).catch(() => {
       });
@@ -4314,7 +4352,10 @@ var EditorSessions = class {
     this.selection = void 0;
     this.desktopAccount = void 0;
     this.desktopChoice = void 0;
-    for (const connection of this.connections.values()) connection.stop.abort();
+    for (const connection of this.connections.values()) {
+      connection.turns.clear();
+      connection.stop.abort();
+    }
     this.connections.clear();
   }
 };
@@ -4674,487 +4715,6 @@ async function desktopFiles(root, action, relativePath2, cursor) {
   }
 }
 
-// src/shared/request-steps.ts
-var nextInstruction = /(?:[.!?;,]\s+(?:(?:e|and)\s+)?(?:(?:poi|then|quindi)\s+)?|\s+(?:(?:e|and)(?:\s+(?:poi|then))?|poi|quindi|then)\s+)(?=(?:cerca|cercami|trova|consulta|vedi|guarda|migliora|implementa|correggi|sistema|dimmi|spiegami|riassumi|confronta|leggi|apri|ispeziona|elenca|scrivi|salva|crea|prepara|redigi|genera|aggiungi|aggiorna|modifica|esegui|lancia|avvia|testa|search|find|look up|check|fix|implement|tell me|explain|summarize|compare|read|open|inspect|list|write|save|create|prepare|draft|generate|add|update|edit|run|execute|test)\b)/iu;
-function splitRequestSteps(text) {
-  return text.split(nextInstruction);
-}
-
-// src/shared/web-source.ts
-function publicWebUrl(link) {
-  try {
-    const url = new URL(link);
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
-    if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
-    return url;
-  } catch {
-  }
-}
-
-// src/shared/web-research.ts
-function isNativeWebProvider(provider) {
-  return provider === "Codex" || provider === "Claude Code" || provider === "Antigravity";
-}
-var webSearchQueryLimit = 240;
-var leadIn = /^(?:(?:ciao|salve|hello|hi)[,!:.]\s*)?(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi\s+)?(?:potresti|puoi|riesci a|can you|could you|would you)\s+)?(?:(?:per favore|per piacere|please)[, ]+)?(?:mi\s+)?/iu;
-var lookupPrefix = /^(?:cerc(?:a|ami|are|hi)|trov(?:a|ami|are|i)|recuper(?:a|ami|are|i)|raccogli(?:mi|ere)?|verific(?:a|ami|are|hi)|controll(?:a|ami|are|i)|consult(?:a|are|i)|(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)|search(?: for)?|find|look up|check|verify|retrieve|gather|collect)\s+/iu;
-var online = "(?:online|sul web|nel web|su web|via web|su interne[tr]|in interne[tr]|in rete|sulla rete|on the web|on the internet|the web|the internet|(?:su|on) (?:google|bing|duckduckgo))";
-var onlinePrefix = new RegExp(`^${online}\\b[\\s:\u2013\u2014,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\\s+(?:a|al|alla))?|about|for|on)\\s+)?`, "iu");
-var onlineSuffix = new RegExp(`\\s+${online}$`, "iu");
-var browserLead = new RegExp(`^(?:(?:vai|naviga|go)\\s+${online}\\s+(?:e(?: poi)?|and(?: then)?)|(?:usa|utilizza|use)\\s+(?:il web|internet|the web|the internet)\\s+(?:per|to))\\s+`, "iu");
-var explicitWebSearch = /^(?:(?:fai|fare|fammi|esegui|eseguire)\s+(?:(?:una|qualche)\s+)?(?:ricerca|ricerche)\s+web|(?:do\s+(?:a\s+)?)?web search)\b[\s:–—,-]*(?:(?:su|sul|sulla|sui|sulle|per|di|riguardo(?:\s+(?:a|al|alla))?|about|for|on)\s+)?/iu;
-var trailingLookup = new RegExp(`[.!?;,:]\\s*(?:(?:e|poi|and|then)\\s+)?(?:cerc(?:a|alo|ala)|verific(?:a|alo|ala)|controll(?:a|alo|ala)|look (?:it )?up|check|verify)\\s+${online}[.!?]*$`, "iu");
-var documentation = "(?:docs?|documentazione|documentation|manuale|manual|reference)";
-var browseDocs = new RegExp(
-  `^(?:sfoglia(?:re)?|apri(?:re)?|leggi|leggere|consulta(?:re)?|esplora(?:re)?|approfondisci|approfondire|browse(?: through)?|open|read|explore|go through|dig into)\\s+(?:(?:la|le|il|sua|sue|loro|questa|queste|quella|quelle|the|its|their|these|those|official|technical)\\s+)*${documentation}\\b(?:\\s+(?:ufficial[ei]|tecni(?:c[oa]|che|ci)|online|in dettaglio|in detail)\\b)*`,
-  "iu"
-);
-var browsePurpose = new RegExp("(?:[,.!?;:]\\s+|\\s+(?:e(?:\\s+poi)?|and(?:\\s+then)?|to|in order to|so (?:that )?(?:I|we|you) can|per(?=\\s+\\p{L}+(?:are|ere|ire)\\b))\\s+)", "iu");
-var namedDocumentation = /^(?:di|del|della|per|for|of|on)\s+([\p{L}\p{N}][\p{L}\p{N}.+_-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+_-]*){0,5})$/iu;
-var privateDocumentation = /\b(?:privat[aeio]?|intern[aeio]|internal|local[ei]?|nostr[oaie]|mi[oaie]|my|our|allegat[oaie]|incollat[oaie]|attached|pasted|password|token|secret|api[_ -]?key)\b/iu;
-var documentationPrefix = new RegExp(`^(?:(?:la|le|il|the)\\s+)?(?:(?:ufficiale|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|official|online))*\\s+(?:(?:di|del|della|per|for|of|on)\\s+)?`, "iu");
-var documentationSuffix = new RegExp(`\\s+(?:(?:ufficiale|official)\\s+)?${documentation}$`, "iu");
-var publicSources = /^(?:(?:il|i|la|le|the|an?|un(?:a)?)\s+)?(?:link ufficial[ei]|official links?|fonti pubbliche|public sources|fonti ufficiali|official sources)\b/iu;
-var publicRepository = /^(?:(?:il|i|un|the|an?)\s+)?(?:(?:repo|repos|repository)\s+(?:ufficial[ei]|pubblic[oi])|(?:official|public)\s+(?:repos?|repositor(?:y|ies)))\b/iu;
-var githubLookup = /^(?:(?:su|on)\s+GitHub\s+(?:(?:for|per)\s+)?|GitHub\s+for\s+)/iu;
-var readRepository = /^(?:leggi|apri|consulta|analizza|ispeziona|read|open|inspect|review)\s+(?:(?:il|the)\s+)?(?:(?:repo(?:sitory)?|readme)\s+(?:(?:di|of|at)\s+)?)?/iu;
-var githubAddress = /\bgithub\.com\b/iu;
-var repositoryReference = /\bgithub\.com\b|\b(?:su|on|search|find)\s+github\b|\bgithub\s+for\b|\b(?:repo|repos|repository)\s+(?:pubblic[oi]|ufficial[ei])\b|\b(?:public|official)\s+(?:repos?|repositor(?:y|ies))\b/iu;
-var privateRepositoryTopic = /(?:^|\s)(?:~?\/|\.\.?\/|[a-z]:[\\/])|[a-z][a-z\d+.-]*:\/\/|(?:api[_-]?key|token|password|secret|authorization)\s*[:=]/iu;
-function githubRepository(query) {
-  return /^https:\/\/github\.com\/([a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}\/?$)[a-z0-9_.-]{1,100})\/?$/iu.exec(query)?.[1];
-}
-function githubSearchTopic(query) {
-  return /^site:github\.com\s+([\s\S]+)$/u.exec(query)?.[1];
-}
-var documentationQuestionLead = /^(?:qual\s+[èe]\s+(?:(?:il\s+)?(?:sito|link|url)\s+(?:dell['’]|(?:della|del|per)\s+))?|(?:dov['’]è|dove\s+(?:trovo|posso\s+trovare)|where\s+(?:is|can i find))\s+)/iu;
-var currentPublicTopic = /^(?:(?:le|la|il|i|the)\s+)?(?:(?:ultim[aei]|latest|recent)\s+(?:notizi[ae]|news|release|version[ei]?|annunci|announcements?)|(?:notizie|news|prezzi|prices|meteo|weather)\s+(?:su|di|per|a|del|delle|for|in|about|of))\b/iu;
-var publicQuestion = /^(?:dove (?:si trova(?:no)?|si può comprare)|quando (?:esce|è uscito|si tiene)|where (?:is|are)|when (?:is|was|will))\s+/iu;
-var localScope = /\b(?:(?:nel|nello|nella|nei|nelle)\s+(?:(?:mio|nostro|questa|questo)\s+)?(?:repo(?:sitory)?|workspace|progetto|cartell[ae]|file|codice)|(?:in|from|inside)\s+(?:(?:the|my|our|this)\s+)?(?:repo(?:sitory)?|workspace|project|folder|files|codebase)|(?:in questa|in this)\s+chat|localmente|locally)\b/iu;
-var privateScope = /\b(?:mio|mia|nostr[oaie]|my|our)\s+(?:repo(?:sitory)?|workspace|progetto|project|cartell[ae]|folders?|director(?:y|ies)|file(?:s)?|codice|codebase|server|computer)\b/iu;
-var continuation = /^(?:(?:e|and)(?:\s+(?:poi|then))?|ora|adesso|now)\s+/iu;
-var purpose = /\s+(?:perch[eé]|since i|because|so (?:that )?i can)\s+/iu;
-var noWeb = /\b(?:senza (?:usare )?(?:il web|internet|cercare online|ricerca web)|non (?:usare (?:il web|internet)|cercare (?:online|sul web|su github))|without (?:(?:using|searching) )?(?:the web|(?:the )?internet|online)|(?:do not|don['’]t) (?:use|search) (?:the web|(?:the )?internet|github|online))\b/iu;
-var information = /^(?:(?:tutt[ei] |all )?(?:le|i|la|the) |all )?(?:info(?:rmazioni|rmation)?|dettagli(?: tecnici)?|(?:technical )?details|parametri(?: tecnici)?|(?:specifiche|specifications)|docs?|documentazione|documentation)\s+/iu;
-var relatedSubject = /^(?:(?:del|della|delle|dei|sul|sulla|sulle|sui|su (?:quest[oaie]|quell[oaie]))|(?:about|for|of|on) (?:this|that|the))\s+([\p{L}\p{N}.-]+(?:\s+[\p{L}\p{N}.-]+)?)$/iu;
-var pronoun = /^(?:su (?:quest[oa]|quell[oa])|(?:about|for|of|on) (?:this|that|it))$/iu;
-var documentationBasis = new RegExp(
-  `\\s+(?:usando|utilizzando|consultando|in base|basandoti|secondo|con|dalla|using|based on|according to|from)\\s+(?:(?:la|le|il|sua|sue|a|alla|alle|su|sulla|sulle|the|its|their)\\s+)*(?:(?:ufficiale|ufficiali|official)\\s+)?${documentation}(?:\\s+(?:ufficiale|ufficiali|official|online))?[.!?]*$`,
-  "iu"
-);
-var documentationExplanation = /^(?:approfondisci|spieg(?:a|ami|hi)|descriv(?:i|imi)|illustr(?:a|ami)|analizz(?:a|ami)|dig into|go deeper into|explain|describe|tell me more about)\s+(?:(?:come funziona(?:no)?|how)\s+)?/iu;
-var subjectWords = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-var referenceWords = /* @__PURE__ */ new Set(["il", "lo", "la", "i", "gli", "le", "questo", "questa", "quello", "quella", "the", "this", "that", "it", "works", "operates"]);
-function namesLocalScope(text) {
-  return localScope.test(text) || privateScope.test(text);
-}
-function oneTypo(word, expected) {
-  let first = 0;
-  while (first < expected.length && word[first] === expected[first]) first++;
-  const tail = word.slice(first), correct = expected.slice(first);
-  if (tail.length + 1 === correct.length) return tail === correct.slice(1);
-  if (tail.length === correct.length + 1) return tail.slice(1) === correct;
-  return tail.slice(1) === correct.slice(1) || tail.length >= 2 && tail[0] === correct[1] && tail[1] === correct[0] && tail.slice(2) === correct.slice(2);
-}
-function documentationTopic(query) {
-  const text = query.trim().replace(/[?!.]+$/u, "").replace(onlineSuffix, "");
-  const topic = text.replace(documentationPrefix, "").replace(documentationSuffix, "");
-  return topic && topic !== text ? topic.trim() : void 0;
-}
-function publicResearchQuery(research) {
-  const prior = research.query?.trim().replace(leadIn, "").replace(continuation, "").replace(lookupPrefix, "").trim();
-  return prior && !namesLocalScope(prior) ? prior : void 0;
-}
-function previousPublicQuery(words, history, browse = false) {
-  const intervening = [];
-  for (const message of history.slice(-12).reverse()) {
-    if (message.role === "user") {
-      intervening.push(message.text ?? "");
-      if (intervening.length >= (words.length || browse ? 3 : 1)) return;
-    }
-    const research = message.webResearch;
-    if (message.role !== "assistant" || message.status && message.status !== "complete" || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
-    const prior = publicResearchQuery(research);
-    if (!prior) return;
-    if (browse) {
-      if (privateRepositoryTopic.test(prior)) return;
-      const topic = documentationTopic(prior);
-      if (!topic && research.provider !== "Documentation" && !research.sources.some((source) => {
-        const url = publicWebUrl(source.url);
-        return url && (/\b(?:docs?|documentation|documentazione|reference|manual)\b/iu.test(source.title) || /^(?:docs?|developer[s]?)\./iu.test(url.hostname) || /\/(?:docs?|documentation|reference|manual)(?:\/|\.|$)/iu.test(url.pathname));
-      })) return;
-      const identifiers = subjectWords(topic ?? prior).filter((word) => word.length > 2 && !referenceWords.has(word));
-      if (!intervening.every((text) => continuesDocumentation(text, identifiers))) return;
-    }
-    if (words.length) {
-      const vocabulary = new Set(subjectWords([prior, ...research.sources.map((source) => source.title)].join(" ")));
-      if (!words.every((word) => vocabulary.has(word))) return;
-    }
-    return prior;
-  }
-}
-function continuesDocumentation(text, identifiers) {
-  const request = text.trim().replace(leadIn, "").replace(continuation, "").replace(/[?!.]+$/u, "").trim();
-  if (!request || namesLocalScope(request) || noWeb.test(request) || /\b(?:cambi(?:a|amo) (?:tema|argomento)|passiamo a|invece|switch to|change (?:topic|subject)|instead)\b/iu.test(request)) return false;
-  const browse = browseDocs.exec(request);
-  if (browse && !request.slice(browse[0].length).split(browsePurpose, 1)[0].trim()) return true;
-  if (/^(?:ok|continua|prosegui|approfondisci|puoi approfondire|più dettagli|continue|go on|tell me more)$/iu.test(request)) return true;
-  const words = subjectWords(request);
-  return identifiers.some((word) => words.includes(word));
-}
-function browseDocumentation(request, action, history) {
-  if (namesLocalScope(request)) return;
-  const tail = request.slice(action.length).split(browsePurpose, 1)[0].trim().replace(/[.!?]+$/u, "");
-  if (tail) {
-    const topic = namedDocumentation.exec(tail)?.[1];
-    if (!topic || privateDocumentation.test(topic) || /\b(?:this|that|quest[oaie]|quell[oaie])\b/iu.test(topic)) return;
-    return `documentation for ${topic}`;
-  }
-  const prior = previousPublicQuery([], history, true);
-  return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
-}
-function referencedWebQuery(query, history) {
-  const request = query.split(purpose, 1)[0].replace(/[?!.]+$/u, "").trim();
-  const reference = request.replace(information, "");
-  if (reference === request || namesLocalScope(request)) return;
-  const named = relatedSubject.exec(reference)?.[1];
-  if (!named && !pronoun.test(reference)) return;
-  const prior = previousPublicQuery(named ? subjectWords(named) : [], history);
-  return prior && (documentationTopic(prior) || !documentationTopic(request) ? prior : `documentation for ${prior}`);
-}
-function documentationFollowup(request, history) {
-  if (namesLocalScope(request)) return;
-  const basis = documentationBasis.exec(request);
-  if (!basis) return;
-  const explanation = request.slice(0, basis.index);
-  const subject = explanation.replace(documentationExplanation, "").trim();
-  if (subject === explanation || !subject) return;
-  const words = subjectWords(subject).filter((word) => !referenceWords.has(word));
-  const prior = previousPublicQuery(words, history);
-  return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
-}
-function searchParagraphs(text) {
-  const paragraphs = [];
-  let paragraph;
-  let fence;
-  let quoted = false;
-  let closingQuote;
-  for (const line of text.split(/\r\n?|\n/u)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = void 0;
-      continue;
-    }
-    if (!line.trim()) {
-      paragraph = void 0;
-      quoted = false;
-      continue;
-    }
-    if (/^\s*>/u.test(line)) quoted = true;
-    if (quoted || marker || /^(?: {4}|\t)/u.test(line)) {
-      if (!quoted) fence = marker?.[1];
-      paragraph = void 0;
-      continue;
-    }
-    const insideQuotation = !!closingQuote;
-    for (const match of line.matchAll(/[`"'“”«»‘’]/gu)) {
-      const mark = match[0], index = match.index;
-      if ((mark === "'" || mark === "\u2019") && new RegExp("\\p{L}", "u").test(line[index - 1] ?? "") && new RegExp("\\p{L}", "u").test(line[index + 1] ?? "")) continue;
-      if (closingQuote === mark) {
-        closingQuote = void 0;
-        continue;
-      }
-      if (closingQuote || index && !/[\s([{:=>]/u.test(line[index - 1])) continue;
-      closingQuote = { "\u201C": "\u201D", "\xAB": "\xBB", "\u2018": "\u2019", '"': '"', "'": "'", "`": "`" }[mark];
-    }
-    if (insideQuotation || closingQuote) {
-      paragraph = void 0;
-      continue;
-    }
-    if (!paragraph) paragraphs.push(paragraph = []);
-    paragraph.push(line.trim().replace(/\s+/gu, " "));
-  }
-  return paragraphs;
-}
-function webSearchRequest(text, selected, history = []) {
-  const normalized2 = text.normalize("NFKC");
-  if (selected === false || selected === void 0 && noWeb.test(normalized2.replace(/\s+/gu, " "))) return;
-  const paragraphs = searchParagraphs(normalized2).map((lines) => lines.join("\n"));
-  for (const paragraph of paragraphs) {
-    const request = lookupRequest(paragraph, history);
-    if (request) return request;
-    if (!/[`"“”«»]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u.test(paragraph)) {
-      const secondary = [
-        ...splitRequestSteps(paragraph).slice(1),
-        ...paragraph.split("\n").slice(1).filter((line) => repositoryReference.test(line))
-      ];
-      for (const step of secondary) {
-        const lookup = lookupRequest(step, history);
-        if (lookup) return lookup;
-      }
-    }
-  }
-  const selectedText = paragraphs.join("\n");
-  if (selectedText.includes("\n") && repositoryReference.test(selectedText)) return;
-  if (selected) return lookupRequest(selectedText, history, true);
-}
-function lookupRequest(text, history, selected = false) {
-  const request = text.replace(/\s+/gu, " ").replace(leadIn, "").replace(continuation, "");
-  const browsing = browseDocs.exec(request);
-  const docs = browsing ? browseDocumentation(request, browsing[0], history) : documentationFollowup(request, history);
-  if (docs) return { query: [...docs].slice(0, webSearchQueryLimit).join("").trim(), expandDocumentation: true };
-  if (browsing) return;
-  const query = requestQuery(text, history, selected);
-  if (query) return { query };
-}
-function webSearchQuery(text, selected, history = []) {
-  return webSearchRequest(text, selected, history)?.query;
-}
-function requestQuery(request, history, selected = false) {
-  const userText = request.replace(leadIn, "").replace(continuation, "");
-  const firstStep = splitRequestSteps(userText)[0].trim().replace(/[!?]$/u, "");
-  const linkSubject = firstStep.replace(readRepository, "");
-  if (githubAddress.test(linkSubject) && (linkSubject !== firstStep || selected && /^https?:\/\//iu.test(linkSubject))) {
-    const link = linkSubject.split("\n", 1)[0].replace(/\.$/u, "").replace(/#readme$/iu, "");
-    return githubRepository(link) ? link : void 0;
-  }
-  const body = userText.replace(browserLead, "");
-  const direct = body.replace(explicitWebSearch, "");
-  const question = body.replace(trailingLookup, "");
-  const docs = body.replace(documentationQuestionLead, "");
-  const asksForDocs = docs !== body && !!documentationTopic(docs) && !namesLocalScope(docs);
-  let lookup = direct !== body ? direct : question !== body ? question : asksForDocs ? docs : body.replace(lookupPrefix, "");
-  if (lookup === body) {
-    const [word] = body.split(" ", 1);
-    const tail = body.slice(word.length + 1);
-    if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word.toLowerCase(), verb))) lookup = tail;
-  }
-  const isLookup = lookup !== body || body !== userText;
-  const subject = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
-  let query = subject.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
-  if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
-    const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, "");
-    const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0].split(purpose, 1)[0].trim();
-    if (namesLocalScope(topic) || /\b(?:current|local)\s+(?:repo(?:sitory)?|workspace|files?|folder|project)\b/iu.test(topic)) return;
-    if (githubRepository(topic) && (selected || isLookup)) return topic;
-    if (!topic || privateRepositoryTopic.test(topic) || githubAddress.test(topic)) return;
-    if (isLookup && githubLookup.test(query))
-      return ("site:github.com " + topic).slice(0, webSearchQueryLimit).trim();
-    if (githubSearchTopic(query)) return selected || isLookup ? ("site:github.com " + topic).slice(0, webSearchQueryLimit).trim() : void 0;
-    query = topic;
-  }
-  if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
-  const refersToWeb = query !== subject || body !== userText || direct !== body || question !== body;
-  const currentTopic = currentPublicTopic.test(query);
-  if (currentTopic) {
-    query = query.split(/\n|[.!?;]\s+/u, 1)[0].split(purpose, 1)[0].trim();
-    if (namesLocalScope(subject) || privateRepositoryTopic.test(query)) return;
-  }
-  const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
-  const related = isLookup ? referencedWebQuery(query, history) : void 0;
-  if (!related && !selected && (!isLookup || !refersToWeb && !publicLookup)) return;
-  return [...(related ?? query).replace(/\s+/gu, " ")].slice(0, webSearchQueryLimit).join("").trim() || void 0;
-}
-
-// src/shared/terminal-request.ts
-function workspaceTerminalRequest(text) {
-  const prompt = text.trim();
-  if (!prompt || prompt.length > 1e3) return;
-  const simple = prompt.replace(/[?.!]+$/u, "").trim();
-  const trash = /^(?:(?:per favore|please)[, ]+)?(?:(?:puoi|potresti|can you|could you)\s+)?(?:elimina|cancella|rimuovi|delete|remove)\s+(?:(?:il|la|the)\s+)?(file|cartella|directory|folder)\s+(?:\x60([^\x60]+)\x60|"([^"]+)"|'([^']+)'|([^\s]+))(?:\s+(?:qui|here|nel workspace|in the workspace))?$/iu.exec(simple);
-  const entry = trash && (trash[2] ?? trash[3] ?? trash[4] ?? trash[5]);
-  if (trash && entry && !/[\x00-\x1f\x7f*?<>|]/u.test(entry))
-    return { kind: "trash", path: entry, entryKind: trash[1]?.toLowerCase() === "file" ? "file" : "directory" };
-  if (/^(?:quale (?:cartella|directory|workspace) (?:stai usando|è attiv[ao])|in che (?:cartella|directory) (?:sei|stai lavorando)|what is (?:the |your )?(?:current|working) (?:directory|folder)|which (?:directory|folder) are you (?:in|working in))$/iu.test(simple))
-    return { kind: "inspect", inspection: "directory" };
-  if (/^(?:(?:dimmi|mostrami|controlla|verifica|tell me|show me|check)\s+)?(?:(?:quanto |lo )?spazio (?:libero|disponibile) (?:su disco|sul disco)(?: (?:resta|c['’]è|ha la macchina|ho))?|(?:how much |the )?(?:free|available) disk space(?: (?:is left|is available))?)(?: (?:sulla macchina|sul server|del workspace|nel workspace|in the workspace|on this machine|on this server))?$/iu.test(simple))
-    return { kind: "inspect", inspection: "disk-space" };
-  if (/^(?:quanto spazio (?:su )?disco (?:libero|disponibile) (?:ha la macchina|c['’]è|rimane)|how much disk space is (?:free|available))$/iu.test(simple))
-    return { kind: "inspect", inspection: "disk-space" };
-  const match = /^(?:(?:per favore|please)[, ]+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:(?:esegui(?:re)?|lancia(?:re)?|run|execute)(?:\s+(?:da terminale|nel terminale|in the terminal))?\s+(?:(?:il comando|the command)\s+)?|(?:terminal|terminale)\s*:\s*)(.+)$/isu.exec(prompt);
-  const supplied = (match?.[1] ?? prompt).trim().replace(/\s+(?:da terminale|nel terminale|nel workspace|nel progetto|nella cartella del progetto|in the terminal|in the workspace|in the project)[?.!]*$/iu, "");
-  const command = supplied.replace(/^\x60([^\x60]+)\x60[?.!]?$/u, "$1").trim();
-  if (/^(?:ls(?: -1)?|dir)(?: \.)?[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "entries" };
-  if (/^pwd[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "directory" };
-  if (/^df(?:\s+-h)?(?:\s+\.)?[?!]?$/iu.test(command)) return { kind: "inspect", inspection: "disk-space" };
-  const bareDevelopmentCommand = /^(?:(?:npm|pnpm|yarn|bun) (?:test|run [\w:-]+)|cargo test|go test \.\/\.\.\.|pytest|make test)$/u.test(command);
-  if (!match && !bareDevelopmentCommand || /[\r\n\x00]/u.test(command) || /^(?:(?:una?|the|a|an) (?:ricerca|search|check)|un controllo|a test)\b/iu.test(command)) return;
-  if (/^(?:i test|the tests|tests)(?: (?:del progetto|del workspace|for this project|for this workspace))?[?.!]*$/iu.test(command))
-    return { kind: "recipe", command, tests: true };
-  const explicitTerminal = /^(?:terminal|terminale)\s*:|\b(?:il comando|the command|da terminale|nel terminale|in the terminal)\b/iu.test(prompt) || supplied.startsWith("`");
-  const commandSyntax = /^[\w./-]+$/u.test(command) || /^(?:(?:git|npm|pnpm|yarn|bun|cargo|go|pytest|python3?|node|make|docker|kubectl|curl|wget|df|du|ls|cat|stat|echo|printf|rm|mkdir|touch|uname|systemctl)\s|[\w./-]+\s+[-|&;])/u.test(command);
-  if (!explicitTerminal && !commandSyntax) return;
-  return { kind: "recipe", command };
-}
-function terminalFollowup(text) {
-  const parts = /^(.*?)\s+(?:e poi|poi|quindi|and then|then)\s+(.+)$/isu.exec(text.trim());
-  if (!parts) return;
-  const terminal = workspaceTerminalRequest(parts[2]);
-  if (terminal && terminal.kind !== "trash") return { prefix: parts[1], terminal };
-}
-
-// src/shared/workspace-lookup.ts
-function requestText(text) {
-  return text.normalize("NFC").trim().replace(/[?!]+$/u, "").trim().replace(/^(?:per favore|please)[, ]+/iu, "").replace(/^(?:puoi|potresti|can you|could you)\s+/iu, "");
-}
-function workspaceLookup(text) {
-  const value2 = requestText(text);
-  const files = namedWorkspacePaths(value2);
-  const rawContent = /(?:cosa|che cosa) (?:c['’]è scritto|contiene|dice)|(?:what|show)(?:['’]s| is)? (?:written|inside|in it|the (?:file )?contents)|(?:mostra(?:mi)?|dammi|riporta) (?:il )?contenuto/iu.test(value2);
-  const bareRead = /^(?:leggi|leggimi|read|open)\s+(?:(?:il|the)\s+file\s+)?[`"']?[^\s`"']+[`"']?[.!?]*$/iu.test(value2);
-  const otherWork = /\b(?:analizza|spiega|riassumi|confronta|modifica|scrivi|elimina|esegui|analy[sz]e|explain|summari[sz]e|compare|modify|write|delete|run)\b/iu.test(value2);
-  if (files.length === 1 && (rawContent || bareRead) && !otherWork) return { kind: "read", path: files[0] };
-  const list = /^(?:(?:mi (?:fai|mostri|dai)|fammi|dammi|mostrami|vorrei|voglio)\s+(?:l['’]|un\s+)?(?:elenco|lista)\s+(?:de[il](?:le)?\s+)?|(?:elenca(?:mi)?|mostra(?:mi)?|lista)\s+(?:(?:tutt[ie]|i|le|gli)\s+)*|(?:list|show)(?: me)?\s+(?:(?:all|the)\s+)*|(?:quali|che)\s+)(?:file(?:s)?(?:\s+(?:e|and)\s+(?:cartelle|folders|directories))?|cartelle|folders|directories)(?:\s+(?:ci sono|contiene|vedi))?(?:\s+(?:di|su|in|nel|nella|della|del|on|from|inside)\s+(?:(?:quest[oa]|questo stesso|this|the|our|il|la)\s+)?(?:server|workspace|home|root|cartella|directory|folder|repository|repo))?\s*[.]?$/iu;
-  if (list.test(value2)) return { kind: "list", directory: "." };
-  const folder = /^(?:elenca(?:mi)?|mostra(?:mi)?|list|show)(?: me)?\s+(?:i |the )?files?\s+(?:in|sotto|nella cartella|in folder)\s+[`"']?([\p{L}\p{N}_.-]+(?:\/[\p{L}\p{N}_.-]+)*)[`"']?$/iu.exec(value2);
-  if (folder && !folder[1].split("/").includes("..")) return { kind: "list", directory: folder[1] };
-  const find = /^(?:dove (?:si trova|trovo|posso trovare)|dov['’]è|where (?:is|can i find)|where['’]s|trova(?:mi)?|(?:cerca|find)(?: me)?)\s+(?:(?:il |the )?file\s+)?[`"']?([\p{L}\p{N}_.-]+\.[\p{L}\p{N}_-]+)[`"']?(?:\s+(?:in|su|on)\s+(?:questo|this|the)\s+(?:server|workspace|repo))?$/iu.exec(value2);
-  if (find) return { kind: "find", query: find[1] };
-}
-function workspaceReferenceText(text) {
-  return splitRequestSteps(text).map((step) => {
-    const url = step.search(/https?:\/\//iu);
-    const local = url < 0 ? step : step.slice(0, url);
-    if (webSearchQuery(local)) return "";
-    return local;
-  }).join("\n");
-}
-function namedWorkspacePaths(text) {
-  const matches = workspaceReferenceText(text).matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
-  return [...new Set([...matches].map((match) => match[1].replace(/^\.\//u, "")))];
-}
-
-// src/shared/intent.ts
-function normalized(text) {
-  return text.normalize("NFKC").toLocaleLowerCase("it-IT").trim().replace(/[?!.,;:]+$/u, "").replace(/\s+/gu, " ").trimEnd();
-}
-function asksForChatOnly(value2) {
-  return /\b(?:solo|soltanto|unicamente|only|just)\s+(?:(?:qui|here)\s+)?(?:in (?:questa |the )?chat|(?:il |the )?(?:codice|code)\s+(?:qui|here|in chat))\b/u.test(value2) || /\b(?:(?:senza|non) (?:scrivere|creare|modificare|salvare) (?:(?:alcun[ae]?|nessun[ae]?) )?(?:file|cartell[ae])|(?:do not|don't|without) (?:write|create|modify|save|writing|creating|modifying|saving) (?:any )?(?:files|folders|directories))(?=$|[.,;!?])/u.test(value2);
-}
-var greetingPrefix = /^(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)[,!:.]\s+/u;
-var requestPrefix = /^(?:(?:per favore|per piacere|please)[, ]+)?(?:(?:mi )?(?:potresti|puoi|riesci a|vorrei|voglio|ho bisogno di|can you|could you|i want you to|i need you to)\s+)?/u;
-var deliveryAction = /^(?:scriv(?:i|imi|ere)|prepara(?:mi|re)?|redig(?:i|ere)|produ(?:ci|cimi|rre)|esporta(?:mi|re)?|consegna(?:mi|re)?|salva(?:mi|re)?|prepare|draft|export|deliver|produce|save|programm(?:a|ami|are)|fammi|crea(?:mi|re)?|realizza(?:mi|re)?|sviluppa(?:mi|re)?|genera(?:mi|re)?|costrui(?:sci|scimi|re)|implement(?:a|are)?|corregg(?:i|ere)|ripara(?:re)?|modifica(?:re)?|aggiorna(?:re)?|aggiung(?:i|ere)|sistema(?:re)?|refactor(?:izza|are)?|write|make|build|create|code|develop|fix|update|add|modify|generate)\b/u;
-var directoryAction = /^(?:(?:mi (?:fai|crei|prepari)|fammi|crea(?:mi|re)?|aggiung(?:i|ere)|prepara(?:mi|re)?|make|create|add)(?: me)? (?:(?:un[ao]?|la|le|a|an|the|new|nuov[ae]) )*(?:cartell[ae]|folders?|director(?:y|ies))\b|mkdir\s+\S)/u;
-function requestedOutput(value2) {
-  if (asksForChatOnly(value2)) return "inline";
-  const request = value2.replace(greetingPrefix, "").replace(requestPrefix, "");
-  if (directoryAction.test(request)) return "directory";
-  const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
-  if (!action) return;
-  const object = request.slice(action[0].length).trimStart();
-  if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return "inline";
-  const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
-  const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
-  const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
-  const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
-  if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return "workspace";
-  if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
-  if (artifact.test(object) || destination.test(object) || filename.test(object) || /^(?:readme|license|dockerfile|makefile|procfile|changelog)\b/u.test(object)) return "workspace";
-}
-function requestedTurnOutput(value2) {
-  if (asksForChatOnly(value2)) return "inline";
-  const outputs = splitRequestSteps(value2).map(requestedOutput);
-  if (outputs.includes("workspace")) return "workspace";
-  if (outputs.includes("directory")) return "directory";
-  return outputs[0];
-}
-function asksForAllDeliveries(text) {
-  const value2 = normalized(text);
-  return /^(?:(?:per favore|please)[, ]+)?(?:dammi|mostrami|mandami|fammi scaricare|scarica|elenca|riepiloga|dove (?:sono|trovo|posso scaricare)|show(?: me)?|download|list|give me|where (?:are|can i download)) (?:tutt[ie] (?:i |gli |le )?|all (?:the )?)(?:documenti|file|artefatti|allegati|consegne|document[s]?|files|artifacts|deliverables)(?: (?:finali|generati|prodotti|consegnati|della (?:conversazione|chat)|di (?:questa|questa conversazione|questa chat)|from (?:this|the) (?:conversation|chat)|in (?:this|the) (?:conversation|chat)))*$/u.test(value2);
-}
-function asksForDeliveryReceipt(value2) {
-  if (asksForAllDeliveries(value2)) return true;
-  if (/^(?:dove (?:lo|li|la|le) scarico|dove posso scaricar(?:lo|li|la|le)|where can i download it|(?:dammi|mandami|mostrami) (?:il|i) link (?:per scaricare|di download) (?:il |la |i |gli |del |della |dei |degli )?(?:progetto|software|gioco|file|artefatti))$/u.test(value2)) return true;
-  const location = /^(?:dove (?:sta|sono|si trova(?:no)?|trovo|lo trovo|posso scaricare|hai (?:messo|salvato)|è)|dov['’]è|where (?:is|are|can i (?:find|download)|did you (?:put|save))|where['’]s)\s+/u;
-  if (!location.test(value2)) return false;
-  return /\b(?:che (?:mi )?(?:avevi|hai) (?:promesso|creato|scritto|consegnato|preparato|generato)|you (?:promised|created|built|wrote|delivered|generated))\b/u.test(value2) || /^(?:(?:il|i|la|gli|lo|the)\s+|l['’])?(?:(?:my|our|mio|mia)\s+)?(?:file|files|documenti|documento|document|documents|guida|relazione|report|progetto|programma|software|gioco|artefatto|artefatti|consegna|risultato|zip|download|project|program|game|artifact|artifacts|deliverable|build)(?: (?:finale|generati|generato|creati|creato|promesso|promessi))?$/u.test(value2.replace(location, ""));
-}
-function asksToInspectWorkspace(value2) {
-  const request = workspaceReferenceText(value2).trim().replace(greetingPrefix, "").replace(requestPrefix, "");
-  const inspect2 = /^(?:(?:mi )?(?:leggi|leggimi|apri|aprimi|analizza|ispeziona|esamina|elenca|mostra(?:mi)?|cerc(?:a|ami|hi)|controlla|review|read|open|inspect|analyze|list|show|find)\s+|(?:cosa (?:c['’]è|vedi|contiene)|qual[ei] file (?:ci sono|vedi|trovi)|what(?:'s| is) (?:in|inside)|what files (?:are|do you see))\s+)/u;
-  const question = /^(?:dove (?:viene|sono|si trova|è)|come (?:funziona|viene)|spiegami|where (?:is|are|does)|how (?:does|is)|explain)\b/u;
-  const isQuestion = !inspect2.test(request);
-  if (isQuestion && !question.test(request)) return false;
-  const object = request.replace(inspect2, "");
-  const scope = /\b(?:workspace|worktree|cartella di lavoro|(?:del|nel|dentro il|in questo|nel nostro) (?:progetto|repo(?:sitory)?)|(?:this|the|our) (?:repo(?:sitory)?|codebase|project)|(?:questa|this) (?:cartella|directory|folder))\b/u;
-  const filename = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
-  if (isQuestion) {
-    const location = /\b(?:in (?:this|the|our) (?:workspace|worktree|folder|repository|repo|project|codebase)|(?:in quest[oa]|nel|nella|dentro (?:il|la)) (?:workspace|worktree|repo(?:sitory)?|progetto|cartella))\b/u;
-    return filename.test(object) || location.test(object);
-  }
-  return scope.test(object) || filename.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
-}
-function classifyRequest(text, options = {}) {
-  const terminal = workspaceTerminalRequest(text);
-  if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
-  if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
-  const value2 = normalized(text);
-  if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
-    return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
-  if (!options.attachmentCount && value2.length < 160) {
-    if (asksForDeliveryReceipt(value2)) return { mode: "chat", kind: "service", service: "delivery", reason: "Richiesta della consegna registrata nella conversazione." };
-    const patterns = [
-      ["greeting", /^(?:(?:ciao|salve|buongiorno|buonasera|hey|ehi|hello|hi)(?: yed1z)?(?:[,! ]+)?(?:come (?:stai|va)|how are you)?|come (?:stai|va)|how are you)$/u],
-      ["thanks", /^(?:grazie(?: mille| di tutto)?|thank you|thanks|perfetto grazie)$/u],
-      ["presence", /^(?:ci sei|sei (?:qui|online|disponibile)|are you there|are you online)$/u],
-      ["help", /^(?:aiuto|help|cosa (?:puoi|sai) fare|come funzioni|what can you do)$/u],
-      ["status", /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
-      ["models", /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
-    ];
-    for (const [service, pattern] of patterns) {
-      if (!pattern.test(value2)) continue;
-      if (options.mode === "chat" && options.explicitModel && (service === "greeting" || service === "thanks" || service === "presence"))
-        return { mode: "chat", kind: "conversation", reason: "Conversazione con il modello selezionato." };
-      return { mode: "chat", kind: "service", service, reason: "Risposta diretta del servizio: nessuna inferenza o esecuzione." };
-    }
-  }
-  if (options.webSearch !== true && workspaceLookup(text))
-    return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
-  const search = webSearchQuery(text, void 0, options.webHistory);
-  if (search || options.webSearch === true) {
-    const followup = terminalFollowup(text);
-    if (followup && (webSearchQuery(followup.prefix, void 0, options.webHistory) || options.webSearch === true)) return {
-      mode: "chat",
-      kind: "work",
-      terminal: followup.terminal,
-      reason: "Ricerca sul web e lavoro nel terminale della cartella associata."
-    };
-    const steps = splitRequestSteps(value2);
-    const workspaceSteps = search ? steps.filter((step) => !webSearchQuery(step, void 0, options.webHistory)) : steps;
-    const asksForWorkspace = workspaceSteps.some((step) => {
-      const output3 = requestedOutput(step);
-      return output3 === "workspace" || output3 === "directory" || workspaceTerminalRequest(step)?.kind === "recipe";
-    });
-    if (asksForWorkspace && options.mode !== "chat") return { mode: "mission", kind: "work", reason: options.webSearch === false ? "Richiesta di lavorare nella cartella associata." : "Ricerca sul web e lavoro nella cartella associata." };
-    if (asksForWorkspace) return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Ricerca e azioni nel workspace attraverso gli strumenti autorizzati." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
-    if (workspaceSteps.some(asksToInspectWorkspace)) return {
-      mode: "chat",
-      kind: "work",
-      workspaceInspection: true,
-      reason: "Ricerca e consultazione dei file della cartella associata."
-    };
-    if (options.webSearch !== false) return { mode: "chat", kind: "conversation", reason: "Ricerca sul web e risposta in chat." };
-  }
-  if (terminal) return { mode: "chat", kind: "work", terminal, reason: "Richiesta di lavorare nel terminale della cartella associata." };
-  const output2 = requestedTurnOutput(value2);
-  if (output2 !== "workspace" && output2 !== "directory" && splitRequestSteps(value2).some(asksToInspectWorkspace))
-    return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file della cartella associata." };
-  if (options.mode === "chat") {
-    if (output2 === "workspace" || output2 === "directory") return options.workspaceTools ? { mode: "chat", kind: "work", reason: "Azioni nella cartella associata con il modello selezionato." } : { mode: "chat", kind: "service", service: "delivery-guidance", reason: "Indica come avviare un lavoro nel workspace." };
-    return { mode: "chat", kind: "conversation", reason: "Conversazione selezionata esplicitamente." };
-  }
-  if (output2 === "inline") return { mode: "chat", kind: "conversation", reason: "Risposta richiesta in chat." };
-  if (output2 === "directory") return { mode: "mission", kind: "work", reason: "Richiesta di creare una cartella nel workspace." };
-  if (output2 === "workspace") return { mode: "mission", kind: "work", reason: "Richiesta di creare o modificare un artefatto nel workspace." };
-  const configChange = /^(?:cambi(?:a|are)|sostituisc(?:i|imi)|sostituire)\s+(?:(?:un|il|lo|i|la|le)\s+)?(?:file|configurazione|config|impostazion[ei])\b/u;
-  if (configChange.test(value2.replace(requestPrefix, ""))) return { mode: "mission", kind: "work", reason: "Richiesta di modificare un file o una configurazione." };
-  const directive = /^(?:(?:per favore|per piacere|please)\s+)?(?:(?:puoi|potresti|riesci a|can you|could you)\s+)?(?:implement(?:a|are)?|crea(?:mi|re)?|realizza(?:re)?|sviluppa(?:re)?|corregg(?:i|ere)|sistema(?:re)?|ripara(?:re)?|aggiorna(?:re)?|rifai|riprogetta(?:re)?|refactor(?:izza|are)?|aggiung(?:i|ere)|rimuov(?:i|ere)|modifica(?:re)?|esegui|testa|rilascia|pubblica|distribuisci|deploy|build|fix|create|develop|update|add|remove|ship)\b/u;
-  const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
-  if (directive.test(value2) || desiredWork.test(value2)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
-  return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
-}
-
 // vscode/src/extension.ts
 var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto12.createHash)("sha256").update(endpoint2).digest("hex");
 var GatewayNotConfigured = class extends Error {
@@ -5482,6 +5042,7 @@ var CommandView = class {
     if (message.type !== "api" && message.type !== "downloadFile" || typeof message.id !== "string" || message.id.length > 120 || this.requests.has(message.id)) return;
     const id = message.id, controller = new AbortController(), timer = setTimeout(() => controller.abort(), gatewayTimeoutMs(message.method, message.path));
     this.requests.set(id, controller);
+    let finishAutomatic;
     try {
       if (this.requests.size > 16) throw new Error("Troppe richieste contemporanee.");
       const endpointPath = apiPath(message.path);
@@ -5555,19 +5116,21 @@ var CommandView = class {
           body = { serverId: binding.serverId, path: editor.path, editor };
         }
         if (endpointPath === "/api/workbench/editor") body = { ...input, editor: await editorFolder(false).catch(() => void 0) ?? null };
-        if (/^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(endpointPath) && "editorScope" in input) {
-          const { editorProjectId, editorRootHint, ...message2 } = input;
-          const intent = typeof message2.text === "string" ? classifyRequest(message2.text, {
-            webSearch: typeof message2.webSearch === "boolean" ? message2.webSearch : void 0
-          }) : void 0;
-          const needsExecution = typeof editorProjectId === "string" || message2.mode === "mission" || !!intent?.terminal || !!intent?.workspaceInspection;
+        const chat = /^\/api\/conversations\/([a-zA-Z0-9_-]+)\/(?:messages|rewrite)$/.exec(endpointPath);
+        if (chat && ("editorScope" in input || "editorAutomatic" in input || "automaticTurn" in input)) {
+          const { editorProjectId, editorRootHint, editorAutomatic, automaticTurn: _turn, editorScope: _scope, ...message2 } = input;
           if (editorRootHint !== void 0 && (typeof editorRootHint !== "string" || editorRootHint !== currentEditorFolder()?.uri.fsPath))
             throw new Error("La cartella aperta in VS Code \xE8 cambiata. Controlla la destinazione prima di inviare di nuovo.");
-          const execution = typeof editorProjectId === "string" ? await this.editorSessions.connect(client, editorProjectId).catch((error) => {
-            if (needsExecution) throw error;
-            return null;
-          }) : await editorFolder(false).catch(() => void 0) ?? null;
-          body = { ...message2, editorScope: execution };
+          if (editorAutomatic !== void 0) {
+            if (!("editorScope" in input) || typeof editorProjectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(editorProjectId) || message2.permissions?.commands !== true)
+              throw new Error("I comandi automatici richiedono un progetto collegato e l\u2019autorizzazione per questo turno.");
+            const automatic = await this.editorSessions.prepareAutomatic(client, editorProjectId, chat[1], editorAutomatic);
+            finishAutomatic = automatic.finish;
+            body = { ...message2, editorScope: automatic.proof };
+          } else if ("editorScope" in input) {
+            const execution = typeof editorProjectId === "string" ? await this.editorSessions.connect(client, editorProjectId) : await editorFolder(false).catch(() => void 0) ?? null;
+            body = { ...message2, editorScope: execution };
+          } else body = message2;
         }
       }
       if ((method === "POST" && ["/api/accounts", "/api/connections"].includes(endpointPath) || method === "PATCH" && /^\/api\/accounts\/[a-zA-Z0-9_-]+$/.test(endpointPath)) && body && typeof body === "object" && !Array.isArray(body)) {
@@ -5609,10 +5172,13 @@ var CommandView = class {
       } catch {
         data = { error: `Il gateway ha risposto HTTP ${response.status}.`, code: "invalid_response" };
       }
+      finishAutomatic?.(response.ok ? data : void 0);
+      finishAutomatic = void 0;
       if (method === "GET" && endpointPath.split("?")[0] === "/api/bootstrap" && response.ok && !controller.signal.aborted) {
         const bootstrap = data;
         this.terminals.reconcile(client.endpoint, bootstrap.user, bootstrap);
         if (bootstrap.user && Array.isArray(bootstrap.projects)) this.editorSessions.reconnectDesktop(client, bootstrap.projects, bootstrap.user.id);
+        if (Array.isArray(bootstrap.runs)) for (const run of bootstrap.runs) this.editorSessions.observeRun(run.projectId, run.id, run.status);
       }
       if (response.status === 401) this.terminals.dispose();
       if (editorSelection) {
@@ -5624,6 +5190,7 @@ var CommandView = class {
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
       await this.post({ type: "api.result", id, ok: false, status, data: { error: controller.signal.aborted ? "Richiesta interrotta." : error instanceof Error ? error.message : "Gateway non raggiungibile.", code: "host_error" } });
     } finally {
+      finishAutomatic?.();
       clearTimeout(timer);
       this.requests.delete(id);
     }
@@ -5640,6 +5207,7 @@ var CommandView = class {
         await this.post({ type: "connection", connected: true });
         await consumeEvents(response, (event) => {
           if (Number.isSafeInteger(event.id) && Number(event.id) > cursor) cursor = Number(event.id);
+          if (event.type === "run.updated") this.editorSessions.observeRun(event.projectId, event.runId, event.data?.status);
           void this.post({ type: "event", event });
         }, controller.signal);
         if (!controller.signal.aborted) await this.post({ type: "connection", connected: false });

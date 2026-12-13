@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Approvazioni locali per richiesta**
+
+Il candidato `e3916291fecd` dai sorgenti `095971b2f798` ha superato 1552 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-automatic-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Installa il VSIX sul PC che esegue i comandi e ricarica VS Code. In Manuale conferma ogni comando nativo. Scegli Approvazioni → Automatica prima di inviare per autorizzare i comandi locali per tutta la richiesta senza altri popup. Il consenso è legato alla chat, alla cartella e alla connessione. I processi nativi possono usare la rete e file esterni alla cartella con i tuoi permessi. I runner SSH restano invariati.
+
 **13 dicembre 2026 · Ripresa dopo un comando interrotto**
 
 Il candidato `b7934bb9298c` dai sorgenti `166d0d868adc` ha superato 1537 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-command-recovery-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Installa il VSIX sul PC che esegue i comandi. Il tempo per confermare in VS Code è separato dalla durata del processo. Dopo un timeout con arresto confermato il modello riceve i risultati parziali. Se manca la conferma, il titolare può verificare l’esito e chiudere il turno. I runner SSH restano invariati.
 
-Il runtime `b7934bb9298c` è attivo sul servizio locale e verificato sugli indirizzi pubblici. La CI ha verificato PowerShell su Windows, compresi arresto e output parziale. Il VSIX pubblicato è stato verificato, installato sul server e ricaricato in una finestra di collaudo di VS Code Linux. Le finestre già aperte richiedono un ricaricamento. Il recupero del turno segnalato ha conservato messaggi e ricevute senza rieseguire il comando.
+Il runtime `b7934bb9298c` era attivo sul servizio locale e verificato sugli indirizzi pubblici. La CI ha verificato PowerShell su Windows, compresi arresto e output parziale. Il VSIX pubblicato è stato verificato, installato sul server e ricaricato in una finestra di collaudo di VS Code Linux. Le finestre già aperte richiedono un ricaricamento. Il recupero del turno segnalato ha conservato messaggi e ricevute senza rieseguire il comando.
 
 **13 dicembre 2026 · Comandi nativi su Questo PC**
 

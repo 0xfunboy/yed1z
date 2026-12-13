@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Approvazioni locali per richiesta](evidence/yed1z-editor-automatic-2026-12-13/validation.json) | Modalità manuale e automatica dei comandi locali e verifica dei permessi per ogni richiesta. |
 | [Ripresa dopo un comando interrotto](evidence/yed1z-command-recovery-2026-12-13/validation.json) | Timeout con output parziale, consenso locale e recupero dei turni interrotti. |
 | [Comandi nativi su Questo PC](evidence/yed1z-editor-native-2026-12-13/validation.json) | Rilevamento della shell, conferma sul PC e ricevute dei comandi della chat. |
 | [Continuità delle sessioni locali](evidence/yed1z-local-sessions-2026-12-13/validation.json) | Correzioni dopo lo stato salvato, allegati obbligatori e strumenti nelle chat lunghe. |
