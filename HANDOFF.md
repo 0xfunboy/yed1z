@@ -4,6 +4,12 @@
 
 Il candidato `a29b31fe9c44` dai sorgenti `9069922a67b7` ha superato 1513 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-sessions-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `a29b31fe9c44` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il VSIX pubblicato in `8d7c17d77498` è stato reinstallato e verificato anche dopo il ricaricamento in VS Code Linux.
+
+Prima del rilascio, sui sette modelli reali sono stati provati 29 livelli complessivi, una chiamata a uno strumento per modello, una ricerca con lettura della pagina e tre domande su 101 scambi sintetici per profilo. Dopo il rilascio Qwen4 e Qwen Dual Strix hanno recuperato una correzione successiva al salvataggio dello stato in chat compattate di prova. I sette profili risultavano disponibili ed entrambi i gruppi senza richieste incerte.
+
+Server-Prod-GPU si è riavviato alle 14:23 italiane durante la ricerca con GLM alternativo. È stata riconciliata la sola prova interrotta. Il controllo successivo ha usato estratti di 1.024 caratteri. La causa del riavvio resta da accertare e la stabilità sotto carico prolungato va ancora verificata.
+
 Il contesto dà precedenza alle correzioni arrivate dopo il salvataggio dello stato e riserva lo spazio per le selezioni di codice e le immagini prima degli allegati facoltativi. Le prove con cronologie sintetiche e strumenti coprono i sette profili locali. Il VSIX ha gli stessi byte perché le modifiche sono nel coordinator.
 
 **13 dicembre 2026 · Avvio a freddo e ricerca locale**
