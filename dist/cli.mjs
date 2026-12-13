@@ -7777,8 +7777,8 @@ var ConnectionHealth = class {
     for (const [key2, value2] of Object.entries(checks)) merged[key2] = { ...value2, observedAt };
     this.catalog.store.put("route-health", { id: id2, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
   }
-  list(user) {
-    return this.catalog.models(user).map((route) => this.route(route));
+  list(user, models = this.catalog.models(user)) {
+    return models.map((route) => this.route(route));
   }
   route(route) {
     const account = this.catalog.store.require("account", route.accountId);
@@ -11903,9 +11903,10 @@ var RouteRouter = class {
     if (account.status === "ready") return { ...base, status: "available", reason: "Capacit\xE0 del coordinator disponibile. La risposta del provider viene verificata all\u2019invio." };
     return base;
   }
-  /** Synchronous, ACL-filtered coordinator observations. GPU% is never capacity. */
-  availability(user, options = {}) {
-    return this.catalog.models(user).map((route) => this.describe(this.candidate(user, route, options)));
+  /** Synchronous coordinator observations. Reuse only this user's ACL-filtered
+   * models from the same synchronous projection. GPU% is never capacity. */
+  availability(user, options = {}, models = this.catalog.models(user)) {
+    return models.map((route) => this.describe(this.candidate(user, route, options)));
   }
   async reserve(request) {
     const { signal } = request;

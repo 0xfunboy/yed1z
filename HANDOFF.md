@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Reattività della chat e filtro PC facoltativo**
+
+Il candidato `5b502b614760` dai sorgenti `80bc0ec27a24` ha superato 1576 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-speed-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Installa il VSIX sul PC e ricarica la finestra. Il filtro aggiuntivo dei comandi locali è disattivato di default. Puoi riattivarlo con `yed1z.enableFolderGuard`. Le cartelle protette e la richiesta di isolamento già impostate restano valide. In Automatica i comandi nativi possono usare la rete e i permessi del tuo utente fuori dalla cartella. Per rivedere ogni comando scegli Manuale.
+
 **13 dicembre 2026 · Approvazioni per conversazione**
 
 Il candidato `dfed90811394` dai sorgenti `1eddb329ddbb` ha superato 1569 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-approval-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Installa il VSIX sul PC e ricarica la finestra. Per la chat aperta scegli **Approvazioni → Automatica** e conferma con **Attiva**. La preferenza resta in questo client per utente, chat e destinazione. Torna a **Manuale** per disattivarla. Le altre conversazioni mantengono le proprie scelte. Ogni invio ottiene una nuova autorizzazione. Restano attive le protezioni delle cartelle e le decisioni separate per i rilasci.
 
-Il runtime `dfed90811394` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Conferma iniziale e persistenza verificate nel pannello Linux. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+Il runtime `dfed90811394` era attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Conferma iniziale e persistenza verificate nel pannello Linux. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
 
 **13 dicembre 2026 · Protezione delle cartelle locali**
 

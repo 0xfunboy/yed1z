@@ -4104,19 +4104,20 @@ function editorGuard(mount, job, settings) {
   let executable;
   return async (resolved) => {
     if (operation.kind !== "write" && operation.kind !== "create-directory" && operation.kind !== "trash-workbench-entry" && operation.kind !== "process") return;
+    if (operation.kind === "process") validateProposedProcess(operation);
+    if (resolved) executable = resolved;
     const options = settings?.();
-    const policy = editorProtection(options?.protectedFolders);
+    if (!options || !options.enableFolderGuard && !options.protectedFolders.length && !options.requireIsolatedCommands) return;
+    const policy = editorProtection(options.protectedFolders);
     if (operation.kind !== "process") {
       await checkEditorMutation(policy, import_node_path17.default.resolve(root, operation.path));
       return;
     }
-    validateProposedProcess(operation);
-    if (!mount.commandSandbox && options?.requireIsolatedCommands)
+    if (!mount.commandSandbox && options.requireIsolatedCommands)
       throw new AppError(403, "EDITOR_PROTECTED", "La protezione di questo PC richiede un ambiente isolato. Usa gli strumenti per i file o un esecutore isolato.");
     const cwd = import_node_path17.default.resolve(root, operation.cwd ?? ".");
-    if (options?.requireIsolatedCommands) await checkEditorMutation(policy, root, { writableMount: true });
+    if (options.requireIsolatedCommands) await checkEditorMutation(policy, root, { writableMount: true });
     await checkEditorMutation(policy, cwd, { workingDirectory: true });
-    if (resolved) executable = resolved;
     await checkEditorCommand(policy, operation.executable, operation.args, cwd, root);
     if (executable && executable !== operation.executable)
       await checkEditorCommand(policy, executable, operation.args, cwd, root);
@@ -4235,11 +4236,12 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite, set
 // vscode/src/editor-session.ts
 function guardSettings() {
   const config = vscode4.workspace.getConfiguration("yed1z");
+  const enabled = config.inspect("enableFolderGuard")?.globalValue;
   const folders = config.inspect("protectedFolders")?.globalValue;
   const isolated = config.inspect("requireIsolatedCommands")?.globalValue;
-  if (folders !== void 0 && !Array.isArray(folders) || isolated !== void 0 && typeof isolated !== "boolean")
+  if (enabled !== void 0 && typeof enabled !== "boolean" || folders !== void 0 && !Array.isArray(folders) || isolated !== void 0 && typeof isolated !== "boolean")
     throw new AppError(403, "EDITOR_PROTECTED", "Correggi le impostazioni di protezione di YED1Z in VS Code.");
-  return { protectedFolders: folders ?? [], requireIsolatedCommands: isolated ?? false };
+  return { enableFolderGuard: enabled ?? false, protectedFolders: folders ?? [], requireIsolatedCommands: isolated ?? false };
 }
 async function nativeConsent(detail, signal, waitMs) {
   signal.throwIfAborted();
