@@ -6,6 +6,8 @@ Il candidato `dfed90811394` dai sorgenti `1eddb329ddbb` ha superato 1569 test, 7
 
 Installa il VSIX sul PC e ricarica la finestra. Per la chat aperta scegli **Approvazioni → Automatica** e conferma con **Attiva**. La preferenza resta in questo client per utente, chat e destinazione. Torna a **Manuale** per disattivarla. Le altre conversazioni mantengono le proprie scelte. Ogni invio ottiene una nuova autorizzazione. Restano attive le protezioni delle cartelle e le decisioni separate per i rilasci.
 
+Il runtime `dfed90811394` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Conferma iniziale e persistenza verificate nel pannello Linux. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+
 **13 dicembre 2026 · Protezione delle cartelle locali**
 
 Il candidato `8d9aa665f469` dai sorgenti `693b3360025d` ha superato 1564 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-protection-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
