@@ -122,7 +122,7 @@ async function attachmentFixture(t: TestContext, complete?: Completion, modelUrl
         await app.orchestrator.idle(started.id);
         return app.store.require<Run>('run', started.id);
     };
-    return { app, owner, colleague, project, route, vision, get, upload, send };
+    return { app, owner, colleague, project, route, vision, get, upload, send, post, origin, conversation };
 }
 
 test('document uploads preserve original bytes and put extracted PDF and DOCX text into the selected chat', async t => {
@@ -231,4 +231,127 @@ test('image attachments reach the vision model unchanged and text-only models do
     assert.equal(structured[0]!.role, 'user');
     assert.deepEqual((structured[0]!.content as Part[]).filter(part => part.type === 'image_url'),
         [{ type: 'image_url', image_url: { url: 'data:image/png;base64,' + png } }]);
+});
+
+test('chat files never enter another chat via retrieval, including deleted, unsent, legacy and converted documents', async t => {
+    const prompts: string[] = [];
+    const { app, owner, project, route, get, post, origin, conversation, send } = await attachmentFixture(t, async request => {
+        prompts.push(request.messages.map(message => message.content).join('\n'));
+        return { text: 'Analisi terminata.', toolCalls: [],
+            metrics: { totalMs: 1, sources: { usage: 'unknown', ttft: 'unknown', prefill: 'unknown', decode: 'unknown', context: 'unknown' } } };
+    });
+    const body = { kind: 'attachment', projectId: project.id, name: 'quartz.md', content: 'Quartz private-first-456' };
+    const upload = async (input: Record<string, unknown>) => {
+        const response = await post('/api/artifacts', { ...body, ...input });
+        assert.equal(response.status, 201);
+        return await response.json() as Artifact;
+    };
+    const conversationId = conversation.id;
+    const scoped = await upload({ conversationId });
+    const doc = await upload({ conversationId, name: 'quartz.pdf', encoding: 'base64',
+        content: pdf('BT /F1 12 Tf 72 710 Td (Quartz private-binary-245) Tj ET').toString('base64') });
+    const legacy = await upload({ content: 'Quartz private-legacy-789' });
+    const projectDoc = await upload({ attachmentScope: 'project', content: 'Quartz intentional-project-123' });
+    await upload({ conversationId, content: 'Quartz private-draft-654' });
+    assert.equal(scoped.attachmentScope, 'chat');
+    assert.equal(doc.conversationId, conversationId);
+    assert.equal(legacy.attachmentScope, undefined);
+    assert.equal(projectDoc.attachmentScope, 'project');
+    assert.deepEqual((await app.knowledge.search(owner.user, project.id, 'quartz')).results.map(item => item.id), [projectDoc.id]);
+    const embedded: string[] = [];
+    await app.knowledge.reindex(owner.user, project, 'local', async texts => {
+        embedded.push(...texts);
+        return texts.map(() => [1, 0]);
+    }, AbortSignal.timeout(3000));
+    assert.deepEqual(embedded, ['Quartz intentional-project-123']);
+
+    const request = 'Riassumi il materiale su Quartz.';
+    const first = await send(request, [scoped.id, doc.id]);
+    assert.equal(first.status, 'succeeded', first.error);
+    assert.match(prompts.at(-1)!, /private-first-456/);
+    assert.match(prompts.at(-1)!, /private-binary-245/);
+    assert.doesNotMatch(prompts.at(-1)!, /private-(legacy|draft)/);
+    const branch = await post('/api/conversations/' + conversationId + '/branch', { messageId: first.sourceMessageId });
+    assert.equal(branch.status, 201);
+    const child = await branch.json() as Conversation;
+    const deleted = await fetch(origin + '/api/conversations/' + conversationId, { method: 'DELETE', headers: { Authorization: 'Bearer ' + owner.token } });
+    assert.equal(deleted.status, 200);
+    assert.equal((await post('/api/artifacts', { ...body, conversationId })).status, 404);
+    assert.equal((await get('/api/artifacts/' + legacy.id + '/download')).status, 200);
+    const ask = async (chat: Conversation) => {
+        const response = await post('/api/conversations/' + chat.id + '/messages', { text: request, routeId: route.id, mode: 'chat' });
+        assert.equal(response.status, 202);
+        const run = await response.json() as Run;
+        await app.orchestrator.idle(run.id);
+        const done = app.store.require<Run>('run', run.id);
+        assert.equal(done.status, 'succeeded', done.error);
+        return prompts.at(-1)!;
+    };
+    const inherited = await ask(child);
+    assert.match(inherited, /private-first-456/);
+    assert.match(inherited, /private-binary-245/);
+    assert.doesNotMatch(inherited, /private-(legacy|draft)/);
+    const replacement = await post('/api/conversations', { projectId: project.id });
+    assert.equal(replacement.status, 201);
+    const clean = await ask(await replacement.json() as Conversation);
+    assert.match(clean, /intentional-project-123/);
+    assert.doesNotMatch(clean, /private-(first|binary|legacy|draft)/);
+});
+
+test('first send binds a pending upload atomically and prevents reuse via another draft, message or queue', async t => {
+    const { app, owner, colleague, project, send, conversation, route, origin, post, get } = await attachmentFixture(t, async () =>
+        ({ text: 'Ricevuto.', toolCalls: [],
+            metrics: { totalMs: 1, sources: { usage: 'unknown', ttft: 'unknown', prefill: 'unknown', decode: 'unknown', context: 'unknown' } } }));
+    const body = { kind: 'attachment', projectId: project.id, name: 'spec.md', content: 'Only this draft' };
+    const scope = '/api/projects/' + project.id + '/drafts/';
+    const file = await (await post('/api/artifacts', { ...body, conversationId: 'new' })).json() as Artifact;
+    assert.equal(file.conversationId, 'new');
+    const attachmentIds = [file.id];
+    const draft = (id: string) => fetch(origin + scope + id, { method: 'PUT',
+        headers: { Authorization: 'Bearer ' + owner.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Descrivi', attachmentIds, expectedRevision: 0 }) });
+    assert.equal((await draft('new')).status, 200);
+    const first = await send('Descrivi il contenuto.', attachmentIds);
+    assert.equal(first.status, 'succeeded', first.error);
+    assert.equal(app.store.require<Artifact>('artifact', file.id).conversationId, conversation.id);
+    // Even if the client lost the response before it could consume its draft.
+    assert.deepEqual((await (await get(scope + 'new')).json()).attachmentIds, []);
+    assert.equal((await draft(conversation.id)).status, 200);
+    const other = await (await post('/api/conversations', { projectId: project.id })).json() as Conversation;
+    assert.equal((await draft(other.id)).status, 404);
+    const request = { text: 'Descrivi', attachmentIds, routeId: route.id, mode: 'chat' };
+    const path = '/api/conversations/' + other.id + '/messages';
+    for (const payload of [request, { ...request, queue: { id: 'later', afterRunId: first.id } }]) {
+        const denied = await post(path, payload);
+        assert.equal((await denied.json()).code, 'ATTACHMENT_SCOPE');
+    }
+    const colleagueChat = app.store.put('conversation', { ...other, id: 'conv_colleague', ownerId: colleague.user.id });
+    assert.equal((await post('/api/artifacts', { ...body, conversationId: colleagueChat.id })).status, 404);
+    assert.equal((await post('/api/artifacts', { ...body, conversationId: other.id, attachmentScope: 'project' })).status, 400);
+    assert.equal((await get('/api/artifacts/' + file.id, colleague.token)).status, 404);
+});
+
+test('legacy drafts restore only files in this transcript and retain explicit project documents', async t => {
+    const { app, owner, project, conversation, get, post, origin } = await attachmentFixture(t);
+    const draftId = 'draft_' + hash(JSON.stringify([owner.user.id, project.id, conversation.id]));
+    const upload = (name: string) => post('/api/artifacts', { kind: 'attachment', projectId: project.id, name, content: name })
+        .then(response => response.json() as Promise<Artifact>);
+    const sent = await upload('used.md'), stale = await upload('old.md');
+    const doc = app.knowledge.addArtifact(owner.user, project.id, 'project.md', 'Project note');
+    const current = app.knowledge.addArtifact(owner.user, project.id, 'draft.md', 'Draft note', 'attachment', undefined,
+        { attachmentScope: 'chat', conversationId: conversation.id });
+    conversation.messages.push({ id: 'm1', role: 'user', text: 'Prima richiesta', attachmentIds: [sent.id], createdAt: now() });
+    app.store.put('conversation', conversation);
+    const draft = { id: draftId, ownerId: owner.user.id, projectId: project.id, conversationId: conversation.id,
+        text: 'Lavoro in corso', attachmentIds: [stale.id, sent.id, current.id, doc.id], routeId: '', revision: 1 };
+    app.store.put('ui-draft', draft);
+    const path = '/api/projects/' + project.id + '/drafts/' + conversation.id;
+    const restored = await (await get(path)).json();
+    assert.equal(restored.text, draft.text);
+    assert.deepEqual(restored.attachmentIds, [sent.id, current.id, doc.id]);
+    const save = (attachmentIds: string[]) => fetch(origin + path, { method: 'PUT',
+        headers: { Authorization: 'Bearer ' + owner.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: draft.text, attachmentIds, expectedRevision: 1 }) });
+    assert.equal((await save(draft.attachmentIds)).status, 404);
+    assert.equal((await save(restored.attachmentIds)).status, 200);
 });

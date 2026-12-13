@@ -46,8 +46,9 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
         }
     }
     if (!observations.length && !candidates.size) return;
-    const panel = ui.el('section', 'turn-files');
-    const heading = ui.el('h3', '', en ? 'Changed files' : 'File interessati');
+    const panel = ui.el('details', 'turn-files');
+    panel.dataset.traceKey = 'files';
+    const heading = ui.el('summary', '', en ? 'Changed files' : 'File interessati');
     if (paths.size) heading.append(ui.el('span', 'turn-file-count', `${paths.size}${truncated ? '+' : ''}`));
     panel.append(heading);
     const labels: Record<FileKind, string> = en

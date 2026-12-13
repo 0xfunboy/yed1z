@@ -772,6 +772,9 @@ test('configure validates the server before changing saved endpoint and key',asy
 test('selected editor context is explicit and trust-gated',async t=>{
   const h=await host(t);h.vscode.window.activeTextEditor={selection:{isEmpty:false},document:{getText:()=> 'const answer = 42;',uri:{path:'src/example.ts'}}};h.vscode.workspace.isTrusted=false;await h.instance.addSelection();assert.equal(h.posts.length,0);
   h.vscode.workspace.isTrusted=true;await h.instance.addSelection();assert.deepEqual(h.posts.at(-1),{type:'selection',name:'src/example.ts',content:'const answer = 42;'});assert.ok(h.commands.includes('haloforge.chat.focus'));
+  h.receive({type:'attachSelection',requestId:'selection-123'});
+  await h.wait(()=>h.posts.length===2);
+  assert.deepEqual(h.posts.at(-1),{type:'selection',requestId:'selection-123',name:'src/example.ts',content:'const answer = 42;'});
 });
 test('native export writes only the destination selected in the save dialog',async t=>{
   const h=await host(t);h.receive({type:'saveFile',name:'../../outside.md',content:'# User export'});await h.wait(()=>h.posts.some(p=>p.type==='savedFile'));

@@ -1,3 +1,4 @@
+import { chatAttachmentVisible } from './shared/attachment-formats.ts';
 import type { Artifact, Conversation, Project, Run, User } from './contracts.ts';
 import { routingInput } from './request-policy.ts';
 import type { Catalog } from './catalog.ts';
@@ -76,17 +77,18 @@ export class SessionState {
     } else assert(!value.taskId, 400, 'POSITION', 'Seleziona prima una missione.');
   }
 
-  private draftId(user: User, projectId: string, conversationId: string): string {
+  private draftScope(user: User, projectId: string, conversationId: string) {
     this.store.projectFor(user, projectId);
-    if (conversationId !== 'new') {
-      const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
+    const conversation = conversationId === 'new' ? undefined : this.store.own<Conversation>(user, 'conversation', conversationId);
+    if (conversation) {
       assert(conversation.projectId === projectId, 404, 'NOT_FOUND', 'Conversazione non disponibile.');
     }
-    return 'draft_' + hash(JSON.stringify([user.id, projectId, conversationId]));
+    const referenced = new Set(conversation?.messages.flatMap(message => message.attachmentIds ?? []));
+    return { key: 'draft_' + hash(JSON.stringify([user.id, projectId, conversationId])), referenced };
   }
 
   draft(user: User, projectId: string, conversationId: string): ConversationDraft {
-    const key = this.draftId(user, projectId, conversationId);
+    const { key, referenced } = this.draftScope(user, projectId, conversationId);
     const current = this.store.get<ConversationDraft>('ui-draft', key) ?? { projectId, conversationId, text: '', attachmentIds: [], routeId: '', revision: 0 };
     const retired = this.catalog?.retiredRoute(current.routeId);
     const { reasoningEffort, ...draft } = current;
@@ -96,19 +98,19 @@ export class SessionState {
       : current.routing && { ...current.routing, fallbackRouteIds: current.routing.fallbackRouteIds.filter(id => !this.catalog?.retiredRoute(id)) };
     return { ...draft, ...(retired && { routeId: '' }), ...(currentEffort && {reasoningEffort}), routing, attachmentIds: current.attachmentIds.filter(id => {
       const artifact = this.store.get<Artifact>('artifact', id);
-      return artifact?.ownerId === user.id && artifact.projectId === projectId;
+      return artifact?.ownerId === user.id && artifact.projectId === projectId && chatAttachmentVisible(artifact, conversationId, referenced);
     }) };
   }
 
   saveDraft(user: User, projectId: string, conversationId: string, raw: unknown): ConversationDraft {
-    const key = this.draftId(user, projectId, conversationId), b = object(raw);
+    const { key, referenced } = this.draftScope(user, projectId, conversationId), b = object(raw);
     assert(Object.keys(b).every(k => ['text', 'attachmentIds', 'routeId', 'routing', 'reasoningEffort', 'expectedWorkspace', 'expectedRevision'].includes(k)), 400, 'DRAFT', 'Bozza non valida.');
     assert(Number.isSafeInteger(b.expectedRevision) && Number(b.expectedRevision) >= 0, 400, 'DRAFT_REVISION', 'Revisione della bozza richiesta.');
     const text = str(b.text, 'Bozza', MAX_MESSAGE_CHARS, true), attachmentIds = textList(b.attachmentIds ?? [], 32);
     const routeId = b.routeId ? str(b.routeId, 'Modello', 200) : '';
     for (const id of attachmentIds) {
       const artifact = this.store.own<Artifact>(user, 'artifact', id);
-      assert(artifact.projectId === projectId, 404, 'NOT_FOUND', 'Allegato non disponibile.');
+      assert(artifact.projectId === projectId && chatAttachmentVisible(artifact, conversationId, referenced), 404, 'NOT_FOUND', 'Allegato non disponibile.');
     }
     return this.store.transaction(() => {
       const current = this.store.get<ConversationDraft>('ui-draft', key);

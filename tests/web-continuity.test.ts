@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Bootstrap, Conversation } from '../src/contracts.ts';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
+import { createNativeApi } from '../web/api.ts';
 import { DraftSync } from '../web/drafts.ts';
 import { teamModelProfiles } from '../src/shared/team-models.ts';
 
@@ -148,6 +149,78 @@ test('attachment-only edits are persisted without requiring text input, includin
   await until(() => api.drafts.get(path)?.attachmentIds.includes('doc1'), 'Attaching an existing document must save its draft');
   click('#attachments-preview button');
   await until(() => api.drafts.get(path)?.attachmentIds.length === 0, 'Removing the document must save its draft');
+});
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} scopes the picker, draft restoration and submitted attachments to the current chat`, async t => {
+  const api = new DraftApi();
+  api.native = native;
+  secondThread(api);
+  const file = api.state.artifacts[0]!;
+  api.state.artifacts.push(
+    {...file, id:'first', name:'Prima.md', attachmentScope:'chat', conversationId:'c1'},
+    {...file, id:'first-copy', name:'Prima.md', attachmentScope:'chat', conversationId:'c1'},
+    {...file, id:'other-file', name:'Seconda.md', attachmentScope:'chat', conversationId:'other'},
+    {...file, id:'pending', name:'Bozza.md', attachmentScope:'chat', conversationId:'new'},
+    {...file, id:'legacy', name:'Esistente.md', attachmentScope:undefined},
+    {...file, id:'orphan', name:'Archiviato.md', attachmentScope:undefined},
+  );
+  api.state.conversations[0]!.messages[0]!.attachmentIds = ['legacy'];
+  api.drafts.set('/api/projects/p1/drafts/other', {
+    text:'Richiesta nella seconda chat', attachmentIds:['first','pending','legacy','orphan','doc1'], routeId:'qwen', revision:1
+  });
+  const {root,click,buttonText,dom,flush} = await setup(t, api);
+  const options = () => [...root.querySelectorAll('.attachment-dialog[open] .attachment-library button')].map(button => button.textContent?.trim()).sort();
+  click('#attach-file');
+  assert.deepEqual(options(), ['Esistente.md','Metodo.md','Prima.md']);
+  assert.deepEqual([...root.querySelectorAll('.attachment-library summary')].map(item => item.textContent), ['File di questa chat','File del progetto']);
+  const stale = buttonText('Prima.md', root.querySelector('.attachment-library')!);
+  click('.history-item[data-conversation-id="other"]'); await flush();
+  stale.click();
+  assert.deepEqual([...root.querySelectorAll('#attachments-preview .attachment-chip')].map(chip => chip.textContent), ['Metodo.md']);
+  click('#attach-file');
+  assert.deepEqual(options(), ['Metodo.md','Seconda.md']);
+  root.querySelector<HTMLDialogElement>('.attachment-dialog[open]')!.close();
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', {cancelable:true}));
+  await flush();
+  const sent = api.calls.find(call => call.path === '/api/conversations/other/messages');
+  assert.deepEqual(sent?.body.attachmentIds, ['doc1']);
+});
+
+test('a late selection from VS Code cannot attach to another chat in the same project', async t => {
+  const api = new DraftApi();
+  api.native = true;
+  secondThread(api);
+  const requests: { type:string; requestId?:string }[] = [];
+  const {root,dom,click,buttonText,flush} = await setup(t,api,win => {
+    const bridge = createNativeApi(win, {postMessage: (message: any) => requests.push(message)});
+    Object.assign(api, {attachSelection:bridge.attachSelection, onSelection:bridge.onSelection});
+    t.after(() => bridge.dispose?.());
+  });
+  const request = () => {
+    click('#attach-file');
+    buttonText('Allega la selezione di VS Code').click();
+    const message = requests.pop();
+    assert.equal(message?.type,'attachSelection');
+    assert.ok(message?.requestId);
+    return message.requestId;
+  };
+  const select = (requestId:string, name:string) => dom.window.dispatchEvent(new dom.window.MessageEvent('message',
+    {data:{type:'selection',requestId,name,content:'Testo selezionato'}}));
+  const previous = request();
+  click('.history-item[data-conversation-id="other"]'); await flush();
+  const active = request();
+  assert.notEqual(active,previous);
+  select(previous, 'Vecchio.md');
+  await flush();
+  assert.equal(api.calls.some(call => call.path === '/api/artifacts'),false);
+  assert.equal(root.querySelector('#attachments-preview .attachment-chip'),null);
+  select(active, 'Corrente.md');
+  await flush();
+  assert.equal(api.calls.find(call => call.path === '/api/artifacts')?.body.conversationId,'other');
+  assert.match(root.querySelector('#attachments-preview')!.textContent!,/Corrente\.md/);
+  select(active, 'Corrente.md');
+  await flush();
+  assert.equal(api.calls.filter(call => call.path === '/api/artifacts').length,1);
 });
 
 test('upload completion remains attached to its original thread after switching project', async t => {

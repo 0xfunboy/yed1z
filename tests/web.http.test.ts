@@ -65,7 +65,7 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
 
-test('deleting a server chat keeps the selected server for the next conversation', async t => {
+test('deleting a server chat keeps the server and folder but leaves its attachments out of the next conversation', async t => {
   const f = await realUi(t,'admin');
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
   const create = async () => {
@@ -76,6 +76,13 @@ test('deleting a server chat keeps the selected server for the next conversation
     return f.app.store.require<Conversation>('conversation',hash.get('conversation')!);
   };
   const first = await create();
+  f.root.querySelector<HTMLButtonElement>('#attach-file')!.click();
+  f.root.querySelector<HTMLButtonElement>('.attachment-actions button')!.click();
+  const chooser = f.root.querySelector<HTMLInputElement>('#file-input')!;
+  Object.defineProperty(chooser, 'files', {value:[new File(['Solo per la prima conversazione'], 'Privato.md')]});
+  chooser.dispatchEvent(new f.dom.window.Event('change'));
+  await eventually(() => !!f.root.querySelector('#attachments-preview .attachment-chip'), 'Upload did not reach the composer');
+  assert.equal(f.requests.find(req => req.path === '/api/artifacts' && req.method === 'POST')?.body.conversationId, first.id);
   f.root.querySelector<HTMLButtonElement>('#chat-options')!.click();
   f.button('Elimina conversazione').click();
   f.button('Conferma eliminazione').click();
@@ -88,6 +95,10 @@ test('deleting a server chat keeps the selected server for the next conversation
   assert.equal(second.projectId,first.projectId);
   assert.equal(second.serverScope?.path,first.serverScope?.path);
   assert.equal(f.requests.filter(call=>call.method==='POST' && call.path==='/api/workbench/servers/configured%3Alocal/conversations').length,2);
+  await f.client.refresh();
+  assert.equal(f.root.querySelector('#attachments-preview .attachment-chip'), null);
+  f.root.querySelector<HTMLButtonElement>('#attach-file')!.click();
+  assert.doesNotMatch(f.root.querySelector('.attachment-dialog[open]')!.textContent!, /Privato\.md/);
 });
 
 test('server Home opens and creates conversations, including history across legacy project bindings', async t => {

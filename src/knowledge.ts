@@ -1,6 +1,7 @@
 import { closeSync,mkdirSync,openSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Artifact,ContextReport,KnowledgePassage,KnowledgeSearchResult,KnowledgeSource,Memory,Project,Run,User } from './contracts.ts';
+import type { AttachmentOrigin } from './attachment-scope.ts';
+import type { Artifact,Conversation,ContextReport,KnowledgePassage,KnowledgeSearchResult,KnowledgeSource,Memory,Project,Run,User } from './contracts.ts';
 import { relativePath } from './execution/workspace.ts';
 import { querySlots,readSemanticSlots,selectMemoryPassages,type ReaderPassage,type SemanticSignal,type VectorPassage } from './knowledge-reader.ts';
 import { decodeOutput,MAX_DELIVERY_BYTES,MAX_DELIVERY_FILES,outputMime,type OutputFile } from './output-file.ts';
@@ -24,6 +25,8 @@ interface SearchOptions {
     signal?: AbortSignal;
     limit?: number;
     maxChars?: number;
+    /** Uploads explicitly referenced by prior messages of this chat or branch. */
+    historyUploads?: ReadonlySet<string>;
     /** Coordinator-only context selection, after access checks and before ranking. */
     includeSource?: (source: KnowledgeSource) => boolean;
 }
@@ -123,20 +126,21 @@ export class Knowledge {
         assert(this.store.db.prepare('SELECT 1 FROM entities WHERE id=? AND kind=? AND owner=?').get(id, kind, user.id), 404, 'NOT_FOUND', 'Fonte non disponibile.');
         return this.store.own<T>(user, kind, id);
     }
-    addArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'] = 'attachment', runId?: string): Artifact {
+    addArtifact(user: User, projectId: string, name: string, content: string, kind: Artifact['kind'] = 'attachment', runId?: string, origin: AttachmentOrigin = { attachmentScope: 'project' }): Artifact {
         this.store.projectFor(user, projectId);
         str(name, 'Nome', 200);
         str(content, 'Contenuto', MAX_TEXT_ATTACHMENT_BYTES, true);
         assert(!/[\x00-\x08\x0e-\x1f]/.test(content), 400, 'BINARY', 'Sono supportati allegati testuali UTF-8.');
         const bytes = Buffer.from(content);
         assert(bytes.length <= MAX_TEXT_ATTACHMENT_BYTES, 413, 'SIZE', 'Allegato oltre 1 MiB.');
-        return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'), bytes, kind, runId, created));
+        return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'), bytes, kind, runId, created,
+            kind === 'attachment' ? { mime: 'text/plain; charset=utf-8', ...origin } : undefined));
     }
-    addBinaryArtifact(user: User, projectId: string, name: string, upload: { bytes: Buffer; mime: string; text?: string }): Artifact {
+    addBinaryArtifact(user: User, projectId: string, name: string, upload: { bytes: Buffer; mime: string; text?: string }, origin: AttachmentOrigin = { attachmentScope: 'project' }): Artifact {
         this.store.projectFor(user, projectId);
         const textAvailability = upload.text === undefined ? undefined : upload.text ? 'extracted' : 'unavailable';
         return this.persistFiles(created => this.saveArtifact(user, projectId, name.replace(/[\\/\r\n]/g, '_'),
-            upload.bytes, 'attachment', undefined, created, { encoding: 'base64', mime: upload.mime, textAvailability }, upload.text));
+            upload.bytes, 'attachment', undefined, created, { encoding: 'base64', mime: upload.mime, textAvailability, ...origin }, upload.text));
     }
     addOutputFiles(user: User, projectId: string, runId: string, files: OutputFile[]) {
         this.store.projectFor(user, projectId);
@@ -174,10 +178,16 @@ export class Knowledge {
         if (existing) return existing;
         const safeName=name.replace(/[\\/\r\n]/gu,'_');
         return this.persistFiles(created => this.saveArtifact(user, projectId, safeName, Buffer.from(content), 'attachment', undefined, created,
-            {mime:'text/plain; charset=utf-8', diffSelection:origin}));
+            {mime:'text/plain; charset=utf-8', diffSelection:origin, attachmentScope:'chat', conversationId:origin.conversationId}));
     }
     private saveArtifact(user: User, projectId: string, name: string, bytes: Buffer, kind: Artifact['kind'], runId: string | undefined, created: Set<string>,
-        metadata?: Pick<Artifact, 'mime' | 'encoding' | 'path' | 'textAvailability' | 'diffSelection'>, extractedText?: string): Artifact {
+        metadata?: AttachmentOrigin & Pick<Artifact, 'mime' | 'encoding' | 'path' | 'textAvailability' | 'diffSelection'>, extractedText?: string): Artifact {
+        // Recheck the destination after binary conversion and before saving any bytes.
+        if (metadata?.attachmentScope === 'chat' && metadata.conversationId !== 'new') {
+            assert(metadata.conversationId, 400, 'ATTACHMENT_SCOPE', 'Seleziona una conversazione.');
+            const chat = this.store.own<Conversation>(user, 'conversation', metadata.conversationId);
+            assert(chat.projectId === projectId, 404, 'NOT_FOUND', 'Conversazione non disponibile.');
+        }
         const owned = this.store.all<Artifact>('artifact').filter(a => a.ownerId === user.id);
         const extractedBytes = extractedText ? Buffer.byteLength(extractedText) : 0;
         const storedBytes = owned.reduce((n, a) => n + a.bytes + (a.extractedBytes ?? 0), 0);
@@ -276,21 +286,25 @@ export class Knowledge {
         for (const id of previous.keys()) erase(id);
     }
     unindex(document: string): void { this.store.db.prepare('DELETE FROM chunks WHERE document=?').run(document); this.store.db.prepare('DELETE FROM chunks_fts WHERE document=?').run(document); }
-    private documents(user: User, projectId: string): Map<string, IndexedDocument> {
+    private documents(user: User, projectId: string, historyUploads?: ReadonlySet<string>): Map<string, IndexedDocument> {
         const documents = new Map<string, IndexedDocument>();
         for (const memory of this.visibleMemory(user, projectId)) if (memory.status === 'approved') documents.set(memory.id, {
             id: memory.id, title: memory.title, kind: 'memory', scope: memory.scope, revision: memory.revision,
             sourceHash: hash(memory.content), ownerId: memory.ownerId, relatedSources: new Set(memory.sourceIds),
         });
-        for (const artifact of this.artifacts(user, projectId)) if (!artifact.encoding || artifact.textAvailability === 'extracted') documents.set(artifact.id, {
-            id: artifact.id, title: artifact.name, kind: 'attachment', scope: 'private', sourceHash: artifact.sha256,
-            ownerId: artifact.ownerId, relatedSources: new Set(),
-        });
+        for (const artifact of this.artifacts(user, projectId)) {
+            if (artifact.encoding && artifact.textAvailability !== 'extracted') continue;
+            if (artifact.kind === 'attachment' && artifact.attachmentScope !== 'project' && !historyUploads?.has(artifact.id)) continue;
+            documents.set(artifact.id, {
+                id: artifact.id, title: artifact.name, kind: 'attachment', scope: 'private', sourceHash: artifact.sha256,
+                ownerId: artifact.ownerId, relatedSources: new Set(),
+            });
+        }
         return documents;
     }
     source(user: User, projectId: string, id: string, expected: { revision?: number; sourceHash?: string; historical?: boolean } = {}): { source: KnowledgeSource; content: string; historical?: boolean; currentRevision?: number } {
         // Current ACL/publication is always the gate, even when old bytes are requested.
-        const document = this.documents(user, projectId).get(id);
+        const document = this.documents(user, projectId, new Set([id])).get(id);
         assert(document, 404, 'NOT_FOUND', 'Fonte non più disponibile nel progetto: ritirata, cancellata o non accessibile.');
         if (expected.revision !== undefined) assert(Number.isSafeInteger(expected.revision) && expected.revision >= 1, 400, 'REVISION', 'Revisione non valida.');
         if (expected.historical && document.kind === 'memory' && expected.revision !== undefined && expected.revision !== document.revision) {
@@ -330,7 +344,7 @@ export class Knowledge {
     }
     async search(user: User, projectId: string, query: string, options: SearchOptions = {}): Promise<KnowledgeSearchResult> {
         options.signal?.throwIfAborted();
-        const selectedDocuments = () => new Map([...this.documents(user, projectId)].filter(([, source]) => !options.includeSource || options.includeSource(source)));
+        const selectedDocuments = () => new Map([...this.documents(user, projectId, options.historyUploads)].filter(([, source]) => !options.includeSource || options.includeSource(source)));
         let documents = selectedDocuments();
         let rows = this.chunkRows([...documents.keys()], MAX_SCANNED_PASSAGES + 1);
         const limit = Math.max(1, Math.min(24, options.limit ?? 8));

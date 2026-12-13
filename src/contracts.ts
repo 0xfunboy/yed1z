@@ -693,6 +693,10 @@ export interface Approval {
     decidedBy?: string;
 }
 export interface Artifact {
+    /** Older uploads do not distinguish private chat files from project documents. */
+    attachmentScope?: 'chat' | 'project';
+    /** "new" is private to the unsent draft until its first message is admitted. */
+    conversationId?: string;
     diffSelection?: import('./shared/diff-lines.ts').DiffSelection & {conversationId:string;runId:string};
     /** Original workspace path, recorded for files collected from verified runs. */
     path?: string;

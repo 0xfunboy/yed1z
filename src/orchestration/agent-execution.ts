@@ -124,11 +124,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             return { ...message, contentParts: [{ type: 'text', text: message.content },
                 { type: 'image_url', image_url: { url: `data:${artifact.mime};base64,${bytes.toString('base64')}` } }] };
         });
-        const includeSource = (source: {id:string}) => automaticContextSourceAllowed(this.store,run,source.id);
-        let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8, includeSource });
+        // A selected file already has a dedicated context entry. Only previously
+        // sent uploads may participate in automatic search, never drafts or siblings.
+        const historyUploads = new Set(conversation.messages.filter(message => message.runId !== run.id)
+            .flatMap(message => message.attachmentIds ?? []).filter(id => !attachmentIds.includes(id)));
+        const includeSource = (source: {id:string}) => automaticContextSourceAllowed(this.store, run, source.id, historyUploads);
+        let retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { limit: 8, historyUploads, includeSource });
         if (project.routes.embedding) {
             try {
-                retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === 'chat' ? 600 : 5000)]), limit: 8, includeSource });
+                retrieved = await this.knowledge.retrieve(user, project.id, task.instruction, { embed: this.catalog.embedder(user, project.routes.embedding), modelKey: project.routes.embedding, signal: AbortSignal.any([signal, AbortSignal.timeout(run.mode === 'chat' ? 600 : 5000)]), limit: 8, historyUploads, includeSource });
             }
             catch (error) {
                 this.emit(run, 'context.warning', 'Ricerca vettoriale non disponibile; usata ricerca testuale.', { error: safeError(error) }, task.id);

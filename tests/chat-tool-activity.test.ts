@@ -177,6 +177,9 @@ test('mission workspace changes appear before the answer, persist across updates
   const {root,app,flush} = await setup(t,api);
   const panel = () => root.querySelector<HTMLElement>('.mission-turn-activity')!;
   const file = () => panel().querySelector<HTMLDetailsElement>('.turn-file-diff')!;
+  const changes = () => panel().querySelector<HTMLDetailsElement>('details.turn-files')!;
+  assert.equal(changes().open,false);
+  changes().querySelector('summary')!.click();
   assert.match(file().textContent!,/src\/work.tsCreato/);
   assert.equal(requests,0);
   file().open = true;
@@ -209,6 +212,13 @@ test('mission workspace changes appear before the answer, persist across updates
   await flush();
   assert.equal(steps.querySelector('.trace-output')?.textContent,'Recorded output');
   assert.equal(steps.querySelector('.trace-load'),null);
+  assert.equal(requests,1);
+  assert.equal(changes().open,true);
+  run.status = 'succeeded';
+  await app.refresh();
+  assert.equal(changes().open,false);
+  assert.equal(file().open,false);
+  assert.equal(panel().querySelector('details[open]'),null);
   assert.equal(requests,1);
 });
 
@@ -630,6 +640,7 @@ test('selecting a diff range attaches the coordinator snapshot to the active cha
   };
   const {root,dom,flush}=await setup(t,api);
   const file=root.querySelector<HTMLDetailsElement>('.turn-file-diff')!;
+  root.querySelector<HTMLElement>('.turn-files > summary')!.click();
   file.open=true; await new Promise(resolve=>setTimeout(resolve,30));
   const buttons=file.querySelectorAll<HTMLButtonElement>('.trace-line.add button');
   const ask=file.querySelector<HTMLButtonElement>('.trace-diff-quote button')!;

@@ -602,7 +602,7 @@ tool calling o ampiezza del contesto.
 
 | Endpoint | Contratto |
 | --- | --- |
-| `POST /api/artifacts` | `{projectId,name,content}` → `201 Artifact`; UTF-8/Markdown, massimo 1 MiB; nessun parser PDF/OCR o upload binario. |
+| `POST /api/artifacts` | `{projectId,name,content,conversationId?,attachmentScope?,encoding?}` → `201 Artifact`. Testo UTF-8 e Markdown fino a 1 MiB. Per PDF, DOCX e immagini PNG, JPEG, WebP o GIF fino a 5 MiB usare `encoding: "base64"`. |
 | `GET /api/artifacts/:id` | Metadati più `content`, solo proprietario autorizzato. Per i risultati binari `encoding: "base64"` descrive il contenuto del JSON. |
 | `GET /api/artifacts/:id/download` | Byte originali, MIME del file e `Content-Disposition: attachment`, con verifica SHA-256 e accesso del proprietario. |
 | `DELETE /api/artifacts/:id` | `{ok:true}`; bloccato finché l'utente ha qualunque run non terminale. |
@@ -623,6 +623,10 @@ tool calling o ampiezza del contesto.
 | `POST /api/conversations/:id/deliveries` | Un operatore proprietario collega fino a 12 allegati testuali privati del progetto a un messaggio utente con `{messageId,attachmentIds}`. Restituisce 201 alla creazione o 200 per la stessa ricevuta. |
 
 Le liste e i download controllano identità e accesso al progetto. Una risposta di consultazione può mostrare nuovamente un file già consegnato. Il manifesto identifica quella consegna una sola volta. Percorsi uguali in consegne successive conservano la propria revisione, con nomi distinti nello ZIP. Un file cancellato contribuisce soltanto al conteggio degli elementi indisponibili.
+
+La graffetta invia `conversationId` e riceve un allegato con `attachmentScope: "chat"`. Per una bozza senza conversazione si usa `"new"`. Il primo invio associa il file alla chat nella stessa transazione del messaggio. Un ramo eredita i riferimenti dei soli messaggi copiati. Le selezioni dai diff restano nella chat di origine.
+
+Conoscenza invia `attachmentScope: "project"` senza `conversationId`. Il documento è privato del proprietario e utilizzabile nelle sue chat di quel progetto. Il formato API originale senza `kind` né destinazione mantiene questo comportamento. I vecchi client che indicano solo `kind: "attachment"` producono file senza provenienza certa. La ricerca automatica in una chat può usare tali allegati solo se già citati in quella conversazione.
 
 La memoria usa `kind:method|decision|brief|document`, scope `private|project` e
 stato `candidate|approved|retired`. Default: candidato privato. Solo le approvate

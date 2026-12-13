@@ -1,3 +1,4 @@
+import { turnAttachments } from './attachment-scope.ts';
 import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
 import { executeWorkerBatch, integrateCompletedWriters } from './orchestration/task-dispatch.ts';
@@ -173,6 +174,7 @@ export class Orchestrator {
     }): Run {
         assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Il profilo lettore non può avviare task.');
         const conversation = this.store.own<Conversation>(user, 'conversation', conversationId);
+        const attachments = turnAttachments(this.store, user, conversation, input.attachmentIds ?? [], true);
         const rewrite = input.rewrite;
         let replaced: ChatMessage[] | undefined;
         if (rewrite) {
@@ -293,10 +295,6 @@ export class Orchestrator {
         }
         const parentRun = input.parentRunId ? this.store.own<Run>(user, 'run', input.parentRunId) : undefined;
         assert(!parentRun || parentRun.projectId === project.id, 400, 'PROJECT', 'La missione di origine appartiene a un altro progetto.');
-        for (const key of input.attachmentIds ?? []) {
-            const artifact = this.store.own<{ id: string; ownerId: string; projectId: string }>(user, 'artifact', key);
-            assert(artifact.projectId === project.id, 400, 'PROJECT', 'Allegato di un altro progetto.');
-        }
         const missionTeam = intent.mode === 'mission' && !project.teamProfile ? balancedTeam(this.catalog, user, models) : undefined;
         const workload = intentRouting && !intent.service && !trash ? input.classifierWorkload ?? teamWorkload(text, intent.mode === 'mission') : undefined;
         const selection = workload && chooseTeamRoute(this.catalog, user, project, models, text, workload, intent.mode === 'mission', resolvedRouting, this.engineReady);
@@ -440,8 +438,7 @@ export class Orchestrator {
             ...(research?.expandDocumentation && { webExpandDocumentation: true }),
             createdAt: now(), updatedAt: now()
         };
-        for (const key of input.attachmentIds ?? []) {
-            const source = this.store.require<import('./contracts.ts').Artifact>('artifact',key).diffSelection;
+        for (const { diffSelection: source } of attachments) {
             if (source) validateDiffAttachment(this.store,source,conversation,run);
         }
         if (routeId && intent.kind !== 'service') {
@@ -459,6 +456,9 @@ export class Orchestrator {
         conversation.messages.push({ id: sourceMessageId, role: 'user', authorLabel: user.name, text, createdAt: now(), ...(routeId ? { routeId } : {}),
             ...(reasoningEffort ? { reasoningEffort } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
         const persist = () => this.store.transaction(() => {
+            for (const file of attachments) {
+                if (file.conversationId === 'new') this.store.put('artifact', { ...file, conversationId });
+            }
             if (replaced) this.store.put('conversation-rewrite', {
                 id: id('rewrite'), ownerId: user.id, projectId: conversation.projectId, conversationId,
                 historyRevision: conversation.historyRevision, replacementMessageId: sourceMessageId,
@@ -1731,6 +1731,10 @@ export class Orchestrator {
         const stored = this.store.require<Run>('run', key);
         assertRunAccess(this.store, user, stored, 'steer');
         assert(user.id === stored.ownerId || !attachmentIds?.length, 403, 'ATTACHMENT_OWNER', 'Condividi esplicitamente gli allegati con il titolare prima di usarli nello steering.');
+        if (attachmentIds?.length) {
+            const chat = this.store.own<Conversation>(user, 'conversation', stored.conversationId);
+            turnAttachments(this.store, user, chat, attachmentIds);
+        }
         const active = this.active.get(key);
         const run = active?.run ?? stored;
         if (run.background) {

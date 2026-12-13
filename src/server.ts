@@ -1,3 +1,4 @@
+import { canAttach, uploadOrigin } from './attachment-scope.ts';
 import { AUTO_COMPACTION_PERCENT } from './shared/context-budget.ts';
 import { branchTitle, validConversationTitle, MAX_TITLE_LENGTH, MAX_TITLE_WORDS } from './shared/conversation-title.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
@@ -1325,6 +1326,7 @@ export class Application {
             for (const artifactId of ids) {
                 const { artifact } = this.knowledge.artifactBytes(user, artifactId);
                 assert(artifact.projectId === conversation.projectId, 400, 'PROJECT', 'Allegato di un altro progetto.');
+                assert(canAttach(artifact, conversation.id, conversation.messages), 409, 'ATTACHMENT_SCOPE', 'Allegato di un’altra conversazione.');
                 assert(artifact.kind === 'attachment', 400, 'DELIVERY', 'Scegli un file caricato per questa consegna.');
             }
             const previous = conversation.messages.find(message => message.deliveryForMessageId === requestId && message.attachmentIds?.length === ids.length && ids.every(id => message.attachmentIds!.includes(id)));
@@ -1389,10 +1391,6 @@ export class Application {
                 assertRunRevision(run, user, b.expectedUpdatedAt);
                 const attachments = b.attachmentIds === undefined ? [] : textList(b.attachmentIds, 12);
                 assert(!attachments.length || run.ownerId === user.id, 400, 'SHARED_ATTACHMENT', 'Pubblica il documento nella conoscenza condivisa prima di richiamarlo nello steering di una missione altrui.');
-                for (const key of attachments) {
-                    const a = this.store.own<Artifact>(user, 'artifact', key);
-                    assert(a.projectId === run.projectId, 400, 'PROJECT', 'Allegato di un altro progetto.');
-                }
                 json(res, 200, this.orchestrator.control(user, key, 'pause', str(b.text, 'Istruzione', 12000), attachments));
                 return;
             }
@@ -1462,19 +1460,20 @@ export class Application {
             const b = await body(req);
             const projectId = str(b.projectId, 'Progetto'), name = str(b.name, 'Nome', 200);
             assert(b.encoding === undefined || b.encoding === 'base64', 400, 'ATTACHMENT_ENCODING', 'Codifica dell’allegato non supportata.');
+            const origin = uploadOrigin(b);
             let a: Artifact;
             if (b.encoding === 'base64') {
                 this.store.projectFor(user, projectId);
                 const upload = await binaryAttachment(name, b.content);
                 const current = this.guestOrUser(req);
                 assert(current.user.id === user.id && current.user.role === user.role && current.isGuest === isGuest, 401, 'UNAUTHORIZED', 'Sessione cambiata durante il caricamento.');
-                a = this.knowledge.addBinaryArtifact(current.user, projectId, name, upload);
+                a = this.knowledge.addBinaryArtifact(current.user, projectId, name, upload, origin);
             } else {
                 assert(!binaryAttachmentMime(name), 415, 'ATTACHMENT_ENCODING', 'Carica il file originale per questo formato.');
-                a = this.knowledge.addArtifact(user, projectId, name, str(b.content, 'Contenuto', MAX_TEXT_ATTACHMENT_BYTES, true));
+                a = this.knowledge.addArtifact(user, projectId, name, str(b.content, 'Contenuto', MAX_TEXT_ATTACHMENT_BYTES, true), 'attachment', undefined, origin);
             }
             this.changed(user, a.projectId);
-            if (!a.encoding || a.textAvailability === 'extracted') this.indexLocalSources(user, a.projectId);
+            if (a.attachmentScope === 'project' && (!a.encoding || a.textAvailability === 'extracted')) this.indexLocalSources(user, a.projectId);
             json(res, 201, a);
             return;
         }

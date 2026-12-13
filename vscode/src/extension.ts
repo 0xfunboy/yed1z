@@ -237,7 +237,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       await vscode.window.showTextDocument(document, { preview: true });
       return;
     }
-    if(message.type==='attachSelection'){await this.addSelection();return;}
+    if(message.type==='attachSelection'){
+      if (typeof message.requestId === 'string') await this.addSelection(message.requestId);
+      return;
+    }
     if(message.type==='saveFile'){
       try{
         if(typeof message.name!=='string'||typeof message.content!=='string'||Buffer.byteLength(message.content)>16_000_000)throw new Error('File da esportare non valido o troppo grande.');
@@ -432,11 +435,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       void vscode.window.showInformationMessage('YED1Z è collegato. Progetti, conversazioni e squadre sono condivisi con il portale.');
     }catch(error){void vscode.window.showErrorMessage(error instanceof Error?error.message:'Gateway non raggiungibile.');}
   }
-  async addSelection(){
+  async addSelection(requestId?: string){
     if(!vscode.workspace.isTrusted){void vscode.window.showErrorMessage('Rendi attendibile il workspace prima di trasferire una selezione.');return;}
     const editor=vscode.window.activeTextEditor;if(!editor||editor.selection.isEmpty)return;
     const content=editor.document.getText(editor.selection);if(Buffer.byteLength(content)>1_000_000){void vscode.window.showErrorMessage('La selezione supera 1 MB.');return;}
-    await vscode.commands.executeCommand('haloforge.chat.focus');await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content});
+    await vscode.commands.executeCommand('haloforge.chat.focus');
+    await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content,
+      ...(requestId !== undefined && {requestId})});
   }
   async openPortal(){await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/control'));}
   dispose(){this.hostSubscription.dispose();this.editorSessions.dispose();this.abortAll();}

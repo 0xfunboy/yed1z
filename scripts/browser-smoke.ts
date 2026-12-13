@@ -1051,6 +1051,9 @@ try {
             id: 'qa-chat-removal-last', ownerId: user.id, projectId: draftProject.id, title: 'Ultima conversazione',
             createdAt: now(), updatedAt: now(), messages: [],
         });
+        const projectDocument = application!.knowledge.addArtifact(user,draftProject.id,'documento-del-progetto.md','Documento di progetto');
+        const privateName = 'bozza-della-chat.md';
+        let privateId: string | undefined;
         try {
             await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversation.id}`);
             const folder = ui.locator('#folder-options-trigger');
@@ -1118,6 +1121,23 @@ try {
             await ui.locator(`#native-start [data-start-project="${draftProject.id}"]`).click();
             await ui.locator(`#home-history [data-conversation-id="${lastChat.id}"]`).click();
             await ui.getByRole('heading', { name: lastChat.title, exact: true }).waitFor();
+            const picker = ui.getByRole('dialog',{name:'Allega file',exact:true});
+            await ui.locator('#attach-file').click();
+            const [chooser] = await Promise.all([
+                ui.waitForEvent('filechooser'), picker.getByRole('button',{name:'Scegli file…',exact:true}).click(),
+            ]);
+            const uploaded = ui.waitForResponse((response:any)=>response.url().endsWith('/api/artifacts')
+                && response.request().method()==='POST');
+            await chooser.setFiles({name:privateName,mimeType:'text/markdown',buffer:Buffer.from('Bozza per una sola chat')});
+            const attachment = await (await uploaded).json();
+            privateId = attachment.id;
+            assert.equal(attachment.attachmentScope,'chat');
+            assert.equal(attachment.conversationId,lastChat.id);
+            await ui.locator('#attachments-preview .attachment-chip').filter({hasText:privateName}).waitFor();
+            await ui.waitForFunction(async ({path,id}:{path:string;id:string})=>{
+                const draft = await (await fetch(path)).json();
+                return draft.attachmentIds?.includes(id);
+            },{path:`/api/projects/${draftProject.id}/drafts/${lastChat.id}`,id:privateId});
             await chat.click();
             await ui.getByRole('button', {name:'Elimina conversazione', exact:true}).click();
             const deleted = ui.waitForResponse((response: any) => response.url().endsWith(`/api/conversations/${lastChat.id}`) && response.request().method() === 'DELETE');
@@ -1125,6 +1145,13 @@ try {
             assert.ok((await deleted).ok());
             await ui.getByRole('heading', { name: 'Nuova conversazione', exact: true }).waitFor();
             await checkWorkspaceContext(ui, 'local', draftProject.name, 'Locale sul coordinator', path.join(directory, 'checkout'));
+            assert.equal(await ui.locator('#attachments-preview .attachment-chip').count(),0);
+            await ui.locator('#attach-file').click();
+            await picker.waitFor();
+            assert.equal(await picker.getByText(privateName,{exact:true}).count(),0);
+            assert.equal(await picker.getByText(projectDocument.name,{exact:true}).count(),1);
+            await ui.keyboard.press('Escape');
+            await picker.waitFor({state:'detached'});
             assert.ok(await chat.isVisible());
             assert.ok(await folder.isHidden());
             await chat.press('Enter');
@@ -1132,9 +1159,12 @@ try {
             await draftSettings.getByRole('button', { name:'Scegli un modello' }).waitFor();
             assert.equal(await draftSettings.locator('#export-conversation, [data-view]').count(), 0);
             return { widths, keyboardDismissal: true, exactScopes: true, persistentProjectAndLocation: true,
-                iconOnly: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true };
+                iconOnly: true, iconContrastInBothThemes: true, draftSettingsAfterLastDeletion: true,
+                attachmentClearedAfterDeletion: true, hiddenAfterDeletion: true, projectDocumentRetained: true };
         } finally {
             await ui.close();
+            application!.knowledge.removeArtifact(user,projectDocument.id);
+            if (privateId && application!.store.get('artifact',privateId)) application!.knowledge.removeArtifact(user,privateId);
             application!.store.remove('project', draftProject.id);
             application!.config.targets.splice(application!.config.targets.indexOf(localTarget), 1);
         }
@@ -1722,6 +1752,7 @@ try {
                 await thread.setViewportSize({width,height:800});
                 await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
                 const work = thread.locator('[data-activity-run-id="qa-inline-work"]');
+                await work.locator('.turn-files > summary').click();
                 const file = work.locator('.turn-file-diff');
                 await file.getByText('src/esempio.ts',{exact:true}).waitFor();
                 assert.equal(await work.locator('.turn-file-kind').innerText(),'Modificato');
@@ -1747,6 +1778,7 @@ try {
                     {id:'qa-mission-answer',runId,role:'assistant',status:'complete',text:'Modifica verificata.',createdAt:now()}]});
                 application!.store.emit({ownerId:user.id,projectId:project.id,runId,type:'state.changed'});
                 await thread.locator('[data-message-id="qa-mission-answer"]').getByText('Modifica verificata.').waitFor();
+                assert.equal(await work.locator('details[open]').count(),0);
                 assert.ok(await work.evaluate((node:HTMLElement) => {
                     const transcript = node.closest('#messages')!;
                     const request = transcript.querySelector('[data-message-id="qa-inline-request"]')!;
@@ -1778,6 +1810,7 @@ try {
                 });
                 assert.deepEqual(boxes,{activityAboveBody:true,differentSections:true,noOverflow:true});
                 const directFile = reply.locator('.turn-file-diff');
+                await reply.locator('.turn-files > summary').press('Enter');
                 await directFile.locator('summary').press('Enter');
                 const line = directFile.locator('.trace-line.add button');
                 await line.waitFor();
@@ -2006,13 +2039,14 @@ try {
             if (artifactId) application!.knowledge.removeArtifact(user,artifactId);
         }
     });
-    await check('live-action-disclosure-survives-completion', async () => {
+    await check('live-action-disclosures-grow-and-collapse-on-completion', async () => {
         const ui = await context.newPage(); observe(ui,'action-disclosures');
         const runId = 'qa-disclosure-run', conversationId = 'qa-disclosure-chat', taskId = 'qa-disclosure-task';
         const widths = [1366,360], count = 24, selected = 15;
-        const first = 'Leggo i moduli del progetto.';
+        const updates = Array.from({length:count+1},(_,index)=>'Leggo il modulo '+index+' del progetto.');
+        const progress = (size:number) => updates.slice(0,size).join('\n\n');
         const action = (index:number, running=false) => ({
-            id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',progressOffset:first.length,
+            id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',progressOffset:progress(index+1).length,
             invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
         });
         try {
@@ -2023,7 +2057,7 @@ try {
                         {id:'qa-disclosure-answer',role:'assistant',routeId:route.id,text:'',source:'model',
                             createdAt:now(),runId,status:'streaming'}]};
                 const actions = Array.from({length:count},(_,index)=>action(index,index===selected));
-                const summary = {source:'codex' as const,text:first,truncated:false};
+                const summary = {source:'codex' as const,text:progress(count),truncated:false};
                 const run:Run = {...application!.store.require<Run>('run','qa-run-000'),id:runId,conversationId,
                     sourceMessageId:'qa-disclosure-request',status:'executing',phase:'Lettura file',createdAt:now(),updatedAt:now(),
                     tasks:[{id:taskId,runId,label:'Chat',role:'primary',status:'running',startedAt:now(),instruction:'Leggi',
@@ -2040,6 +2074,18 @@ try {
                 const reply = ui.locator('[data-message-id="qa-disclosure-answer"]');
                 const panel = reply.locator('.model-progress.message-tool-activity');
                 const rows = await closedActions(panel,count);
+                const liveHeight = async (size:number) => {
+                    await settled(ui);
+                    assert.equal(await panel.locator('.trace-summary > .progress-step').count(),size);
+                    const height = await panel.locator('.trace-summary').evaluate((list:HTMLElement) => {
+                        const transcript = list.closest('#messages')!;
+                        return {list:list.clientHeight,content:list.scrollHeight,viewport:transcript.clientHeight};
+                    });
+                    assert.ok(height.list>height.viewport && height.content<=height.list+1,
+                        'The live steps must grow beyond one viewport without an inner scrollbar: '+JSON.stringify(height));
+                    return height.list;
+                };
+                const initialHeight = await liveHeight(count);
                 const target = rows.nth(selected);
                 const header = target.locator('summary.trace-tool-header');
                 const verifySelected = async () => {
@@ -2049,24 +2095,41 @@ try {
                     assert.equal(await target.locator('.trace-shell').textContent(),actions[selected].invocation);
                     assert.equal(await target.locator('.trace-output').textContent(),actions[selected].output);
                 };
+                await header.scrollIntoViewIfNeeded();
                 await header.press('Enter');
                 await target.locator('.trace-shell').waitFor();
                 assert.equal(await target.locator('.trace-output').count(),0);
+                const expandedHeight = await liveHeight(count);
+                assert.ok(expandedHeight>initialHeight);
                 actions[selected] = action(selected);
                 actions.push(action(count));
-                summary.text += '\n\nLa lettura è completa.';
+                summary.text = progress(count+1);
                 publish();
                 await rows.nth(count).waitFor();
                 await verifySelected();
+                assert.ok(await liveHeight(count+1)>expandedHeight);
                 assert.ok(await header.evaluate((node:HTMLElement)=>node.ownerDocument.activeElement===node));
+                await layout(ui,'chat-disclosures-live-'+width);
                 run.status = run.tasks[0].status = 'succeeded';
                 Object.assign(chat.messages[1],{status:'complete',text:'Tutti i moduli sono leggibili.',actions,reasoningSummary:summary});
                 publish();
                 await reply.locator('.message-content').getByText('Tutti i moduli sono leggibili.').waitFor();
                 assert.equal(await panel.getAttribute('data-live-progress'),null);
-                await verifySelected();
+                assert.equal(await panel.getAttribute('open'),null);
+                assert.equal(await panel.locator('details.trace-tool[open], .trace-tool-body').count(),0);
+                assert.ok(await panel.locator('.trace-summary').isHidden());
+                await layout(ui,'chat-disclosures-finished-'+width);
+                assert.ok(await reply.evaluate((node:HTMLElement) => {
+                    const viewport = node.closest('#messages')!.getBoundingClientRect();
+                    const answer = node.querySelector('.message-content')!.getBoundingClientRect();
+                    return answer.top>=viewport.top-1 && answer.bottom<=viewport.bottom+1;
+                }),'Completing a long live turn must leave the answer in view');
                 assert.ok(await reply.evaluate((node:HTMLElement) => node.querySelector('.message-activity-panel')!.getBoundingClientRect().bottom
                     <= node.querySelector('.message-content')!.getBoundingClientRect().top+1));
+                await panel.locator(':scope > summary').press('Enter');
+                await closedActions(panel,count+1);
+                await header.press('Enter');
+                await verifySelected();
                 await target.scrollIntoViewIfNeeded();
                 await layout(ui,'chat-disclosures-'+width);
                 await header.press('Enter');
@@ -2074,7 +2137,8 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
-                retainedOnUpdate:true,focusPreserved:true,retainedOnCompletion:true,activityBeforeAnswer:true};
+                naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
+                reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
         } finally {
             await ui.close();
             application!.store.remove('run',runId);

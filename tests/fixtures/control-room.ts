@@ -33,7 +33,7 @@ export function fixture(): Bootstrap {
     nodes: [{ id: 'strix01', label: '01-EVO-X3', kind: 'strix', host: '01-evo-x3', capabilities: ['inferenza', 'coordinator'] }, { id: 'strix02', label: '02-EVO-X3', kind: 'strix', host: '02-evo-x3-tb', capabilities: ['inferenza'] }, { id: 'cuda', label: 'RTX 3090', kind: 'cuda', host: '192.168.178.47', capabilities: ['cuda'] }],
     links: [{ id: 'tb', from: 'strix01', to: 'strix02', label: 'Thunderbolt', address: '02-evo-x3-tb', status: 'configured' }], resourceGroups: [{ id: 'dual', label: 'Dual Strix · modello distribuito', nodeIds: ['strix01', 'strix02'], capacity: 1 }], resourceUsage: { dual: 0 },
     telemetry: [{ nodeId: 'strix01', status: 'online', observedAt: now, quality: 'measured', gpuPercent: 0, gpuTempC: 45, gpuPowerW: 12, cpuPercent: 5, ramUsedBytes: 1024 ** 3 * 40, ramTotalBytes: 1024 ** 3 * 128 }, { nodeId: 'strix02', status: 'unknown', quality: 'unknown' }, { nodeId: 'cuda', status: 'offline', observedAt: now, quality: 'unknown', error: 'Nodo non raggiungibile.' }],
-    runs: [], approvals: [], artifacts: [{ id: 'doc1', projectId: 'p1', ownerId: 'u1', name: 'Metodo.md', mime: 'text/markdown', bytes: 50, sha256: 'a'.repeat(64), createdAt: now, kind: 'attachment' }],
+    runs: [], approvals: [], artifacts: [{ id: 'doc1', projectId: 'p1', ownerId: 'u1', name: 'Metodo.md', mime: 'text/markdown', bytes: 50, sha256: 'a'.repeat(64), createdAt: now, kind: 'attachment', attachmentScope: 'project' }],
     memories: [{ id: 'mem1', projectId: 'p1', ownerId: 'u1', scope: 'private', kind: 'method', title: 'Metodo di release', content: 'Prima esegui i test. <script>evil()</script>', status: 'candidate', revision: 1, sourceIds: ['doc1'], createdAt: now, updatedAt: now }], evidence: [],
     targets: [{ id: 'coordinator', label: 'Coordinator · workspace', nodeId: 'strix01', kind: 'local', commands: [{ id: 'test', label: 'Test del progetto' }], deployments: [{ id: 'deploy', label: 'Deploy staging' }] }],
   };
@@ -98,7 +98,13 @@ export class FixtureApi implements ClientApi {
     if (path === '/api/tasks/t2/route') { this.state.runs[0]!.tasks[1]!.routeId = body.routeId; return structuredClone(this.state.runs[0]) as T; }
     if (path === '/api/tasks/t2/pause') { Object.assign(this.state.runs[0]!.tasks[1]!, { status: 'blocked', control: 'paused' }); return structuredClone(this.state.runs[0]) as T; }
     if (path === '/api/tasks/t2/resume') { Object.assign(this.state.runs[0]!.tasks[1]!, { status: 'queued', control: undefined }); return structuredClone(this.state.runs[0]) as T; }
-    if (path === '/api/artifacts' && method === 'POST') { const artifact: Artifact = { id: 'doc2', projectId: body.projectId, ownerId: 'u1', name: body.name, mime: 'text/plain', bytes: body.content.length, sha256: 'b'.repeat(64), createdAt: now, kind: 'attachment' }; this.state.artifacts.push(artifact); return structuredClone(artifact) as T; }
+    if (path === '/api/artifacts' && method === 'POST') {
+      const artifact: Artifact = { id: 'doc2', projectId: body.projectId, ownerId: 'u1', name: body.name, mime: 'text/plain',
+        bytes: body.content.length, sha256: 'b'.repeat(64), createdAt: now, kind: 'attachment',
+        attachmentScope: body.conversationId ? 'chat' : body.attachmentScope, conversationId: body.conversationId };
+      this.state.artifacts.push(artifact);
+      return structuredClone(artifact) as T;
+    }
     if (path === '/api/artifacts/doc1') return { ...this.state.artifacts[0], content: '# Metodo\nUsare le verifiche.' } as T;
     if (path === '/api/connections') {
       await this.connectionGate;

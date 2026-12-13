@@ -1,3 +1,4 @@
+import { turnAttachments } from './attachment-scope.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
 import { isPrivateConversation } from './chat-archive.ts';
 import type { Conversation, FollowupQueueView, Project, Run, User } from './contracts.ts';
@@ -129,7 +130,7 @@ export class FollowupQueues {
         const id = str(options.id, 'Identificativo messaggio', 100);
         assert(/^[a-zA-Z0-9_-]+$/u.test(id), 400, 'INVALID', 'Identificativo messaggio non valido.');
         str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
-        if (input.attachmentIds !== undefined) textList(input.attachmentIds, 12);
+        const attachments = input.attachmentIds === undefined ? [] : textList(input.attachmentIds, 12);
         const body = Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
         const digest = requestDigest(body), receiptId = 'followup-receipt:' + chatId + '/' + id;
         const previous = this.store.get<{digest:string}>(receiptKind, receiptId);
@@ -137,6 +138,7 @@ export class FollowupQueues {
             assert(previous.digest === digest, 409, 'QUEUE_DUPLICATE', 'Identificativo già usato per un altro messaggio.');
             return {queued:true, id};
         }
+        turnAttachments(this.store, user, chat, attachments);
         checkTurnDestination(this.store, user, chatId, input.expectedWorkspace, fromBrowser);
         let queue = this.store.get<Queue>(kind, queueId(chatId));
         if (!queue) {

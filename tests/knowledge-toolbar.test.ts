@@ -27,7 +27,7 @@ test('knowledge and chat share the attachment limits but keep the original file 
   chooser.dispatchEvent(new dom.window.Event('change'));
   await flush();
   assert.deepEqual(api.calls.find(req => req.path === '/api/artifacts')?.body,
-    {projectId:'p1', name:'Guida.md', content:'Testo', kind:'attachment'});
+    {projectId:'p1', name:'Guida.md', content:'Testo', kind:'attachment', attachmentScope:'project'});
   assert.equal(root.querySelectorAll('#attachments-preview .attachment-chip').length, 0);
   click('#attach-file');
   assert.equal(root.querySelector('.attachment-formats')?.textContent, limits);

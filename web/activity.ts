@@ -35,7 +35,8 @@ export function activityView(document: Document, data: Bootstrap, options: Activ
   const active = !!run && working.has(run.status) && !waiting;
   const sources = new Set(run?.tasks.flatMap(task => task.context?.sources.filter(source => source.included).map(source => source.id) ?? []) ?? []);
   const memories = data.memories.filter(memory => memory.projectId === options.project?.id && memory.status === 'approved').length;
-  const files = data.artifacts.filter(artifact => artifact.projectId === options.project?.id && artifact.kind === 'attachment').length;
+  const files = data.artifacts.filter(artifact => artifact.projectId === options.project?.id &&
+    artifact.kind === 'attachment' && artifact.attachmentScope === 'project').length;
   const running = run?.tasks.filter(task => task.status === 'running').length ?? 0;
   const done = run?.tasks.filter(task => task.status === 'succeeded').length ?? 0;
   const evidence = data.evidence.filter(item => item.runId === run?.id);

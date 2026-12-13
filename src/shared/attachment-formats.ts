@@ -1,3 +1,5 @@
+import type { Artifact } from '../contracts.ts';
+
 export const MAX_TEXT_ATTACHMENT_BYTES = 1024 * 1024;
 export const MAX_BINARY_ATTACHMENT_BYTES = 5 * MAX_TEXT_ATTACHMENT_BYTES;
 // Includes base64 and the small JSON envelope. File limits still apply after decoding.
@@ -52,4 +54,13 @@ export function rasterBytes(content: string, mime: string, limit = MAX_BINARY_AT
         case 'image/webp':
             if (bytes >= 16 && header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') return bytes;
     }
+}
+
+/** Call after owner/project checks. Legacy files and branch attachments require
+ * an actual reference from the transcript. A draft by itself is not evidence. */
+export function chatAttachmentVisible(file: Artifact, conversationId: string, referenced: ReadonlySet<string>): boolean {
+    if (file.kind !== 'attachment') return false;
+    if (file.diffSelection) return file.diffSelection.conversationId === conversationId;
+    return file.attachmentScope === 'project' ||
+        (file.attachmentScope === 'chat' && file.conversationId === conversationId) || referenced.has(file.id);
 }

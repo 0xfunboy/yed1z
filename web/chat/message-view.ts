@@ -2,7 +2,7 @@ import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
 import { operationSummary } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
-import { activeRunStatuses } from '../agents/status.ts';
+import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
@@ -128,6 +128,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const pendingText = searching ? ui.t('Ricerca sul web…')
     : commandRunning ? (english ? 'Running in the terminal…' : 'Esecuzione nel terminale…') : ui.t('Preparazione della risposta…');
   const live = message.status === 'streaming' && (!ui.run || activeRunStatuses.has(ui.run.status)) && chatTask?.control !== 'paused';
+  if (assistant && message.status === 'streaming' &&
+      (!ui.run || (!closedRunStatuses.has(ui.run.status) && ui.run.status !== 'interrupted'))) article.dataset.turnPending = '';
   const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
   const summary = revoked ? undefined : live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
@@ -201,7 +203,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       heading.append(ui.button(english ? 'Details' : 'Dettagli', () => ui.openRun(run),
         { className: 'message-footer-action operation-summary-details', icon: 'activity' }));
     }
-    activity.prepend(heading);
+    // Keep a single disclosure above the answer after a successful turn.
+    // Recovery actions, approvals and warnings must always remain visible.
+    if (message.status === 'complete' && progress?.matches('details') && !heading.querySelector('button') &&
+        (!observed || observed.state === 'recorded' || observed.state === 'empty') && !failed) {
+      if (observed) progress.querySelector('summary')!.after(heading);
+    } else activity.prepend(heading);
     evidencePanel.prepend(activity);
   }
   if (failed) {
@@ -330,6 +337,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   const en = ui.document.documentElement.lang === 'en';
   const section = ui.el('section','mission-turn-activity');
   section.dataset.activityRunId = run.id;
+  if (!closedRunStatuses.has(run.status) && run.status !== 'interrupted') section.dataset.turnPending = '';
   section.setAttribute('aria-label',en ? 'Mission activity' : 'Attività della missione');
   const heading = ui.el('div','mission-turn-heading');
   heading.append(ui.el('strong','',en ? 'Mission activity' : 'Attività della missione'), ui.el('span','',run.phase));

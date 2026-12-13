@@ -78,7 +78,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.doesNotMatch(reply().textContent!,/INTERNAL/);
 });
 
-for (const native of [false,true]) test('an open command follows live updates and stays above the completed answer in ' + (native ? 'VS Code' : 'Web'), async t => {
+for (const native of [false,true]) test('an open command follows live updates and collapses with the finished turn in ' + (native ? 'VS Code' : 'Web'), async t => {
     const api = new FixtureApi();
     api.native = native;
     const run = runFixture('executing');
@@ -127,16 +127,21 @@ for (const native of [false,true]) test('an open command follows live updates an
     await app.refresh();
     await flush();
     assert.equal(steps().hasAttribute('data-live-progress'),false);
-    assert.equal(steps().open,true);
-    assert.equal(command().open,true);
+    assert.equal(steps().open,false);
+    assert.equal(command().open,false);
+    assert.equal(command().querySelector('.trace-tool-body'),null);
+    assert.equal(root.ownerDocument.activeElement,steps().querySelector('summary'));
+    steps().querySelector('summary')!.click();
+    heading().click();
+    await flush();
     assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
     assert.equal(steps().querySelectorAll('details.trace-tool[open]').length,1);
     assert.equal(reply().querySelector('.message-body')!.previousElementSibling,steps().closest('.message-evidence'));
-    heading().click();
     answer.text += ' Fine.';
     await app.refresh();
     assert.equal(steps().open,true);
-    assert.equal(command().open,false);
+    assert.equal(command().open,true);
+    assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
 });
 
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {

@@ -24,6 +24,7 @@ export type DesktopTerminalRequest =
   | { action:'resize'; sessionId:string; cols:number; rows:number }
   | { action:'input'; sessionId:string; data:string };
 
+interface EditorSelection { name: string; content: string; requestId?: string }
 export interface ClientApi {
   readonly native: boolean;
   readonly windowedHistory?: boolean;
@@ -32,7 +33,7 @@ export interface ClientApi {
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
   subscribe(onEvent: (event: RunEvent) => void, onState?: (connected: boolean) => void): () => void;
   configure?(): void;
-  attachSelection?(): void;
+  attachSelection?(requestId: string): void;
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
   downloadFile?(path: string, name: string): Promise<void>;
@@ -60,7 +61,7 @@ export interface ClientApi {
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
   importSshConfig?(): Promise<string | undefined>;
   saveFile?(name: string, content: string, mime?: string): Promise<void>;
-  onSelection?(handler: (selection: { name: string; content: string }) => void): () => void;
+  onSelection?(handler: (selection: EditorSelection) => void): () => void;
   onConfigured?(handler: () => void): () => void;
   onHost?(handler: (host: HostContext) => void): () => void;
   dispose?(): void;
@@ -182,7 +183,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
   const requests = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }>();
   const events = new Set<(event: RunEvent) => void>();
   const terminalEvents = new Set<(event: RunEvent) => void>();
-  const selections = new Set<(selection: { name: string; content: string }) => void>();
+  const selections = new Set<(selection: EditorSelection) => void>();
   const configured = new Set<() => void>();
   const states = new Set<(connected: boolean) => void>();
   const hosts = new Set<(host: HostContext) => void>();
@@ -204,7 +205,9 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     } else if (value.type === 'configured') {
       for (const handler of configured) handler();
     } else if (value.type === 'selection' && typeof value.name === 'string' && typeof value.content === 'string') {
-      for (const handler of selections) handler({ name: value.name, content: value.content });
+      if (value.requestId !== undefined && typeof value.requestId !== 'string') return;
+      for (const handler of selections) handler({ name: value.name, content: value.content,
+        ...(value.requestId !== undefined && {requestId: value.requestId}) });
     } else if (value.type === 'connection' && typeof value.connected === 'boolean') {
       for (const handler of states) handler(value.connected);
     } else if (value.type === 'host-context') {
@@ -247,7 +250,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       return () => { events.delete(onEvent); if (onState) states.delete(onState); if (!events.size) host.postMessage({ type: 'unsubscribe' }); };
     },
     configure: () => host.postMessage({ type: 'configure' }),
-    attachSelection: () => host.postMessage({ type: 'attachSelection' }),
+    attachSelection: requestId => host.postMessage({ type: 'attachSelection', requestId }),
     openAuth: url => host.postMessage({ type: 'openAuth', url }),
     openCockpit: path => host.postMessage({ type: 'openCockpit', path }),
     copyText: text => hostRequest<void>({ type: 'copyText', text }),

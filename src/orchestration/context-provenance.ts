@@ -31,10 +31,12 @@ function sameDestination(left: Run, right: Run): boolean {
 
 /** Automatic retrieval must not import files or reports from a sibling chat workspace.
  * Explicit attachments use their separate context path and remain available as documents. */
-export function automaticContextSourceAllowed(store: Store, run: Run, sourceId: string): boolean {
+export function automaticContextSourceAllowed(store: Store, run: Run, sourceId: string, historyUploads?: ReadonlySet<string>): boolean {
     const artifact = store.get<Artifact>('artifact', sourceId);
-    if (!artifact || artifact.kind === 'attachment') return true;
-    if (artifact.projectId !== run.projectId || !artifact.runId) return false;
+    if (!artifact) return true;
+    if (artifact.projectId !== run.projectId || artifact.ownerId !== run.ownerId) return false;
+    if (artifact.kind === 'attachment') return artifact.attachmentScope === 'project' || !!historyUploads?.has(sourceId);
+    if (!artifact.runId) return false;
     const sourceRun = artifact.runId === run.id ? run : store.get<Run>('run', artifact.runId);
     return !!sourceRun && sourceRun.projectId === run.projectId && sourceRun.ownerId === artifact.ownerId && sameDestination(sourceRun, run);
 }
