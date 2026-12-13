@@ -1510,16 +1510,26 @@ try {
             await layout(page,`server-workspace-panel-${language}-${width}`);
             const gitOverview = page.locator('.workspace-git .git-overview');
             await checkPanelPair(gitOverview, width === 1440);
-            if (width === 320) {
-                for (const header of await gitOverview.locator('.git-row').all()) {
-                    const title = await header.locator('h2').boundingBox();
-                    const actions = await header.locator('.git-actions').boundingBox();
-                    assert.ok(title && actions && actions.y >= title.y + title.height && Math.abs(actions.x - title.x) <= 1,
-                        'Both narrow panel headers place actions below their title at the same left inset');
-                }
+            const repository = gitOverview.locator('.git-repository');
+            const repoTools = repository.locator('.git-row .git-actions');
+            for (const name of language === 'en' ? ['Browse repositories','Refresh status'] : ['Sfoglia repository','Aggiorna stato']) {
+                assert.equal(await repoTools.getByRole('button',{name,exact:true}).count(),1);
+            }
+            const accounts = repository.locator('.git-accounts > details');
+            assert.equal(await accounts.count(),1);
+            for (const header of await page.locator('.workspace-git .git-row').all()) {
+                const row = await header.boundingBox();
+                const title = await header.locator('h2').boundingBox();
+                const actions = await header.locator('.git-actions').boundingBox();
+                assert.ok(row && title && actions && title.x + title.width <= actions.x &&
+                    Math.abs(actions.x + actions.width - row.x - row.width) <= 1 &&
+                    Math.abs(title.y + title.height/2 - actions.y - actions.height/2) <= 1,
+                    'Workspace actions align with the title at the right edge, even in narrow panels');
             }
             if (width === 1440) {
                 const commands = execution.locator('summary');
+                const left = await commands.boundingBox(), right = await accounts.locator(':scope > summary').boundingBox();
+                assert.ok(left && right && Math.abs(left.y - right.y) <= 1, 'Commands and Git accounts share a baseline');
                 const before = await execution.boundingBox();
                 await commands.click();
                 const after = await execution.boundingBox();
@@ -1527,7 +1537,6 @@ try {
                 await checkPanelPair(gitOverview, true);
                 await commands.click();
             }
-            const accounts = page.locator('.git-accounts > details');
             if (await accounts.getAttribute('open') === null) await accounts.locator(':scope > summary').click();
             const addProfile = accounts.locator('details > summary').first();
             await addProfile.click();
@@ -1537,6 +1546,10 @@ try {
             assert.equal(await save.locator('svg').count(),1);
             const formBounds = await form.boundingBox(), saveBounds = await save.boundingBox();
             assert.ok(formBounds && saveBounds && saveBounds.height>=32 && Math.abs(saveBounds.width-formBounds.width)<=1);
+            if (width === 1440) {
+                const server = await execution.boundingBox(), git = await repository.boundingBox();
+                assert.ok(server && git && server.height < git.height, 'The account form expands only the Git panel');
+            }
             await layout(page,`git-profile-${language}-${width}`);
             await addProfile.click();
             assert.equal(application!.store.require<Project>('project',sshProject.id).workspace,'team/Eliza/nested-checkout');

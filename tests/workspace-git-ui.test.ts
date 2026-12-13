@@ -79,23 +79,39 @@ test('server chat Git profile selection and remote inspection carry the displaye
     try{
         const calls: Array<{method:string;path:string;body:unknown}>=[];
         const state:WorkspaceGitState={...remoteGit,canSync:true,selectedProfileId:'g',origins:['https://github.com'],
-            checkout:{state:'repository',repository:'https://github.com/example/demo.git',branch:'main',dirty:false},
+            checkout:{state:'repository',repository:'https://github.com/example/demo.git',head:'local',branch:'main',dirty:false,
+                recentCommits:[{id:'local',subject:'Update readme',date:'2026-12-01T10:00:00Z'}]},
             profiles:[{id:'g',ownerId:'u',label:'Personal',username:'tester',origin:'https://github.com',hasCredential:false}]};
         let changed=false;
         const api:ClientApi={native:false,subscribe:()=>()=>{},async request<T>(method,path,body){
             if(changed)throw new Error('Chat folder changed');
-            calls.push({method,path,body});return (path.endsWith('/sync')?{remoteHead:'root'}:state) as T;
+            calls.push({method,path,body});return (path.endsWith('/sync')?{...state.checkout,remoteHead:'root',profileId:'g'}:state) as T;
         }};
         const panel=workspaceGitPanel(dom.window.document,api,{project:remoteProject,language:'en',
             conversationId:'chat_two',expectedWorkspace:'top',chatPath:remoteExecution.directory,scoped:false});
         dom.window.document.querySelector('main')!.append(panel);await tick();
+        panel.querySelector<HTMLDetailsElement>('.git-repository .git-accounts > details')!.open=true;
         const picker=panel.querySelector('select')!;
         picker.dispatchEvent(new dom.window.Event('change'));await tick();
+        assert.ok(panel.querySelector('.git-accounts > details[open]'));
         [...panel.querySelectorAll('button')].find(button=>button.textContent==='Check remote')!.click();await tick();
         const path='/api/conversations/chat_two/git/';
         assert.deepEqual(calls[1],{method:'POST',path:path+'profile',body:{expectedWorkspace:'top',profileId:'g'}});
         assert.deepEqual(calls[3],{method:'POST',path:path+'sync',body:{expectedWorkspace:'top',action:'inspect',profileId:'g'}});
         assert.ok(calls.every(call=>call.path.startsWith(path)));
+        const history=panel.querySelector<HTMLDetailsElement>('details.git-commits')!;
+        assert.equal(history.open,false);
+        assert.equal(history.querySelector('summary')?.textContent,'Recent commits · 1');
+        assert.match(history.querySelector('li')!.textContent,/Update readme/);
+        const push=[...panel.querySelectorAll('button')].find(button=>button.textContent==='Push commit…')!;
+        push.click();await tick();
+        const cancel=panel.querySelector<HTMLButtonElement>('.git-confirm button')!;
+        assert.equal(cancel.textContent,'Cancel');
+        assert.equal(dom.window.document.activeElement,cancel);
+        cancel.click();await tick();
+        assert.equal(dom.window.document.activeElement,push);
+        assert.equal(panel.querySelector('.git-confirm'),null);
+        assert.equal(calls.filter(call=>call.path.endsWith('/sync')).length,1);
         changed=true;
         [...panel.querySelectorAll('button')].find(button=>button.textContent==='Refresh status')!.click();await tick();
         assert.match(panel.textContent!,/Chat folder changed/);
@@ -107,15 +123,19 @@ test('server chat Git profile selection and remote inspection carry the displaye
 test('SSH project keeps workspace management available without local Git sync and shows execution context',async()=>{
     const dom=new JSDOM('<main></main>');
     try{
-        let openedServers=0;
+        let openedServers=0,openedRepositories=0;
         const api:ClientApi={native:false,subscribe:()=>()=>{},async request<T>(){return remoteGit as T;}};
         const panel=workspaceGitPanel(dom.window.document,api,{project:remoteProject,language:'en',
-            execution:remoteExecution,onOpenServers:()=>{openedServers++;}});
+            execution:remoteExecution,onOpenServers:()=>{openedServers++;},onBrowseRepositories:()=>{openedRepositories++;}});
         dom.window.document.querySelector('main')!.append(panel);await tick();
         const buttons=[...panel.querySelectorAll('button')];
         assert.ok(!buttons.some(button=>button.textContent==='Configure workspace'));
         buttons.find(button=>button.textContent==='Open servers')!.click();await tick();
         assert.equal(openedServers,1);
+        const actions=[...panel.querySelectorAll<HTMLButtonElement>('.git-repository .git-row button')];
+        assert.deepEqual(actions.map(action=>action.title),['Browse repositories','Refresh status']);
+        actions[0]!.click();await tick();
+        assert.equal(openedRepositories,1);
         assert.match(panel.textContent!,/RTX server · aireward-llm/);
         assert.match(panel.textContent!,/\/home\/funboy\/projects\/example/);
         assert.match(panel.textContent!,/SSH has not been checked yet/);

@@ -2,6 +2,7 @@ import type { Project } from '../src/contracts.ts';
 import type { CandidateSummary, ReleaseProfile } from '../src/release-candidates.ts';
 import type { ClientApi } from './api.ts';
 import { prepareSelectLabel } from './ui/select.ts';
+import { workspaceHeading } from './ui/workspace-heading.ts';
 
 export function releaseProfileEditor(doc:Document,en:boolean,project:Project|undefined,projects:Project[]){
     const t=(it:string,english:string)=>en?english:it;
@@ -51,14 +52,15 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
         for(const m of b.modules){
             const state=item.moduleStates.find(s=>s.module===m.name)!;
             const text=state.state==='tested'?t('Testato','Tested'):state.state==='update-available'?t('Nuova versione da integrare','New version pending integration'):t('Origine non accessibile','Origin unavailable');
-            const row=el('p',m.name+' · '+m.path+' · '+m.objectId.slice(0,12)+' · '+text);
+            const row=el('div','');row.className='rc-module';
+            row.append(el('p',m.name+' · '+m.path+' · '+m.objectId.slice(0,12)+' · '+text));
             if(canPublish && item.promotedRef && m.originProjectId===project.id){
                 const action=button(t('Pubblica versione modulo','Publish module version'),async()=>{
                     action.disabled=true;
                     try {const response=await api.request<{impacted:Array<{label:string;state:string}>}>('POST',path,{module:m.name,runId:b.runId,billDigest:b.digest,expectedRevision:state.currentRevision});
                         await load(false);status.textContent=t('Versioni candidate interessate','Affected candidates')+' · '+response.impacted.map(rc=>rc.label+' ('+(rc.state==='tested'?t('testata','tested'):t('verifica pendente','pending verification'))+')').join(', ');
                     }catch(e){status.textContent=e instanceof Error?e.message:String(e);}finally{action.disabled=false;}
-                });row.append(' ',action);
+                });row.append(action);
             }
             node.append(row);
         }
@@ -74,10 +76,8 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
             status.textContent=cards.childElementCount?'':t('Nessun candidato verificato. Puoi configurare una versione candidata nelle impostazioni del progetto.','No verified candidates. You can configure a release candidate in project settings.');
         }catch(e){if(token===serial)status.textContent=e instanceof Error?e.message:String(e);}
     }
-    const heading=el('div',''), actions=el('div','');
-    heading.className='git-row'; actions.className='git-actions';
-    actions.append(button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)));
-    heading.append(el('h2',t('Candidati e moduli condivisi','Candidates and shared modules')),actions);
+    const heading=workspaceHeading(doc,'layers',t('Candidati e moduli condivisi','Candidates and shared modules'),
+        [[button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)),'refresh']]);
     more.hidden=true;
     root.append(heading,cards,more,status);
     void load(false);return root;

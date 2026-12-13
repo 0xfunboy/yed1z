@@ -691,7 +691,6 @@ body:has(.control-room-interface) { padding: 0; }
 .team-profile-panel .agent-role > .pill { align-self: flex-start; margin-block-start: 6px; }
 .control-room-shell .agent-assignment { align-items: stretch; gap: var(--room-gap); }
 .control-room-shell .agent-assignment select { flex: 1 1 auto; min-height: var(--room-control); padding: 4px 8px; }
-.control-room-shell .workspace-git .git-row .git-actions { margin: 0; gap: var(--room-gap); }
 :root[data-theme] .control-room-shell .catalog-toolbar { gap: var(--room-gap); margin-block: 0 8px; }
 :root[data-theme] .control-room-shell .page :is(.catalog-toolbar, .page-toolbar) { align-items: center; }
 :root[data-theme] .control-room-shell .page :is(.catalog-toolbar, .page-toolbar) :is(input:not([type=checkbox],[type=radio]), select, .button) {
