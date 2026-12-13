@@ -6,6 +6,8 @@ Il candidato `8d9aa665f469` dai sorgenti `693b3360025d` ha superato 1564 test, 7
 
 Installa il VSIX sulla macchina di lavoro e ricarica la finestra. La protezione locale vale in Manuale e in Automatica. Aggiungi le cartelle personali in `yed1z.protectedFolders`. Uno script nativo può aggirare il controllo dei comandi. Per bloccare i processi senza isolamento verificato abilita `yed1z.requireIsolatedCommands`. I runner SSH restano invariati.
 
+Il runtime `8d9aa665f469` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Consenso di VS Code provato con API simulate. Ricarica le finestre già aperte.
+
 **13 dicembre 2026 · Approvazioni locali per richiesta**
 
 Il candidato `e3916291fecd` dai sorgenti `095971b2f798` ha superato 1552 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-automatic-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
