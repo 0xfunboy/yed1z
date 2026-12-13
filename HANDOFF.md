@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Qwen4 sulla RTX 3090 e Cartella e Git**
+
+Il candidato `8aa5af3708d7` dai sorgenti `832a22dcdfc8` ha superato 1455 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-qwen4-gpu-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Qwen4 35B A3B usa la RTX 3090 di Server-Prod-GPU per chat Auto e pianificazione. La telemetria mostra il modello CUDA attivo e il catalogo conserva la priorità del 35B. **Cartella e Git** raccoglie i comandi nelle intestazioni e gli account nella scheda Git.
+
 **13 dicembre 2026 · Ritorno alle impostazioni della conversazione**
 
 Il candidato `12222d0f9340` dai sorgenti `2aa4dd04a2d3` ha superato 1453 test, 74 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-settings-back-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `12222d0f9340` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello è stato avviato e collaudato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
+Il runtime `12222d0f9340` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il nuovo VSIX è installato su 01-EVO-X3. Il pannello è stato avviato e collaudato anche dopo l’installazione, con un profilo VS Code isolato. Le finestre remote già aperte caricano il nuovo pacchetto al ricaricamento.
 
 La freccia **Indietro** riapre le impostazioni della stessa chat sulla voce scelta. Il menu viene ricostruito con i permessi correnti. Il cambio di conversazione e i collegamenti diretti mantengono separati i percorsi di navigazione. Guida aggiornata in italiano e inglese.
 

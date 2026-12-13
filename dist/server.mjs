@@ -3558,6 +3558,7 @@ var classifications = {
   "glm-5.3-flash": { tier: 7 },
   "glm-5.3-flash-abliterated": { tier: 7 },
   "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
+  "qwen4-35b-a3b-uncensored-gpu": { tier: 8 },
   "qwen38-uncensored-gufo": { tier: 6, fast: true },
   "qwen3.8-flash-next-iq3_s": { tier: 6 },
   "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
@@ -42902,6 +42903,14 @@ function explicitConversationTitle(value2) {
   );
   return title;
 }
+function activeAirewardModel(cuda, models) {
+  if (!cuda) return null;
+  if (cuda === "qwen") return "qwen38-strata";
+  if (cuda === "deepseek") return "ds41-strata";
+  if (cuda === "glm") return "glm-5.3-flash";
+  const names = new Set(models.filter((m) => m.providerId === "cuda-" + cuda && m.enabled && !m.archived).map((m) => m.model));
+  return names.size === 1 ? [...names][0] : null;
+}
 var Application = class {
   editorWorkspaces;
   config;
@@ -43433,7 +43442,7 @@ var Application = class {
         active_model: strix ?? cuda ?? active6[0]?.label ?? null,
         activeEngines: active6,
         active_strix: strix ?? null,
-        active_aireward: cuda === "qwen" ? "qwen38-strata" : cuda === "deepseek" ? "ds41-strata" : cuda === "glm" ? "glm-5.3-flash" : null,
+        active_aireward: activeAirewardModel(cuda, state.models),
         speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
         in_flight: this.inFlightCount,
         server_time: now(),

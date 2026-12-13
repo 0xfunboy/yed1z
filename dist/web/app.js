@@ -2712,6 +2712,7 @@
     "glm-5.3-flash": { tier: 7 },
     "glm-5.3-flash-abliterated": { tier: 7 },
     "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
+    "qwen4-35b-a3b-uncensored-gpu": { tier: 8 },
     "qwen38-uncensored-gufo": { tier: 6, fast: true },
     "qwen3.8-flash-next-iq3_s": { tier: 6 },
     "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
@@ -5395,6 +5396,27 @@
     select.focus();
   }
 
+  // web/ui/workspace-heading.ts
+  function workspaceHeading(doc, icon, title, actions) {
+    const header = doc.createElement("header");
+    header.className = "git-row";
+    const heading = doc.createElement("h2");
+    heading.append(createIcon(doc, icon), title);
+    const group = doc.createElement("div");
+    group.className = "git-actions";
+    for (const [button, symbol] of actions) {
+      const label = doc.createElement("span");
+      label.className = "sr-only";
+      label.textContent = button.textContent;
+      button.title = button.textContent;
+      button.className = "icon-button";
+      button.replaceChildren(createIcon(doc, symbol), label);
+      group.append(button);
+    }
+    header.append(heading, group);
+    return header;
+  }
+
   // web/workspace-git.ts
   function workspaceGitPanel(doc, api, options) {
     const t = (it, en) => options.language === "en" ? en : it;
@@ -5406,12 +5428,12 @@
       return node;
     }
     const panel = el("section", void 0, "workspace-git");
-    const execution = el("section", void 0, "git-section workspace-execution"), info = el("section", void 0, "git-section git-repository"), accounts = el("section", void 0, "git-section git-accounts"), feedback = el("p", "", "git-note");
+    const execution = el("section", void 0, "git-section workspace-execution"), info = el("section", void 0, "git-section git-repository"), feedback = el("p", "", "git-note");
     const overview = el("div", void 0, "git-overview");
     overview.append(execution, info);
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    panel.append(overview, feedback, accounts);
+    panel.append(overview, feedback);
     const project = options.project;
     const chat = options.conversationId !== void 0 || options.chatPath !== void 0 || options.expectedWorkspace !== void 0 || options.scoped !== void 0;
     const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project?.id ?? "") + "/git";
@@ -5444,29 +5466,33 @@
       return { wrap, input };
     }
     const message = (text) => el("p", text, "git-note");
+    const repositoryHeading = (actions = []) => workspaceHeading(doc, "git", t("Repository Git", "Git repository"), actions);
     function renderExecution() {
       execution.hidden = !project;
       if (!project) return;
       const context = options.execution?.projectId === project.id ? options.execution : void 0, target = context?.target;
-      const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
-      if (options.onOpenServers) toolbar.append(button(t("Apri server", "Open servers"), options.onOpenServers));
-      heading.append(el("h2", t("Server e cartella di lavoro", "Execution server and working folder")), toolbar);
+      const heading = workspaceHeading(
+        doc,
+        "server",
+        t("Server e cartella di lavoro", "Execution server and working folder"),
+        options.onOpenServers ? [[button(t("Apri server", "Open servers"), options.onOpenServers), "arrow"]] : []
+      );
       const list = el("dl", void 0, "git-details");
-      function metric(label2, value) {
-        const box = el("div"), valueNode = el("dd", value);
+      function metric(label2, value, cls) {
+        const box = el("div"), valueNode = el("dd", value, cls);
         valueNode.title = value;
         box.append(el("dt", label2), valueNode);
         list.append(box);
       }
       const label = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project.targetId : void 0);
-      metric(t("Server di esecuzione", "Execution server"), label ?? t("Non configurato", "Not configured"));
-      if (chat) metric(t("Cartella della chat", "Chat folder"), options.chatPath || "\u2014");
-      else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")));
+      metric("Server", label ?? t("Non configurato", "Not configured"));
+      if (chat) metric(t("Cartella della chat", "Chat folder"), options.chatPath || "\u2014", "git-path");
+      else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")), "git-path");
       if (target?.kind === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
       else if (target?.kind === "ssh") {
         const observation2 = context?.inspection?.targetId === target.id ? context.inspection : void 0;
         const status = !observation2 ? t("SSH non ancora verificato", "SSH has not been checked yet") : (observation2.issue ? t("Verifica SSH non riuscita", "SSH check failed") : t("Runner SSH raggiunto", "SSH runner reached")) + " \xB7 " + new Date(observation2.checkedAt).toLocaleString(options.language) + " \xB7 " + observation2.durationMs + " ms";
-        metric(t("Ultima verifica del collegamento", "Last connection check"), status);
+        metric(observation2 ? t("Ultima verifica", "Last connection check") : t("Collegamento", "Connection"), status);
       }
       execution.append(heading, list);
       if (!chat && target?.kind === "ssh") execution.append(message(t(
@@ -5592,16 +5618,15 @@
     };
     async function load() {
       if (!project) {
-        info.replaceChildren(message(t("Seleziona o crea un progetto per il workspace.", "Select or create a project to configure its workspace.")));
-        accounts.hidden = true;
+        info.replaceChildren(repositoryHeading(), message(t("Seleziona o crea un progetto per il workspace.", "Select or create a project to configure its workspace.")));
         return;
       }
       if (chat && (!options.conversationId || !options.expectedWorkspace || !options.chatPath)) {
-        info.replaceChildren(message(t("Riapri la conversazione per verificare la cartella di lavoro.", "Reopen the conversation to verify its working folder.")));
+        info.replaceChildren(repositoryHeading(), message(t("Riapri la conversazione per verificare la cartella di lavoro.", "Reopen the conversation to verify its working folder.")));
         return;
       }
       if (chat && !project.targetId) {
-        info.replaceChildren(message(t("Per questa cartella usa il controllo del codice sorgente di VS Code.", "Use VS Code Source Control for this folder.")));
+        info.replaceChildren(repositoryHeading(), message(t("Per questa cartella usa il controllo del codice sorgente di VS Code.", "Use VS Code Source Control for this folder.")));
         return;
       }
       try {
@@ -5611,26 +5636,26 @@
       } catch (error) {
         state = void 0;
         observation = void 0;
-        accounts.hidden = true;
-        accounts.replaceChildren();
-        info.replaceChildren(button(t("Riprova", "Retry"), load));
+        info.replaceChildren(repositoryHeading([[button(t("Riprova", "Retry"), load), "refresh"]]));
         throw error;
       }
     }
     function render(s) {
-      const heading = el("div", void 0, "git-row"), toolbar = el("div", void 0, "git-actions");
-      toolbar.append(button(t("Aggiorna stato", "Refresh status"), async () => {
+      const c2 = s.checkout;
+      const toolbar = [];
+      if (!options.scoped && c2.state !== "repository" && options.onBrowseRepositories)
+        toolbar.push([button(t("Sfoglia repository", "Browse repositories"), options.onBrowseRepositories), "folder"]);
+      toolbar.push([button(t("Aggiorna stato", "Refresh status"), async () => {
         observation = void 0;
         await load();
-      }));
-      heading.append(el("h2", t("Repository Git", "Git repository")), toolbar);
+      }), "refresh"]);
+      const heading = repositoryHeading(toolbar);
       const list = el("dl", void 0, "git-details");
       function metric(label, value) {
         const box = el("div");
         box.append(el("dt", label), el("dd", value || "\u2014"));
         list.append(box);
       }
-      const c2 = s.checkout;
       if (c2.state === "repository") {
         metric(t("Ramo", "Branch"), c2.branch);
         metric(t("Commit locale", "Local commit"), c2.head?.slice(0, 12));
@@ -5638,11 +5663,10 @@
         metric(t("File locali", "Local files"), c2.dirty ? c2.changedFiles ? t(`${c2.changedFiles} modificati`, `${c2.changedFiles} changed`) : t("Modifiche presenti", "Local changes") : t("Puliti", "Clean"));
         if (c2.ahead !== void 0 && c2.behind !== void 0) metric(t("Rispetto all\u2019ultimo fetch", "Compared with last fetch"), t(`${c2.ahead} avanti \xB7 ${c2.behind} indietro`, `${c2.ahead} ahead \xB7 ${c2.behind} behind`));
       }
+      const accountsOpen = !!info.querySelector(".git-accounts > details[open]");
       info.replaceChildren(heading, list);
       if (c2.repository) info.append(message(c2.repository));
-      const accountsOpen = accounts.querySelector("details")?.open ?? false;
-      accounts.hidden = !s.canSync;
-      accounts.replaceChildren();
+      const accounts = el("div", void 0, "git-accounts");
       const selected = s.profiles.find((p) => p.id === s.selectedProfileId);
       if (s.canSync) {
         const settings = el("details");
@@ -5687,21 +5711,20 @@
         const reason = reasons[c2.reason];
         info.append(message(reason ? t(...reason) : t("Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.", "Git inspection unavailable. Check the server, runner and directory, then refresh status.")));
       }
-      const tools = el("div", void 0, "git-actions");
-      info.append(tools);
+      const tools = el("div", void 0, "git-operations");
       const run = async (action, body = {}) => {
         const response = await post("sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
         observation = void 0;
         await load();
         feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
       };
-      if (!options.scoped && c2.state !== "repository" && options.onBrowseRepositories) {
-        tools.append(button(t("Sfoglia repository", "Browse repositories"), options.onBrowseRepositories));
-      }
+      if (!options.scoped && c2.state === "empty" && !c2.reason)
+        info.append(message(t("La cartella \xE8 vuota.", "This folder is empty.")));
       if (selected && c2.state === "empty") {
         const url = field(t("URL HTTPS del repository", "Repository HTTPS URL"), "url"), branch = field(t("Ramo esistente", "Existing branch"), "text", "main");
-        const clone = el("details");
-        clone.append(el("summary", t("Clona un nuovo repository", "Clone a new repository")), url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+        const clone = el("details"), fields = el("div", void 0, "git-clone");
+        fields.append(url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+        clone.append(el("summary", t("Clona un nuovo repository", "Clone a new repository")), fields);
         tools.append(clone);
       } else if (!options.scoped && c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
       else if (selected && c2.state === "repository" && c2.repository) {
@@ -5716,12 +5739,14 @@
           const pull = button(t("Ricevi \xB7 fast-forward", "Pull \xB7 fast-forward"), () => run("pull"));
           const push = button(t("Pubblica commit\u2026", "Push commit\u2026"), () => {
             const box = el("div", void 0, "git-confirm");
-            box.append(
-              message(selected.label + " \xB7 " + c2.repository + " \xB7 " + c2.branch + " \xB7 " + (remoteHead.slice(0, 12) || t("Nuovo ramo remoto", "New remote branch")) + " \u2192 " + c2.head?.slice(0, 12)),
-              button(t("Conferma push", "Confirm push"), () => run("push", { expectedRemoteHead: remoteHead, confirm: true })),
-              button(t("Annulla", "Cancel"), () => render(s))
-            );
+            const confirm = button(t("Conferma push", "Confirm push"), () => run("push", { expectedRemoteHead: remoteHead, confirm: true }));
+            const cancel = button(t("Annulla", "Cancel"), () => {
+              box.replaceWith(push);
+              push.focus();
+            });
+            box.append(message(selected.label + " \xB7 " + c2.repository + " \xB7 " + c2.branch + " \xB7 " + (remoteHead.slice(0, 12) || t("Nuovo ramo remoto", "New remote branch")) + " \u2192 " + c2.head?.slice(0, 12)), cancel, confirm);
             push.replaceWith(box);
+            cancel.focus();
           });
           pull.disabled = !!c2.dirty || !remoteHead || remoteHead === c2.head;
           push.disabled = !!c2.dirty || remoteHead === c2.head || !!c2.splitPushUrl;
@@ -5730,8 +5755,8 @@
         }
       }
       if (c2.recentCommits?.length) {
-        const history = el("section", void 0, "git-commits"), rows = el("ol");
-        history.append(el("h3", t("Commit recenti", "Recent commits")), rows);
+        const history = el("details", void 0, "git-commits"), rows = el("ol");
+        history.append(el("summary", t("Commit recenti", "Recent commits") + " \xB7 " + c2.recentCommits.length), rows);
         for (const commit of c2.recentCommits) {
           const row = el("li");
           row.append(el("code", commit.id.slice(0, 10)), el("span", commit.subject), el("time", new Date(commit.date).toLocaleDateString(options.language)));
@@ -5746,16 +5771,19 @@
           const row = el("li", op.action + " \xB7 " + op.branch + " \xB7 " + op.status + " \xB7 " + op.expected.slice(0, 12));
           if (op.status === "uncertain" && selected) {
             const note = field(t("Evidenza dell\u2019ispezione", "Inspection evidence"));
-            row.append(note.wrap, button(t("Conferma arresto e verifica commit", "Confirm executor stopped and check commit"), () => run("reconcile", { operationId: op.id, executorStopped: true, note: note.input.value })));
+            const actions = el("div", void 0, "git-reconcile");
+            actions.append(note.wrap, button(t("Conferma arresto e verifica commit", "Confirm executor stopped and check commit"), () => run("reconcile", { operationId: op.id, executorStopped: true, note: note.input.value })));
+            row.append(actions);
           }
           rows.append(row);
         }
         info.append(history);
       }
+      if (tools.childElementCount) info.append(tools);
+      if (s.canSync) info.append(accounts);
     }
     renderExecution();
-    info.append(message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
-    accounts.hidden = true;
+    info.append(repositoryHeading(), message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
     void load().catch((error) => {
       feedback.textContent = error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.");
     });
@@ -5879,7 +5907,9 @@
       for (const m of b.modules) {
         const state = item.moduleStates.find((s) => s.module === m.name);
         const text = state.state === "tested" ? t("Testato", "Tested") : state.state === "update-available" ? t("Nuova versione da integrare", "New version pending integration") : t("Origine non accessibile", "Origin unavailable");
-        const row = el("p", m.name + " \xB7 " + m.path + " \xB7 " + m.objectId.slice(0, 12) + " \xB7 " + text);
+        const row = el("div", "");
+        row.className = "rc-module";
+        row.append(el("p", m.name + " \xB7 " + m.path + " \xB7 " + m.objectId.slice(0, 12) + " \xB7 " + text));
         if (canPublish && item.promotedRef && m.originProjectId === project.id) {
           const action = button(t("Pubblica versione modulo", "Publish module version"), async () => {
             action.disabled = true;
@@ -5893,7 +5923,7 @@
               action.disabled = false;
             }
           });
-          row.append(" ", action);
+          row.append(action);
         }
         node.append(row);
       }
@@ -5916,11 +5946,12 @@
         if (token === serial) status.textContent = e instanceof Error ? e.message : String(e);
       }
     }
-    const heading = el("div", ""), actions = el("div", "");
-    heading.className = "git-row";
-    actions.className = "git-actions";
-    actions.append(button(t("Aggiorna candidati", "Refresh candidates"), () => void load(false)));
-    heading.append(el("h2", t("Candidati e moduli condivisi", "Candidates and shared modules")), actions);
+    const heading = workspaceHeading(
+      doc,
+      "layers",
+      t("Candidati e moduli condivisi", "Candidates and shared modules"),
+      [[button(t("Aggiorna candidati", "Refresh candidates"), () => void load(false)), "refresh"]]
+    );
     more.hidden = true;
     root.append(heading, cards, more, status);
     void load(false);
