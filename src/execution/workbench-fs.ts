@@ -1,10 +1,10 @@
 import path from 'node:path';
 import os from 'node:os';
 import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
-import type { Stats } from 'node:fs';
+import type { Dirent, Stats } from 'node:fs';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
 import { WORKBENCH_TRASH, Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
-import type { DirectoryListing, ServerAttestation, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
+import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
 import { AppError, assert } from '../util.ts';
 
 /** Shared with the extension host. Hostnames and SSH aliases are never identity proof. */
@@ -68,8 +68,17 @@ export async function executeWorkbenchTrash(request: ExecutionRequest): Promise<
 
 const scanIgnored = new Set(['node_modules', 'vendor', 'dist', 'build', 'artifacts', 'coverage', '.git', '.next', '.venv', 'venv', '__pycache__']);
 
-async function scan(workspace: Workspace, mode: { repositories: true } | { query: string }, reserved: (absolute: string) => boolean): Promise<WorkbenchScan> {
+// Use the parent directory's entry only. Never open, stat or follow a restricted child.
+function describeEntry(entry: Dirent, full: string, relative: string): WorkbenchDirectoryEntry {
+    const restriction = entry.isSymbolicLink() ? 'symlink' :
+        !entry.isDirectory() && !entry.isFile() ? 'special' :
+        workbenchProtectedPath(relative) ? 'protected' : undefined;
+    return {name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file', ...(restriction && {restriction})};
+}
+
+async function scan(workspace: Workspace, mode: { repositories: true } | { query: string; view?: 'explorer' }, reserved: (absolute: string) => boolean): Promise<WorkbenchScan> {
     const repositories = 'repositories' in mode && mode.repositories === true;
+    const explorer = !repositories && 'view' in mode && mode.view === 'explorer';
     const query = 'query' in mode && typeof mode.query === 'string' ? mode.query.trim().toLocaleLowerCase() : '';
     assert(repositories || query.length >= 2 && query.length <= 120, 400, 'FILE_QUERY', 'Inserisci almeno due caratteri del nome.');
     const entries: WorkbenchScan['entries'] = [];
@@ -94,14 +103,19 @@ async function scan(workspace: Workspace, mode: { repositories: true } | { query
             if (++examined > 12_000 || entries.length >= 100) { truncated = true; break; }
             // Workspace.resolve takes slash-separated paths even on Windows.
             const item = path.posix.join(relative, entry.name), full = path.join(absolute, entry.name);
-            if (entry.isSymbolicLink() || reserved(full) || workbenchProtectedPath(item)) continue;
+            if (reserved(full)) continue;
+            const child = describeEntry(entry,full,item);
+            const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
+            if (child.restriction) {
+                if (explorer && matches) entries.push(child);
+                continue;
+            }
             if (scanIgnored.has(entry.name.toLowerCase())) {
+                if (explorer && matches) entries.push(child);
                 if (!repositories) truncated = true;
                 continue;
             }
-            if (!repositories && (entry.isFile() || entry.isDirectory()) && entry.name.toLocaleLowerCase().includes(query)) {
-                entries.push({name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file'});
-            }
+            if (matches) entries.push(child);
             if (entry.isDirectory()) {
                 if (depth < 5 && directories.length <= 600) directories.push({relative: item, depth: depth + 1});
                 else truncated = true;
@@ -158,13 +172,16 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
                 checkedAt: new Date().toISOString(), directoryIdentity: directoryIdentity(before),
                 runnerStateDirectory:journal,runnerGeneration:request.target.runnerGeneration||1,resourceMachineId:request.target.resourceMachineId||'local:'+os.hostname()};
         } else {
+            const explorer = operation.kind === 'browse-directory' && operation.view === 'explorer';
             const entries: DirectoryListing['entries'] = []; let omitted = 0, count = 0;
             for await (const entry of await opendir(resolved)) {
                 request.signal.throwIfAborted();
                 assert(++count <= 20000, 413, 'DIRECTORY_LARGE', 'Directory con oltre 20.000 elementi: scegli una sottocartella.');
                 const entryPath = path.join(resolved, entry.name), entryRelative = path.relative(root, entryPath);
-                if (entry.isSymbolicLink() || workbenchProtectedPath(entryRelative) || reserved(entryPath) || (!entry.isDirectory() && !entry.isFile())) { omitted++; continue; }
-                entries.push({name: entry.name, path: entryPath, kind: entry.isDirectory() ? 'directory' : 'file'});
+                if (reserved(entryPath)) { if (!explorer) omitted++; continue; }
+                const child = describeEntry(entry,entryPath,entryRelative);
+                if (child.restriction && !explorer) { omitted++; continue; }
+                entries.push(child);
             }
             entries.sort((a,b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || a.name.localeCompare(b.name, 'en'));
             const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries]));

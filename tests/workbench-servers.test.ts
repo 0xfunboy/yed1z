@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { createServer as createSocket } from 'node:net';
 import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile, rename } from 'node:fs/promises';
 import os, { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -251,6 +252,49 @@ test('HTTP explorer exposes real directories, protects secrets and symlinks, sep
     assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
 });
 
+test('Explorer lists restricted names and searches without opening children, resolving links or exposing the journal', async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    const view=server+'/tree?view=explorer';
+    assert.equal((await f.api(f.owner.token,view)).status,404);
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const journal=path.join(f.root,'journal');
+    await mkdir(journal);
+    f.config.targets[0].runnerStateDirectory=journal;
+    await symlink(path.join(f.directory,'unlisted-target'),path.join(f.root,'broken'));
+    const socket=createSocket();
+    await new Promise<void>((resolve,reject)=>socket.once('error',reject).listen(path.join(f.root,'example.sock'),resolve));
+    try {
+        const {status,data}=await f.api<DirectoryListing>(f.viewer.token,view);
+        assert.equal(status,200);
+        assert.equal(data.omitted,0);
+        assert.deepEqual(Object.fromEntries(data.entries.map(row=>[row.name,row.restriction ?? row.kind])),{
+            repo:'directory',empty:'directory','.ssh':'protected','.local':'protected','.bash_history':'protected',
+            innocent:'symlink',broken:'symlink','example.sock':'special'
+        });
+        assert.equal(data.entries.find(row=>row.name==='.ssh')?.kind,'directory');
+        for (const entry of data.entries.filter(row=>row.restriction))
+            assert.deepEqual(Object.keys(entry).sort(),['kind','name','path','restriction']);
+        assert.doesNotMatch(JSON.stringify(data),/unlisted-target|TOKEN|journal/);
+        for (const row of data.entries.filter(row=>row.restriction)) {
+            const query=server+'/files/find?view=explorer&q='+encodeURIComponent(row.name);
+            assert.deepEqual((await f.api<WorkbenchScan>(f.viewer.token,query)).data.entries,[row]);
+        }
+        assert.deepEqual((await f.api<WorkbenchScan>(f.viewer.token,server+'/files/find?view=explorer&q=config')).data.entries,[]);
+        for (const name of ['.ssh','innocent','broken','journal'])
+            assert.notEqual((await f.api(f.viewer.token,view+'&path='+encodeURIComponent(path.join(f.root,name)))).status,200);
+        assert.equal((await f.api(f.viewer.token,server+'/file?view=explorer&path='+encodeURIComponent(path.join(f.root,'.bash_history')))).status,403);
+        const project={...f.project(),targetId:'local',workspace:'repo'};
+        f.store.put('project',project);
+        await writeFile(path.join(f.root,'repo','.env'),'private');
+        const files='/api/projects/'+project.id+'/files';
+        const result=(await f.api<DirectoryListing>(f.owner.token,files+'?view=explorer')).data;
+        const found=(await f.api<WorkbenchScan>(f.owner.token,files+'/find?view=explorer&q=.env')).data;
+        assert.equal(found.entries[0].restriction,'protected');
+        assert.deepEqual(found.entries,result.entries.filter(row=>row.name==='.env'));
+        assert.deepEqual((await f.api<WorkbenchScan>(f.owner.token,files+'/find?q=.env')).data.entries,[]);
+    } finally { await new Promise<void>(resolve=>socket.close(()=>resolve())); }
+});
+
 test('repository discovery and name search use real paths; trash needs authorization and the current file identity', async t=>{
     const f=await fixture(t); await f.grant({memberIds:[f.viewer.user.id]});
     const repo=path.join(f.root,'repo');
@@ -363,6 +407,15 @@ test('home namespaces cannot be bound as a whole; journal stays hidden and pagin
     const route=server+'?path='+encodeURIComponent(path.join(f.root,'empty'));
     const page=await f.api<DirectoryListing>(f.owner.token,route);assert.equal(page.data.entries.length,200);assert.ok(page.data.nextCursor);
     assert.equal((await f.api<DirectoryListing>(f.owner.token,route+'&cursor='+page.data.nextCursor)).data.entries.length,5);
+    await writeFile(path.join(f.root,'empty','zzz.key'),'test');
+    const explorer=route+'&view=explorer';
+    const first=(await f.api<DirectoryListing>(f.owner.token,explorer)).data;
+    const last=(await f.api<DirectoryListing>(f.owner.token,explorer+'&cursor='+first.nextCursor)).data;
+    assert.equal(first.entries.length,200);
+    assert.equal(last.entries.length,6);
+    assert.equal(last.entries.at(-1)?.restriction,'protected');
+    assert.equal(new Set([...first.entries,...last.entries].map(entry=>entry.name)).size,206);
+    assert.equal((await f.api(f.owner.token,route+'&cursor='+first.nextCursor)).status,409);
     await writeFile(path.join(f.root,'empty','another.txt'),'x');assert.equal((await f.api(f.owner.token,route+'&cursor='+page.data.nextCursor)).status,409);
 });
 

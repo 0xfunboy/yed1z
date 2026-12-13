@@ -10,6 +10,9 @@ test('native workbench paths accept registered server IDs and bounded folder que
     '/api/workbench/servers/configured%3Alocal-fixture/repositories',
     '/api/workbench/servers/configured%3Alocal-fixture/conversations?scope=mine&limit=24',
     '/api/workbench/servers/configured%3Alocal-fixture/files/find?q=readme&path=%2Fwork',
+    '/api/workbench/servers/configured%3Aremote/tree?path=%2Fwork&view=explorer&cursor=YWJj',
+    '/api/workbench/servers/srv_one/files/find?q=readme&view=explorer',
+    '/api/projects/p1/files?path=&view=explorer','/api/projects/p1/files/find?q=readme&view=explorer',
     '/api/workbench/servers/desktop/conversations?scope=team&device='+'a'.repeat(64),
     '/api/workbench/servers/desktop/conversations?scope=mine&archived=1&device='+'b'.repeat(64),
     '/api/workbench/servers/configured%3Aone/conversations?limit=24&scope=mine&archived=1',
@@ -23,6 +26,9 @@ test('native workbench paths accept registered server IDs and bounded folder que
     '/api/workbench/servers/archive/conversations?device='+'a'.repeat(64),
     '/api/conversations?archived=1',
     '/api/workbench/servers/configured%3Ab/files/find?q=readme&path=..%2Fhome',
+    '/api/workbench/servers/configured%3Ab/file?path=README.md&view=explorer',
+    '/api/workbench/servers/srv_one/tree?view=unknown','/api/projects/p1/files?view=explorer&view=explorer',
+    '/api/projects/p1/file?path=src&view=explorer','/api/projects/p1/files/find?q=readme&view=unknown',
     '/api/projects/p1/files?path=src&path=etc','/api/projects/p1/file?path=%00','/api/other%3Apath',
     '/api/workbench/servers/configured%3Acuda/tree?redirect=https%3A%2F%2Fevil.invalid'])assert.throws(()=>apiPath(value));
 });

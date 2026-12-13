@@ -427,6 +427,12 @@ test('server conversations reuse a verified personal root and keep legacy direct
     assert.equal(tree.status,200);assert.ok(!tree.data.entries.some(entry=>entry.path === secret));
     const find=await f.api<{entries:{name:string}[]}>(owner.token,route+'/files/find?q=report');
     assert.equal(find.status,200);assert.deepEqual(find.data.entries.map(entry=>entry.name),['public-report.txt']);
+    await writeFile(path.join(secret,'.env.report'),'private');
+    const explorerTree=await f.api<typeof tree.data>(owner.token,route+'/tree?view=explorer&path='+encodeURIComponent(parent));
+    assert.equal(explorerTree.status,200);
+    assert.ok(!explorerTree.data.entries.some(entry=>entry.path === secret));
+    const explorerFind=await f.api<typeof find.data>(owner.token,route+'/files/find?view=explorer&q=report');
+    assert.deepEqual(explorerFind.data.entries.map(entry=>entry.name),['public-report.txt']);
     assert.equal((await f.api(owner.token,route+'/files/find?q=report&path='+encodeURIComponent(secret))).status,404);
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'read_file',{path:path.join(secret,'private-report.txt')}));
     assert.throws(()=>f.app.workbench.inspectConversationTool(owner.user,mine,'search_files',{directory:'.'}));

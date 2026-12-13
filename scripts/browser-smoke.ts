@@ -481,8 +481,19 @@ try {
                 assert.deepEqual(groups,{boxed:true,alignedRight:true,separated:true,actions:5,fullPath:serverRoot});
                 assert.equal(await ui.locator('.sidebar-project-context').evaluate((node:HTMLElement)=>getComputedStyle(node).borderBlockEndWidth),'0px');
                 const tree = ui.locator('#wb-context-panel [role="tree"]');
-                await tree.getByText('1 voce esclusa · percorsi protetti, link simbolici o file speciali.',{exact:true}).waitFor();
-                assert.equal(await tree.locator('[role="treeitem"]').filter({hasText:'.ssh'}).count(),0);
+                const protectedRow = tree.getByRole('treeitem',{name:'.ssh · cartella protetta · solo copia percorso',exact:true});
+                await protectedRow.waitFor();
+                assert.equal(await protectedRow.getAttribute('aria-expanded'),null);
+                assert.equal(await protectedRow.locator('[data-icon="lock"]').count(),1);
+                assert.equal(await tree.locator('.wb-help').count(),0);
+                const menu = ui.locator('.wb-context-menu');
+                const rowBox = await protectedRow.boundingBox();
+                assert.ok(rowBox);
+                await ui.mouse.click(rowBox.x+rowBox.width/2,rowBox.y+rowBox.height/2,{button:'right'});
+                await menu.waitFor();
+                assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Copia percorso','Copia percorso dalla root']);
+                await ui.keyboard.press('Escape');
+                await menu.waitFor({state:'detached'});
                 const emptySpace = await tree.evaluate((element: HTMLElement) => {
                     const box = element.getBoundingClientRect();
                     const last = element.lastElementChild!.getBoundingClientRect();
@@ -492,7 +503,6 @@ try {
                 });
                 assert.ok(emptySpace.free>=64 && emptySpace.reachesBottom, JSON.stringify(emptySpace));
                 await tree.click({button:'right',position:{x:emptySpace.x,y:emptySpace.y}});
-                const menu = ui.locator('.wb-context-menu');
                 await menu.getByRole('menuitem',{name:'Nuovo file…',exact:true}).waitFor();
                 const menuBounds = await menu.boundingBox();
                 assert.ok(menuBounds && menuBounds.width<=240 && menuBounds.height<=220, JSON.stringify(menuBounds));
@@ -681,7 +691,7 @@ try {
                     deliveryToastVerified = true;
                 }
                 return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified,
-                    explorerFullHeightMenu:true,folderScopeVerified:true,protectedEntriesExplained:true,
+                    explorerFullHeightMenu:true,folderScopeVerified:true,protectedNamesVisible:true,protectedMenuCopyOnly:true,
                     conversationTools:shared, settingsBackRestoresFocus:true, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
         });

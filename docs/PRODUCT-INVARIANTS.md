@@ -147,6 +147,8 @@ La navigazione rapida offre Conversazioni, Esplora file e Controllo sorgente. Im
 
 Nell’Explorer il selettore del server e i due riquadri di percorso e azioni sono separati da uno spazio. Le azioni del tasto destro occupano una colonna dimensionata sulla voce più lunga. Sono raggiungibili anche con Maiusc+F10 e i tasti di navigazione.
 
+L’albero e la ricerca per nome di **Esplora file** mostrano le singole voci della cartella autorizzata anche quando sono protette, collegamenti simbolici o file speciali. Per queste voci sono disponibili solo il nome, il tipo e la copia del percorso. I link non vengono seguiti. Restano esclusi lo stato interno del runner e le cartelle private senza accesso. I selettori di cartella e gli strumenti degli agenti conservano i filtri di lettura.
+
 Durante l’avvio entrambi i client mostrano il caricamento fino a quando la prima schermata è pronta. Dalla Home si sceglie un server. Lo storico mostra le conversazioni personali e condivise accessibili su quella macchina. L’Explorer legge la radice autorizzata anche prima di avviare una chat. Se l’utente può vedere la macchina ma la cartella iniziale è riservata, il client spiega la limitazione e mantiene consultabile lo storico. Le operazioni sui file verificano nuovamente i permessi sulla destinazione al momento dell’uso.
 
 Dallo storico del server si torna al catalogo con la freccia Indietro della barra superiore. La pagina usa la cartella iniziale del server senza mostrare un selettore di radici.

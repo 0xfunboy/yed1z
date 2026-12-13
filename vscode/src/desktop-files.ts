@@ -35,8 +35,8 @@ export async function desktopFiles(root: string, action: unknown, relativePath: 
         const result = await executeWorkbenchRead({
             target:{id:'desktop',nodeId:'editor',kind:'local',workspaceRoot:root,commands:[]},
             signal, approve:async () => false,
-            operation:action === 'list' ? {kind:'browse-directory',path:relativePath || '.',cursor}
-                : {kind:'scan-workbench',query:relativePath},
+            operation:action === 'list' ? {kind:'browse-directory',path:relativePath || '.',cursor,view:'explorer'}
+                : {kind:'scan-workbench',query:relativePath,view:'explorer'},
         });
         if (action === 'list') return result.data as DirectoryListing;
         const scan = result.data as WorkbenchScan;

@@ -180,13 +180,51 @@ test('workbench browses absolute directory responses using relative project API 
   assert.equal(f.root.querySelector('.wb-code')?.textContent,'<script>not executed</script>\nhello'); assert.equal(f.root.querySelector('.wb-code script'),null);
   assert.equal(input.value,'unsent draft'); assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'file');
   f.button('Chat',f.root.querySelector('#wb-document-tabs')!).click(); assert.equal(input.value,'unsent draft');
-  f.button('src').click(); await tick(); assert.equal(f.calls.at(-1)?.path,'/api/projects/p1/files?path=src');
+  f.button('src').click(); await tick(); assert.equal(f.calls.at(-1)?.path,'/api/projects/p1/files?path=src&view=explorer');
 });
 test('workbench file context menu copies absolute or relative path and supports keyboard tree navigation',async t=>{
   const f=setup(t,()=>listing);await tick(); const row=f.button('src');
   row.focus();row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));assert.equal(f.dom.window.document.activeElement?.textContent,'README.md');
   row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true})); f.button('Copia percorso').click(); assert.equal(f.copied.at(-1),'/home/dev/app/src');
   row.dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));f.button('Copia percorso dalla root').click();assert.equal(f.copied.at(-1),'src');
+});
+test('Explorer shows restricted names and keeps copy and keyboard navigation without opening entries', async t => {
+  const entries = [
+    {name:'.ssh',kind:'directory',restriction:'protected',icon:'lock',label:'cartella protetta'},
+    {name:'.env',kind:'file',restriction:'protected',icon:'lock',label:'file protetto'},
+    {name:'alias',kind:'file',restriction:'symlink',icon:'link',label:'collegamento simbolico'},
+    {name:'data.sock',kind:'file',restriction:'special',icon:'info',label:'file speciale'},
+  ];
+  const f = setup(t, () => ({...listing,entries:entries.map(e=>({...e,path:listing.path+'/'+e.name}))}));
+  await tick();
+  assert.match(f.calls.at(-1)!.path,/view=explorer/);
+  const reads = f.calls.length;
+  for (const entry of entries) {
+    const row = f.button(entry.name);
+    assert.equal(row.getAttribute('aria-label'),entry.name+' · '+entry.label+' · solo copia percorso');
+    assert.equal(row.hasAttribute('aria-expanded'),false);
+    assert.ok(row.querySelector('[data-icon="'+entry.icon+'"]'));
+    row.focus();
+    row.click();
+    row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+    row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));
+    const menu = f.root.querySelector('.wb-context-menu')!;
+    assert.deepEqual([...menu.querySelectorAll('button')].map(b=>b.textContent),['Copia percorso','Copia percorso dalla root']);
+    f.button('Copia percorso dalla root',menu).click();
+    assert.equal(f.copied.at(-1),entry.name);
+    assert.equal(f.dom.window.document.activeElement,row);
+  }
+  f.button('data.sock').dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+  assert.equal(f.dom.window.document.activeElement,f.button('.ssh'));
+  assert.equal(f.calls.length,reads);
+  assert.equal(f.root.querySelector('.wb-file-tree .wb-help'),null);
+});
+test('an older server runner gets a single actionable partial listing message', async t => {
+  const f = setup(t, () => ({...listing,entries:[],omitted:15}));
+  await tick();
+  const tree = f.root.querySelector('.wb-file-tree')!;
+  assert.equal(tree.querySelectorAll('.wb-help').length,1);
+  assert.match(tree.textContent ?? '',/Aggiorna il runner del server/);
 });
 test('workbench keeps the file context menu inside the compact sidebar and handles its own Escape', async t => {
   const f = setup(t, () => listing);
@@ -224,6 +262,7 @@ test('workbench postpones a queued search when the sidebar is closed and drops i
   await Promise.resolve();
   assert.equal(searches().length, 1);
   assert.match(searches()[0]!.path, /q=readme/);
+  assert.match(searches()[0]!.path, /view=explorer/);
 
   search.value = 'stale';
   search.dispatchEvent(new f.dom.window.Event('input'));
@@ -417,6 +456,7 @@ test('Connect opens the exact SSH server through the coordinator and previews it
   assert.equal(requests[0]?.method,'POST');
   assert.equal(requests[0]?.path,'/api/workbench/servers/srv/verify');
   assert.match(requests[1]?.path ?? '',/\/srv\/tree\?/);
+  assert.doesNotMatch(requests[1]?.path ?? '',/view=explorer/);
   assert.match(dialog.textContent ?? '',/Connesso via SSH/);
   f.button('README.md',dialog).click();await tick();
   assert.equal(dialog.querySelector('pre')?.textContent,'remote receipt');

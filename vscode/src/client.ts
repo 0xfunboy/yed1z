@@ -27,7 +27,8 @@ export function apiPath(raw:unknown):string{
     const filesQuery=filesPath&&uniqueKeys&&fields.every(field=>{
       const value=params.get(field)!;
       return field==='path'&&value.length<=4096&&!/[\\\x00-\x1f\x7f]/.test(value)&&!value.split('/').includes('..') ||
-        field==='cursor'&&/^[a-zA-Z0-9_-]{1,4096}$/.test(value);
+        field==='cursor'&&/^[a-zA-Z0-9_-]{1,4096}$/.test(value) ||
+        field==='view'&&value==='explorer'&&!url.pathname.endsWith('/file');
     });
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get('hash') ?? '')
       && fields.every(field => field === 'hash' || field === 'historical' && params.get(field) === 'true' ||
@@ -39,6 +40,7 @@ export function apiPath(raw:unknown):string{
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
     const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname)
       && uniqueKeys && !!params.get('q') && fields.every(field => field === 'q' && params.get(field)!.length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)!) ||
+        field === 'view' && params.get(field) === 'explorer' ||
         field === 'path' && url.pathname.startsWith('/api/workbench/servers/') && params.get(field)!.length <= 4096 &&
         !/[\\\x00-\x1f\x7f]/.test(params.get(field)!) && !params.get(field)!.split('/').includes('..'));
     const conversationPage = (url.pathname === '/api/conversations' || serverThreads) && uniqueKeys && fields.every(field => {

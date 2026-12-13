@@ -20,7 +20,11 @@ export interface ServerAttestation {
     homePath?: string; checkedAt: string; directoryIdentity: string;
     runnerStateDirectory?:string; runnerGeneration?:number; resourceMachineId?:string;
 }
-export interface WorkbenchDirectoryEntry { name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string; }
+export interface WorkbenchDirectoryEntry {
+    name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string;
+    /** Explorer can display and copy this path, but must not open it or resolve a link target. */
+    restriction?: 'protected' | 'symlink' | 'special';
+}
 export interface DirectoryListing {
     serverId?: string; rootPath: string; path: string; parent?: string;
     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
@@ -32,7 +36,7 @@ export interface WorkbenchScan {
     coverageVerified?: true;
 }
 /** Authorized, workspace-relative projection shared by tool results and durable turn evidence.
- * complete means that this call covers the full Explorer-visible result for the request. */
+ * complete means that this call covers the full tool-readable result for the request. */
 export interface WorkspaceFileObservation {
     kind: 'list_files' | 'find_files'; serverId: string; targetId: string; workspacePath: string;
     directory: string; entries: Pick<WorkbenchDirectoryEntry,'name'|'path'|'kind'>[];

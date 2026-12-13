@@ -669,7 +669,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const fetchPage = async (key = '', cursor?: string) => {
       if (desktop) return readDesktop(desktop,'list',key,cursor);
       const path = server && rootPath ? (key ? rootPath.replace(/\/$/,'')+'/'+key : rootPath) : key;
-      const result = await api.request<DirectoryListing>('GET',base+(server ? '/tree?' : '?')+new URLSearchParams({path,...(cursor?{cursor}:{})}));
+      const result = await api.request<DirectoryListing>('GET',base+(server ? '/tree?' : '?')+new URLSearchParams({path,view:'explorer',...(cursor?{cursor}:{})}));
       if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t('La destinazione è cambiata. Riapri il server.','The destination changed. Reopen the server.'));
       return rootPath && server ? {...result,rootPath} : result;
     };
@@ -730,7 +730,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const result = page;
       treePages.set(key,result);
       if (!key) directory = result;
-      renderTree(container,result,entry=>{if(entry.kind==='file')openFile(entry);},actions,undefined,(entry,row)=>{
+      const partialNotice = !desktop && result.omitted
+        ? t('Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.',
+          'Partial listing. Update the server runner to see all names.') : undefined;
+      renderTree(container,result,entry=>{if(entry.kind==='file')openFile(entry);},actions,partialNotice,(entry,row)=>{
         const child = el('div',undefined,'wb-tree-group');
         child.setAttribute('role','group');
         const relative = relativePath(entry.path,result.rootPath);
@@ -778,7 +781,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         try {
           const result = desktop
             ? await readDesktop(desktop,'find',query)
-            : await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,...(server && rootPath ? {path:rootPath} : {})}));
+            : await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(server && rootPath ? {path:rootPath} : {})}));
           if(!current())return;
           renderTree(tree,{...result,path:result.rootPath,omitted:0},entry=>{
             if(entry.kind==='file')openFile(entry);
@@ -904,11 +907,32 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       await load();
     }catch(reason){if(current())error(tree,reason);}
   }
-  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => ContextAction[], filter?: string, directoryRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void) {
+  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => ContextAction[], partialNotice?: string, directoryRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void) {
     parent.replaceChildren();
-    for (const entry of result.entries.filter(item => !filter || item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))) {
-      const row = button(entry.name, () => open(entry), entry.kind === 'directory' ? 'folder' : 'file'); row.classList.add('wb-tree-row'); row.title = entry.path; row.dataset.path = entry.path; row.setAttribute('role', 'treeitem'); row.setAttribute('aria-label', `${entry.name} · ${entry.kind === 'directory' ? t('cartella', 'folder') : t('file', 'file')}`); row.tabIndex = parent.children.length ? -1 : 0;
-      const context = (x?: number, y?: number) => contextMenu(row, actions(entry), x, y);
+    for (const entry of result.entries) {
+      const folder = entry.kind === 'directory', restriction = entry.restriction;
+      const row = button(entry.name, () => { if (!restriction) open(entry); }, folder ? 'folder' : 'file');
+      row.classList.add('wb-tree-row');
+      row.dataset.path = entry.path;
+      row.setAttribute('role', 'treeitem');
+      row.tabIndex = parent.children.length ? -1 : 0;
+      let description = folder ? t('cartella', 'folder') : 'file';
+      if (restriction) {
+        const marker = svg(restriction === 'protected' ? 'lock' : restriction === 'symlink' ? 'link' : 'info');
+        marker.classList.add('wb-tree-restriction');
+        row.append(marker);
+        row.setAttribute('aria-disabled','true');
+        description = restriction === 'symlink' ? t('collegamento simbolico','symbolic link')
+          : restriction === 'special' ? t('file speciale','special file')
+          : folder ? t('cartella protetta','protected folder') : t('file protetto','protected file');
+        description += t(' · solo copia percorso',' · copy path only');
+      }
+      row.title = restriction ? entry.path + '\n' + description : entry.path;
+      row.setAttribute('aria-label', entry.name + ' · ' + description);
+      const context = (x?: number, y?: number) => {
+        const items = actions(entry);
+        contextMenu(row, restriction ? items.filter(item => item.group === 'copy') : items, x, y);
+      };
       row.addEventListener('contextmenu', event => { event.preventDefault(); context(event.clientX, event.clientY); });
       row.addEventListener('keydown', event => {
         const tree = parent.closest('[role="tree"]') ?? parent;
@@ -918,19 +942,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (event.key === 'ArrowUp') target = rows[Math.max(at - 1, 0)];
         if (event.key === 'Home') target = rows[0]; if (event.key === 'End') target = rows.at(-1);
         if (target) { event.preventDefault(); row.tabIndex = -1; target.tabIndex = 0; target.focus(); }
-        if (event.key === 'ArrowRight' && entry.kind === 'directory' && !directoryRow) { event.preventDefault(); open(entry); }
-        if (event.key === 'F10' && event.shiftKey) { event.preventDefault(); context(); }
+        if (event.key === 'ArrowRight' && !restriction && folder && !directoryRow) { event.preventDefault(); open(entry); }
+        if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) { event.preventDefault(); context(); }
       }); parent.append(row);
-      if(directoryRow && entry.kind==='directory')directoryRow(entry,row);
+      if (directoryRow && folder && !restriction) directoryRow(entry,row);
     }
-    if (!parent.children.length) info(parent, result.omitted || result.nextCursor
+    if (partialNotice) info(parent, partialNotice);
+    else if (!parent.children.length) info(parent, result.omitted || result.nextCursor
       ? t('Nessuna voce visibile in questa pagina.', 'No visible entries on this page.')
       : t('Cartella vuota.', 'Empty folder.'));
-    if (result.omitted) {
-      const count = result.omitted === 1 ? t('1 voce esclusa', '1 excluded entry')
-        : t(`${result.omitted} voci escluse`, `${result.omitted} excluded entries`);
-      info(parent, count + t(' · percorsi protetti, link simbolici o file speciali.', ' · protected paths, symbolic links or special files.'));
-    }
   }
   async function openProjectFile(entry: WorkbenchDirectoryEntry) {
     const selected = project, server = fileServer;

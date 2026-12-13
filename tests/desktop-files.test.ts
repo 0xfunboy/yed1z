@@ -29,7 +29,7 @@ test('local Explorer lists, searches and creates entries only in the selected di
     await assert.rejects(lstat(join(root,'missing')));
 });
 
-test('local Explorer excludes protected paths and links and rejects invalid paths or operations', async t => {
+test('local Explorer shows names of protected paths and links but keeps their contents inaccessible', async t => {
     const root = await localFolder(t);
     const outside = await localFolder(t);
     await mkdir(join(root,'.ssh'));
@@ -37,8 +37,12 @@ test('local Explorer excludes protected paths and links and rejects invalid path
     await writeFile(join(root,'binary'),Buffer.from([1,0,1]));
     await symlink(outside,join(root,'link'),'junction');
     const listing = await desktopFiles(root,'list','');
-    assert.equal(listing?.omitted,3);
-    assert.deepEqual(listing?.entries.map(item => item.name),['binary']);
+    assert.equal(listing?.omitted,0);
+    assert.deepEqual(listing?.entries.map(item => [item.name,item.restriction]),[
+        ['.ssh','protected'],['.env','protected'],['binary',undefined],['link','symlink']
+    ]);
+    assert.deepEqual((await desktopFiles(root,'find','link'))?.entries,listing?.entries.filter(item=>item.name==='link'));
+    assert.ok(!JSON.stringify(listing).includes(outside));
     await assert.rejects(desktopFiles(root,'open','binary'));
     await assert.rejects(desktopFiles(root,'remove','binary'));
     for (const relative of ['..','./invalid','a//b','/path','C:/Users/Test','C:\\Users\\Test','link/unsafe','.env','.ssh/unsafe','credentials','name:stream']) {
