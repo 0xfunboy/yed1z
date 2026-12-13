@@ -132,10 +132,22 @@ export function observedWebCompletion(store:Store,run:Run) {
     return {sourcesObserved,pageObserved,nativeSearchObserved};
 }
 
-export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[]): ToolDefinition[] {
+export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[], repairEmptyCall=false): ToolDefinition[] {
     const snapshots=new Map(observations.filter(item=>item.evidenceId).map(item=>[item.evidenceId!,item]));
     const research=currentEvidenceId ? snapshots.get(currentEvidenceId) : undefined;
     const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) && index<maximumObservedSources ? [index+1] : []) ?? [];
+    // Some local templates ignore anyOf and repeatedly propose {}. On a
+    // correction round, offer one strict selector bound to this turn. Never
+    // execute an implicit first result or infer a URL from a failed call.
+    if (repairEmptyCall) return [{
+        name: 'open_web_source',
+        description: available.length
+            ? 'Choose one relevant source from the current search. Send only its numeric source index. Never send an empty object.'
+            : 'Provide one complete public HTTPS URL to read. Never send private data or credentials.',
+        parameters: available.length
+            ? {type:'object',properties:{source:{type:'integer',enum:available}},required:['source'],additionalProperties:false}
+            : {type:'object',properties:{url:{type:'string',minLength:1,maxLength:2000}},required:['url'],additionalProperties:false}
+    }];
     const receiptBranches=[...snapshots].flatMap(([evidenceId,item])=>{
         const source=item.sources.flatMap((value,index)=>canOpenWebSource(value.url) && index<maximumObservedSources ? [index+1] : []);
         return source.length ? [{required:['source','evidenceId'],properties:{evidenceId:{const:evidenceId},source:{enum:source}},not:{required:['url']}}] : [];

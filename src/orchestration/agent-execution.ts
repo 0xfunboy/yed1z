@@ -204,6 +204,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const preferredProvider = preferred && this.store.get<Provider>('provider', preferred.providerId);
             const pinned = task.accountSelection === 'pinned';
             const localQueue = preferredProvider?.tag === 'local' || preferredProvider?.tag === 'cluster' || preferredProvider?.kind === 'ollama';
+            // The queue and a cold local launch can each outlast a short
+            // chat. Reuse the bounded team allowance before acquiring a lease.
+            if (isChat && localQueue) this.active.get(run.id)?.extendChatDeadline?.();
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 user, projectId: run.projectId, accessUse: interactive ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
@@ -375,12 +378,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         }
         const target = executionTarget;
         const controlledCommandProposals = () => !toolReadOnly && ['admin','operator'].includes(this.store.require<User>('user',user.id).role);
+        let repairEmptyWebCall = false;
         const scopedTools = () => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && (!isChat || canInspect || workspaceActions)
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals()).filter(tool => !role || role.tools.includes(tool.name)) : [];
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
-                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run))].filter(tool=>!role || role.tools.includes(tool.name)) : [];
+                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run),repairEmptyWebCall)].filter(tool=>!role || role.tools.includes(tool.name)) : [];
             const history = workspaceTextReview && run.mode==='mission' ? [reviewEvidenceTool] : handoff ? [historicalEvidenceTool] : [];
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
@@ -484,9 +488,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const assembled = compileContext(frozenContextInput);
             if (run.mode === 'chat') {
                 const longContext = (chosen.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS && assembled.report.estimatedTokens >= 32_768;
-                chatTimeoutMs = longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel)
+                const localChat = localToolProtocol(provider) && Boolean(chosen.supportedReasoningEfforts?.length || run.webQuery);
+                chatTimeoutMs = localChat || longContext || matchesConfiguredModel(chosen, this.config.defaultConversationModel)
                     ? LONG_CHAT_HTTP_MS : SHORT_CHAT_HTTP_MS;
-                if (longContext) this.active.get(run.id)?.extendChatDeadline?.();
+                if (localChat || longContext) this.active.get(run.id)?.extendChatDeadline?.();
             }
             recordContext(assembled,chosen);
             return assembled;
@@ -1015,10 +1020,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                 }
                 if (!retryable) throw error;
+                repairEmptyWebCall = localToolProtocol(provider) && reply.calls.every(call => {
+                    const args = canonicalToolArguments(call.arguments);
+                    return call.name === 'open_web_source' && args && Object.keys(args).length === 0;
+                });
                 invalidActionRounds++;
                 this.emit(run,'tool.arguments_retry','Argomenti rifiutati prima dell’esecuzione. Il modello corregge la proposta.',{round},task.id);
                 continue;
             }
+            repairEmptyWebCall = false;
             reply.calls = preparedActions.map(action=>action.call);
             for (const call of reply.calls) attemptedToolCalls.add(call.id);
             messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });

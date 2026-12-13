@@ -343,6 +343,11 @@ test('direct document arguments use the common strict schema, including an empty
     const definition=webSourceTool(undefined)[0];
     const valid={url:'https://docs.example.org/reference',query:'public contract',startLine:73};
     assert.deepEqual(validateActionArguments(definition,valid),valid);
+    const retry=webSourceTool(undefined,[],true)[0];
+    assert.deepEqual(retry.parameters.required,['url']);
+    assert.throws(()=>validateActionArguments(retry,{source:1}));
+    assert.throws(()=>validateActionArguments(retry,{}));
+    assert.deepEqual(validateActionArguments(retry,{url:valid.url}),{url:valid.url});
     assert.doesNotMatch(JSON.stringify(definition.parameters),/"enum":\[\]/);
     for(const input of [{source:1},{...valid,source:1},{...valid,evidenceId:'other'}, {...valid,startLine:'73'}, {...valid,extra:true}])
         assert.throws(()=>validateActionArguments(definition,input),{code:'ACTION_ARGUMENTS_INVALID'});
@@ -547,4 +552,42 @@ test('web completion repair uses only coordinator receipt IDs and indices as sys
     assert.match(instruction.content,/"evidenceId":"ev_/);
     assert.match(instruction.content,/"sources":\[1\]/);
     assert.doesNotMatch(instruction.content,/https?:\/\//);
+});
+
+test('a local chat keeps the long deadline and repairs empty page calls with one required selector', async t => {
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async(input)=>{
+        fetched++;
+        return {url:String(input),response:Response.json({encoding:'base64',content:Buffer.from('Verified page for the local test.').toString('base64')})};
+    });
+    const f=await fixture(t,async request=>{
+        assert.equal(request.timeoutMs,600_000);
+        const results=request.messages.filter(item=>item.role==='tool').map(item=>JSON.parse(item.content));
+        const tool=request.tools!.find(item=>item.name==='open_web_source')!;
+        if(!results.length) return answer('','open_web_source',{},'empty');
+        if(results.length===1){
+            assert.equal(fetched,0);
+            assert.equal(results[0].executed,false);
+            assert.deepEqual(tool.parameters.required,['source']);
+            assert.throws(()=>validateActionArguments(tool,{}));
+            assert.throws(()=>validateActionArguments(tool,{source:99}));
+            return answer('','open_web_source',{source:1},'repaired');
+        }
+        assert.ok(tool.parameters.anyOf);
+        assert.equal(results[1].retrieval,'page');
+        return answer('Verified page for the local test.');
+    });
+    const run=await f.send('Cerca online first public reference');
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(fetched,1);
+});
+
+test('empty web proposals never choose a page by default or extend the correction budget', async t => {
+    let calls=0, fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async()=>{ fetched++;throw Error('must not fetch'); });
+    const f=await fixture(t,async()=>answer('','open_web_source',{},'empty-'+(++calls)));
+    const run=await f.send('Cerca online first public reference');
+    assert.equal(run.status,'failed');
+    assert.equal(calls,3);
+    assert.equal(fetched,0);
 });
