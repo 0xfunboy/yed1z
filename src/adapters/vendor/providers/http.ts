@@ -375,6 +375,15 @@ function requestBody(request: CompletionRequest, messages: Message[], url: URL):
   return body;
 }
 
+// Some local Chat Completions engines return the whole object instead of
+// JSON text. Keep text fragments verbatim and validate the assembled call
+// below. Invalid argument shapes must never silently become an empty object.
+function chatArguments(value: unknown): string | undefined {
+  if (value === undefined || typeof value === 'string') return value;
+  if (value && typeof value === 'object' && !Array.isArray(value)) return JSON.stringify(value);
+  throw new HttpProviderError('Tool arguments must be JSON text or an object.');
+}
+
 function checkedCalls(calls: ToolCall[], finishReason?: string): ToolCall[] {
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError('The provider returned too many tool calls in one turn.');
   if (calls.length && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS', 'incomplete'].includes(finishReason ?? '')) throw new HttpProviderError('The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.');
@@ -471,15 +480,16 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
         if (!call.id) outgoing.id = id;
         call.id = id;
       }
-      if (typeof fn.name === 'string' || typeof fn.arguments === 'string') {
+      const args = chatArguments(fn.arguments);
+      if (typeof fn.name === 'string' || args !== undefined) {
         outgoing.function = {};
         if (typeof fn.name === 'string') {
           call.name = append(call.name, fn.name, 256);
           outgoing.function.name = fn.name;
         }
-        if (typeof fn.arguments === 'string') {
-          call.arguments = append(call.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
-          outgoing.function.arguments = fn.arguments;
+        if (args !== undefined) {
+          call.arguments = append(call.arguments, args, MAX_ARGUMENT_CHARS);
+          outgoing.function.arguments = args;
         }
       }
       calls.set(index, call);
@@ -509,7 +519,7 @@ function chatJson(value: JsonObject, request: CompletionRequest): CompletionResu
   if (text.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError('The provider output exceeds the size limit.');
   const toolCalls = checkedCalls(array(message.tool_calls).map(raw => {
     const call = object(raw), fn = object(call.function);
-    return { id: string(call.id), name: string(fn.name), arguments: string(fn.arguments) };
+    return { id: string(call.id), name: string(fn.name), arguments: chatArguments(fn.arguments) ?? '' };
   }), finishReason);
   if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.');
   if (reasoningContent) request.onReasoning?.(reasoningContent);

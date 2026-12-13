@@ -249,8 +249,8 @@ export function loadConfig(file: string): Config {
             if (model.supportedReasoningEfforts === undefined && model.reasoningEffortFormat === undefined) continue;
             assert(supportsOperatorReasoning(p) && model.supportedReasoningEfforts !== undefined, 400, 'CONFIG',
                 'Dichiara i livelli di ragionamento soltanto per un motore locale Chat Completions.');
-            model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts);
             if (model.reasoningEffortFormat !== undefined) model.reasoningEffortFormat = reasoningEffortFormat(model.reasoningEffortFormat);
+            model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts, model.reasoningEffortFormat);
         }
         if (p.inferenceHostNodeIds !== undefined) {
             p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);

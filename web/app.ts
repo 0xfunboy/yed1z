@@ -135,6 +135,8 @@ export class ControlRoom {
   private deliveryState?: DeliveryState;
   private deliveriesExpanded = false;
   private drafts = new Map<string, import('./drafts.ts').DraftContent>();
+  // Only the active route is synced. Keep other choices while comparing models in one unsent draft.
+  private readonly draftEfforts = new Map<string, Map<string, string | null>>();
   private draftSync?: DraftSync;
   private draftTimer?: ReturnType<typeof setTimeout>;
   private draftTimerKey?: string;
@@ -567,7 +569,7 @@ export class ControlRoom {
       const { value } = event.currentTarget as HTMLSelectElement;
       const route = this.route(this.routeId);
       if (this.automaticModel || !route || !this.projectId || !this.canWrite || this.readingSharedChat) return;
-      if (value && !route.supportedReasoningEfforts?.includes(value)) return;
+      if (value && !this.reasoningLevels(route).includes(value)) return;
       const current = this.drafts.get(this.routingKey);
       this.drafts.set(this.routingKey, { text: '', attachmentIds: [], ...current, routeId: route.id, reasoningEffort: value || null });
       this.saveDraft();
@@ -2514,6 +2516,7 @@ export class ControlRoom {
 
   private forgetDraft(key: string): void {
     this.routingOverrides.delete(key);
+    this.draftEfforts.delete(key);
     this.drafts.delete(key);
     if (this.draftTimerKey === key) { clearTimeout(this.draftTimer); this.draftTimer = undefined; this.draftTimerKey = undefined; }
     this.draftSync?.forget(key);
@@ -3294,7 +3297,16 @@ export class ControlRoom {
     return this.operator && !!this.project && !this.sending && !this.readingSharedChat;
   }
 
-  private reasoningLabel(level: string): string {
+  private reasoningLevels(route?: ModelRoute): string[] {
+    const levels = [...new Set(route?.supportedReasoningEfforts ?? [])];
+    return route?.reasoningEffortFormat === 'toggle' ? levels.filter(level => level === 'none' || level === 'low') : levels;
+  }
+
+  private reasoningLabel(level: string, route?: ModelRoute): string {
+    if (route?.reasoningEffortFormat === 'toggle') {
+      if (level === 'none') return this.english ? 'Off' : 'Disattivato';
+      if (level === 'low') return this.english ? 'On' : 'Attivo';
+    }
     const labels: Record<string, [string, string]> = {
       none: ['Nessuno', 'None'], minimal: ['Minimo', 'Minimal'], low: ['Basso', 'Low'],
       medium: ['Medio', 'Medium'], high: ['Alto', 'High'], xhigh: ['Extra alto', 'Extra high'], max: ['Massimo', 'Maximum']
@@ -3304,21 +3316,23 @@ export class ControlRoom {
 
   private reasoningPreference(route: ModelRoute): string | null | undefined {
     const draft = this.drafts.get(this.routingKey);
+    const saved = this.draftEfforts.get(this.routingKey);
     const preferred = draft?.routeId === route.id && draft.reasoningEffort !== undefined
       ? draft.reasoningEffort
+      : saved?.has(route.id) ? saved.get(route.id)
       : this.conversation?.messages.findLast(message => message.role === 'user' && message.routeId === route.id)?.reasoningEffort;
-    return preferred === null || preferred && route.supportedReasoningEfforts?.includes(preferred) ? preferred : undefined;
+    return preferred === null || preferred && this.reasoningLevels(route).includes(preferred) ? preferred : undefined;
   }
 
   private updateReasoningSelect(route: ModelRoute | undefined, guide: boolean): void {
-    const levels = this.automaticModel ? [] : [...new Set(route?.supportedReasoningEfforts ?? [])];
+    const levels = this.automaticModel ? [] : this.reasoningLevels(route);
     const wrapper = this.q('#effort-control');
     const select = this.q<HTMLSelectElement>('#reasoning-effort');
     wrapper.hidden = !this.project || !levels.length;
     select.disabled = wrapper.hidden || !this.canWrite || this.readingSharedChat || this.sending || guide;
     if (wrapper.hidden || !route) return;
     const defaultEffort = defaultReasoningEffort(route);
-    const signature = JSON.stringify([levels, defaultEffort, this.english]);
+    const signature = JSON.stringify([levels, defaultEffort, route.reasoningEffortFormat, this.english]);
     if (select.dataset.options !== signature) {
       wrapper.querySelector('label')!.textContent = this.english ? 'Reasoning' : 'Ragionamento';
       const option = (level: string, label: string) => {
@@ -3327,7 +3341,7 @@ export class ControlRoom {
         return element;
       };
       select.replaceChildren(...(defaultEffort ? [] : [option('', this.english ? 'Default' : 'Predefinito')]),
-        ...levels.map(level => option(level, this.reasoningLabel(level))));
+        ...levels.map(level => option(level, this.reasoningLabel(level, route))));
       prepareSelectLabel(select);
       select.dataset.options = signature;
     }
@@ -6858,7 +6872,7 @@ export class ControlRoom {
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
-    this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.routingOverrides.clear();
+    this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.draftEfforts.clear(); this.routingOverrides.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.workspacePanel = undefined; this.serversPage = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
     this.autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 }; this.nextApproval = undefined;
     this.nextWorkspaceIsolation = undefined; this.nextBackground = undefined; this.customParallel = false;
@@ -7418,6 +7432,28 @@ export class ControlRoom {
     else this.connectionDialog(undefined, undefined, origin);
   }
 
+  private localReasoningDetail(model: ModelRoute): string | undefined {
+    if (!this.reasoningLevels(model).length || inferenceOrigin(this.provider(model.providerId)) !== 'local') return;
+    return model.reasoningEffortFormat === 'toggle'
+      ? this.english ? 'Reasoning on/off' : 'Ragionamento attivabile'
+      : this.english ? 'Adjustable reasoning' : 'Ragionamento regolabile';
+  }
+
+  private appendSwitchNotice(group: HTMLDetailsElement): void {
+    if (!group.querySelector('.model-option.switch-blocked')) return;
+    const notice = this.el('div','model-switch-notice');
+    notice.append(this.el('p','fine-print',this.english
+      ? 'An operator must verify the last model switch and confirm the previous process has stopped.'
+      : 'Un operatore deve verificare l’esito del cambio di modello e confermare che il processo precedente sia terminato.'));
+    if (this.operator) {
+      const review = this.button(this.t('Operazioni sui modelli'), () => this.lifecycleDialog(), {className:'button small subtle',icon:'layers'});
+      review.dataset.modelKey = 'switch:' + group.dataset.modelSection;
+      review.setAttribute('aria-haspopup','dialog');
+      notice.append(review);
+    }
+    group.append(notice);
+  }
+
   private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string, origin?: ConversationMenuPosition): void {
     const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
     const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
@@ -7729,13 +7765,17 @@ export class ControlRoom {
           const name = inactive ? item.label : sectionModelLabel(item.label, section);
           head.append(this.el('strong','model-choice-name',directory.modelLabel(model, name)),tags); text.append(head);
           const profile = this.data?.teamModels?.[model.id];
-          const facts = [reason || (inactive ? (this.english ? 'Disabled in YED1Z · reported by the provider' : 'Disattivato in YED1Z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
+          const availability = this.availability(model.id,!task);
+          const blockedSwitch = availability?.lifecycleUncertain && reason === availability.reason;
+          if (blockedSwitch) option.classList.add('switch-blocked');
+          const facts = [blockedSwitch ? (this.english ? 'Quarantined' : 'In quarantena') : reason || (inactive ? (this.english ? 'Disabled in YED1Z · reported by the provider' : 'Disattivato in YED1Z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
           if (profile) facts.unshift(this.teamModelDetail(profile));
           const installation = directory.connectionDetail(model);
           if (installation) facts.unshift(installation);
           if (account?.teamSubscription) facts.push(this.english ? 'Team subscription' : 'Abbonamento del team');
           else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english?'Personal chat · fixed account':'Chat personale · account fisso');
-          const availability = this.availability(model.id,!task);
+          const effort = this.localReasoningDetail(model);
+          if (effort && !option.disabled) facts.push(effort);
           if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
           else if (!inactive && !reason && (availability?.status === 'busy' || availability?.status === 'cooldown')) facts.push(availability.reason);
           text.append(this.el('small','model-choice-detail',facts.join(' · ')));
@@ -7747,6 +7787,7 @@ export class ControlRoom {
           const {group, heading} = pickerGroup(section);
           heading.append(this.inferenceBadge(inferenceOrigin(provider)));
           for (const item of items) group.append(row(item));
+          this.appendSwitchNotice(group);
           list.append(group);
         }
         if (historical.length) {
@@ -7873,6 +7914,10 @@ export class ControlRoom {
           const access = this.account(model.accountId)?.accessPolicy;
           const blocked = access?.permissions.interactive === false ? access.reason : report?.reason;
           if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
+          else if (option.disabled && report?.lifecycleUncertain && blocked === report.reason) {
+            option.classList.add('switch-blocked');
+            facts.push(this.english ? 'Quarantined' : 'In quarantena');
+          }
           else if (option.disabled && !needsAccessChoice && blocked) facts.push(blocked);
           else if(needsAccessChoice) {
             const automaticAccounts=automaticChoices.reduce((sum,item)=>sum+item.eligibleAccounts,0);
@@ -7890,6 +7935,8 @@ export class ControlRoom {
             if (availability.busy) facts.push(this.t('Occupato'));
             if (availability.queue) facts.push(this.t`${availability.queue} in coda`);
           } else if (local) {
+            const effort = this.localReasoningDetail(model);
+            if (effort && !option.disabled) facts.push(effort);
             if (choice.busy) facts.push(this.t('Occupato'));
             else if (report?.status === 'cooldown') facts.push(report.reason);
             else if (option.disabled) facts.push(this.t('Al momento non disponibile'));
@@ -7924,6 +7971,7 @@ export class ControlRoom {
           });
           group.append(option);
         }
+        this.appendSwitchNotice(group);
       }
       for (const group of teamCloud) {
         const {group: section, heading} = pickerGroup({id:group.id,title:group.label,order:0});
@@ -8153,8 +8201,9 @@ export class ControlRoom {
     const identity = this.el('dl','model-settings-identity');
     const identifier = this.el('dd'); identifier.append(this.el('code','',model.model));
     identity.append(this.el('dt','',this.t('Modello')), identifier);
-    if (model.supportedReasoningEfforts?.length) {
-      identity.append(this.el('dt','',this.t('Ragionamento')),this.el('dd','',model.supportedReasoningEfforts.map(level => this.reasoningLabel(level)).join(', ')));
+    const efforts = this.reasoningLevels(model);
+    if (efforts.length) {
+      identity.append(this.el('dt','',this.t('Ragionamento')),this.el('dd','',efforts.map(level => this.reasoningLabel(level,model)).join(', ')));
     }
     body.append(identity);
     const health = this.el('div');
@@ -8277,7 +8326,7 @@ export class ControlRoom {
     const { body } = this.modal(this.t('Operazioni sui modelli'), this.t('Commutazioni registrate dal coordinator. Un esito incerto mantiene le risorse in quarantena.'));
     const list = await this.api.request<LifecycleOperation[]>('GET', '/api/lifecycle');
     if (!list.length) { body.append(this.info(this.t('Nessuna commutazione registrata.'))); return; }
-    for (const operation of list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+    for (const operation of list.sort((a, b) => Number(b.state === 'uncertain') - Number(a.state === 'uncertain') || b.createdAt.localeCompare(a.createdAt))) {
       const card = this.el('article', 'card lifecycle-card');
       const status = { running: this.t('In corso'), completed: this.t('Completata'), uncertain: this.t('Da riconciliare'), not_applied: this.t('Non applicata'), rolled_back: this.t('Ripristinata') }[operation.state];
       card.append(this.el('h3', '', `${this.provider(operation.providerId)?.label ?? operation.providerId} · ${status}`), this.el('p', 'fine-print', `${this.dateTime(operation.createdAt)} · ${operation.resources.join(' · ')}`));
@@ -8557,7 +8606,10 @@ export class ControlRoom {
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;
       const draftKey = `${projectId}/${originalThread || 'new'}`;
       const draft = this.drafts.get(draftKey);
-      if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) this.drafts.delete(draftKey);
+      if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) {
+        this.drafts.delete(draftKey);
+        this.draftEfforts.delete(draftKey);
+      }
       if (viewing() && run && (!mission || intent.mode === 'mission')) { this.runId = run.id; this.taskId = ''; }
       if (!originalThread && thread && sentDraft.routing) this.routingOverrides.set(projectId+'/'+thread,structuredClone(sentDraft.routing));
       if (!originalThread && thread && sentDraft.reasoningEffort !== undefined) {
@@ -8590,6 +8642,7 @@ export class ControlRoom {
     this.draftSync = new DraftSync(this.api, (key, draft) => {
       if (epoch !== this.identityEpoch || this.disposed) return;
       const legacy = this.data?.workbenchFeatures?.turnWorkspaceBinding && !draft.expectedWorkspace && (draft.text || draft.attachmentIds.length);
+      this.draftEfforts.delete(key);
       this.drafts.set(key, legacy ? {...draft,expectedWorkspace:'unverified'} : draft);
       if (this.data?.workbenchFeatures?.personalPicker) {
         if (draft.routing) this.routingOverrides.set(key,structuredClone(draft.routing));
@@ -8630,7 +8683,7 @@ export class ControlRoom {
       const card = this.el('section','draft-version');
       const model = this.route(draft.routeId);
       const info = [!draft.routeId || draft.routing?.intentRouting ? this.t('Modello automatico') : this.inferenceModelLabel(model) || draft.routeId];
-      if (draft.reasoningEffort) info.push(this.reasoningLabel(draft.reasoningEffort));
+      if (draft.reasoningEffort) info.push(this.t('Ragionamento') + ' · ' + this.reasoningLabel(draft.reasoningEffort,model));
       if (draft.routing) info.push(draft.routing.strategy === 'pinned' ? this.t('Modello e account fissi') :
         draft.routing.accountSelection === 'same-model' ? this.t('Stesso modello') : this.t('Alternativa autorizzata'));
       card.append(this.el('strong','',title),this.el('p','fine-print',info.join(' · ')));
@@ -8679,12 +8732,17 @@ export class ControlRoom {
         !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === undefined &&
         !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
     const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : undefined;
+    if (previous?.routeId && previous.reasoningEffort !== undefined && (previous.routeId !== this.routeId || this.automaticModel)) {
+      const efforts = this.draftEfforts.get(key) ?? new Map<string, string | null>();
+      efforts.set(previous.routeId, previous.reasoningEffort);
+      this.draftEfforts.set(key, efforts);
+    }
     const draft = { text, attachmentIds: this.selectedAttachments.map(item => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
     this.drafts.set(key, draft); this.draftSync?.change(key, draft);
     this.renderDraftConflict();
     if (this.drafts.size > 100) {
       const oldest = [...this.drafts.keys()].find(id => id !== key && !this.draftSync?.conflictFor(id));
-      if (oldest) this.drafts.delete(oldest);
+      if (oldest) { this.drafts.delete(oldest); this.draftEfforts.delete(oldest); }
     }
     if (this.draftTimer) { clearTimeout(this.draftTimer); if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey); }
     this.draftTimerKey = key;

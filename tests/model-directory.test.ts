@@ -36,6 +36,26 @@ test('model probe and reset immediately refresh the same dialog from the returne
   assert.match(dialog.querySelector('.connection-readiness[open] summary')!.textContent!,/risposta da provare/);
 });
 
+test('model settings describe a binary engine without overriding its reasoning contract', async t => {
+  const api = new FixtureApi();
+  const model = api.state.models[0]!;
+  model.reasoningEffortFormat = 'toggle';
+  model.supportedReasoningEfforts = ['none','low'];
+  api.state.modelManagement = {editableAccountIds:[model.accountId],removableAccountIds:[],removableModelIds:[]};
+  const {root,click,buttonText,flush} = await setup(t,api);
+  click('[data-view="models"]');
+  buttonText('Dettagli',root.querySelector('[data-catalog-route="qwen"]')!).click();
+  const dialog = root.querySelector<HTMLDialogElement>('.model-settings-dialog[open]')!;
+  assert.match(dialog.querySelector('.model-settings-identity')!.textContent!,/Disattivato, Attivo/);
+  dialog.querySelector<HTMLDetailsElement>('.model-routing')!.open = true;
+  await flush();
+  buttonText('Salva impostazioni',dialog).click();
+  await flush();
+  const patch = api.calls.find(call=>call.method==='PATCH' && call.path==='/api/models/qwen')!;
+  assert.ok(patch);
+  assert.ok(!('supportedReasoningEfforts' in patch.body) && !('reasoningEffortFormat' in patch.body));
+});
+
 for (const native of [false,true]) test(`model details distinguish observed access from editable declarations in ${native ? 'VS Code' : 'Web'}`,async t=>{
   const api = new FixtureApi(); api.native = native;
   const provider = api.state.providers[1]!, account = api.state.accounts[1]!, model = api.state.models[1]!;

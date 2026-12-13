@@ -132,6 +132,7 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   await selectModel('no-effort');
   assert.equal(control.hidden, true);
   await selectModel('qwen');
+  assert.equal(effort.value, 'xhigh');
   effort.value = 'medium';
   effort.dispatchEvent(new ui.dom.window.Event('change'));
   const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -142,6 +143,77 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
   assert.equal(sent?.body.routeId, 'qwen');
   assert.equal(sent?.body.reasoningEffort, 'medium');
+});
+
+for (const native of [false, true]) test(`local reasoning follows the engine's on/off or level contract in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const qwen = api.state.models[0]!;
+  qwen.supportedReasoningEfforts = ['none','low'];
+  qwen.reasoningEffortFormat = 'toggle';
+  api.state.models.push({...qwen, id:'levels', model:'second-engine', label:'Second engine', reasoningEffortFormat:'template'});
+  const ui = await setup(t, api);
+  const control = ui.root.querySelector<HTMLSelectElement>('#reasoning-effort')!;
+  const labels = () => [...control.options].map(option => option.textContent);
+  const selectModel = async (id: string) => {
+    ui.click('#model-picker');
+    ui.click(`dialog[open] [data-route-id="${id}"]`);
+    await ui.flush();
+  };
+  await selectModel('levels');
+  assert.deepEqual(labels(), ['Nessuno', 'Basso']);
+  await selectModel('qwen');
+  assert.deepEqual(labels(), ['Disattivato','Attivo']);
+  assert.equal(control.value, 'low');
+  control.value = 'none';
+  control.dispatchEvent(new ui.dom.window.Event('change'));
+  await selectModel('levels');
+  assert.equal(control.value, 'low');
+  await selectModel('qwen');
+  await ui.app.refresh();
+  assert.equal(control.value, 'none');
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Cerca sul web la documentazione di Node.js';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send');
+  await ui.flush();
+  const sent = api.calls.find(call => call.method === 'POST' && call.path.endsWith('/messages'));
+  assert.equal(sent?.body.routeId,'qwen');
+  assert.equal(sent?.body.reasoningEffort,'none');
+});
+
+for (const role of ['operator','member'] as const) test(`a shared switch blockage has a single notice and permission-aware review for ${role}`, async t => {
+  class LocalApi extends FixtureApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path === '/api/lifecycle') {
+        this.calls.push({method,path});
+        return [] as T;
+      }
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api = new LocalApi();
+  api.state.user.role = role;
+  const qwen = api.state.models[0]!;
+  api.state.models.push({...qwen, id:'deepseek', model:'other-local', label:'DeepSeek'});
+  api.state.routeAvailability = ['qwen','deepseek'].map(routeId => ({
+    routeId,status:'unavailable',queueCount:0,activeCount:0,resourceGroupIds:['dual'],busyResourceIds:[],busyResourceLabels:[],
+    lifecycleUncertain:true,source:'configuration',reason:'Esito del cambio da verificare',observedAt:now,
+  }));
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const picker = ui.root.querySelector('.model-choice-dialog[open]')!;
+  assert.equal(picker.querySelectorAll('.switch-blocked:disabled').length,2);
+  assert.equal(picker.querySelectorAll('.model-switch-notice').length,1);
+  const button = picker.querySelector<HTMLButtonElement>('.model-switch-notice button');
+  assert.equal(!!button,role === 'operator');
+  button?.click();
+  await ui.flush();
+  assert.deepEqual(api.calls.filter(c=>c.path.startsWith('/api/lifecycle')).map(c=>c.method),role === 'operator' ? ['GET'] : []);
+  api.emit({type:'routing.updated',data:{routeAvailability:[]}});
+  await ui.flush();
+  assert.equal(picker.querySelector('.model-switch-notice'),null);
+  assert.equal(picker.querySelector<HTMLButtonElement>('[data-route-id="qwen"]')!.disabled,false);
 });
 
 for (const native of [false,true]) test(`the complete catalogue opens by provider in ${native ? 'VS Code' : 'Web'}`, async t => {

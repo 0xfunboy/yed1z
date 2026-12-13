@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
@@ -112,4 +112,72 @@ test('a selected local model binds numbered public sources to the current turn',
     assert.ok(app.store.all<Evidence>('evidence').some(proof=>proof.runId===denied.id && !proof.ok && proof.details?.actionRejected));
     assert.equal(foreignRequests,0);
     assert.deepEqual(readmeCalls,[readme]);
+});
+
+test('a local chat streams mixed web and file calls, then receives the paired results with the selected effort', async t => {
+    const root = await mkdtemp(path.join(tmpdir(), 'yed1z-local-web-and-file-'));
+    t.after(() => rm(root, {recursive:true, force:true}));
+    const workspace = path.join(root, 'workspace');
+    await mkdir(workspace);
+    await writeFile(path.join(workspace, 'app.md'), 'Private local observation');
+    const url = 'https://example.org/reference';
+    const queries: string[] = [];
+    t.mock.method(publicDocumentTransport,'fetch',async input => {
+        assert.equal(String(input), url);
+        return {url,response:new Response('Observed public page.',{headers:{'Content-Type':'text/plain'}})};
+    });
+    const requests: { model: string; reasoning_effort: string; messages: {role:string;content:string;tool_call_id?:string}[] }[] = [];
+    const model = createServer(async (req,res) => {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        requests.push(JSON.parse(body));
+        res.writeHead(200,{'Content-Type':'text/event-stream'});
+        const emit = (delta: object, finish_reason: string | null = null) =>
+            res.write('data: ' + JSON.stringify({choices:[{index:0,delta,finish_reason}]}) + '\n\n');
+        if (requests.length === 1) {
+            emit({tool_calls:[
+                {index:0,id:'local',type:'function',function:{name:'read_file',arguments:'{"path":'}},
+                {index:1,id:'web',type:'function',function:{name:'open_web_source',arguments:{source:1}}},
+            ]});
+            emit({tool_calls:[{index:0,function:{arguments:'"app.md"}'}}]},'tool_calls');
+        } else emit({content:'Comparison complete.'},'stop');
+        res.end('data: [DONE]\n\n');
+    });
+    await new Promise<void>(resolve => model.listen(0,'127.0.0.1',resolve));
+    t.after(() => new Promise<void>(resolve => model.close(() => resolve())));
+    const address = model.address();
+    assert.ok(address && typeof address !== 'string');
+    const app = new Application({directory:path.join(root,'state'),staticDir:root,config:{...defaultConfig(),port:0,
+        targets:[{kind:'local',id:'local-workspace',nodeId:'strix01',workspaceRoot:workspace,commands:[]}],
+        providers:[{id:'local-reader',label:'Local',kind:'openai-compatible',baseUrl:'http://127.0.0.1:'+address.port+'/v1',tag:'cluster',
+            nodeIds:[],resourceGroupIds:[],enabled:true,models:[{model:'reader',label:'Reader',contextWindow:32000,
+                capabilities:['chat','tools'],supportedReasoningEfforts:['low','high'],reasoningEffortFormat:'chat-completions'}]}]},
+        webSearch:async query => {
+            queries.push(query);
+            return {provider:'Documentation',observedAt:now(),query,sources:[{url,title:'Reference',excerpt:'Public index'}]};
+        }});
+    t.after(() => app.close());
+    const owner = app.store.createUser('Operator','admin');
+    app.catalog.seed(owner.user);
+    const route = app.catalog.models(owner.user)[0]!;
+    const project = app.store.put<Project>('project',{id:id('prj'),ownerId:owner.user.id,memberIds:[],name:'Local',description:'',
+        targetId:'local-workspace',workspace:'.',routes:{primary:route.id},verifyRecipeIds:[],createdAt:now(),updatedAt:now()});
+    const thread = app.store.put<Conversation>('conversation',{id:id('conv'),ownerId:owner.user.id,projectId:project.id,title:'Compare',
+        messages:[],createdAt:now(),updatedAt:now()});
+    const response = await fetch('http://127.0.0.1:'+await app.listen()+'/api/conversations/'+thread.id+'/messages',{
+        method:'POST',headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},
+        body:JSON.stringify({text:'Cerca sul web OpenTelemetry e poi leggi app.md nella cartella.', mode:'chat',routeId:route.id,reasoningEffort:'high'})
+    });
+    const data = await response.json();
+    assert.equal(response.status,202,JSON.stringify(data));
+    await app.orchestrator.idle(data.id);
+    const run = app.store.require<Run>('run',data.id);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(queries,['OpenTelemetry']);
+    assert.deepEqual(requests.map(request => [request.model,request.reasoning_effort]),[['reader','high'],['reader','high']]);
+    const results = requests[1].messages.filter(message => message.role === 'tool');
+    assert.deepEqual(results.map(message => message.tool_call_id),['local','web']);
+    assert.match(results[0].content,/Private local observation/);
+    assert.match(results[1].content,/Observed public page/);
+    assert.equal(app.store.require<Conversation>('conversation',thread.id).messages.at(-1)?.text,'Comparison complete.');
 });

@@ -9,7 +9,75 @@ import { ConnectionHealth } from '../src/connection-health.ts';
 import { defaultConfig } from '../src/config.ts';
 import { configureTaskModelPool } from '../src/task-model-pool.ts';
 import type { ModelRoute,Project } from '../src/contracts.ts';
-import { now } from '../src/util.ts';
+import { AppError, now } from '../src/util.ts';
+import type { ModelSelection } from '../src/adapters/types.ts';
+
+test('local connection checks keep room for the tool response and isolate activation failures from capability evidence', { timeout: 8_000 }, async t => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-local-probe-'));
+    const models: ModelSelection[] = [];
+    const app = new Application({
+        directory, config: {...defaultConfig(), port: 0, nodes: [], resourceGroups: [], targets: [], links: [], providers: [{
+            id: 'local-probe', kind: 'openai-compatible', tag: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:1/v1',
+            enabled: true, nodeIds: [], resourceGroupIds: [], models: [
+                {model: 'template', label: 'Template', supportedReasoningEfforts: ['none','high'], reasoningEffortFormat: 'template'},
+                {model: 'toggle', label: 'Switch', supportedReasoningEfforts: ['none','high'], reasoningEffortFormat: 'toggle'},
+                {model: 'effort', label: 'Effort', supportedReasoningEfforts: ['none','low'], reasoningEffortFormat: 'chat-completions'},
+                {model: 'other', label: 'Other', supportedReasoningEfforts: ['low','high']},
+            ]
+        }]},
+        complete: async req => {
+            models.push(req.model);
+            assert.equal(req.timeoutMs, 60_000);
+            return {text: req.tools ? '' : 'OK', toolCalls: req.tools ? [{id:'echo',name:'yed1z_probe_echo',arguments:'{"value":"ready"}'}] : [],
+                quota:{state:'unknown',source:'unknown',observedAt:now()},metrics:{totalMs:1,sources:{usage:'unknown',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}};
+        }
+    });
+    t.after(async () => { app.server.closeAllConnections(); await app.close(); await rm(directory, { recursive: true, force: true }); });
+    const owner = app.store.createUser('Operator', 'operator');
+    app.catalog.seed(owner.user);
+    const base = 'http://127.0.0.1:' + await app.listen();
+    const routes = app.catalog.models(owner.user);
+    const probe = (model: string, tools: boolean, signal?: AbortSignal) => fetch(base + '/api/models/' + routes.find(route => route.model === model)!.id + '/verify', {
+        method:'POST', signal, headers:{ Authorization: 'Bearer '+owner.token, 'Content-Type': 'application/json' }, body: JSON.stringify({tools})
+    });
+    for (const name of ['template','toggle','effort','other']) {
+        for (const tools of [false,true]) assert.equal((await probe(name, tools)).status, 200);
+    }
+    assert.deepEqual(models.map(m => [m.reasoningEffort, m.enableThinking]), [
+        [undefined, false], [undefined, false], [undefined, false], [undefined, false],
+        ['none', undefined], ['none', undefined], [undefined, undefined], [undefined, undefined],
+    ]);
+    const route = routes.find(route => route.model === 'template')!;
+    const health = new ConnectionHealth(app.catalog);
+    const before = health.route(route);
+    assert.equal(before.stage, 'tools');
+    const activation = t.mock.method(app.catalog, 'activate', async () => { throw new AppError(409, 'LIFECYCLE_BUSY', 'Busy'); });
+    for (const tools of [false,true]) {
+        assert.equal((await probe(route.model, tools)).status, 409);
+        assert.deepEqual(health.route(route), before);
+    }
+    assert.equal(models.length, 8);
+    assert.equal(app.store.all('active-model-probe').length, 0);
+
+    activation.mock.restore();
+    const started = Promise.withResolvers<void>(), observed = Promise.withResolvers<void>();
+    t.mock.method(app.catalog, 'activate', async (_id: string, client: AbortSignal, _status, _actor, shutdown?: AbortSignal) => {
+        started.resolve();
+        await new Promise(resolve => client.addEventListener('abort', resolve, {once:true}));
+        assert.equal(shutdown?.aborted, false);
+        observed.resolve();
+    });
+    const client = new AbortController();
+    const pending = probe(route.model, true, client.signal);
+    await started.promise;
+    client.abort();
+    await assert.rejects(pending, {name:'AbortError'});
+    await observed.promise;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(app.store.all('active-model-probe').length, 0);
+    assert.equal(models.length, 8);
+    assert.deepEqual(health.route(route), before);
+});
 
 test('a real verify request admits an unknown catalog model to an HTTP coder, and clearing, expiry or contract changes revoke admission',async t=>{
     const directory=await mkdtemp(path.join(tmpdir(),'yed1z-probe-admission-'));

@@ -54,7 +54,9 @@ export class Catalog {
     refreshing?: Promise<Telemetry[]>;
     private readonly inspectingAccounts = new Set<string>();
     private readonly antigravityUsageAttempts = new Map<string, { at: number }>();
-    constructor(store: Store, config: Config, scheduler: Scheduler) {
+    readonly shutdown?: AbortSignal;
+    constructor(store: Store, config: Config, scheduler: Scheduler, shutdown?: AbortSignal) {
+        this.shutdown = shutdown;
         this.store = store; this.credits = new QuotaCredits(store); this.config = config; this.scheduler = scheduler;
         // Scope last-known readings to the configured source, including changes
         // to the SSH destination when a logical node ID is reused.
@@ -866,6 +868,7 @@ export class Catalog {
         signal.throwIfAborted();
         const releaseFence = target && spec.recipeId ? await acquireGitLifecycleFence(target, '.', 'lifecycle') : undefined;
         let operation: ReturnType<typeof journal.begin> | undefined;
+        let httpDispatched = false;
         try {
             if (releaseFence) {
                 await assertWorkspaceNotQuarantined(target!, '.', this.store.all<import('./contracts.ts').Run>('run'), id => this.config.targets.find(item => item.id === id), workspaceEffects(this.store));
@@ -874,11 +877,11 @@ export class Catalog {
             const operationId = operation.id;
             if (spec.switchUrl) {
                 const delegated=Boolean(target && spec.recipeId && spec.nodeProtocol);
-                const launch=delegated && lifecycleSignal ? AbortSignal.any([lifecycleSignal,AbortSignal.timeout(spec.timeoutMs ?? 300000)]) : signal;
-                await ensureHttpEngine({...spec,residency,operationId:operation.id},launch,status=>{
+                await ensureHttpEngine({...spec,residency,operationId:operation.id},signal,status=>{
+                    if (signal.aborted) return;
                     if (delegated && status==='switching') onStatus('Attivazione del modello configurato');
                     onStatus(status);
-                });
+                }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: () => { httpDispatched = true; } });
             }
             else {
                 // The controller owns the cold launch until readiness, even after the HTTP client disconnects.
@@ -895,10 +898,17 @@ export class Catalog {
                 journal.complete(operation.id, 'not_applied');
                 throw new AppError(error.status ?? 503, error.code, error.message);
             }
-            if (operation) journal.uncertain(operation.id);
+            if (operation) {
+                if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, 'not_applied');
+                else journal.uncertain(operation.id);
+            }
             throw error;
         }
         finally { releaseFence?.(); }
+        // The dashboard refreshes even after a disconnect. The inference facade
+        // checks its own request after the switch. Abort other callers here so
+        // a cancelled chat cannot proceed to generation after a cold launch.
+        if (!lifecycleSignal) signal.throwIfAborted();
     }
     async refresh(signal: AbortSignal): Promise<Telemetry[]> {
         if (this.refreshing)

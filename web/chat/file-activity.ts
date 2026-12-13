@@ -75,13 +75,7 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
         });
         return row;
     }
-    for (const change of observations.slice(0,5)) panel.append(file(change));
-    if (observations.length > 5) {
-        const more = ui.el('details','turn-files-more'); more.dataset.traceKey = 'more-files';
-        more.append(ui.el('summary','', (en ? 'More changes' : 'Altre modifiche') + ` (${observations.length - 5})`));
-        for (const change of observations.slice(5)) more.append(file(change));
-        panel.append(more);
-    }
+    for (const change of observations) panel.append(file(change));
     if (truncated) panel.append(ui.el('small','fine-print',en ? 'Partial list from the execution receipt.' : 'Elenco parziale dalla ricevuta di esecuzione.'));
     for (const [id, commit] of candidates) panel.append(ui.button([en ? 'Open candidate diff' : 'Apri diff del candidato', commit].filter(Boolean).join(' · '),
         () => access.openArtifact(id,true), {className:'button small subtle',icon:'code'}));

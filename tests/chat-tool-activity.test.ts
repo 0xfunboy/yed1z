@@ -153,7 +153,9 @@ test('mission workspace changes appear before the answer, persist across updates
   const task = run.tasks[1]!;
   const write = {id:'write',taskId:task.id,kind:'write' as const,state:'succeeded' as const,label:'write_file',digest:'proof',startedAt:now,
     evidenceId:'proof',fileChanges:[{path:'src/work.ts',kind:'created' as const}]};
-  run.operations = [write];
+  run.operations = [write, ...Array.from({length:18}, (_, i) => ({
+    ...write, id:'extra-' + i, evidenceId:'extra-proof-' + i, fileChanges:[{path:`src/file-${i}.ts`,kind:'created' as const}],
+  }))];
   task.actions = [{title:'read_file',status:'succeeded',evidenceId:'other'}];
   api.state.runs.push(run);
   const original = api.request.bind(api);
@@ -180,6 +182,10 @@ test('mission workspace changes appear before the answer, persist across updates
   const changes = () => panel().querySelector<HTMLDetailsElement>('details.turn-files')!;
   assert.equal(changes().open,false);
   changes().querySelector('summary')!.click();
+  assert.equal(changes().querySelectorAll(':scope > details.turn-file-diff').length,19);
+  assert.equal(changes().querySelector('details[open]'),null);
+  assert.equal(changes().querySelector('.turn-file-count')?.textContent,'19');
+  assert.match(changes().lastElementChild!.textContent!,/src\/file-17.tsCreato/);
   assert.match(file().textContent!,/src\/work.tsCreato/);
   assert.equal(requests,0);
   file().open = true;

@@ -192,6 +192,30 @@ test('Chat Completions streams reasoning and distinct tool argument fragments be
   } finally { await app.close(); }
 });
 
+for (const stream of [false, true]) test(`Chat Completions preserves object arguments in ${stream ? 'SSE' : 'JSON'} and rejects invalid structures`, async t => {
+  const args = { query: 'Guida pubblica', options: { limit: 3, tags: ['uno', 'due'] } };
+  let value: unknown = args;
+  const app = await server(async (req, res) => {
+    const sent = await body(req);
+    assert.equal(sent.tool_choice, 'auto');
+    assert.equal(sent.chat_template_kwargs.enable_thinking, true);
+    const message = { tool_calls: [{ index: 0, id: 'public', type: 'function', function: { name: 'lookup', arguments: value } }] };
+    const choice = { index: 0, [stream ? 'delta' : 'message']: message, finish_reason: 'tool_calls' };
+    if (!stream) return json(res, { choices: [choice] });
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [choice] }) + '\n\ndata: [DONE]\n\n');
+  });
+  t.after(() => app.close());
+  const deltas: ChatToolDelta[] = [];
+  const call = () => complete({ connection: conn(app.url + '/v1'), model: { id: 'local-reader', toolChoice: 'auto', enableThinking: true },
+    tools: [{ name: 'lookup', description: 'Public lookup', parameters: { type: 'object' } }],
+    messages: [{ role: 'user', content: 'Search' }], signal: signal(), onText: () => {}, onToolDelta: delta => deltas.push(delta) });
+  const result = await call();
+  assert.deepEqual(result.toolCalls, [{ id: 'public', name: 'lookup', arguments: JSON.stringify(args) }]);
+  assert.equal(deltas[0].function?.arguments, result.toolCalls[0].arguments);
+  for (value of [[args], false, 42]) await assert.rejects(call(), /tool arguments/i);
+});
+
 test('provider model discovery preserves unknown capabilities and exact IDs without returning credentials', async () => {
   const app = await server((req, res) => { assert.equal(req.url, '/v1/models'); assert.equal(req.headers.authorization, 'Bearer TEST_KEY'); json(res, { data: [{ id: 'local/qwen', context_length: 65536, api_key: 'DO_NOT_RETURN' }, { id: 'local/qwen' }] }); });
   try {

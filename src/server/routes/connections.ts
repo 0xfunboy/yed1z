@@ -7,7 +7,7 @@ import { ConnectionHealth } from '../../connection-health.ts';
 import type { ConnectionInput } from '../../connection-types.ts';
 import type { Connections } from '../../connections.ts';
 import type { Account,ModelRoute,Project,Provider,User } from '../../contracts.ts';
-import { configuredReasoningEfforts, reasoningEffortFormat, supportsOperatorReasoning } from '../../model-reasoning.ts';
+import { configuredReasoningEfforts, reasoningDispatch, reasoningEffortFormat, supportsOperatorReasoning } from '../../model-reasoning.ts';
 import { validateRouteCostEstimate } from '../../route-cost.ts';
 import { RouteRouter } from '../../routing.ts';
 import type { Store } from '../../store.ts';
@@ -39,8 +39,8 @@ function updateReasoning(route: ModelRoute, provider: Provider, input: Record<st
         delete route.reasoningEffortsOverridden;
         return;
     }
-    route.supportedReasoningEfforts = configuredReasoningEfforts(input.supportedReasoningEfforts ?? visible.supportedReasoningEfforts);
     route.reasoningEffortFormat = input.reasoningEffortFormat === undefined ? visible.reasoningEffortFormat : reasoningEffortFormat(input.reasoningEffortFormat);
+    route.supportedReasoningEfforts = configuredReasoningEfforts(input.supportedReasoningEfforts ?? visible.supportedReasoningEfforts, route.reasoningEffortFormat);
     route.reasoningEffortsOverridden = true;
 }
 
@@ -105,9 +105,10 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         assert(!['codex', 'antigravity', 'claude-cli'].includes(route.provider.kind), 409, 'NATIVE_PROBE', 'Per verificare la CLI usa una conversazione. Il catalogo non certifica l’accesso al modello.');
         const disconnected=new AbortController();
         res.once('close',()=>disconnected.abort());
-        const scope = AbortSignal.any([disconnected.signal,context.shutdown, AbortSignal.timeout(60000)]);
+        const scope = AbortSignal.any([disconnected.signal, context.shutdown]);
+        let generation: AbortSignal | undefined;
         const assertRequest = () => {
-            scope.throwIfAborted();
+            (generation ?? scope).throwIfAborted();
             try {
                 const current = context.authenticate();
                 assert(current.id === user.id && current.role !== 'viewer', 403, 'FORBIDDEN', 'La verifica non è più autorizzata.');
@@ -132,12 +133,23 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         try {
             assertRequest();
             probe=health.begin(lease.route,user.id);
-            await context.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id });
+            // A cold launch has its own deadline. Observe the switch even if
+            // the caller leaves, then recheck before starting the probe.
+            await context.catalog.activate(lease.provider.id, scope, undefined, { userId: user.id }, context.shutdown);
             assertRequest();
-            const result = await lease.invoke(220,()=>{ assertRequest(); return context.complete({ connection: lease.connection, secret: lease.secret, model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
-                messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
-                tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
-                signal: scope, timeoutMs: 45000, onText: assertRequest }); });
+            // A short echo probe needs its 128 tokens for the response itself.
+            // Never assume a model accepts a switch its contract doesn't offer.
+            const effort = supportsOperatorReasoning(lease.provider) && lease.route.supportedReasoningEfforts?.includes('none')
+                ? reasoningDispatch(lease.route, 'none') : {};
+            const result = await lease.invoke(220, () => {
+                assertRequest();
+                generation = AbortSignal.any([scope, AbortSignal.timeout(60_000)]);
+                return context.complete({ connection: lease.connection, secret: lease.secret,
+                    model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0, ...effort },
+                    messages: [{ role: 'user', content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : 'Reply with OK. This is a connection test. /no_think' }],
+                    tools: input.tools ? [{ name: 'yed1z_probe_echo', description: 'Return the provided text. Does not access any external resource.', parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false } }] : undefined,
+                    signal: generation, timeoutMs: 60_000, onText: assertRequest });
+            });
             assertRequest();
             const validCall = result.toolCalls.length===1 && result.toolCalls.some(call => {
                 try { const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments; return call.name === 'yed1z_probe_echo' && args?.value === 'ready' && Object.keys(args).length===1; } catch { return false; }
@@ -153,7 +165,8 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             context.store.emit({ ownerId: user.id, type: 'connection.verified', data: { routeId: key, accountId: lease.account.id, inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens, durationMs: result.metrics.totalMs } });
             json(res, 200, health.route(lease.route));
         } catch (error) {
-            if (!probe || scope.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','UNAUTHORIZED','NOT_FOUND'].includes(error.code))) throw error;
+            // A failed switch or admission says nothing about model capabilities.
+            if (!probe || !generation || generation.aborted || (error instanceof AppError && ['QUOTA','STALE_PROBE','FORBIDDEN','UNAUTHORIZED','NOT_FOUND'].includes(error.code))) throw error;
             const upstream=(error as {status?:number})?.status;
             const account=context.store.require<Account>('account',lease.account.id);
             const detail=safeError(error).slice(0,500);

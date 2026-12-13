@@ -12,7 +12,7 @@ import { Application } from '../src/server.ts';
 import { SessionState } from '../src/session-state.ts';
 import { defaultConfig } from '../src/config.ts';
 import { acknowledgeDelivery, saveRunWithNotice } from '../src/delivery-notices.ts';
-import type { Conversation, Project, Run } from '../src/contracts.ts';
+import type { Account, Conversation, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
 import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import { now } from '../src/util.ts';
 
@@ -1685,6 +1685,60 @@ try {
             return {sizes, fullWidth:true, equalActionHeights:true, checkpointRemainsAvailable:true};
         } finally { await page.setViewportSize(viewport); }
     });
+    await check('local-qwen4-gpu-reasoning-in-picker-and-saved-draft', async () => {
+        const ui = await context.newPage(); observe(ui,'local-reasoning');
+        const {store,catalog} = application!;
+        const provider = store.put<Provider>('provider',{id:'cuda-qwen4',label:'Qwen4 GPU',kind:'openai-compatible',
+            tag:'local',inferenceDevice:'gpu',baseUrl:'http://127.0.0.1:1/v1',nodeIds:[],resourceGroupIds:[],
+            enabled:true,ownerId:user.id,createdAt:now()});
+        const account = store.put<Account>('account',{id:'qa-qwen4-account',providerId:provider.id,ownerId:user.id,
+            label:'GPU',shared:true,status:'ready',hasSecret:false});
+        // Let the coordinator supply the level contract from the exact GPU model identity.
+        const gpu = store.put<ModelRoute>('model',{id:'qa-qwen4-gpu',model:'qwen4-35b-a3b-uncensored-gpu',
+            providerId:provider.id,accountId:account.id,label:'Qwen4 35B GPU',enabled:true,nodeIds:[],
+            resourceGroupIds:[],capabilities:['chat','tools'],discoveryStatus:'present'});
+        const chat = store.put<Conversation>('conversation',{id:'qa-qwen4-chat',projectId:project.id,ownerId:user.id,
+            title:'Prova ragionamento locale',messages:[],createdAt:now(),updatedAt:now()});
+        try {
+            const levels = ['none','low','high','xhigh'];
+            const model = catalog.models(user).find(item=>item.id===gpu.id);
+            assert.equal(model?.reasoningEffortFormat,'template');
+            assert.deepEqual(model.supportedReasoningEfforts,levels);
+            await ui.setViewportSize({width:1366,height:850});
+            await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
+            await ui.locator('#model-picker').click();
+            const picker = ui.locator('.model-choice-dialog[open]');
+            await picker.locator('input[type=search]').fill('Qwen4');
+            const choice = picker.locator(`[data-route-id="${gpu.id}"]`);
+            await choice.waitFor();
+            assert.ok(await choice.isEnabled());
+            assert.match(await choice.innerText(),/Ragionamento regolabile/);
+            await choice.click();
+            const select = ui.locator('#reasoning-effort');
+            await select.waitFor();
+            assert.deepEqual(await select.evaluate((element: HTMLSelectElement) => [...element.options].map(option=>option.value)),levels);
+            assert.equal(await select.inputValue(),'low');
+            const saved = ui.waitForResponse((response:any)=>response.url().endsWith('/drafts/'+chat.id) &&
+                response.request().method()==='PUT' && response.request().postDataJSON().reasoningEffort==='xhigh');
+            await select.selectOption('xhigh');
+            assert.ok((await saved).ok());
+            await layout(ui,'local-reasoning-1366');
+            await ui.setViewportSize({width:360,height:850});
+            await ui.reload();
+            await ui.waitForFunction(()=>document.querySelector<HTMLSelectElement>('#reasoning-effort')?.value==='xhigh');
+            assert.ok(await select.isVisible());
+            await layout(ui,'local-reasoning-360');
+            return {model:gpu.model,levels,persistedAfterReload:true,widths:[1366,360]};
+        } finally {
+            await ui.close();
+            for (const draft of store.all<{id:string;conversationId:string}>('ui-draft'))
+                if (draft.conversationId===chat.id) store.remove('ui-draft',draft.id);
+            store.remove('conversation',chat.id);
+            store.remove('model',gpu.id);
+            store.remove('account',account.id);
+            store.remove('provider',provider.id);
+        }
+    });
     await check('in-chat-tool-results-and-file-diffs-before-mission-reply', async () => {
         const runId = 'qa-inline-work', taskId = 'qa-inline-task', writeId = 'qa-inline-write', readId = 'qa-inline-read';
         const chat = application!.store.put<Conversation>('conversation', {
@@ -1716,7 +1770,9 @@ try {
             tasks:[{...run.tasks[0]!,id:directTaskId,runId:directRunId,status:'failed',evidenceIds:[directReadId,directWriteId],
                 actions:[{title:'read_file',status:'succeeded',evidenceId:directReadId},
                     {title:'verifica',status:'failed',terminal:{command:'verifica',cwd:'/workspace',output:'Verifica non riuscita',outputTruncated:false,exitCode:1}}]}],
-            operations:[{...run.operations![0]!,id:'qa-inline-direct-op',taskId:directTaskId,evidenceId:directWriteId}]};
+            operations:[{...run.operations![0]!,id:'qa-inline-direct-op',taskId:directTaskId,evidenceId:directWriteId,
+                fileChanges:[...run.operations![0]!.fileChanges!,...Array.from({length:18},(_,index) =>
+                    ({path:`src/modulo-${index+2}.ts`,kind:'created' as const}))]}]};
         const directChat = application!.store.put<Conversation>('conversation', {...chat,id:directRun.conversationId,projectId:sshProject.id,
             messages:[{...chat.messages[0]!,runId:directRun.id,authorLabel:user.name},
                 {id:replyId,role:'assistant',routeId:route.id,source:'model',runId:directRun.id,status:'error',
@@ -1809,8 +1865,13 @@ try {
                     };
                 });
                 assert.deepEqual(boxes,{activityAboveBody:true,differentSections:true,noOverflow:true});
-                const directFile = reply.locator('.turn-file-diff');
-                await reply.locator('.turn-files > summary').press('Enter');
+                const files = reply.locator('.turn-files');
+                await files.locator(':scope > summary').press('Enter');
+                const changes = files.locator(':scope > .turn-file-diff');
+                assert.equal(await changes.count(),19);
+                assert.equal(await files.locator('.turn-files-more').count(),0);
+                assert.equal(await changes.last().locator('.turn-file-path').innerText(),'src/modulo-19.ts');
+                const directFile = changes.first();
                 await directFile.locator('summary').press('Enter');
                 const line = directFile.locator('.trace-line.add button');
                 await line.waitFor();
@@ -1832,7 +1893,7 @@ try {
                 await thread.goto('about:blank');
             }
             return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true, askVisibleOnlyAfterSelection:true,
-                lazyEvidence:true,missionActivityBeforeAnswer:true,activityBeforeAnswer:true };
+                lazyEvidence:true,directlyAccessibleFiles:19,missionActivityBeforeAnswer:true,activityBeforeAnswer:true };
         } finally {
             await thread.close();
             for (const id of [writeId,readId,directWriteId,directReadId]) application!.store.remove('evidence',id);

@@ -170,7 +170,7 @@ export class Application {
         this.dashboardUsage = new DashboardUsage(this.store.db);
         this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
         this.scheduler = new Scheduler(this.config.resourceGroups);
-        this.catalog = new Catalog(this.store, this.config, this.scheduler);
+        this.catalog = new Catalog(this.store, this.config, this.scheduler, this.shutdown.signal);
         this.catalog.credits.recover();
         lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);

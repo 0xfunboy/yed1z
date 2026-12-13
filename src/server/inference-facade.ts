@@ -9,6 +9,7 @@ import { ConnectionHealth } from '../connection-health.ts';
 import { accountsForModel } from '../model-accounts.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from '../model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from '../chat-wire.ts';
+import { templateGenerationOptions } from '../model-reasoning.ts';
 import { routingPreferences } from '../request-policy.ts';
 import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from '../message-limits.ts';
 import { fromResponses, ResponsesOutput } from '../responses-facade.ts';
@@ -226,6 +227,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             assert(compatible || (options.templateReasoningEffort === undefined && (options.enableThinking === undefined || kind === 'ollama')), 400, 'TEMPLATE', 'Il protocollo del modello non supporta queste opzioni di template.');
             assert(options.stop === undefined || kind !== 'openai-responses', 400, 'STOP', 'Il protocollo Responses non supporta stop.');
             assert(options.reasoningEffort === undefined || compatible || kind === 'openai-responses', 400, 'REASONING', 'Il protocollo del modello non supporta reasoning_effort.');
+            const engineOptions = templateGenerationOptions(route, options);
             if (pinnedChatStream) {
                 heartbeat = setInterval(comment, heartbeatMs);
                 heartbeat.unref();
@@ -255,12 +257,10 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             const defaultBudget = historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096;
             const outputBudget = maxOutputTokens ?? defaultBudget;
             const qwenChat = !responses && isQwenGufo(route);
-            const engineOptions = legacyProvider === 'strix-deepseek' ? { ...options,
-                enableThinking: options.enableThinking ?? (options.reasoningEffort !== 'none' && options.templateReasoningEffort !== 'none'),
-                templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? 'xhigh'
-            } : options;
+            const defaultDeepSeek = legacyProvider === 'strix-deepseek' && options.reasoningEffort === undefined &&
+                options.templateReasoningEffort === undefined && options.enableThinking !== false;
             const inferenceRequest: InferenceRequest = { connection: resolved.connection,
-                model: { ...engineOptions, id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
+                model: { ...engineOptions, ...(defaultDeepSeek ? {enableThinking:true, templateReasoningEffort:'xhigh'} : {}), id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
                     ...(qwenChat && qwenReasoningBudget !== undefined ? { reasoningBudgetTokens: qwenReasoningBudget } : {}) },
                 secret: resolved.secret, messages: qwenChat ? [{ role: 'system', content: qwenChatGuidance }, ...messages] : messages, tools, signal, onText: text => {
                     assertRequest();

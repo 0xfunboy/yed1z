@@ -100,6 +100,10 @@ export function generationOptions(input: Record<string, unknown>, tools: ToolDef
     }
     const template = input.chat_template_kwargs == null ? {} : object(input.chat_template_kwargs);
     assert(Object.keys(template).every(k => k === 'enable_thinking' || k === 'reasoning_effort'), 400, 'TEMPLATE', 'Opzione chat_template_kwargs non supportata.');
+    for (const key of ['enable_thinking','reasoning_effort']) {
+        assert(template[key] == null || input[key] == null || template[key] === input[key],
+            400, 'TEMPLATE', 'Opzioni di ragionamento in conflitto.');
+    }
     const thinking = template.enable_thinking ?? input.enable_thinking;
     if (thinking != null) {
         assert(typeof thinking === 'boolean', 400, 'TEMPLATE', 'enable_thinking deve essere un booleano.');

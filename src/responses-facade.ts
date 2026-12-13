@@ -46,7 +46,10 @@ export function fromResponses(input: Record<string, unknown>, maxMessageChars: n
         functions.push({type:'function',function:{name:wire,description:tool.description,parameters:tool.parameters ?? {type:'object',properties:{}}}});
     }
     for(const tool of tools) add(tool);
-    return { ...input, messages, tools:functions, max_completion_tokens:input.max_output_tokens, names };
+    const effort = input.reasoning == null ? undefined : object(input.reasoning).effort;
+    assert(effort == null || input.reasoning_effort == null || input.reasoning_effort === effort,
+        400, 'REASONING', 'Livelli di ragionamento in conflitto.');
+    return { ...input, reasoning_effort: effort ?? input.reasoning_effort, messages, tools:functions, max_completion_tokens:input.max_output_tokens, names };
 
 }
 

@@ -850,3 +850,26 @@ test('one HTTP route resolves a raw model ID also advertised by multiple ACP acc
   assert.equal((await explicitNative.json()).code, 'NATIVE_TARGET');
   assert.equal(calls.length, 1);
 });
+
+test('Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses', async t => {
+  const requests: InferenceRequest[] = [];
+  const f = await fixture(t, { providerId: 'cuda-qwen4', tag: 'local', model: 'qwen4-35b-a3b-uncensored-gpu',
+    completion: async request => { requests.push(request); return result('ok'); } });
+  const model = f.route.id;
+  const catalog = await (await f.request('/v1/models')).json();
+  assert.deepEqual(catalog.data.find((item: {id:string}) => item.id === model).supported_reasoning_efforts, ['none','low','high','xhigh']);
+  const send = (options: object) => f.request('/v1/chat/completions', { model, messages: [{role:'user', content:'OK?'}], ...options });
+  for (const body of [
+    {reasoning_effort:'medium'}, {reasoning_effort:'low', enable_thinking:false},
+    {reasoning_effort:'none', chat_template_kwargs:{enable_thinking:true}},
+    {reasoning_effort:'low', chat_template_kwargs:{reasoning_effort:'high'}},
+  ]) assert.equal((await send(body)).status,400);
+  assert.equal(requests.length,0);
+  assert.equal((await send({reasoning_effort:'low'})).status,200);
+  assert.equal((await send({chat_template_kwargs:{reasoning_effort:'xhigh'}})).status,200);
+  assert.equal((await send({reasoning_effort:'none'})).status,200);
+  assert.equal((await f.request('/v1/responses',{model,input:'OK?',reasoning:{effort:'high'}})).status,200);
+  assert.deepEqual(requests.map(({model:m})=>[m.reasoningEffort,m.enableThinking,m.templateReasoningEffort]),[
+    [undefined,true,'low'],[undefined,true,'xhigh'],[undefined,false,undefined],[undefined,true,'high']
+  ]);
+});

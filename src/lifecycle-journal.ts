@@ -4,7 +4,7 @@ import type { Provider } from './contracts.ts';
 import type { Store } from './store.ts';
 import { AppError, now } from './util.ts';
 import type { Catalog } from './catalog.ts';
-import { lifecycleSecret, reconcileNodeLifecycle, stopStrataEngine } from './adapters/lifecycle.ts';
+import { LifecycleNotAdmitted, lifecycleSecret, reconcileNodeLifecycle, stopStrataEngine } from './adapters/lifecycle.ts';
 import { execute } from './execution/index.ts';
 
 export interface LifecycleOperation {
@@ -117,6 +117,15 @@ export async function stopLifecycleOperation(catalog: Catalog, providerId: strin
     journal.assertAvailable(resources);signal.throwIfAborted();
     const legacySecret = stop.secretEnv ? undefined : lifecycleSecret(activation?.lifecycleSecretEnv);
     const operation=journal.begin({ownerId:actor.userId,providerId,resources,runId:actor.runId,taskId:actor.taskId,controlEndpoint:stop.url,nodeProtocol:stop.nodeProtocol,action:'stop'});
-    try { await stopStrataEngine({...stop,operationId:operation.id},signal,legacySecret);journal.complete(operation.id); }
-    catch(error){journal.uncertain(operation.id);throw error;}
+    let dispatched = false;
+    try {
+        await stopStrataEngine({...stop,operationId:operation.id}, signal, legacySecret,
+            { shutdown: catalog.shutdown, onDispatch: () => { dispatched = true; } });
+        journal.complete(operation.id);
+    } catch (error) {
+        if (!dispatched || error instanceof LifecycleNotAdmitted) journal.complete(operation.id, 'not_applied');
+        else journal.uncertain(operation.id);
+        if (error instanceof LifecycleNotAdmitted) throw new AppError(error.status ?? 503, error.code, error.message);
+        throw error;
+    }
 }

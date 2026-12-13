@@ -21,6 +21,9 @@ test('lifecycle uncertainty blocks another model on the same node, survives rest
   const journal=lifecycleJournal(store),op=journal.begin({ownerId:owner.id,providerId:'engine',resources:lifecycleResources(config.providers[0],config)});
   journal.uncertain(op.id);
   const alias=catalog.models(owner).find(r=>r.providerId==='alias')!;
+  const unavailable = new RouteRouter(catalog).availability(owner);
+  assert.equal(unavailable.find(r=>r.routeId===alias.id)?.lifecycleUncertain,true);
+  assert.equal(unavailable.filter(r=>r.lifecycleUncertain).length,2);
   await assert.rejects(new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)}),{code:'LIFECYCLE_UNCERTAIN'});
   const other=catalog.models(owner).find(r=>r.providerId==='independent')!;
   const lease=await new RouteRouter(catalog).reserve({user:owner,preferredRouteId:other.id,purpose:'chat',signal:AbortSignal.timeout(1000)});lease.release();
@@ -28,6 +31,7 @@ test('lifecycle uncertainty blocks another model on the same node, survives rest
   await assert.rejects(new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)}),{code:'LIFECYCLE_UNCERTAIN'});
   assert.throws(()=>lifecycleJournal(store).reconcile(op.id,{outcome:'not_applied',actorId:owner.id,note:'engine checked idle',executorStopped:false}),{code:'LIFECYCLE_RECONCILIATION'});
   lifecycleJournal(store).reconcile(op.id,{outcome:'not_applied',actorId:owner.id,note:'engine process stopped and verified idle',executorStopped:true});
+  assert.ok(new RouteRouter(catalog).availability(owner).every(r=>!r.lifecycleUncertain));
   const recovered=await new RouteRouter(catalog).reserve({user:owner,preferredRouteId:alias.id,purpose:'chat',signal:AbortSignal.timeout(1000)});recovered.release();
 });
 
@@ -103,6 +107,86 @@ test('a dashboard disconnect keeps the admitted bridge switch and its lease unti
   assert.equal(switches,1);
 });
 
+test('cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates', { timeout: 8000 }, async t => {
+  const { Application } = await import('../src/server.ts');
+  const { createNodeBridge } = await import('../src/node-bridge.ts');
+  const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-chat-switch-'));
+  const env = 'YED1Z_TEST_CHAT_SWITCH', admin = 'node-admin-chat-test-123456789';
+  process.env[env] = admin;
+  const entered = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  let ready = false, switches = 0, inference = 0;
+  const upstream = await listen(t, createServer(async (req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/switch') {
+      switches++;
+      entered.resolve();
+      await finish.promise;
+      ready = true;
+      res.end('{"ok":true}');
+    } else res.end(JSON.stringify({data: ready ? [{id:'deepseek'}] : []}));
+  }));
+  const readiness = { modelsUrl: upstream + '/v1/models', expectedModel: 'deepseek', timeoutMs: 4000 };
+  const bridge = createNodeBridge({ upstream, kind:'openai', token:'node-client-chat-test-123456789', adminToken:admin,
+    admission:{statePath:path.join(directory,'node','admission.sqlite')},
+    lifecycleActions:{deepseek:{kind:'switch',spec:{...readiness,switchUrl:upstream+'/switch'}}} });
+  const origin = await listen(t, bridge);
+  const provider = { id:'strix-deepseek', label:'DeepSeek', kind:'openai-compatible' as const, tag:'local',
+    baseUrl:origin+'/v1', nodeIds:['strix01','strix02'], resourceGroupIds:['strix01-memory','strix02-memory'], enabled:true,
+    activation:{...readiness, switchUrl:origin+'/node/v1/lifecycle/deepseek', nodeProtocol:true, switchSecretEnv:env},
+    models:[{model:'deepseek',label:'DeepSeek',capabilities:['chat' as const]}] };
+  const app = new Application({ directory:path.join(directory,'coordinator'), config:{...defaultConfig(), port:0, targets:[], providers:[provider]},
+    complete:async () => { inference++; throw new Error('Cancelled chat must not generate'); } });
+  t.after(async () => { finish.resolve(); await app.close(); delete process.env[env]; await rm(directory,{recursive:true,force:true}); });
+  const {user} = app.store.createUser('Operator','admin');
+  app.catalog.seed(user);
+  const routeId = app.catalog.models(user).find(route => route.providerId === provider.id)!.id;
+  const createdAt = new Date().toISOString();
+  app.store.put('project', {id:'p', name:'Strix', ownerId:user.id, memberIds:[], routes:{primary:routeId}, verifyRecipeIds:[], createdAt, updatedAt:createdAt});
+  app.store.put('conversation', {id:'c', projectId:'p', ownerId:user.id, title:'Chat', messages:[], createdAt, updatedAt:createdAt});
+  const run = app.orchestrator.start(user, 'c', {text:'Salve', routeId, mode:'chat'});
+  const idle = app.orchestrator.idle(run.id);
+  await Promise.race([entered.promise, idle.then(() => assert.fail('Unexpected end of chat: '+app.store.require<{error?:string}>('run',run.id).error))]);
+  const journal = lifecycleJournal(app.store), operation = journal.list()[0]!;
+  app.orchestrator.control(user, run.id, 'cancel');
+  try {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(journal.list()[0].state,'running');
+    assert.equal(bridge.admission.get(operation.id)?.status,'running');
+    for (const id of provider.resourceGroupIds) assert.equal(app.scheduler.snapshot()[id], 1);
+  } finally { finish.resolve(); }
+  await idle;
+  assert.equal(app.store.require<{status:string}>('run',run.id).status,'cancelled');
+  assert.equal(journal.list()[0].state,'completed');
+  assert.equal(bridge.admission.get(operation.id)?.status,'completed');
+  journal.assertAvailable(operation.resources);
+  for (const id of provider.resourceGroupIds) assert.equal(app.scheduler.snapshot()[id], 0);
+  assert.equal(switches,1);
+  assert.equal(inference,0);
+});
+
+test('an aborted node preflight has not issued a switch and cannot strand a resource awaiting a missing receipt', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(),'yed1z-preflight-')), store = new Store(directory);
+  t.after(async () => { store.close(); await rm(directory,{recursive:true,force:true}); });
+  const request = new AbortController();
+  let posts = 0;
+  const origin = await listen(t, createServer((req,res) => {
+    if (req.method === 'POST') posts++;
+    if (req.url === '/health') request.abort(new Error('Cancelled before dispatch'));
+    res.end('{"data":[]}');
+  }));
+  const provider = { id:'engine', label:'engine', kind:'openai-compatible' as const, enabled:true, baseUrl:origin+'/v1',
+    nodeIds:['aireward'], resourceGroupIds:['cuda3090-memory'],
+    activation:{modelsUrl:origin+'/v1/models',expectedModel:'qwen',switchUrl:origin+'/node/v1/lifecycle/qwen',nodeProtocol:true} };
+  const config = {...defaultConfig(), providers:[provider]};
+  const owner = store.createUser('owner','admin').user;
+  const catalog = new Catalog(store,config,new Scheduler(config.resourceGroups));
+  catalog.seed(owner);
+  await assert.rejects(catalog.activate(provider.id, request.signal), /Cancelled before dispatch/);
+  assert.equal(posts, 0);
+  assert.equal(lifecycleJournal(store).list()[0].state, 'not_applied');
+  lifecycleJournal(store).assertAvailable(lifecycleResources(provider, config));
+});
+
 test('one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator',async t=>{
   const {createNodeBridge}=await import('../src/node-bridge.ts');
   const {reconcileLifecycleOperation}=await import('../src/lifecycle-journal.ts');
@@ -141,7 +225,7 @@ test('the legacy Qwen operator API waits, loads from standby and returns the sam
     }
     res.setHeader('content-type','application/json');
     if (req.url === '/switch') { switches++; ready = true; res.end('{"ok":true}'); }
-    else res.end(JSON.stringify({data: ready ? [{id:model}] : []}));
+    else res.end(JSON.stringify({data: [{id:ready ? model : 'deepseek'}]}));
   }));
   const node = createNodeBridge({ upstream, kind:'openai', token, adminToken:admin,
     admission:{statePath:path.join(directory,'node','admission.sqlite')},
@@ -183,19 +267,47 @@ test('the legacy Qwen operator API waits, loads from standby and returns the sam
   assert.equal(inference,1);
   assert.equal(lifecycleJournal(app.store).list()[0].state,'completed');
   assert.equal(node.admission.snapshot().uncertainRequests,0);
+  // The resident model may change between Copilot calls. The JSON path must
+  // perform the same cold launch without changing the configured public ID.
+  ready = false;
+  const json = await fetch(origin+'/v1/chat/completions',{method:'POST',headers,body:JSON.stringify({
+    model, stream:false, messages:[{role:'user',content:'Reply OK'}] }),signal:AbortSignal.timeout(3000)});
+  assert.equal(json.status,200);
+  const result = await json.json();
+  assert.equal(result.model,model);
+  assert.equal(result.choices[0].message.content,'OK');
+  assert.equal(switches,2);
+  assert.equal(inference,2);
+  assert.equal(node.admission.snapshot().uncertainRequests,0);
 });
 
-test('stop uses the same durable ID on the node and records a completed central receipt only after idle is confirmed',async t=>{
+test('a refused stop has no effect, a dispatched stop observes idle even after a disconnect',async t=>{
   const {createNodeBridge}=await import('../src/node-bridge.ts');const {stopLifecycleOperation}=await import('../src/lifecycle-journal.ts');
   const directory=await mkdtemp(path.join(tmpdir(),'yed1z-stop-combined-')),store=new Store(path.join(directory,'coordinator'));t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
   const owner=store.createUser('owner','admin').user,token='node-client-stop-test-1234567890',admin='node-admin-stop-test-123456789012';let stopped=false;
-  const upstream=await listen(t,createServer((req,res)=>{res.setHeader('content-type','application/json');if(req.url==='/stop'){stopped=true;res.end('{"ok":true}');}else res.end(JSON.stringify({strata_state:stopped?'idle':'running',active_model:stopped?null:'qwen'}));}));
+  const browser = new AbortController();
+  const upstream = await listen(t,createServer((req,res) => {
+    res.setHeader('content-type','application/json');
+    if (req.url === '/stop') {
+      browser.abort();
+      stopped = true;
+      res.end('{"ok":true}');
+    } else res.end(JSON.stringify({strata_state:stopped?'idle':'running',active_model:stopped?null:'qwen'}));
+  }));
   const node=createNodeBridge({upstream,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(directory,'node','admission.sqlite')},lifecycleActions:{stop:{kind:'stop',spec:{url:upstream+'/stop',healthUrl:upstream+'/health'}}}});const bridge=await listen(t,node);
   const env='YED1Z_TEST_STOP_CONTROL';process.env[env]=admin;t.after(()=>{delete process.env[env];});
   const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{modelsUrl:upstream+'/v1/models',expectedModel:'qwen',stop:{url:bridge+'/node/v1/lifecycle/stop',healthUrl:upstream+'/health',secretEnv:env,nodeProtocol:true}},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
   const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
-  await stopLifecycleOperation(catalog,'engine',AbortSignal.timeout(2000),{userId:owner.id});
-  const operation=lifecycleJournal(store).list()[0];assert.equal(operation.action,'stop');assert.equal(operation.state,'completed');assert.equal(node.admission.get(operation.id)?.status,'completed');assert.equal(stopped,true);
+  const external = node.admission.begin({kind:'inference',requestDigest:'0'.repeat(64)}).job;
+  await assert.rejects(stopLifecycleOperation(catalog,'engine',browser.signal,{userId:owner.id}), {code:'NODE_BUSY'});
+  const refused = lifecycleJournal(store).list()[0];
+  assert.equal(refused.state,'not_applied');
+  assert.equal(node.admission.get(refused.id),undefined);
+  assert.equal(stopped,false);
+  node.admission.settle(external.id,'completed');
+  await stopLifecycleOperation(catalog,'engine',browser.signal,{userId:owner.id});
+  const operation=lifecycleJournal(store).list().find(entry => entry.id !== refused.id)!;
+  assert.equal(operation.action,'stop');assert.equal(operation.state,'completed');assert.equal(node.admission.get(operation.id)?.status,'completed');assert.equal(stopped,true);
 });
 
 test('active CUDA config keeps its lifecycle credential private during journaled switch and stop', async t => {

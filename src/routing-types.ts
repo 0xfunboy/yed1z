@@ -46,6 +46,8 @@ export interface RouteAvailability {
     oldestWaitMs?: number;
     cooldownUntil?: string;
     quotaLimited?: true;
+    /** A recorded engine switch needs operator review before reuse. */
+    lifecycleUncertain?: true;
     reason: string;
     observedAt: string;
     source: 'coordinator' | 'provider' | 'configuration';

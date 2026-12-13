@@ -276,6 +276,7 @@ export class RouteRouter {
         };
         if (unavailable) return {
             ...base, status: unavailable.status, reason: unavailable.reason,
+            ...(unavailable.code === 'LIFECYCLE_UNCERTAIN' ? {lifecycleUncertain: true as const} : {}),
             ...(candidate.quotaLimited || ['QUOTA', 'QUOTA_RESERVE'].includes(unavailable.code) ? {quotaLimited: true as const} : {}),
             source: unavailable.status === 'cooldown' || ['EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'NODE_QUARANTINED'].includes(unavailable.code) ? 'provider' : 'configuration',
             ...(candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {}),
