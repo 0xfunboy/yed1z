@@ -146,7 +146,8 @@ async function binaryIdentity(file:string):Promise<string> {
 
 /** A trusted editor session only. The coordinator authorizes the exact proposal
  * and its journal owns at-most-once dispatch. This is intentionally not an OS sandbox. */
-export async function executeEditorNativeCommand(request:ExecutionRequest, shell:string):Promise<ExecutionResult> {
+export async function executeEditorNativeCommand(request:ExecutionRequest, shell:string,
+    guard?:(executable:string)=>Promise<void>):Promise<ExecutionResult> {
     const {operation:op,operationId,target,signal,workspace:relative='.'} = request;
     assert(op.kind==='process' && typeof operationId==='string' && operationId.trim() && target.kind==='local' && target.id.startsWith('editor:') && request.assertWritable,
         403,'EDITOR_JOB','Comando privo di una sessione e di un’operazione autorizzabili.');
@@ -175,6 +176,7 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     };
     const plan = await inspect();
     const {root,cwd,file} = plan;
+    await guard?.(file);
     // Both Windows PowerShell and pwsh can inherit an OEM code page when
     // launched without a console. Keep the original script in the preview
     // and include the actual UTF-8 setup in the approved argument vector.

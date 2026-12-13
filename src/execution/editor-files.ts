@@ -7,6 +7,8 @@ import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
 import type { ExecutionApproval, ExecutionRequest } from './types.ts';
 import { COMMAND_SANDBOX } from './controlled-command.ts';
 import { executeEditorNativeCommand } from './editor-native-command.ts';
+import { editorGuard, type EditorGuardSettings } from './editor-guard.ts';
+import { AppError } from '../util.ts';
 
 export function desktopWorkingRoot(platform: NodeJS.Platform = process.platform, home = homedir()): string {
     // Keep the registered Windows device for standard profiles and their existing conversations.
@@ -58,8 +60,14 @@ export async function editorChatDirectory(mount: Pick<EditorMount,'path'|'direct
     return {path:canonical,workspace:relative.split(path.sep).join('/') || '.',directoryIdentity:directoryIdentity(entry),rootIdentity:current.directoryIdentity};
 }
 
+function protectedJob(reason:string): EditorJobResult {
+    return {result:{ok:false,denied:true,evidence:[],
+        output:'Protezione del PC. '+reason+' Operazione non eseguita.'}};
+}
+
 export async function executeEditorJob(mount: EditorMount, projectId: string, job: EditorJob, signal: AbortSignal,
-    confirmWrite: (proposal:ExecutionApproval) => Promise<void | false>): Promise<EditorJobResult> {
+    confirmWrite: (proposal:ExecutionApproval, recheck:()=>Promise<void>) => Promise<void | false>,
+    settings?:()=>EditorGuardSettings): Promise<EditorJobResult> {
     if (!job.operation || !editorOperation(job.operation)) return {error:'Strumento non autorizzato per questo progetto.'};
     const op = job.operation;
     const nativeShell=op.kind==='process' && !mount.commandSandbox ? mount.nativeShell : undefined;
@@ -70,7 +78,8 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
     if ('path' in op && op.path !== undefined && (typeof op.path !== 'string' || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) ||
         process.platform === 'win32' && op.path.split('/').some(part=>part!=='.' && (/[<>?"|*]|[. ]$/u.test(part) ||
             /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
-        return {error:'Il percorso richiesto non è consentito.'};
+        return op.kind==='write' || op.kind==='create-directory' || op.kind==='trash-workbench-entry'
+            ? protectedJob('Il percorso richiesto non è consentito.') : {error:'Il percorso richiesto non è consentito.'};
     const check = async () => {
         signal.throwIfAborted();
         if (!Number.isSafeInteger(job.expiresAt) || Date.now() >= job.expiresAt) throw new Error('L’operazione è scaduta.');
@@ -83,8 +92,11 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
                 throw new Error('La cartella della chat è cambiata. Selezionala di nuovo.');
         }
     };
+    const guard = editorGuard(mount,job,settings);
+    let confirmed = false;
     try {
         await check();
+        await guard();
         let approval: ExecutionApproval | undefined;
         const request:ExecutionRequest = {
             target:{id:'editor:'+projectId,nodeId:'editor',kind:'local',workspaceRoot:mount.path,commands:[],
@@ -93,14 +105,17 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
             approve:async proposed=>{
                 if (!job.approvalDigest) { approval=proposed;return false; }
                 if (proposed.digest !== job.approvalDigest) return false;
-                return await confirmWrite(proposed)!==false;
+                await guard();
+                confirmed = await confirmWrite(proposed,guard)!==false;
+                return confirmed;
             },
         };
-        const result = nativeShell ? await executeEditorNativeCommand(request,nativeShell) : await executeLocal(request);
+        const result = nativeShell ? await executeEditorNativeCommand(request,nativeShell,guard) : await executeLocal(request);
         await check();
         if (JSON.stringify(result).length > 2_000_000) return {error:'Il risultato supera il limite della sessione di VS Code.'};
         return {result,...(approval ? {approval} : {})};
     } catch (error) {
+        if (!confirmed && error instanceof AppError && error.code==='EDITOR_PROTECTED') return protectedJob(error.message);
         return {error:error instanceof Error ? error.message : 'Operazione sulla cartella non riuscita.'};
     }
 }

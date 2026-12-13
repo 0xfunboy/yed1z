@@ -24,7 +24,11 @@ async function host(t:test.TestContext, noLinuxSandbox=false){
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},ExtensionKind:{UI:1,Workspace:2},
-    workspace:{isTrusted:true,workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/logo.png?v=123456789abcdef0"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
+    workspace:{isTrusted:true,
+      getConfiguration:(section:string)=>({inspect:(key:string)=>({
+        globalValue:state.get(section+'.'+key),workspaceValue:state.get('workspace.'+section+'.'+key)
+      })}),
+      workspaceFolders:[] as Array<{name:string;uri:ReturnType<typeof uri>}>,onDidChangeWorkspaceFolders:(callback:()=>void)=>{folderListeners.add(callback);return{dispose:()=>{folderListeners.delete(callback);}};},asRelativePath:()=> 'src/example.ts',fs:{readFile:async()=>Buffer.from('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/logo.png?v=123456789abcdef0"></head><body><script type="module" src="/assets/app.js?v=123456789abcdef0"></script></body></html>'),writeFile:async(target:{path:string},bytes:Uint8Array)=>{writtenBytes.push(Buffer.from(bytes));writes.push({path:target.path,content:Buffer.from(bytes).toString('utf8')});}}},
     window:{showInputBox:async()=>inputs.shift(),showSaveDialog:async(_options:unknown)=>uri('/chosen/export.md'),showErrorMessage:(message:string)=>{errors.push(message);},showInformationMessage:()=>{},activeTextEditor:undefined as unknown},
     commands:{getCommands:async()=>[...availableCommands],executeCommand:async(command:string,...args:unknown[])=>{commands.push(command);commandCalls.push({command,args});}},env:{remoteName:undefined as string|undefined,openExternal:async(target:{toString():string})=>{external.push(target.toString());return true;}}};
   const context={extensionUri:uri(directory),globalState:{get:<T>(key:string,fallback:T)=>state.has(key)?state.get(key):fallback,update:async(key:string,value:unknown)=>{state.set(key,value);}},secrets:{get:async(key:string)=>secrets.get(key),store:async(key:string,value:string)=>{secrets.set(key,value);},delete:async(key:string)=>{secrets.delete(key);}},subscriptions:[]};
@@ -387,6 +391,37 @@ test('editor native consent in manual mode prompts for every command in the same
   }
   assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
     ['denied','native receipt','native receipt','denied']);
+});
+
+test('editor native consent respects the PC guard before prompts and rechecks after acceptance',async t=>{
+  const {h,sessions,mount,client,projectId,confirmations,prompts,receipts,submit}=await editorConsentFixture(t,{
+    endpoint:'http://127.0.0.1:19876',
+    choose:(_,once)=>{
+      h.state.set('yed1z.requireIsolatedCommands',true);
+      return once;
+    }
+  });
+  h.state.set('workspace.yed1z.protectedFolders',[]);
+  h.state.set('workspace.yed1z.requireIsolatedCommands',false);
+  h.state.set('yed1z.protectedFolders',[mount.path]);
+  await sessions.connect(client,projectId);
+  submit('1');
+  await h.wait(()=>receipts.length===1);
+  assert.equal(prompts.length,0);
+  h.state.set('yed1z.protectedFolders',[]);
+  submit('2');
+  await h.wait(()=>receipts.length===2);
+  assert.equal(prompts.length,1);
+  submit('3');
+  await h.wait(()=>receipts.length===3);
+  sessions.dispose();
+  assert.equal(prompts.length,1);
+  assert.deepEqual(confirmations,[]);
+  for(const entry of receipts){
+    assert.ok('result' in entry && entry.result.denied && !entry.result.ok);
+    assert.match(entry.result.output,/Protezione del PC/);
+    assert.deepEqual(entry.result.evidence,[]);
+  }
 });
 
 test('editor native consent expiry and cancellation release polling and late choices never authorize another command',async t=>{

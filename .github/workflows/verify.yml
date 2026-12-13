@@ -10,6 +10,20 @@ concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  macos-editor:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.18.0'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check protected folders and local zsh commands on macOS
+        run: node --test tests/editor-protection.test.ts tests/editor-command-guard.test.ts tests/editor-guard.test.ts
   windows-editor:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: windows-latest
@@ -25,7 +39,7 @@ jobs:
       - name: Check approved editor commands on Windows with real PowerShell
         env:
           YED1Z_WINDOWS_SMOKE: '1'
-        run: node --test tests/editor-windows-native.test.ts tests/editor-native-command.test.ts
+        run: node --test tests/editor-windows-native.test.ts tests/editor-native-command.test.ts tests/editor-protection.test.ts tests/editor-command-guard.test.ts tests/editor-guard.test.ts
       - name: Check extension consent and reconnection on Windows
         run: node --test --test-name-pattern="editor native consent" tests/vscode-host.test.ts
   verify:

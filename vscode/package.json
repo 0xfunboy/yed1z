@@ -31,6 +31,25 @@
     }
   },
   "contributes": {
+    "configuration": {
+      "title": "YED1Z",
+      "properties": {
+        "yed1z.protectedFolders": {
+          "type": "array",
+          "scope": "machine",
+          "default": [],
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Aggiungi un percorso assoluto per voce oppure usa ~/ per partire dalla cartella utente. YED1Z blocca le modifiche dirette, lo spostamento nel cestino e i comandi distruttivi riconoscibili anche nelle sottocartelle. Le regole valgono solo su questa macchina."
+        },
+        "yed1z.requireIsolatedCommands": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": false,
+          "description": "Consenti alla chat solo comandi eseguiti in un ambiente isolato verificato. Su un computer senza isolamento, compresi Windows e macOS, i comandi vengono bloccati senza popup. Gli strumenti per i file restano disponibili. Con questa opzione disattivata il filtro sui comandi nativi riconosce le operazioni distruttive più comuni, ma un programma può accedere ad altri file con i tuoi permessi."
+        }
+      }
+    },
     "commands": [
       {
         "command": "haloforge.open",

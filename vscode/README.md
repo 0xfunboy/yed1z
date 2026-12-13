@@ -30,6 +30,15 @@ e **Chiudi turno** nella chat.
 I comandi sui file usano la macchina e la cartella della conversazione. Il modello
 può essere eseguito da un altro provider o su un’altra macchina.
 
+Nelle impostazioni di VS Code cerca `@id:yed1z.protectedFolders` per aggiungere
+cartelle da proteggere sulla macchina. Usa un percorso per voce, ad esempio
+`D:\Archivio` o `~/Documenti/Contratti`. In entrambe le modalità la chat blocca
+scritture, spostamenti nel cestino e comandi distruttivi riconoscibili sui
+percorsi protetti. Uno script può aggirare il filtro. Per bloccare i processi
+senza isolamento verificato abilita `yed1z.requireIsolatedCommands`. Su Windows
+e macOS questa scelta lascia disponibili gli strumenti della chat sui file.
+Il terminale interattivo resta sotto il tuo controllo.
+
 L’invio di nuove attività, allegati e modifiche al gateway richiede un workspace
 attendibile. Monitor, cronologia, download e salvataggio delle esportazioni
 rimangono consultabili nella modalità limitata; aspetto e posizione della vista

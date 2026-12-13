@@ -10,6 +10,8 @@ import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/w
 import { sha256 } from '../../src/execution/workspace.ts';
 import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/controlled-command.ts';
 import { editorNativeShell } from '../../src/execution/editor-native-command.ts';
+import type { EditorGuardSettings } from '../../src/execution/editor-guard.ts';
+import { AppError } from '../../src/util.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
@@ -31,6 +33,16 @@ type DesktopScope = {
     home: string;
 };
 type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:EditorChatFolder};
+
+function guardSettings(): EditorGuardSettings {
+    // Machine scope only. Files in an opened repository must not set or relax these rules.
+    const config = vscode.workspace.getConfiguration('yed1z');
+    const folders = config.inspect<unknown>('protectedFolders')?.globalValue;
+    const isolated = config.inspect<unknown>('requireIsolatedCommands')?.globalValue;
+    if ((folders !== undefined && !Array.isArray(folders)) || (isolated !== undefined && typeof isolated!=='boolean'))
+        throw new AppError(403,'EDITOR_PROTECTED','Correggi le impostazioni di protezione di YED1Z in VS Code.');
+    return {protectedFolders:folders ?? [],requireIsolatedCommands:isolated ?? false};
+}
 
 async function nativeConsent(detail: string, signal: AbortSignal, waitMs: number) {
     signal.throwIfAborted();
@@ -476,7 +488,7 @@ export class EditorSessions {
                     },4000):undefined;
                     let value;
                     try {
-                        value = await executeEditorJob(mount,projectId,job,signal,async proposal=>{
+                        value = await executeEditorJob(mount,projectId,job,signal,async (proposal,recheck)=>{
                             assertCurrent();
                             if(job.automaticTurn!==undefined) {
                                 if(!matchesAutomaticTurn(connection,job))return false as const;
@@ -488,12 +500,13 @@ export class EditorSessions {
                             }
                             signal.throwIfAborted();
                             assertCurrent();
+                            await recheck();
                             await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
                             signal.throwIfAborted();
                             assertCurrent();
                             if(job.automaticTurn!==undefined && !matchesAutomaticTurn(connection,job))return false as const;
                             confirmed=true;
-                        });
+                        },guardSettings);
                     } finally { if(pulse)clearInterval(pulse); }
                     await client.editorRequest(projectId,'complete',{...auth,jobId:job.id,value},stop.signal);
                 } catch (error) {
