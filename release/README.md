@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Azioni della discussione condivisa](evidence/yed1z-thread-actions-2026-12-13/validation.json) | Comandi per autore e collaboratori, larghezza dei pulsanti e ritorno alla chat originale. |
 | [Risposte in chat e attività del modello](evidence/yed1z-chat-progress-2026-12-13/validation.json) | Stile delle risposte, Markdown, sintesi pubbliche in diretta e riepilogo delle attività nel browser e in VS Code. |
 | [Nomi e ricerca in Esplora file](evidence/yed1z-explorer-2026-12-13/validation.json) | Nomi protetti, link e file speciali con copia del percorso. Verifiche di accesso, ricerca e paginazione. |
 | [Qwen4 sulla RTX 3090 e Cartella e Git](evidence/yed1z-qwen4-gpu-2026-12-13/validation.json) | Modello CUDA attivo, priorità di Qwen4 e comandi di Cartella e Git in Chromium e VS Code. |

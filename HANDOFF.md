@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Azioni della discussione condivisa**
+
+Il candidato `7e23a0285881` dai sorgenti `6c9f8e9e0212` ha superato 1469 test, 75 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-thread-actions-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Percorso di lavoro**, **Apri la mia chat** riporta alla conversazione originale. **Continua nella mia chat** è disponibile sui passaggi dei colleghi per chi può creare una conversazione.
+
 **13 dicembre 2026 · Risposte in chat e attività del modello**
 
 Il candidato `f2e1f0faae18` dai sorgenti `d39106ef2ebb` ha superato 1469 test, 75 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-progress-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `f2e1f0faae18` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato la sintesi in tempo reale, la chiusura del riquadro a fine turno e la formattazione della risposta. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+Il runtime `f2e1f0faae18` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il collaudo ha verificato la sintesi in tempo reale, la chiusura del riquadro a fine turno e la formattazione della risposta. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
 
 In **Attività**, il riquadro del modello resta visibile durante il lavoro e si richiude alla fine. Le sintesi pubbliche di Codex e OpenAI Responses compaiono quando fornite. Gli altri modelli mostrano le fasi osservate e i tempi disponibili. Il testo salvato resta disponibile per la copia in Markdown. Le prove dei provider usano dati di collaudo senza chiamate ai modelli in produzione.
 

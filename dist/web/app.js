@@ -5944,7 +5944,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Apri i tre puntini della conversazione. Scegli Condividi un passaggio, controlla il titolo e il testo da pubblicare. Puoi anche partire da Condividi sotto un messaggio.", "Open the three dots for the conversation. Choose Share a handoff and review the title and text before publishing. You can also start from Share below a message."),
         c("In Strumenti della cartella apri Percorso di lavoro. Leggi il passaggio e aggiungi una nota in Discussione del team. Con Collegamento al thread puoi copiare il link per i colleghi autorizzati.", "In Folder tools open Work journey. Read the handoff and add a note under Team discussion. Use Thread link to copy a link for authorized teammates."),
-        c("Per il lavoro di un collega scegli Continua nella mia chat. Su un tuo passaggio puoi riaprire la chat, usare la discussione con l\u2019orchestratore o modificare il testo condiviso.", "Choose Continue in my chat for a teammate\u2019s handoff. On your own handoff you can reopen the chat, use the discussion with the orchestrator or edit the shared text."),
+        c("Su un tuo passaggio scegli Apri la mia chat per tornare alla conversazione originale o Modifica passaggio condiviso per aggiornare il testo. Per riprendere il lavoro di un collega scegli Continua nella mia chat.", "On your own handoff, choose Open my chat to return to the original conversation or Edit shared handoff to update the text. To pick up a teammate\u2019s work, choose Continue in my chat."),
         c("Nella chat collegata, seleziona l\u2019icona delle persone accanto alla cartella per aprire la fonte. Il comando si chiama Apri discussione condivisa. Usa Indietro per tornare alla chat.", "To return to the source from a linked chat, choose Open shared discussion using the people icon next to the folder. Use Back to return to the chat.")
       ],
       caption: c("Sotto il titolo trovi i comandi disponibili per il tuo ruolo. Pi\xF9 in basso leggi il passaggio, le note e le attivit\xE0.", "Actions available to you appear below the title. The handoff, notes and activity follow."),
@@ -8303,12 +8303,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       controls.setAttribute("aria-label", say("Azioni della discussione", "Discussion actions"));
       head.append(controls);
       if (mine) controls.append(button(say("Apri la mia chat", "Open my chat"), () => this.actions.myChat(thread.id), "button small primary"));
-      if (!this.actions.viewer) {
-        const continuation2 = mine ? say("Usa discussione con l\u2019orchestratore", "Use discussion with orchestrator") : say("Continua nella mia chat", "Continue in my chat");
-        const c2 = button(continuation2, () => action(c2, async () => {
+      else if (!this.actions.viewer) {
+        const c2 = button(say("Continua nella mia chat", "Continue in my chat"), () => action(c2, async () => {
           const { conversation } = await this.api.request("POST", this.threadUrl + "/continue", {});
           if (this.active && this.selected === selected) await this.actions.continued(conversation);
-        }), mine ? "button small subtle" : "button small primary");
+        }), "button small primary");
         controls.append(c2);
       }
       controls.append(button(say("Collegamento al thread", "Thread link"), () => this.actions.copyLink(thread.id)));

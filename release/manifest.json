@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T01:29:42+00:00",
-  "revision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
-  "qualificationRevision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
-  "sourceRevision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
-  "sourceTree": "8892579495af81a43e563ea59f469531846a6dcd",
+  "generatedAt": "2026-12-13T01:38:47+00:00",
+  "revision": "6c9f8e9e021268cd3a3fbb89d5f7879a94e91d9e",
+  "qualificationRevision": "6c9f8e9e021268cd3a3fbb89d5f7879a94e91d9e",
+  "sourceRevision": "6c9f8e9e021268cd3a3fbb89d5f7879a94e91d9e",
+  "sourceTree": "a77afae5dd2b478b5ae21208a5c2bff6558964a4",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+  "runtimeArtifactDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "b180f27220dbf7ca5891d72fe5eadd852da87717ddca60022a18278160bbf559",
-  "vsixBytes": 1853725,
+  "vsixSha256": "4d5d01094b6647b9f85d54aced7bf727e029f5a32ed108ab56ea90cf779f0ff0",
+  "vsixBytes": 1853698,
   "validation": {
     "tests": {
       "tests": 1469,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-chat-progress-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-thread-actions-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+    "head": "6c9f8e9e021268cd3a3fbb89d5f7879a94e91d9e",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-chat-progress-2026-12-13/validation.json"
+    "release/evidence/yed1z-thread-actions-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-chat-progress-2026-12-13",
-  "operationalIncrement": "Shared chat writing guidance, Markdown rendering and live progress with collapsible provider summaries or observed activity.",
+  "evidenceDirectory": "release/evidence/yed1z-thread-actions-2026-12-13",
+  "operationalIncrement": "Open the original chat from your own handoff and keep personal continuation for collaborators.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-chat-progress-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-thread-actions-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d8d81369ae5195cb8ef832025192f95bda3115e9",
-    "runtimeArtifactDigest": "50fb65f353b1ed4d26da50e5502bb63a45e5cea767d8ffee8bdaa18b58f8e772",
-    "vsixSha256": "fe568ad4363e3d94aec8a7d00cb245d3c89dda67320c4ce10096235d960f6ba7",
-    "evidence": "release/evidence/yed1z-explorer-2026-12-13/validation.json"
+    "sourceRevision": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+    "runtimeArtifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
+    "vsixSha256": "b180f27220dbf7ca5891d72fe5eadd852da87717ddca60022a18278160bbf559",
+    "evidence": "release/evidence/yed1z-chat-progress-2026-12-13/validation.json"
   },
   "limits": [
     "Windows local controlled terminal remains fail-closed without a Windows desktop host for real qualification.",
@@ -125,17 +125,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d39106ef2ebb36d01106fb3164ab47f0f3693761",
+    "sourceCommit": "6c9f8e9e021268cd3a3fbb89d5f7879a94e91d9e",
     "status": "qualified",
-    "runtimeArtifactDigest": "f2e1f0faae183aecafb957ec73dffe7ad89bf84f06485f7a46a1f4b272fb765a",
-    "commit": "b02541af8af53eb0df6513f03124d65dddf7b61d"
+    "runtimeArtifactDigest": "7e23a028588191e6ade097e8ee512c07eb29ce01daa950075edc7817b3337fb8"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "b02541af8af53eb0df6513f03124d65dddf7b61d",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49051060972"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-progress",
+  "qualificationScope": "thread-actions",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
