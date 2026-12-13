@@ -365,37 +365,9 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(deliveries.length,sent);
 });
 test('editor native consent declines once, binds to the current connection and still confirms each allowed command',async t=>{
-  const h=await host(t,true), directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-consent-'));
-  t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:3}));
-  const endpoint='http://127.0.0.1:19876',projectId='local-consent',key='c'.repeat(64);
-  const preference='yed1z.editor-workspace.'+createHash('sha256').update(endpoint).digest('hex')+'/'+projectId;
-  const sessions=(h.instance as unknown as {editorSessions:{device():Promise<string>;connect(client:unknown,id:string):Promise<unknown>;dispose():void}}).editorSessions;
-  const mount:EditorMount={...await selectedDirectory(directory),host:os.hostname(),device:await sessions.device(),
-    platform:process.platform as EditorMount['platform'],keyDigest:createHash('sha256').update(key).digest('hex')};
-  h.state.set(preference,mount);h.secrets.set(preference,key);
-  const prompts:string[]=[],confirmations:string[]=[],receipts:EditorJobResult[]=[],shells:unknown[]=[];
-  Object.assign(h.vscode.window,{showWarningMessage:async(_title:string,options:{detail:string},_once:string,folder:string)=>{
-    prompts.push(options.detail);
-    return prompts.length===2?folder:undefined;
-  }});
-  const propose=(id:string):EditorJob=>({id,operationId:'op_'+id.padStart(32,'0'),expiresAt:Date.now()+60_000,
-    operation:{kind:'process',executable:process.execPath,args:['-e','console.log("native receipt")']}});
-  const queue=['1','2','3'].map(propose);
-  const client={endpoint,editorRequest:async(_id:string,action:string,input:Record<string,unknown>,signal:AbortSignal)=>{
-    if(action==='poll'&&input.wait===false){shells.push(input.nativeShell);return {};}
-    if(action==='disconnect')return {};
-    if(action==='confirm'){if(!input.heartbeat)confirmations.push(String(input.jobId));return {};}
-    if(action==='complete'){
-      const value=input.value as EditorJobResult;
-      if('result' in value && value.approval){
-        const job=propose(String(input.jobId));
-        queue.unshift({...job,id:job.id+'-approved',approvalDigest:value.approval.digest});
-      }else receipts.push(value);
-      return {};
-    }
-    if(queue.length)return {job:queue.shift()};
-    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
-  }};
+  const {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose}=await editorConsentFixture(t,{
+    choose:(count,_once,folder)=>count===2?folder:undefined
+  });
   await sessions.connect(client,projectId);
   await h.wait(()=>receipts.length===3);
   sessions.dispose();
@@ -406,10 +378,97 @@ test('editor native consent declines once, binds to the current connection and s
   assert.ok(shells.length===2 && shells.every(shell=>typeof shell==='string' && path.isAbsolute(shell)));
   assert.deepEqual(confirmations,['2-approved','3-approved']);
   assert.equal(prompts.length,3);
-  assert.ok(prompts.every(detail=>detail.includes('native receipt') && detail.includes(mount.path)));
+  for(const detail of prompts){
+    assert.ok(detail.includes('Cartella di avvio    '+mount.path));
+    assert.ok(detail.includes('Programma    '+await realpath(process.execPath)));
+    assert.equal(detail.split('console.log("native receipt")').length,2);
+    assert.match(detail,/senza isolamento/);
+    assert.match(detail,/fino alla disconnessione/);
+  }
   assert.deepEqual(receipts.map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
     ['denied','native receipt','native receipt','denied']);
 });
+
+test('editor native consent expiry and cancellation release polling and late choices never authorize another command',async t=>{
+  t.mock.timers.enable({apis:['setInterval']});
+  const stale=Promise.withResolvers<string>(),cancelled=Promise.withResolvers<string>();
+  const pendingCheck=Promise.withResolvers<void>(),third=Promise.withResolvers<string>();
+  const checks:string[]=[];
+  const {h,sessions,client,projectId,confirmations,prompts,receipts,queue,propose}=await editorConsentFixture(t,{
+    choose:count=>[stale.promise,cancelled.promise,third.promise][count-1],
+    consentMs:id=>id==='1'?20:60_000,
+    confirm:input=>{
+      if(input.awaitingConsent){
+        checks.push(String(input.jobId));
+        if(input.jobId==='2-approved')throw new Error('Richiesta interrotta.');
+        return pendingCheck.promise;
+      }
+      if(input.jobId==='3-approved')pendingCheck.reject(new Error('Controllo precedente scaduto.'));
+    }
+  });
+  queue.push(propose('4'));
+  await sessions.connect(client,projectId);
+  await h.wait(()=>prompts.length===2);
+  assert.match((receipts[0] as {error:string}).error,/conferma in VS Code è scaduta/);
+  t.mock.timers.tick(4000);
+  await h.wait(()=>prompts.length===3);
+  assert.match((receipts[1] as {error:string}).error,/Richiesta interrotta/);
+  stale.resolve('Consenti per questa cartella');
+  cancelled.resolve('Consenti per questa cartella');
+  t.mock.timers.tick(4000);
+  assert.deepEqual(checks,['2-approved','3-approved']);
+  assert.deepEqual(confirmations,[]);
+  third.resolve('Solo questo comando');
+  await h.wait(()=>receipts.length===4);
+  sessions.dispose();
+  assert.deepEqual(confirmations,['3-approved']);
+  assert.equal(prompts.length,4);
+  assert.deepEqual(receipts.slice(2).map(r=>'result' in r && (r.result.denied?'denied':r.result.output.trim())),
+    ['native receipt','denied']);
+});
+
+async function editorConsentFixture(t:test.TestContext,options:{
+  choose(count:number,once:string,folder:string):string|undefined|Promise<string>;
+  consentMs?(id:string):number;
+  confirm?(input:Record<string,unknown>):void|Promise<void>;
+}){
+  const h=await host(t,true), directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-consent-'));
+  t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:3}));
+  const endpoint='http://127.0.0.1:19876',projectId='local-consent',key='c'.repeat(64);
+  const preference='yed1z.editor-workspace.'+createHash('sha256').update(endpoint).digest('hex')+'/'+projectId;
+  const sessions=(h.instance as unknown as {editorSessions:{device():Promise<string>;connect(client:unknown,id:string):Promise<unknown>;dispose():void}}).editorSessions;
+  const mount:EditorMount={...await selectedDirectory(directory),host:os.hostname(),device:await sessions.device(),
+    platform:process.platform as EditorMount['platform'],keyDigest:createHash('sha256').update(key).digest('hex')};
+  h.state.set(preference,mount);h.secrets.set(preference,key);
+  const prompts:string[]=[],confirmations:string[]=[],receipts:EditorJobResult[]=[],shells:unknown[]=[];
+  Object.assign(h.vscode.window,{showWarningMessage:async(_title:string,dialog:{detail:string},once:string,folder:string)=>{
+    prompts.push(dialog.detail);
+    return options.choose(prompts.length,once,folder);
+  }});
+  const propose=(id:string):EditorJob=>({id,operationId:'op_'+id.padStart(32,'0'),expiresAt:Date.now()+60_000,
+    operation:{kind:'process',executable:process.execPath,args:['-e','console.log("native receipt")']}});
+  const queue=['1','2','3'].map(propose);
+  const client={endpoint,editorRequest:async(_id:string,action:string,input:Record<string,unknown>,signal:AbortSignal)=>{
+    if(action==='poll'&&input.wait===false){shells.push(input.nativeShell);return {};}
+    if(action==='disconnect')return {};
+    if(action==='confirm'){
+      if(!input.heartbeat)confirmations.push(String(input.jobId));
+      await options.confirm?.(input);
+      return {};
+    }
+    if(action==='complete'){
+      const value=input.value as EditorJobResult;
+      if('result' in value && value.approval){
+        const job=propose(String(input.jobId));
+        queue.unshift({...job,id:job.id+'-approved',approvalDigest:value.approval.digest,consentMs:options.consentMs?.(job.id)});
+      }else receipts.push(value);
+      return {};
+    }
+    if(queue.length)return {job:queue.shift()};
+    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  }};
+  return {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose};
+}
 
 for(const disposed of [true,false])test(`editor startup ${disposed?'cannot publish a session after disposal':'deduplicates concurrent connects after capability negotiation'}`,async t=>{
   const h=await host(t),directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-lifecycle-'));

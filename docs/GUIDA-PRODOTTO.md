@@ -112,6 +112,10 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 3. Per un processo nativo approva il singolo comando in chat. In VS Code puoi consentirlo una volta o per la cartella fino alla disconnessione. Il programma può usare la rete e leggere o modificare altri file accessibili al tuo utente.
 4. Apri **Attività → Passaggi** per controllare comando, output e codice di uscita. Il terminale interattivo ha una sessione separata. Il modello non legge le altre schede del terminale.
 
+Su Windows, **Programma** può indicare PowerShell in `System32`. **Cartella di avvio** indica dove parte il comando. Un percorso assoluto può puntare altrove. Con **Consenti per questa cartella** eviti di ripetere il consenso locale nella stessa connessione. In chat controlli ancora ogni comando. Hai due minuti per rispondere alla finestra di VS Code. Una conferma tardiva non avvia il programma.
+
+Se scade il tempo del comando e l’estensione conferma l’arresto, il modello riceve l’output parziale. Le modifiche già effettuate possono restare sul disco. Se la connessione si interrompe e l’esito resta incerto, apri **Verifica esito**. Controlla sulla macchina indicata che il processo sia terminato e verifica i file prima di registrare l’esito. Usa **Chiudi turno** per scrivere di nuovo. Riprendi la coda solo dopo aver controllato i messaggi in attesa.
+
 YED1Z rileva PowerShell 7 o Windows PowerShell, zsh su macOS e Bash su Linux. Su Linux usa il runner isolato quando disponibile. Se manca lo strumento, ricarica la finestra, controlla il profilo e la cartella di **Questo PC**, poi chiedi «Quali strumenti hai?». La scelta del provider non sposta l’esecuzione. Il browser da solo non dà accesso alla shell del PC.
 
 ## Altre superfici dello stesso servizio

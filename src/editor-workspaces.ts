@@ -7,7 +7,7 @@ import type { ExecutionRequest, ExecutionTarget } from './execution/types.ts';
 import { sha256 } from './execution/workspace.ts';
 import { RemoteExecutionUncertainError } from './execution/remote.ts';
 import { AppError, assert, object, str } from './util.ts';
-import { editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
+import { EDITOR_NATIVE_CONSENT_MS, editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
 import { workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { editorNativeAvailable, validEditorShell } from './execution/command-capability.ts';
@@ -15,6 +15,7 @@ import { editorNativeAvailable, validEditorShell } from './execution/command-cap
 const freshness = 18_000;
 interface Pending {
     job: EditorJob;
+    consentUntil?: number;
     claimed: boolean;
     resolve: (value: EditorJobResult) => void;
     reject: (error: unknown) => void;
@@ -22,6 +23,7 @@ interface Pending {
     authorizeWrite?: () => Promise<void>;
     confirmed?: boolean;
     verifyCommand?: () => void;
+    beginExecution?: () => void;
 }
 interface Channel {
     id: string;
@@ -137,7 +139,8 @@ export class EditorWorkspaces {
         assert(this.channels.get(projectId)===channel,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata.');
         channel.seen = Date.now();
         if (!channel.pending || channel.pending.claimed) return null;
-        channel.pending.verifyCommand?.();
+        try { channel.pending.verifyCommand?.(); }
+        catch (error) { channel.pending.reject(error); throw error; }
         channel.pending.claimed = true;
         return channel.pending.job;
     }
@@ -159,8 +162,20 @@ export class EditorWorkspaces {
         const id = this.authorize(user,projectId,input);
         const channel = this.channels.get(projectId), pending = channel?.pending;
         const heartbeat=input.heartbeat===true;
+        const waiting=input.awaitingConsent===true;
+        if (waiting) {
+            // A local dialog is still open. Keep the connection alive without
+            // marking the operation confirmed or extending its deadline.
+            assert(heartbeat && channel?.id===id && pending?.claimed && pending.job.id===input.jobId &&
+                !pending.confirmed && pending.consentUntil && pending.job.approvalDigest && pending.job.operation.kind==='process' &&
+                Date.now()<pending.consentUntil,409,'EDITOR_JOB','La richiesta di consenso è scaduta.');
+            pending.verifyCommand?.();
+            channel.seen=Date.now();
+            return;
+        }
         assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId &&
-            pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && pending.job.operation.kind==='process' : !pending.confirmed) && Date.now() < pending.job.expiresAt,
+            pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && pending.job.operation.kind==='process' : !pending.confirmed) &&
+            Date.now() < (pending.consentUntil ?? pending.job.expiresAt),
             409,'EDITOR_JOB','L’approvazione non è più valida.');
         pending.verifyCommand?.();
         // The authenticated editor cannot poll while its native confirmation
@@ -169,7 +184,10 @@ export class EditorWorkspaces {
         await pending.authorizeWrite?.();
         this.authorize(user,projectId,input);
         pending.verifyCommand?.();
-        assert(channel.pending === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) && Date.now() < pending.job.expiresAt,409,'EDITOR_JOB','L’approvazione è scaduta.');
+        assert(channel.pending === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) &&
+            Date.now() < (pending.consentUntil ?? pending.job.expiresAt),409,'EDITOR_JOB','L’approvazione è scaduta.');
+        if (!heartbeat) pending.beginExecution?.();
+        pending.consentUntil = undefined;
         pending.confirmed = true;
         channel.seen=Date.now();
     }
@@ -269,16 +287,35 @@ export class EditorWorkspaces {
                 const fail = (error: unknown) => {
                     const uncertain = !!approvalDigest && channel.pending?.confirmed;
                     finish();
-                    reject(uncertain ? new RemoteExecutionUncertainError('Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.',request.operationId) : error);
+                    if (uncertain) reject(new RemoteExecutionUncertainError('Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.',request.operationId));
+                    else if (consentMs) reject(new AppError(409,'EDITOR_COMMAND_NOT_STARTED',
+                        'Comando non avviato. '+(error instanceof AppError ? error.message : 'Conferma di VS Code non ricevuta.')));
+                    else reject(error);
                 };
                 const abort = () => fail(request.signal.reason);
-                const timer = setTimeout(()=>fail(new AppError(409,'EDITOR_OFFLINE','La sessione di VS Code non risponde.')),lifetime).unref();
-                channel.pending = {job:{id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,approvalDigest,expiresAt:Date.now()+lifetime},
+                const consentMs=approvalDigest && verifyCommand && editorNativeAvailable(request.target) ? EDITOR_NATIVE_CONSENT_MS : 0;
+                const deadline=consentMs || lifetime;
+                const job:EditorJob={id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,
+                    approvalDigest,...(consentMs ? {consentMs} : {}),expiresAt:Date.now()+consentMs+lifetime};
+                const expire=()=>fail(new AppError(409,'EDITOR_OFFLINE',consentMs && !channel.pending?.confirmed
+                    ? 'Conferma di VS Code scaduta.' : 'La sessione di VS Code non risponde.'));
+                let timer = setTimeout(expire,deadline).unref();
+                channel.pending = {job,consentUntil:consentMs ? job.expiresAt-lifetime : undefined,beginExecution:consentMs ? ()=>{
+                        clearTimeout(timer);
+                        job.expiresAt=Date.now()+lifetime;
+                        timer=setTimeout(expire,lifetime).unref();
+                    } : undefined,
                     finished,authorizeWrite:request.assertWritable,claimed:false,verifyCommand,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
-                        if (verifyCommand && !channel.pending?.confirmed && !value.result.denied) {
+                        if (verifyCommand && !channel.pending?.confirmed &&
+                            (value.result.ok || value.result.denied!==true || value.result.evidence.length)) {
                             fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di comando senza conferma dell’editor.'));return;
+                        }
+                        if (consentMs && channel.pending?.confirmed && (value.result.denied || !value.result.evidence.some(entry =>
+                            entry?.kind==='process' && entry.operationId===request.operationId && entry.targetId===request.target.id &&
+                            entry.workspace===(folder?.workspace ?? '.') && entry.terminal?.command && entry.terminal.cwd))) {
+                            fail(new AppError(409,'EDITOR_RECEIPT','Ricevuta del processo mancante.'));return;
                         }
                         finish();resolve(value);
                     },reject:fail};

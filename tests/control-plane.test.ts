@@ -3220,15 +3220,22 @@ test('interactive action turns serialize overlapping workspaces and release the 
   } finally {release();}
 });
 
-test('native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP',{timeout:20000},async t=>{
+async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy'){
   const shell=await (await import('../src/execution/editor-native-command.ts')).editorNativeShell();
   assert.ok(shell);
   const calls:InferenceRequest[]=[];
+  const timeout=scenario!=='success';
+  const script='console.log("checked",process.cwd());require("fs").appendFileSync("proof.txt","checked")'+
+    (timeout?';setInterval(()=>{},1000)':'');
+  let nextTurn=false;
   const f=await fixture(t,{completion:async request=>{
     calls.push(request);
-    if(request.messages.some(m=>m.role==='tool'))return result('Controllo completato.');
-    return {...result(''),toolCalls:[{id:'workspace-check',name:'run_command',arguments:JSON.stringify({
-      executable:process.execPath,args:['-e','console.log("checked",process.cwd());require("fs").writeFileSync("proof.txt","checked")']
+    if(nextTurn)return result('Chat disponibile.');
+    // Simulate an identical command with a different call ID after the partial result.
+    const retry=scenario==='timeout'&&calls.length===2;
+    if(calls.length>1&&!retry)return result(timeout?'Il comando è scaduto dopo il controllo parziale.':'Controllo completato.');
+    return {...result(''),toolCalls:[{id:retry?'workspace-retry':'workspace-check',name:'run_command',arguments:JSON.stringify({
+      executable:process.execPath,args:['-e',script],...(timeout&&{timeoutMs:1000})
     })}],finishReason:'tool_calls'};
   }});
   const pc=path.join(f.root,'editor PC');await mkdir(pc);
@@ -3243,8 +3250,9 @@ test('native chat command needs a fresh editor confirmation and returns the actu
     assert.equal(polled.status,200);return polled.data.job as EditorJob;
   };
   await poll(false);
-  const start=await f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text:'Controlla la directory tramite un comando Node.',
-    editorScope:{key,sessionId:session,path:pc,directoryIdentity:mount.directoryIdentity}}});
+  const send=(text:string)=>f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text,
+    editorScope:{key,sessionId:auth.session,path:pc,directoryIdentity:mount.directoryIdentity}}});
+  const start=await send('Controlla la directory tramite un comando Node.');
   assert.equal(start.status,202,JSON.stringify(start.data));
   const perform=async(job:EditorJob)=>{
     const value=await executeEditorJob({...mount,nativeShell:shell},project.id,job,AbortSignal.timeout(6000),async()=>{
@@ -3252,6 +3260,13 @@ test('native chat command needs a fresh editor confirmation and returns the actu
       assert.equal((await f.api(base+'/confirm',{body:{...auth,jobId:job.id}})).status,200);
     });
     assert.ok('result' in value,JSON.stringify(value));
+    if(timeout&&job.approvalDigest){
+      const observed=value.result.evidence.find(entry=>entry.kind==='process');
+      assert.equal(observed?.timedOut,true);
+      assert.equal(observed.nativeStopConfirmed,true);
+      // Older editors sent no process-stop confirmation, even when the process had exited.
+      if(scenario==='legacy')delete observed.nativeStopConfirmed;
+    }
     assert.equal((await f.api(base+'/complete',{body:{...auth,jobId:job.id,value}})).status,200);
   };
   const proposal=await poll(true);
@@ -3268,11 +3283,77 @@ test('native chat command needs a fresh editor confirmation and returns the actu
   await perform(approved);
   await f.app.orchestrator.idle(start.data.id);
   const run=f.app.store.require<Run>('run',start.data.id);
-  assert.equal(run.status,'succeeded',run.error);
-  assert.equal(run.tasks[0].actions?.[0].terminal?.cwd,pc);
-  assert.equal(run.tasks[0].actions?.[0].terminal?.exitCode,0);
-  assert.match(run.tasks[0].actions?.[0].terminal?.output??'',/checked/);
-  assert.ok(calls.some(c=>c.messages.some(m=>m.role==='tool'&&m.content.includes('checked'))));
+  const action=run.tasks[0].actions?.[0];
+  assert.ok(action?.terminal);
+  assert.equal(action.terminal.cwd,pc);
+  assert.match(action.terminal.output??'',/checked/);
   assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checked');
   await assert.rejects(stat(path.join(f.workspace,'proof.txt')),{code:'ENOENT'});
+  const continueChat=async()=>{
+    nextTurn=true;
+    const next=await send('Rispondi brevemente.');
+    assert.equal(next.status,202,JSON.stringify(next.data));
+    await f.app.orchestrator.idle(next.data.id);
+    const resumed=f.app.store.require<Run>('run',next.data.id);
+    assert.equal(resumed.status,'succeeded',resumed.error);
+  };
+  const disconnect=async()=>{
+    assert.equal((await f.api(base+'/disconnect',{body:auth})).status,200);
+  };
+  const reconnect=async()=>{
+    auth.session='d'.repeat(32);
+    await poll(false);
+  };
+  return {f,run,action,calls,continueChat,disconnect,reconnect};
+}
+
+test('native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP',{timeout:20000},async t=>{
+  const {run,action,calls}=await nativeChatTurn(t,'success');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(action.terminal?.exitCode,0);
+  assert.ok(calls.some(c=>c.messages.some(m=>m.role==='tool'&&m.content.includes('checked'))));
+});
+
+test('confirmed native timeout keeps the partial receipt, suppresses replay and admits the next chat turn',{timeout:20000},async t=>{
+  const {run,action,calls,continueChat}=await nativeChatTurn(t,'timeout');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.operations?.length,1);
+  assert.equal(run.operations[0].state,'failed');
+  assert.equal(action.status,'failed');
+  assert.equal(action.terminal?.outputTruncated,true);
+  assert.equal(action.terminal?.interruption,'timeout');
+  assert.equal(action.terminal?.nativeStopConfirmed,true);
+  assert.equal(calls.length,3);
+  const receipt=JSON.parse(calls[1].messages.find(m=>m.role==='tool'&&m.toolCallId==='workspace-check')!.content);
+  assert.equal(receipt.ok,false);
+  assert.equal(receipt.timedOut,true);
+  assert.equal(receipt.nativeStopConfirmed,true);
+  assert.equal(receipt.outputPartial,true);
+  assert.match(receipt.output,/checked/);
+  const retry=JSON.parse(calls[2].messages.find(m=>m.role==='tool'&&m.toolCallId==='workspace-retry')!.content);
+  assert.equal(retry.notRepeated,true);
+  assert.equal(retry.evidenceId,action.evidenceId);
+  await continueChat();
+});
+
+test('legacy native timeout without stop confirmation still requires manual reconciliation',{timeout:20000},async t=>{
+  const {f,run,action,calls,continueChat,disconnect,reconnect}=await nativeChatTurn(t,'legacy');
+  assert.equal(calls.length,1);
+  assert.equal(action.status,'uncertain');
+  assert.equal(action.terminal?.nativeStopConfirmed,undefined);
+  const operation=run.operations?.[0];
+  assert.equal(operation?.state,'uncertain');
+  await disconnect();
+  const closeTurn=()=>f.api('/api/runs/'+run.id+'/cancel',{body:{}});
+  assert.equal((await closeTurn()).data.code,'RECONCILIATION_REQUIRED');
+  const reconcile=(executorStopped:boolean)=>f.api('/api/runs/'+run.id+'/reconcile',{body:{
+    operationId:operation.id,outcome:'applied',executorStopped,note:'Inspected proof.txt and confirmed the local executor stopped.'
+  }});
+  assert.equal((await reconcile(false)).data.code,'EXECUTOR_STOP_REQUIRED');
+  assert.equal((await reconcile(true)).status,200);
+  assert.equal(f.app.store.require<Run>('run',run.id).operations?.[0].state,'reconciled');
+  assert.equal((await closeTurn()).status,200);
+  assert.equal(f.app.store.require<Run>('run',run.id).status,'cancelled');
+  await reconnect();
+  await continueChat();
 });

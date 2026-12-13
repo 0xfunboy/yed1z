@@ -23,6 +23,8 @@ export function appendProviderSummary(previous: ProviderSummary | undefined, nex
 
 export interface TerminalReceipt {
     command: string;
+    interruption?: 'timeout' | 'cancelled';
+    nativeStopConfirmed?: boolean;
     cwd?: string;
     output?: string;
     outputTruncated: boolean;

@@ -1,6 +1,6 @@
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
-import { operationSummary } from './operation-summary.ts';
+import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
@@ -121,7 +121,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   activity.setAttribute('aria-label', activityLabel);
   const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
-  const recorded = revoked ? undefined : message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions;
+  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
   const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || recorded?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
@@ -228,7 +228,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       ? ui.verifyAccount
         ? (english ? 'Check what Google requires for the account used in this turn.' : 'Controlla quale verifica Google richiede per l’account usato in questo turno.')
         : (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
-      : capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.') : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');
+      : capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.')
+      : ui.run?.status === 'interrupted' && !ui.run.error ? (english ? 'Review the recorded activity before continuing.' : 'Controlla le attività registrate prima di continuare.')
+      : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');
     notice.append(ui.el('strong', '', title), ui.el('p', '', description));
     const next = ui.el('div', 'row chat-failure-actions');
     if (antigravityVerification && ui.verifyAccount) {

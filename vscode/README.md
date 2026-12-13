@@ -19,6 +19,11 @@ runner isolato quando disponibile. Per i comandi nativi verifica la proposta
 in chat e conferma in VS Code. Il consenso locale può durare fino alla
 disconnessione per la cartella scelta. Ogni comando richiede comunque la tua
 approvazione in chat e può accedere ai file e alla rete con i tuoi permessi.
+La finestra distingue la cartella di avvio dal percorso di PowerShell. I due
+minuti per confermare sono separati dal tempo del comando. Dopo un timeout con
+arresto confermato, la chat riceve l’output parziale. Se l’esito resta incerto,
+controlla prima il processo e le modifiche locali. Poi usa **Verifica esito**
+e **Chiudi turno** nella chat.
 I comandi sui file usano la macchina e la cartella della conversazione. Il modello
 può essere eseguito da un altro provider o su un’altra macchina.
 

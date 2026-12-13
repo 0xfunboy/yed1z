@@ -51,7 +51,11 @@ function result(ui: Controls, row: HTMLElement, output: string | undefined, trun
 export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string, waiting = false): HTMLElement {
     const en = ui.document.documentElement.lang === 'en';
     const row = ui.el('div', 'trace-command');
-    const metadata = [source, receipt.cwd, typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
+    const interrupted = receipt.interruption==='timeout' ? (en ? 'Timed out' : 'Tempo scaduto')
+        : receipt.interruption==='cancelled' ? (en ? 'Cancelled' : 'Annullato') : '';
+    const metadata = [source,receipt.cwd,interrupted,
+        receipt.nativeStopConfirmed && (en ? 'Process stopped' : 'Processo terminato'),
+        typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
     if (metadata) row.append(ui.el('small', 'trace-command-meta', displayText(metadata)));
     field(ui, row, en ? 'Command' : 'Comando', receipt.command, false);
     result(ui, row, receipt.output, receipt.outputTruncated, waiting);
@@ -187,7 +191,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         if (!id || !read || !runId) return;
         const existing = action.terminal ? action.terminal.output : action.output;
         const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
-        if (existing !== undefined && !partial) return;
+        if (existing !== undefined && (!partial || action.terminal?.interruption)) return;
         const fetch = async () => {
             if (retry.hidden) return;
             retry.hidden = true;

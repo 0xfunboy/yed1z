@@ -36,6 +36,7 @@ import { queryReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool 
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments, parseReview } from './structured-output.ts';
 import { SYSTEM, CHAT_ANSWER_STYLE, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
+import { confirmedEditorStop } from '../execution/editor-outcome.ts';
 import { DEFAULT_TOOL_ROUNDS } from '../shared/turn-limits.ts';
 import { authorizeNativeAction } from './authority.ts';
 import { effectiveTaskRole, NATIVE_READ_TOOLS, NATIVE_WRITE_TOOLS, projectTeamProfile, runTeamProfile, TEAM_TOOLS } from '../team-profile.ts';
@@ -449,7 +450,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else if (nativeCommands) {
                 instructions.push('Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.');
-                if (target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd.');
+                if (target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.');
             }
             else if (target?.kind==='editor' && !target.commandSandbox) instructions.push('Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.');
             else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
@@ -786,6 +787,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         };
         const attemptedToolCalls = new Set<string>();
+        const stoppedCommands = new Map<string,string>();
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
         const assertRoundAuthorized = (round: number) => {
             if (run.mode === 'mission' && !interactive && ['codex','antigravity','claude-cli'].includes(provider.kind))
@@ -1179,6 +1181,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     continue;
                 }
                 const effect = preparedAction.effect;
+                const nativeCommand = nativeShell && isChat && call.name==='run_command'
+                    ? JSON.stringify([args.executable,args.args ?? [],args.cwd || '.']) : undefined;
+                if (nativeCommand && stoppedCommands.has(nativeCommand)) {
+                    messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({ok:false,notRepeated:true,
+                        evidenceId:stoppedCommands.get(nativeCommand),instruction:'This interrupted command was not run again. Report the partial result and any missing checks.'})});
+                    continue;
+                }
                 const digest = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : undefined;
                 const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
                 const completed = digest && run.operations?.find(op => (op.digest === digest || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === 'applied' ||
@@ -1214,13 +1223,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
                 catch (error) {
                     const code = String((error as { code?: string }).code);
-                    if (uncertainCodes.has(code) || operation?.state === 'running') {
+                    // The editor wraps any loss *after* local confirmation as REMOTE_UNCERTAIN.
+                    const notStarted = !!nativeCommand && ['EDITOR_COMMAND_NOT_STARTED','EDITOR_OFFLINE','COMMAND_SANDBOX_UNAVAILABLE'].includes(code);
+                    if (uncertainCodes.has(code) || operation?.state === 'running' && !notStarted) {
                         if (operation) this.finishOperation(run, operation, 'uncertain');
                         action.status = 'uncertain';
                         if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
                         throw uncertainCodes.has(code) ? error : new AppError(409, 'EXECUTION_UNCERTAIN', safeError(error));
                     }
-                    resultTool = { ok: false, output: safeError(error), evidence: [] };
+                    resultTool = { ok: false, denied:notStarted, output: safeError(error), evidence: [] };
                 }
                 if (inspectingFiles) {
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
@@ -1228,13 +1239,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.assertCurrentInputs(user, conversation, task.context!, run);
                 }
                 if (operation) mutatingToolCompleted = true;
-                const uncertain = Boolean(operation && resultTool.evidence.some(e => e.cancelled || e.timedOut));
+                const stopped = nativeCommand && operation && !resultTool.ok
+                    ? confirmedEditorStop(resultTool.evidence,target?.id,project.workspace,operation.id) : undefined;
+                const uncertain = Boolean(operation && !stopped && resultTool.evidence.some(e => e.cancelled || e.timedOut));
                 action.status = uncertain ? 'uncertain' : resultTool.denied ? 'denied' : resultTool.ok ? 'succeeded' : 'failed';
                 if (isChat && action.invocation) Object.assign(action, workspaceActionResult(call.name, resultTool));
                 else if (call.name === 'run_command') {
                     action.terminal = resultTool.evidence.find(entry=>entry.terminal)?.terminal;
                 }
-                if (action.terminal) delete action.proposedCommand;
+                if (action.terminal) {
+                    if (stopped) action.terminal.nativeStopConfirmed = true;
+                    delete action.proposedCommand;
+                }
                 const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
                 const commandChanges = call.name === 'run_command' ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
                 const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(change => fileChange(change) || isFileObservation(change)) : [];
@@ -1285,7 +1301,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const directory = call.name === 'create_directory' && resultTool.ok ? resultTool.data as {path?:string;created?:boolean} | undefined : undefined;
                 if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && this.operationReceipts(run).length === 1)
                     return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, round, last);
-                messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
+                if (nativeCommand && (stopped || resultTool.denied)) stoppedCommands.set(nativeCommand,evidence.id);
+                messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance,
+                    ...(stopped && {nativeStopConfirmed:true,timedOut:stopped.timedOut,cancelled:stopped.cancelled,
+                        exitCode:stopped.exitCode,outputPartial:true,
+                        instruction:'Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary.'}),
+                    output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
             }
         }
         throw new AppError(409, 'TOOL_LIMIT', `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);

@@ -12,7 +12,7 @@ import { commandSandboxAvailable, COMMAND_SANDBOX } from '../src/execution/contr
 import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
 import { runProcess } from '../src/execution/process.ts';
 import type { ExecutionApproval, ExecutionTarget } from '../src/execution/types.ts';
-import type { EditorMount } from '../src/editor-workspace-protocol.ts';
+import { EDITOR_NATIVE_CONSENT_MS, type EditorMount } from '../src/editor-workspace-protocol.ts';
 import { EditorWorkspaces } from '../src/editor-workspaces.ts';
 import { Store } from '../src/store.ts';
 import { sha256 } from '../src/execution/workspace.ts';
@@ -266,19 +266,31 @@ test('editor native command never dispatches when a new poll loses the shell dur
     editor.revoke(project.id);
 });
 
-test('editor confirmation after reading a native prompt refreshes only the matching unexpired session',linux,async t=>{
+async function nativeConsentJob(t:test.TestContext) {
     const {user,key,session,mount,project,editor}=await editorChannel(t);
     const nativeShell=await editorNativeShell();assert.ok(nativeShell);
     const signal=AbortSignal.timeout(6000),auth={key,session,nativeShell};
     await editor.poll(user,project.id,{...auth,wait:false},signal);
     const target=editor.target(project,session)!;
-    const result=executeTool({name:'run_command',arguments:{executable:nativeShell,args:['-c','pwd']}},
+    const result=executeTool({name:'run_command',arguments:{executable:nativeShell,args:['-c','pwd'],timeoutMs:1000}},
         {target,signal,operationId:'native-wait',approve:async()=>true,
             assertWritable:async()=>{editor.scope(user,project,session);}},false,true,false,true,true);
     const proposed=await editor.poll(user,project.id,auth,signal);assert.ok(proposed);
+    assert.equal(proposed.consentMs,undefined);
     const value=await executeEditorJob({...mount,nativeShell},project.id,proposed,signal,async()=>assert.fail('preparation only'));
     editor.complete(user,project.id,{...auth,jobId:proposed.id,value});
     const approved=await editor.poll(user,project.id,auth,signal);assert.ok(approved?.approvalDigest);
+    assert.equal(approved.consentMs,EDITOR_NATIVE_CONSENT_MS);
+    const claim={...auth,jobId:approved.id};
+    const waiting={...claim,heartbeat:true,awaitingConsent:true};
+    const process={kind:'process',targetId:target.id,operationId:approved.operationId,workspace:'.',terminal:{command:'pwd',cwd:mount.path}};
+    const complete=(overrides:Record<string,unknown>={})=>editor.complete(user,project.id,
+        {...claim,value:{result:{ok:true,output:mount.path,evidence:[{...process,...overrides}]}}});
+    return {user,session,mount,project,editor,nativeShell,signal,auth,result,proposed,approved,claim,waiting,complete};
+}
+
+test('editor confirmation after reading a native prompt refreshes only the matching unexpired session',linux,async t=>{
+    const {user,session,mount,project,editor,nativeShell,signal,auth,result,proposed,approved}=await nativeConsentJob(t);
     const later=Date.now()+25_000;
     t.mock.method(Date,'now',()=>later);
     await assert.rejects(editor.confirm(user,project.id,{...auth,jobId:proposed.id}),{code:'EDITOR_JOB'});
@@ -288,6 +300,64 @@ test('editor confirmation after reading a native prompt refreshes only the match
     editor.complete(user,project.id,{...auth,jobId:approved.id,value:receipt});
     assert.equal((await result).ok,true);
     editor.revoke(project.id);
+});
+
+test('editor native consent heartbeat keeps the session alive without authorizing a process receipt',linux,async t=>{
+    const {user,session,project,editor,result,proposed,claim,waiting,complete}=await nativeConsentJob(t);
+    const later=Date.now()+25_000;
+    t.mock.method(Date,'now',()=>later);
+    await assert.rejects(editor.confirm(user,project.id,{...waiting,jobId:proposed.id}),{code:'EDITOR_JOB'});
+    await assert.rejects(editor.confirm(user,project.id,{...waiting,heartbeat:false}),{code:'EDITOR_JOB'});
+    assert.throws(()=>editor.scope(user,project,session),{code:'EDITOR_OFFLINE'});
+    await editor.confirm(user,project.id,waiting);
+    editor.scope(user,project,session);
+    await assert.rejects(editor.confirm(user,project.id,{...claim,heartbeat:true}),{code:'EDITOR_JOB'});
+    const rejected=assert.rejects(result,{code:'EDITOR_COMMAND_NOT_STARTED'});
+    complete();
+    await rejected;
+    await assert.rejects(editor.confirm(user,project.id,waiting),{code:'EDITOR_JOB'});
+    editor.revoke(project.id);
+});
+
+test('editor native consent heartbeat never extends the decision deadline or blocks the next poll',linux,async t=>{
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    const {user,project,editor,result,claim,waiting,auth,signal}=await nativeConsentJob(t);
+    t.mock.timers.tick(EDITOR_NATIVE_CONSENT_MS-1);
+    await editor.confirm(user,project.id,waiting);
+    const rejected=assert.rejects(result,{code:'EDITOR_COMMAND_NOT_STARTED'});
+    // The timer callback may still be queued when the editor replies.
+    t.mock.timers.setTime(Date.now()+1);
+    await assert.rejects(editor.confirm(user,project.id,claim),{code:'EDITOR_JOB'});
+    await assert.rejects(editor.confirm(user,project.id,waiting),{code:'EDITOR_JOB'});
+    t.mock.timers.tick(1);
+    await rejected;
+    assert.equal(await editor.poll(user,project.id,{...auth,wait:false},signal),null);
+    editor.revoke(project.id);
+});
+
+test('editor native confirmation starts a separate execution deadline and rejects stale consent pulses',linux,async t=>{
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    const {user,project,editor,result,claim,waiting,approved}=await nativeConsentJob(t);
+    t.mock.timers.tick(EDITOR_NATIVE_CONSENT_MS-1);
+    await editor.confirm(user,project.id,claim);
+    t.mock.timers.tick(2);
+    await assert.rejects(editor.confirm(user,project.id,waiting),{code:'EDITOR_JOB'});
+    await editor.confirm(user,project.id,{...claim,heartbeat:true});
+    const rejected=assert.rejects(result,{code:'REMOTE_UNCERTAIN'});
+    t.mock.timers.tick(approved.expiresAt-Date.now()+1);
+    await rejected;
+    editor.revoke(project.id);
+});
+
+test('editor native confirmation requires a terminal receipt for the approved operation',linux,async t=>{
+    for (const mismatch of [{operationId:'different'},{targetId:'other'},{workspace:'nested'},{terminal:undefined}]) {
+        const {user,project,editor,result,claim,complete}=await nativeConsentJob(t);
+        await editor.confirm(user,project.id,claim);
+        const rejected=assert.rejects(result,{code:'REMOTE_UNCERTAIN'});
+        complete(mismatch);
+        await rejected;
+        editor.revoke(project.id);
+    }
 });
 
 test('editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain',linux,async t=>{

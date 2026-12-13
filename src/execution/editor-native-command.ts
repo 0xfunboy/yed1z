@@ -4,11 +4,12 @@ import { constants } from 'node:fs';
 import { access, lstat, realpath } from 'node:fs/promises';
 import { hostname, homedir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { terminalReceipt, visibleToolText } from '../shared/turn-trace.ts';
 import { AppError, assert } from '../util.ts';
 import { validateProposedProcess } from './controlled-command.ts';
 import { compareFileSnapshots, observedPatches, previousTextSnapshot } from './file-changes.ts';
-import { cleanEnvironment, runProcess, type ProcessResult } from './process.ts';
+import { cleanEnvironment, type ProcessResult } from './process.ts';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
 import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
 import { sha256, Workspace, workspaceDigest, workspaceRoot } from './workspace.ts';
@@ -57,62 +58,85 @@ async function resolveExecutable(name: string, cwd: string, shell: string): Prom
     throw new AppError(409,'COMMAND_EXECUTABLE','Eseguibile non trovato sul computer che ospita VS Code. Per un comando interno usa la shell indicata.');
 }
 
-/** Node's child.kill() only signals the parent on Windows. Await taskkill /T before
- * settling the receipt. The approved program is launched directly with literal argv. */
-async function runWindows(argv:string[], cwd:string, timeoutMs:number, signal:AbortSignal):Promise<ProcessResult> {
-    const kill = await executableFile(path.join(system32(),'taskkill.exe'));
-    assert(kill,409,'COMMAND_EXECUTABLE','Impossibile verificare il controllo dei processi di Windows.');
+/** Only the OS can establish that the group is gone. A successful signal or
+ * the leader's exit alone says nothing about a worker still in the group. */
+async function stopGroup(pid:number):Promise<boolean> {
+    try {
+        process.kill(-pid,'SIGTERM');
+        for (let attempt=1;attempt<=60;attempt++) {
+            await delay(25);
+            process.kill(-pid,attempt===20?'SIGKILL':0);
+        }
+    } catch (error) { return (error as NodeJS.ErrnoException).code==='ESRCH'; }
+    return false;
+}
+
+/** Report process termination independently of any side effects that may have
+ * occurred before interruption. Always retain a bounded partial receipt. */
+async function runNativeProcess(argv:string[], cwd:string, timeoutMs:number, signal:AbortSignal):Promise<ProcessResult & {nativeStopConfirmed?:boolean}> {
     const env = cleanEnvironment();
-    env.PATH = searchPath();
-    env.SystemRoot = path.dirname(system32());
-    for (const key of ['USERPROFILE','USERNAME','APPDATA','LOCALAPPDATA','ProgramFiles','ProgramFiles(x86)','ProgramData','TEMP','TMP','WINDIR']) {
-        if (process.env[key]) env[key] = process.env[key];
+    const taskkill = windows ? await executableFile(path.join(system32(),'taskkill.exe')) : undefined;
+    if (windows) {
+        assert(taskkill,409,'COMMAND_EXECUTABLE','Impossibile verificare il controllo dei processi di Windows.');
+        env.PATH = searchPath();
+        env.SystemRoot = path.dirname(system32());
+        for (const key of ['USERPROFILE','USERNAME','APPDATA','LOCALAPPDATA','ProgramFiles','ProgramFiles(x86)','ProgramData','TEMP','TMP','WINDIR']) {
+            if (process.env[key]) env[key] = process.env[key];
+        }
     }
     signal.throwIfAborted();
-    return new Promise((resolve,reject) => {
-        const startedAt = new Date().toISOString();
-        const child = spawn(argv[0],argv.slice(1),{cwd,env,shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});
-        const hash = createHash('sha256');
-        let output = Buffer.alloc(0), bytes = 0, timedOut = false, cancelled = false;
-        const append = (chunk:Buffer) => {
-            bytes += chunk.length;
-            hash.update(chunk);
-            output = Buffer.concat([output,chunk]).subarray(-96_000);
-        };
-        let stopping:Promise<void> | undefined, unconfirmed = false;
-        const stop = () => {
-            if (stopping || child.pid === undefined) return;
-            stopping = new Promise(done => {
-                execFile(kill,['/PID',String(child.pid),'/T','/F'],{cwd:path.dirname(kill),env,windowsHide:true,timeout:5000},error => {
-                    if (error) {
-                        unconfirmed = true;
-                        child.kill('SIGKILL');
-                    }
-                    child.stdout.destroy();
-                    child.stderr.destroy();
-                    done();
-                });
-            });
-        };
-        const interrupt = () => { cancelled = true; stop(); };
-        const timer = setTimeout(()=>{ timedOut = true; stop(); },timeoutMs);
-        signal.addEventListener('abort',interrupt,{once:true});
-        const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort',interrupt); };
-        child.stdout.on('data',append);
-        child.stderr.on('data',append);
-        child.once('error',error => { cleanup(); reject(error); });
-        child.once('close',async (exitCode,term) => {
-            cleanup();
-            await stopping;
-            if (unconfirmed) {
-                reject(new Error('Arresto dei processi non confermato da Windows. Verifica lo stato sul PC prima di riprovare.'));
-                return;
-            }
-            resolve({ok:exitCode===0 && !timedOut && !cancelled, output:output.toString('utf8'),exitCode,signal:term,
-                timedOut,cancelled,truncated:bytes>output.length,outputSha256:hash.digest('hex'),startedAt,finishedAt:new Date().toISOString()});
-        });
-        if (signal.aborted) interrupt();
+    const startedAt = new Date().toISOString();
+    const child = spawn(argv[0],argv.slice(1),{cwd,env,shell:false,detached:!windows,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    const hash = createHash('sha256');
+    let output = Buffer.alloc(0), bytes = 0;
+    const append = (chunk:Buffer) => {
+        bytes += chunk.length;
+        hash.update(chunk);
+        output = Buffer.concat([output,chunk]).subarray(-96_000);
+    };
+    child.stdout.on('data',append);
+    child.stderr.on('data',append);
+    const closed = new Promise<'closed'>((resolve,reject)=>{
+        child.once('error',reject);
+        child.once('close',()=>resolve('closed'));
     });
+    let interrupt!: (reason:'timeout'|'cancel')=>void;
+    const interruption = new Promise<'timeout'|'cancel'>(resolve=>{ interrupt=resolve; });
+    const cancel = () => interrupt('cancel');
+    const timer = setTimeout(()=>interrupt('timeout'),timeoutMs);
+    signal.addEventListener('abort',cancel,{once:true});
+    if (signal.aborted) cancel();
+    const outcome = await Promise.race([closed,interruption]).finally(()=>{
+        clearTimeout(timer);
+        signal.removeEventListener('abort',cancel);
+    });
+    const timedOut=outcome==='timeout', cancelled=outcome==='cancel';
+    let nativeStopConfirmed: boolean | undefined;
+    if (timedOut || cancelled) {
+        // A child can exit while a descendant retains an output handle. Never
+        // target an already exited leader's PID, which may have been reused.
+        const pid=child.pid;
+        let stopped=false;
+        if (pid && child.exitCode===null && child.signalCode===null) {
+            stopped = taskkill ? await new Promise<boolean>(resolve=>{
+                execFile(taskkill,['/PID',String(pid),'/T','/F'],{cwd:path.dirname(taskkill),env,windowsHide:true,timeout:5000},
+                    error=>resolve(!error));
+            }) : await stopGroup(pid);
+            if (!stopped && child.exitCode===null && child.signalCode===null) child.kill('SIGKILL');
+        }
+        // Drain output already written, but bound the wait for inherited pipes.
+        const drained = await Promise.race([closed.catch(()=>false),delay(1000,false,{ref:false})]);
+        nativeStopConfirmed=stopped && drained==='closed' && (child.exitCode!==null || child.signalCode!==null);
+        if (!drained) {
+            child.stdout.destroy();
+            child.stderr.destroy();
+            child.unref();
+        }
+    }
+    const exitCode=child.exitCode;
+    return {ok:exitCode===0 && !timedOut && !cancelled,output:output.toString('utf8'),exitCode,signal:child.signalCode,
+        timedOut,cancelled,...(nativeStopConfirmed===undefined?{}:{nativeStopConfirmed}),
+        truncated:bytes>output.length || timedOut || cancelled,outputSha256:hash.digest('hex'),startedAt,finishedAt:new Date().toISOString()};
 }
 
 async function binaryIdentity(file:string):Promise<string> {
@@ -162,16 +186,24 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     }
     const argv = [file,...args];
     assert(!windows || JSON.stringify(argv).length<32000,400,'COMMAND_ARGUMENTS','La riga di comando supera il limite di Windows.');
-    const readable = script && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(script);
+    // Display the actual script once, with its line breaks. Keep argument
+    // boundaries in the digest even when the presentation is identical.
+    const readable = script && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/u.test(script);
+    const flags = readable ? args.slice(0,-1) : args;
+    const platform = windows ? 'Windows' : process.platform==='darwin' ? 'macOS' : 'Linux';
     const detail = [
-        'Comando nativo sul PC, senza isolamento. Può accedere alla rete e ai file consentiti al tuo utente, anche fuori dalla cartella.',
-        'Computer: '+hostname()+' ('+process.platform+', '+process.arch+')',
-        'Cartella della chat: '+root,...(cwd===root?[]:['Directory di avvio: '+cwd]),'Eseguibile: '+file,
-        ...(readable ? ['Script',script] : []),
-        'Argomenti: '+JSON.stringify(args),'Tempo massimo: '+timeoutMs/1000+' s'
+        'Cartella di avvio    '+cwd,
+        ...(cwd===root?[]:['Cartella della chat    '+root]),
+        'Programma    '+file,
+        hostname()+' · '+platform+' '+process.arch+' · Tempo massimo '+timeoutMs/1000+' s',
+        '',
+        'Il comando parte nella cartella indicata, senza isolamento. Può usare la rete e accedere anche ai file esterni consentiti al tuo utente.',
+        ...(flags.length ? ['','Argomenti',...flags.map((arg,i)=>
+            (i+1)+')  '+(!arg || /[\x00-\x1f\x7f]|^\s|\s$/u.test(arg) ? JSON.stringify(arg) : arg))] : []),
+        ...(readable ? ['','Script',args[args.length-1]] : [])
     ].join('\n');
     const approved = await request.approve({kind:'command',requiresExplicitApproval:true,title:'Esegui sul PC · '+path.basename(file),
-        detail,targetId:target.id,workspace:relative,digest:sha256(JSON.stringify([target.id,operationId,relative,plan.identity,detail]))});
+        detail,targetId:target.id,workspace:relative,digest:sha256(JSON.stringify([target.id,operationId,relative,plan.identity,argv,detail]))});
     if (!approved) return {ok:false,denied:true,output:'Comando rifiutato. Comando proposto non eseguito. Non riproporre l’effetto con altri strumenti.',evidence:[]};
 
     const previous = previousTextSnapshot();
@@ -195,14 +227,14 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     await recheck();
     const before = await snapshot(true);
     if (op.observeChanges) await recheck();
-    const observed = windows ? await runWindows(argv,cwd,timeoutMs,signal) : await runProcess(argv,{cwd,signal,timeoutMs});
+    const observed = await runNativeProcess(argv,cwd,timeoutMs,signal);
     const {output:raw,...receipt} = observed;
     const output = visibleToolText(raw).slice(-96_000);
     const terminal = terminalReceipt(argv,cwd,output,observed.truncated,observed.exitCode);
     const evidence = {...receipt,kind:'process',targetId:target.id,workspace:relative,terminal,operationId};
     const result:ExecutionResult = {ok:observed.ok,output,exitCode:observed.exitCode,evidence:[evidence],
         data:{native:true,fileChangesUnavailable:true}};
-    if (!before || observed.cancelled || observed.timedOut) return result;
+    if (!before || observed.cancelled || observed.nativeStopConfirmed===false) return result;
     await recheck();
     const after = await snapshot();
     if (after) {

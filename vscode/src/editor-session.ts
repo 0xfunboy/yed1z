@@ -4,7 +4,7 @@ import { homedir, hostname } from 'node:os';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
-import type { EditorChatFolder, EditorMount, EditorJob } from '../../src/editor-workspace-protocol.ts';
+import { EDITOR_NATIVE_CONSENT_MS, type EditorChatFolder, type EditorMount, type EditorJob } from '../../src/editor-workspace-protocol.ts';
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
@@ -27,6 +27,28 @@ type DesktopScope = {
     home: string;
 };
 type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:EditorChatFolder};
+
+async function nativeConsent(detail: string, signal: AbortSignal, waitMs: number) {
+    signal.throwIfAborted();
+    const once='Solo questo comando',folder='Consenti per questa cartella';
+    const prompt=vscode.window.showWarningMessage('Eseguire il comando su questo PC?',{
+        modal:true,
+        detail:'Con «Consenti per questa cartella» approverai i prossimi comandi solo in chat fino alla disconnessione.\n\n'+detail
+    },once,folder);
+    // VS Code cannot dismiss a native dialog via its API. Release the poller
+    // on expiry or cancellation, and never apply a late choice to another job.
+    const done=new AbortController();
+    try {
+        const timeout=delay(waitMs,undefined,{signal:AbortSignal.any([signal,done.signal])}).then(()=>{
+            throw new Error('La conferma in VS Code è scaduta. Il comando non è stato eseguito.');
+        });
+        const choice=await Promise.race([prompt,timeout]);
+        return choice===once ? 'once' : choice===folder ? 'folder' : undefined;
+    } catch (error) {
+        signal.throwIfAborted();
+        throw error;
+    } finally { done.abort(); }
+}
 
 async function observeRegisteredDirectory(selectedPath: string) {
     const path = await realpath(selectedPath);
@@ -370,35 +392,44 @@ export class EditorSessions {
                     const {job} = await client.editorRequest<{job:EditorJob|null}>(projectId,'poll',auth,stop.signal);
                     if (!job) continue;
                     const processJob=job.operation.kind==='process',jobStop=new AbortController();
-                    const lifetime=job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000 : 20000;
-                    const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(lifetime)]);
-                    let confirmed=false,checking=false;
+                    const consentMs=processJob && job.approvalDigest && mount.nativeShell && job.consentMs &&
+                        Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
+                    const lifetime=job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
+                    const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
+                    const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(Math.min(lifetime,remaining))]);
+                    let confirmed=false,checking=false,awaitingConsent=false;
                     const pulse=processJob?setInterval(()=>{
-                        if(checking || !confirmed || signal.aborted)return;
+                        if(checking || (!confirmed && !awaitingConsent) || signal.aborted)return;
+                        const duringPrompt=awaitingConsent;
                         checking=true;
                         void (async()=>{
                             if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
-                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
-                        })().catch(error=>jobStop.abort(error)).finally(()=>{checking=false;});
+                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true,
+                                ...(duringPrompt ? {awaitingConsent:true} : {})},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
+                        })().catch(error=>{
+                            // A pending check can come back after the authoritative confirmation.
+                            if(!duringPrompt || awaitingConsent)jobStop.abort(error);
+                        }).finally(()=>{checking=false;});
                     },4000):undefined;
                     let value;
                     try {
                         value = await executeEditorJob(mount,projectId,job,signal,async proposal=>{
                             assertCurrent();
-                            const identity=job.folder?.directoryIdentity ?? mount.directoryIdentity;
+                            const folder=job.folder ?? mount;
+                            const identity=JSON.stringify([folder.path,folder.directoryIdentity]);
                             let remember=false;
                             if(processJob && mount.nativeShell && !permittedFolders.has(identity)) {
-                                const once='Solo questo comando',folder='Consenti per questa cartella';
-                                const choice=await vscode.window.showWarningMessage(
-                                    'Consentire a YED1Z di eseguire comandi su questo computer?',
-                                    {modal:true,detail:proposal.detail+'\n\nIl permesso per la cartella termina alla disconnessione. Dovrai comunque approvare ogni comando in chat.'},
-                                    once,folder);
-                                if(choice!==once && choice!==folder)return false as const;
-                                remember=choice===folder;
+                                awaitingConsent=consentMs>0;
+                                try {
+                                    const choice=await nativeConsent(proposal.detail,signal,consentMs||lifetime);
+                                    if(!choice)return false as const;
+                                    remember=choice==='folder';
+                                } finally { awaitingConsent=false; }
                             }
                             signal.throwIfAborted();
                             assertCurrent();
                             await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
+                            signal.throwIfAborted();
                             assertCurrent();
                             if(remember)permittedFolders.add(identity);
                             confirmed=true;

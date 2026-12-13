@@ -25,12 +25,16 @@ export interface EditorMount {
     keyDigest: string;
 }
 
+export const EDITOR_NATIVE_CONSENT_MS = 120_000;
+
 export interface EditorJob {
     id: string;
     operation: EditorOperation;
     folder?: EditorChatFolder;
     operationId?: string;
     approvalDigest?: string;
+    /** Separate from the program's runtime. Only sent with approved native commands. */
+    consentMs?: number;
     expiresAt: number;
 }
 

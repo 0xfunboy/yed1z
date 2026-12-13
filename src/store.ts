@@ -9,6 +9,7 @@ import type { AgentTask, Approval, Artifact, ContextCheckpoint, ContextManifest,
 import { checkpointDraft, compactReply, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
 import { accessibleRun } from './run-access.ts';
+import { confirmedEditorStop } from './execution/editor-outcome.ts';
 import { contextPresentation, presentRun } from './run-presentation.ts';
 type Entity = {
     id: string;
@@ -494,8 +495,10 @@ export class Store {
                         if (!['dispatched', 'running', 'awaiting_approval'].includes(operation.state)) continue;
                         const task = run.tasks.find(item => item.id === operation.taskId);
                         const evidence = task?.evidenceIds.map(key => this.get<Evidence>('evidence', key)).find(item => item?.details?.operationId === operation.id);
-                        const execution = evidence?.details?.execution as Array<{ timedOut?: boolean; cancelled?: boolean; rollback?: string }> | undefined;
-                        const interrupted = execution?.some(item => item.timedOut || item.cancelled) && !execution.some(item => item.rollback === 'succeeded');
+                        const execution = evidence?.details?.execution as import('./execution/types.ts').ExecutionEvidence[] | undefined;
+                        const stopped = operation.kind === 'command' && run.mode === 'chat' && evidence?.ok === false &&
+                            confirmedEditorStop(execution,run.spec?.targetId,run.spec?.workspace,operation.id);
+                        const interrupted = !stopped && execution?.some(item => item.timedOut || item.cancelled) && !execution.some(item => item.rollback === 'succeeded');
                         if (evidence && !interrupted) {
                             operation.state = evidence.ok ? 'succeeded' : evidence.details?.denied ? 'denied' : 'failed';
                             operation.evidenceId = evidence.id;

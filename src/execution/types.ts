@@ -116,6 +116,8 @@ export interface ExecutionEvidence {
   signal?: string | null;
   timedOut?: boolean;
   cancelled?: boolean;
+  /** Editor observed process termination after an interruption. This is not a rollback. */
+  nativeStopConfirmed?: boolean;
   truncated?: boolean;
   outputSha256?: string;
   healthStatus?: number;

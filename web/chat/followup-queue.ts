@@ -34,11 +34,11 @@ export function renderFollowups(panel: HTMLElement, state: FollowupQueueView | u
     button: (label: string, action: () => Promise<void>) => HTMLButtonElement;
     edit: (id: string) => Promise<void>;
     remove: (id: string, revision: number) => Promise<void>;
-    resume: () => Promise<void>;
+    resume?: () => Promise<void>;
 }): void {
     const items = state?.items ?? [];
     panel.hidden = !waiting && !items.length;
-    const key = JSON.stringify([english, thread, state, waiting]);
+    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume]);
     if (key === panel.dataset.render) return;
     panel.dataset.render = key;
     panel.replaceChildren();
@@ -51,7 +51,8 @@ export function renderFollowups(panel: HTMLElement, state: FollowupQueueView | u
     if (state?.paused) {
         const reason = doc.createElement('p');
         reason.textContent = (english ? 'Queue paused · ' : 'Coda in pausa · ') + state.paused;
-        panel.append(reason, ui.button(english ? 'Resume queue' : 'Riprendi coda', ui.resume));
+        panel.append(reason);
+        if (ui.resume) panel.append(ui.button(english ? 'Resume queue' : 'Riprendi coda', ui.resume));
     }
     if (!items.length) return;
     const list = doc.createElement('ol');

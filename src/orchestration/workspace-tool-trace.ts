@@ -24,11 +24,17 @@ export function proposedCommand(args: Record<string, unknown>, recipes: CommandR
 /** Use the post-authorization projection, never the serialized runner envelope.
  * Keep the original result intact for evidence and the model's tool response. */
 export function workspaceActionResult(name: string, result: ExecutionResult): Partial<ChatMessageAction> {
-    const terminal = result.evidence.find(entry => entry.terminal)?.terminal;
-    if (name === 'run_command' && terminal) {
-        return {terminal: terminalReceipt(visibleToolText(terminal.command),
+    const observed = result.evidence.find(entry => entry.terminal);
+    if (name === 'run_command' && observed?.terminal) {
+        const terminal = observed.terminal;
+        const receipt = terminalReceipt(visibleToolText(terminal.command),
             terminal.cwd && visibleToolText(terminal.cwd), visibleToolText(terminal.output ?? result.output),
-            terminal.outputTruncated, terminal.exitCode === undefined ? result.exitCode : terminal.exitCode)};
+            terminal.outputTruncated, terminal.exitCode === undefined ? result.exitCode : terminal.exitCode);
+        if (observed.timedOut || observed.cancelled) {
+            receipt.outputTruncated = true;
+            receipt.interruption = observed.timedOut ? 'timeout' : 'cancelled';
+        }
+        return {terminal:receipt};
     }
     if (!result.ok) return toolExcerpt(result.output);
     return workspaceToolExcerpt(name, result.output, result.data) ?? {};

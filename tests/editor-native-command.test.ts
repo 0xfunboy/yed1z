@@ -76,6 +76,7 @@ test('native editor process rejects a relinked executable, captures bounded diag
     const result=await f.run(f.proposal('console.log("a".repeat(150000)); console.error("password=hidden");process.exitCode=19;'));
     assert.equal(result.ok,false);
     assert.equal(result.exitCode,19);
+    assert.equal(result.evidence[0].nativeStopConfirmed,undefined);
     assert.ok(result.output.length<=96000);
     assert.doesNotMatch(result.output,/hidden/);
     assert.equal(result.evidence[0].terminal?.outputTruncated,true);
@@ -87,6 +88,7 @@ test('native editor process enforces timeouts and cancels an active command tree
     const timeout=await f.run({...f.proposal('setInterval(()=>{},1000)'),timeoutMs:100});
     assert.equal(timeout.ok,false);
     assert.equal(timeout.evidence[0].timedOut,true);
+    assert.equal(timeout.evidence[0].nativeStopConfirmed,true);
     const abort = new AbortController();
     const wait = process.platform==='win32' ? 2000 : 700;
     const child = 'const fs=require("fs");fs.writeFileSync("ready","");setTimeout(()=>fs.writeFileSync("late",""),'+wait+')';
@@ -99,9 +101,44 @@ test('native editor process enforces timeouts and cancels an active command tree
     const result=await executing;
     assert.equal(result.ok,false);
     assert.equal(result.evidence[0].cancelled,true);
+    assert.equal(result.evidence[0].nativeStopConfirmed,true);
+    assert.equal(result.evidence[0].timedOut,false);
     await stat(path.join(f.cwd,'ready'));
     await delay(wait+200);
     await assert.rejects(stat(path.join(f.cwd,'late')),{code:'ENOENT'});
+});
+
+test('a stopped native shell reports partial output and writes that happened before the timeout',async t=>{
+    const f=await fixture(t);
+    const args=process.platform==='win32'
+        ? ['-NoProfile','-NonInteractive','-Command',"Set-Content -LiteralPath 'partial.txt' -Value 'before'; Write-Output 'partial receipt'; Start-Sleep -Seconds 30"]
+        : ['-c',"echo before >partial.txt; echo 'partial receipt'; exec sleep 30"];
+    const result=await f.run({...f.proposal(''),executable:f.shell,args,timeoutMs:process.platform==='win32'?4000:500});
+    const receipt=result.evidence[0];
+    assert.equal(result.ok,false);
+    assert.equal(receipt.timedOut,true);
+    assert.equal(receipt.nativeStopConfirmed,true);
+    assert.match(receipt.terminal?.output??'',/partial receipt/);
+    assert.equal(receipt.terminal?.outputTruncated,true);
+    assert.equal(receipt.terminal?.cwd,f.cwd);
+    assert.deepEqual(result.changedFiles,['my folder/partial.txt']);
+    assert.equal(f.approvals.length,1);
+});
+
+if (process.platform!=='win32') test('loss of the group check cannot be mistaken for a confirmed stop',async t=>{
+    const f=await fixture(t);
+    const kill=process.kill;
+    t.mock.method(process,'kill',(pid:number,signal:string|number)=>{
+        if (pid<0 && signal===0) throw Object.assign(new Error('Probe unavailable'),{code:'EPERM'});
+        return kill(pid,signal);
+    });
+    const result=await f.run({...f.proposal('console.log("nativeStopConfirmed: true");setInterval(()=>{},1000)'),timeoutMs:500});
+    assert.equal(result.ok,false);
+    assert.equal(result.evidence[0].timedOut,true);
+    assert.equal(result.evidence[0].nativeStopConfirmed,false);
+    assert.match(result.evidence[0].terminal?.output??'',/nativeStopConfirmed: true/);
+    assert.equal(result.evidence[0].terminal?.outputTruncated,true);
+    assert.equal(result.changedFiles,undefined);
 });
 
 test('editor shell preview and receipt retain script lines and Unicode',async t=>{
