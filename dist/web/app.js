@@ -88,7 +88,7 @@
   function renderFollowups(panel, state, waiting, english, thread, ui) {
     const items = state?.items ?? [];
     panel.hidden = !waiting && !items.length;
-    const key = JSON.stringify([english, thread, state, waiting]);
+    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume]);
     if (key === panel.dataset.render) return;
     panel.dataset.render = key;
     panel.replaceChildren();
@@ -100,7 +100,8 @@
     if (state?.paused) {
       const reason = doc.createElement("p");
       reason.textContent = (english ? "Queue paused \xB7 " : "Coda in pausa \xB7 ") + state.paused;
-      panel.append(reason, ui.button(english ? "Resume queue" : "Riprendi coda", ui.resume));
+      panel.append(reason);
+      if (ui.resume) panel.append(ui.button(english ? "Resume queue" : "Riprendi coda", ui.resume));
     }
     if (!items.length) return;
     const list = doc.createElement("ol");
@@ -115,6 +116,337 @@
       list.append(row);
     }
     panel.append(list);
+  }
+
+  // src/shared/turn-trace.ts
+  function redactSensitiveText(value) {
+    return value.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
+  }
+  function visibleToolText(text) {
+    return redactSensitiveText(text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
+  }
+  function toolExcerpt(text, partial = false, limit = 2048) {
+    const clean = visibleToolText(text);
+    return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };
+  }
+  function workspaceToolExcerpt(name, output, observation, limit = 2048) {
+    if (!observation && ["list_files", "find_files", "query_typescript"].includes(name) && output.trimStart().startsWith("{")) {
+      try {
+        observation = JSON.parse(output);
+      } catch {
+        return;
+      }
+    }
+    const data = observation;
+    const partial = !!(data?.truncated || data?.nextCursor || data?.omitted || data?.complete === false);
+    if (name === "list_files" || name === "find_files") {
+      const paths2 = Array.isArray(data?.entries) ? data.entries.flatMap((entry) => typeof entry?.path === "string" ? [entry.path + (entry.kind === "directory" ? "/" : "")] : []) : data?.files;
+      if (!Array.isArray(paths2)) {
+        if (output.trimStart().startsWith("{")) return;
+        return toolExcerpt(output.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output.includes("\nNext page cursor: "), limit);
+      }
+      const lines = paths2.filter((path) => typeof path === "string").map((path) => /[\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
+      return toolExcerpt(lines.join("\n"), partial, limit);
+    }
+    if (name === "query_typescript") {
+      if (!Array.isArray(data?.matches)) return;
+      return toolExcerpt(data.matches.flatMap((item) => typeof item?.path === "string" ? [item.path + ":" + item.line + ":" + item.column + " " + (item.name ?? item.message ?? "")] : []).join("\n"), partial, limit);
+    }
+    const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
+    return toolExcerpt(output, partial || partialRead, limit);
+  }
+  var workspaceParameters = {
+    search_web: ["query"],
+    open_web_source: ["source", "url", "query", "startLine", "render"],
+    list_files: ["directory"],
+    find_files: ["query", "directory"],
+    search_files: ["query", "directory"],
+    read_file: ["path", "startLine", "endLine"],
+    query_typescript: ["path", "mode", "line", "column"],
+    create_directory: ["path"],
+    write_file: ["path"],
+    apply_patch: ["path"],
+    run_command: ["recipeId", "executable", "cwd", "timeoutMs"],
+    "browse-directory": ["path"],
+    "inspect-terminal": ["inspection"],
+    "trash-workbench-entry": ["path"]
+  };
+  function workspaceInvocation(name, args, partial = false) {
+    if (!Object.hasOwn(workspaceParameters, name)) return;
+    if (!partial && workspaceParameters[name].includes("directory") && args.directory === void 0)
+      args = { ...args, directory: "." };
+    const displayed = [];
+    for (const key of workspaceParameters[name]) {
+      const value = args[key];
+      if (typeof value === "string") displayed.push(key + "=" + JSON.stringify(visibleToolText(value)));
+      else if (typeof value === "number") displayed.push(key + "=" + value);
+    }
+    if (partial || displayed.length < Object.keys(args).length) displayed.push("\u2026");
+    const text = name + "(" + displayed.join(", ") + ")";
+    return text.length > 1024 ? text.slice(0, 1023) + "\u2026" : text;
+  }
+  function historicalWorkspaceInvocation(title, proof) {
+    const separator = title.indexOf(" \xB7 ");
+    const tool = (separator < 0 ? title : title.slice(0, separator)).replace(/^yed1z_/, "");
+    const subject2 = separator < 0 ? void 0 : title.slice(separator + 3);
+    const details = proof?.title === tool ? proof.details : void 0;
+    if (details?.actionRejected) return;
+    const args = {};
+    switch (tool) {
+      case "list_files":
+      case "find_files": {
+        let observation = details?.workspaceObservation;
+        if (!observation && proof?.title === tool && proof.output?.trimStart().startsWith("{")) {
+          try {
+            observation = JSON.parse(proof.output);
+          } catch {
+          }
+        }
+        const page = observation;
+        if (page?.kind === tool) {
+          if (typeof page.directory === "string") args.directory = page.directory;
+          if (tool === "find_files" && typeof page.query === "string") args.query = page.query;
+        }
+        if (subject2) args[tool === "list_files" ? "directory" : "query"] ??= subject2;
+        break;
+      }
+      case "search_web":
+      case "search_files":
+        if (subject2) args.query = subject2;
+        break;
+      case "read_file":
+      case "write_file":
+      case "apply_patch":
+      case "create_directory":
+      case "query_typescript": {
+        const read = details?.sourceRead;
+        const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject2;
+        if (typeof path === "string") args.path = path;
+        break;
+      }
+      default:
+        return;
+    }
+    return workspaceInvocation(tool, args, true);
+  }
+
+  // web/chat/action-preview.ts
+  var outcomes = /* @__PURE__ */ new Map([
+    ["dispatched", ["Inviato", "Dispatched"]],
+    ["running", ["In corso", "Running"]],
+    ["awaiting_approval", ["In attesa di approvazione", "Awaiting approval"]],
+    ["pending", ["In attesa", "Pending"]],
+    ["succeeded", ["Completato", "Completed"]],
+    ["failed", ["Errore", "Failed"]],
+    ["denied", ["Rifiutato", "Denied"]],
+    ["cancelled", ["Interrotto", "Cancelled"]],
+    ["uncertain", ["Esito incerto", "Outcome unknown"]],
+    ["reconciled", ["Verificato", "Reconciled"]]
+  ]);
+  var toolNames = /* @__PURE__ */ new Map([
+    ["read_file", ["Lettura file", "Reading file"]],
+    ["list_files", ["Esplorazione cartella", "Browsing folder"]],
+    ["find_files", ["Ricerca file", "Finding files"]],
+    ["search_files", ["Ricerca nel codice", "Searching code"]],
+    ["write_file", ["Scrittura file", "Writing file"]],
+    ["apply_patch", ["Modifica del codice", "Editing code"]],
+    ["fileChange", ["Modifica file", "Editing files"]],
+    ["run_command", ["Terminale", "Terminal"]],
+    ["web_search", ["Ricerca sul web", "Web search"]],
+    ["open_web_source", ["Consultazione fonte web", "Reading web source"]],
+    ["query_typescript", ["Analisi TypeScript", "TypeScript inspection"]],
+    ["create_directory", ["Creazione cartella", "Creating folder"]],
+    ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]]
+  ]);
+  function field(ui, row, label, value, output) {
+    const text = visibleToolText(value);
+    const bar = ui.el("div", "trace-field");
+    bar.append(ui.el("span", "trace-command-label", label));
+    if (ui.copyText) {
+      const title = (ui.document.documentElement.lang === "en" ? "Copy " : "Copia ") + label.toLowerCase();
+      bar.append(ui.button("", () => ui.copyText(text), {
+        icon: "copy",
+        title,
+        className: "icon-button trace-copy-" + (output ? "output" : "command")
+      }));
+    }
+    const pre = ui.el("pre", output ? "trace-output" : "trace-shell", text);
+    pre.dir = "ltr";
+    row.append(bar, pre);
+  }
+  function result(ui, row, output, truncated, waiting) {
+    const en = ui.document.documentElement.lang === "en";
+    if (output === void 0 && waiting) return;
+    if (output) field(ui, row, "Output", output, true);
+    else row.append(ui.el("small", "fine-print", output === void 0 ? en ? "Output unavailable" : "Output non comunicato" : en ? "No output" : "Nessun output"));
+    if (truncated) row.append(ui.el("small", "fine-print", en ? "Partial output" : "Output parziale"));
+  }
+  function terminalRow(receipt, ui, source, waiting = false) {
+    const en = ui.document.documentElement.lang === "en";
+    const row = ui.el("div", "trace-command");
+    const interrupted = receipt.interruption === "timeout" ? en ? "Timed out" : "Tempo scaduto" : receipt.interruption === "cancelled" ? en ? "Cancelled" : "Annullato" : "";
+    const metadata = [
+      source,
+      receipt.cwd,
+      interrupted,
+      receipt.nativeStopConfirmed && (en ? "Process stopped" : "Processo terminato"),
+      typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""
+    ].filter(Boolean).join(" \xB7 ");
+    if (metadata) row.append(ui.el("small", "trace-command-meta", visibleToolText(metadata)));
+    field(ui, row, en ? "Command" : "Comando", receipt.command, false);
+    result(ui, row, receipt.output, receipt.outputTruncated, waiting);
+    return row;
+  }
+  function recordedOutput(name, proof) {
+    const raw = proof.output ?? "";
+    if (["search_web", "web_search", "open_web_source"].includes(name) && raw.trimStart().startsWith("{")) {
+      try {
+        const data = JSON.parse(raw);
+        const sources = Array.isArray(data.sources) ? data.sources : [data];
+        const lines = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
+        if (lines.length) return workspaceToolExcerpt(name, lines.join("\n"), void 0, 32768);
+      } catch {
+        return;
+      }
+    }
+    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, 32768);
+  }
+  var disclosures = /* @__PURE__ */ new WeakMap();
+  function preserveStepOutputs(previous, next) {
+    const active = previous.ownerDocument.activeElement;
+    let focus;
+    const cards = /* @__PURE__ */ new Map();
+    for (const card of previous.querySelectorAll("details.trace-tool")) {
+      const record = disclosures.get(card);
+      if (record) cards.set(record.key, card);
+    }
+    for (const card of next.querySelectorAll("details.trace-tool")) {
+      const record = disclosures.get(card);
+      if (!record) continue;
+      const old = cards.get(record.key);
+      if (!old) continue;
+      cards.delete(record.key);
+      const focused = active && old.contains(active);
+      if (disclosures.get(old)?.signature === record.signature) {
+        if (focused) focus = active;
+        card.replaceWith(old);
+      } else {
+        if (old.open) {
+          card.open = true;
+          record.mount();
+        }
+        if (focused) {
+          const control = ["trace-copy-command", "trace-copy-output", "trace-load"].find((name) => active.classList.contains(name));
+          focus = control && card.querySelector("." + control) || card.querySelector("summary");
+        }
+      }
+    }
+    return focus;
+  }
+  function actionPreview(ui, action, scope, ordinal) {
+    const en = ui.document.documentElement.lang === "en";
+    const index = en ? 1 : 0;
+    const card = ui.el("details", "trace-tool");
+    const header = ui.el("summary", "trace-tool-header");
+    const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
+    const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
+    const command = action.terminal || action.proposedCommand || action.kind === "command";
+    const tool = listing ? "list_files" : command ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const title = toolNames.get(tool)?.[index] ?? (action.kind === "file" ? en ? "File operation" : "Operazione su file" : en ? "Tool" : "Strumento");
+    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
+    const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
+    const waiting = active && !!scope.liveStatus;
+    const state = active && !waiting ? "uncertain" : status ?? "";
+    const preview = ui.el("code", "trace-tool-preview");
+    preview.dir = "ltr";
+    const caption = ui.el("strong", "trace-tool-title", title);
+    const proposed = en ? "Proposed command" : "Comando proposto";
+    const setPreview = (value, proposal = false) => {
+      caption.textContent = proposal ? proposed : title;
+      preview.title = preview.textContent = visibleToolText(value);
+    };
+    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
+    setPreview(
+      listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
+      !action.terminal && !!action.proposedCommand
+    );
+    header.append(caption, preview, ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
+    card.append(header);
+    const mount = () => {
+      if (card.childElementCount > 1) return;
+      const body = ui.el("div", "trace-tool-body");
+      card.append(body);
+      const render = (terminal, output, truncated = false, proof, source = "") => {
+        body.replaceChildren();
+        if (listing && terminal) {
+          if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
+          field(ui, body, en ? "Call" : "Chiamata", listing, false);
+          result(ui, body, terminal.output, terminal.outputTruncated, waiting);
+          return;
+        }
+        if (terminal?.command) {
+          setPreview(terminal.command);
+          body.append(terminalRow(terminal, ui, source, waiting));
+          return;
+        }
+        if (action.proposedCommand) {
+          const { command: command2, cwd } = action.proposedCommand;
+          if (cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(cwd)));
+          field(ui, body, proposed, command2, false);
+        } else {
+          const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title, proof) : prior);
+          const label = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
+          setPreview(call || action.title);
+          field(ui, body, label, call || action.title, false);
+        }
+        if (output !== void 0) result(ui, body, output, truncated, waiting);
+        else if (action.detail && action.detail !== action.title) {
+          field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
+        } else if (state === "denied") body.append(ui.el("small", "fine-print", en ? "Not executed" : "Operazione non eseguita"));
+        else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui, body, void 0, false, waiting);
+      };
+      render(action.terminal, action.output, action.outputTruncated);
+      const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
+      if (!id || !read || !runId) return;
+      const existing = action.terminal ? action.terminal.output : action.output;
+      const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
+      if (existing !== void 0 && (!partial || action.terminal?.interruption)) return;
+      const fetch = async () => {
+        if (retry.hidden) return;
+        retry.hidden = true;
+        const notice = ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026");
+        body.append(notice);
+        try {
+          const proof = await read(id);
+          if (proof.id !== id || proof.runId !== runId || taskId !== void 0 && taskId !== proof.taskId) throw new Error();
+          const record = Array.isArray(proof.details?.execution) && proof.details.execution.find((item) => item?.terminal?.command);
+          if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
+            render(record.terminal, void 0, false, proof, ui.targetName?.(record.targetId) ?? "");
+          } else if (!action.terminal) {
+            const excerpt = recordedOutput(name, proof);
+            if (excerpt && (existing === void 0 || excerpt.output.length > existing.length)) {
+              render(void 0, excerpt.output, excerpt.outputTruncated || !!proof.details?.storedOutputTruncated, proof);
+            } else render(void 0, existing, !!partial, proof);
+          } else {
+            notice.remove();
+            retry.remove();
+          }
+        } catch {
+          notice.remove();
+          retry.textContent = en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova";
+          retry.hidden = false;
+        }
+      };
+      const retry = ui.button(en ? "Load recorded output" : "Carica output registrato", fetch, { className: "trace-load button small subtle" });
+      body.append(retry);
+      if (existing === void 0) void fetch();
+    };
+    const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
+    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, action]), mount });
+    card.addEventListener("toggle", () => {
+      if (card.open) mount();
+    });
+    return card;
   }
 
   // src/shared/diff-lines.ts
@@ -2196,330 +2528,6 @@
     if (!subscription && estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at2)
       return amount(estimate.remainingPercent, "percent", "manual");
     return { source: "unknown", blocked: false };
-  }
-
-  // src/shared/turn-trace.ts
-  function redactSensitiveText(value) {
-    return value.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
-  }
-  function visibleToolText(text) {
-    return redactSensitiveText(text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
-  }
-  function toolExcerpt(text, partial = false, limit = 2048) {
-    const clean = visibleToolText(text);
-    return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };
-  }
-  function workspaceToolExcerpt(name, output, observation, limit = 2048) {
-    if (!observation && ["list_files", "find_files", "query_typescript"].includes(name) && output.trimStart().startsWith("{")) {
-      try {
-        observation = JSON.parse(output);
-      } catch {
-        return;
-      }
-    }
-    const data = observation;
-    const partial = !!(data?.truncated || data?.nextCursor || data?.omitted || data?.complete === false);
-    if (name === "list_files" || name === "find_files") {
-      const paths2 = Array.isArray(data?.entries) ? data.entries.flatMap((entry) => typeof entry?.path === "string" ? [entry.path + (entry.kind === "directory" ? "/" : "")] : []) : data?.files;
-      if (!Array.isArray(paths2)) {
-        if (output.trimStart().startsWith("{")) return;
-        return toolExcerpt(output.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output.includes("\nNext page cursor: "), limit);
-      }
-      const lines = paths2.filter((path) => typeof path === "string").map((path) => /[\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
-      return toolExcerpt(lines.join("\n"), partial, limit);
-    }
-    if (name === "query_typescript") {
-      if (!Array.isArray(data?.matches)) return;
-      return toolExcerpt(data.matches.flatMap((item) => typeof item?.path === "string" ? [item.path + ":" + item.line + ":" + item.column + " " + (item.name ?? item.message ?? "")] : []).join("\n"), partial, limit);
-    }
-    const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
-    return toolExcerpt(output, partial || partialRead, limit);
-  }
-  var workspaceParameters = {
-    search_web: ["query"],
-    open_web_source: ["source", "url", "query", "startLine", "render"],
-    list_files: ["directory"],
-    find_files: ["query", "directory"],
-    search_files: ["query", "directory"],
-    read_file: ["path", "startLine", "endLine"],
-    query_typescript: ["path", "mode", "line", "column"],
-    create_directory: ["path"],
-    write_file: ["path"],
-    apply_patch: ["path"],
-    run_command: ["recipeId", "executable", "cwd", "timeoutMs"],
-    "browse-directory": ["path"],
-    "inspect-terminal": ["inspection"],
-    "trash-workbench-entry": ["path"]
-  };
-  function workspaceInvocation(name, args, partial = false) {
-    if (!Object.hasOwn(workspaceParameters, name)) return;
-    if (!partial && workspaceParameters[name].includes("directory") && args.directory === void 0)
-      args = { ...args, directory: "." };
-    const displayed = [];
-    for (const key of workspaceParameters[name]) {
-      const value = args[key];
-      if (typeof value === "string") displayed.push(key + "=" + JSON.stringify(visibleToolText(value)));
-      else if (typeof value === "number") displayed.push(key + "=" + value);
-    }
-    if (partial || displayed.length < Object.keys(args).length) displayed.push("\u2026");
-    const text = name + "(" + displayed.join(", ") + ")";
-    return text.length > 1024 ? text.slice(0, 1023) + "\u2026" : text;
-  }
-  function historicalWorkspaceInvocation(title, proof) {
-    const separator = title.indexOf(" \xB7 ");
-    const tool = (separator < 0 ? title : title.slice(0, separator)).replace(/^yed1z_/, "");
-    const subject2 = separator < 0 ? void 0 : title.slice(separator + 3);
-    const details = proof?.title === tool ? proof.details : void 0;
-    if (details?.actionRejected) return;
-    const args = {};
-    switch (tool) {
-      case "list_files":
-      case "find_files": {
-        let observation = details?.workspaceObservation;
-        if (!observation && proof?.title === tool && proof.output?.trimStart().startsWith("{")) {
-          try {
-            observation = JSON.parse(proof.output);
-          } catch {
-          }
-        }
-        const page = observation;
-        if (page?.kind === tool) {
-          if (typeof page.directory === "string") args.directory = page.directory;
-          if (tool === "find_files" && typeof page.query === "string") args.query = page.query;
-        }
-        if (subject2) args[tool === "list_files" ? "directory" : "query"] ??= subject2;
-        break;
-      }
-      case "search_web":
-      case "search_files":
-        if (subject2) args.query = subject2;
-        break;
-      case "read_file":
-      case "write_file":
-      case "apply_patch":
-      case "create_directory":
-      case "query_typescript": {
-        const read = details?.sourceRead;
-        const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject2;
-        if (typeof path === "string") args.path = path;
-        break;
-      }
-      default:
-        return;
-    }
-    return workspaceInvocation(tool, args, true);
-  }
-
-  // web/chat/action-preview.ts
-  var outcomes = /* @__PURE__ */ new Map([
-    ["dispatched", ["Inviato", "Dispatched"]],
-    ["running", ["In corso", "Running"]],
-    ["awaiting_approval", ["In attesa di approvazione", "Awaiting approval"]],
-    ["pending", ["In attesa", "Pending"]],
-    ["succeeded", ["Completato", "Completed"]],
-    ["failed", ["Errore", "Failed"]],
-    ["denied", ["Rifiutato", "Denied"]],
-    ["cancelled", ["Interrotto", "Cancelled"]],
-    ["uncertain", ["Esito incerto", "Outcome unknown"]],
-    ["reconciled", ["Verificato", "Reconciled"]]
-  ]);
-  var toolNames = /* @__PURE__ */ new Map([
-    ["read_file", ["Lettura file", "Reading file"]],
-    ["list_files", ["Esplorazione cartella", "Browsing folder"]],
-    ["find_files", ["Ricerca file", "Finding files"]],
-    ["search_files", ["Ricerca nel codice", "Searching code"]],
-    ["write_file", ["Scrittura file", "Writing file"]],
-    ["apply_patch", ["Modifica del codice", "Editing code"]],
-    ["fileChange", ["Modifica file", "Editing files"]],
-    ["run_command", ["Terminale", "Terminal"]],
-    ["web_search", ["Ricerca sul web", "Web search"]],
-    ["open_web_source", ["Consultazione fonte web", "Reading web source"]],
-    ["query_typescript", ["Analisi TypeScript", "TypeScript inspection"]],
-    ["create_directory", ["Creazione cartella", "Creating folder"]],
-    ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]]
-  ]);
-  function field(ui, row, label, value, output) {
-    const text = visibleToolText(value);
-    const bar = ui.el("div", "trace-field");
-    bar.append(ui.el("span", "trace-command-label", label));
-    if (ui.copyText) {
-      const title = (ui.document.documentElement.lang === "en" ? "Copy " : "Copia ") + label.toLowerCase();
-      bar.append(ui.button("", () => ui.copyText(text), {
-        icon: "copy",
-        title,
-        className: "icon-button trace-copy-" + (output ? "output" : "command")
-      }));
-    }
-    const pre = ui.el("pre", output ? "trace-output" : "trace-shell", text);
-    pre.dir = "ltr";
-    row.append(bar, pre);
-  }
-  function result(ui, row, output, truncated, waiting) {
-    const en = ui.document.documentElement.lang === "en";
-    if (output === void 0 && waiting) return;
-    if (output) field(ui, row, "Output", output, true);
-    else row.append(ui.el("small", "fine-print", output === void 0 ? en ? "Output unavailable" : "Output non comunicato" : en ? "No output" : "Nessun output"));
-    if (truncated) row.append(ui.el("small", "fine-print", en ? "Partial output" : "Output parziale"));
-  }
-  function terminalRow(receipt, ui, source, waiting = false) {
-    const en = ui.document.documentElement.lang === "en";
-    const row = ui.el("div", "trace-command");
-    const metadata = [source, receipt.cwd, typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""].filter(Boolean).join(" \xB7 ");
-    if (metadata) row.append(ui.el("small", "trace-command-meta", visibleToolText(metadata)));
-    field(ui, row, en ? "Command" : "Comando", receipt.command, false);
-    result(ui, row, receipt.output, receipt.outputTruncated, waiting);
-    return row;
-  }
-  function recordedOutput(name, proof) {
-    const raw = proof.output ?? "";
-    if (["search_web", "web_search", "open_web_source"].includes(name) && raw.trimStart().startsWith("{")) {
-      try {
-        const data = JSON.parse(raw);
-        const sources = Array.isArray(data.sources) ? data.sources : [data];
-        const lines = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
-        if (lines.length) return workspaceToolExcerpt(name, lines.join("\n"), void 0, 32768);
-      } catch {
-        return;
-      }
-    }
-    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, 32768);
-  }
-  var disclosures = /* @__PURE__ */ new WeakMap();
-  function preserveStepOutputs(previous, next) {
-    const active = previous.ownerDocument.activeElement;
-    let focus;
-    const cards = /* @__PURE__ */ new Map();
-    for (const card of previous.querySelectorAll("details.trace-tool")) {
-      const record = disclosures.get(card);
-      if (record) cards.set(record.key, card);
-    }
-    for (const card of next.querySelectorAll("details.trace-tool")) {
-      const record = disclosures.get(card);
-      if (!record) continue;
-      const old = cards.get(record.key);
-      if (!old) continue;
-      cards.delete(record.key);
-      const focused = active && old.contains(active);
-      if (disclosures.get(old)?.signature === record.signature) {
-        if (focused) focus = active;
-        card.replaceWith(old);
-      } else {
-        if (old.open) {
-          card.open = true;
-          record.mount();
-        }
-        if (focused) {
-          const control = ["trace-copy-command", "trace-copy-output", "trace-load"].find((name) => active.classList.contains(name));
-          focus = control && card.querySelector("." + control) || card.querySelector("summary");
-        }
-      }
-    }
-    return focus;
-  }
-  function actionPreview(ui, action, scope, ordinal) {
-    const en = ui.document.documentElement.lang === "en";
-    const index = en ? 1 : 0;
-    const card = ui.el("details", "trace-tool");
-    const header = ui.el("summary", "trace-tool-header");
-    const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
-    const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
-    const command = action.terminal || action.proposedCommand || action.kind === "command";
-    const tool = listing ? "list_files" : command ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
-    const title = toolNames.get(tool)?.[index] ?? (action.kind === "file" ? en ? "File operation" : "Operazione su file" : en ? "Tool" : "Strumento");
-    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
-    const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
-    const waiting = active && !!scope.liveStatus;
-    const state = active && !waiting ? "uncertain" : status ?? "";
-    const preview = ui.el("code", "trace-tool-preview");
-    preview.dir = "ltr";
-    const caption = ui.el("strong", "trace-tool-title", title);
-    const proposed = en ? "Proposed command" : "Comando proposto";
-    const setPreview = (value, proposal = false) => {
-      caption.textContent = proposal ? proposed : title;
-      preview.title = preview.textContent = visibleToolText(value);
-    };
-    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
-    setPreview(
-      listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
-      !action.terminal && !!action.proposedCommand
-    );
-    header.append(caption, preview, ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
-    card.append(header);
-    const mount = () => {
-      if (card.childElementCount > 1) return;
-      const body = ui.el("div", "trace-tool-body");
-      card.append(body);
-      const render = (terminal, output, truncated = false, proof, source = "") => {
-        body.replaceChildren();
-        if (listing && terminal) {
-          if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
-          field(ui, body, en ? "Call" : "Chiamata", listing, false);
-          result(ui, body, terminal.output, terminal.outputTruncated, waiting);
-          return;
-        }
-        if (terminal?.command) {
-          setPreview(terminal.command);
-          body.append(terminalRow(terminal, ui, source, waiting));
-          return;
-        }
-        if (action.proposedCommand) {
-          const { command: command2, cwd } = action.proposedCommand;
-          if (cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(cwd)));
-          field(ui, body, proposed, command2, false);
-        } else {
-          const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title, proof) : prior);
-          const label = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
-          setPreview(call || action.title);
-          field(ui, body, label, call || action.title, false);
-        }
-        if (output !== void 0) result(ui, body, output, truncated, waiting);
-        else if (action.detail && action.detail !== action.title) {
-          field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
-        } else if (state === "denied") body.append(ui.el("small", "fine-print", en ? "Not executed" : "Operazione non eseguita"));
-        else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui, body, void 0, false, waiting);
-      };
-      render(action.terminal, action.output, action.outputTruncated);
-      const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
-      if (!id || !read || !runId) return;
-      const existing = action.terminal ? action.terminal.output : action.output;
-      const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
-      if (existing !== void 0 && !partial) return;
-      const fetch = async () => {
-        if (retry.hidden) return;
-        retry.hidden = true;
-        const notice = ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026");
-        body.append(notice);
-        try {
-          const proof = await read(id);
-          if (proof.id !== id || proof.runId !== runId || taskId !== void 0 && taskId !== proof.taskId) throw new Error();
-          const record = Array.isArray(proof.details?.execution) && proof.details.execution.find((item) => item?.terminal?.command);
-          if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
-            render(record.terminal, void 0, false, proof, ui.targetName?.(record.targetId) ?? "");
-          } else if (!action.terminal) {
-            const excerpt = recordedOutput(name, proof);
-            if (excerpt && (existing === void 0 || excerpt.output.length > existing.length)) {
-              render(void 0, excerpt.output, excerpt.outputTruncated || !!proof.details?.storedOutputTruncated, proof);
-            } else render(void 0, existing, !!partial, proof);
-          } else {
-            notice.remove();
-            retry.remove();
-          }
-        } catch {
-          notice.remove();
-          retry.textContent = en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova";
-          retry.hidden = false;
-        }
-      };
-      const retry = ui.button(en ? "Load recorded output" : "Carica output registrato", fetch, { className: "trace-load button small subtle" });
-      body.append(retry);
-      if (existing === void 0) void fetch();
-    };
-    const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, action]), mount });
-    card.addEventListener("toggle", () => {
-      if (card.open) mount();
-    });
-    return card;
   }
 
   // src/shared/attachment-formats.ts
@@ -6384,7 +6392,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again.")
       ],
-      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Per i comandi nativi controlla la proposta in chat e conferma in VS Code. Il processo pu\xF2 usare rete e file con i tuoi permessi. Trovi il risultato in Attivit\xE0 \u2192 Passaggi.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. For native commands, review the proposal in chat and confirm in VS Code. The process can access files and the network with your permissions. Check Activity \u2192 Steps for the result.")
+      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Per i comandi nativi controlla la proposta in chat e conferma in VS Code. Il processo pu\xF2 usare rete e file con i tuoi permessi. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout trovi il risultato parziale in Attivit\xE0 \u2192 Passaggi. Se l\u2019esito \xE8 incerto, controlla il processo e i file sul PC prima di usare Verifica esito e Chiudi turno.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. For native commands, review the proposal in chat and confirm in VS Code. The process can access files and the network with your permissions. Check the start folder and executable separately. After a timeout, look for partial output in Activity \u2192 Steps. If the result is uncertain, check the process and files on the PC before verifying the outcome and closing the turn.")
     },
     {
       id: "ssh-alias-import",
@@ -13189,18 +13197,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/operation-summary.ts
+  function withReconciliations(actions, run) {
+    if (!actions || !run?.operations?.some((op) => op.state === "reconciled")) return actions;
+    const verified = new Set(run.operations.filter((op) => op.state === "reconciled").map((op) => op.id));
+    return actions.map((action) => action.id && verified.has(action.id) ? { ...action, status: "reconciled" } : action);
+  }
   function operationSummary(message, run, evidence, english) {
     const recorded = /* @__PURE__ */ new Set();
     const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
     const live = run?.tasks.flatMap((task) => task.actions ?? []);
-    const actions = (message.status === "streaming" ? live ?? message.actions : message.actions ?? live) ?? [];
+    const actions = withReconciliations(message.status === "streaming" ? live ?? message.actions : message.actions ?? live, run) ?? [];
     const operations = run?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
     let waiting = false, queued = false, running = false, denied = false, failed = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
-    let hasActivity = false;
+    let hasActivity = false, reconciled = false;
     function observe(status, evidenceId, key, terminal) {
       hasActivity = true;
       const proof = evidenceId ? proofs.get(evidenceId) : void 0;
       if (status === "uncertain") uncertain = true;
+      else if (status === "reconciled") reconciled = true;
       else if (status === "awaiting_approval") waiting = true;
       else if (status === "pending") queued = true;
       else if (status === "running" || status === "inProgress" || status === "dispatched") running = true;
@@ -13228,8 +13242,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const turnInterrupted = run?.status === "interrupted";
     const parts = [];
     if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
-    if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
-    else if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
+    if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
+    else if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
+    if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
     if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
     if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
     if (failed) parts.push(english ? "Action failed" : "Azione non riuscita");
@@ -13244,7 +13259,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return {
       text: parts.join(" \xB7 "),
       hasActivity,
-      state: uncertain ? "uncertain" : turnFailed || turnInterrupted || denied || failed || rejected || cancelled || unreceipted ? "warning" : waiting || queued || running ? "pending" : recorded.size ? "recorded" : unavailable ? "unavailable" : "empty"
+      state: uncertain ? "uncertain" : turnFailed || turnInterrupted || denied || failed || rejected || cancelled || unreceipted ? "warning" : waiting || queued || running ? "pending" : recorded.size || reconciled ? "recorded" : unavailable ? "unavailable" : "empty"
     };
   }
 
@@ -13436,7 +13451,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     activity.setAttribute("aria-label", activityLabel);
     const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : void 0;
     const revoked = ui.run?.errorCode === "WORKSPACE_READ_REVOKED";
-    const recorded = revoked ? void 0 : message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions;
+    const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
     const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || recorded?.some((action) => action.title === "web_search" && action.status === "running");
     const commandRunning = ui.run?.phase === "Lettura del terminale" || ui.run?.phase === "Esecuzione comando";
@@ -13537,7 +13552,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const notice = ui.el("div", "chat-failure");
       const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
       if (antigravityVerification && ui.verifyAccount) {
@@ -15532,7 +15547,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.saveDraft();
       });
       this.q("#stop").addEventListener("click", () => {
-        const run = this.activeChat ?? this.activeMission;
+        const run = this.stopTarget;
         if (run) void this.runAction(run, "cancel");
       });
       this.q("#add-developer").addEventListener("click", () => this.projectPeopleDialog());
@@ -15690,8 +15705,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get activeMission() {
       return this.conversationRuns.find((run) => run.mode === "mission" && !closedRunStatuses.has(run.status));
     }
-    get activeChat() {
+    get openChat() {
       return this.conversationRuns.find((run) => run.mode === "chat" && !closedRunStatuses.has(run.status));
+    }
+    // An interrupted turn still reserves the conversation but cannot drain a queue.
+    get stoppedChat() {
+      const run = this.openChat;
+      return run && !activeRunStatuses.has(run.status) ? run : void 0;
+    }
+    get stopTarget() {
+      const run = this.openChat ?? this.activeMission;
+      return run?.mode === "chat" && !activeRunStatuses.has(run.status) ? void 0 : run;
     }
     get currentRun() {
       return this.data?.runs.find((item) => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.conversationRuns[0];
@@ -16818,7 +16842,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.updateComposer();
         return;
       }
-      if (!event.runId || event.runId === this.currentRun?.id || event.runId === this.activeMission?.id || event.runId === this.activeChat?.id) {
+      if (!event.runId || event.runId === this.currentRun?.id || event.runId === this.activeMission?.id || event.runId === this.openChat?.id) {
         if (event.type.endsWith(".delta")) this.pulseActivity(event.type === "message.delta" ? "orchestrator" : "models");
         else if (event.type.startsWith("context.") || event.type.startsWith("memory.")) this.pulseActivity("knowledge");
         else if (event.type.startsWith("route.")) this.pulseActivity("models");
@@ -18253,7 +18277,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             run?.error,
             run?.errorCode,
             reauthAccountId,
-            run?.error && !!this.activeChat,
+            run?.error && !!this.openChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
           let rendered = this.renderedMessages.get(message.id);
@@ -18418,7 +18442,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const run = this.data?.runs.find((item) => item.id === message.runId);
       const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
-      const recover = original && !this.readingSharedChat && this.canWrite && !this.activeChat ? () => this.recoverChatRequest(original, run) : void 0;
+      const recover = original && !this.readingSharedChat && this.canWrite && !this.openChat ? () => this.recoverChatRequest(original, run) : void 0;
       const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       const turnContext = message.role === "assistant" && run?.mode === "chat" && !this.readingSharedChat && run.tasks[0]?.context;
@@ -18519,7 +18543,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void this.formAction(save, error, async () => {
           const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
           const { intent, mode } = this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
-          if (this.activeChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
+          if (this.openChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value);
           if (blocker) throw new Error(blocker.text);
           const approval = this.nextApproval;
@@ -18593,7 +18617,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async changeQueuedChatModel(run) {
       const scope = this.routingKey, epoch = this.identityEpoch;
       const request = this.conversation?.messages.find((message) => message.id === run.sourceMessageId && message.role === "user");
-      if (!request || !this.activeChat?.tasks.some((task) => task.status === "queued")) return;
+      if (!request || !this.openChat?.tasks.some((task) => task.status === "queued")) return;
       try {
         await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cancel`, this.controlRevision(run));
         await this.refresh();
@@ -18679,7 +18703,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const queue = this.data?.followupQueues?.[chatId];
       const path = "/api/conversations/" + encodeURIComponent(chatId) + "/queue";
       const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
-      renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.activeChat, this.english, chatId, {
+      const stopped = this.stoppedChat;
+      renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
         button: (label, action) => this.button(label, action, { className: "button small subtle", disabled: !this.canWrite }),
         edit: async (id) => {
           const url = path + "/" + encodeURIComponent(id);
@@ -18703,7 +18728,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           await this.api.request("DELETE", path + "/" + encodeURIComponent(id), { revision });
           await this.refreshThreads();
         },
-        resume: async () => {
+        resume: stopped ? void 0 : async () => {
           if (!current()) return;
           await this.api.request("POST", path + "/resume", {});
           await this.refreshThreads();
@@ -18735,7 +18760,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!this.operator || personalChat && mode.value !== "steer") mode.value = "chat";
       const intent = this.requestIntent();
       const service = intent.kind === "service";
-      const active = this.activeChat ?? this.activeMission;
+      const active = this.stopTarget;
       const guide = mode.value === "steer" && !service;
       this.renderWorkspaceContext();
       this.updateReasoningSelect(route, guide);
@@ -18789,7 +18814,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
       const sendButton = this.q("#send");
-      const enqueue = this.queueAvailable && (!!this.activeChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
+      const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
       sendButton.title = enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
       sendButton.setAttribute("aria-label", sendButton.title);
       this.q("#send").disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
@@ -18797,7 +18822,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       const next = this.q("#composer-next");
       next.hidden = !blocker || this.data?.user.id === "guest";
-      const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label]) : "";
+      const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : "";
       if (blocker && this.composerBlockerKey !== blockerKey) {
         next.replaceChildren(this.el("span", "", blocker.text));
         if (blocker.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
@@ -18840,6 +18865,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      const stopped = this.stoppedChat;
+      if (stopped && !guide && !this.readingSharedChat) {
+        const operation = stopped.operations?.find((item) => item.state === "uncertain");
+        if (operation) {
+          if (!this.operator || stopped.ownerId !== this.data?.user.id) return {
+            text: this.english ? "The owner needs operator access to verify the interrupted turn." : "Per verificare il turno interrotto, il titolare deve avere il ruolo di operatore.",
+            label: ""
+          };
+          return {
+            text: this.english ? "Turn interrupted. Check the operation on the target before continuing." : "Turno interrotto. Verifica l\u2019esito sulla macchina prima di continuare.",
+            label: this.english ? "Verify outcome" : "Verifica esito",
+            key: JSON.stringify([stopped.id, operation.id, stopped.updatedAt]),
+            action: () => this.reconcileDialog(stopped, operation)
+          };
+        }
+        return {
+          text: this.english ? "Close the previous turn to continue. No action will be repeated." : "Chiudi il turno precedente per continuare. Nessuna azione verr\xE0 ripetuta.",
+          label: this.english ? "Close turn" : "Chiudi turno",
+          key: JSON.stringify([stopped.id, stopped.updatedAt]),
+          action: this.canControlRun(stopped) ? () => this.runAction(stopped, "cancel") : void 0
+        };
+      }
       const workspace = this.chatWorkspace();
       if (workspace?.blocked) return { text: workspace.notice, label: "" };
       const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
@@ -18893,7 +18940,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (intent.terminal?.kind === "trash") {
         if (!this.operator || this.data?.user.role !== "admin" && this.project.ownerId !== this.data?.user.id)
           return { text: this.english ? "The workspace owner or an administrator can move files to trash." : "Il titolare della cartella o un amministratore pu\xF2 spostare file nel cestino.", label: "" };
-        if (!this.queueAvailable && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
+        if (!this.queueAvailable && this.openChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
         return;
       }
       if (intent.mode === "mission" && !useEditor && this.project.editorFolder && !this.project.targetId)
@@ -18905,14 +18952,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           action: () => this.projectDialog(this.project, "execution")
         };
       }
-      if ((!this.queueAvailable || !text.trim()) && intent.mode === "chat" && this.activeChat?.phase.startsWith("Attesa modello") && this.activeChat.tasks.some((task) => task.status === "queued")) {
-        const active = this.activeChat;
+      if ((!this.queueAvailable || !text.trim()) && intent.mode === "chat" && this.openChat?.phase.startsWith("Attesa modello") && this.openChat.tasks.some((task) => task.status === "queued")) {
+        const active = this.openChat;
         return { text: active.phase, label: this.t("Annulla attesa e scegli modello"), action: () => {
           void this.changeQueuedChatModel(active);
         } };
       }
       if (this.automaticModel && this.data?.models.some((model) => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
-        if (!this.queueAvailable && intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.activeChat, "control") };
+        if (!this.queueAvailable && intent.mode === "chat" && this.openChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(this.openChat, "control") };
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
         return;
       }
@@ -18938,7 +18985,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.root.querySelector("#agent-pick-reviewer")?.focus();
         } };
       }
-      if (!this.queueAvailable && intent.mode === "chat" && this.activeChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
+      if (!this.queueAvailable && intent.mode === "chat" && this.openChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: "" };
       const currentProvider = this.provider(route.providerId);
       const familyIsCompatible = this.routing.accountSelection === "same-model" && currentProvider && this.data?.models.some((other) => {
         const provider = this.provider(other.providerId);
@@ -20633,8 +20680,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const result2 = await this.api.request("POST", endpoint + "/compact", { lastMessageId: lastId, expectedRevision: checkpoint?.revision ?? 0 });
         if (!current() || !dialog.open) return;
         feedback.textContent = result2.replyCount ? this.english ? `${result2.replyCount} replies compacted. Estimated history reduction: ${this.formatNumber(result2.estimatedTokensSaved)} tokens. The meter updates with the next assembled prompt.` : `Risposte compattate: ${result2.replyCount}. Riduzione stimata della cronologia: ${this.formatNumber(result2.estimatedTokensSaved)} token. La percentuale si aggiorna al prossimo prompt assemblato.` : this.english ? "The history is already compact. There are no additional long replies." : "La cronologia \xE8 gi\xE0 compatta. Non ci sono altre risposte lunghe.";
-      }, { className: "button primary", icon: "layers", disabled: !lastId || !!this.activeChat || !!this.activeMission });
-      if (this.activeChat || this.activeMission) feedback.textContent = this.english ? "Available when the current activity finishes." : "Disponibile al termine dell\u2019attivit\xE0 in corso.";
+      }, { className: "button primary", icon: "layers", disabled: !lastId || !!this.openChat || !!this.activeMission });
+      if (this.openChat || this.activeMission) feedback.textContent = this.english ? "Available when the current activity finishes." : "Disponibile al termine dell\u2019attivit\xE0 in corso.";
       controls.append(compact, feedback);
       actions.prepend(controls);
     }
@@ -20951,7 +20998,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const evidence = this.data?.evidence.find((item) => item.id === operation.evidenceId);
           if (evidence) row.append(this.button(this.t("Apri evidenza"), () => this.textDialog(evidence.title, evidence.output), { className: "text-button" }));
         }
-        if (operation.state === "uncertain" && this.operator) {
+        if (operation.state === "uncertain" && this.operator && run.ownerId === this.data?.user.id) {
           row.append(this.button(this.t("Registra esito verificato"), () => this.reconcileDialog(run, operation), { className: "button small subtle", icon: "check" }));
         }
         section.append(row);
@@ -20960,6 +21007,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     reconcileDialog(run, operation) {
       const { dialog, body } = this.modal(this.t("Riconcilia l\u2019effetto"), this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
+      if (run.mode === "chat") {
+        const workspace = this.observedRunWorkspace(run);
+        body.append(this.el("p", "fine-print", [workspace, this.dateTime(operation.startedAt)].filter(Boolean).join(" \xB7 ")));
+        const action = run.tasks.find((task) => task.id === operation.taskId)?.actions?.find((item) => item.id === operation.id);
+        if (action && run.errorCode !== "WORKSPACE_READ_REVOKED") {
+          body.append(actionPreview({
+            ...this.viewControls(),
+            copyText: this.copyChatText.bind(this),
+            targetName: (id) => this.serverLabels.runTarget(run, id),
+            readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id))
+          }, action, { runId: run.id, taskId: operation.taskId }, 0));
+        }
+      }
       const form = this.el("form");
       const outcome = this.select([{ value: "", label: this.t("Scegli un esito") }, ...["applied", "not_applied", "rolled_back"].map((value) => ({ value, label: this.reconciliationLabel(value) }))], "");
       outcome.required = true;
@@ -25012,9 +25072,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           const request = { ...settings, text, mode: requestMode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} };
           const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
-          const waiting = !!this.activeChat || !!this.data?.followupQueues?.[thread]?.items.length;
+          const waiting = !!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length;
           if (this.queueAvailable && thread === originalThread)
-            submission = followupRequest(this.win, this.data.user.id + "/" + thread, request, waiting, this.activeChat?.id);
+            submission = followupRequest(this.win, this.data.user.id + "/" + thread, request, waiting, this.openChat?.id);
           if (submission) await this.api.request("POST", path, { ...request, queue: submission.queue });
           else run = await this.api.request("POST", path, request);
         }

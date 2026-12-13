@@ -19809,6 +19809,7 @@ var operations = /* @__PURE__ */ new Set(["browse-directory", "search-workbench-
 function editorOperation(operation) {
   return operations.has(operation.kind);
 }
+var EDITOR_NATIVE_CONSENT_MS = 12e4;
 
 // src/editor-workspaces.ts
 var freshness = 18e3;
@@ -19921,7 +19922,12 @@ var EditorWorkspaces = class {
     assert(this.channels.get(projectId) === channel, 409, "EDITOR_OFFLINE", "La sessione di VS Code \xE8 cambiata.");
     channel.seen = Date.now();
     if (!channel.pending || channel.pending.claimed) return null;
-    channel.pending.verifyCommand?.();
+    try {
+      channel.pending.verifyCommand?.();
+    } catch (error) {
+      channel.pending.reject(error);
+      throw error;
+    }
     channel.pending.claimed = true;
     return channel.pending.job;
   }
@@ -19938,8 +19944,15 @@ var EditorWorkspaces = class {
     const id2 = this.authorize(user, projectId, input);
     const channel = this.channels.get(projectId), pending = channel?.pending;
     const heartbeat = input.heartbeat === true;
+    const waiting = input.awaitingConsent === true;
+    if (waiting) {
+      assert(heartbeat && channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && !pending.confirmed && pending.consentUntil && pending.job.approvalDigest && pending.job.operation.kind === "process" && Date.now() < pending.consentUntil, 409, "EDITOR_JOB", "La richiesta di consenso \xE8 scaduta.");
+      pending.verifyCommand?.();
+      channel.seen = Date.now();
+      return;
+    }
     assert(
-      channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && pending.job.approvalDigest && (heartbeat ? pending.confirmed === true && pending.job.operation.kind === "process" : !pending.confirmed) && Date.now() < pending.job.expiresAt,
+      channel?.id === id2 && pending?.claimed && pending.job.id === input.jobId && pending.job.approvalDigest && (heartbeat ? pending.confirmed === true && pending.job.operation.kind === "process" : !pending.confirmed) && Date.now() < (pending.consentUntil ?? pending.job.expiresAt),
       409,
       "EDITOR_JOB",
       "L\u2019approvazione non \xE8 pi\xF9 valida."
@@ -19949,7 +19962,9 @@ var EditorWorkspaces = class {
     await pending.authorizeWrite?.();
     this.authorize(user, projectId, input);
     pending.verifyCommand?.();
-    assert(channel.pending === pending && (heartbeat ? pending.confirmed === true : !pending.confirmed) && Date.now() < pending.job.expiresAt, 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
+    assert(channel.pending === pending && (heartbeat ? pending.confirmed === true : !pending.confirmed) && Date.now() < (pending.consentUntil ?? pending.job.expiresAt), 409, "EDITOR_JOB", "L\u2019approvazione \xE8 scaduta.");
+    if (!heartbeat) pending.beginExecution?.();
+    pending.consentUntil = void 0;
     pending.confirmed = true;
     channel.seen = Date.now();
   }
@@ -20062,12 +20077,36 @@ var EditorWorkspaces = class {
         const fail = (error) => {
           const uncertain = !!approvalDigest && channel.pending?.confirmed;
           finish();
-          reject(uncertain ? new RemoteExecutionUncertainError("Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.", request.operationId) : error);
+          if (uncertain) reject(new RemoteExecutionUncertainError("Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.", request.operationId));
+          else if (consentMs) reject(new AppError(
+            409,
+            "EDITOR_COMMAND_NOT_STARTED",
+            "Comando non avviato. " + (error instanceof AppError ? error.message : "Conferma di VS Code non ricevuta.")
+          ));
+          else reject(error);
         };
         const abort = () => fail(request.signal.reason);
-        const timer = setTimeout(() => fail(new AppError(409, "EDITOR_OFFLINE", "La sessione di VS Code non risponde.")), lifetime).unref();
+        const consentMs = approvalDigest && verifyCommand && editorNativeAvailable(request.target) ? EDITOR_NATIVE_CONSENT_MS : 0;
+        const deadline = consentMs || lifetime;
+        const job = {
+          id: randomUUID9(),
+          operation,
+          ...folder ? { folder } : {},
+          operationId: request.operationId,
+          approvalDigest,
+          ...consentMs ? { consentMs } : {},
+          expiresAt: Date.now() + consentMs + lifetime
+        };
+        const expire = () => fail(new AppError(409, "EDITOR_OFFLINE", consentMs && !channel.pending?.confirmed ? "Conferma di VS Code scaduta." : "La sessione di VS Code non risponde."));
+        let timer = setTimeout(expire, deadline).unref();
         channel.pending = {
-          job: { id: randomUUID9(), operation, ...folder ? { folder } : {}, operationId: request.operationId, approvalDigest, expiresAt: Date.now() + lifetime },
+          job,
+          consentUntil: consentMs ? job.expiresAt - lifetime : void 0,
+          beginExecution: consentMs ? () => {
+            clearTimeout(timer);
+            job.expiresAt = Date.now() + lifetime;
+            timer = setTimeout(expire, lifetime).unref();
+          } : void 0,
           finished,
           authorizeWrite: request.assertWritable,
           claimed: false,
@@ -20077,8 +20116,12 @@ var EditorWorkspaces = class {
               fail(new AppError(409, "EDITOR_FILE", value2.error.slice(0, 500)));
               return;
             }
-            if (verifyCommand && !channel.pending?.confirmed && !value2.result.denied) {
+            if (verifyCommand && !channel.pending?.confirmed && (value2.result.ok || value2.result.denied !== true || value2.result.evidence.length)) {
               fail(new AppError(409, "EDITOR_APPROVAL", "Ricevuta di comando senza conferma dell\u2019editor."));
+              return;
+            }
+            if (consentMs && channel.pending?.confirmed && (value2.result.denied || !value2.result.evidence.some((entry) => entry?.kind === "process" && entry.operationId === request.operationId && entry.targetId === request.target.id && entry.workspace === (folder?.workspace ?? ".") && entry.terminal?.command && entry.terminal.cwd))) {
+              fail(new AppError(409, "EDITOR_RECEIPT", "Ricevuta del processo mancante."));
               return;
             }
             finish();
@@ -31627,15 +31670,21 @@ function proposedCommand(args2, recipes) {
   };
 }
 function workspaceActionResult(name, result2) {
-  const terminal3 = result2.evidence.find((entry) => entry.terminal)?.terminal;
-  if (name === "run_command" && terminal3) {
-    return { terminal: terminalReceipt(
+  const observed = result2.evidence.find((entry) => entry.terminal);
+  if (name === "run_command" && observed?.terminal) {
+    const terminal3 = observed.terminal;
+    const receipt2 = terminalReceipt(
       visibleToolText(terminal3.command),
       terminal3.cwd && visibleToolText(terminal3.cwd),
       visibleToolText(terminal3.output ?? result2.output),
       terminal3.outputTruncated,
       terminal3.exitCode === void 0 ? result2.exitCode : terminal3.exitCode
-    ) };
+    );
+    if (observed.timedOut || observed.cancelled) {
+      receipt2.outputTruncated = true;
+      receipt2.interruption = observed.timedOut ? "timeout" : "cancelled";
+    }
+    return { terminal: receipt2 };
   }
   if (!result2.ok) return toolExcerpt(result2.output);
   return workspaceToolExcerpt(name, result2.output, result2.data) ?? {};
@@ -32911,6 +32960,15 @@ function runContextProvenance(store, run, retrieved, history2) {
   return { runId: run.id, workspace: recordedContextWorkspace(run), sources, historyRuns };
 }
 
+// src/execution/editor-outcome.ts
+function confirmedEditorStop(entries2, targetId, workspace, operationId) {
+  if (!targetId?.startsWith("editor:") || !operationId || !entries2) return;
+  const processes = entries2.filter((entry) => entry.kind === "process" || entry.timedOut || entry.cancelled);
+  const [receipt2] = processes;
+  if (processes.length !== 1 || receipt2?.kind !== "process" || receipt2.nativeStopConfirmed !== true || !(receipt2.timedOut === true || receipt2.cancelled === true) || receipt2.operationId !== operationId || receipt2.targetId !== targetId || receipt2.workspace !== (workspace || ".") || !receipt2.terminal?.command || !receipt2.terminal.cwd || receipt2.terminal.exitCode !== receipt2.exitCode || !(Date.parse(receipt2.finishedAt) >= Date.parse(receipt2.startedAt))) return;
+  return receipt2;
+}
+
 // src/orchestration/authority.ts
 function currentActor(store, userId, scope2 = {}) {
   const current = store.require("user", userId);
@@ -33404,7 +33462,7 @@ ${role.instructions}`);
       if (toolReadOnly) instructions.push("Read-only task; do not propose tool side effects.");
       else if (nativeCommands) {
         instructions.push("Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.");
-        if (target?.editorPlatform === "win32") instructions.push("Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd.");
+        if (target?.editorPlatform === "win32") instructions.push("Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.");
       } else if (target?.kind === "editor" && !target.commandSandbox) instructions.push("Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.");
       else instructions.push("Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.");
       if (commandCapabilityReason) instructions.push("Current command capability is unavailable: " + commandCapabilityReason + ". Configured recipes, if offered, retain their separate authorization. Report this limitation rather than inventing terminal execution.");
@@ -33775,6 +33833,7 @@ ${m.content}`).join("\n\n");
       }
     };
     const attemptedToolCalls = /* @__PURE__ */ new Set();
+    const stoppedCommands = /* @__PURE__ */ new Map();
     const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
     const assertRoundAuthorized = (round) => {
       if (run.mode === "mission" && !interactive && ["codex", "antigravity", "claude-cli"].includes(provider.kind))
@@ -34225,6 +34284,16 @@ ${m.content}`).join("\n\n");
           continue;
         }
         const effect = preparedAction.effect;
+        const nativeCommand = nativeShell && isChat && call2.name === "run_command" ? JSON.stringify([args2.executable, args2.args ?? [], args2.cwd || "."]) : void 0;
+        if (nativeCommand && stoppedCommands.has(nativeCommand)) {
+          messages.push({ role: "tool", toolCallId: call2.id, content: JSON.stringify({
+            ok: false,
+            notRepeated: true,
+            evidenceId: stoppedCommands.get(nativeCommand),
+            instruction: "This interrupted command was not run again. Report the partial result and any missing checks."
+          }) });
+          continue;
+        }
         const digest4 = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : void 0;
         const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
         const completed = digest4 && run.operations?.find((op) => (op.digest === digest4 || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === "succeeded"));
@@ -34277,13 +34346,14 @@ ${m.content}`).join("\n\n");
             throw new AppError(409, "EXECUTION_UNCERTAIN", "Il runner non ha restituito la ricevuta del comando. Verifica lo stato prima di proseguire.");
         } catch (error) {
           const code = String(error.code);
-          if (uncertainCodes.has(code) || operation?.state === "running") {
+          const notStarted = !!nativeCommand && ["EDITOR_COMMAND_NOT_STARTED", "EDITOR_OFFLINE", "COMMAND_SANDBOX_UNAVAILABLE"].includes(code);
+          if (uncertainCodes.has(code) || operation?.state === "running" && !notStarted) {
             if (operation) this.finishOperation(run, operation, "uncertain");
             action.status = "uncertain";
             if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
             throw uncertainCodes.has(code) ? error : new AppError(409, "EXECUTION_UNCERTAIN", safeError(error));
           }
-          resultTool = { ok: false, output: safeError(error), evidence: [] };
+          resultTool = { ok: false, denied: notStarted, output: safeError(error), evidence: [] };
         }
         if (inspectingFiles) {
           if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
@@ -34291,13 +34361,17 @@ ${m.content}`).join("\n\n");
           this.assertCurrentInputs(user, conversation, task.context, run);
         }
         if (operation) mutatingToolCompleted = true;
-        const uncertain = Boolean(operation && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
+        const stopped = nativeCommand && operation && !resultTool.ok ? confirmedEditorStop(resultTool.evidence, target?.id, project.workspace, operation.id) : void 0;
+        const uncertain = Boolean(operation && !stopped && resultTool.evidence.some((e) => e.cancelled || e.timedOut));
         action.status = uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed";
         if (isChat && action.invocation) Object.assign(action, workspaceActionResult(call2.name, resultTool));
         else if (call2.name === "run_command") {
           action.terminal = resultTool.evidence.find((entry) => entry.terminal)?.terminal;
         }
-        if (action.terminal) delete action.proposedCommand;
+        if (action.terminal) {
+          if (stopped) action.terminal.nativeStopConfirmed = true;
+          delete action.proposedCommand;
+        }
         const fileReceipt = (call2.name === "write_file" || call2.name === "apply_patch") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
         const commandChanges = call2.name === "run_command" ? resultTool.data?.fileChanges : void 0;
         const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter((change) => fileChange(change) || isFileObservation(change)) : [];
@@ -34361,7 +34435,23 @@ ${m.content}`).join("\n\n");
         const directory = call2.name === "create_directory" && resultTool.ok ? resultTool.data : void 0;
         if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && this.operationReceipts(run).length === 1)
           return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, round, last);
-        messages.push({ role: "tool", content: JSON.stringify({ ok: resultTool.ok, status: action.status, action: preparedAction.provenance, output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence2.id }), toolCallId: call2.id });
+        if (nativeCommand && (stopped || resultTool.denied)) stoppedCommands.set(nativeCommand, evidence2.id);
+        messages.push({ role: "tool", content: JSON.stringify({
+          ok: resultTool.ok,
+          status: action.status,
+          action: preparedAction.provenance,
+          ...stopped && {
+            nativeStopConfirmed: true,
+            timedOut: stopped.timedOut,
+            cancelled: stopped.cancelled,
+            exitCode: stopped.exitCode,
+            outputPartial: true,
+            instruction: "Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary."
+          },
+          output: resultTool.output,
+          changedFiles: resultTool.changedFiles,
+          evidenceId: evidence2.id
+        }), toolCallId: call2.id });
       }
     }
     throw new AppError(409, "TOOL_LIMIT", `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);
@@ -42826,7 +42916,8 @@ var Store = class {
             const task = run.tasks.find((item) => item.id === operation.taskId);
             const evidence = task?.evidenceIds.map((key2) => this.get("evidence", key2)).find((item) => item?.details?.operationId === operation.id);
             const execution = evidence?.details?.execution;
-            const interrupted = execution?.some((item) => item.timedOut || item.cancelled) && !execution.some((item) => item.rollback === "succeeded");
+            const stopped = operation.kind === "command" && run.mode === "chat" && evidence?.ok === false && confirmedEditorStop(execution, run.spec?.targetId, run.spec?.workspace, operation.id);
+            const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled) && !execution.some((item) => item.rollback === "succeeded");
             if (evidence && !interrupted) {
               operation.state = evidence.ok ? "succeeded" : evidence.details?.denied ? "denied" : "failed";
               operation.evidenceId = evidence.id;

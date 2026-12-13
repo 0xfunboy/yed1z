@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T15:04:15+00:00",
-  "revision": "e392b115caa5f0416aa2084f774ec13b49416453",
-  "qualificationRevision": "e392b115caa5f0416aa2084f774ec13b49416453",
-  "sourceRevision": "e392b115caa5f0416aa2084f774ec13b49416453",
-  "sourceTree": "b968e6d8edcc69e26f2d5151ffbfaf06644c71e5",
+  "generatedAt": "2026-12-13T17:35:28+00:00",
+  "revision": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
+  "qualificationRevision": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
+  "sourceRevision": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
+  "sourceTree": "312069eaa56289fa363c923f678034fee1b88ad4",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe",
+  "runtimeArtifactDigest": "b7934bb9298c9ad9ab550302b87e51c8c45f6f391da54961893bebee2cdd034a",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "c85058d08e59bca54fb2b87bc42bd534d55039a60e171fc6d92cac3fdbc1555f",
-  "vsixBytes": 1869346,
+  "vsixSha256": "a6c5f7bc29734f4f100454a051de900d72349ef1b183851e0b87294176af3210",
+  "vsixBytes": 1871542,
   "validation": {
     "tests": {
-      "tests": 1524,
-      "pass": 1524,
+      "tests": 1537,
+      "pass": 1537,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-editor-native-2026-12-13/validation.json"
+    "detail": "release/evidence/yed1z-command-recovery-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "e392b115caa5f0416aa2084f774ec13b49416453",
+    "head": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-editor-native-2026-12-13/validation.json"
+    "release/evidence/yed1z-command-recovery-2026-12-13/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-editor-native-2026-12-13",
-  "operationalIncrement": "Discover the connected editor OS and shell, bind native command execution to explicit approvals and return actual process receipts.",
+  "evidenceDirectory": "release/evidence/yed1z-command-recovery-2026-12-13",
+  "operationalIncrement": "Separate local consent and execution deadlines, return partial results after confirmed termination, and let chat owners resolve uncertain outcomes without replay.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-editor-native-2026-12-13/validation.json",
+  "verification": "release/evidence/yed1z-command-recovery-2026-12-13/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "9069922a67b75b5442e2e7673a92aa4eaa71d863",
-    "runtimeArtifactDigest": "a29b31fe9c4455bcd3ea10e3213d908ce5ba887b43cea5b2a58114f4350af67e",
-    "vsixSha256": "06fcb33bb38a32e7f09f0fc018c4cf2096ea7c7eca22cceb290a55c4de6d66dd",
-    "evidence": "release/evidence/yed1z-local-sessions-2026-12-13/validation.json"
+    "sourceRevision": "e392b115caa5f0416aa2084f774ec13b49416453",
+    "runtimeArtifactDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe",
+    "vsixSha256": "c85058d08e59bca54fb2b87bc42bd534d55039a60e171fc6d92cac3fdbc1555f",
+    "evidence": "release/evidence/yed1z-editor-native-2026-12-13/validation.json"
   },
   "limits": [
     "Native commands run with the local OS user permissions, outside a sandbox. Windows PowerShell CI is distinct from an interactive Windows VS Code session. The new VSIX must be installed locally.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "e392b115caa5f0416aa2084f774ec13b49416453",
+    "sourceCommit": "166d0d868adc4c3e08f6e21710f56dbff21e589e",
     "status": "qualified",
-    "runtimeArtifactDigest": "9008ec7c5a7bbb254d6448f32afb6c8c061a12d51c5a00c7514c3df8853974fe",
-    "commit": "0d5c21199a23bbdaede314f5fcb3c034f702fef5"
+    "runtimeArtifactDigest": "b7934bb9298c9ad9ab550302b87e51c8c45f6f391da54961893bebee2cdd034a"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "0d5c21199a23bbdaede314f5fcb3c034f702fef5",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49124621390"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "editor-native-commands",
+  "qualificationScope": "command-recovery",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Ripresa dopo un comando interrotto**
+
+Il candidato `b7934bb9298c` dai sorgenti `166d0d868adc` ha superato 1537 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-command-recovery-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Installa il VSIX sul PC che esegue i comandi. Il tempo per confermare in VS Code è separato dalla durata del processo. Dopo un timeout con arresto confermato il modello riceve i risultati parziali. Se manca la conferma, il titolare può verificare l’esito e chiudere il turno. I runner SSH restano invariati.
+
 **13 dicembre 2026 · Comandi nativi su Questo PC**
 
 Il candidato `9008ec7c5a7b` dai sorgenti `e392b115caa5` ha superato 1524 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-editor-native-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Il nuovo VSIX va installato sul PC locale. La chat identifica la macchina e la shell della cartella collegata. Per i processi nativi richiede una decisione sul comando e il consenso locale nella finestra attendibile. I permessi del processo sono quelli dell’utente. Le installazioni dei runner SSH restano invariate.
 
-Il runtime `9008ec7c5a7b` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il VSIX pubblicato in `0d5c21199a23` è stato reinstallato e ricaricato in un profilo VS Code Linux di prova. [GitHub Actions](https://github.com/0xfunboy/yed1z/actions/runs/49124621390) ha eseguito PowerShell su Windows e verificato il consenso con una simulazione delle API di VS Code. Una finestra desktop Windows reale e macOS restano da verificare. La verifica successiva attende l’apertura della singola azione invece di affidarsi a una pausa fissa. Il runtime e il VSIX ricostruiti coincidono con quelli installati.
+Il runtime `9008ec7c5a7b` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Il VSIX pubblicato in `0d5c21199a23` è stato reinstallato e ricaricato in un profilo VS Code Linux di prova. [GitHub Actions](https://github.com/0xfunboy/yed1z/actions/runs/49124621390) ha eseguito PowerShell su Windows e verificato il consenso con una simulazione delle API di VS Code. Una finestra desktop Windows reale e macOS restano da verificare. La verifica successiva attende l’apertura della singola azione invece di affidarsi a una pausa fissa. Il runtime e il VSIX ricostruiti coincidono con quelli installati.
 
 **13 dicembre 2026 · Continuità delle sessioni locali**
 

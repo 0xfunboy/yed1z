@@ -1021,22 +1021,23 @@ function showPersonalTerminal(name, cwd, executable, overrides, args, model = ""
 
 // vscode/src/editor-session.ts
 var import_node_crypto10 = require("node:crypto");
-var import_promises16 = require("node:fs/promises");
+var import_promises17 = require("node:fs/promises");
 var import_node_os11 = require("node:os");
 var import_node_path16 = require("node:path");
-var import_promises17 = require("node:timers/promises");
+var import_promises18 = require("node:timers/promises");
 var vscode4 = __toESM(require("vscode"), 1);
-
-// src/execution/editor-files.ts
-var import_promises15 = require("node:fs/promises");
-var import_node_os10 = require("node:os");
-var import_node_path15 = __toESM(require("node:path"), 1);
 
 // src/editor-workspace-protocol.ts
 var operations = /* @__PURE__ */ new Set(["browse-directory", "search-workbench-text", "read", "read-output", "inspect-workbench-entry", "inspect-terminal", "scan-workbench", "process", "create-directory", "write", "trash-workbench-entry"]);
 function editorOperation(operation) {
   return operations.has(operation.kind);
 }
+var EDITOR_NATIVE_CONSENT_MS = 12e4;
+
+// src/execution/editor-files.ts
+var import_promises16 = require("node:fs/promises");
+var import_node_os10 = require("node:os");
+var import_node_path15 = __toESM(require("node:path"), 1);
 
 // src/execution/write-patch.ts
 function changedRanges(old, next) {
@@ -3518,6 +3519,7 @@ var import_node_fs5 = require("node:fs");
 var import_promises14 = require("node:fs/promises");
 var import_node_os9 = require("node:os");
 var import_node_path14 = __toESM(require("node:path"), 1);
+var import_promises15 = require("node:timers/promises");
 var windows = process.platform === "win32";
 var system32 = () => import_node_path14.default.join(process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows", "System32");
 var searchPath = () => process.env.PATH ?? (windows ? process.env.Path : void 0) ?? "";
@@ -3558,82 +3560,95 @@ async function resolveExecutable(name, cwd, shell) {
   }
   throw new AppError(409, "COMMAND_EXECUTABLE", "Eseguibile non trovato sul computer che ospita VS Code. Per un comando interno usa la shell indicata.");
 }
-async function runWindows(argv, cwd, timeoutMs, signal) {
-  const kill = await executableFile(import_node_path14.default.join(system32(), "taskkill.exe"));
-  assert(kill, 409, "COMMAND_EXECUTABLE", "Impossibile verificare il controllo dei processi di Windows.");
+async function stopGroup(pid) {
+  try {
+    process.kill(-pid, "SIGTERM");
+    for (let attempt = 1; attempt <= 60; attempt++) {
+      await (0, import_promises15.setTimeout)(25);
+      process.kill(-pid, attempt === 20 ? "SIGKILL" : 0);
+    }
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+  return false;
+}
+async function runNativeProcess(argv, cwd, timeoutMs, signal) {
   const env6 = cleanEnvironment();
-  env6.PATH = searchPath();
-  env6.SystemRoot = import_node_path14.default.dirname(system32());
-  for (const key of ["USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "TEMP", "TMP", "WINDIR"]) {
-    if (process.env[key]) env6[key] = process.env[key];
+  const taskkill = windows ? await executableFile(import_node_path14.default.join(system32(), "taskkill.exe")) : void 0;
+  if (windows) {
+    assert(taskkill, 409, "COMMAND_EXECUTABLE", "Impossibile verificare il controllo dei processi di Windows.");
+    env6.PATH = searchPath();
+    env6.SystemRoot = import_node_path14.default.dirname(system32());
+    for (const key of ["USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "TEMP", "TMP", "WINDIR"]) {
+      if (process.env[key]) env6[key] = process.env[key];
+    }
   }
   signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const startedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const child = (0, import_node_child_process6.spawn)(argv[0], argv.slice(1), { cwd, env: env6, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    const hash2 = (0, import_node_crypto9.createHash)("sha256");
-    let output2 = Buffer.alloc(0), bytes = 0, timedOut = false, cancelled = false;
-    const append = (chunk) => {
-      bytes += chunk.length;
-      hash2.update(chunk);
-      output2 = Buffer.concat([output2, chunk]).subarray(-96e3);
-    };
-    let stopping, unconfirmed = false;
-    const stop = () => {
-      if (stopping || child.pid === void 0) return;
-      stopping = new Promise((done) => {
-        (0, import_node_child_process6.execFile)(kill, ["/PID", String(child.pid), "/T", "/F"], { cwd: import_node_path14.default.dirname(kill), env: env6, windowsHide: true, timeout: 5e3 }, (error) => {
-          if (error) {
-            unconfirmed = true;
-            child.kill("SIGKILL");
-          }
-          child.stdout.destroy();
-          child.stderr.destroy();
-          done();
-        });
-      });
-    };
-    const interrupt = () => {
-      cancelled = true;
-      stop();
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, timeoutMs);
-    signal.addEventListener("abort", interrupt, { once: true });
-    const cleanup = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", interrupt);
-    };
-    child.stdout.on("data", append);
-    child.stderr.on("data", append);
-    child.once("error", (error) => {
-      cleanup();
-      reject(error);
-    });
-    child.once("close", async (exitCode, term) => {
-      cleanup();
-      await stopping;
-      if (unconfirmed) {
-        reject(new Error("Arresto dei processi non confermato da Windows. Verifica lo stato sul PC prima di riprovare."));
-        return;
-      }
-      resolve({
-        ok: exitCode === 0 && !timedOut && !cancelled,
-        output: output2.toString("utf8"),
-        exitCode,
-        signal: term,
-        timedOut,
-        cancelled,
-        truncated: bytes > output2.length,
-        outputSha256: hash2.digest("hex"),
-        startedAt,
-        finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    });
-    if (signal.aborted) interrupt();
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const child = (0, import_node_child_process6.spawn)(argv[0], argv.slice(1), { cwd, env: env6, shell: false, detached: !windows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const hash2 = (0, import_node_crypto9.createHash)("sha256");
+  let output2 = Buffer.alloc(0), bytes = 0;
+  const append = (chunk) => {
+    bytes += chunk.length;
+    hash2.update(chunk);
+    output2 = Buffer.concat([output2, chunk]).subarray(-96e3);
+  };
+  child.stdout.on("data", append);
+  child.stderr.on("data", append);
+  const closed = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", () => resolve("closed"));
   });
+  let interrupt;
+  const interruption = new Promise((resolve) => {
+    interrupt = resolve;
+  });
+  const cancel = () => interrupt("cancel");
+  const timer = setTimeout(() => interrupt("timeout"), timeoutMs);
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
+  const outcome = await Promise.race([closed, interruption]).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  });
+  const timedOut = outcome === "timeout", cancelled = outcome === "cancel";
+  let nativeStopConfirmed;
+  if (timedOut || cancelled) {
+    const pid = child.pid;
+    let stopped = false;
+    if (pid && child.exitCode === null && child.signalCode === null) {
+      stopped = taskkill ? await new Promise((resolve) => {
+        (0, import_node_child_process6.execFile)(
+          taskkill,
+          ["/PID", String(pid), "/T", "/F"],
+          { cwd: import_node_path14.default.dirname(taskkill), env: env6, windowsHide: true, timeout: 5e3 },
+          (error) => resolve(!error)
+        );
+      }) : await stopGroup(pid);
+      if (!stopped && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
+    const drained = await Promise.race([closed.catch(() => false), (0, import_promises15.setTimeout)(1e3, false, { ref: false })]);
+    nativeStopConfirmed = stopped && drained === "closed" && (child.exitCode !== null || child.signalCode !== null);
+    if (!drained) {
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
+    }
+  }
+  const exitCode = child.exitCode;
+  return {
+    ok: exitCode === 0 && !timedOut && !cancelled,
+    output: output2.toString("utf8"),
+    exitCode,
+    signal: child.signalCode,
+    timedOut,
+    cancelled,
+    ...nativeStopConfirmed === void 0 ? {} : { nativeStopConfirmed },
+    truncated: bytes > output2.length || timedOut || cancelled,
+    outputSha256: hash2.digest("hex"),
+    startedAt,
+    finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
 }
 async function binaryIdentity(file) {
   const entry = await (0, import_promises14.lstat)(file);
@@ -3700,16 +3715,18 @@ async function executeEditorNativeCommand(request, shell) {
   }
   const argv = [file, ...args];
   assert(!windows || JSON.stringify(argv).length < 32e3, 400, "COMMAND_ARGUMENTS", "La riga di comando supera il limite di Windows.");
-  const readable = script && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(script);
+  const readable = script && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/u.test(script);
+  const flags = readable ? args.slice(0, -1) : args;
+  const platform = windows ? "Windows" : process.platform === "darwin" ? "macOS" : "Linux";
   const detail = [
-    "Comando nativo sul PC, senza isolamento. Pu\xF2 accedere alla rete e ai file consentiti al tuo utente, anche fuori dalla cartella.",
-    "Computer: " + (0, import_node_os9.hostname)() + " (" + process.platform + ", " + process.arch + ")",
-    "Cartella della chat: " + root,
-    ...cwd === root ? [] : ["Directory di avvio: " + cwd],
-    "Eseguibile: " + file,
-    ...readable ? ["Script", script] : [],
-    "Argomenti: " + JSON.stringify(args),
-    "Tempo massimo: " + timeoutMs / 1e3 + " s"
+    "Cartella di avvio    " + cwd,
+    ...cwd === root ? [] : ["Cartella della chat    " + root],
+    "Programma    " + file,
+    (0, import_node_os9.hostname)() + " \xB7 " + platform + " " + process.arch + " \xB7 Tempo massimo " + timeoutMs / 1e3 + " s",
+    "",
+    "Il comando parte nella cartella indicata, senza isolamento. Pu\xF2 usare la rete e accedere anche ai file esterni consentiti al tuo utente.",
+    ...flags.length ? ["", "Argomenti", ...flags.map((arg, i) => i + 1 + ")  " + (!arg || /[\x00-\x1f\x7f]|^\s|\s$/u.test(arg) ? JSON.stringify(arg) : arg))] : [],
+    ...readable ? ["", "Script", args[args.length - 1]] : []
   ].join("\n");
   const approved = await request.approve({
     kind: "command",
@@ -3718,7 +3735,7 @@ async function executeEditorNativeCommand(request, shell) {
     detail,
     targetId: target.id,
     workspace: relative,
-    digest: sha256(JSON.stringify([target.id, operationId, relative, plan.identity, detail]))
+    digest: sha256(JSON.stringify([target.id, operationId, relative, plan.identity, argv, detail]))
   });
   if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito. Non riproporre l\u2019effetto con altri strumenti.", evidence: [] };
   const previous = previousTextSnapshot();
@@ -3751,7 +3768,7 @@ async function executeEditorNativeCommand(request, shell) {
   await recheck();
   const before = await snapshot(true);
   if (op.observeChanges) await recheck();
-  const observed = windows ? await runWindows(argv, cwd, timeoutMs, signal) : await runProcess(argv, { cwd, signal, timeoutMs });
+  const observed = await runNativeProcess(argv, cwd, timeoutMs, signal);
   const { output: raw, ...receipt } = observed;
   const output2 = visibleToolText(raw).slice(-96e3);
   const terminal = terminalReceipt(argv, cwd, output2, observed.truncated, observed.exitCode);
@@ -3763,7 +3780,7 @@ async function executeEditorNativeCommand(request, shell) {
     evidence: [evidence],
     data: { native: true, fileChangesUnavailable: true }
   };
-  if (!before || observed.cancelled || observed.timedOut) return result2;
+  if (!before || observed.cancelled || observed.nativeStopConfirmed === false) return result2;
   await recheck();
   const after = await snapshot();
   if (after) {
@@ -3785,11 +3802,11 @@ function desktopWorkingRoot(platform = process.platform, home = (0, import_node_
   return platform === "win32" && import_node_path15.default.win32.dirname(import_node_path15.default.win32.normalize(home)).toLowerCase() === "c:\\users" ? "C:\\Users" : home;
 }
 async function selectedDirectory(directory, deviceRoot = false) {
-  const canonical = await (0, import_promises15.realpath)(directory);
-  const entry = await (0, import_promises15.lstat)(canonical);
-  const home = await (0, import_promises15.realpath)((0, import_node_os10.homedir)());
+  const canonical = await (0, import_promises16.realpath)(directory);
+  const entry = await (0, import_promises16.lstat)(canonical);
+  const home = await (0, import_promises16.realpath)((0, import_node_os10.homedir)());
   if (deviceRoot) {
-    const expected = await (0, import_promises15.realpath)(desktopWorkingRoot(process.platform, home));
+    const expected = await (0, import_promises16.realpath)(desktopWorkingRoot(process.platform, home));
     if (entry.isDirectory() && canonical === expected && canonical !== import_node_path15.default.parse(canonical).root && !workbenchProtectedPath(canonical))
       return { path: canonical, directoryIdentity: directoryIdentity(entry) };
     throw new Error("La radice del computer locale \xE8 cambiata.");
@@ -3808,15 +3825,15 @@ async function editorChatDirectory(mount, directory, options = {}) {
   if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
     throw new Error("La radice del progetto \xE8 cambiata.");
   const resolved = normalizedDrive(import_node_path15.default.resolve(directory));
-  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises15.realpath)((0, import_node_os10.homedir)())) : normalizedDrive(current.path);
+  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises16.realpath)((0, import_node_os10.homedir)())) : normalizedDrive(current.path);
   const legacy = options.allowLegacyRoot && resolved === normalizedDrive(current.path);
   if (!import_node_path15.default.isAbsolute(directory) || directory.split(import_node_path15.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path15.default.sep))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
-  const canonical = await (0, import_promises15.realpath)(resolved);
+  const canonical = await (0, import_promises16.realpath)(resolved);
   const relative = import_node_path15.default.relative(current.path, canonical);
   if (resolved !== normalizedDrive(canonical) || import_node_path15.default.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + import_node_path15.default.sep) || workbenchProtectedPath(canonical))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
-  const entry = await (0, import_promises15.lstat)(canonical);
+  const entry = await (0, import_promises16.lstat)(canonical);
   if (!entry.isDirectory()) throw new Error("Seleziona una cartella.");
   return { path: canonical, workspace: relative.split(import_node_path15.default.sep).join("/") || ".", directoryIdentity: directoryIdentity(entry), rootIdentity: current.directoryIdentity };
 }
@@ -3876,9 +3893,30 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite) {
 }
 
 // vscode/src/editor-session.ts
+async function nativeConsent(detail, signal, waitMs) {
+  signal.throwIfAborted();
+  const once = "Solo questo comando", folder = "Consenti per questa cartella";
+  const prompt = vscode4.window.showWarningMessage("Eseguire il comando su questo PC?", {
+    modal: true,
+    detail: "Con \xABConsenti per questa cartella\xBB approverai i prossimi comandi solo in chat fino alla disconnessione.\n\n" + detail
+  }, once, folder);
+  const done = new AbortController();
+  try {
+    const timeout = (0, import_promises18.setTimeout)(waitMs, void 0, { signal: AbortSignal.any([signal, done.signal]) }).then(() => {
+      throw new Error("La conferma in VS Code \xE8 scaduta. Il comando non \xE8 stato eseguito.");
+    });
+    const choice = await Promise.race([prompt, timeout]);
+    return choice === once ? "once" : choice === folder ? "folder" : void 0;
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    done.abort();
+  }
+}
 async function observeRegisteredDirectory(selectedPath) {
-  const path18 = await (0, import_promises16.realpath)(selectedPath);
-  const entry = await (0, import_promises16.lstat)(path18);
+  const path18 = await (0, import_promises17.realpath)(selectedPath);
+  const entry = await (0, import_promises17.lstat)(path18);
   if (!entry.isDirectory()) throw new Error("La cartella del server non \xE8 disponibile.");
   return { path: path18, directoryIdentity: directoryIdentity(entry) };
 }
@@ -3905,7 +3943,7 @@ var EditorSessions = class {
   async desktopScope() {
     const generation = this.generation;
     this.assertDesktop(generation);
-    const home = await (0, import_promises16.realpath)((0, import_node_os11.homedir)());
+    const home = await (0, import_promises17.realpath)((0, import_node_os11.homedir)());
     const root = await selectedDirectory(desktopWorkingRoot(process.platform, home), true);
     const device = await this.device();
     this.assertDesktop(generation);
@@ -4034,7 +4072,7 @@ var EditorSessions = class {
     vscode4.window.createTerminal({ name: "YED1Z \xB7 " + (0, import_node_path16.basename)(path18), cwd: vscode4.Uri.file(path18) }).show();
   }
   async device() {
-    const machineId = process.platform === "linux" ? await (0, import_promises16.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
+    const machineId = process.platform === "linux" ? await (0, import_promises17.readFile)("/etc/machine-id", "utf8").then((value2) => value2.trim()).catch(() => void 0) : void 0;
     return sha256("yed1z-editor\0" + (machineId || vscode4.env.machineId) + "\0" + process.platform);
   }
   async choose(client, expectedCurrent) {
@@ -4201,16 +4239,26 @@ var EditorSessions = class {
           const { job } = await client.editorRequest(projectId, "poll", auth, stop.signal);
           if (!job) continue;
           const processJob = job.operation.kind === "process", jobStop = new AbortController();
-          const lifetime2 = job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 : 2e4;
-          const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(lifetime2)]);
-          let confirmed = false, checking = false;
+          const consentMs = processJob && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
+          const lifetime2 = job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 + consentMs : 2e4;
+          const remaining = Number.isSafeInteger(job.expiresAt) ? Math.max(0, job.expiresAt - Date.now()) : 0;
+          const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(Math.min(lifetime2, remaining))]);
+          let confirmed = false, checking = false, awaitingConsent = false;
           const pulse = processJob ? setInterval(() => {
-            if (checking || !confirmed || signal.aborted) return;
+            if (checking || !confirmed && !awaitingConsent || signal.aborted) return;
+            const duringPrompt = awaitingConsent;
             checking = true;
             void (async () => {
               if (!vscode4.workspace.isTrusted) throw new Error("La finestra di VS Code non \xE8 pi\xF9 attendibile.");
-              await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id, heartbeat: true }, AbortSignal.any([signal, AbortSignal.timeout(4e3)]));
-            })().catch((error) => jobStop.abort(error)).finally(() => {
+              await client.editorRequest(projectId, "confirm", {
+                ...auth,
+                jobId: job.id,
+                heartbeat: true,
+                ...duringPrompt ? { awaitingConsent: true } : {}
+              }, AbortSignal.any([signal, AbortSignal.timeout(4e3)]));
+            })().catch((error) => {
+              if (!duringPrompt || awaitingConsent) jobStop.abort(error);
+            }).finally(() => {
               checking = false;
             });
           }, 4e3) : void 0;
@@ -4218,22 +4266,23 @@ var EditorSessions = class {
           try {
             value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal) => {
               assertCurrent();
-              const identity = job.folder?.directoryIdentity ?? mount.directoryIdentity;
+              const folder = job.folder ?? mount;
+              const identity = JSON.stringify([folder.path, folder.directoryIdentity]);
               let remember = false;
               if (processJob && mount.nativeShell && !permittedFolders.has(identity)) {
-                const once = "Solo questo comando", folder = "Consenti per questa cartella";
-                const choice = await vscode4.window.showWarningMessage(
-                  "Consentire a YED1Z di eseguire comandi su questo computer?",
-                  { modal: true, detail: proposal.detail + "\n\nIl permesso per la cartella termina alla disconnessione. Dovrai comunque approvare ogni comando in chat." },
-                  once,
-                  folder
-                );
-                if (choice !== once && choice !== folder) return false;
-                remember = choice === folder;
+                awaitingConsent = consentMs > 0;
+                try {
+                  const choice = await nativeConsent(proposal.detail, signal, consentMs || lifetime2);
+                  if (!choice) return false;
+                  remember = choice === "folder";
+                } finally {
+                  awaitingConsent = false;
+                }
               }
               signal.throwIfAborted();
               assertCurrent();
               await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id }, signal);
+              signal.throwIfAborted();
               assertCurrent();
               if (remember) permittedFolders.add(identity);
               confirmed = true;
@@ -4244,7 +4293,7 @@ var EditorSessions = class {
           await client.editorRequest(projectId, "complete", { ...auth, jobId: job.id, value: value2 }, stop.signal);
         } catch (error) {
           if (stop.signal.aborted || error instanceof EditorConnectionDenied) break;
-          await (0, import_promises17.setTimeout)(1e3, void 0, { signal: stop.signal }).catch(() => {
+          await (0, import_promises18.setTimeout)(1e3, void 0, { signal: stop.signal }).catch(() => {
           });
         }
       }
@@ -4272,7 +4321,7 @@ var EditorSessions = class {
 
 // vscode/src/desktop-terminal.ts
 var import_node_crypto11 = require("node:crypto");
-var import_promises18 = require("node:fs/promises");
+var import_promises19 = require("node:fs/promises");
 var import_node_module = require("node:module");
 var import_node_os12 = require("node:os");
 var import_node_path17 = __toESM(require("node:path"), 1);
@@ -4345,7 +4394,7 @@ async function childDirectory(root, relative) {
   if (relative === void 0 || relative === ".") return root;
   if (typeof relative !== "string" || relative.length > 4096 || !relative.split("/").every(validFolderName) || workbenchProtectedPath(relative)) throw new Error("Scegli una sottocartella del percorso attivo.");
   const cwd = import_node_path17.default.join(root, relative);
-  if (await (0, import_promises18.realpath)(cwd) !== cwd || !(await (0, import_promises18.lstat)(cwd)).isDirectory()) throw new Error("La sottocartella \xE8 cambiata.");
+  if (await (0, import_promises19.realpath)(cwd) !== cwd || !(await (0, import_promises19.lstat)(cwd)).isDirectory()) throw new Error("La sottocartella \xE8 cambiata.");
   return cwd;
 }
 function readTarget(value2) {
@@ -4561,7 +4610,7 @@ var DesktopTerminals = class {
 
 // vscode/src/desktop-files.ts
 var import_node_fs6 = require("node:fs");
-var import_promises19 = require("node:fs/promises");
+var import_promises20 = require("node:fs/promises");
 var import_node_os13 = require("node:os");
 var import_node_path18 = __toESM(require("node:path"), 1);
 function portablePath(value2) {
@@ -4572,10 +4621,10 @@ async function desktopFiles(root, action, relativePath2, cursor) {
     throw new Error("Richiesta Explorer non valida.");
   if (action !== "find" && !(action === "list" && (relativePath2 === "" || relativePath2 === ".")) && !portablePath(relativePath2))
     throw new Error("Percorso non consentito per questa cartella.");
-  if (workbenchProtectedPath(root) || root !== await (0, import_promises19.realpath)(root) || root === import_node_path18.default.parse(root).root)
+  if (workbenchProtectedPath(root) || root !== await (0, import_promises20.realpath)(root) || root === import_node_path18.default.parse(root).root)
     throw new Error("Scegli una cartella di lavoro valida.");
   if (process.platform === "win32") {
-    const fromProfile = import_node_path18.default.relative(await (0, import_promises19.realpath)((0, import_node_os13.homedir)()), root);
+    const fromProfile = import_node_path18.default.relative(await (0, import_promises20.realpath)((0, import_node_os13.homedir)()), root);
     if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path18.default.isAbsolute(fromProfile))
       throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
   }
@@ -4595,7 +4644,7 @@ async function desktopFiles(root, action, relativePath2, cursor) {
   if (action === "open") {
     await workspace5.read(relativePath2);
     const file = await workspace5.resolve(relativePath2);
-    if (file !== await (0, import_promises19.realpath)(file)) throw new Error("Il file \xE8 cambiato. Aggiorna la cartella.");
+    if (file !== await (0, import_promises20.realpath)(file)) throw new Error("Il file \xE8 cambiato. Aggiorna la cartella.");
     const vscode7 = require("vscode");
     const document = await vscode7.workspace.openTextDocument(vscode7.Uri.file(file));
     await vscode7.window.showTextDocument(document, { preview: true });
@@ -4605,18 +4654,18 @@ async function desktopFiles(root, action, relativePath2, cursor) {
   const name = import_node_path18.default.posix.basename(relativePath2);
   if (!validFolderName(name)) throw new Error("Inserisci un nome, senza percorso.");
   const directory = await workspace5.resolve(import_node_path18.default.posix.dirname(relativePath2));
-  const parent = await (0, import_promises19.lstat)(directory);
-  if (!parent.isDirectory() || parent.isSymbolicLink() || directory !== await (0, import_promises19.realpath)(directory))
+  const parent = await (0, import_promises20.lstat)(directory);
+  if (!parent.isDirectory() || parent.isSymbolicLink() || directory !== await (0, import_promises20.realpath)(directory))
     throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
-  const handle = process.platform === "linux" ? await (0, import_promises19.open)(directory, import_node_fs6.constants.O_RDONLY | import_node_fs6.constants.O_DIRECTORY | import_node_fs6.constants.O_NOFOLLOW) : void 0;
+  const handle = process.platform === "linux" ? await (0, import_promises20.open)(directory, import_node_fs6.constants.O_RDONLY | import_node_fs6.constants.O_DIRECTORY | import_node_fs6.constants.O_NOFOLLOW) : void 0;
   try {
     if (handle) {
       const current = await handle.stat();
       if (current.dev !== parent.dev || current.ino !== parent.ino) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
     }
     const dest = import_node_path18.default.join(handle ? "/proc/self/fd/" + handle.fd : directory, name);
-    if (action === "directory") await (0, import_promises19.mkdir)(dest, { mode: 448 });
-    else await (await (0, import_promises19.open)(dest, "wx", 384)).close();
+    if (action === "directory") await (0, import_promises20.mkdir)(dest, { mode: 448 });
+    else await (await (0, import_promises20.open)(dest, "wx", 384)).close();
   } catch (reason) {
     if (reason.code === "EEXIST") throw new Error("Esiste gi\xE0 una voce con questo nome.");
     throw reason;
