@@ -1773,13 +1773,18 @@ try {
             for (const width of [1366,360]) {
                 await ui.setViewportSize({width,height:800});
                 answer.text = ''; answer.status = 'streaming'; run.status = 'executing'; task.status = 'running';
-                delete task.reasoningSummary; delete task.thinkingMs;
+                delete task.reasoningSummary; delete task.thinkingMs; delete task.actions;
                 publish();
                 await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversationId}`);
                 const reply = ui.locator('[data-message-id="progress-answer"]');
                 const panel = reply.locator('.message-activity-panel .model-progress');
                 await panel.getByText('Ragionamento in corso').waitFor();
-                assert.equal(await panel.locator('.trace-summary').count(),0);
+                assert.equal(await panel.locator('.trace-summary,summary').count(),0);
+                task.actions = [{title:'read_file · src/app.ts',kind:'tool',status:'succeeded'}];
+                publish();
+                await panel.locator('.progress-step').getByText('src/app.ts').waitFor();
+                assert.equal(await panel.locator('.progress-step').count(),1);
+                delete task.actions;
                 task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
                 publish();
                 await panel.locator('.trace-summary strong code').waitFor();
@@ -1804,11 +1809,14 @@ try {
                 assert.equal(await panel.getAttribute('data-live-progress'),null);
                 await panel.locator('summary').press('Enter');
                 await panel.getByText('Confronto i risultati dei test.').waitFor();
+                assert.equal(await panel.getByRole('listitem').count(),2);
+                assert.doesNotMatch(await panel.innerText(),/token|Durata|1,25|Verifica|Inizio/);
+                assert.match(await reply.locator('.measure-details').textContent() ?? '',/1,25 s/);
                 assert.ok(await reply.evaluate((el:HTMLElement)=>el.scrollWidth <= el.clientWidth + 1));
                 await layout(ui,'chat-progress-result-'+width);
                 await ui.goto('about:blank');
             }
-            return {widths:[1366,360],publicSummary:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
+            return {widths:[1366,360],publicSummary:true,publicSteps:2,stepsWithoutSummary:true,measurementsSeparate:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
         } finally {
             await ui.close();
             application!.store.remove('run',runId);

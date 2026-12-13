@@ -1,6 +1,6 @@
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
-import type { ProviderSummary, TerminalReceipt } from '../../src/shared/turn-trace.ts';
+import { redactSensitiveText, type ProviderSummary, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
@@ -14,70 +14,112 @@ export interface TraceAccess {
 }
 interface Progress {
     summary?: ProviderSummary;
-    startedAt?: string;
-    reasoningStartedAt?: string;
-    thinkingMs?: number;
-    durationMs?: number;
-    contextTokens?: number;
+    actions?: readonly ChatMessageAction[];
     liveStatus?: string;
     taskLabel?: string;
 }
 
-/** Never derive a summary from private reasoning, the answer, or a tool command.
- * A provider may expose just a start signal or a measured time. */
-export function modelActivity(ui: Controls, progress: Progress): HTMLDetailsElement | undefined {
-    const {summary, startedAt, reasoningStartedAt, thinkingMs, durationMs, liveStatus, taskLabel} = progress;
-    const value = summary?.text.trim() && (summary.source === 'codex' || summary.source === 'openai-responses') ? summary : undefined;
+// Render first so nested lists, links and multi-paragraph code stay intact.
+// A heading introduces the next step rather than getting a number of its own.
+function publicSteps(ui: Controls, text: string, list: HTMLElement) {
+    let heading: Element | undefined;
+    function append(block: Element) {
+        const step = ui.el('li','progress-step');
+        if (heading && heading !== block) step.append(heading);
+        heading = undefined;
+        if (block.tagName === 'LI') step.append(...Array.from(block.childNodes));
+        else step.append(block);
+        list.append(step);
+    }
+    for (const block of Array.from(renderMarkdown(ui.document, text).children)) {
+        if (block.matches('hr') || !block.textContent?.trim()) continue;
+        if (block.matches('h2,h3,h4,h5,h6') || (block.matches('p') && block.childNodes.length === 1 && block.firstElementChild?.matches('strong'))) {
+            if (heading) append(heading);
+            heading = block;
+        } else if (block.matches('ol,ul')) {
+            for (const item of Array.from(block.children)) append(item);
+        } else append(block);
+    }
+    if (heading) append(heading);
+}
+
+const toolNames = new Map<string, [string,string]>([
+    ['read_file',['Lettura file','Reading file']], ['list_files',['Esplorazione cartella','Browsing folder']],
+    ['find_files',['Ricerca file','Finding files']], ['search_files',['Ricerca nel codice','Searching code']],
+    ['write_file',['Scrittura file','Writing file']], ['apply_patch',['Modifica del codice','Editing code']],
+    ['fileChange',['Modifica file','Editing files']], ['run_command',['Comando nel terminale','Terminal command']],
+    ['web_search',['Ricerca sul web','Web search']], ['open_web_source',['Consultazione fonte web','Reading web source']],
+    ['read_turn_evidence',['Verifica dei risultati','Checking results']],
+]);
+
+/** Use observed operations when a provider has no public updates. Never repeat
+ * arbitrary commands, arguments, private text or tool output as a step. */
+function observedSteps(ui: Controls, actions: readonly ChatMessageAction[], list: HTMLElement, en: boolean, live: boolean) {
+    for (const action of actions) {
+        if (action.kind === 'status') continue;
+        const [name, path] = action.title.replace(/^yed1z_/, '').split(' · ', 2);
+        const tool = action.kind === 'command' || action.terminal ? 'run_command'
+            : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
+        const label = toolNames.get(tool) ?? (action.kind === 'file' ? ['Operazione su file','File operation']
+            : action.kind === 'tool' ? ['Uso dello strumento','Tool use'] : undefined);
+        if (!label) continue;
+        const item = ui.el('li','progress-step');
+        item.append(ui.el('span','',label[en ? 1 : 0]));
+        if (path && ['list_files','read_file','write_file'].includes(tool))
+            item.append(' ', ui.el('code','',redactSensitiveText(path).slice(0,300)));
+        const state = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
+        if (state && Object.hasOwn(outcomes, state)) {
+            const pending = ['pending','dispatched','running','awaiting_approval'].includes(state);
+            item.dataset.state = pending && !live ? 'uncertain' : state;
+            item.append(' ', ui.el('small','progress-outcome',outcomes[item.dataset.state][en ? 1 : 0]));
+        }
+        list.append(item);
+    }
+}
+
+export function hasPublicProgress(summary?: ProviderSummary): summary is ProviderSummary {
+    return (summary?.source === 'codex' || summary?.source === 'openai-responses') && !!summary.text.trim();
+}
+
+export function modelActivity(ui: Controls, {summary, actions, liveStatus, taskLabel}: Progress): HTMLElement | undefined {
     const en = ui.document.documentElement.lang === 'en';
-    const seconds = (ms?: number) => typeof ms === 'number' && Number.isFinite(ms) && ms > 0
-        ? new Intl.NumberFormat(en ? 'en' : 'it', {maximumFractionDigits:2}).format(ms < 1000 ? ms : ms / 1000)
-            + (ms < 1000 ? ' ms' : ' s') : undefined;
-    const measured = seconds(thinkingMs);
-    const total = seconds(durationMs);
-    if (!value && !reasoningStartedAt && !measured && !startedAt && !total && !liveStatus) return;
-    const panel = ui.el('details', 'turn-trace model-progress');
-    panel.dataset.traceKey = value ? 'summary-' : 'processing';
-    const heading = ui.el('summary');
-    const label = value ? (en ? 'Model reasoning summary' : 'Sintesi del ragionamento')
-        : (en ? 'Model activity' : 'Elaborazione del modello');
+    const list = ui.el('ol','trace-summary');
+    if (hasPublicProgress(summary)) publicSteps(ui, summary.text, list);
+    const fromModel = list.childElementCount > 0;
+    if (!fromModel && actions) observedSteps(ui, actions, list, en, !!liveStatus);
+    const count = list.childElementCount;
+    if (!count && !liveStatus) return;
+    const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
-    row.append(ui.el('span','model-progress-title', taskLabel ? label + ' · ' + taskLabel : label));
+    const label = ui.el('span','model-progress-title', taskLabel ? title + ' · ' + taskLabel : title);
+    if (count) label.append(' ', ui.el('span','progress-count',String(count)));
+    row.append(label);
     if (liveStatus) {
-        panel.open = true;
-        panel.dataset.liveProgress = '';
         const status = ui.el('span','model-progress-state',liveStatus);
         status.setAttribute('role','status');
         row.append(status);
-    } else if (measured && (value || reasoningStartedAt || total)) {
-        row.append(ui.el('span','model-progress-time',value ? measured : (en ? 'Reasoning' : 'Ragionamento') + ' · ' + measured));
     }
+    if (!count) {
+        const pending = ui.el('div','model-progress progress-pending');
+        pending.dataset.liveProgress = '';
+        pending.append(row);
+        return pending;
+    }
+    const panel = ui.el('details', 'turn-trace model-progress');
+    panel.dataset.traceKey = fromModel ? 'summary-' : 'processing';
+    if (liveStatus) {
+        panel.open = true;
+        panel.dataset.liveProgress = '';
+    }
+    const heading = ui.el('summary');
     heading.append(row);
-    panel.append(heading);
-    const info = ui.el('div','model-progress-info');
-    if (value) {
-        info.append(ui.el('span','', value.source === 'codex' ? 'Codex CLI' : 'OpenAI Responses'));
-        if (value.truncated) info.append(ui.el('span','',en ? 'Recorded excerpt' : 'Estratto registrato'));
-    }
-    if (startedAt && !value && !reasoningStartedAt) info.append(ui.el('span','',(en ? 'Task started at ' : 'Avvio attività alle ') + ui.time(startedAt)));
-    if (reasoningStartedAt) {
-        const label = value ? (en ? 'Started at ' : 'Inizio alle ') : (en ? 'Reasoning started at ' : 'Inizio del ragionamento alle ');
-        info.append(ui.el('span','',label + ui.time(reasoningStartedAt)));
-    }
-    if (!value && progress.contextTokens && progress.contextTokens > 0) {
-        const tokens = progress.contextTokens.toLocaleString(en ? 'en' : 'it');
-        info.append(ui.el('span','',(en ? 'Context ≈ ' : 'Contesto ≈ ') + tokens + (en ? ' tokens' : ' token')));
-    }
-    if (!value && !reasoningStartedAt && !total && measured) info.append(ui.el('span','',(en ? 'Reasoning time' : 'Tempo di ragionamento') + ' · ' + measured));
-    if (total && !liveStatus) info.append(ui.el('span','',(en ? 'Recorded time' : 'Durata registrata') + ' · ' + total));
-    if (info.childElementCount) panel.append(info);
-    if (value) {
-        const content = ui.el('div','trace-summary');
-        content.append(renderMarkdown(ui.document,value.text));
-        panel.append(content);
-    }
+    list.setAttribute('aria-label', fromModel ? (en ? 'Model updates' : 'Aggiornamenti del modello')
+        : (en ? 'Observed actions' : 'Azioni osservate'));
+    panel.append(heading,list);
+    if (fromModel && summary?.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
-export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLDetailsElement | undefined {
+export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLElement | undefined {
     return modelActivity(ui, {summary});
 }
 export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string): HTMLElement {
@@ -96,6 +138,11 @@ const states: Record<string, [string, string]> = {
     dispatched: ['Inviata', 'Dispatched'], awaiting_approval: ['In attesa di approvazione', 'Awaiting approval'],
     running: ['In corso', 'Running'], succeeded: ['Riuscita', 'Succeeded'], failed: ['Fallita', 'Failed'],
     denied: ['Rifiutata', 'Denied'], uncertain: ['Esito incerto', 'Outcome uncertain'], reconciled: ['Riconciliata', 'Reconciled'],
+};
+const outcomes: typeof states = {
+    ...states, pending: ['In attesa','Pending'], dispatched: ['Inviato','Sent'],
+    succeeded: ['OK','OK'], failed: ['Errore','Error'], denied: ['Accesso negato','Denied'],
+    cancelled: ['Interrotto','Cancelled'], canceled: ['Interrotto','Cancelled'],
 };
 /** Resolve each receipt on demand and bind it to the displayed turn and task. */
 export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: string, taskId: string | undefined,

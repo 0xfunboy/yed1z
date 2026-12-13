@@ -37,9 +37,28 @@ test('Codex enforces the requested output contract on the turn and returns only 
         assert.deepEqual(JSON.parse(parsed.response.arguments_json),{path:'test.txt',content:'café\t\r\n'});
         assert.deepEqual(events.filter(event=>event.type==='text').map(event=>event.text),[result.text]);
         assert(!result.text.includes('Interim narration'));
+        assert.equal(result.reasoningSummary?.text,'Interim narration must not become structured output.');
+        assert.deepEqual(events.filter(event=>event.summary).at(-1)?.summary,result.reasoningSummary);
       }
     }finally{await a.close();}
   }
+});
+
+test('Codex reports public commentary before the action and keeps it out of the answer', async t => {
+  const a = await account('public-commentary'); t.after(a.close);
+  const events: RuntimeEvent[] = [];
+  const result = await runNativeAgent({ connection:a.connection, model:{id:'fixture-model'}, cwd:a.home, prompt:'Inspect',
+    readOnly:true, signal:signal(), approve:async () => false, onEvent:event => events.push(event) });
+  const action = events.findIndex(event => event.type === 'tool');
+  assert.ok(action >= 0);
+  const updates = events.slice(0, action).filter(event => event.summary);
+  assert.equal(updates[0]?.summary?.text, 'Checking files.');
+  assert.equal(updates.at(-1)?.summary?.text, 'Checking files. [redacted]');
+  assert.equal(result.reasoningSummary?.text, 'Checking files. [redacted]\n\nFound two changes.\n\nComparing changes.');
+  assert.deepEqual(events.filter(event => event.summary).at(-1)?.summary, result.reasoningSummary);
+  assert.deepEqual(events.filter(event => event.type === 'text').map(event => event.text), ['Done.']);
+  assert.equal(result.text, 'Done.');
+  assert.doesNotMatch(JSON.stringify({events, result}), /sk-exam|PRIVATE_RAW_REASONING/);
 });
 
 test('Codex keeps trusted coordinator instructions separate from user and tool history on the wire', async () => {

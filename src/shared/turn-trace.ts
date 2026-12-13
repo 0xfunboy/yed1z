@@ -1,4 +1,4 @@
-/** Only populated from fields explicitly identified as summaries by the protocol. */
+/** Only populated from protocol fields explicitly marked as public summaries or commentary. */
 export interface ProviderSummary {
     source: 'codex' | 'openai-responses';
     text: string;

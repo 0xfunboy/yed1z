@@ -180,6 +180,23 @@ async function handle(message: Data): Promise<void> {
       return;
     }
     reply(message.id, { turn: { id: turnId, status: 'inProgress' } });
+    if (mode === 'public-commentary') {
+      const progress = {type:'agentMessage', id:'step', phase:'commentary', text:'Checking files. sk-example000000001'};
+      notify('item/started', {item:{...progress, text:''}});
+      notify('item/agentMessage/delta', {itemId:progress.id, delta:'Checking files. sk-exam'});
+      notify('item/agentMessage/delta', {itemId:progress.id, delta:'ple000000001'});
+      notify('item/completed', {item:progress});
+      notify('item/started', {item:{type:'commandExecution', id:'check', command:'git status'}});
+      const observation = {type:'reasoning', id:'reason', summary:['Found two changes.'], content:['PRIVATE_RAW_REASONING']};
+      notify('item/completed', {item:observation});
+      const followup = {type:'agentMessage', id:'step2', phase:'commentary', text:'Comparing changes.'};
+      notify('item/completed', {item:followup});
+      const answer = {type:'agentMessage', id:'answer', phase:'final_answer', text:'Done.'};
+      notify('item/started', {item:{...answer, text:''}});
+      notify('item/agentMessage/delta', {itemId:answer.id, delta:'Done.'});
+      notify('turn/completed', {turn:{id:turnId, status:'completed', items:[progress, observation, followup, answer]}});
+      return;
+    }
     if (mode === 'workspace-tools') {
       const call = (id: string, params: Data) => send({ id, method: 'item/tool/call', params: { threadId, turnId, callId: id, namespace: null, tool: 'yed1z_read_file', arguments: { path: 'index.js' }, ...params } });
       call('wrong-thread', { threadId: 'unrelated-thread' });

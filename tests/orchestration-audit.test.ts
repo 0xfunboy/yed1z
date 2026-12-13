@@ -339,3 +339,18 @@ test('source drift during a positive review cannot be certified by later passing
     assert.match(final.error ?? '', /cambiat.*revisione|revisione.*cambiat/i);
     assert.equal(f.app.store.listEvidence(f.owner, { runId: run.id }).items.some(evidence => evidence.kind === 'test'), false);
 });
+
+test('an interrupted provider keeps public progress with its reply and excludes internal text', async t => {
+    const progress = {source:'codex' as const,text:'Checking files.',truncated:false};
+    const f = await fixture(t, {complete:async request => {
+        request.onReasoning?.('PRIVATE_REASONING');
+        request.onReasoningSummary?.(progress);
+        throw new Error('test interruption');
+    }});
+    const run = f.app.orchestrator.start(f.owner, f.conversation.id, {text:'Explain the example',mode:'chat'});
+    await f.app.orchestrator.idle(run.id);
+    const message = f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!;
+    assert.equal(message.status,'error');
+    assert.deepEqual(message.reasoningSummary,progress);
+    assert.doesNotMatch(JSON.stringify(message),/PRIVATE_REASONING/);
+});

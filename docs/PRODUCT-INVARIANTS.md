@@ -25,7 +25,7 @@ Nel turno si devono poter aprire le fonti della ricerca, il risultato degli stru
 
 ### Interfaccia e attività in chat
 
-Le risposte privilegiano il risultato, poi le prove e i limiti rilevanti. Il formato esplicito richiesto dall’utente ha precedenza. Web e VS Code interpretano la stessa formattazione e conservano il testo originale per la copia. In **Attività**, il riquadro del modello si apre durante il lavoro, rispetta la chiusura manuale e si richiude a fine turno accanto agli strumenti. Accetta solo le sintesi destinate all’utente. In loro assenza mostra gli stati osservati e i tempi disponibili, senza generare pensieri sostitutivi.
+Le risposte privilegiano il risultato, poi le prove e i limiti rilevanti. Il formato esplicito richiesto dall’utente ha precedenza. Web e VS Code interpretano la stessa formattazione e conservano il testo originale per la copia. In **Attività**, **Passaggi** mostra in ordine sintesi e aggiornamenti pubblici del modello oppure, se mancano, le azioni osservate. Si apre durante il lavoro, rispetta la chiusura manuale e si richiude alla fine. Un semplice segnale di elaborazione mostra solo lo stato in diretta. La risposta resta separata. Token e tempi del modello sono in **Misure**.
 
 Nella Home, la barra delle attività e il controllo della barra laterale richiedono un server selezionato. Dopo la scelta ogni attività segue il proprio ambito: Git richiede una conversazione e il terminale richiede un operatore.
 

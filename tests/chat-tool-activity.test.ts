@@ -56,7 +56,8 @@ test('the chat shows observed tool state and sources without claiming private re
   const {root, dom, app} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const tools = () => reply().querySelector<HTMLDetailsElement>('.message-tool-activity')!;
-  assert.match(reply().querySelector('.message-body')!.textContent!, /Ricerca sul web…/);
+  assert.match(reply().querySelector('.model-progress .progress-step')!.textContent!, /Ricerca sul web In corso/);
+  assert.equal(reply().querySelector('.message-body'),null);
   assert.match(tools().textContent!, /Ricerca sul webIn corso/);
   assert.equal(tools().open, false);
   tools().open = true;
@@ -214,9 +215,14 @@ test('providers without a public summary disclose only measured reasoning activi
   const chat = api.state.conversations[0]!;
   Object.assign(chat.messages[1]!,{thinking:'private',thinkingMs:1250});
   const {root} = await setup(t,api);
-  const actual = root.querySelector('[data-trace-key="processing"]')!;
-  assert.match(actual.textContent!,/1,25 s/);
-  assert.doesNotMatch(actual.textContent!,/private|Sintesi del ragionamento/);
+  const reply = root.querySelector('[data-message-id="m2"]')!;
+  assert.equal(reply.querySelector('.model-progress'),null);
+  const metrics = reply.querySelector<HTMLElement>('.measure-details')!;
+  assert.equal(metrics.hidden,true);
+  reply.querySelector<HTMLButtonElement>('.message-measure-toggle')!.click();
+  assert.equal(metrics.hidden,false);
+  assert.match(metrics.textContent!,/1,25 s/);
+  assert.doesNotMatch(reply.textContent!,/private|Sintesi del ragionamento/);
 });
 
 for (const native of [false, true]) test('editor replies retain the recorded path and identify only the matching PC in ' + (native ? 'VS Code' : 'Web'), async t => {

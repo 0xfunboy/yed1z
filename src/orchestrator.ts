@@ -535,11 +535,19 @@ export class Orchestrator {
                 const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
                 for (const message of pending) {
                     if (run.mode === 'chat') {
+                        // A resumed chat appends a new task. Keep the public steps with
+                        // this reply even when the run is later resumed or unloaded.
+                        const task = run.tasks.at(-1);
                         if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','WORKSPACE_ACTION_PARTIAL'].includes(code)) {
                             message.text = run.phase;
-                            message.actions = run.tasks[0]?.actions;
-                        } else if (message.source !== 'service') message.text = run.tasks[0]?.output || message.text;
-                        if (message.source !== 'service') message.routeId = run.tasks[0]?.routeId ?? message.routeId;
+                        } else if (message.source !== 'service') message.text = task?.output || message.text;
+                        if (task && message.source !== 'service') {
+                            message.routeId = task.routeId ?? message.routeId;
+                            if (code !== 'WORKSPACE_READ_REVOKED') {
+                                message.reasoningSummary = task.reasoningSummary;
+                                message.actions = task.actions;
+                            }
+                        }
                         message.webResearch = this.observedWebResearch(run);
                     }
                     message.status = requested === 'cancel' && !uncertain ? 'cancelled' : 'error';

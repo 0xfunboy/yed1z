@@ -1,6 +1,6 @@
 import { providerSummary, summaryLimit, type ProviderSummary } from '../../../shared/turn-trace.ts';
 
-/** Only explicit public-summary protocol fields belong here. Snapshot callbacks
+/** Only explicit public summaries and commentary belong here. Snapshot callbacks
  * replace the current invocation's preview, including any corrected item text. */
 export function publicSummaries(source: ProviderSummary['source'], publish?: (summary: ProviderSummary) => void) {
   const items = new Map<string, Map<number, string>>();

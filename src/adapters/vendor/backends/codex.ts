@@ -118,7 +118,7 @@ export class CodexBackend implements ExternalBackend {
     const toolNames = new Map(workspaceTools?.definitions.map(tool => [`yed1z_${tool.name}`, tool]) ?? []);
     let workspaceCalls = 0;
 
-    const append = (id: string, text: string) => {
+    const append = (id: string, text: string, delta = false) => {
       if (!text || finished) return;
       textBytes += Buffer.byteLength(text);
       if (textBytes > 8 * 1024 * 1024) {
@@ -126,13 +126,16 @@ export class CodexBackend implements ExternalBackend {
         return;
       }
       messages.set(id, (messages.get(id) ?? '') + text);
-      if (!request.outputSchema) request.onEvent({ type: 'text', text });
+      if (messagePhases.get(id) === 'commentary') {
+        if (delta) summaries.delta(id, 0, text);
+      } else if (!request.outputSchema) request.onEvent({ type: 'text', text });
     };
 
     const observeMessage = (item:Data, completed:boolean) => {
       const id=string(item.id);
       if (item.type!=='agentMessage' || !id) return;
-      if (request.outputSchema && typeof item.phase==='string') messagePhases.set(id,item.phase);
+      // Only the item carries the phase. Keep legacy unmarked deltas on the answer stream.
+      if (typeof item.phase==='string') messagePhases.set(id,item.phase);
       if (!completed) return;
       const text=typeof item.text==='string' ? item.text : messages.get(id) ?? '';
       if (!messages.has(id)) append(id,text);
@@ -141,7 +144,9 @@ export class CodexBackend implements ExternalBackend {
         if (textBytes>8*1024*1024) {completion.reject(new Error('Codex response exceeded the 8 MiB limit.'));return;}
         messages.set(id,text);
       }
-      if (request.outputSchema) completedMessages.set(id,{text,phase:messagePhases.get(id)});
+      const phase = messagePhases.get(id);
+      if (phase === 'commentary') summaries.item(id, text);
+      else if (request.outputSchema) completedMessages.set(id,{text,phase});
     };
 
     const finish = (turn: Data) => {
@@ -205,7 +210,7 @@ export class CodexBackend implements ExternalBackend {
       if (params.turnId && params.turnId !== turnId) return;
       if (method === 'turn/completed') { finish(record(params.turn)); return; }
       if (method === 'item/agentMessage/delta') {
-        append(string(params.itemId) || 'assistant', string(params.delta));
+        append(string(params.itemId) || 'assistant', string(params.delta), true);
       } else if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryPartAdded') {
         observeReasoning();
       } else if (method === 'item/reasoning/summaryTextDelta') {
@@ -406,7 +411,8 @@ export class CodexBackend implements ExternalBackend {
       early.length = 0;
       if (turn.status !== 'inProgress') finish(turn);
       await completion.promise;
-      let text=[...messages.values()].join('\n\n');
+      const answers = [...messages].filter(([id]) => messagePhases.get(id) !== 'commentary').map(([, text]) => text);
+      let text=answers.join('\n\n');
       if (request.outputSchema) {
         const terminal=[...completedMessages.values()];
         const final=terminal.filter(item=>item.phase==='final_answer').at(-1) ?? terminal.filter(item=>item.phase===undefined).at(-1);
@@ -417,7 +423,7 @@ export class CodexBackend implements ExternalBackend {
       return {
         text,
         ...(webSearchCompleted && { webResearch:providerWebReceipt('Codex',[...webSources.values()]
-          .sort((a,b)=>Number(b.retrieval==='page')-Number(a.retrieval==='page')).slice(0,8),[...messages.values()].at(-1) ?? '') }),
+          .sort((a,b)=>Number(b.retrieval==='page')-Number(a.retrieval==='page')).slice(0,8),answers.at(-1) ?? '') }),
         sessionId: threadId,
         ...(usage ? { usage } : {}),
         reasoningSummary: summaries.snapshot(),
