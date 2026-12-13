@@ -8025,7 +8025,7 @@ async function workspaceDigest(workspace, files, options = {}) {
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace.resolve(path8.relative(workspace.root, directory).split(path8.sep).join("/") || ".");
+    await workspace.resolve(path8.relative(workspace.root, directory) || ".");
     const children = (await readdir2(directory)).sort();
     for (const name of children) {
       const absolute = path8.join(directory, name);

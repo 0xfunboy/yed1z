@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 
+// Output is mounted by the native toggle event, which can run after a fixed
+// sleep on a busy CI worker. Wait for the specific card that was opened.
+async function openAction(action: HTMLDetailsElement) {
+    assert.equal(action.open,false);
+    const toggled = new Promise<void>(resolve => action.addEventListener('toggle',()=>resolve(),{once:true}));
+    action.querySelector('summary')!.click();
+    assert.equal(action.open,true);
+    await toggled;
+}
+
 for (const native of [false,true]) test('model activity follows the current turn, keeps manual disclosure and folds on completion in ' + (native ? 'VS Code' : 'Web'), async t => {
     const api = new FixtureApi();
     api.native = native;
@@ -12,7 +22,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     api.state.runs.push(run);
     const answer = api.state.conversations[0]!.messages[1]!;
     Object.assign(answer,{status:'streaming',text:'',runId:run.id,thinking:'INTERNAL'});
-    const {app,root,dom,flush} = await setup(t,api);
+    const {app,root,dom} = await setup(t,api);
     const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
     const panel = () => reply().querySelector<HTMLDetailsElement>('.message-activity-panel .model-progress')!;
     assert.equal(panel().querySelector('summary'),null);
@@ -52,8 +62,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.equal(action.open,false);
     assert.equal(action.querySelector('.trace-tool-preview')?.textContent,'read_file(path="app.ts")');
     assert.equal(action.querySelector('.trace-tool-body'),null);
-    action.querySelector('summary')!.click();
-    await flush();
+    await openAction(action);
     assert.equal(panel().querySelector('.trace-shell')?.textContent,'read_file(path="app.ts")');
     assert.equal(panel().querySelector('.trace-output')?.textContent,'export const answer = 42;');
     action.querySelector('summary')!.click();
@@ -100,8 +109,7 @@ for (const native of [false,true]) test('an open command follows live updates an
     assert.equal(heading().querySelector('.trace-tool-title')?.textContent,'Comando proposto');
     assert.equal(heading().querySelector('.trace-tool-preview')?.textContent,'npm test');
     heading().focus();
-    heading().click();
-    await flush();
+    await openAction(command());
     assert.equal(command().querySelector('.trace-shell')?.textContent,'npm test');
     assert.equal(command().querySelector('.trace-output'),null);
     assert.doesNotMatch(command().textContent!,/exit 0/);
@@ -132,8 +140,7 @@ for (const native of [false,true]) test('an open command follows live updates an
     assert.equal(command().querySelector('.trace-tool-body'),null);
     assert.equal(root.ownerDocument.activeElement,steps().querySelector('summary'));
     steps().querySelector('summary')!.click();
-    heading().click();
-    await flush();
+    await openAction(command());
     assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
     assert.equal(steps().querySelectorAll('details.trace-tool[open]').length,1);
     assert.equal(reply().querySelector('.message-body')!.previousElementSibling,steps().closest('.message-evidence'));
@@ -171,7 +178,7 @@ test('observed steps use outcomes and safe labels across local, native and archi
         {title:'search_files · config',status:'running'},
         {title:'RAW STATUS',kind:'status'},
     ];
-    const {root,flush} = await setup(t,api);
+    const {root} = await setup(t,api);
     const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .model-progress')!;
     assert.equal(panel.open,false);
     assert.deepEqual(Array.from(panel.querySelectorAll('.progress-step .pill'),s=>s.textContent),
@@ -182,9 +189,7 @@ test('observed steps use outcomes and safe labels across local, native and archi
     assert.equal(panel.querySelector('.trace-tool[open], .trace-tool-body'),null);
     assert.equal(actions[1]!.querySelector('.trace-tool-preview')?.textContent,'bash verify.sh --token [redacted]');
     assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
-    actions[1]!.querySelector('summary')!.click();
-    actions[2]!.querySelector('summary')!.click();
-    await flush();
+    await Promise.all([openAction(actions[1]!),openAction(actions[2]!)]);
     assert.equal(panel.querySelector('.trace-command .trace-shell')?.textContent,'bash verify.sh --token [redacted]');
     assert.equal(panel.querySelector('.trace-command .trace-output')?.textContent,'error\nBearer [redacted]');
     assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
@@ -222,8 +227,7 @@ test('legacy paths display without runner metadata, preserve empty output and hi
     assert.equal(panel.querySelector('.trace-tool-body'),null);
     const preview = actions[0]!.querySelector('.trace-tool-preview')!;
     assert.equal(preview.textContent,'find_files(query="defi", …)');
-    actions[0]!.querySelector('summary')!.click();
-    actions[1]!.querySelector('summary')!.click();
+    await Promise.all([openAction(actions[0]!),openAction(actions[1]!)]);
     await flush();
     assert.equal(preview.textContent,'find_files(query="defi", directory="src", …)');
     assert.equal(actions[0]!.querySelector('.trace-shell')?.textContent,preview.textContent);
