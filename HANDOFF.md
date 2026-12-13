@@ -4,6 +4,8 @@
 
 Il candidato `6bda846e0c1f` dai sorgenti `ad3c393490df` ha superato 1496 test, 77 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-isolation-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `6bda846e0c1f` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Chromium e VS Code hanno verificato l’espansione da 24 a 25 azioni, la chiusura a fine turno e la creazione di una chat senza gli allegati della precedente. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+
 Durante il lavoro **Passaggi** cresce insieme alla chat. Alla fine del turno le azioni si richiudono e si possono riaprire singolarmente. La graffetta associa i file alla conversazione. Le altre chat escludono questi allegati da bozze, selettore e contesto automatico. I rami conservano i riferimenti dei messaggi copiati. Per riusare i propri documenti nel progetto si usa **Conoscenza**. I test hanno usato dati di prova e provider simulati.
 
 **13 dicembre 2026 · Azioni espandibili in diretta**

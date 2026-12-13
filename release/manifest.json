@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T11:48:41+00:00",
+  "generatedAt": "2026-12-13T11:52:04+00:00",
   "revision": "ad3c393490df1330e44ef91bbf3967f3eea1b0d9",
   "qualificationRevision": "ad3c393490df1330e44ef91bbf3967f3eea1b0d9",
   "sourceRevision": "ad3c393490df1330e44ef91bbf3967f3eea1b0d9",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-chat-isolation-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "da6f4cfdc4c4f1bad82c3c7b4d16ea0055481c607eb598d5f693cca8a8821b0c",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -130,10 +130,13 @@
   "artifactPublication": {
     "sourceCommit": "ad3c393490df1330e44ef91bbf3967f3eea1b0d9",
     "status": "qualified",
-    "runtimeArtifactDigest": "6bda846e0c1fcacc9deb49661c80bd43aececf76b9c7f333392fdcf3418212a6"
+    "runtimeArtifactDigest": "6bda846e0c1fcacc9deb49661c80bd43aececf76b9c7f333392fdcf3418212a6",
+    "commit": "e8a234f93e4058a2ab8247b4787e900f27ff196b"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "e8a234f93e4058a2ab8247b4787e900f27ff196b",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49105861350"
   },
   "qualificationScope": "conversation-file-isolation-and-live-steps",
   "historicalOperationalConfiguration": {
