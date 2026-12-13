@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-13T12:48:13+00:00",
+  "generatedAt": "2026-12-13T13:13:32+00:00",
   "revision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
   "qualificationRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
   "sourceRevision": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-local-web-2026-12-13/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -83,7 +83,7 @@
     "Legacy actions display only captured fields. Large results are bounded and marked. Chat previews use authorized raster attachments or validated embedded assistant images. External links are never auto-fetched.",
     "Historical calls may lack selectors or argv. The UI distinguishes proposed commands from execution receipts and does not synthesize missing commands. Output appears as soon as reported by the provider or runner.",
     "Unscoped files uploaded by older clients remain available to their owner. Automatic context and the picker require a message reference for those files. Files explicitly uploaded to Knowledge are project documents for that owner.",
-    "Reasoning settings reflect each installed model and engine. Seven live local chat models called a test function. Live public web search was checked on Qwen4 GPU. The desktop check ran on Linux."
+    "Reasoning settings reflect each installed model and engine. Seven live local chat models called a test function. Each of the seven local chat routes searched the web and retrieved a public page in a diagnostic conversation. This does not guarantee every site or every tool call. The desktop check ran on Linux."
   ],
   "priorArchive": {
     "historical": true,
@@ -131,10 +131,13 @@
   "artifactPublication": {
     "sourceCommit": "4cc0042a30b30a715c130dc8fb288dee77b9ba86",
     "status": "qualified",
-    "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58"
+    "runtimeArtifactDigest": "5953a6542da9b06405348b43c672c0244d0f7ac1cb5da8c1d01b0096bd209e58",
+    "commit": "dd6819115230c9e0c419c1b491c3e02e18499383"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "dd6819115230c9e0c419c1b491c3e02e18499383",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49111533026"
   },
   "qualificationScope": "local-web-repair-and-cold-launch",
   "historicalOperationalConfiguration": {

@@ -73,6 +73,8 @@ Nel composer scegli un modello o lascia **Modello automatico**. Con **Se il mode
 
 Per scegliere **Qwen4 35B A3B · RTX 3090**, cerca **Server-Prod-GPU** tra i modelli locali. Con **Modello automatico**, il team usa Qwen4 come base per la chat e lo preferisce per pianificare le missioni. Una scelta esplicita ha la precedenza. Se un altro modello sta usando la RTX 3090, la richiesta a Qwen4 può restare in coda. [Configurazione e coda di Qwen4](PROFILI-TEAM.md#predefinito-delle-conversazioni)
 
+Per regolare il ragionamento in Web e VS Code, scegli un modello locale specifico. Apri **Ragionamento** sotto il messaggio e seleziona il livello. Qwen4 35B parte da **Basso** e offre anche **Nessuno**, **Alto** ed **Extra alto**. [Livelli e finestre di contesto dei modelli locali](PROFILI-TEAM.md#ragionamento-e-strumenti-dei-modelli-locali)
+
 <a id="cercare-sul-web-dalla-chat"></a>
 <a id="chat"></a>
 <a id="rami"></a>

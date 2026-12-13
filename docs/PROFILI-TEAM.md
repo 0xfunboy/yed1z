@@ -225,6 +225,36 @@ Il provider `cuda-qwen4` usa il nodo `aireward` e dichiara
 Il servizio `yed1z-cuda-admission.service` gestisce il cambio di modello
 sulla RTX 3090. Il vecchio servizio CPU e il relativo tunnel sono disattivati.
 
+### Ragionamento e strumenti dei modelli locali
+
+In chat scegli un modello specifico e apri **Ragionamento** sotto il messaggio.
+Il livello iniziale è **Basso**. Seleziona **Nessuno** per disattivarlo.
+La scelta vale anche per le chiamate dopo una lettura, una ricerca o un altro
+strumento. I livelli dipendono dal motore installato sulla macchina.
+
+| Modello | Macchina | Livelli oltre a Nessuno e Basso | Contesto in token |
+|---|---|---|---:|
+| Qwen4 35B A3B | Server-Prod-GPU | Alto, Extra alto | 32.768 |
+| Qwen 3.8 | Server-Prod-GPU | Medio, Extra alto | 131.072 |
+| GLM 5.3 Flash, entrambe le varianti | Server-Prod-GPU | Alto, Massimo | 131.072 |
+| DeepSeek V4.1 Flash | Server-Prod-GPU | Alto, Massimo | 131.072 |
+| Qwen Gufo | Dual Strix | Medio, Extra alto | 196.608 |
+| DeepSeek V4.1 Flash | Dual Strix | Medio, Alto, Extra alto | 131.072 |
+
+Per verificare una ricerca, apri **Attività** e controlla le fonti effettivamente
+lette. I permessi della conversazione continuano a valere per ogni strumento.
+L’encoder locale serve alla ricerca vettoriale e non compare tra i modelli di chat.
+
+### Cambio del modello su Dual Strix
+
+Qwen Gufo e DeepSeek usano la stessa coppia di GPU. Il passaggio a DeepSeek a freddo può richiedere più di due minuti. Se chiudi la chat dopo l’avvio del cambio, YED1Z aspetta che il nodo confermi l’esito e rilascia le risorse. Una richiesta annullata non avvia la generazione al termine del cambio.
+
+Se il selettore segnala una risorsa in quarantena, controlla l’operazione indicata nella gestione dei modelli. Prima di riconciliare, verifica l’esito sui due nodi e che il processo incaricato del cambio sia terminato. Un modello in standby è selezionabile. Un esito ancora incerto richiede una verifica.
+
+Sul cluster del team, il lanciatore locale di DeepSeek avvia i due processi originali in parallelo. Quando il coordinatore è in ascolto su loopback, il lanciatore collega il secondo processo via SSH sulla rete Ethernet privata con verifica della chiave host. Il canale termina con il processo remoto. L’inoltro riguarda lo scambio dei dati tra le GPU durante l’inferenza di DeepSeek. Il trasporto di Qwen resta invariato.
+
+Il lanciatore è una configurazione dei nodi, separata da WebApp e VSIX. Per il ripristino, attendi che la coppia sia libera, verifica le ricevute e torna a Qwen tramite il gestore. Con il blocco di commutazione acquisito, ripristina la copia privata di `cluster-model` precedente all’intervento. Ricontrolla il collegamento Thunderbolt prima di riutilizzarlo per DeepSeek.
+
 ### Collaudo dell’orchestratore CPU del 7 dicembre 2026
 
 Il motore CPU su aireward usava llama.cpp `b13046`, il GGUF `Q4_K_M`

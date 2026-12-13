@@ -4,6 +4,10 @@
 
 Il candidato `5953a6542da9` dai sorgenti `4cc0042a30b3` ha superato 1511 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-web-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `5953a6542da9` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Dopo il riavvio sono stati ricontrollati i profili di tutti e sette i modelli, il ragionamento e gli strumenti di Qwen4, oltre al catalogo e alle risposte JSON e SSE dell’alias pubblico Qwen con accesso del proprietario. Le associazioni delle chiavi sono invariate. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+
+Tutti e sette i modelli di chat hanno completato una ricerca web e letto almeno una pagina in conversazioni di prova. Dopo il riavvio esterno di Server-Prod-GPU la RTX 3090 è tornata operativa con il driver 595.112.07. Il collegamento Thunderbolt ha registrato errori in ricezione. DeepSeek su Dual Strix usa i binari originali e scambia i dati tra le GPU via SSH sulla rete Ethernet privata. Questa modifica riguarda solo il lanciatore dei nodi. La verifica copre la richiesta riprodotta, senza un collaudo a contesto pieno.
+
 La chat locale tiene conto della coda e del caricamento a freddo. Quando il modello chiama la lettura web con argomenti vuoti, il tentativo di correzione richiede un solo selettore valido. Una proposta vuota non autorizza alcuna lettura. Il pacchetto VSIX rimane identico alla pubblicazione precedente perché la correzione riguarda il coordinator.
 
 **13 dicembre 2026 · Modelli locali e file interessati**
