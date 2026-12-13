@@ -1545,7 +1545,8 @@ test('rewriting a request replaces the visible suffix and retains the original a
   assert.equal(updated.messages.length, 4);
   assert.match(prompts.at(-1)!, /Mantieni il prefisso 4821/u);
   assert.match(prompts.at(-1)!, /Richiesta aggiornata 8739/u);
-  assert.doesNotMatch(prompts.at(-1)!, /6852|2643/u);
+  // Attachment identifiers can also contain these digits inside a hex string.
+  assert.doesNotMatch(prompts.at(-1)!, /\b(?:6852|2643)\b/u);
   assert.equal(f.app.store.require<Run>('run', original.id).goal, original.goal);
   const archive = f.app.store.all<{id:string; messages:Conversation['messages']}>('conversation-rewrite');
   assert.deepEqual(archive[0]?.messages, current.messages.slice(2));
