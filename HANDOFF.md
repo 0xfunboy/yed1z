@@ -1,10 +1,16 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**13 dicembre 2026 · Modelli locali e file interessati**
+
+Il candidato `9db41b531069` dai sorgenti `a68767c2d21f` ha superato 1509 test, 78 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-models-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Dual Strix mantiene prenotati entrambi i nodi durante un cambio già avviato anche se la chat viene annullata. Un esito incerto richiede la riconciliazione. Le chat dei sette modelli locali offrono i livelli del rispettivo motore. Qwen4 35B usa **Basso** come impostazione iniziale. I test reali hanno verificato una funzione di prova su ciascun modello e una ricerca web con Qwen4. DeepSeek su Dual Strix usa una finestra di 131.072 token. **File interessati** elenca tutte le modifiche senza gruppi intermedi.
+
 **13 dicembre 2026 · Passaggi e allegati della chat**
 
 Il candidato `6bda846e0c1f` dai sorgenti `ad3c393490df` ha superato 1496 test, 77 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-isolation-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `6bda846e0c1f` è attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Chromium e VS Code hanno verificato l’espansione da 24 a 25 azioni, la chiusura a fine turno e la creazione di una chat senza gli allegati della precedente. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
+Il runtime `6bda846e0c1f` era attivo sul servizio locale, sul sito, sull’API e sul dominio di inferenza. Chromium e VS Code hanno verificato l’espansione da 24 a 25 azioni, la chiusura a fine turno e la creazione di una chat senza gli allegati della precedente. Il VSIX installato su 01-EVO-X3 è stato avviato e ricaricato in un profilo Linux isolato. Le finestre già aperte caricano la versione aggiornata al ricaricamento.
 
 Durante il lavoro **Passaggi** cresce insieme alla chat. Alla fine del turno le azioni si richiudono e si possono riaprire singolarmente. La graffetta associa i file alla conversazione. Le altre chat escludono questi allegati da bozze, selettore e contesto automatico. I rami conservano i riferimenti dei messaggi copiati. Per riusare i propri documenti nel progetto si usa **Conoscenza**. I test hanno usato dati di prova e provider simulati.
 

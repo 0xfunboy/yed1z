@@ -7054,6 +7054,14 @@ fieldset.choice-panel {
   padding: 9px 10px; border: 1px solid transparent; border-inline-start-width: 2px; background: transparent;
 }
 .model-choice-dialog .model-option + .model-option { border-block-start-color: var(--picker-divider); }
+#app .model-choice-dialog .model-option.switch-blocked:disabled { opacity: 1; color: var(--muted); }
+.model-choice-dialog .switch-blocked .model-choice-detail { color: var(--amber); }
+.model-switch-notice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--room-gap);
+  padding: 9px 10px; background: var(--raised); border-block-start: 1px solid var(--picker-divider);
+}
+.model-switch-notice > p { flex: 1 1 240px; min-inline-size: 0; margin: 0; }
+.model-switch-notice > .button { flex: 1 0 auto; max-inline-size: 100%; }
 #app .model-choice-dialog .model-option:not(:disabled):hover { background: var(--hover); }
 #app .model-choice-dialog .model-option.selected {
   border-color: var(--picker-divider); border-inline-start-color: var(--accent); background: var(--room-selection, var(--raised));
@@ -7190,7 +7198,7 @@ fieldset.choice-panel {
   margin: 0; padding: 7px var(--message-section-gutter); background: var(--raised); font-size: 12px;
 }
 .turn-files > summary:hover, .message-evidence > .turn-files > summary:hover { background: var(--hover); }
-.message-evidence > .turn-files > :is(.turn-file-line, .turn-file-diff, .turn-files-more) {
+.message-evidence > .turn-files > :is(.turn-file-line, .turn-file-diff) {
   padding-inline: var(--message-section-gutter);
 }
 .message-activity-panel > .chat-failure {
@@ -7351,9 +7359,8 @@ fieldset.choice-panel {
 .turn-file-kind { color: var(--muted); font-size: .8rem; }
 .turn-file-kind.created { color: var(--good, var(--text)); }
 .turn-file-diff, .turn-files > .turn-file-line { border-block-start: 1px solid var(--line); }
-.turn-file-diff > summary, .turn-files-more > summary { cursor: pointer; overflow-wrap: anywhere; }
+.turn-file-diff > summary { cursor: pointer; overflow-wrap: anywhere; }
 .turn-file-diff > summary > .turn-file-line { display: inline-flex; max-width: calc(100% - 1.5em); vertical-align: middle; }
-.turn-files-more > summary { padding-block: .35rem; font-size: .86rem; }
 .web-source-excerpt { margin: .25em 0; color: var(--muted); line-height: 1.45; }
 
 .trace-diff-quote { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.4rem; }

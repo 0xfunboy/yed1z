@@ -576,6 +576,19 @@ function engineModelStatus(row) {
 }
 
 // src/adapters/lifecycle.ts
+function lifecycleWindow(request, milliseconds, control) {
+  const deadline = AbortSignal.timeout(milliseconds);
+  const execution = control?.shutdown ? AbortSignal.any([deadline, control.shutdown]) : deadline;
+  const preflight = AbortSignal.any([request, execution]);
+  return {
+    preflight,
+    dispatch() {
+      preflight.throwIfAborted();
+      control?.onDispatch();
+      return control ? execution : preflight;
+    }
+  };
+}
 function url(value2) {
   let parsed;
   try {
@@ -617,6 +630,16 @@ var LifecycleNotAdmitted = class extends AdapterError {
     this.code = code;
   }
 };
+async function checkRefusal(response, signal, operationId) {
+  if (!operationId || ![409, 423, 503].includes(response.status)) {
+    await response.body?.cancel();
+    return;
+  }
+  const result = record(await readJSON(response, signal, 65536));
+  const error = record(result.error), code = String(error.code);
+  if (result.admitted === false && result.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+    throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
+}
 async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
   const response = await pinnedFetch(new URL("/health", target), { headers: auth(secret), signal });
   if (!response.ok) {
@@ -677,13 +700,14 @@ async function waitEngineReady(spec, signal, onStatus = () => {
   }
 }
 async function ensureHttpEngine(spec, signal, onStatus = () => {
-}) {
+}, control) {
   url(spec.modelsUrl);
   expected(spec);
   const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
   const serialized = JSON.stringify(spec.body ?? {});
   if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const window = lifecycleWindow(signal, timeout(spec), control);
+  let scoped = window.preflight;
   try {
     onStatus("checking");
     if (await isEngineReady(spec, scoped)) {
@@ -699,14 +723,10 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-revision": String(spec.residency.revision),
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      scoped = window.dispatch();
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        if ((spec.nodeProtocol || spec.residency) && [409, 423, 503].includes(response.status)) {
-          const result = record(await readJSON(response, scoped, 65536));
-          const error = record(result.error), code = String(error.code);
-          if (result.admitted === false && result.operationId === headers["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
-            throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
-        } else await response.body?.cancel();
+        await checkRefusal(response, scoped, headers["x-yed1z-job-id"]);
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
       if (response.status !== 204) {
@@ -720,7 +740,8 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     }
     await waitEngineReady(spec, scoped, onStatus);
   } catch (error) {
-    signal.throwIfAborted();
+    if (scoped === window.preflight) signal.throwIfAborted();
+    control?.shutdown?.throwIfAborted();
     if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
     throw error;
   }
@@ -731,14 +752,15 @@ function lifecycleSecret(name) {
   if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
   return value2;
 }
-async function stopStrataEngine(spec, signal, legacySecret) {
+async function stopStrataEngine(spec, signal, legacySecret, control) {
   const stop = url(spec.url), health = url(spec.healthUrl);
-  const scope = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
+  const window = lifecycleWindow(signal, 3e4, control);
   const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
-  const headers = spec.nodeProtocol ? await nodeHeaders(stop, secret, scope, spec.operationId) : {};
+  const headers = spec.nodeProtocol ? await nodeHeaders(stop, secret, window.preflight, spec.operationId) : {};
+  const scope = window.dispatch();
   const response = await pinnedFetch(stop, { method: "POST", headers: { "content-type": "application/json", ...auth(secret), ...headers }, body: "{}", signal: scope });
   if (!response.ok) {
-    await response.body?.cancel();
+    await checkRefusal(response, scope, headers["x-yed1z-job-id"]);
     throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
   }
   const acknowledged = record(await readJSON(response, scope, 65536));

@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 752459,
-      "sha256": "a79ce65a2a0911f4a7f9f2a33870287d99c0aa085ccc1537dca24b745d6cc6be"
+      "bytes": 754550,
+      "sha256": "bb8bc08bcd958640610d313a5fe8091525c132b70dc70673af953351324213c0"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -52,8 +52,8 @@
     },
     {
       "name": "node-bridge.mjs",
-      "bytes": 81680,
-      "sha256": "149f3b71a26123457438a1ab83d27096983334f3ec58fa66d02010ff43e23d2c"
+      "bytes": 82391,
+      "sha256": "2e7aaf824a9713cc027fab807d9aa8678341ea48978ee4dbbf39cf9265391d13"
     },
     {
       "name": "runner.mjs",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 2359504,
-      "sha256": "1cae2407089636c226921dfb704cb96e22778c53dfcc7b0ae0457d375477c88c"
+      "bytes": 2363711,
+      "sha256": "fb92b5819bf2ae78a478695a25a844e363f742e9c7b6d3addc1fcce462f3f0e7"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1626438,
-      "sha256": "774c7f32552db2167bcc6a3ec0ce08bc90d6abbcfd8caf3b303be0717073dfa3"
+      "bytes": 1630742,
+      "sha256": "52ec336b0c542a780b112e80fc2d592df76a8e561f01271a4e8d6db6224a44b8"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "a5717cb6ee2f62823f533b206b085d5420108dfb13328a4a9bed83eb19114311"
+      "sha256": "bb86f42eb8134565366c0659fbfa5a59479c94039de2269715b2ac5e7fe5c363"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 322155,
-      "sha256": "06191e26a5d7964e00ad117929bef83d59dca3746f13afe219218445c95587d7"
+      "bytes": 322574,
+      "sha256": "5c1c50a52bed2dcde17f6076e2a3a3d247982ef0ffa4c80a33756c1928e7efc4"
     }
   ],
-  "artifactDigest": "6bda846e0c1fcacc9deb49661c80bd43aececf76b9c7f333392fdcf3418212a6",
+  "artifactDigest": "9db41b53106959474467ed931879c087b8b32f35ca1e1509c1b3218de3925d05",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

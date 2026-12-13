@@ -6410,12 +6410,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       image: "models",
       destination: "models",
       action: c("Apri il catalogo", "Open the catalog"),
-      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby",
+      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby quarantena quarantine",
       summary: c("Il catalogo riunisce le rotte visibili alla tua identit\xE0. Una rotta abbina modello, provider e account.", "The catalog brings together the routes your identity can access. A route pairs a model with a provider and account."),
       steps: [
         c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
         c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
         c("Per un modello locale cerca il nome del server che vedi in Home. I modelli CPU e GPU della stessa macchina sono raggruppati insieme. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the server name shown in Home. CPU and GPU models on the same machine are grouped together. Dual Strix lists models that need both nodes. The project folder can be on another server."),
+        c("Se nel selettore compare \xABIn quarantena\xBB, il cambio di modello ha un esito incerto. Un operatore pu\xF2 aprire \xABOperazioni sui modelli\xBB dal gruppo bloccato. Prima di riconciliare deve verificare sia lo stato del motore sia il termine del processo precedente.", "If the picker says \u201CQuarantined\u201D, the outcome of a model switch is uncertain. An operator can open \u201CModel operations\u201D from the affected group. Before reconciling, verify the engine state and confirm that the previous process has stopped."),
         c("Apri Dettagli per distinguere le prove di accesso dalle capacit\xE0 dichiarate. In Impostazioni e stime di routing puoi modificare nome, finestra di contesto e capacit\xE0, se autorizzato. Attiva le stime solo se conosci costo e velocit\xE0, poi seleziona Salva impostazioni.", "Open Details to distinguish access checks from declared capabilities. With permission, use Routing settings and estimates to edit the name, context window and capabilities. Enable estimates only if you know the cost and speed, then choose Save settings."),
         c("Scegli la rotta in base al lavoro. Puoi usare modelli locali o cloud secondo le capacit\xE0 e i permessi della rotta. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. You can use local or cloud models according to the route\u2019s capabilities and permissions. To refresh the list, open the account in Accounts and connections and check its catalog.")
       ],
@@ -6650,16 +6651,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Parlare con l\u2019orchestratore", "Talk to the orchestrator"),
       destination: "control",
       action: c("Apri la conversazione", "Open the conversation"),
-      keywords: "chat modello thread composer greeting chat Auto mission attachments allegati branch ramo",
+      keywords: "chat modello thread composer greeting chat Auto mission attachments allegati branch ramo ragionamento reasoning thinking ricerca web strumenti tools",
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
+        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. \xABPassaggi\xBB mostra gli aggiornamenti pubblici e le azioni osservate.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Steps shows public updates and observed actions."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
         c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
-        c("Per cercare fonti pubbliche, chiedi la ricerca direttamente in chat. La risposta separa testo, Attivit\xE0, file modificati e fonti. Le approvazioni in attesa compaiono accanto al campo di scrittura.", "To find public sources, ask for a search directly in chat. The reply separates the text, Activity, changed files and sources. Pending approvals appear next to the composer.")
+        c("Per una ricerca scrivi in chat \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri le fonti della risposta per verificare i link e controlla le chiamate agli strumenti in Attivit\xE0.", "For a search, ask \u201CSearch the web for the Node.js documentation\u201D in chat. With a local model, YED1Z retrieves public sources for the model. Open the sources in the reply to check the links and inspect tool calls in Activity.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
     },
@@ -13166,14 +13168,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       return row;
     }
-    for (const change of observations.slice(0, 5)) panel.append(file(change));
-    if (observations.length > 5) {
-      const more = ui.el("details", "turn-files-more");
-      more.dataset.traceKey = "more-files";
-      more.append(ui.el("summary", "", (en ? "More changes" : "Altre modifiche") + ` (${observations.length - 5})`));
-      for (const change of observations.slice(5)) more.append(file(change));
-      panel.append(more);
-    }
+    for (const change of observations) panel.append(file(change));
     if (truncated) panel.append(ui.el("small", "fine-print", en ? "Partial list from the execution receipt." : "Elenco parziale dalla ricevuta di esecuzione."));
     for (const [id, commit] of candidates) panel.append(ui.button(
       [en ? "Open candidate diff" : "Apri diff del candidato", commit].filter(Boolean).join(" \xB7 "),
@@ -14992,6 +14987,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     deliveryState;
     deliveriesExpanded = false;
     drafts = /* @__PURE__ */ new Map();
+    // Only the active route is synced. Keep other choices while comparing models in one unsent draft.
+    draftEfforts = /* @__PURE__ */ new Map();
     draftSync;
     draftTimer;
     draftTimerKey;
@@ -15529,7 +15526,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const { value } = event.currentTarget;
         const route = this.route(this.routeId);
         if (this.automaticModel || !route || !this.projectId || !this.canWrite || this.readingSharedChat) return;
-        if (value && !route.supportedReasoningEfforts?.includes(value)) return;
+        if (value && !this.reasoningLevels(route).includes(value)) return;
         const current = this.drafts.get(this.routingKey);
         this.drafts.set(this.routingKey, { text: "", attachmentIds: [], ...current, routeId: route.id, reasoningEffort: value || null });
         this.saveDraft();
@@ -17726,6 +17723,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     forgetDraft(key) {
       this.routingOverrides.delete(key);
+      this.draftEfforts.delete(key);
       this.drafts.delete(key);
       if (this.draftTimerKey === key) {
         clearTimeout(this.draftTimer);
@@ -18621,7 +18619,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get canConfigureNextMission() {
       return this.operator && !!this.project && !this.sending && !this.readingSharedChat;
     }
-    reasoningLabel(level) {
+    reasoningLevels(route) {
+      const levels = [...new Set(route?.supportedReasoningEfforts ?? [])];
+      return route?.reasoningEffortFormat === "toggle" ? levels.filter((level) => level === "none" || level === "low") : levels;
+    }
+    reasoningLabel(level, route) {
+      if (route?.reasoningEffortFormat === "toggle") {
+        if (level === "none") return this.english ? "Off" : "Disattivato";
+        if (level === "low") return this.english ? "On" : "Attivo";
+      }
       const labels2 = {
         none: ["Nessuno", "None"],
         minimal: ["Minimo", "Minimal"],
@@ -18635,18 +18641,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     reasoningPreference(route) {
       const draft = this.drafts.get(this.routingKey);
-      const preferred = draft?.routeId === route.id && draft.reasoningEffort !== void 0 ? draft.reasoningEffort : this.conversation?.messages.findLast((message) => message.role === "user" && message.routeId === route.id)?.reasoningEffort;
-      return preferred === null || preferred && route.supportedReasoningEfforts?.includes(preferred) ? preferred : void 0;
+      const saved = this.draftEfforts.get(this.routingKey);
+      const preferred = draft?.routeId === route.id && draft.reasoningEffort !== void 0 ? draft.reasoningEffort : saved?.has(route.id) ? saved.get(route.id) : this.conversation?.messages.findLast((message) => message.role === "user" && message.routeId === route.id)?.reasoningEffort;
+      return preferred === null || preferred && this.reasoningLevels(route).includes(preferred) ? preferred : void 0;
     }
     updateReasoningSelect(route, guide) {
-      const levels = this.automaticModel ? [] : [...new Set(route?.supportedReasoningEfforts ?? [])];
+      const levels = this.automaticModel ? [] : this.reasoningLevels(route);
       const wrapper = this.q("#effort-control");
       const select = this.q("#reasoning-effort");
       wrapper.hidden = !this.project || !levels.length;
       select.disabled = wrapper.hidden || !this.canWrite || this.readingSharedChat || this.sending || guide;
       if (wrapper.hidden || !route) return;
       const defaultEffort = defaultReasoningEffort(route);
-      const signature = JSON.stringify([levels, defaultEffort, this.english]);
+      const signature = JSON.stringify([levels, defaultEffort, route.reasoningEffortFormat, this.english]);
       if (select.dataset.options !== signature) {
         wrapper.querySelector("label").textContent = this.english ? "Reasoning" : "Ragionamento";
         const option = (level, label) => {
@@ -18656,7 +18663,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         };
         select.replaceChildren(
           ...defaultEffort ? [] : [option("", this.english ? "Default" : "Predefinito")],
-          ...levels.map((level) => option(level, this.reasoningLabel(level)))
+          ...levels.map((level) => option(level, this.reasoningLabel(level, route)))
         );
         prepareSelectLabel(select);
         select.dataset.options = signature;
@@ -22871,6 +22878,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.taskProgress.clear();
       this.telemetryHistory.clear();
       this.drafts.clear();
+      this.draftEfforts.clear();
       this.routingOverrides.clear();
       this.searchResults = void 0;
       this.searchQuery = "";
@@ -23621,6 +23629,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (this.shortcutProvider) this.modelDialog(void 0, void 0, this.shortcutProvider, origin);
       else this.connectionDialog(void 0, void 0, origin);
     }
+    localReasoningDetail(model) {
+      if (!this.reasoningLevels(model).length || inferenceOrigin(this.provider(model.providerId)) !== "local") return;
+      return model.reasoningEffortFormat === "toggle" ? this.english ? "Reasoning on/off" : "Ragionamento attivabile" : this.english ? "Adjustable reasoning" : "Ragionamento regolabile";
+    }
+    appendSwitchNotice(group) {
+      if (!group.querySelector(".model-option.switch-blocked")) return;
+      const notice = this.el("div", "model-switch-notice");
+      notice.append(this.el("p", "fine-print", this.english ? "An operator must verify the last model switch and confirm the previous process has stopped." : "Un operatore deve verificare l\u2019esito del cambio di modello e confermare che il processo precedente sia terminato."));
+      if (this.operator) {
+        const review = this.button(this.t("Operazioni sui modelli"), () => this.lifecycleDialog(), { className: "button small subtle", icon: "layers" });
+        review.dataset.modelKey = "switch:" + group.dataset.modelSection;
+        review.setAttribute("aria-haspopup", "dialog");
+        notice.append(review);
+      }
+      group.append(notice);
+    }
     modelDialog(task, accountId, providerFilter, origin) {
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
       const { dialog, body } = this.modal(
@@ -23976,13 +24000,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             head.append(this.el("strong", "model-choice-name", directory.modelLabel(model, name)), tags);
             text.append(head);
             const profile = this.data?.teamModels?.[model.id];
-            const facts = [reason || (inactive ? this.english ? "Disabled in YED1Z \xB7 reported by the provider" : "Disattivato in YED1Z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            const availability = this.availability(model.id, !task);
+            const blockedSwitch = availability?.lifecycleUncertain && reason === availability.reason;
+            if (blockedSwitch) option.classList.add("switch-blocked");
+            const facts = [blockedSwitch ? this.english ? "Quarantined" : "In quarantena" : reason || (inactive ? this.english ? "Disabled in YED1Z \xB7 reported by the provider" : "Disattivato in YED1Z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
             if (profile) facts.unshift(this.teamModelDetail(profile));
             const installation = directory.connectionDetail(model);
             if (installation) facts.unshift(installation);
             if (account?.teamSubscription) facts.push(this.english ? "Team subscription" : "Abbonamento del team");
             else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
-            const availability = this.availability(model.id, !task);
+            const effort = this.localReasoningDetail(model);
+            if (effort && !option.disabled) facts.push(effort);
             if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
             else if (!inactive && !reason && (availability?.status === "busy" || availability?.status === "cooldown")) facts.push(availability.reason);
             text.append(this.el("small", "model-choice-detail", facts.join(" \xB7 ")));
@@ -23997,6 +24025,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const { group, heading } = pickerGroup(section);
             heading.append(this.inferenceBadge(inferenceOrigin(provider)));
             for (const item of items) group.append(row(item));
+            this.appendSwitchNotice(group);
             list.append(group);
           }
           if (historical.length) {
@@ -24126,7 +24155,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const access = this.account(model.accountId)?.accessPolicy;
             const blocked = access?.permissions.interactive === false ? access.reason : report?.reason;
             if (!choice.compatible && !chatAccess) facts.push(compatibilityReason(automaticChoices[0]?.model ?? model) ?? this.nativeWorkspaceReason());
-            else if (option.disabled && !needsAccessChoice && blocked) facts.push(blocked);
+            else if (option.disabled && report?.lifecycleUncertain && blocked === report.reason) {
+              option.classList.add("switch-blocked");
+              facts.push(this.english ? "Quarantined" : "In quarantena");
+            } else if (option.disabled && !needsAccessChoice && blocked) facts.push(blocked);
             else if (needsAccessChoice) {
               const automaticAccounts = automaticChoices.reduce((sum, item) => sum + item.eligibleAccounts, 0);
               if (automaticAccounts) facts.push(this.english ? `${automaticAccounts} automatic accounts` : `${automaticAccounts} account automatici`);
@@ -24143,6 +24175,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               if (availability.busy) facts.push(this.t("Occupato"));
               if (availability.queue) facts.push(this.t`${availability.queue} in coda`);
             } else if (local) {
+              const effort = this.localReasoningDetail(model);
+              if (effort && !option.disabled) facts.push(effort);
               if (choice.busy) facts.push(this.t("Occupato"));
               else if (report?.status === "cooldown") facts.push(report.reason);
               else if (option.disabled) facts.push(this.t("Al momento non disponibile"));
@@ -24178,6 +24212,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             });
             group.append(option);
           }
+          this.appendSwitchNotice(group);
         }
         for (const group of teamCloud) {
           const { group: section, heading } = pickerGroup({ id: group.id, title: group.label, order: 0 });
@@ -24448,8 +24483,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const identifier = this.el("dd");
       identifier.append(this.el("code", "", model.model));
       identity.append(this.el("dt", "", this.t("Modello")), identifier);
-      if (model.supportedReasoningEfforts?.length) {
-        identity.append(this.el("dt", "", this.t("Ragionamento")), this.el("dd", "", model.supportedReasoningEfforts.map((level) => this.reasoningLabel(level)).join(", ")));
+      const efforts = this.reasoningLevels(model);
+      if (efforts.length) {
+        identity.append(this.el("dt", "", this.t("Ragionamento")), this.el("dd", "", efforts.map((level) => this.reasoningLabel(level, model)).join(", ")));
       }
       body.append(identity);
       const health = this.el("div");
@@ -24608,7 +24644,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         body.append(this.info(this.t("Nessuna commutazione registrata.")));
         return;
       }
-      for (const operation of list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      for (const operation of list.sort((a, b) => Number(b.state === "uncertain") - Number(a.state === "uncertain") || b.createdAt.localeCompare(a.createdAt))) {
         const card = this.el("article", "card lifecycle-card");
         const status = { running: this.t("In corso"), completed: this.t("Completata"), uncertain: this.t("Da riconciliare"), not_applied: this.t("Non applicata"), rolled_back: this.t("Ripristinata") }[operation.state];
         card.append(this.el("h3", "", `${this.provider(operation.providerId)?.label ?? operation.providerId} \xB7 ${status}`), this.el("p", "fine-print", `${this.dateTime(operation.createdAt)} \xB7 ${operation.resources.join(" \xB7 ")}`));
@@ -24990,7 +25026,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;
         const draft = this.drafts.get(draftKey);
-        if (draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) this.drafts.delete(draftKey);
+        if (draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) {
+          this.drafts.delete(draftKey);
+          this.draftEfforts.delete(draftKey);
+        }
         if (viewing() && run && (!mission || intent.mode === "mission")) {
           this.runId = run.id;
           this.taskId = "";
@@ -25068,6 +25107,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.draftSync = new DraftSync(this.api, (key, draft) => {
         if (epoch !== this.identityEpoch || this.disposed) return;
         const legacy = this.data?.workbenchFeatures?.turnWorkspaceBinding && !draft.expectedWorkspace && (draft.text || draft.attachmentIds.length);
+        this.draftEfforts.delete(key);
         this.drafts.set(key, legacy ? { ...draft, expectedWorkspace: "unverified" } : draft);
         if (this.data?.workbenchFeatures?.personalPicker) {
           if (draft.routing) this.routingOverrides.set(key, structuredClone(draft.routing));
@@ -25115,7 +25155,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const card = this.el("section", "draft-version");
         const model = this.route(draft.routeId);
         const info = [!draft.routeId || draft.routing?.intentRouting ? this.t("Modello automatico") : this.inferenceModelLabel(model) || draft.routeId];
-        if (draft.reasoningEffort) info.push(this.reasoningLabel(draft.reasoningEffort));
+        if (draft.reasoningEffort) info.push(this.t("Ragionamento") + " \xB7 " + this.reasoningLabel(draft.reasoningEffort, model));
         if (draft.routing) info.push(draft.routing.strategy === "pinned" ? this.t("Modello e account fissi") : draft.routing.accountSelection === "same-model" ? this.t("Stesso modello") : this.t("Alternativa autorizzata"));
         card.append(this.el("strong", "", title), this.el("p", "fine-print", info.join(" \xB7 ")));
         if (local.text || remote.text) {
@@ -25163,13 +25203,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const previous = this.drafts.get(key);
       if (!text && !this.selectedAttachments.length && !previous?.text && !previous?.attachmentIds.length && !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === void 0 && !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
       const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
+      if (previous?.routeId && previous.reasoningEffort !== void 0 && (previous.routeId !== this.routeId || this.automaticModel)) {
+        const efforts = this.draftEfforts.get(key) ?? /* @__PURE__ */ new Map();
+        efforts.set(previous.routeId, previous.reasoningEffort);
+        this.draftEfforts.set(key, efforts);
+      }
       const draft = { text, attachmentIds: this.selectedAttachments.map((item) => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
       this.draftSync?.change(key, draft);
       this.renderDraftConflict();
       if (this.drafts.size > 100) {
         const oldest = [...this.drafts.keys()].find((id) => id !== key && !this.draftSync?.conflictFor(id));
-        if (oldest) this.drafts.delete(oldest);
+        if (oldest) {
+          this.drafts.delete(oldest);
+          this.draftEfforts.delete(oldest);
+        }
       }
       if (this.draftTimer) {
         clearTimeout(this.draftTimer);

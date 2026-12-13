@@ -3361,6 +3361,19 @@ function engineModelStatus(row) {
 }
 
 // src/adapters/lifecycle.ts
+function lifecycleWindow(request, milliseconds, control) {
+  const deadline = AbortSignal.timeout(milliseconds);
+  const execution = control?.shutdown ? AbortSignal.any([deadline, control.shutdown]) : deadline;
+  const preflight = AbortSignal.any([request, execution]);
+  return {
+    preflight,
+    dispatch() {
+      preflight.throwIfAborted();
+      control?.onDispatch();
+      return control ? execution : preflight;
+    }
+  };
+}
 function url(value2) {
   let parsed;
   try {
@@ -3402,6 +3415,16 @@ var LifecycleNotAdmitted = class extends AdapterError {
     this.code = code;
   }
 };
+async function checkRefusal(response, signal, operationId) {
+  if (!operationId || ![409, 423, 503].includes(response.status)) {
+    await response.body?.cancel();
+    return;
+  }
+  const result2 = record(await readJSON(response, signal, 65536));
+  const error = record(result2.error), code = String(error.code);
+  if (result2.admitted === false && result2.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+    throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
+}
 async function observeResidencyFence(spec, groups, signal) {
   if (!spec.switchUrl || !spec.nodeProtocol) throw new AdapterError("Durable node admission required.");
   const secret = switchCredential(spec);
@@ -3503,13 +3526,14 @@ async function waitEngineReady(spec, signal, onStatus = () => {
   }
 }
 async function ensureHttpEngine(spec, signal, onStatus = () => {
-}) {
+}, control) {
   url(spec.modelsUrl);
   expected(spec);
   const switchUrl = spec.switchUrl ? url(spec.switchUrl) : void 0;
   const serialized = JSON.stringify(spec.body ?? {});
   if (Buffer.byteLength(serialized) > 32 * 1024) throw new AdapterError("Engine activation payload exceeds the limit.");
-  const scoped = AbortSignal.any([signal, AbortSignal.timeout(timeout(spec))]);
+  const window = lifecycleWindow(signal, timeout(spec), control);
+  let scoped = window.preflight;
   try {
     onStatus("checking");
     if (await isEngineReady(spec, scoped)) {
@@ -3525,14 +3549,10 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-revision": String(spec.residency.revision),
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      scoped = window.dispatch();
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
-        if ((spec.nodeProtocol || spec.residency) && [409, 423, 503].includes(response.status)) {
-          const result2 = record(await readJSON(response, scoped, 65536));
-          const error = record(result2.error), code = String(error.code);
-          if (result2.admitted === false && result2.operationId === headers2["x-yed1z-job-id"] && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
-            throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
-        } else await response.body?.cancel();
+        await checkRefusal(response, scoped, headers2["x-yed1z-job-id"]);
         throw new AdapterError(`Engine activation returned HTTP ${response.status}.`, response.status);
       }
       if (response.status !== 204) {
@@ -3546,7 +3566,8 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
     }
     await waitEngineReady(spec, scoped, onStatus);
   } catch (error) {
-    signal.throwIfAborted();
+    if (scoped === window.preflight) signal.throwIfAborted();
+    control?.shutdown?.throwIfAborted();
     if (scoped.aborted) throw new AdapterError("Engine activation exceeded its deadline.");
     throw error;
   }
@@ -3557,14 +3578,15 @@ function lifecycleSecret(name) {
   if (!value2 || value2.length < 24) throw new AdapterError("Credenziale lifecycle configurata assente o troppo corta.");
   return value2;
 }
-async function stopStrataEngine(spec, signal, legacySecret) {
+async function stopStrataEngine(spec, signal, legacySecret, control) {
   const stop2 = url(spec.url), health = url(spec.healthUrl);
-  const scope2 = AbortSignal.any([signal, AbortSignal.timeout(3e4)]);
+  const window = lifecycleWindow(signal, 3e4, control);
   const secret = configuredSecret(spec.secret ?? legacySecret, spec.secretEnv), healthSecret = configuredSecret(spec.healthSecret, spec.healthSecretEnv);
-  const headers2 = spec.nodeProtocol ? await nodeHeaders(stop2, secret, scope2, spec.operationId) : {};
+  const headers2 = spec.nodeProtocol ? await nodeHeaders(stop2, secret, window.preflight, spec.operationId) : {};
+  const scope2 = window.dispatch();
   const response = await pinnedFetch(stop2, { method: "POST", headers: { "content-type": "application/json", ...auth(secret), ...headers2 }, body: "{}", signal: scope2 });
   if (!response.ok) {
-    await response.body?.cancel();
+    await checkRefusal(response, scope2, headers2["x-yed1z-job-id"]);
     throw new AdapterError("Il nodo non ha accettato l\u2019arresto del motore.", response.status);
   }
   const acknowledged = record(await readJSON(response, scope2, 65536));
@@ -4527,22 +4549,32 @@ function validReasoningEffort(value2) {
 function supportsOperatorReasoning(provider) {
   return provider.kind === "openai-compatible" && localInferenceSource(provider);
 }
-function configuredReasoningEfforts(value2) {
+function configuredReasoningEfforts(value2, format) {
   assert(
     Array.isArray(value2) && value2.length <= compatibleEfforts.size && value2.every((level) => compatibleEfforts.has(level)),
     400,
     "REASONING",
     "Livelli non validi per il protocollo Chat Completions."
   );
+  if (format === "toggle") assert(
+    value2.every((level) => level === "none" || level === "low"),
+    400,
+    "REASONING",
+    "Il controllo attivo o disattivo accetta soltanto none e low."
+  );
   return [...new Set(value2)];
 }
 function reasoningEffortFormat(value2) {
-  assert(value2 === "chat-completions" || value2 === "template", 400, "REASONING", "Formato del ragionamento non valido.");
+  assert(value2 === "chat-completions" || value2 === "template" || value2 === "toggle", 400, "REASONING", "Formato del ragionamento non valido.");
   return value2;
 }
 function builtInLocalReasoning(provider, model) {
   if (!supportsOperatorReasoning(provider)) return;
-  if (provider.id === "strix-qwen" && model === "qwen38-uncensored-gufo")
+  if (provider.id === "cuda-qwen4" && model === "qwen4-35b-a3b-uncensored-gpu")
+    return { supportedReasoningEfforts: ["none", "low", "high", "xhigh"], reasoningEffortFormat: "template" };
+  if (provider.id === "cuda-glm" && ["glm-5.3-flash", "glm-5.3-flash-abliterated"].includes(model) || provider.id === "cuda-deepseek" && model === "deepseek-v4.1-flash")
+    return { supportedReasoningEfforts: ["none", "low", "high", "max"], reasoningEffortFormat: "chat-completions" };
+  if (provider.id === "strix-qwen" && model === "qwen38-uncensored-gufo" || provider.id === "cuda-qwen" && model === "qwen3.8-flash-next-iq3_s")
     return { supportedReasoningEfforts: ["none", "low", "medium", "xhigh"], reasoningEffortFormat: "chat-completions" };
   if (provider.id === "strix-deepseek" && model === "deepseek-v4.1-flash")
     return { supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh"], reasoningEffortFormat: "template" };
@@ -4558,9 +4590,23 @@ function validateReasoningSelection(route, value2) {
 }
 function reasoningDispatch(route, effort) {
   if (effort === void 0) return {};
+  if (route.reasoningEffortFormat === "toggle") return { enableThinking: effort !== "none" };
   if (route.reasoningEffortFormat === "template")
     return effort === "none" ? { enableThinking: false } : { templateReasoningEffort: effort, enableThinking: true };
   return { reasoningEffort: effort };
+}
+function templateGenerationOptions(route, options) {
+  if (route.reasoningEffortFormat !== "template" && route.reasoningEffortFormat !== "toggle") return options;
+  const { reasoningEffort, templateReasoningEffort, enableThinking, ...rest } = options;
+  const effort = templateReasoningEffort ?? reasoningEffort;
+  if (effort === void 0) return options;
+  assert(
+    enableThinking === void 0 || enableThinking === (effort !== "none"),
+    400,
+    "REASONING",
+    "Il livello selezionato e lo stato del ragionamento sono incompatibili."
+  );
+  return { ...rest, ...reasoningDispatch(route, validateReasoningSelection(route, effort)) };
 }
 
 // node_modules/@earendil-works/pi-schema/dist/checks.js
@@ -8763,6 +8809,11 @@ function requestBody(request, messages, url2) {
   if (Object.keys(config2).length) body2.generationConfig = config2;
   return body2;
 }
+function chatArguments(value2) {
+  if (value2 === void 0 || typeof value2 === "string") return value2;
+  if (value2 && typeof value2 === "object" && !Array.isArray(value2)) return JSON.stringify(value2);
+  throw new HttpProviderError("Tool arguments must be JSON text or an object.");
+}
 function checkedCalls(calls, finishReason) {
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
   if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
@@ -8871,15 +8922,16 @@ async function chatStream(events, request) {
         if (!call2.id) outgoing.id = id2;
         call2.id = id2;
       }
-      if (typeof fn.name === "string" || typeof fn.arguments === "string") {
+      const args2 = chatArguments(fn.arguments);
+      if (typeof fn.name === "string" || args2 !== void 0) {
         outgoing.function = {};
         if (typeof fn.name === "string") {
           call2.name = append(call2.name, fn.name, 256);
           outgoing.function.name = fn.name;
         }
-        if (typeof fn.arguments === "string") {
-          call2.arguments = append(call2.arguments, fn.arguments, MAX_ARGUMENT_CHARS);
-          outgoing.function.arguments = fn.arguments;
+        if (args2 !== void 0) {
+          call2.arguments = append(call2.arguments, args2, MAX_ARGUMENT_CHARS);
+          outgoing.function.arguments = args2;
         }
       }
       calls.set(index, call2);
@@ -8909,7 +8961,7 @@ function chatJson(value2, request) {
   if (text2.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
     const call2 = object3(raw), fn = object3(call2.function);
-    return { id: string(call2.id), name: string(fn.name), arguments: string(fn.arguments) };
+    return { id: string(call2.id), name: string(fn.name), arguments: chatArguments(fn.arguments) ?? "" };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   if (reasoningContent) request.onReasoning?.(reasoningContent);
@@ -15041,11 +15093,21 @@ async function stopLifecycleOperation(catalog, providerId, signal, actor) {
   signal.throwIfAborted();
   const legacySecret = stop2.secretEnv ? void 0 : lifecycleSecret(activation?.lifecycleSecretEnv);
   const operation = journal.begin({ ownerId: actor.userId, providerId, resources, runId: actor.runId, taskId: actor.taskId, controlEndpoint: stop2.url, nodeProtocol: stop2.nodeProtocol, action: "stop" });
+  let dispatched = false;
   try {
-    await stopStrataEngine({ ...stop2, operationId: operation.id }, signal, legacySecret);
+    await stopStrataEngine(
+      { ...stop2, operationId: operation.id },
+      signal,
+      legacySecret,
+      { shutdown: catalog.shutdown, onDispatch: () => {
+        dispatched = true;
+      } }
+    );
     journal.complete(operation.id);
   } catch (error) {
-    journal.uncertain(operation.id);
+    if (!dispatched || error instanceof LifecycleNotAdmitted) journal.complete(operation.id, "not_applied");
+    else journal.uncertain(operation.id);
+    if (error instanceof LifecycleNotAdmitted) throw new AppError(error.status ?? 503, error.code, error.message);
     throw error;
   }
 }
@@ -15624,8 +15686,8 @@ function loadConfig(file) {
         "CONFIG",
         "Dichiara i livelli di ragionamento soltanto per un motore locale Chat Completions."
       );
-      model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts);
       if (model.reasoningEffortFormat !== void 0) model.reasoningEffortFormat = reasoningEffortFormat(model.reasoningEffortFormat);
+      model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts, model.reasoningEffortFormat);
     }
     if (p.inferenceHostNodeIds !== void 0) {
       p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
@@ -16025,6 +16087,7 @@ var RouteRouter = class {
       ...base,
       status: unavailable4.status,
       reason: unavailable4.reason,
+      ...unavailable4.code === "LIFECYCLE_UNCERTAIN" ? { lifecycleUncertain: true } : {},
       ...candidate.quotaLimited || ["QUOTA", "QUOTA_RESERVE"].includes(unavailable4.code) ? { quotaLimited: true } : {},
       source: unavailable4.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "NODE_QUARANTINED"].includes(unavailable4.code) ? "provider" : "configuration",
       ...candidate.load ? { observedAt: candidate.load.observedAt ?? candidate.load.lastAttemptAt } : {},
@@ -16278,7 +16341,9 @@ var Catalog = class {
   refreshing;
   inspectingAccounts = /* @__PURE__ */ new Set();
   antigravityUsageAttempts = /* @__PURE__ */ new Map();
-  constructor(store, config2, scheduler) {
+  shutdown;
+  constructor(store, config2, scheduler, shutdown) {
+    this.shutdown = shutdown;
     this.store = store;
     this.credits = new QuotaCredits(store);
     this.config = config2;
@@ -17053,6 +17118,7 @@ var Catalog = class {
     signal.throwIfAborted();
     const releaseFence = target && spec.recipeId ? await acquireGitLifecycleFence(target, ".", "lifecycle") : void 0;
     let operation;
+    let httpDispatched = false;
     try {
       if (releaseFence) {
         await assertWorkspaceNotQuarantined(target, ".", this.store.all("run"), (id2) => this.config.targets.find((item) => item.id === id2), workspaceEffects(this.store));
@@ -17061,11 +17127,13 @@ var Catalog = class {
       const operationId = operation.id;
       if (spec.switchUrl) {
         const delegated = Boolean(target && spec.recipeId && spec.nodeProtocol);
-        const launch = delegated && lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
-        await ensureHttpEngine({ ...spec, residency, operationId: operation.id }, launch, (status) => {
+        await ensureHttpEngine({ ...spec, residency, operationId: operation.id }, signal, (status) => {
+          if (signal.aborted) return;
           if (delegated && status === "switching") onStatus("Attivazione del modello configurato");
           onStatus(status);
-        });
+        }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: () => {
+          httpDispatched = true;
+        } });
       } else {
         const launch = lifecycleSignal ? AbortSignal.any([lifecycleSignal, AbortSignal.timeout(spec.timeoutMs ?? 3e5)]) : signal;
         onStatus("Attivazione del modello configurato");
@@ -17089,11 +17157,15 @@ var Catalog = class {
         journal.complete(operation.id, "not_applied");
         throw new AppError(error.status ?? 503, error.code, error.message);
       }
-      if (operation) journal.uncertain(operation.id);
+      if (operation) {
+        if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, "not_applied");
+        else journal.uncertain(operation.id);
+      }
       throw error;
     } finally {
       releaseFence?.();
     }
+    if (!lifecycleSignal) signal.throwIfAborted();
   }
   async refresh(signal) {
     if (this.refreshing)
@@ -37890,6 +37962,14 @@ function generationOptions(input, tools = []) {
   }
   const template = input.chat_template_kwargs == null ? {} : object(input.chat_template_kwargs);
   assert(Object.keys(template).every((k) => k === "enable_thinking" || k === "reasoning_effort"), 400, "TEMPLATE", "Opzione chat_template_kwargs non supportata.");
+  for (const key2 of ["enable_thinking", "reasoning_effort"]) {
+    assert(
+      template[key2] == null || input[key2] == null || template[key2] === input[key2],
+      400,
+      "TEMPLATE",
+      "Opzioni di ragionamento in conflitto."
+    );
+  }
   const thinking = template.enable_thinking ?? input.enable_thinking;
   if (thinking != null) {
     assert(typeof thinking === "boolean", 400, "TEMPLATE", "enable_thinking deve essere un booleano.");
@@ -37968,7 +38048,14 @@ function fromResponses(input, maxMessageChars) {
     functions.push({ type: "function", function: { name: wire, description: tool.description, parameters: tool.parameters ?? { type: "object", properties: {} } } });
   }
   for (const tool of tools) add(tool);
-  return { ...input, messages, tools: functions, max_completion_tokens: input.max_output_tokens, names };
+  const effort = input.reasoning == null ? void 0 : object(input.reasoning).effort;
+  assert(
+    effort == null || input.reasoning_effort == null || input.reasoning_effort === effort,
+    400,
+    "REASONING",
+    "Livelli di ragionamento in conflitto."
+  );
+  return { ...input, reasoning_effort: effort ?? input.reasoning_effort, messages, tools: functions, max_completion_tokens: input.max_output_tokens, names };
 }
 var ResponsesOutput = class {
   responseId = id("resp");
@@ -38280,6 +38367,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       assert(compatible2 || options.templateReasoningEffort === void 0 && (options.enableThinking === void 0 || kind2 === "ollama"), 400, "TEMPLATE", "Il protocollo del modello non supporta queste opzioni di template.");
       assert(options.stop === void 0 || kind2 !== "openai-responses", 400, "STOP", "Il protocollo Responses non supporta stop.");
       assert(options.reasoningEffort === void 0 || compatible2 || kind2 === "openai-responses", 400, "REASONING", "Il protocollo del modello non supporta reasoning_effort.");
+      const engineOptions = templateGenerationOptions(route2, options);
       if (pinnedChatStream) {
         heartbeat = setInterval(comment, heartbeatMs);
         heartbeat.unref();
@@ -38307,15 +38395,12 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       const defaultBudget = historicalOutputBudget(route2) ?? route2.maxOutputTokens ?? 4096;
       const outputBudget = maxOutputTokens ?? defaultBudget;
       const qwenChat = !responses && isQwenGufo(route2);
-      const engineOptions = legacyProvider === "strix-deepseek" ? {
-        ...options,
-        enableThinking: options.enableThinking ?? (options.reasoningEffort !== "none" && options.templateReasoningEffort !== "none"),
-        templateReasoningEffort: options.templateReasoningEffort ?? options.reasoningEffort ?? "xhigh"
-      } : options;
+      const defaultDeepSeek = legacyProvider === "strix-deepseek" && options.reasoningEffort === void 0 && options.templateReasoningEffort === void 0 && options.enableThinking !== false;
       const inferenceRequest = {
         connection: resolved.connection,
         model: {
           ...engineOptions,
+          ...defaultDeepSeek ? { enableThinking: true, templateReasoningEffort: "xhigh" } : {},
           id: route2.model,
           contextWindow: route2.contextWindow,
           maxOutputTokens: outputBudget,
@@ -38581,8 +38666,8 @@ function updateReasoning(route, provider, input, visible2) {
     delete route.reasoningEffortsOverridden;
     return;
   }
-  route.supportedReasoningEfforts = configuredReasoningEfforts(input.supportedReasoningEfforts ?? visible2.supportedReasoningEfforts);
   route.reasoningEffortFormat = input.reasoningEffortFormat === void 0 ? visible2.reasoningEffortFormat : reasoningEffortFormat(input.reasoningEffortFormat);
+  route.supportedReasoningEfforts = configuredReasoningEfforts(input.supportedReasoningEfforts ?? visible2.supportedReasoningEfforts, route.reasoningEffortFormat);
   route.reasoningEffortsOverridden = true;
 }
 async function connectionRoutes(context, req, res, user, url2) {
@@ -38655,9 +38740,10 @@ async function connectionRoutes(context, req, res, user, url2) {
     assert(!["codex", "antigravity", "claude-cli"].includes(route.provider.kind), 409, "NATIVE_PROBE", "Per verificare la CLI usa una conversazione. Il catalogo non certifica l\u2019accesso al modello.");
     const disconnected = new AbortController();
     res.once("close", () => disconnected.abort());
-    const scope2 = AbortSignal.any([disconnected.signal, context.shutdown, AbortSignal.timeout(6e4)]);
+    const scope2 = AbortSignal.any([disconnected.signal, context.shutdown]);
+    let generation;
     const assertRequest = () => {
-      scope2.throwIfAborted();
+      (generation ?? scope2).throwIfAborted();
       try {
         const current = context.authenticate();
         assert(current.id === user.id && current.role !== "viewer", 403, "FORBIDDEN", "La verifica non \xE8 pi\xF9 autorizzata.");
@@ -38681,18 +38767,20 @@ async function connectionRoutes(context, req, res, user, url2) {
     try {
       assertRequest();
       probe = health.begin(lease.route, user.id);
-      await context.catalog.activate(lease.provider.id, scope2, void 0, { userId: user.id });
+      await context.catalog.activate(lease.provider.id, scope2, void 0, { userId: user.id }, context.shutdown);
       assertRequest();
+      const effort = supportsOperatorReasoning(lease.provider) && lease.route.supportedReasoningEfforts?.includes("none") ? reasoningDispatch(lease.route, "none") : {};
       const result2 = await lease.invoke(220, () => {
         assertRequest();
+        generation = AbortSignal.any([scope2, AbortSignal.timeout(6e4)]);
         return context.complete({
           connection: lease.connection,
           secret: lease.secret,
-          model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0 },
+          model: { id: lease.route.model, maxOutputTokens: 128, temperature: 0, ...effort },
           messages: [{ role: "user", content: input.tools ? 'Call yed1z_probe_echo with value="ready". This is an isolated capability test; no files or commands are available.' : "Reply with OK. This is a connection test. /no_think" }],
           tools: input.tools ? [{ name: "yed1z_probe_echo", description: "Return the provided text. Does not access any external resource.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"], additionalProperties: false } }] : void 0,
-          signal: scope2,
-          timeoutMs: 45e3,
+          signal: generation,
+          timeoutMs: 6e4,
           onText: assertRequest
         });
       });
@@ -38716,7 +38804,7 @@ async function connectionRoutes(context, req, res, user, url2) {
       context.store.emit({ ownerId: user.id, type: "connection.verified", data: { routeId: key2, accountId: lease.account.id, inputTokens: result2.usage?.inputTokens, outputTokens: result2.usage?.outputTokens, durationMs: result2.metrics.totalMs } });
       json(res, 200, health.route(lease.route));
     } catch (error) {
-      if (!probe || scope2.aborted || error instanceof AppError && ["QUOTA", "STALE_PROBE", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND"].includes(error.code)) throw error;
+      if (!probe || !generation || generation.aborted || error instanceof AppError && ["QUOTA", "STALE_PROBE", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND"].includes(error.code)) throw error;
       const upstream = error?.status;
       const account = context.store.require("account", lease.account.id);
       const detail = safeError(error).slice(0, 500);
@@ -43381,7 +43469,7 @@ var Application = class {
     this.dashboardUsage = new DashboardUsage(this.store.db);
     this.speculativeTelemetry = new SpeculativeTelemetry(this.store.db, this.config.providers, this.config.telemetryIntervalMs);
     this.scheduler = new Scheduler(this.config.resourceGroups);
-    this.catalog = new Catalog(this.store, this.config, this.scheduler);
+    this.catalog = new Catalog(this.store, this.config, this.scheduler, this.shutdown.signal);
     this.catalog.credits.recover();
     lifecycleJournal(this.store);
     this.knowledge = new Knowledge(this.store);
