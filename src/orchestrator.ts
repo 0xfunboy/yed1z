@@ -1475,6 +1475,10 @@ export class Orchestrator {
     }
     updateOperation(run: Run, operation: RunOperation, state: RunOperation['state']): void {
         operation.state = state;
+        if (run.mode === 'chat' && (state === 'awaiting_approval' || state === 'running')) {
+            const action = run.tasks.find(task => task.id === operation.taskId)?.actions?.find(item => item.id === operation.id);
+            if (action) action.status = state;
+        }
         this.store.put('run', run);
         this.emit(run, 'operation.updated', operation.label, { operationId: operation.id, attemptId: operation.attemptId, state, evidenceId: operation.evidenceId }, operation.taskId);
     }

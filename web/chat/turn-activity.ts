@@ -1,4 +1,4 @@
-import { actionPreview, loadStepOutputs, terminalRow } from './action-preview.ts';
+import { actionPreview, terminalRow } from './action-preview.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import type { ProviderSummary } from '../../src/shared/turn-trace.ts';
@@ -57,7 +57,7 @@ function stepList(ui: Controls, progress: Progress) {
     const list = ui.el('ol','trace-summary');
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : '';
     let start = 0;
-    for (const action of progress.actions ?? []) {
+    for (const [ordinal,action] of (progress.actions ?? []).entries()) {
         if (action.kind === 'status') continue;
         const offset = action.progressOffset;
         const end = offset !== undefined && Number.isSafeInteger(offset) && offset >= start && offset <= text.length
@@ -65,25 +65,29 @@ function stepList(ui: Controls, progress: Progress) {
         if (end > start) publicSteps(ui, text.slice(start, end), list);
         start = end;
         const entry = ui.el('li','progress-record');
-        entry.append(actionPreview(ui,action,progress));
+        entry.append(actionPreview(ui,action,progress,ordinal));
         list.append(entry);
     }
     if (start < text.length) publicSteps(ui,text.slice(start),list);
     const updates = list.querySelectorAll(':scope > .progress-step').length;
     if (!updates) for (const entry of list.children) entry.classList.add('progress-step');
-    return {list, updates};
+    return {list, updates, actions: list.childElementCount - updates};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
     const {summary, liveStatus, taskLabel} = progress;
     const en = ui.document.documentElement.lang === 'en';
-    const {list, updates} = stepList(ui,progress);
+    const {list, updates, actions} = stepList(ui,progress);
     const count = updates || list.childElementCount;
     if (!count && !liveStatus) return;
     const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
     const label = ui.el('span','model-progress-title', taskLabel ? title + ' · ' + taskLabel : title);
     if (count) label.append(' ', ui.el('span','progress-count',String(count)));
+    if (updates && actions) {
+        const unit = en ? (actions === 1 ? 'action' : 'actions') : (actions === 1 ? 'azione' : 'azioni');
+        label.append(ui.el('span','progress-count','· ' + actions + ' ' + unit));
+    }
     row.append(label);
     if (liveStatus) {
         const status = ui.el('span','model-progress-state',liveStatus);
@@ -102,10 +106,7 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     heading.append(row);
     list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
     panel.append(heading,list);
-    if (progress.actions?.length) {
-        panel.classList.add('message-tool-activity');
-        loadStepOutputs(panel);
-    }
+    if (actions) panel.classList.add('message-tool-activity');
     if (liveStatus) {
         panel.open = true;
         panel.dataset.liveProgress = '';
@@ -181,7 +182,9 @@ export function executionDetails(run: Run, access: TraceAccess, ui: Controls, on
     const en = ui.document.documentElement.lang === 'en';
     const tasks = onlyTask ? [onlyTask] : run.tasks;
     const displayed = new Set(shown?.map(action=>action.evidenceId).filter(Boolean));
-    const operations = (run.operations ?? []).filter(op => !(op.evidenceId && displayed.has(op.evidenceId) && !op.fileChangesUnavailable) &&
+    const ids = new Set(shown?.map(action=>action.id).filter(Boolean));
+    const operations = (run.operations ?? []).filter(op =>
+        (op.fileChangesUnavailable || !ids.has(op.id) && !(op.evidenceId && displayed.has(op.evidenceId))) &&
         (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind) && !(separateFiles && op.kind === 'write' && op.fileChanges?.length));
     const operationReceipts = new Set(operations.map(operation => operation.evidenceId).filter(Boolean));
     const native = shown ? [] : tasks.flatMap(task => (task.actions ?? [])

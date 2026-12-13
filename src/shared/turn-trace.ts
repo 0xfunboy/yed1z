@@ -94,3 +94,85 @@ export function workspaceToolExcerpt(name: string, output: string, observation?:
         (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
     return toolExcerpt(output, partial || partialRead, limit);
 }
+
+const workspaceParameters: Record<string, string[]> = {
+    search_web: ['query'],
+    open_web_source: ['source','url','query','startLine','render'],
+    list_files: ['directory'],
+    find_files: ['query', 'directory'],
+    search_files: ['query', 'directory'],
+    read_file: ['path', 'startLine', 'endLine'],
+    query_typescript: ['path', 'mode', 'line', 'column'],
+    create_directory: ['path'],
+    write_file: ['path'],
+    apply_patch: ['path'],
+    run_command: ['recipeId', 'executable', 'cwd', 'timeoutMs'],
+    'browse-directory': ['path'],
+    'inspect-terminal': ['inspection'],
+    'trash-workbench-entry': ['path'],
+};
+
+/** Only validated scalar selectors. Omit write bodies, patches, cursor tokens and process
+ * arguments. The runner reports the executed argv separately in its terminal receipt. */
+export function workspaceInvocation(name: string, args: Record<string, unknown>, partial = false): string | undefined {
+    if (!Object.hasOwn(workspaceParameters, name)) return;
+    // The current list/find/search registry resolves omitted selectors at the
+    // root of the conversation's workspace. Never infer defaults for old calls.
+    if (!partial && workspaceParameters[name]!.includes('directory') && args.directory === undefined)
+        args = {...args, directory:'.'};
+    const displayed: string[] = [];
+    for (const key of workspaceParameters[name]!) {
+        const value = args[key];
+        if (typeof value === 'string') displayed.push(key + '=' + JSON.stringify(visibleToolText(value)));
+        else if (typeof value === 'number') displayed.push(key + '=' + value);
+    }
+    if (partial || displayed.length < Object.keys(args).length) displayed.push('…');
+    const text = name + '(' + displayed.join(', ') + ')';
+    return text.length > 1024 ? text.slice(0, 1023) + '…' : text;
+}
+
+/** Legacy labels recorded one subject, while server observations may retain a
+ * normalized directory and query. Neither is the complete original input.
+ * The caller must match the receipt to the action and its run/task first. */
+export function historicalWorkspaceInvocation(title: string, proof?: Pick<import('../contracts.ts').Evidence,'title'|'details'|'output'>): string | undefined {
+    const separator = title.indexOf(' · ');
+    const tool = (separator < 0 ? title : title.slice(0, separator)).replace(/^yed1z_/, '');
+    const subject = separator < 0 ? undefined : title.slice(separator + 3);
+    const details = proof?.title === tool ? proof.details : undefined;
+    if (details?.actionRejected) return;
+    const args: Record<string, unknown> = {};
+    switch (tool) {
+        case 'list_files':
+        case 'find_files': {
+            let observation = details?.workspaceObservation;
+            if (!observation && proof?.title === tool && proof.output?.trimStart().startsWith('{')) {
+                try { observation = JSON.parse(proof.output); }
+                catch { /* Older receipts can end in a truncated entry. */ }
+            }
+            const page = observation as {kind?: unknown; directory?: unknown; query?: unknown} | undefined;
+            if (page?.kind === tool) {
+                if (typeof page.directory === 'string') args.directory = page.directory;
+                if (tool === 'find_files' && typeof page.query === 'string') args.query = page.query;
+            }
+            if (subject) args[tool === 'list_files' ? 'directory' : 'query'] ??= subject;
+            break;
+        }
+        case 'search_web':
+        case 'search_files':
+            if (subject) args.query = subject;
+            break;
+        case 'read_file':
+        case 'write_file':
+        case 'apply_patch':
+        case 'create_directory':
+        case 'query_typescript': {
+            // Observed first/last lines are not the requested start/end selectors.
+            const read = details?.sourceRead as {path?: unknown} | undefined;
+            const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject;
+            if (typeof path === 'string') args.path = path;
+            break;
+        }
+        default: return;
+    }
+    return workspaceInvocation(tool, args, true);
+}

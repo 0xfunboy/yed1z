@@ -1,32 +1,24 @@
 import type { ChatMessageAction } from '../contracts.ts';
-import type { ExecutionResult } from '../execution/types.ts';
+import type { CommandRecipe, ExecutionResult } from '../execution/types.ts';
 import { terminalReceipt, toolExcerpt, visibleToolText, workspaceToolExcerpt } from '../shared/turn-trace.ts';
 
-const parameters: Record<string, string[]> = {
-    list_files: ['directory'],
-    find_files: ['query', 'directory'],
-    search_files: ['query', 'directory'],
-    read_file: ['path', 'startLine', 'endLine'],
-    query_typescript: ['path', 'mode', 'line', 'column'],
-    create_directory: ['path'],
-    write_file: ['path'],
-    apply_patch: ['path'],
-    run_command: ['recipeId', 'executable', 'cwd', 'timeoutMs'],
-};
-
-/** Only validated scalar selectors. Omit write bodies, patches, cursor tokens and process
- * arguments. The runner reports the executed argv separately in its terminal receipt. */
-export function workspaceInvocation(name: string, args: Record<string, unknown>): string | undefined {
-    if (!Object.hasOwn(parameters, name)) return;
-    const displayed: string[] = [];
-    for (const key of parameters[name]!) {
-        const value = args[key];
-        if (typeof value === 'string') displayed.push(key + '=' + JSON.stringify(visibleToolText(value)));
-        else if (typeof value === 'number') displayed.push(key + '=' + value);
-    }
-    if (displayed.length < Object.keys(args).length) displayed.push('…');
-    const text = name + '(' + displayed.join(', ') + ')';
-    return text.length > 1024 ? text.slice(0, 1023) + '…' : text;
+/** A proposal has no output, status or exit code. Keep argument boundaries and
+ * redact complete option values before quoting, including values with spaces. */
+export function proposedCommand(args: Record<string, unknown>, recipes: CommandRecipe[]): ChatMessageAction['proposedCommand'] {
+    const recipe = recipes.find(item => item.id === args.recipeId);
+    const argv = recipe?.argv ?? (typeof args.executable === 'string' && Array.isArray(args.args)
+        && args.args.every(arg => typeof arg === 'string') ? [args.executable, ...args.args] : undefined);
+    if (!argv?.length) return;
+    const sensitive = /^--?(?:api[_-]?key|(?:access[_-]?)?token|password|secret|authorization|cookie|user|header)$/i;
+    const safe = argv.map((arg, index) => {
+        if (index && sensitive.test(argv[index-1]!)) return '[redacted]';
+        const equals = arg.indexOf('=');
+        if (equals > 0 && sensitive.test(arg.slice(0,equals))) return arg.slice(0,equals+1) + '[redacted]';
+        return visibleToolText(arg);
+    });
+    const cwd = recipe?.cwd ?? (typeof args.cwd === 'string' ? args.cwd : '.');
+    return {command: visibleToolText(terminalReceipt(safe, undefined, undefined, false).command),
+        cwd: visibleToolText(cwd).slice(0,1024)};
 }
 
 /** Use the post-authorization projection, never the serialized runner envelope.

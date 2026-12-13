@@ -8,7 +8,8 @@ import { defaultConfig, type Config } from '../src/config.ts';
 import type { Approval, Conversation, Evidence, ModelRoute, Run } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
-import { workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
+import { historicalWorkspaceInvocation, workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
+import { proposedCommand } from '../src/orchestration/workspace-tool-trace.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
 
@@ -93,12 +94,18 @@ for(const approved of [false,true]) test(`HTTP ad-hoc terminal remains explicitl
     await eventually(()=>!!pending()||f.app.store.require<Run>('run',accepted.id).status==='failed');
     assert.ok(pending(),f.app.store.require<Run>('run',accepted.id).error);
     assert.match(pending()!.detail,/scripted-check\.mjs/);
+    const proposal=f.app.store.require<Run>('run',accepted.id).tasks[0]!.actions![0]!;
+    assert.equal(proposal.id,pending()!.operationId);
+    assert.equal(proposal.status,'awaiting_approval');
+    assert.equal(proposal.proposedCommand?.command,process.execPath + ' scripted-check.mjs');
+    assert.equal(proposal.terminal,undefined);
     await assert.rejects(readFile(path.join(f.workspace,'process-proof.txt')),{code:'ENOENT'});
     assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved},f.other.token)).status,404);
     assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved})).status,200);
     const run=await f.done(accepted);
     const proof=f.tools(run.id).find(item=>item.title==='run_command');
     assert.ok(proof,run.error);
+    assert.equal(run.tasks[0]!.actions![0]!.id,proposal.id);
     if(approved) {
         assert.equal(run.status,'succeeded',run.error);
         assert.equal(await readFile(path.join(f.workspace,'process-proof.txt'),'utf8'),'once\n');
@@ -152,6 +159,30 @@ test('older file receipts expose observed paths, excluding cursors and incomplet
     assert.equal(workspaceToolExcerpt('find_files',raw.slice(0,20)), undefined);
 });
 
+test('historical tool calls disclose recorded selectors only and keep gaps explicit', () => {
+    assert.equal(historicalWorkspaceInvocation('find_files · defi'), 'find_files(query="defi", …)');
+    assert.equal(historicalWorkspaceInvocation('list_files'), 'list_files(…)');
+    assert.equal(historicalWorkspaceInvocation('list_files', {title:'list_files',output:'',
+        details:{workspaceObservation:{kind:'list_files', directory:'src',nextCursor:'opaque'}}}), 'list_files(directory="src", …)');
+    assert.equal(historicalWorkspaceInvocation('find_files · defi', {title:'find_files',
+        output:'{"kind":"find_files","directory":".","query":"defi","workspacePath":"/private"}'}),
+        'find_files(query="defi", directory=".", …)');
+    assert.equal(historicalWorkspaceInvocation('read_file', {title:'read_file',output:'sensitive',
+        details:{sourceRead:{path:'note.txt',first:1,last:3}}}), 'read_file(path="note.txt", …)');
+    assert.equal(historicalWorkspaceInvocation('read_file', {title:'read_file',output:'',details:{actionRejected:true}}), undefined);
+    assert.equal(historicalWorkspaceInvocation('run_command · verify'),undefined);
+    assert.equal(historicalWorkspaceInvocation('search_files · Bearer private-token'), 'search_files(query="Bearer [redacted]", …)');
+});
+
+test('proposed commands retain argument boundaries, redact complete values and are never terminal receipts', () => {
+    const proposal = proposedCommand({executable:'node',cwd:'foo',args:['my file.js','--token','a b','--password=three words here']},[]);
+    assert.equal(proposal?.cwd,'foo');
+    assert.match(proposal!.command,/^node "my file\.js" --token \[redacted\]/);
+    assert.doesNotMatch(proposal!.command,/a b|three|words|here/);
+    assert.deepEqual(Object.keys(proposal!).sort(), ['command','cwd']);
+    assert.equal(proposedCommand({recipeId:'missing'},[]),undefined);
+});
+
 test('chat records ordered, bounded display receipts without copying envelopes, hidden paths or credentials', async t => {
     const first = 'Cerco la cartella.';
     const second = 'Leggo il file.';
@@ -176,6 +207,8 @@ test('chat records ordered, bounded display receipts without copying envelopes, 
     const actions = run.tasks[0]!.actions!;
     const persisted = await f.api('/api/conversations/' + f.conversation.id + '/window');
     assert.deepEqual(persisted.data.messages.at(-1).actions, actions);
+    assert.ok(actions.every(action => action.id?.startsWith('act_')));
+    assert.equal(new Set(actions.map(action => action.id)).size,4);
     assert.deepEqual(actions.map(action => action.progressOffset), [first.length, first.length,
         first.length + second.length + 2, first.length + second.length + 2]);
     assert.deepEqual(actions.map(action => action.invocation), [
@@ -203,17 +236,23 @@ for (const approved of [false,true]) test('chat distinguishes command denial fro
     await eventually(() => !!pending());
     const action = f.app.store.require<Run>('run', accepted.id).tasks[0]!.actions![0]!;
     assert.equal(action.invocation,'run_command(recipeId="check-exit")');
-    assert.equal(action.status,'running');
+    assert.equal(action.id,pending()!.operationId);
+    assert.equal(action.status,'awaiting_approval');
+    assert.match(action.proposedCommand!.command,/process\.exitCode=7/);
     assert.equal(action.terminal,undefined);
     assert.equal((await f.api('/api/approvals/' + pending()!.id, {approved})).status,200);
     const run = await f.done(accepted);
     const recorded = run.tasks[0]!.actions![0]!;
+    assert.equal(recorded.id,action.id);
     assert.equal(recorded.status, approved ? 'failed' : 'denied');
     if (approved) {
+        assert.equal(recorded.proposedCommand,undefined);
+        assert.equal(recorded.terminal!.command,action.proposedCommand!.command);
         assert.match(recorded.terminal!.command,/process\.exitCode=7/);
         assert.equal(recorded.terminal!.exitCode,7);
         assert.equal(recorded.terminal!.output,'observed\n');
     } else {
+        assert.deepEqual(recorded.proposedCommand,action.proposedCommand);
         assert.equal(recorded.terminal,undefined);
         assert.match(recorded.output!, /denied/i);
     }

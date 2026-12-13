@@ -292,6 +292,24 @@ async function layout(page: any, name: string) {
     for (const box of result.dialogs) assert.ok(box.left >= -1 && box.right <= result.width + 1 && box.top >= -1 && box.bottom <= box.height + 1, `${name}: dialog outside viewport ${JSON.stringify(box)}`);
     return result;
 }
+async function closedActions(panel:any, expected:number) {
+    const actions = panel.locator('details.trace-tool');
+    await actions.nth(expected-1).locator('summary.trace-tool-header').waitFor();
+    assert.equal(await actions.count(),expected);
+    assert.equal(await panel.locator('details.trace-tool[open], .trace-tool-body').count(),0);
+    const headers = panel.locator('details.trace-tool > summary.trace-tool-header');
+    assert.equal(await headers.count(),expected);
+    assert.ok(await headers.evaluateAll((elements:HTMLElement[]) => elements.every(header => {
+        const bounds = header.getBoundingClientRect();
+        return bounds.left >= -1 && bounds.right <= innerWidth+1 && header.scrollWidth <= header.clientWidth+1 &&
+            ['.trace-tool-title','.trace-tool-preview','.pill'].every(selector => {
+                const part = header.querySelector<HTMLElement>(selector), box = part?.getBoundingClientRect();
+                return part?.textContent?.trim() && box && box.width>0 && box.height>0 &&
+                    box.left >= bounds.left-1 && box.right <= bounds.right+1;
+            });
+    })), 'Each closed action must show its title, preview and state within the panel');
+    return actions;
+}
 async function checkDialogButtons(dialog: any, field: string) {
     const sizes = await dialog.evaluate((popup: HTMLElement, selector: string) => {
         const row = popup.querySelector<HTMLElement>('.dialog-actions, .wb-actions')!;
@@ -1678,8 +1696,29 @@ try {
         application!.store.put('evidence',{...directEvidence,id:directReadId,title:'read_file',output:'Lettura della chat diretta.'});
         application!.store.put('evidence',{...directEvidence,id:directWriteId,title:'write_file',output:'Modificato nella chat diretta.',details:patch});
         const thread = await context.newPage(); observe(thread,'chat-work');
+        const reads:string[] = [];
+        thread.on('request',(request:any) => {
+            const pathname = new URL(request.url()).pathname;
+            for (const id of [readId,directReadId]) if (pathname === '/api/evidence/'+id) reads.push(id);
+        });
+        const openRead = async (panel:any, id:string, text:string) => {
+            const actions = await closedActions(panel,2);
+            await settled(thread);
+            assert.ok(!reads.includes(id),'Opening Steps alone must not fetch the read receipt');
+            const header = actions.first().locator('summary.trace-tool-header');
+            await header.press('Enter');
+            await actions.first().locator('.trace-output').filter({hasText:text}).waitFor();
+            assert.equal(reads.filter(read => read===id).length,1);
+            assert.equal(await actions.last().locator('.trace-tool-body').count(),0);
+            await header.press('Enter');
+            assert.equal(await panel.locator('.trace-output:visible').count(),0);
+            await actions.last().locator('summary.trace-tool-header').press('Enter');
+        };
         try {
             for (const width of [320,1366]) {
+                reads.length = 0;
+                application!.store.put('conversation',chat);
+                application!.store.put('run',run);
                 await thread.setViewportSize({width,height:800});
                 await thread.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
                 const work = thread.locator('[data-activity-run-id="qa-inline-work"]');
@@ -1691,7 +1730,7 @@ try {
                 assert.equal(await file.locator('.trace-line.remove code').innerText(),'-prima');
                 const tools = work.locator('.model-progress.message-tool-activity[data-trace-key="summary-qa-inline-task"][open][data-live-progress]');
                 await tools.getByText('Sintesi pubblica di prova.').waitFor();
-                await tools.locator('.trace-output').filter({hasText:'Contenuto di prova.'}).waitFor();
+                await openRead(tools,readId,'Contenuto di prova.');
                 assert.equal(await tools.locator('.trace-command .trace-shell').innerText(),'pwd');
                 assert.equal(await tools.locator('.trace-command .trace-output').innerText(),'/workspace');
                 assert.equal(await work.locator('[data-trace-key="execution"], .trace-tool-receipt').count(),0);
@@ -1702,12 +1741,25 @@ try {
                 assert.equal(await search.locator('a').count(),0);
                 assert.equal(await thread.locator('[data-activity-run-id]').count(),1);
                 assert.ok(await work.evaluate((element:HTMLElement)=>element.scrollWidth<=element.clientWidth+1));
+                application!.store.put<Run>('run',{...run,status:'succeeded',updatedAt:now(),
+                    tasks:[{...run.tasks[0]!,status:'succeeded'}]});
+                application!.store.put<Conversation>('conversation',{...chat,updatedAt:now(),messages:[...chat.messages,
+                    {id:'qa-mission-answer',runId,role:'assistant',status:'complete',text:'Modifica verificata.',createdAt:now()}]});
+                application!.store.emit({ownerId:user.id,projectId:project.id,runId,type:'state.changed'});
+                await thread.locator('[data-message-id="qa-mission-answer"]').getByText('Modifica verificata.').waitFor();
+                assert.ok(await work.evaluate((node:HTMLElement) => {
+                    const transcript = node.closest('#messages')!;
+                    const request = transcript.querySelector('[data-message-id="qa-inline-request"]')!;
+                    const reply = transcript.querySelector('[data-message-id="qa-mission-answer"]')!;
+                    return request.getBoundingClientRect().bottom <= node.getBoundingClientRect().top + 1 &&
+                        node.getBoundingClientRect().bottom <= reply.getBoundingClientRect().top + 1;
+                }),'Mission activity belongs between the request and its final reply');
 
                 await thread.goto(`${origin}/control#view=control&project=${sshProject.id}&conversation=${directChat.id}`);
                 const request = thread.locator('[data-message-id="qa-inline-request"]');
                 const reply = thread.locator(`[data-message-id="${replyId}"]`);
                 const body = reply.locator(':scope > .message-content.message-section');
-                const activity = reply.locator('.message-evidence > .message-activity-panel.message-section');
+                const activity = reply.locator('.message-activity-panel.message-section');
                 await body.getByText('Ho modificato il file. La verifica del comando è fallita.').waitFor();
                 assert.equal(await request.locator('.message-author').innerText(),user.name);
                 assert.equal(await request.locator('.message-content.message-section').innerText(),'Aggiorna il file di prova.');
@@ -1719,12 +1771,12 @@ try {
                     const content = box('.message-body'), activity = box('.message-operation-summary');
                     const files = box('.turn-files'), sources = box('.message-web-sources');
                     return {
-                        activityUnderBody: !!content && !!activity && content.getBoundingClientRect().bottom <= activity.getBoundingClientRect().top,
+                        activityAboveBody: !!content && !!activity && activity.getBoundingClientRect().bottom <= content.getBoundingClientRect().top+1,
                         differentSections: new Set([content,activity,files,sources]).size === 4 && !!files && !!sources,
                         noOverflow: element.scrollWidth <= element.clientWidth + 1,
                     };
                 });
-                assert.deepEqual(boxes,{activityUnderBody:true,differentSections:true,noOverflow:true});
+                assert.deepEqual(boxes,{activityAboveBody:true,differentSections:true,noOverflow:true});
                 const directFile = reply.locator('.turn-file-diff');
                 await directFile.locator('summary').press('Enter');
                 const line = directFile.locator('.trace-line.add button');
@@ -1738,14 +1790,16 @@ try {
                 assert.equal(await disclosure.getAttribute('open'),null);
                 await disclosure.locator(':scope > summary').press('Enter');
                 await disclosure.getByText('Sintesi pubblica di prova.').waitFor();
-                await disclosure.locator('.trace-output').filter({hasText:'Lettura della chat diretta.'}).waitFor();
+                await openRead(disclosure,directReadId,'Lettura della chat diretta.');
                 const failed = disclosure.locator('.trace-command');
                 assert.equal(await failed.locator('.trace-shell').innerText(),'verifica');
                 assert.equal(await failed.locator('.trace-output').innerText(),'Verifica non riuscita');
                 assert.match(await failed.locator('.trace-command-meta').innerText(),/exit 1/);
                 assert.equal(await activity.locator('[data-trace-key="execution"], .trace-tool-receipt').count(),0);
+                await thread.goto('about:blank');
             }
-            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true, askVisibleOnlyAfterSelection:true };
+            return { widths:[320,1366], beforeFirstReply:true, readEvidence:true, terminal:true, publicSummary:true, providerSearchSummary:true, inlineDiff:true, directChatSections:true, askVisibleOnlyAfterSelection:true,
+                lazyEvidence:true,missionActivityBeforeAnswer:true,activityBeforeAnswer:true };
         } finally {
             await thread.close();
             for (const id of [writeId,readId,directWriteId,directReadId]) application!.store.remove('evidence',id);
@@ -1785,9 +1839,10 @@ try {
                 const panel = reply.locator('.message-activity-panel .model-progress');
                 await panel.getByText('Ragionamento in corso').waitFor();
                 assert.equal(await panel.locator('.trace-summary,summary').count(),0);
-                task.actions = [{title:'read_file · src/app.ts',kind:'tool',status:'succeeded'}];
+                task.actions = [{title:'read_file',kind:'tool',status:'succeeded',invocation:'read_file(path="src/app.ts")'}];
                 publish();
-                await panel.locator('.progress-step .trace-shell').filter({hasText:'src/app.ts'}).waitFor();
+                await panel.locator('.progress-step .trace-tool-preview').filter({hasText:'src/app.ts'}).waitFor();
+                await closedActions(panel,1);
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 delete task.actions;
                 task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
@@ -1909,19 +1964,31 @@ try {
                 assert.equal(await panel.getAttribute('open'),null);
                 assert.equal(await panel.locator('.trace-output:visible').count(),0);
                 await panel.locator(':scope > summary').press('Enter');
+                const actions = await closedActions(panel,3);
                 const items = panel.locator('.trace-summary > li');
                 await items.nth(4).waitFor();
                 assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row =>
-                    row.querySelector('.trace-shell')?.textContent ?? row.textContent)),
+                    row.querySelector('.trace-tool-preview')?.textContent ?? row.textContent)),
                     [first,list.invocation,find.invocation,second,terminal.command]);
-                const outputs = panel.locator('.trace-output:visible');
-                assert.deepEqual(await outputs.allTextContents(),[list.output,find.output,terminal.output]);
+                await panel.scrollIntoViewIfNeeded();
+                await layout(ui,'chat-output-'+width);
+                for (const [index,expected] of [list.output,find.output,terminal.output].entries()) {
+                    const action = actions.nth(index);
+                    const heading = action.locator('summary.trace-tool-header');
+                    await heading.press('Enter');
+                    await action.locator('.trace-output').waitFor();
+                    assert.equal(await action.locator('.trace-output').textContent(),expected);
+                    assert.equal(await action.locator('.trace-shell').textContent(),await heading.locator('.trace-tool-preview').textContent());
+                    assert.equal(await panel.locator('details.trace-tool[open]').count(),1);
+                    if (index!==2) {
+                        await heading.press('Enter');
+                        assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                    }
+                }
                 assert.match(await panel.locator('.trace-command-meta').innerText(),/exit 0/);
                 assert.equal(await reply.locator('.trace-command').count(),1);
                 assert.ok(await reply.evaluate((node:HTMLElement) => [node,...node.querySelectorAll<HTMLElement>(
                     '.trace-summary,.trace-tool,.trace-shell,.trace-output,.message-image-preview')].every(el=>el.scrollWidth<=el.clientWidth+1)));
-                await panel.scrollIntoViewIfNeeded();
-                await layout(ui,'chat-output-'+width);
                 await panel.locator('.trace-command .trace-output').scrollIntoViewIfNeeded();
                 await layout(ui,'chat-command-'+width);
                 await ui.bringToFront();
@@ -1931,12 +1998,87 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,publicSteps:2,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
-                outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true};
+                outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true,actionsInitiallyClosed:true,keyboardToggle:true};
         } finally {
             await context.clearPermissions();
             await ui.close();
             application!.store.remove('conversation',chatId);
             if (artifactId) application!.knowledge.removeArtifact(user,artifactId);
+        }
+    });
+    await check('live-action-disclosure-survives-completion', async () => {
+        const ui = await context.newPage(); observe(ui,'action-disclosures');
+        const runId = 'qa-disclosure-run', conversationId = 'qa-disclosure-chat', taskId = 'qa-disclosure-task';
+        const widths = [1366,360], count = 24, selected = 15;
+        const first = 'Leggo i moduli del progetto.';
+        const action = (index:number, running=false) => ({
+            id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',progressOffset:first.length,
+            invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
+        });
+        try {
+            for (const width of widths) {
+                const chat:Conversation = {id:conversationId,projectId:project.id,ownerId:user.id,
+                    title:'Controllo dei moduli',createdAt:now(),updatedAt:now(),messages:[
+                        {id:'qa-disclosure-request',role:'user',text:'Controlla i moduli del progetto.',createdAt:now(),runId},
+                        {id:'qa-disclosure-answer',role:'assistant',routeId:route.id,text:'',source:'model',
+                            createdAt:now(),runId,status:'streaming'}]};
+                const actions = Array.from({length:count},(_,index)=>action(index,index===selected));
+                const summary = {source:'codex' as const,text:first,truncated:false};
+                const run:Run = {...application!.store.require<Run>('run','qa-run-000'),id:runId,conversationId,
+                    sourceMessageId:'qa-disclosure-request',status:'executing',phase:'Lettura file',createdAt:now(),updatedAt:now(),
+                    tasks:[{id:taskId,runId,label:'Chat',role:'primary',status:'running',startedAt:now(),instruction:'Leggi',
+                        routeId:route.id,actions,reasoningSummary:summary,dependencies:[],attempt:1,evidenceIds:[]}]};
+                const publish = () => {
+                    run.updatedAt = chat.updatedAt = now();
+                    application!.store.put('conversation',chat);
+                    application!.store.put('run',run);
+                    application!.store.emit({ownerId:user.id,projectId:project.id,runId,taskId,type:'state.changed'});
+                };
+                publish();
+                await ui.setViewportSize({width,height:900});
+                await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversationId}`);
+                const reply = ui.locator('[data-message-id="qa-disclosure-answer"]');
+                const panel = reply.locator('.model-progress.message-tool-activity');
+                const rows = await closedActions(panel,count);
+                const target = rows.nth(selected);
+                const header = target.locator('summary.trace-tool-header');
+                const verifySelected = async () => {
+                    await target.locator('.trace-output').waitFor();
+                    assert.equal(await panel.locator('details.trace-tool[open]').count(),1);
+                    assert.equal(await panel.locator('.trace-tool-body').count(),1);
+                    assert.equal(await target.locator('.trace-shell').textContent(),actions[selected].invocation);
+                    assert.equal(await target.locator('.trace-output').textContent(),actions[selected].output);
+                };
+                await header.press('Enter');
+                await target.locator('.trace-shell').waitFor();
+                assert.equal(await target.locator('.trace-output').count(),0);
+                actions[selected] = action(selected);
+                actions.push(action(count));
+                summary.text += '\n\nLa lettura è completa.';
+                publish();
+                await rows.nth(count).waitFor();
+                await verifySelected();
+                assert.ok(await header.evaluate((node:HTMLElement)=>node.ownerDocument.activeElement===node));
+                run.status = run.tasks[0].status = 'succeeded';
+                Object.assign(chat.messages[1],{status:'complete',text:'Tutti i moduli sono leggibili.',actions,reasoningSummary:summary});
+                publish();
+                await reply.locator('.message-content').getByText('Tutti i moduli sono leggibili.').waitFor();
+                assert.equal(await panel.getAttribute('data-live-progress'),null);
+                await verifySelected();
+                assert.ok(await reply.evaluate((node:HTMLElement) => node.querySelector('.message-activity-panel')!.getBoundingClientRect().bottom
+                    <= node.querySelector('.message-content')!.getBoundingClientRect().top+1));
+                await target.scrollIntoViewIfNeeded();
+                await layout(ui,'chat-disclosures-'+width);
+                await header.press('Enter');
+                assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                await ui.goto('about:blank');
+            }
+            return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
+                retainedOnUpdate:true,focusPreserved:true,retainedOnCompletion:true,activityBeforeAnswer:true};
+        } finally {
+            await ui.close();
+            application!.store.remove('run',runId);
+            application!.store.remove('conversation',conversationId);
         }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {
@@ -2013,8 +2155,11 @@ try {
         await page.locator('[data-message-id="qa-streamed-message"]').waitFor();
         const old=page.locator('[data-message-id="qa-assistant-message"]');
         const handle=await old.elementHandle();
-        await old.locator('details summary').click();
-        await old.locator('details summary').focus();
+        const panel = old.locator('details.model-progress');
+        const action = panel.locator('details.trace-tool');
+        await panel.locator(':scope > summary').click();
+        await action.locator(':scope > summary').press('Enter');
+        await action.locator('.trace-tool-body').waitFor();
         const selected=await old.evaluate((node:HTMLElement)=>{
             const text=node.querySelector('.message-body p')!.firstChild!;
             const range=document.createRange();range.selectNodeContents(text);const selection=window.getSelection()!;selection.removeAllRanges();selection.addRange(range);return selection.toString();
@@ -2026,8 +2171,9 @@ try {
         }
         await page.waitForFunction((expected:string)=>document.querySelector('[data-message-id="qa-streamed-message"] .message-body')?.textContent?.includes(expected),text);
         assert.equal(await old.evaluate((node:HTMLElement,previous:HTMLElement)=>node===previous,handle),true);
-        assert.equal(await old.locator('details').evaluate((node:HTMLDetailsElement)=>node.open),true);
-        assert.equal(await old.locator('summary').evaluate((node:HTMLElement)=>node===document.activeElement),true);
+        assert.equal(await panel.evaluate((node:HTMLDetailsElement)=>node.open),true);
+        assert.equal(await action.evaluate((node:HTMLDetailsElement)=>node.open),true);
+        assert.equal(await action.locator(':scope > summary').evaluate((node:HTMLElement)=>node===document.activeElement),true);
         assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),selected);
         stored.messages.at(-1)!.text=text;stored.messages.at(-1)!.status='complete';application!.store.put('conversation',stored);
         application!.store.emit({ownerId:user.id,projectId:project.id,type:'state.changed'});

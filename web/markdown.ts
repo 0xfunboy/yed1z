@@ -222,19 +222,31 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     positions.push({ viewport, left: previous.scrollLeft, focus });
   }
   const previousTrace = new Map(Array.from(current.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')).map(panel => [panel.dataset.traceKey, panel]));
-  const summaries: { viewport: HTMLElement; top?: number }[] = [];
+  const summaries: { viewport: HTMLElement; top?: number; anchor?: HTMLElement; offset?: number }[] = [];
+  const outputs: { element: HTMLElement; top: number; left: number }[] = [];
   let traceFocus: HTMLElement | null = sameWorkspace ? preserveMessageImages(current, replacement) ?? null : null;
   for (const panel of replacement.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) {
     const key = panel.dataset.traceKey;
     const live = panel.hasAttribute('data-live-progress');
     let previous = previousTrace.get(key);
-    if (!previous && sameWorkspace && live && (key === 'summary-' || key === 'processing')) {
+    if (!previous && sameWorkspace && (key === 'summary-' || key === 'processing')) {
       // The first public summary replaces the generic progress indicator in place.
       const alternate = previousTrace.get(key === 'summary-' ? 'processing' : 'summary-');
       if (alternate?.hasAttribute('data-live-progress')) previous = alternate;
     }
+    const viewport = panel.querySelector<HTMLElement>(':scope > .trace-summary');
+    const old = viewport && sameWorkspace && previous?.open ? previous.querySelector<HTMLElement>(':scope > .trace-summary') : null;
+    // Capture geometry before moving the unchanged disclosures to the new turn.
+    const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
+    const top = old?.scrollTop ?? 0;
+    const selected = old?.querySelector<HTMLElement>('details.trace-tool[open]:focus-within') ?? old?.querySelector<HTMLElement>('details.trace-tool[open]');
+    const offset = selected && old ? selected.getBoundingClientRect().top - old.getBoundingClientRect().top : undefined;
+    if (old) for (const element of old.querySelectorAll<HTMLElement>('.trace-output,.trace-shell')) {
+      if (element.scrollTop || element.scrollLeft) outputs.push({element,top:element.scrollTop,left:element.scrollLeft});
+    }
+    if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous,viewport) ?? traceFocus;
     if (previous?.hasAttribute('data-live-progress')) {
-      if (sameWorkspace) panel.open = live && previous.open;
+      if (sameWorkspace) panel.open = previous.open && (live || !!viewport?.querySelector('details.trace-tool[open]'));
     } else if (previous?.open) {
       // The authorized run still references this immutable receipt. Preserve its
       // paged diff and scrolling when an unrelated tool update rerenders the turn.
@@ -247,12 +259,9 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       }
       panel.open = true;
     }
-    const viewport = panel.querySelector<HTMLElement>(':scope > .trace-summary');
-    if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous,viewport) ?? traceFocus;
     if (viewport && panel.open) {
-      const old = sameWorkspace && previous?.open ? previous.querySelector<HTMLElement>(':scope > .trace-summary') : null;
-      const follow = live && (!old || old.scrollHeight - old.scrollTop - old.clientHeight <= 2);
-      summaries.push({ viewport, top: follow ? undefined : old?.scrollTop ?? 0 });
+      const anchor = selected && viewport.contains(selected) ? selected : undefined;
+      summaries.push({ viewport, top: follow && !selected ? undefined : top, anchor, offset });
       if (old && old === active) traceFocus = viewport;
     }
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
@@ -269,7 +278,15 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
   }
   current.replaceWith(replacement);
   traceFocus?.focus({preventScroll:true});
-  for (const { viewport, top } of summaries) viewport.scrollTop = top ?? viewport.scrollHeight;
+  for (const { viewport, top, anchor, offset } of summaries) {
+    viewport.scrollTop = anchor && offset !== undefined
+      ? anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset
+      : top ?? viewport.scrollHeight;
+  }
+  for (const {element,top,left} of outputs) {
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  }
   for (const { viewport, left, focus } of positions) {
     focus?.focus({ preventScroll: true });
     viewport.scrollLeft = left;

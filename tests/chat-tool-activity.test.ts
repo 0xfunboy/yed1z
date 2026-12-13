@@ -7,8 +7,24 @@ const wire = '<tool_call>\n<function=web_search>\n<parameter=query>city gardens<
 function actionSteps(scope: ParentNode): HTMLDetailsElement {
   const steps = scope.querySelectorAll<HTMLDetailsElement>('details.model-progress.message-tool-activity');
   assert.equal(steps.length, 1);
-  assert.equal(steps[0]!.querySelector('details'), null, 'The same disclosure shows both actions and their results');
   return steps[0]!;
+}
+
+function singleAction(steps: HTMLDetailsElement): HTMLDetailsElement {
+  const actions = steps.querySelectorAll<HTMLDetailsElement>('details.trace-tool');
+  assert.equal(actions.length,1);
+  return actions[0]!;
+}
+
+function openAction(steps: HTMLDetailsElement) {
+  assert.equal(steps.open,true);
+  const action = singleAction(steps);
+  assert.equal(action.open,false);
+  assert.equal(action.querySelector('.trace-tool-body'),null);
+  const summary = action.querySelector<HTMLElement>(':scope > summary.trace-tool-header')!;
+  summary.focus();
+  summary.click();
+  assert.equal(action.open,true);
 }
 
 test('only bare legacy tool envelopes leave the local answer and clipboard', async t => {
@@ -64,9 +80,11 @@ test('the chat shows observed tool state and sources without claiming private re
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const tools = () => actionSteps(reply());
   assert.match(tools().querySelector('summary')!.textContent!, /Passaggi/);
-  assert.equal(tools().querySelector('.trace-tool-header strong')?.textContent, 'Ricerca sul web');
+  assert.equal(tools().querySelector('.trace-tool-title')?.textContent, 'Ricerca sul web');
   assert.equal(tools().querySelector('.trace-tool-header .pill')?.textContent, 'In corso');
-  assert.equal(tools().querySelector('.trace-shell')?.textContent, 'web_search');
+  assert.equal(tools().querySelector('.trace-tool-preview')?.textContent, 'web_search');
+  assert.equal(singleAction(tools()).open,false);
+  assert.equal(tools().querySelector('.trace-tool-body'),null);
   assert.equal(reply().querySelector('.message-body'),null);
   assert.equal(tools().open, true);
   tools().querySelector('summary')!.focus();
@@ -81,6 +99,7 @@ test('the chat shows observed tool state and sources without claiming private re
   ]};
   await app.refresh();
   assert.match(tools().textContent!, /Completato/);
+  assert.equal(singleAction(tools()).open,false);
   assert.equal(tools().open, true);
   assert.equal(dom.window.document.activeElement, tools().querySelector('summary'));
   const sources = reply().querySelector<HTMLDetailsElement>('.message-web-sources')!;
@@ -169,6 +188,7 @@ test('mission workspace changes appear before the answer, persist across updates
   await app.refresh();
   await new Promise(resolve => setTimeout(resolve,30));
   assert.equal(root.querySelectorAll('.mission-turn-activity').length,1);
+  assert.equal(panel().nextElementSibling,root.querySelector('[data-message-id="m3"]'));
   assert.equal(file().open,true);
   assert.equal(requests,1);
   const steps = actionSteps(panel());
@@ -176,6 +196,9 @@ test('mission workspace changes appear before the answer, persist across updates
   assert.equal(toolRequests,0);
   assert.ok(steps.querySelector('summary')!.textContent!.includes(task.label));
   steps.querySelector('summary')!.click();
+  await flush();
+  assert.equal(toolRequests,0);
+  openAction(steps);
   for (const attempt of [1,2]) {
     await flush();
     assert.equal(toolRequests,attempt);
@@ -196,11 +219,14 @@ test('older chat turns retain saved terminal receipts when the run is outside th
   const reply = api.state.conversations[0]!.messages[1]!;
   Object.assign(reply,{runId:'older',actions:[{title:'pwd',kind:'command',status:'succeeded',
     terminal:{command:'pwd',cwd:'/workspace',output:'/workspace\n',outputTruncated:false,exitCode:0}}]});
-  const {root} = await setup(t,api);
+  const {root,flush} = await setup(t,api);
   const message = root.querySelector('[data-message-id="m2"]')!;
   const saved = actionSteps(message);
   assert.equal(saved.open,false);
   saved.querySelector('summary')!.click();
+  assert.equal(saved.querySelector('.trace-tool-preview')?.textContent,'pwd');
+  openAction(saved);
+  await flush();
   assert.equal(saved.querySelector('.trace-shell')?.textContent,'pwd');
   assert.equal(saved.querySelector('.trace-output')?.textContent,'/workspace\n');
   saved.querySelector<HTMLButtonElement>('.trace-copy-command')!.click();
@@ -209,6 +235,54 @@ test('older chat turns retain saved terminal receipts when the run is outside th
   assert.match(saved.textContent!,/exit 0/);
   assert.doesNotMatch(saved.textContent!,/Codex CLI/);
   assert.equal(message.querySelector('[data-trace-key="execution"]'),null);
+});
+
+test('twenty archived actions expand independently and only the selected receipts are fetched', async t => {
+  const api = new FixtureApi();
+  const reply = api.state.conversations[0]!.messages[1]!;
+  reply.runId = 'older';
+  reply.actions = Array.from({length:20},(_,i) => ({
+    title:'read_file',status:'succeeded',evidenceId:'read-' + i,invocation:'read_file(path="file-' + i + '.ts")',
+  }));
+  const request = api.request.bind(api);
+  const reads: string[] = [];
+  api.request = async function<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/api/evidence/')) return request<T>(method,path,body);
+    const id = path.split('/').at(-1)!;
+    reads.push(id);
+    return {id,runId:reply.runId,output:'Result for ' + id} as T;
+  };
+  const {root,app,flush} = await setup(t,api);
+  const steps = () => actionSteps(root);
+  const actions = () => steps().querySelectorAll<HTMLDetailsElement>('details.trace-tool');
+  const toggle = async (index: number) => {
+    actions()[index]!.querySelector('summary')!.click();
+    await flush();
+  };
+  steps().querySelector('summary')!.click();
+  await flush();
+  assert.deepEqual(reads,[]);
+  assert.equal(actions().length,20);
+  assert.equal(steps().querySelector('.trace-tool[open], .trace-tool-body, .trace-output, .trace-copy-command'),null);
+  assert.deepEqual(Array.from(actions(),row => row.querySelector('.trace-tool-preview')?.textContent),
+    reply.actions.map(action=>action.invocation));
+  await toggle(19);
+  await toggle(2);
+  assert.deepEqual(reads,['read-19','read-2']);
+  assert.equal(steps().querySelectorAll('.trace-tool[open]').length,2);
+  assert.equal(actions()[2]!.querySelector('.trace-output')?.textContent,'Result for read-2');
+  assert.equal(actions()[19]!.querySelector('.trace-output')?.textContent,'Result for read-19');
+  await toggle(2);
+  reply.text += ' Updated.';
+  await app.refresh();
+  await flush();
+  assert.equal(steps().querySelectorAll('.trace-tool[open]').length,1);
+  assert.equal(actions()[19]!.open,true);
+  assert.equal(actions()[2]!.open,false);
+  await toggle(19);
+  await toggle(19);
+  assert.equal(actions()[19]!.querySelector('.trace-output')?.textContent,'Result for read-19');
+  assert.deepEqual(reads,['read-19','read-2']);
 });
 
 test('a pending receipt survives an unrelated update and cannot replace a different action', async t => {
@@ -228,13 +302,20 @@ test('a pending receipt survives an unrelated update and cannot replace a differ
   const {root,app,flush} = await setup(t,api);
   actionSteps(root).querySelector('summary')!.click();
   await flush();
+  assert.deepEqual(reads,[]);
+  openAction(actionSteps(root));
+  await flush();
   assert.deepEqual(reads,['first']);
   reply.text += ' Updated.';
   await app.refresh();
   await flush();
   assert.deepEqual(reads,['first']);
+  assert.equal(singleAction(actionSteps(root)).open,true);
   reply.actions[0]!.evidenceId = 'second';
   await app.refresh();
+  await flush();
+  assert.deepEqual(reads,['first']);
+  openAction(actionSteps(root));
   await flush();
   first.resolve('Late output');
   await flush();
@@ -326,6 +407,8 @@ for (const native of [false, true]) test('editor replies retain the recorded pat
     await flush();
     const steps = actionSteps(root);
     assert.equal(steps.open,true);
+    assert.equal(singleAction(steps).open,true);
+    assert.equal(steps.querySelector('.trace-tool-preview')?.textContent,'pwd');
     assert.equal(steps.querySelector('.trace-command-meta')?.textContent,workspace + ' · exit 0');
     assert.equal(steps.querySelector('.trace-shell')?.textContent,'pwd');
     assert.equal(steps.querySelector('.trace-output')?.textContent,path);
@@ -333,6 +416,9 @@ for (const native of [false, true]) test('editor replies retain the recorded pat
   assert.equal(actionSteps(root).open,false);
   assert.equal(reads,0);
   actionSteps(root).querySelector('summary')!.click();
+  await flush();
+  assert.equal(reads,0);
+  openAction(actionSteps(root));
   await checkLocation('Questo PC · DESKTOP-WORK');
   assert.equal(reads,1);
   assert.equal(actionSteps(root).querySelector('.trace-command-label')?.textContent,'Comando');
@@ -342,6 +428,7 @@ for (const native of [false, true]) test('editor replies retain the recorded pat
   assert.match(actionSteps(root).querySelector('summary')!.textContent!,/Steps/);
   project.editorFolder = {...project.editorFolder,device:'b'.repeat(64),host:'LAPTOP'};
   await app.refresh();
+  openAction(actionSteps(root));
   await checkLocation('VS Code');
 });
 
@@ -380,7 +467,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(summary().dataset.state,'empty');
   assert.match(summary().textContent!,/Nessuno strumento eseguito/);
   assert.equal(summary().closest('.message-activity-panel'),panel());
-  assert.equal(reply().querySelector('.message-body.message-content.message-section')!.nextElementSibling,panel().parentElement);
+  assert.equal(reply().querySelector('.message-body.message-content.message-section')!.previousElementSibling,panel().parentElement);
   assert.equal(summary().querySelector('button'),null);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/original/);
   assert.equal(reply().querySelectorAll('.turn-workspace').length,1);
@@ -417,6 +504,10 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(details.open,true);
   assert.equal(root.ownerDocument.activeElement,disclosure);
   await flush();
+  assert.equal(reads,0);
+  assert.equal(details.querySelector('.trace-tool-preview')?.textContent,invocation);
+  openAction(details);
+  await flush();
   assert.equal(reads,1);
   assert.equal(details.querySelector('.trace-shell')?.textContent,invocation);
   assert.equal(details.querySelector('.trace-output')?.textContent,'File contents');
@@ -430,7 +521,8 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
   assert.ok(panel().querySelector('.chat-failure'));
   assert.equal(actionSteps(panel()).open,true);
-  assert.equal(root.ownerDocument.activeElement,actionSteps(panel()).querySelector('summary'));
+  assert.equal(singleAction(actionSteps(panel())).open,true);
+  assert.equal(root.ownerDocument.activeElement,actionSteps(panel()).querySelector('.trace-tool-header'));
   await flush();
   assert.equal(actionSteps(panel()).querySelector('.trace-output')?.textContent,'File contents');
   assert.equal(reads,1);

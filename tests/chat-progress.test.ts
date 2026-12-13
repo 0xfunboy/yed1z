@@ -12,7 +12,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     api.state.runs.push(run);
     const answer = api.state.conversations[0]!.messages[1]!;
     Object.assign(answer,{status:'streaming',text:'',runId:run.id,thinking:'INTERNAL'});
-    const {app,root,dom} = await setup(t,api);
+    const {app,root,dom,flush} = await setup(t,api);
     const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
     const panel = () => reply().querySelector<HTMLDetailsElement>('.message-activity-panel .model-progress')!;
     assert.equal(panel().querySelector('summary'),null);
@@ -48,8 +48,16 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
     assert.equal(panel(),reply().querySelector('.message-tool-activity'));
     assert.equal(panel().querySelector('.trace-summary > .progress-step + .progress-record + .progress-step')?.textContent,'Confronto i test.');
+    const action = panel().querySelector<HTMLDetailsElement>('details.trace-tool')!;
+    assert.equal(action.open,false);
+    assert.equal(action.querySelector('.trace-tool-preview')?.textContent,'read_file(path="app.ts")');
+    assert.equal(action.querySelector('.trace-tool-body'),null);
+    action.querySelector('summary')!.click();
+    await flush();
     assert.equal(panel().querySelector('.trace-shell')?.textContent,'read_file(path="app.ts")');
     assert.equal(panel().querySelector('.trace-output')?.textContent,'export const answer = 42;');
+    action.querySelector('summary')!.click();
+    assert.equal(action.open,false);
     run.status = task.status = 'succeeded';
     answer.status = 'complete';
     answer.reasoningSummary = task.reasoningSummary;
@@ -57,6 +65,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     await app.refresh();
     assert.equal(panel().open,false);
     assert.equal(panel().hasAttribute('data-live-progress'),false);
+    assert.equal(reply().querySelector('.message-body')!.previousElementSibling,panel().closest('.message-evidence'));
     assert.doesNotMatch(panel().textContent!,/1,23|token|Durata|Inizio|Contesto|Elaborazione/);
     assert.deepEqual(Array.from(panel().querySelectorAll('ol.trace-summary > li.progress-step'), li=>li.textContent),
         ['Ho verificato app.ts.', 'Confronto i test.']);
@@ -67,6 +76,67 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.equal(panel().open,true);
     assert.match(panel().textContent!,/Confronto i test/);
     assert.doesNotMatch(reply().textContent!,/INTERNAL/);
+});
+
+for (const native of [false,true]) test('an open command follows live updates and stays above the completed answer in ' + (native ? 'VS Code' : 'Web'), async t => {
+    const api = new FixtureApi();
+    api.native = native;
+    const run = runFixture('executing');
+    const task = run.tasks[0]!;
+    run.mode = 'chat'; run.tasks = [task];
+    task.status = 'running';
+    task.actions = [{id:'action-1',title:'run_command',kind:'command',status:'running',invocation:'run_command(recipeId="test")',
+        proposedCommand:{command:'npm test',cwd:'/workspace'}}];
+    api.state.runs.push(run);
+    const answer = api.state.conversations[0]!.messages[1]!;
+    Object.assign(answer,{status:'streaming',text:'',runId:run.id});
+    const {root,app,flush} = await setup(t,api);
+    const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+    const steps = () => reply().querySelector<HTMLDetailsElement>('details.model-progress')!;
+    const command = () => steps().querySelector<HTMLDetailsElement>('details.trace-tool')!;
+    const heading = () => command().querySelector<HTMLElement>('summary.trace-tool-header')!;
+    assert.equal(steps().open,true);
+    assert.equal(command().open,false);
+    assert.equal(heading().querySelector('.trace-tool-title')?.textContent,'Comando proposto');
+    assert.equal(heading().querySelector('.trace-tool-preview')?.textContent,'npm test');
+    heading().focus();
+    heading().click();
+    await flush();
+    assert.equal(command().querySelector('.trace-shell')?.textContent,'npm test');
+    assert.equal(command().querySelector('.trace-output'),null);
+    assert.doesNotMatch(command().textContent!,/exit 0/);
+    task.actions[0] = {id:'action-1',title:'npm test',kind:'command',status:'succeeded',evidenceId:'receipt-1',
+        terminal:{command:'npm test',cwd:'/workspace',output:'All tests passed',exitCode:0,outputTruncated:false}};
+    task.actions.push({id:'action-2',title:'read_file',kind:'tool',status:'succeeded',invocation:'read_file(path="report.txt")',output:'Report'});
+    task.reasoningSummary = {source:'codex',text:'Controllo il risultato.',truncated:false};
+    answer.text = 'Test superati.';
+    await app.refresh();
+    await flush();
+    assert.equal(root.ownerDocument.activeElement,heading());
+    assert.equal(command().open,true);
+    assert.equal(heading().querySelector('.trace-tool-title')?.textContent,'Terminale');
+    assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
+    assert.match(command().textContent!,/exit 0/);
+    assert.equal(steps().querySelectorAll('details.trace-tool').length,2);
+    assert.equal(steps().querySelectorAll('.trace-tool-body').length,1);
+    assert.equal(reply().querySelector('.message-body')!.previousElementSibling,steps().closest('.message-evidence'));
+    answer.status = 'complete';
+    answer.actions = task.actions;
+    answer.reasoningSummary = task.reasoningSummary;
+    run.status = task.status = 'succeeded';
+    await app.refresh();
+    await flush();
+    assert.equal(steps().hasAttribute('data-live-progress'),false);
+    assert.equal(steps().open,true);
+    assert.equal(command().open,true);
+    assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
+    assert.equal(steps().querySelectorAll('details.trace-tool[open]').length,1);
+    assert.equal(reply().querySelector('.message-body')!.previousElementSibling,steps().closest('.message-evidence'));
+    heading().click();
+    answer.text += ' Fine.';
+    await app.refresh();
+    assert.equal(steps().open,true);
+    assert.equal(command().open,false);
 });
 
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {
@@ -96,11 +166,20 @@ test('observed steps use outcomes and safe labels across local, native and archi
         {title:'search_files · config',status:'running'},
         {title:'RAW STATUS',kind:'status'},
     ];
-    const {root} = await setup(t,api);
+    const {root,flush} = await setup(t,api);
     const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .model-progress')!;
     assert.equal(panel.open,false);
     assert.deepEqual(Array.from(panel.querySelectorAll('.progress-step .pill'),s=>s.textContent),
         ['Completato','Errore','Rifiutato','Esito incerto']);
+    panel.querySelector('summary')!.click();
+    const actions = panel.querySelectorAll<HTMLDetailsElement>('details.trace-tool');
+    assert.equal(actions.length,4);
+    assert.equal(panel.querySelector('.trace-tool[open], .trace-tool-body'),null);
+    assert.equal(actions[1]!.querySelector('.trace-tool-preview')?.textContent,'bash verify.sh --token [redacted]');
+    assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
+    actions[1]!.querySelector('summary')!.click();
+    actions[2]!.querySelector('summary')!.click();
+    await flush();
     assert.equal(panel.querySelector('.trace-command .trace-shell')?.textContent,'bash verify.sh --token [redacted]');
     assert.equal(panel.querySelector('.trace-command .trace-output')?.textContent,'error\nBearer [redacted]');
     assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
@@ -124,14 +203,26 @@ test('legacy paths display without runner metadata, preserve empty output and hi
     api.state.conversations[0]!.messages[1]!.runId=run.id;
     const original = api.request.bind(api);
     api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
-        if (url === '/api/evidence/found') return {id:'found',runId:run.id,taskId:task.id,
-            output:JSON.stringify({entries:[{path:'src/defi',kind:'directory'}],nextCursor:'internal123',serverId:'node12'})} as T;
+        if (url === '/api/evidence/found') return {id:'found',runId:run.id,taskId:task.id,title:'find_files',
+            output:JSON.stringify({kind:'find_files',query:'defi',directory:'src',entries:[{path:'src/defi',kind:'directory'}],
+                nextCursor:'internal123',serverId:'node12'})} as T;
         return original<T>(method,url,body);
     };
     const {root,app,flush} = await setup(t,api);
     const panel = root.querySelector<HTMLDetailsElement>('.model-progress')!;
     panel.open = true;
     await flush();
+    const actions = panel.querySelectorAll<HTMLDetailsElement>('details.trace-tool');
+    assert.equal(actions.length,2);
+    assert.equal(panel.querySelector('.trace-tool-body'),null);
+    const preview = actions[0]!.querySelector('.trace-tool-preview')!;
+    assert.equal(preview.textContent,'find_files(query="defi", …)');
+    actions[0]!.querySelector('summary')!.click();
+    actions[1]!.querySelector('summary')!.click();
+    await flush();
+    assert.equal(preview.textContent,'find_files(query="defi", directory="src", …)');
+    assert.equal(actions[0]!.querySelector('.trace-shell')?.textContent,preview.textContent);
+    assert.equal(actions[0]!.querySelector('.trace-command-label')?.textContent,'Chiamata parziale');
     assert.equal(panel.querySelector('.trace-output')?.textContent,'src/defi/');
     assert.match(panel.textContent!,/Nessun output/);
     assert.doesNotMatch(panel.textContent!,/internal123|node12/);

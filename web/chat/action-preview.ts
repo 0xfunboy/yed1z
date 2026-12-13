@@ -1,5 +1,5 @@
 import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
-import { visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
+import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 
 type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
@@ -9,7 +9,7 @@ type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
 };
 
 const outcomes = new Map<string,[string,string]>([
-    ['running',['In corso','Running']], ['awaiting_approval',['In attesa di approvazione','Awaiting approval']],
+    ['dispatched',['Inviato','Dispatched']], ['running',['In corso','Running']], ['awaiting_approval',['In attesa di approvazione','Awaiting approval']],
     ['pending',['In attesa','Pending']], ['succeeded',['Completato','Completed']],
     ['failed',['Errore','Failed']], ['denied',['Rifiutato','Denied']], ['cancelled',['Interrotto','Cancelled']],
     ['uncertain',['Esito incerto','Outcome unknown']], ['reconciled',['Verificato','Reconciled']],
@@ -75,95 +75,140 @@ function recordedOutput(name: string, proof: Evidence) {
 }
 
 interface Scope { runId?: string; taskId?: string; liveStatus?: string; }
-type FetchOutput = () => Promise<void>;
-const pending = new WeakMap<HTMLElement, FetchOutput>();
-const records = new WeakMap<HTMLElement,string>();
+interface Disclosure {
+    key: string;
+    signature: string;
+    mount(): void;
+}
+const disclosures = new WeakMap<HTMLDetailsElement,Disclosure>();
 
-/** Reuse the whole body so an outstanding request still resolves into the
- * visible card. Keep authorization scope, language and action state identical. */
+/** Preserve independent disclosures across streamed snapshots. Only move a
+ * mounted card (including any pending receipt request) if its data is identical.
+ * For status transitions, mount the new card and leave the old request behind. */
 export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): HTMLElement | undefined {
     const active = previous.ownerDocument.activeElement as HTMLElement | null;
     let focus: HTMLElement | undefined;
-    const bodies = new Map<string,HTMLElement>();
-    for (const body of previous.querySelectorAll<HTMLElement>('.trace-tool-body')) {
-        const key = records.get(body);
-        if (key && !pending.has(body)) bodies.set(key,body);
+    const cards = new Map<string,HTMLDetailsElement>();
+    for (const card of previous.querySelectorAll<HTMLDetailsElement>('details.trace-tool')) {
+        const record = disclosures.get(card);
+        if (record) cards.set(record.key,card);
     }
-    for (const body of next.querySelectorAll<HTMLElement>('.trace-tool-body')) {
-        const key = records.get(body);
-        if (!key) continue;
-        const old = bodies.get(key);
+    for (const card of next.querySelectorAll<HTMLDetailsElement>('details.trace-tool')) {
+        const record = disclosures.get(card);
+        if (!record) continue;
+        const old = cards.get(record.key);
         if (!old) continue;
-        bodies.delete(key);
-        if (active && old.contains(active)) focus = active;
-        body.replaceWith(old);
+        cards.delete(record.key);
+        const focused = active && old.contains(active);
+        if (disclosures.get(old)?.signature === record.signature) {
+            if (focused) focus = active;
+            card.replaceWith(old);
+        } else {
+            if (old.open) {
+                card.open = true;
+                record.mount();
+            }
+            if (focused) {
+                const control = ['trace-copy-command','trace-copy-output','trace-load'].find(name=>active.classList.contains(name));
+                focus = (control && card.querySelector<HTMLElement>('.' + control)) || card.querySelector('summary')!;
+            }
+        }
     }
     return focus;
 }
 
-/** Historical actions may only carry a receipt ID. Resolve it once when the
- * user opens Steps. Never derive an executable shell line from a tool label. */
-export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope): HTMLElement {
+/** Never synthesize a shell command from a tool name. On older turns the
+ * actual command may only be available in the selected execution receipt. */
+export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number): HTMLDetailsElement {
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
-    const card = ui.el('div','trace-tool');
-    const header = ui.el('div','trace-tool-header');
-    const name = action.title.replace(/^yed1z_/, '').split(' · ',1)[0];
-    const tool = action.terminal || action.kind === 'command' ? 'run_command'
+    const card = ui.el('details','trace-tool');
+    const header = ui.el('summary','trace-tool-header');
+    const name = action.title.replace(/^yed1z_/, '').split(' · ',1)[0]!;
+    const listing = action.invocation?.startsWith('browse-directory(') ? action.invocation : undefined;
+    const command = action.terminal || action.proposedCommand || action.kind === 'command';
+    const tool = listing ? 'list_files' : command ? 'run_command'
         : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
     const title = toolNames.get(tool)?.[index] ?? (action.kind === 'file'
         ? (en ? 'File operation' : 'Operazione su file') : (en ? 'Tool' : 'Strumento'));
-    const status = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' || action.status === 'dispatched' ? 'running' : action.status;
-    const active = !!status && ['pending','running','awaiting_approval'].includes(status);
+    const status = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
+    const active = !!status && ['pending','dispatched','running','awaiting_approval'].includes(status);
     const waiting = active && !!scope.liveStatus;
     const state = active && !waiting ? 'uncertain' : status ?? '';
-    header.append(ui.el('strong','',title), ui.pill(state, outcomes.get(state)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
-    card.append(header);
-    const body = ui.el('div','trace-tool-body');
-    card.append(body);
-    const render = (terminal?: TerminalReceipt, output?: string, truncated = false, source = '') => {
-        body.replaceChildren();
-        if (terminal?.command) {
-            body.append(terminalRow(terminal,ui,source,waiting));
-            return;
-        }
-        const call = action.invocation ?? action.title;
-        if (call) field(ui,body,action.invocation ? (en ? 'Call' : 'Chiamata') : (en ? 'Operation' : 'Operazione'), call, false);
-        if (output !== undefined) result(ui,body,output,truncated,waiting);
-        else if (action.detail && action.detail !== action.title) {
-            field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
-        } else if (state === 'denied') body.append(ui.el('small','fine-print',en ? 'Not executed' : 'Operazione non eseguita'));
-        else if (!waiting && !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui,body,undefined,false,false);
+    const preview = ui.el('code','trace-tool-preview');
+    preview.dir = 'ltr';
+    const caption = ui.el('strong','trace-tool-title',title);
+    const proposed = en ? 'Proposed command' : 'Comando proposto';
+    const setPreview = (value: string, proposal = false) => {
+        caption.textContent = proposal ? proposed : title;
+        preview.title = preview.textContent = displayText(value);
     };
-    render(action.terminal, action.output, action.outputTruncated);
-    const id = action.evidenceId;
-    records.set(body,JSON.stringify([scope.runId,scope.taskId,ui.document.documentElement.lang,waiting,action]));
-    if (id && ui.readEvidence && scope.runId && (!action.terminal && action.output === undefined || action.outputTruncated)) {
-        const runId = scope.runId, read = ui.readEvidence;
+    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
+    setPreview(listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
+        !action.terminal && !!action.proposedCommand);
+    header.append(caption,preview,ui.pill(state, outcomes.get(state)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
+    card.append(header);
+    const mount = () => {
+        if (card.childElementCount > 1) return;
+        const body = ui.el('div','trace-tool-body');
+        card.append(body);
+        const render = (terminal?: TerminalReceipt, output?: string, truncated = false, proof?: Evidence, source = '') => {
+            body.replaceChildren();
+            if (listing && terminal) {
+                if (terminal.cwd) body.append(ui.el('small','trace-command-meta',displayText(terminal.cwd)));
+                field(ui,body,en ? 'Call' : 'Chiamata',listing,false);
+                result(ui,body,terminal.output,terminal.outputTruncated,waiting);
+                return;
+            }
+            if (terminal?.command) {
+                setPreview(terminal.command);
+                body.append(terminalRow(terminal,ui,source,waiting));
+                return;
+            }
+            if (action.proposedCommand) {
+                const {command,cwd} = action.proposedCommand;
+                if (cwd) body.append(ui.el('small','trace-command-meta',displayText(cwd)));
+                field(ui,body,proposed,command,false);
+            } else {
+                const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title,proof) : prior);
+                const label = action.invocation ? (en ? 'Call' : 'Chiamata')
+                    : call ? (en ? 'Partial call' : 'Chiamata parziale') : (en ? 'Recorded label' : 'Descrizione registrata');
+                setPreview(call || action.title);
+                field(ui,body,label,call || action.title,false);
+            }
+            if (output !== undefined) result(ui,body,output,truncated,waiting);
+            else if (action.detail && action.detail !== action.title) {
+                field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
+            } else if (state === 'denied') body.append(ui.el('small','fine-print',en ? 'Not executed' : 'Operazione non eseguita'));
+            else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui,body,undefined,false,waiting);
+        };
+        render(action.terminal, action.output, action.outputTruncated);
+        const {runId,taskId} = scope, read = ui.readEvidence, id = action.evidenceId;
+        if (!id || !read || !runId) return;
+        const existing = action.terminal ? action.terminal.output : action.output;
+        const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
+        if (existing !== undefined && !partial) return;
         const fetch = async () => {
-            if (body.dataset.loaded) return;
-            body.dataset.loaded = 'loading';
+            if (retry.hidden) return;
             retry.hidden = true;
             const notice = ui.el('small','fine-print',en ? 'Loading output…' : 'Caricamento output…');
             body.append(notice);
             try {
                 const proof = await read(id);
-                if (proof.id !== id || proof.runId !== runId || (scope.taskId !== undefined && scope.taskId !== proof.taskId)) throw new Error();
+                if (proof.id !== id || proof.runId !== runId || (taskId !== undefined && taskId !== proof.taskId)) throw new Error();
                 const record = Array.isArray(proof.details?.execution) && proof.details.execution.find(item=>item?.terminal?.command);
-                if (record) render(record.terminal,undefined,false,ui.targetName?.(record.targetId) ?? '');
-                else {
+                if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
+                    render(record.terminal,undefined,false,proof,ui.targetName?.(record.targetId) ?? '');
+                } else if (!action.terminal) {
                     const excerpt = recordedOutput(name,proof);
-                    if (excerpt && (!action.output || excerpt.output.length > action.output.length)) {
-                        render(undefined,excerpt.output,excerpt.outputTruncated || !!proof.details?.storedOutputTruncated);
-                    } else {
-                        notice.remove();
-                        retry.remove();
-                        if (!action.output) result(ui,body,undefined,false,false);
-                    }
+                    if (excerpt && (existing === undefined || excerpt.output.length > existing.length)) {
+                        render(undefined,excerpt.output,excerpt.outputTruncated || !!proof.details?.storedOutputTruncated,proof);
+                    } else render(undefined,existing,!!partial,proof);
+                } else {
+                    notice.remove();
+                    retry.remove();
                 }
-                body.dataset.loaded = 'true';
             } catch {
-                delete body.dataset.loaded;
                 notice.remove();
                 retry.textContent = en ? 'Receipt unavailable · Retry' : 'Ricevuta non disponibile · Riprova';
                 retry.hidden = false;
@@ -171,22 +216,12 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         };
         const retry = ui.button(en ? 'Load recorded output' : 'Carica output registrato',fetch,{className:'trace-load button small subtle'});
         body.append(retry);
-        if (action.output === undefined && !action.terminal) pending.set(body, fetch);
-    }
+        if (existing === undefined) void fetch();
+    };
+    // Older turns have no stable action id. Scope their observations to this
+    // occurrence so repeated identical calls never inherit each other's output.
+    const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
+    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,action]),mount});
+    card.addEventListener('toggle',()=>{ if (card.open) mount(); });
     return card;
-}
-
-/** Limit automatic requests in long histories. All other results remain
- * explicitly accessible, including when a request fails. */
-export function loadStepOutputs(panel: HTMLDetailsElement) {
-    panel.addEventListener('toggle', async () => {
-        if (!panel.open) return;
-        const bodies = Array.from(panel.querySelectorAll<HTMLElement>('.trace-tool-body')).filter(body=>pending.has(body)).slice(0,8);
-        for (const body of bodies) {
-            if (!panel.open || !panel.isConnected) break;
-            const load = pending.get(body);
-            pending.delete(body);
-            await load?.();
-        }
-    });
 }

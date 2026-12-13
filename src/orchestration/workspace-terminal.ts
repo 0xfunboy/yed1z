@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { terminalReceipt, toolExcerpt } from '../shared/turn-trace.ts';
+import { terminalReceipt, toolExcerpt, workspaceInvocation } from '../shared/turn-trace.ts';
 import { isFileObservation } from '../execution/file-changes.ts';
 import type { AgentTask, ChatMessageAction, Project, Run, RunSpec, User } from '../contracts.ts';
 import { acquireWorkspace, agentCommandRecipes, execute, executeTool } from '../execution/index.ts';
@@ -7,8 +7,8 @@ import type { ExecutionResult, ExecutionTarget } from '../execution/types.ts';
 import { sha256 } from '../execution/workspace.ts';
 import { workbenchProtectedPath } from '../execution/workbench-fs.ts';
 import type { WorkspaceTerminalRequest } from '../shared/terminal-request.ts';
-import { AppError, assert, safeError } from '../util.ts';
-import { workspaceActionResult, workspaceInvocation } from './workspace-tool-trace.ts';
+import { AppError, assert, id, safeError } from '../util.ts';
+import { proposedCommand, workspaceActionResult } from './workspace-tool-trace.ts';
 import { currentActor } from './authority.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { DirectoryListing, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../workbench-types.ts';
@@ -64,17 +64,20 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         }
     };
     const progressOffset = task.reasoningSummary?.text.length ?? 0;
-    const record = (result: ExecutionResult, label: string, operationId?: string, pending?: ChatMessageAction) => {
+    const start = (action: ChatMessageAction) => {
+        (task.actions ??= []).push(action);
+        this.save(run);
+    };
+    const record = (action: ChatMessageAction, result: ExecutionResult, label: string, operationId?: string) => {
         const trace = workspaceActionResult('run_command', result);
         const receipt = trace.terminal;
         if (result.ok) assert(receipt, 502, 'TERMINAL_RECEIPT_MISSING', 'Il runner non ha restituito una prova verificabile del comando.');
         const output = receipt?.output ?? (result.denied ? 'Comando non approvato. Nessun comando è stato eseguito.' : result.output);
-        const action: ChatMessageAction = pending ?? {title:label,kind:'command',progressOffset};
         const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
         action.status = uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed';
         action.title = receipt?.command ?? label;
         Object.assign(action, trace);
-        if (!pending) (task.actions ??= []).push(action);
+        if (receipt) delete action.proposedCommand;
         const changes = result.data as { fileChanges?:unknown; fileChangesTruncated?:boolean } | undefined;
         const missingChanges = terminal.kind === 'recipe' && !result.denied && !Array.isArray(changes?.fileChanges);
         const proof = this.evidence(run, task, 'tool', label, result.ok, output, {
@@ -89,27 +92,37 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
     this.save(run);
     await authorize();
     if (terminal.kind === 'inspect') {
-        if (terminal.inspection === 'entries') {
-            const result = await execute({target,workspace,signal,operation:{kind:'browse-directory',path:'.'},
-                assertReadable:authorize,approve:async()=>false});
+        const label = terminal.inspection === 'entries' ? 'Elenco cartella (filesystem)'
+            : terminal.inspection === 'directory' ? 'Cartella di lavoro (pwd)' : 'Spazio disponibile (df -h .)';
+        const action: ChatMessageAction = {id:id('act'), title:label, kind:'command', progressOffset, status:'running',
+            invocation:terminal.inspection === 'entries' ? workspaceInvocation('browse-directory',{path:'.'})
+                : workspaceInvocation('inspect-terminal',{inspection:terminal.inspection})};
+        start(action);
+        try {
+            if (terminal.inspection === 'entries') {
+                const result = await execute({target,workspace,signal,operation:{kind:'browse-directory',path:'.'},
+                    assertReadable:authorize,approve:async()=>false});
+                await authorize();
+                if (!result.ok) return record(action, result, label);
+                const listing = result.data as DirectoryListing | undefined;
+                assert(listing && typeof listing.path === 'string' && Array.isArray(listing.entries),
+                    502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito le voci della cartella.');
+                const visible = project.serverConversationHome ? this.workbench.filterPrivateEntries(user,target,listing) : listing;
+                const output = visible.entries.filter(item => !item.name.startsWith('.')).map(item =>
+                    (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === 'directory' ? '/' : '')).join('\n');
+                const receipt = terminalReceipt(label,listing.path,output,!!listing.nextCursor);
+                const observation = result.evidence.find(entry => entry.kind === 'browse-directory');
+                assert(observation,502,'TERMINAL_RECEIPT_MISSING','Manca la ricevuta della lettura della cartella.');
+                return record(action, {...result,output,evidence:[{...observation,terminal:receipt}]},label);
+            }
+            const result = await execute({ target, workspace, operation:{kind:'inspect-terminal',inspection:terminal.inspection},
+                signal, approve:async()=>false, assertReadable:authorize });
             await authorize();
-            const label = 'Elenco cartella (filesystem)';
-            if (!result.ok) return record(result, label);
-            const listing = result.data as DirectoryListing | undefined;
-            assert(listing && typeof listing.path === 'string' && Array.isArray(listing.entries),
-                502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito le voci della cartella.');
-            const visible = project.serverConversationHome ? this.workbench.filterPrivateEntries(user,target,listing) : listing;
-            const output = visible.entries.filter(item => !item.name.startsWith('.')).map(item =>
-                (/[\x00-\x1f\x7f]/u.test(item.name) ? JSON.stringify(item.name) : item.name) + (item.kind === 'directory' ? '/' : '')).join('\n');
-            const receipt = terminalReceipt(label,listing.path,output,!!listing.nextCursor);
-            const observation = result.evidence.find(entry => entry.kind === 'browse-directory');
-            assert(observation,502,'TERMINAL_RECEIPT_MISSING','Manca la ricevuta della lettura della cartella.');
-            return record({...result,output,evidence:[{...observation,terminal:receipt}]},label);
+            return record(action, result, label);
+        } catch (error) {
+            action.status = signal.aborted ? 'cancelled' : 'failed';
+            throw error;
         }
-        const result = await execute({ target, workspace, operation:{kind:'inspect-terminal',inspection:terminal.inspection},
-            signal, approve:async()=>false, assertReadable:authorize });
-        await authorize();
-        return record(result, terminal.inspection === 'directory' ? 'Cartella di lavoro (pwd)' : 'Spazio disponibile (df -h .)');
     }
 
     const release = await acquireWorkspace(target, workspace, signal);
@@ -125,6 +138,9 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
             await authorize();
             const label = 'Sposta nel cestino';
             const operation = this.beginOperation(run,task,'write',label,sha256(JSON.stringify([run.spec?.definitionDigest,item.identity])),undefined,'trash');
+            const action: ChatMessageAction = {id:operation.id,title:label,kind:'file',detail:item.path,progressOffset,
+                invocation:workspaceInvocation('trash-workbench-entry',{path:terminal.path}),status:'dispatched'};
+            start(action);
             try {
                 const result = await execute({target,workspace,signal,operation:{kind:'trash-workbench-entry',path:terminal.path,identity:item.identity},
                     operationId:operation.id,assertWritable:authorize,approve:async proposed=>{
@@ -138,12 +154,12 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
                     502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito una ricevuta verificabile.');
                 const output = result.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result.output;
                 const proof = this.evidence(run,task,'tool',label,result.ok,output,{execution:result.evidence,operationId:operation.id,trash:receipt});
-                (task.actions ??= []).push({title:label,kind:'file',detail:item.path,progressOffset,evidenceId:proof.id,
-                    status:result.denied?'denied':result.ok?'succeeded':'failed', ...toolExcerpt(output)});
+                Object.assign(action,{evidenceId:proof.id,status:result.denied?'denied':result.ok?'succeeded':'failed', ...toolExcerpt(output)});
                 this.finishOperation(run,operation,result.denied?'denied':result.ok?'succeeded':'failed',proof.id);
                 return {ok:result.ok,denied:result.denied,output,proof};
             } catch (error) {
                 const uncertain = operation.state === 'running' || uncertainCodes.has(String((error as {code?:string})?.code));
+                action.status = uncertain ? 'uncertain' : 'failed';
                 this.finishOperation(run,operation,uncertain?'uncertain':'failed');
                 if (uncertain && !uncertainCodes.has(String((error as {code?:string})?.code)))
                     throw new AppError(409,'EXECUTION_UNCERTAIN','Verifica se la voce è stata spostata nel cestino prima di riprovare.');
@@ -155,10 +171,10 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         const label = recipe.label;
         const call = { id:task.id + '-terminal', name:'run_command', arguments:JSON.stringify({recipeId:recipe.id}) };
         const operation = this.beginOperation(run, task, 'command', label, sha256(JSON.stringify([run.spec?.definitionDigest, recipe.id])));
-        const action: ChatMessageAction = {title:label,kind:'command',status:'running',progressOffset,
+        const action: ChatMessageAction = {id:operation.id,title:label,kind:'command',status:'dispatched',progressOffset,
+            proposedCommand:proposedCommand({recipeId:recipe.id},[recipe]),
             invocation:workspaceInvocation(call.name,{recipeId:recipe.id})};
-        (task.actions ??= []).push(action);
-        this.store.put('run',run);
+        start(action);
         // The peer is the node that executes the command. An automatic grant
         // must never authorize argv or a working directory different from the
         // configured definition used to select the command.
@@ -171,7 +187,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
                     return this.approveExecution(run, task, proposed, signal, operation, call);
                 },
                 onEvent: event => this.emit(run, 'tool.status', event.message, {operationId:operation.id}, task.id) });
-            const recorded = record(result, label, operation.id, action);
+            const recorded = record(action, result, label, operation.id);
             const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
             this.finishOperation(run, operation, uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed', recorded.proof.id);
             if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il terminale è stato interrotto. Verifica l’esito prima di ripetere il comando.');

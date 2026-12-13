@@ -119,6 +119,11 @@ test('direct terminal commands run the exact configured recipe through approval 
   await assert.rejects(readFile(marker), {code:'ENOENT'});
   assert.equal(prompts.length, 0);
   assert.match(approval()!.detail,/Recipe: npm-test/u);
+  const proposal = f.app.store.require<Run>('run', requested.data.id).tasks[0]!.actions![0]!;
+  assert.equal(proposal.id,approval()!.operationId);
+  assert.equal(proposal.status,'awaiting_approval');
+  assert.match(proposal.proposedCommand!.command,/observed-test-output/u);
+  assert.equal(proposal.terminal,undefined);
   f.app.orchestrator.decide(f.alice.user, approval()!.id, true);
   await f.app.orchestrator.idle(requested.data.id);
   const run = f.app.store.require<Run>('run', requested.data.id);
@@ -127,6 +132,9 @@ test('direct terminal commands run the exact configured recipe through approval 
   assert.equal(run.verification,undefined);
   assert.equal(run.tasks[0]?.routeId,f.routes.coder.id);
   assert.equal(run.tasks[0]?.actions?.[0]?.terminal?.exitCode,0);
+  assert.equal(run.tasks[0]?.actions?.[0]?.id,proposal.id);
+  assert.equal(run.tasks[0]?.actions?.[0]?.proposedCommand,undefined);
+  assert.equal(run.tasks[0]?.actions?.[0]?.terminal?.command,proposal.proposedCommand!.command);
   assert.deepEqual(run.operations?.[0]?.fileChanges,[{path:'test-proof.txt',kind:'created'}]);
   assert.equal(run.tasks[0]?.actions?.[0]?.evidenceId,run.operations?.[0]?.evidenceId);
   assert.match(run.tasks[0]?.actions?.[0]?.terminal?.output ?? '', /observed-test-output/u);
@@ -404,6 +412,7 @@ test('registered chat lists and locates from receipts across models and keeps th
   assert.match(nested.answer.text,/RPC_GATEWAY\/rpc_clients\.py/u);
   assert.doesNotMatch(nested.answer.text,/FAKE_OUTPUT/u);
   assert.equal(nested.evidence[0]?.title,'find_files');
+  assert.equal(nested.answer.actions?.[0]?.invocation,'find_files(query="rpc_clients.py", directory=".")');
   const other = await send(otherChat,'Elenca tutti i file');
   assert.match(other.answer.text,/second-marker\.txt/u);
   assert.doesNotMatch(other.answer.text,/RPC_GATEWAY/u);
@@ -2914,6 +2923,7 @@ test('a chat at the registered home lists the server and reads a public file bes
   assert.equal(ls.tasks[0].actions?.[0].terminal?.output,'public.txt');
   const read = await send('Leggi public.txt nella cartella e dimmi il contenuto.');
   assert.equal(read.tasks[0].actions?.[0]?.output,'public.txt');
+  assert.equal(read.tasks[0].actions?.[0]?.invocation,'list_files(directory=".")');
   assert.doesNotMatch(JSON.stringify(read.tasks[0].actions), /closed-folder|secret-value/);
   assert.equal(observed.length,2);
 });

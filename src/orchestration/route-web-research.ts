@@ -1,6 +1,7 @@
 import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceResult, NativeResult, ToolDefinition } from '../adapters/types.ts';
 import type { Account, AgentTask, ChatMessageAction, Evidence, ModelRoute, Provider, Run } from '../contracts.ts';
+import { workspaceInvocation } from '../shared/turn-trace.ts';
 import { estimateTokens } from '../context.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { RouteReservation } from '../routing.ts';
@@ -8,7 +9,7 @@ import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts
 import { permitsWebResearch, publicToolResearchQuery, webSearchQueryLimit, type WebResearch } from '../shared/web-research.ts';
 import type { ActionScope, PreparedAction } from './action-kernel.ts';
 import { canOpenWebSource, openWebSource } from '../web-search.ts';
-import { AppError, assert, now, safeError } from '../util.ts';
+import { AppError, assert, id, now, safeError } from '../util.ts';
 import { canonicalToolArguments } from './structured-output.ts';
 import type { Store } from '../store.ts';
 
@@ -164,8 +165,10 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
     const previous = observations.filter(item=>item.title==='search_web');
     const represented = new Set(previous.map(item=>(item.details?.webResearch as WebResearch|undefined)?.evidenceId));
     const eagerSearches = observations.filter(item=>item.title==='Ricerca sul web' && !represented.has(item.id)).length;
-    const activity: ChatMessageAction = {kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
+    const activity: ChatMessageAction = {id:id('act'),kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
+    if (query) activity.invocation = workspaceInvocation('search_web',{query});
     (task.actions ??= []).push(activity);
+    this.store.put('run',run);
     this.emit(run,'tool.started',activity.title,{action:action.provenance},task.id);
     let selected: RouteReservation | undefined;
     try {
@@ -217,10 +220,8 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     const research = archived;
     let number = parsed?.source;
     this.assertExecutionAuthority(run);
-    const action: ChatMessageAction = {kind:'tool',title:'open_web_source',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
+    const action: ChatMessageAction = {id:id('act'),kind:'tool',title:'open_web_source',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
     (task.actions ??= []).push(action);
-    this.store.put('run',run);
-    this.emit(run,'tool.started',action.title,undefined,task.id);
     let output: string, url: string|undefined, requestedUrl: string|undefined, readQuery:string|undefined, failure: unknown, observed:WebResearch|undefined;
     try {
         authorize?.();
@@ -243,6 +244,16 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         // Every URL, including model-supplied links and redirects, goes through
         // the same bounded public-DNS/pinned transport. No ambient credentials.
         action.title = 'open_web_source' + (source ? ' · '+source.title : '');
+        // Show only public selectors. Query strings, fragments and internal
+        // receipt identifiers don't belong in the command preview.
+        const address = new URL(requestedUrl);
+        const selector = direct ? {url:address.origin + address.pathname} : {source:number};
+        action.invocation = workspaceInvocation('open_web_source',{
+            ...selector, ...(parsed.query !== undefined && {query}), ...(parsed.startLine !== undefined && {startLine:parsed.startLine}),
+            ...(parsed.render !== undefined && {render:parsed.render})
+        }, !!(direct && (address.search || address.hash) || explicitReceipt));
+        this.store.put('run',run);
+        this.emit(run,'tool.started',action.title,undefined,task.id);
         const received = await openWebSource(requestedUrl, signal, {query,startLine:parsed.startLine as number|undefined,render:parsed.render as 'auto'|'static'|'javascript'|undefined});
         signal.throwIfAborted();
         this.assertExecutionAuthority(run);

@@ -145,7 +145,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
-  if (body.childElementCount) article.append(body);
   if (canCopy) {
     for (const pre of body.querySelectorAll('pre')) {
       const code = pre.querySelector('code');
@@ -241,6 +240,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     activity.append(notice);
   }
   if (evidencePanel.childElementCount) article.append(evidencePanel);
+  if (body.childElementCount) article.append(body);
   if (message.attachmentIds?.length) {
     const attachments = ui.el('section', 'message-attachments message-section');
     const title = english ? 'Attachments' : 'Allegati';

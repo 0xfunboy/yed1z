@@ -158,6 +158,9 @@ test('a mission researcher uses the common web action registry while reviewers r
     const task=run.tasks.find(task=>task.role==='researcher')!;
     assert.ok(task.actions?.some(action=>action.title.startsWith('search_web') && action.status==='succeeded'));
     assert.equal(task.actions?.filter(action=>action.title.startsWith('open_web_source') && action.status==='succeeded').length,1);
+    assert.deepEqual(task.actions?.map(item=>item.invocation),[
+        'search_web(query="TypeScript compiler reference")', 'open_web_source(source=1, …)',
+    ]);
 });
 
 test('a selected mission writer can search and then write through the same bounded action loop',async t=>{

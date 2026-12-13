@@ -2851,7 +2851,8 @@ export class ControlRoom {
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
     if (changed) this.threadOpening = !!conversation;
-    const scrollAtBottom = changed || this.threadOpening || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
+    const inspecting = messages.querySelector('details.model-progress[open] details.trace-tool[open]:focus-within');
+    const scrollAtBottom = changed || this.threadOpening || (!inspecting && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100);
     this.renderedConversationId = this.conversationId;
     this.renderedHistoryRevision = historyRevision;
     const previousScrollTop = messages.scrollTop;
@@ -2928,10 +2929,14 @@ export class ControlRoom {
         const previousAttempt = message.role === 'assistant' && run?.mode === 'chat' && lastTurnByRun.get(run.id) !== message.id;
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
           && conversation.ownerId === this.data?.user.id;
-        const workspace = this.observedRunWorkspace(run);
+        const workspaceLabel = this.observedRunWorkspace(run);
+        // Keep the device binding stable when only “This PC” is translated.
+        const workspace = run?.spec?.editorWorkspace
+          ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
+          : workspaceLabel;
         const key = JSON.stringify([message, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          workspace,
+          workspace, workspaceLabel,
           message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.activeChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
@@ -2941,7 +2946,7 @@ export class ControlRoom {
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
-        next.push(rendered.element);
+        if (message.role !== 'assistant') next.push(rendered.element);
         if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
           const id = 'activity-' + run.id;
           const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, activityKey]);
@@ -2959,6 +2964,7 @@ export class ControlRoom {
           }
           next.push(previous.element);
         }
+        if (message.role === 'assistant') next.push(rendered.element);
       }
       const deliveries = !changed && messages.querySelector<HTMLElement>('.thread-deliveries');
       if (deliveries) next.push(deliveries);

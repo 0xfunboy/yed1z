@@ -340,6 +340,8 @@ export interface Metrics {
     source: string;
 }
 export interface ChatMessageAction {
+    /** Assigned by the coordinator before the first live update, never a provider's call ID. */
+    id?: string;
     evidenceId?: string;
     title: string;
     kind?: 'command' | 'tool' | 'file' | 'status';
@@ -347,6 +349,8 @@ export interface ChatMessageAction {
     progressOffset?: number;
     /** Display-only, bounded workspace tool call and result. A terminal receipt takes precedence. */
     invocation?: string;
+    /** Requested argv for inspection only. Execution is attested separately by terminal. */
+    proposedCommand?: { command: string; cwd?: string };
     output?: string;
     outputTruncated?: boolean;
     terminal?: import('./shared/turn-trace.ts').TerminalReceipt;
