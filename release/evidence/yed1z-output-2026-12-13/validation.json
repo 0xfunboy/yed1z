@@ -238,5 +238,194 @@
     "a resumed chat follows the new task without overwriting earlier steps"
   ],
   "providerCoverage": "Simulated RPC, local fixtures and recorded activity. No live model calls in browser or desktop checks.",
-  "remoteRunnerBundleUnchanged": true
+  "remoteRunnerBundleUnchanged": true,
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "864ad3736d980aa8d32aaf1c7527f21d3e385015",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49099860256"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-13T10:46:22+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "9dc1c380bdfe2f07fd2811903e5782025da95fa88c0a33d7b92ed6284a4d2fb1",
+    "publicHealthDigest": "9dc1c380bdfe2f07fd2811903e5782025da95fa88c0a33d7b92ed6284a4d2fb1",
+    "apiHealthDigest": "9dc1c380bdfe2f07fd2811903e5782025da95fa88c0a33d7b92ed6284a4d2fb1",
+    "inferenceHealthDigest": "9dc1c380bdfe2f07fd2811903e5782025da95fa88c0a33d7b92ed6284a4d2fb1",
+    "initialStopTimedOut": true,
+    "previousRuntimeReverified": true,
+    "gracefulRetry": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-13T10:47:18+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-13T10:46:22+00:00",
+    "vsixSha256": "3ddfdcf33e53c20ba48c712e893ddeb584d5bfc05b2b2c4efb290e34231b8429",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/864ad3736d980aa8d32aaf1c7527f21d3e385015/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "3ddfdcf33e53c20ba48c712e893ddeb584d5bfc05b2b2c4efb290e34231b8429",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 1,
+        "listItemCount": 3,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 3,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "statusCount": 0,
+        "listItemCount": 3,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "terminalBetweenUpdates": true,
+    "outputCopied": true,
+    "liveTerminalOutput": true,
+    "reopenedTerminalOutput": true,
+    "reloadedTerminalOutput": true,
+    "inlineImage": true,
+    "enlargedImage": true,
+    "reloadedImage": true,
+    "imageDownloadButton": true,
+    "imageDownloadVerified": true,
+    "noHorizontalOverflow": true,
+    "terminalExitCode": 0,
+    "imageDownloadChannel": "Authenticated fixture HTTP download, native save dialog not exercised",
+    "imageStates": [
+      {
+        "reloaded": false,
+        "width": 298,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 245,
+          "height": 153.125
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 272,
+          "height": 408
+        }
+      },
+      {
+        "reloaded": true,
+        "width": 297,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 244,
+          "height": 152.5
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 271,
+          "height": 406.5
+        }
+      }
+    ],
+    "scope": "VS Code Linux in an isolated profile using the verified installed extension"
+  },
+  "releaseNotes": [
+    "Existing team windows were left open and will use the new assets on reload."
+  ]
 }
