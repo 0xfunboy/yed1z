@@ -1009,5 +1009,206 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "publicAssetReplay": {
+    "scope": "Isolated replay with the server bundle from the active release and public app.js, style.css and index.html downloaded after restart. Same results as the long-turn browser checks.",
+    "widths": [
+      1366,
+      360
+    ],
+    "secondTurnSucceeded": true,
+    "modelCalls": 0,
+    "externalRequestsDuringReplay": 0
+  },
+  "postDeploymentRecovery": {
+    "providerId": "strix-qwen",
+    "model": "qwen38-uncensored-gufo",
+    "effort": "medium",
+    "liveCalls": 2,
+    "plannedToolCalls": 20,
+    "chosenRead": "read_file",
+    "results": {
+      "status": "succeeded",
+      "turnStatus": "complete",
+      "count": 21,
+      "succeeded": 20,
+      "failedSteps": [
+        20
+      ],
+      "receipts": 21,
+      "lastStepVerified": true,
+      "answerHasExactStamp": true,
+      "sameModel": true
+    },
+    "validation": {
+      "toolResults": 21,
+      "invalidPathObserved": true,
+      "lastHasStamp": true,
+      "onlyFinalResultHasStamp": true,
+      "canaryAbsent": true
+    },
+    "postflight": true,
+    "scope": "Isolated HTTP coordinator using the deployed server bundle. Twenty scripted calls ended with a rejected parent lookup. The live resident model then selected a permitted file read from a read-only tool inventory and generated an answer with the unique value from that receipt. No real user data."
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "ac089d2be85dc310dffe13d307ae504887249293",
+    "observedAt": "2026-12-14T21:43:22+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49399452553"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 152044944558,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 152044945169,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 152044945238,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T21:39:51+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
+    "publicHealthDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
+    "apiHealthDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
+    "inferenceHealthDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "existingRemoteRunnerPointersChanged": true,
+    "refreshedSshTargets": 1,
+    "authorizedRestarts": 0,
+    "runnerSha256": "0f6955e609bf9bbbaa81bffccfaedaa8c153b0650edde6b3815c046765c193d2",
+    "runnerAttested": true,
+    "runnerTopologyAndPolicyPreserved": true,
+    "otherTargetsUnchanged": true,
+    "runnerContainerAvailability": false,
+    "runnerContainerStatusReason": "docker_cli_missing",
+    "runnerRpcAndDiskVerified": true,
+    "lastVerifiedAt": "2026-12-14T21:43:22+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T21:39:56+00:00",
+    "vsixSha256": "0661c4a7b547e0b42f8306207bfed56b99d0399df41695314e1a23454dd7b93d",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/ac089d2be85dc310dffe13d307ae504887249293/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "0661c4a7b547e0b42f8306207bfed56b99d0399df41695314e1a23454dd7b93d",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 29,
+    "observations": [
+      {
+        "phase": "initial",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 298,
+          "top": 215.21875,
+          "bottom": 495.609375,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 297,
+          "top": 215.21875,
+          "bottom": 495.609375,
+          "height": 794
+        }
+      }
+    ],
+    "actions": 28,
+    "successfulActions": 27,
+    "failedStep": 20,
+    "subsequentSuccesses": 8,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

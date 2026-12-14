@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T21:39:03.809Z",
+  "generatedAt": "2026-12-14T21:43:22+00:00",
   "revision": "08e8a604d368591d37c38e321a4a96eed4228781",
   "qualificationRevision": "08e8a604d368591d37c38e321a4a96eed4228781",
   "sourceRevision": "08e8a604d368591d37c38e321a4a96eed4228781",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-long-reads-2026-12-14/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,10 +122,14 @@
   "artifactPublication": {
     "sourceCommit": "08e8a604d368591d37c38e321a4a96eed4228781",
     "status": "qualified",
-    "runtimeArtifactDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4"
+    "runtimeArtifactDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
+    "commit": "ac089d2be85dc310dffe13d307ae504887249293"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "pending-macos-at-publication",
+    "commit": "ac089d2be85dc310dffe13d307ae504887249293",
+    "observedAt": "2026-12-14T21:43:22+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49399452553"
   },
   "qualificationScope": "long-reads",
   "historicalOperationalConfiguration": {
