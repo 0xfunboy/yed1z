@@ -1,6 +1,8 @@
 # YED1Z Control Room
 
-YED1Z è un ambiente di lavoro per team che usano Codex, Claude, Antigravity e modelli locali dalla stessa conversazione. Il server scelto determina dove sono i file. Il modello scelto determina chi risponde. Il coordinatore collega le due scelte e conserva conversazioni, autorizzazioni ed esiti degli strumenti per Web e VS Code.
+**YED1Z è un harness distribuito per agenti di sviluppo**, accessibile dal web e da VS Code. Puoi usare Codex, Claude, Antigravity e modelli locali nella stessa conversazione. Il server scelto stabilisce dove lavorano gli strumenti e dove restano i file. Il modello scelto stabilisce chi risponde.
+
+Puoi chiedere a un modello locale di esaminare una modifica e poi passare a un modello cloud autorizzato per discutere l’esito dei test. La conversazione mantiene la cartella di lavoro, la cronologia, le approvazioni e le ricevute degli strumenti. Il [coordinatore](docs/ARCHITETTURA.md) verifica quali strumenti e risorse sono disponibili per il nuovo turno.
 
 ## Aprire una conversazione
 
