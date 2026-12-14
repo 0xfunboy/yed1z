@@ -165,6 +165,16 @@
     return toolExcerpt(output, partial || partialRead, limit);
   }
   var workspaceParameters = {
+    system_info: [],
+    disk_usage: [],
+    process_list: [],
+    network_status: [],
+    container_status: [],
+    service_status: ["resource"],
+    service_logs: ["resource"],
+    service_restart: ["resource"],
+    rpc_health: ["resource"],
+    infra_read_file: ["resource"],
     // Keep team message bodies and task instructions in the authorized receipt.
     delegate_task: [],
     inspect_task: [],
@@ -337,6 +347,26 @@
       if (args.get("inspection") === "directory") return ["Verifico la cartella di lavoro del terminale", "verificare la cartella di lavoro del terminale", "check the terminal\u2019s working directory"];
     }
     switch (tool) {
+      case "system_info":
+        return ["Controllo le risorse del server", "controllare le risorse del server", "check the server resources"];
+      case "disk_usage":
+        return ["Misuro lo spazio disponibile sui dischi", "misurare lo spazio disponibile sui dischi", "check free space on the server drives"];
+      case "process_list":
+        return ["Controllo i processi sul server", "controllare i processi sul server", "check server processes"];
+      case "network_status":
+        return ["Controllo le interfacce di rete", "controllare le interfacce di rete", "check network interfaces"];
+      case "container_status":
+        return ["Controllo i container del server", "controllare i container del server", "check the server containers"];
+      case "service_status":
+        return ["Verifico lo stato del servizio", "verificare lo stato del servizio", "check the service status"];
+      case "service_logs":
+        return ["Riepilogo gli eventi del servizio", "riepilogare gli eventi del servizio", "summarize the service events"];
+      case "rpc_health":
+        return ["Verifico il nodo RPC e la sincronizzazione", "verificare il nodo RPC e la sincronizzazione", "check the RPC node and sync status"];
+      case "infra_read_file":
+        return ["Leggo il documento autorizzato sul server", "leggere il documento autorizzato sul server", "read the authorized server document"];
+      case "service_restart":
+        return ["Riavvio il servizio selezionato", "riavviare il servizio selezionato", "restart the selected service"];
       case "read_file": {
         const range = start && end && end >= start ? start === end ? "la riga " + start : "le righe " + start + "\u2013" + end : "";
         const lines = range ? start === end ? "line " + start : "lines " + start + "\u2013" + end : "";
@@ -443,6 +473,16 @@
     ["reconciled", ["Verificato", "Reconciled"]]
   ]);
   var toolNames = /* @__PURE__ */ new Map([
+    ["system_info", ["Sistema", "System"]],
+    ["disk_usage", ["Spazio su disco", "Disk usage"]],
+    ["process_list", ["Processi", "Processes"]],
+    ["network_status", ["Interfacce di rete", "Network interfaces"]],
+    ["container_status", ["Container", "Containers"]],
+    ["service_status", ["Stato servizio", "Service status"]],
+    ["service_logs", ["Eventi servizio", "Service events"]],
+    ["rpc_health", ["Stato RPC", "RPC status"]],
+    ["infra_read_file", ["File del server", "Server file"]],
+    ["service_restart", ["Riavvio servizio", "Service restart"]],
     ["read_file", ["Lettura file", "Reading file"]],
     ["list_files", ["Esplorazione cartella", "Browsing folder"]],
     ["find_files", ["Ricerca file", "Finding files"]],
@@ -6041,6 +6081,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function webSearchRequest(text, selected, history = []) {
     const normalized2 = text.normalize("NFKC");
     if (selected === false || selected === void 0 && noWeb.test(normalized2.replace(/\s+/gu, " "))) return;
+    if (selected === void 0 && /\brpc\b/iu.test(normalized2) && /(?:\b(?:is|sia|e')|è)\s+online\b/iu.test(normalized2) && !/\b(?:web|internet|cerca|search|google|bing|duckduckgo|https?|documentazione|documentation)\b/iu.test(normalized2)) return;
     const paragraphs = searchParagraphs(normalized2).map((lines) => lines.join("\n"));
     for (const paragraph of paragraphs) {
       const request = lookupRequest(paragraph, history);
@@ -6572,9 +6613,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
         c("In Esplora file trovi Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. Su Questo PC fai clic sul percorso per aprirlo in VS Code. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "Explorer includes Refresh, New file, New folder, Copy path and Terminal. On a local PC click the path to open it in VS Code. On Home close the file preview before creating a chat."),
         c("Il lucchetto indica un percorso protetto, la catena un collegamento simbolico e l\u2019icona informativa un file speciale. Puoi cercare queste voci e copiarne il percorso con il tasto destro o Maiusc+F10.", "A lock marks a protected path, a chain marks a symbolic link and an information icon marks a special file. You can search for these entries and copy their paths with a right-click or Shift+F10."),
-        c("Per lavorare in una sottocartella, apri Cartella della chat e scegli Cambia cartella. Puoi tornare alla radice dalla stessa finestra. La scelta vale per i prossimi turni.", "To work in a subfolder, open Chat folder and choose Change folder. Return to the root from the same dialog. The selection applies to subsequent turns.")
+        c("Apri Cartella della chat \u2192 Cambia cartella, entra nella sottocartella e premi Seleziona cartella. Per tornare alla directory iniziale scegli Usa la radice del server. La scelta vale solo per questa chat. Se la destinazione \xE8 cambiata nel frattempo, ricarica la chat e verifica il percorso prima di riprovare.", "Open Chat folder \u2192 Change folder, open the subfolder and choose Select folder. Choose Use the server root to return to the starting folder. This affects only this chat. If the destination changed in the meantime, reload the chat and check the path before trying again.")
       ],
       check: c("Le aree private seguono i permessi correnti. Per cercare una chat archiviata, apri la cronologia del server di origine o, in VS Code locale, di Questo PC.", "Private directories follow the current access rules. To find an archived chat, open the history of its original server or, in local VS Code, This PC.")
+    },
+    {
+      id: "server-diagnostics",
+      group: "workspace",
+      title: c("Controllare lo stato del server", "Check server health"),
+      destination: "control",
+      action: c("Apri la chat", "Open chat"),
+      keywords: "diagnostica diagnostics SSH RPC disk_usage service_status service_logs service_restart rpc_health system_info infra_read_file process_list network_status container_status",
+      summary: c("Dalla Home apri una conversazione privata sul server e scegli Chat diretta. Chiedi \xABQuali strumenti hai qui?\xBB per vedere i controlli disponibili.", "From Home, open a private conversation on the server and choose Direct chat. Ask \u201CWhat tools can you use here?\u201D to see the available checks."),
+      steps: [
+        c("Su un server configurato, gli amministratori possono controllare sistema, dischi, processi, rete e container. Gli operatori possono eseguire solo le letture concesse esplicitamente al loro account.", "On a configured server, administrators can check the system, disks, processes, network and containers. Operators can run only the checks explicitly granted to their account."),
+        c("Per i servizi e i relativi log, gli endpoint RPC e i documenti di infrastruttura usa gli alias registrati da chi gestisce il server. Prova a chiedere \xABL\u2019RPC \xE8 sincronizzato? Quanto spazio libero c\u2019\xE8 sul disco?\xBB", "For services and their logs, RPC endpoints and infrastructure documents, use the aliases registered by the server operator. Try asking \u201CIs the RPC syncing? How much disk space is free?\u201D"),
+        c("Solo un amministratore pu\xF2 richiedere il riavvio di un servizio abilitato su un server SSH. La chat deve consentire azioni. Se l\u2019alias \xE8 gateway, invia \xABriavvia servizio gateway\xBB come messaggio a s\xE9.", "Only an administrator can request a restart for an eligible service on an SSH server. The chat must allow actions. If the alias is gateway, send \u201Crestart service gateway\u201D as a separate message."),
+        c("In Manuale verifica server e servizio prima di approvare. In Automatica il riavvio pu\xF2 partire senza conferma solo se il servizio lo consente e il turno autorizza i comandi.", "In Manual mode, check the server and service before approving. In Automatic mode, a restart can proceed without confirmation only if the service allows it and the turn permits commands.")
+      ],
+      check: c("In Attivit\xE0 \u2192 Passaggi apri ogni controllo per vedere i dati disponibili. Se l\u2019esito di un riavvio \xE8 incerto, verifica lo stato del servizio prima di riprovare.", "Open each check in Activity \u2192 Steps to see the available data. If a restart has an uncertain outcome, check the service status before trying again.")
     },
     {
       id: "terminal",
@@ -6870,7 +6927,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
         c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
-        c("Per una ricerca scrivi in chat \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri le fonti della risposta per verificare i link e controlla le chiamate agli strumenti in Attivit\xE0.", "For a search, ask \u201CSearch the web for the Node.js documentation\u201D in chat. With a local model, YED1Z retrieves public sources for the model. Open the sources in the reply to check the links and inspect tool calls in Activity.")
+        c("Per una ricerca scrivi in chat \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri le fonti della risposta per verificare i link e controlla le chiamate agli strumenti in Attivit\xE0.", "For a search, ask \u201CSearch the web for the Node.js documentation\u201D in chat. With a local model, YED1Z retrieves public sources for the model. Open the sources in the reply to check the links and inspect tool calls in Activity."),
+        c("Se il modello invia due volte parametri non validi allo stesso strumento web, YED1Z lo disattiva per il resto del turno. Una diagnosi locale pu\xF2 proseguire con i dati verificati del server. Se hai richiesto la lettura di una pagina, controlla che sia riuscita in Attivit\xE0 \u2192 Passaggi.", "If the model sends invalid arguments to the same web tool twice, YED1Z disables it for the rest of the turn. Local diagnostics can continue using verified server data. If you asked to read a page, check Activity \u2192 Steps for a successful read.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
     },
@@ -11632,15 +11690,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               return;
             }
             if (serverMode()) {
-              const chat = currentConversationId;
-              if (!chat || !fileServer) return;
+              const chat = data?.conversations.find((item) => item.id === currentConversationId);
+              if (!chat || !fileServer || chat.projectId !== selectedProject.id) return;
+              const expectedWorkspace = data?.workbenchFeatures?.turnWorkspaceBinding ? conversationDestination(selectedProject, chat) : void 0;
               void openFolderPicker({
                 serverId: fileServer.id,
                 initialPath: entry.path,
                 chatRoot: projectPath(),
                 createForProjectId: selectedProject.id,
                 onSelect: async (choice) => {
-                  await api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat) + "/workspace-scope", { serverId: choice.serverId, path: choice.path });
+                  if (!valid(captured) || currentConversationId !== chat.id) throw new Error(t("La conversazione \xE8 cambiata.", "The conversation has changed."));
+                  await api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat.id) + "/workspace-scope", { serverId: choice.serverId, path: choice.path, ...expectedWorkspace && { expectedWorkspace } });
                   await options.refresh();
                 }
               });
@@ -12008,6 +12068,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             void restoreServer(server, row);
           } } : { icon: "layers", group: "danger", label: t("Archivia", "Archive"), action: () => archiveServer(server) }
         ];
+        if (!archived && server.canUpdateRunner && data?.user.role === "admin")
+          entries.splice(1, 0, { icon: "refresh", label: t("Aggiorna runner", "Update runner"), action: () => provisionServer(server) });
         const menu = iconButton(t(`Opzioni di ${name}`, `Options for ${name}`), () => contextMenu(menu, entries), "more");
         menu.setAttribute("aria-haspopup", "menu");
         actions.append(menu);
@@ -12172,13 +12234,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     function provisionServer(server) {
       const captured = epoch;
-      const { dialog: modal, body } = dialog(t("Prepara server SSH", "Prepare SSH server"), t("Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.", "The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder."));
+      const update = !!server.canUpdateRunner;
+      const { dialog: modal, body } = update ? dialog(t("Aggiorna runner", "Update runner"), t("Verifica la macchina e le autorizzazioni prima di confermare. Il server, le cartelle e le chat restano associati.", "Verify the machine and permissions before confirming. The server, folders and chats stay linked.")) : dialog(t("Prepara server SSH", "Prepare SSH server"), t("Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.", "The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder."));
       const rootPath = el("input");
       rootPath.placeholder = t("Home dell\u2019utente SSH (predefinita)", "SSH user home (default)");
       const field2 = el("label", t("Cartella autorizzata sul server", "Authorized server folder"), "wb-field");
       field2.append(rootPath);
       const preview = el("div");
-      body.append(el("strong", server.sshAlias), field2);
+      body.append(el("strong", server.sshAlias));
+      if (!update) body.append(field2);
       const check = button(t("Verifica e mostra anteprima", "Verify and preview"), () => {
         void (async () => {
           check.disabled = true;
@@ -12193,7 +12257,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
             info(preview, proof.reusesExistingJournal ? t("Il journal esistente verr\xE0 conservato.", "The existing journal will be retained.") : t("Verr\xE0 creato un journal persistente fuori dai progetti.", "A persistent journal will be created outside projects."));
             for (const diagnostic of proof.diagnostics) info(preview, diagnostic);
-            const apply = button(t("Installa runner e registra server", "Install runner and register server"), () => {
+            const apply = button(update ? t("Conferma aggiornamento", "Confirm update") : t("Installa runner e registra server", "Install runner and register server"), () => {
               void (async () => {
                 apply.disabled = true;
                 try {

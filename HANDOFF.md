@@ -1,12 +1,20 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Diagnostica delle chat server**
+
+Il candidato `4e1c10b19f42` dai sorgenti `bfec10ac2a6b` ha superato 1.634 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-infra-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix) · [Configurazione e revoca](docs/INFRASTRUCTURE.md)
+
+In chat privata la diagnostica usa il server selezionato anche dalla home SSH. L’amministratore può leggere le misure abilitate. Per gli altri account servono deleghe specifiche. La manutenzione richiede un servizio registrato e una richiesta esplicita. Le autorizzazioni agli strumenti di sistema restano separate dalla cartella della chat.
+
+Il selettore salva la sottocartella e consente il ritorno alla radice. Dopo due proposte web con parametri errati YED1Z disattiva lo strumento per il turno. Una richiesta esplicita di lettura web richiede sempre una ricevuta valida.
+
 **14 dicembre 2026 · Passaggi e risultati per tutti i modelli**
 
 Il candidato `f33334fdf0a1` dai sorgenti `32d2811ef461` ha superato 1594 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-uniform-steps-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In **Passaggi** ogni numero raggruppa le spiegazioni pubbliche, la chiamata e il risultato osservato. Per i modelli senza commenti pubblici YED1Z descrive le azioni con i dati disponibili. Installa il VSIX sul PC e ricarica la finestra.
 
-Il runtime `f33334fdf0a1` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Spiegazioni verificate nel pannello Linux durante il lavoro, alla riapertura e dopo la ricarica. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+Il runtime `f33334fdf0a1` era attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Spiegazioni verificate nel pannello Linux durante il lavoro, alla riapertura e dopo la ricarica. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
 
 **14 dicembre 2026 · Spiegazione di ogni azione**
 

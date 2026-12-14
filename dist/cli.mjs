@@ -41,9 +41,9 @@ async function dirs(root) {
 }
 async function cpuCounters() {
   try {
-    const fields = (await readFile("/proc/stat", "utf8")).split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
-    if (fields.length < 8 || fields.some((n) => !Number.isFinite(n))) return;
-    return { total: fields.slice(0, 8).reduce((a, b) => a + b, 0), idle: fields[3] + fields[4] };
+    const fields2 = (await readFile("/proc/stat", "utf8")).split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
+    if (fields2.length < 8 || fields2.some((n) => !Number.isFinite(n))) return;
+    return { total: fields2.slice(0, 8).reduce((a, b) => a + b, 0), idle: fields2[3] + fields2[4] };
   } catch {
     return;
   }
@@ -121,8 +121,8 @@ async function nvidia(signal) {
   return result2.stdout.trim().split("\n").filter(Boolean).slice(0, 16).flatMap((line) => {
     const row = line.split(",").map((p) => p.trim());
     if (row.length !== 8) return [];
-    const [name, ...fields] = row;
-    const values = fields.map((x) => numeric(x));
+    const [name, ...fields2] = row;
+    const values = fields2.map((x) => numeric(x));
     const keys = ["utilization", "temperatureC", "memoryUsedBytes", "memoryTotalBytes", "powerWatts", "clockMHz", "fanPercent"];
     const gpu = { name: name.slice(0, 180), vendor: "nvidia" };
     keys.forEach((key2, i) => {
@@ -226,7 +226,7 @@ var init_local_telemetry = __esm({
 
 // src/cli.ts
 import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as realpathSync3, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import path22 from "node:path";
+import path23 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // src/shared/model-identity.ts
@@ -300,18 +300,18 @@ function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOvera
       return amount(remainingPercent, "percent", "observed");
     if (Date.parse(quota.cooldownUntil ?? "") > at) return { source: "observed", blocked: true };
     if (remainingPercent === 0) return amount(0, "percent", "observed");
-    const counters2 = [
+    const counters3 = [
       { remaining: quota.remainingRequests, unit: "requests", reset: quota.requestResetAt ?? quota.resetAt },
       { remaining: quota.remainingTokens, unit: "tokens", reset: quota.tokenResetAt ?? quota.resetAt },
       { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
     ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at));
-    for (const counter of counters2)
+    for (const counter of counters3)
       if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at)) return amount(0, counter.unit, "observed");
     if (remainingPercent !== void 0) return amount(remainingPercent, "percent", "observed");
     if (fresh) {
-      const requests = counters2.find((counter) => counter.unit === "requests");
+      const requests = counters3.find((counter) => counter.unit === "requests");
       if (requests) return amount(requests.remaining, "requests", "observed");
-      const tokens = counters2.filter((counter) => counter.unit === "tokens");
+      const tokens = counters3.filter((counter) => counter.unit === "tokens");
       if (tokens.length) return amount(Math.min(...tokens.map((counter) => counter.remaining)), "tokens", "observed");
     }
   }
@@ -369,26 +369,26 @@ function workspaceResourcesOverlap(a, b) {
 async function assertWorkspaceNotQuarantined(target, workspace, runs, resolveTarget, effects = []) {
   const requested = await canonicalWorkspaceResource(target, workspace ?? ".");
   const blockers = effects.filter((op) => ["running", "uncertain"].includes(op.status) && workspaceResourcesOverlap(requested, op.resource)).map((op) => ({ runId: op.projectId, operationIds: [op.id], resource: op.resource }));
-  for (const run of runs) {
-    const uncertain = run.operations?.filter((operation) => operation.state === "uncertain") ?? [];
+  for (const run2 of runs) {
+    const uncertain = run2.operations?.filter((operation) => operation.state === "uncertain") ?? [];
     if (!uncertain.length) continue;
     for (const operation of uncertain) {
       let resource = operation.resource;
-      if (!resource && !run.worktree) resource = run.spec?.resource;
-      const targetId = run.spec?.targetId;
+      if (!resource && !run2.worktree) resource = run2.spec?.resource;
+      const targetId = run2.spec?.targetId;
       if (!resource && targetId) {
         const recordedTarget = resolveTarget(targetId);
         if (recordedTarget) {
           try {
-            resource = await canonicalWorkspaceResource(recordedTarget, run.worktree?.workspace ?? run.spec?.workspace ?? ".");
+            resource = await canonicalWorkspaceResource(recordedTarget, run2.worktree?.workspace ?? run2.spec?.workspace ?? ".");
           } catch {
           }
         }
       }
       if (!resource || workspaceResourcesOverlap(requested, resource)) {
-        const existing = blockers.find((item) => item.runId === run.id && item.resource?.machineId === resource?.machineId && item.resource?.path === resource?.path);
+        const existing = blockers.find((item) => item.runId === run2.id && item.resource?.machineId === resource?.machineId && item.resource?.path === resource?.path);
         if (existing) existing.operationIds.push(operation.id);
-        else blockers.push({ runId: run.id, operationIds: [operation.id], resource, targetId });
+        else blockers.push({ runId: run2.id, operationIds: [operation.id], resource, targetId });
       }
     }
   }
@@ -399,7 +399,7 @@ function workspaceEffects(store) {
 }
 
 // src/catalog.ts
-import path18 from "node:path";
+import path19 from "node:path";
 
 // src/adapters/antigravity-profile.ts
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
@@ -565,7 +565,7 @@ async function executable(command) {
   }
   throw new Error("CLI Antigravity non disponibile sul coordinator.");
 }
-async function withAntigravityText(connection, signal, run, action = "chat") {
+async function withAntigravityText(connection, signal, run2, action = "chat") {
   if (process.platform !== "linux") throw new AntigravitySandboxUnavailable("platform");
   signal.throwIfAborted();
   const binary = await executable(connection.command ?? "agy");
@@ -729,7 +729,7 @@ async function withAntigravityText(connection, signal, run, action = "chat") {
         throw Object.assign(new Error("La CLI Antigravity non ha rilevato l\u2019agente di sola ricerca nel profilo temporaneo."), { code: "WEB_SEARCH_UNSUPPORTED" });
     }
     signal.throwIfAborted();
-    return await run({ command: "/usr/bin/bwrap", args, cwd });
+    return await run2({ command: "/usr/bin/bwrap", args, cwd });
   } finally {
     for (const server of servers) server.close();
     for (const socket of sockets) socket.destroy();
@@ -758,8 +758,8 @@ function ipv6Bytes(address) {
   }
   const [left, right] = text3.split("::");
   const head = left ? left.split(":") : [], tail = right ? right.split(":") : [];
-  const fields = right !== void 0 ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
-  return fields.flatMap((field) => {
+  const fields2 = right !== void 0 ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  return fields2.flatMap((field) => {
     const n = Number.parseInt(field, 16);
     return [n >> 8, n & 255];
   });
@@ -842,7 +842,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
         rejectUnauthorized: true
       } : {}
     };
-    const request = (url2.protocol === "https:" ? httpsRequest : httpRequest)(url2, options, (response) => {
+    const request2 = (url2.protocol === "https:" ? httpsRequest : httpRequest)(url2, options, (response) => {
       const status2 = response.statusCode ?? 0;
       if (status2 >= 300 && status2 < 400 && init.redirect !== "manual") {
         response.destroy();
@@ -880,8 +880,8 @@ function pinnedFetch(input, init = {}, transport = {}) {
         reject(error);
       }
     });
-    request.on("error", reject);
-    request.end(init.body ?? "");
+    request2.on("error", reject);
+    request2.end(init.body ?? "");
   });
 }
 
@@ -1221,9 +1221,9 @@ function baseMetrics(started, first, model) {
     sources: { usage: "unknown", ttft: "gateway", prefill: "unknown", decode: "unknown", context: model.contextWindow ? "configured" : "unknown" }
   };
 }
-function addUsageMetrics(metrics, usage2) {
-  if (!usage2) return;
-  metrics.contextUsed = usage2.inputTokens + usage2.outputTokens;
+function addUsageMetrics(metrics, usage3) {
+  if (!usage3) return;
+  metrics.contextUsed = usage3.inputTokens + usage3.outputTokens;
   if (metrics.contextLimit !== void 0) metrics.contextRemaining = Math.max(0, metrics.contextLimit - metrics.contextUsed);
 }
 
@@ -1581,12 +1581,12 @@ var leaves = new WeakMap([
   [IS_NULL, [5, void 0]],
   [ALWAYS, [6, void 0]]
 ]);
-function leafOf(check) {
-  return leaves.get(check);
+function leafOf(check2) {
+  return leaves.get(check2);
 }
-function leaf(code, arg, check) {
-  leaves.set(check, [code, arg]);
-  return check;
+function leaf(code, arg, check2) {
+  leaves.set(check2, [code, arg]);
+  return check2;
 }
 var Bounds = class {
   min;
@@ -1670,10 +1670,10 @@ function and(parts) {
 function indirect(slot) {
   return (v) => slot.check(v);
 }
-function scopedCheck(scope, uri, check) {
+function scopedCheck(scope, uri, check2) {
   return (v) => {
     scope.push(uri);
-    const ok = check(v);
+    const ok = check2(v);
     scope.pop();
     return ok;
   };
@@ -1766,7 +1766,7 @@ function stringCheck(strict, min, max, re, format) {
   };
 }
 function numberCheck(mode, min, max, xmin, xmax, multipleOf) {
-  const check = (v) => {
+  const check2 = (v) => {
     if (typeof v !== "number" && typeof v !== "bigint")
       return mode === 0;
     if (mode === 3 ? typeof v !== "bigint" : mode !== 0 && !Number.isFinite(v))
@@ -1777,8 +1777,8 @@ function numberCheck(mode, min, max, xmin, xmax, multipleOf) {
   };
   const plain = typeof min === "number" && typeof max === "number" && typeof xmin === "number" && typeof xmax === "number";
   if (mode === 0 || mode === 3 || multipleOf !== void 0 || !plain)
-    return check;
-  return leaf(mode === 2 ? 10 : 11, new Bounds(min, max, xmin, xmax), check);
+    return check2;
+  return leaf(mode === 2 ? 10 : 11, new Bounds(min, max, xmin, xmax), check2);
 }
 function isMultiple(v, d) {
   if (typeof v === "bigint" || typeof d === "bigint") {
@@ -1808,8 +1808,8 @@ function guardObject(inner, strict) {
 function guardArray(inner, strict) {
   return strict ? (v) => Array.isArray(v) && inner(v) : (v) => !Array.isArray(v) || inner(v);
 }
-function declaredObject(entries2, requiredCount, closed, guard2) {
-  const n = entries2.length;
+function declaredObject(entries3, requiredCount, closed, guard2) {
+  const n = entries3.length;
   return (v) => {
     if (guard2 !== GUARD_NONE && !isObject(v))
       return guard2 === GUARD_LOOSE;
@@ -1818,9 +1818,9 @@ function declaredObject(entries2, requiredCount, closed, guard2) {
     let next = 0;
     for (const k in o) {
       let i = next;
-      if (entries2[i] !== k) {
+      if (entries3[i] !== k) {
         i = 0;
-        while (i < n && entries2[i] !== k)
+        while (i < n && entries3[i] !== k)
           i += 3;
         if (i === n) {
           if (closed)
@@ -1830,11 +1830,11 @@ function declaredObject(entries2, requiredCount, closed, guard2) {
       }
       next = i + 3;
       const x = o[k];
-      const f = entries2[i + 2];
+      const f = entries3[i + 2];
       if (x === void 0 && !(f & REQUIRED))
         continue;
       const c = f & CODE;
-      if (c !== 0 ? !leafOk(c, x, entries2[i + 1]) : !entries2[i + 1](x))
+      if (c !== 0 ? !leafOk(c, x, entries3[i + 1]) : !entries3[i + 1](x))
         return false;
       if (f & REQUIRED)
         required++;
@@ -1842,23 +1842,23 @@ function declaredObject(entries2, requiredCount, closed, guard2) {
     return required === requiredCount;
   };
 }
-function openObject(entries2, keys, extraRequired, patterns, additional, guard2) {
+function openObject(entries3, keys, extraRequired, patterns, additional, guard2) {
   const known = patterns.length > 0 || additional !== void 0 ? new Set(keys) : void 0;
   return (v) => {
     if (guard2 !== GUARD_NONE && !isObject(v))
       return guard2 === GUARD_LOOSE;
     const o = v;
-    for (let i = 0; i < entries2.length; i += 3) {
-      const k = entries2[i];
+    for (let i = 0; i < entries3.length; i += 3) {
+      const k = entries3[i];
       const x = o[k];
-      const f = entries2[i + 2];
+      const f = entries3[i + 2];
       if (x === void 0 && !(f & REQUIRED && Object.hasOwn(o, k)) || f & INHERITED && !Object.hasOwn(o, k)) {
         if (f & REQUIRED)
           return false;
         continue;
       }
       const c = f & CODE;
-      if (c !== 0 ? !leafOk(c, x, entries2[i + 1]) : !entries2[i + 1](x))
+      if (c !== 0 ? !leafOk(c, x, entries3[i + 1]) : !entries3[i + 1](x))
         return false;
     }
     for (let i = 0; i < extraRequired.length; i++)
@@ -1881,10 +1881,10 @@ function openObject(entries2, keys, extraRequired, patterns, additional, guard2)
     return true;
   };
 }
-function propertyNamesCheck(check) {
+function propertyNamesCheck(check2) {
   return (v) => {
     for (const k in v)
-      if (!check(k))
+      if (!check2(k))
         return false;
     return true;
   };
@@ -1897,10 +1897,10 @@ function propertyCountCheck(min, max) {
     return n >= min && n <= max;
   };
 }
-function dependentRequiredCheck(entries2) {
+function dependentRequiredCheck(entries3) {
   return (v) => {
     const o = v;
-    for (const [k, list] of entries2)
+    for (const [k, list] of entries3)
       if (Object.hasOwn(o, k)) {
         for (const r of list)
           if (!Object.hasOwn(o, r))
@@ -1909,10 +1909,10 @@ function dependentRequiredCheck(entries2) {
     return true;
   };
 }
-function dependentSchemasCheck(entries2) {
+function dependentSchemasCheck(entries3) {
   return (v) => {
-    for (const [k, check] of entries2)
-      if (Object.hasOwn(v, k) && !check(v))
+    for (const [k, check2] of entries3)
+      if (Object.hasOwn(v, k) && !check2(v))
         return false;
     return true;
   };
@@ -1951,12 +1951,12 @@ function itemsCheck(prefix, rest) {
 function lengthCheck(min, max) {
   return (v) => v.length >= min && v.length <= max;
 }
-function containsCheck(check, min, max) {
+function containsCheck(check2, min, max) {
   return (v) => {
     const list = v;
     let n = 0;
     for (let i = 0; i < list.length; i++)
-      if (check(list[i]) && ++n > max)
+      if (check2(list[i]) && ++n > max)
         return false;
     return n >= min;
   };
@@ -2005,8 +2005,8 @@ function oneCheck(checks) {
     return n === 1;
   };
 }
-function notCheck(check) {
-  return (v) => !check(v);
+function notCheck(check2) {
+  return (v) => !check2(v);
 }
 function ifCheck(cond, then, otherwise) {
   return (v) => cond(v) ? then(v) : otherwise(v);
@@ -2853,24 +2853,24 @@ var ANNOTATING_FALSE = () => false;
 function indirectAnnotating(slot) {
   return (v, a) => slot.check(v, a);
 }
-function ignoreAnnotations(check) {
-  return (v) => check(v);
+function ignoreAnnotations(check2) {
+  return (v) => check2(v);
 }
-function withFreshAnnotations(check) {
-  return (v) => check(v, newAnnotations());
+function withFreshAnnotations(check2) {
+  return (v) => check2(v, newAnnotations());
 }
-function scopedAnnotating(scope, uri, check) {
+function scopedAnnotating(scope, uri, check2) {
   return (v, a) => {
     scope.push(uri);
-    const ok = check(v, a);
+    const ok = check2(v, a);
     scope.pop();
     return ok;
   };
 }
-function isolateAnnotations(check) {
+function isolateAnnotations(check2) {
   return (v, a) => {
     const b = newAnnotations();
-    if (!check(v, b))
+    if (!check2(v, b))
       return false;
     merge(a, b);
     return true;
@@ -2892,18 +2892,18 @@ function annotateObject(props, patterns, additional) {
     if (!isObject(v))
       return true;
     const seen = [];
-    for (const [k, check] of props) {
+    for (const [k, check2] of props) {
       if (!Object.hasOwn(v, k))
         continue;
-      if (!check(v[k]))
+      if (!check2(v[k]))
         return false;
       seen.push(k);
     }
     for (const k of Object.keys(v)) {
       let matched = declared.has(k);
-      for (const [re, check] of patterns) {
+      for (const [re, check2] of patterns) {
         if (re.test(k)) {
-          if (!check(v[k]))
+          if (!check2(v[k]))
             return false;
           matched = true;
           seen.push(k);
@@ -2973,26 +2973,26 @@ function annotateIf(cond, then, otherwise) {
     return otherwise === void 0 || otherwise(v, a);
   };
 }
-function annotateDependent(key2, check) {
-  return (v, a) => !isObject(v) || !Object.hasOwn(v, key2) || check(v, a);
+function annotateDependent(key2, check2) {
+  return (v, a) => !isObject(v) || !Object.hasOwn(v, key2) || check2(v, a);
 }
-function unevaluatedProperties(check) {
+function unevaluatedProperties(check2) {
   return (v, a) => {
     if (!isObject(v) || a.allProps)
       return true;
     for (const k of Object.keys(v))
-      if (!(a.props?.has(k) ?? false) && !check(v[k]))
+      if (!(a.props?.has(k) ?? false) && !check2(v[k]))
         return false;
     a.allProps = true;
     return true;
   };
 }
-function unevaluatedItems(check) {
+function unevaluatedItems(check2) {
   return (v, a) => {
     if (!Array.isArray(v) || a.allItems)
       return true;
     for (let i = a.items; i < v.length; i++)
-      if (!(a.indexes?.has(i) ?? false) && !check(v[i]))
+      if (!(a.indexes?.has(i) ?? false) && !check2(v[i]))
         return false;
     a.allItems = true;
     return true;
@@ -3039,10 +3039,10 @@ var Compiler = class {
       return bare;
     const slot = { check: void 0 };
     this.cache.set(node, indirect(slot));
-    const check = this.build(node, this.r.baseFor(node, base));
-    slot.check = check;
-    this.cache.set(node, check);
-    return check;
+    const check2 = this.build(node, this.r.baseFor(node, base));
+    slot.check = check2;
+    this.cache.set(node, check2);
+    return check2;
   }
   build(node, base) {
     if (this.draft === "7" && typeof node.$ref === "string")
@@ -3050,8 +3050,8 @@ var Compiler = class {
     if (this.draft !== "7" && (node.unevaluatedProperties !== void 0 || node.unevaluatedItems !== void 0)) {
       return withFreshAnnotations(this.annotating(node, base));
     }
-    const check = this.plain(node, base);
-    return this.dynamic && this.r.isResource(node, base) ? scopedCheck(this.scope, base, check) : check;
+    const check2 = this.plain(node, base);
+    return this.dynamic && this.r.isResource(node, base) ? scopedCheck(this.scope, base, check2) : check2;
   }
   /**
    * The module-level check of a schema that is only a `type` (with annotations), `ALWAYS` for one with no assertion
@@ -3131,8 +3131,8 @@ var Compiler = class {
   }
   ref(ref, base) {
     const target = this.r.resolve(ref, base);
-    const check = this.check(target.node, target.base);
-    return this.dynamic && target.base !== base ? scopedCheck(this.scope, target.base, check) : check;
+    const check2 = this.check(target.node, target.base);
+    return this.dynamic && target.base !== base ? scopedCheck(this.scope, target.base, check2) : check2;
   }
   dynamicRef(ref, base) {
     const resolved = this.bookended(ref, base);
@@ -3144,9 +3144,9 @@ var Compiler = class {
     const scope = this.scope;
     return (v) => {
       for (let i = 0; i < scope.length; i++) {
-        const check = lookup(scope[i]);
-        if (check !== null)
-          return check(v);
+        const check2 = lookup(scope[i]);
+        if (check2 !== null)
+          return check2(v);
       }
       return fallback(v);
     };
@@ -3168,13 +3168,13 @@ var Compiler = class {
     const found = /* @__PURE__ */ new Map();
     return (uri) => {
       const key2 = `${uri}#${name}`;
-      let check = found.get(key2);
-      if (check === void 0) {
+      let check2 = found.get(key2);
+      if (check2 === void 0) {
         const target = this.r.dynamicAnchors.get(key2);
-        check = target === void 0 ? null : compile2(target, this.r.baseOf.get(target) ?? uri);
-        found.set(key2, check);
+        check2 = target === void 0 ? null : compile2(target, this.r.baseOf.get(target) ?? uri);
+        found.set(key2, check2);
       }
-      return check;
+      return check2;
     };
   }
   /** anyOf/oneOf whose branches are all objects with a distinct required const on one key: the tag picks the branch. */
@@ -3268,21 +3268,21 @@ var Compiler = class {
     if (keys.length + required.length + patternKeys.length === 0 && (additional === void 0 || additional === true)) {
       return void 0;
     }
-    const entries2 = [];
+    const entries3 = [];
     for (const k of keys) {
-      const check = this.check(properties[k], base);
-      const leaf2 = leafOf(check);
+      const check2 = this.check(properties[k], base);
+      const leaf2 = leafOf(check2);
       const flags = (leaf2?.[0] ?? 0) | (required.includes(k) ? REQUIRED : 0) | (k in Object.prototype ? INHERITED : 0);
-      entries2.push(k, leaf2 === void 0 ? check : leaf2[1], flags);
+      entries3.push(k, leaf2 === void 0 ? check2 : leaf2[1], flags);
     }
     const extraRequired = required.filter((k) => !Object.hasOwn(properties, k));
     const pats = patternKeys.map((p) => [sharedRegex(p), this.check(patterns[p], base)]);
     const extra = additional === void 0 || additional === true ? void 0 : this.check(additional, base);
     if (pats.length === 0 && extraRequired.length === 0 && (extra === void 0 || additional === false)) {
       const requiredCount = keys.filter((k) => required.includes(k)).length;
-      return declaredObject(entries2, requiredCount, additional === false, guard2);
+      return declaredObject(entries3, requiredCount, additional === false, guard2);
     }
-    return openObject(entries2, keys, extraRequired, pats, extra, guard2);
+    return openObject(entries3, keys, extraRequired, pats, extra, guard2);
   }
   arrayGroup(node, base, strict) {
     let prefix = [];
@@ -3333,10 +3333,10 @@ var Compiler = class {
       return cached;
     const slot = { check: void 0 };
     this.annotatingCache.set(node, indirectAnnotating(slot));
-    const check = this.buildAnnotating(node, this.r.baseFor(node, base));
-    slot.check = check;
-    this.annotatingCache.set(node, check);
-    return check;
+    const check2 = this.buildAnnotating(node, this.r.baseFor(node, base));
+    slot.check = check2;
+    this.annotatingCache.set(node, check2);
+    return check2;
   }
   buildAnnotating(node, base) {
     const rest = {};
@@ -3393,8 +3393,8 @@ var Compiler = class {
   }
   annotatingRef(ref, base) {
     const target = this.r.resolve(ref, base);
-    const check = this.annotating(target.node, target.base);
-    return this.dynamic && target.base !== base ? scopedAnnotating(this.scope, target.base, check) : check;
+    const check2 = this.annotating(target.node, target.base);
+    return this.dynamic && target.base !== base ? scopedAnnotating(this.scope, target.base, check2) : check2;
   }
   annotatingDynamicRef(ref, base) {
     const resolved = this.bookended(ref, base);
@@ -3406,9 +3406,9 @@ var Compiler = class {
     const scope = this.scope;
     return (v, a) => {
       for (let i = 0; i < scope.length; i++) {
-        const check = lookup(scope[i]);
-        if (check !== null)
-          return check(v, a);
+        const check2 = lookup(scope[i]);
+        if (check2 !== null)
+          return check2(v, a);
       }
       return fallback(v, a);
     };
@@ -3481,16 +3481,16 @@ function constUnion(branches, exactlyOne) {
 function anyOf(checks) {
   const types = [];
   const rest = [];
-  for (const check of checks) {
-    const type = BARE_TYPES.get(check);
+  for (const check2 of checks) {
+    const type = BARE_TYPES.get(check2);
     if (type === void 0)
-      rest.push(check);
+      rest.push(check2);
     else
       types.push(type);
   }
   return types.length === 0 ? anyCheck(rest) : maskedAnyCheck(typeMask(types), rest);
 }
-var BARE_TYPES = new Map([...TYPE_CHECKS].map(([type, check]) => [check, type]));
+var BARE_TYPES = new Map([...TYPE_CHECKS].map(([type, check2]) => [check2, type]));
 function tagOf(branch, key2) {
   const properties = branch.properties;
   if (branch.type !== "object" || !Array.isArray(branch.required) || !branch.required.includes(key2))
@@ -3540,11 +3540,11 @@ var Explainer = class {
     return this.c.check(node, base)(v);
   }
   // For $dynamicRef schemas this check runs outside the original dynamic scope, so their errors are approximate.
-  walk(node, base, v, path23, out) {
+  walk(node, base, v, path24, out) {
     if (node === true)
       return;
     if (node === false) {
-      out.push({ path: path23, keyword: "false", message: "no value is allowed here" });
+      out.push({ path: path24, keyword: "false", message: "no value is allowed here" });
       return;
     }
     if (!isSchemaObject(node))
@@ -3553,17 +3553,17 @@ var Explainer = class {
     if (this.ok(node, b, v))
       return;
     const start = out.length;
-    const push = (keyword, message, at = path23) => {
+    const push = (keyword, message, at = path24) => {
       out.push({ path: at, keyword, message });
     };
     if (this.c.draft === "7" && typeof node.$ref === "string") {
-      this.walkRef(node.$ref, b, v, path23, out);
+      this.walkRef(node.$ref, b, v, path24, out);
       return;
     }
     if (node.type !== void 0) {
       const types = Array.isArray(node.type) ? node.type : [node.type];
       const checks = types.map((t) => (typeof t === "string" ? TYPE_CHECKS.get(t) : void 0) ?? NEVER);
-      if (!checks.some((check) => check(v))) {
+      if (!checks.some((check2) => check2(v))) {
         push("type", `expected ${types.join(" or ")}, got ${typeName(v)}`);
         return;
       }
@@ -3579,56 +3579,56 @@ var Explainer = class {
     if (typeof v === "number" || typeof v === "bigint")
       this.walkNumber(node, v, push);
     if (isObject(v))
-      this.walkObject(node, b, v, path23, out, push);
+      this.walkObject(node, b, v, path24, out, push);
     if (Array.isArray(v))
-      this.walkArray(node, b, v, path23, out, push);
+      this.walkArray(node, b, v, path24, out, push);
     if (Array.isArray(node.allOf))
       for (const s of node.allOf)
-        this.walk(s, b, v, path23, out);
+        this.walk(s, b, v, path24, out);
     if (Array.isArray(node.anyOf))
-      this.walkUnion(node.anyOf, b, v, path23, out, false);
+      this.walkUnion(node.anyOf, b, v, path24, out, false);
     if (Array.isArray(node.oneOf))
-      this.walkUnion(node.oneOf, b, v, path23, out, true);
+      this.walkUnion(node.oneOf, b, v, path24, out, true);
     if (node.not !== void 0 && this.ok(node.not, b, v))
       push("not", "must not match the schema in not");
     if (node.if !== void 0) {
       const branch = this.ok(node.if, b, v) ? node.then : node.else;
       if (branch !== void 0)
-        this.walk(branch, b, v, path23, out);
+        this.walk(branch, b, v, path24, out);
     }
     if (typeof node.$ref === "string")
-      this.walkRef(node.$ref, b, v, path23, out);
+      this.walkRef(node.$ref, b, v, path24, out);
     if (out.length === start && (node.unevaluatedProperties !== void 0 || node.unevaluatedItems !== void 0)) {
-      this.walkUnevaluated(node, b, v, path23, out);
+      this.walkUnevaluated(node, b, v, path24, out);
     }
     if (out.length === start && typeof node.$dynamicRef === "string") {
       push("$dynamicRef", "does not match the dynamically referenced schema");
     }
   }
-  walkRef(ref, base, v, path23, out) {
+  walkRef(ref, base, v, path24, out) {
     const target = this.c.r.resolve(ref, base);
     if (target.node === false && this.c.r.isUnresolved(ref, base)) {
-      out.push({ path: path23, keyword: "$ref", message: `unresolved reference ${ref}` });
+      out.push({ path: path24, keyword: "$ref", message: `unresolved reference ${ref}` });
       return;
     }
     if (!isSchemaObject(target.node) || typeof v !== "object" || v === null) {
-      this.walk(target.node, target.base, v, path23, out);
+      this.walk(target.node, target.base, v, path24, out);
       return;
     }
     this.memo ??= /* @__PURE__ */ new Map();
     let values = this.memo.get(target.node);
     const known = values?.get(v);
-    if (known !== void 0 && known.path === path23) {
+    if (known !== void 0 && known.path === path24) {
       out.push(...known.errors);
       return;
     }
     const errors = [];
-    this.walk(target.node, target.base, v, path23, errors);
+    this.walk(target.node, target.base, v, path24, errors);
     if (values === void 0) {
       values = /* @__PURE__ */ new Map();
       this.memo.set(target.node, values);
     }
-    values.set(v, { path: path23, errors });
+    values.set(v, { path: path24, errors });
     out.push(...errors);
   }
   walkString(node, v, push) {
@@ -3669,7 +3669,7 @@ var Explainer = class {
     if (isBound(multipleOf) && !isMultiple(v, multipleOf))
       push("multipleOf", `expected a multiple of ${multipleOf}`);
   }
-  walkObject(node, b, v, path23, out, push) {
+  walkObject(node, b, v, path24, out, push) {
     const properties = isSchemaObject(node.properties) ? node.properties : {};
     const required = Array.isArray(node.required) ? node.required : [];
     for (const k of required) {
@@ -3677,11 +3677,11 @@ var Explainer = class {
         continue;
       const accepted = v[k] === void 0 && Object.hasOwn(properties, k) && this.ok(properties[k], b, void 0);
       if (!Object.hasOwn(v, k) || v[k] === void 0 && !accepted)
-        push("required", "missing", pointer(path23, k));
+        push("required", "missing", pointer(path24, k));
     }
     for (const k of Object.keys(properties)) {
       if (Object.hasOwn(v, k) && v[k] !== void 0)
-        this.walk(properties[k], b, v[k], pointer(path23, k), out);
+        this.walk(properties[k], b, v[k], pointer(path24, k), out);
     }
     const patterns = isSchemaObject(node.patternProperties) ? Object.entries(node.patternProperties) : [];
     for (const k of Object.keys(v)) {
@@ -3689,17 +3689,17 @@ var Explainer = class {
       for (const [p, s] of patterns) {
         if (sharedRegex(p).test(k)) {
           matched = true;
-          this.walk(s, b, v[k], pointer(path23, k), out);
+          this.walk(s, b, v[k], pointer(path24, k), out);
         }
       }
       if (!matched && node.additionalProperties !== void 0) {
         if (node.additionalProperties === false)
-          push("additionalProperties", "unknown field", pointer(path23, k));
+          push("additionalProperties", "unknown field", pointer(path24, k));
         else
-          this.walk(node.additionalProperties, b, v[k], pointer(path23, k), out);
+          this.walk(node.additionalProperties, b, v[k], pointer(path24, k), out);
       }
       if (node.propertyNames !== void 0 && !this.ok(node.propertyNames, b, k)) {
-        push("propertyNames", "invalid property name", pointer(path23, k));
+        push("propertyNames", "invalid property name", pointer(path24, k));
       }
     }
     const count6 = Object.keys(v).length;
@@ -3717,19 +3717,19 @@ var Explainer = class {
       if (!Object.hasOwn(v, k))
         continue;
       if (!Array.isArray(d))
-        this.walk(d, b, v, path23, out);
+        this.walk(d, b, v, path24, out);
       else
         for (const r of d)
           if (!Object.hasOwn(v, r))
-            push("dependentRequired", `required when ${k} is present`, pointer(path23, r));
+            push("dependentRequired", `required when ${k} is present`, pointer(path24, r));
     }
     if (this.c.draft !== "7" && isSchemaObject(node.dependentSchemas)) {
       for (const [k, s] of Object.entries(node.dependentSchemas))
         if (Object.hasOwn(v, k))
-          this.walk(s, b, v, path23, out);
+          this.walk(s, b, v, path24, out);
     }
   }
-  walkArray(node, b, v, path23, out, push) {
+  walkArray(node, b, v, path24, out, push) {
     let prefix = [];
     let rest;
     if (Array.isArray(node.items)) {
@@ -3743,7 +3743,7 @@ var Explainer = class {
     for (let i = 0; i < v.length; i++) {
       const s = i < prefix.length ? prefix[i] : rest;
       if (s !== void 0)
-        this.walk(s, b, v[i], `${path23}/${i}`, out);
+        this.walk(s, b, v[i], `${path24}/${i}`, out);
     }
     if (typeof node.minItems === "number" && v.length < node.minItems) {
       push("minItems", `expected at least ${node.minItems} items`);
@@ -3762,13 +3762,13 @@ var Explainer = class {
       }
     }
   }
-  walkUnion(branches, b, v, path23, out, exactlyOne) {
+  walkUnion(branches, b, v, path24, out, exactlyOne) {
     const matches = branches.filter((s) => this.ok(s, b, v)).length;
     if (matches === 1 || !exactlyOne && matches > 0)
       return;
     const keyword = exactlyOne ? "oneOf" : "anyOf";
     if (matches > 1) {
-      out.push({ path: path23, keyword, message: "matches more than one alternative" });
+      out.push({ path: path24, keyword, message: "matches more than one alternative" });
       return;
     }
     const tag = this.tagOf(branches, b);
@@ -3776,18 +3776,18 @@ var Explainer = class {
       const i = tag.values.indexOf(v[tag.key]);
       if (i < 0)
         out.push({
-          path: pointer(path23, tag.key),
+          path: pointer(path24, tag.key),
           keyword,
           message: `expected one of ${listValues(tag.values)}`
         });
       else
-        this.walk(branches[i], b, v, path23, out);
+        this.walk(branches[i], b, v, path24, out);
       return;
     }
     let best;
     for (const s of branches) {
       const errors = [];
-      this.walk(s, b, v, path23, errors);
+      this.walk(s, b, v, path24, errors);
       if (errors.length === 0)
         continue;
       const declared = isObject(v) ? this.declaredKeys(s, b, v) : 0;
@@ -3795,7 +3795,7 @@ var Explainer = class {
       if (better)
         best = { errors, declared };
     }
-    out.push(...best?.errors ?? [{ path: path23, keyword, message: "matches no alternative" }]);
+    out.push(...best?.errors ?? [{ path: path24, keyword, message: "matches no alternative" }]);
   }
   /** How many of the keys of `v` the branch `s` (through a `$ref`) declares in `properties`. */
   declaredKeys(s, b, v) {
@@ -3819,7 +3819,7 @@ var Explainer = class {
     }
     return void 0;
   }
-  walkUnevaluated(node, b, v, path23, out) {
+  walkUnevaluated(node, b, v, path24, out) {
     const { unevaluatedProperties: unevaluatedProperties2, unevaluatedItems: unevaluatedItems2, $id: _id, ...rest } = node;
     const a = newAnnotations();
     this.c.annotating(rest, b)(v, a);
@@ -3828,9 +3828,9 @@ var Explainer = class {
         if (a.props?.has(k))
           continue;
         if (unevaluatedProperties2 === false) {
-          out.push({ path: pointer(path23, k), keyword: "unevaluatedProperties", message: "unknown field" });
+          out.push({ path: pointer(path24, k), keyword: "unevaluatedProperties", message: "unknown field" });
         } else
-          this.walk(unevaluatedProperties2, b, v[k], pointer(path23, k), out);
+          this.walk(unevaluatedProperties2, b, v[k], pointer(path24, k), out);
       }
     }
     if (Array.isArray(v) && unevaluatedItems2 !== void 0 && !a.allItems) {
@@ -3838,9 +3838,9 @@ var Explainer = class {
         if (a.indexes?.has(i))
           continue;
         if (unevaluatedItems2 === false) {
-          out.push({ path: `${path23}/${i}`, keyword: "unevaluatedItems", message: "unexpected item" });
+          out.push({ path: `${path24}/${i}`, keyword: "unevaluatedItems", message: "unexpected item" });
         } else
-          this.walk(unevaluatedItems2, b, v[i], `${path23}/${i}`, out);
+          this.walk(unevaluatedItems2, b, v[i], `${path24}/${i}`, out);
       }
     }
   }
@@ -3862,8 +3862,8 @@ function containsMessage(min, max) {
 function isBound(value2) {
   return typeof value2 === "number" || typeof value2 === "bigint";
 }
-function pointer(path23, key2) {
-  return `${path23}/${String(key2).replace(/~/g, "~0").replace(/\//g, "~1")}`;
+function pointer(path24, key2) {
+  return `${path24}/${String(key2).replace(/~/g, "~0").replace(/\//g, "~1")}`;
 }
 function typeName(v) {
   if (v === null)
@@ -3883,8 +3883,8 @@ function typeName(v) {
 
 // node_modules/@earendil-works/pi-schema/dist/validator.js
 function compile(schema, options = NO_OPTIONS) {
-  const check = compileCheck(schema, options);
-  return options.coerce === true ? new CoercingValidator(schema, options, check) : new Validator(schema, options, check);
+  const check2 = compileCheck(schema, options);
+  return options.coerce === true ? new CoercingValidator(schema, options, check2) : new Validator(schema, options, check2);
 }
 var NO_OPTIONS = Object.freeze({});
 var Validator = class {
@@ -3893,8 +3893,8 @@ var Validator = class {
   schema;
   options;
   explainer = void 0;
-  constructor(schema, options, check) {
-    this.check = check;
+  constructor(schema, options, check2) {
+    this.check = check2;
     this.schema = schema;
     this.options = options;
   }
@@ -4088,10 +4088,10 @@ function Decode(value2) {
   const delimIdx = value2.lastIndexOf("-");
   if (delimIdx > 0) {
     for (let j = 0; j < delimIdx; j++) {
-      const cp = value2.charCodeAt(j);
-      if (cp >= 128)
+      const cp2 = value2.charCodeAt(j);
+      if (cp2 >= 128)
         ThrowDontCare();
-      output2.push(cp);
+      output2.push(cp2);
     }
   }
   let inIdx = delimIdx < 0 ? 0 : delimIdx + 1;
@@ -4141,16 +4141,16 @@ function Encode(input) {
   let handledCPCount = basicLength;
   while (handledCPCount < codePoints2.length) {
     let m = Infinity;
-    for (const cp of codePoints2) {
-      if (cp >= n && cp < m)
-        m = cp;
+    for (const cp2 of codePoints2) {
+      if (cp2 >= n && cp2 < m)
+        m = cp2;
     }
     delta += (m - n) * (handledCPCount + 1);
     n = m;
-    for (const cp of codePoints2) {
-      if (cp < n)
+    for (const cp2 of codePoints2) {
+      if (cp2 < n)
         delta++;
-      if (cp === n) {
+      if (cp2 === n) {
         let q = delta;
         for (let k = PUNYCODE_BASE; ; k += PUNYCODE_BASE) {
           const t = k <= bias ? PUNYCODE_TMIN : k >= bias + PUNYCODE_TMAX ? PUNYCODE_TMAX : k - bias;
@@ -4720,8 +4720,8 @@ async function subscriptionCatalogue(connection, authentication, signal) {
       const title = cleanLabel(row.displayName, value2);
       const description = cleanLabel(row.description);
       const version = /^([a-z][a-z0-9]*) (\d+(?:\.\d+)*)(?=\s+·|$)/iu.exec(description);
-      const alias = /^([a-z][a-z0-9]*)(\[1m\])?$/u.exec(value2);
-      const id2 = isClaudeModelId(value2) ? value2 : alias && version && alias[1] === version[1].toLowerCase() ? "claude-" + alias[1] + "-" + version[2].replaceAll(".", "-") + (alias[2] ?? "") : void 0;
+      const alias2 = /^([a-z][a-z0-9]*)(\[1m\])?$/u.exec(value2);
+      const id2 = isClaudeModelId(value2) ? value2 : alias2 && version && alias2[1] === version[1].toLowerCase() ? "claude-" + alias2[1] + "-" + version[2].replaceAll(".", "-") + (alias2[2] ?? "") : void 0;
       if (!id2) return;
       const label3 = version ? "Claude " + version[0] + (id2.endsWith("[1m]") ? " \xB7 1M" : "") : title !== value2 ? title : id2;
       const levels = Array.isArray(row.supportedEffortLevels) && row.supportsEffort !== false ? [...new Set(row.supportedEffortLevels.filter(validReasoningEffort))] : [];
@@ -4746,24 +4746,24 @@ async function inspectClaudeSubscription(connection, signal) {
   signal.throwIfAborted();
   return models ? { models, quota: unknownQuota(), warnings: [], catalogComplete: true, authenticated: true, sessionExpiresAt } : { ...discoveredModels(true), catalogComplete: false, authenticated: true, sessionExpiresAt };
 }
-async function completeClaudeCli(request) {
-  return completeClaude(request, false);
+async function completeClaudeCli(request2) {
+  return completeClaude(request2, false);
 }
-async function completeClaudeSubscription(request) {
-  return completeClaude(request, true);
+async function completeClaudeSubscription(request2) {
+  return completeClaude(request2, true);
 }
-async function completeClaude(request, subscription) {
-  const { model, connection, messages } = request;
+async function completeClaude(request2, subscription) {
+  const { model, connection, messages } = request2;
   const legacy = claudeModelVersion(model.id);
   const upstreamId = subscription ? legacy?.upstreamId ?? (isClaudeModelId(model.id) ? model.id : void 0) : legacy?.id;
   const images = messages.flatMap((message) => message.contentParts?.flatMap((part) => part.type === "image_url" ? [part.image_url.url] : []) ?? []);
-  if (!upstreamId || request.tools?.length || !subscription && images.length)
+  if (!upstreamId || request2.tools?.length || !subscription && images.length)
     throw new AdapterError("La connessione Claude Code non supporta la combinazione di immagini e strumenti richiesta.");
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 12e4)]);
+  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(request2.timeoutMs ?? 12e4)]);
   const started = performance3.now();
-  const search = subscription && request.webSearch ? claudeWebSearch(request.onWebSearchActivity) : void 0;
-  const preparedPrompt = prepareClaudePrompt(messages, request.outputSchema, subscription);
-  const maxTurns = search ? 3 : request.outputSchema ? 2 : 1;
+  const search = subscription && request2.webSearch ? claudeWebSearch(request2.onWebSearchActivity) : void 0;
+  const preparedPrompt = prepareClaudePrompt(messages, request2.outputSchema, subscription);
+  const maxTurns = search ? 3 : request2.outputSchema ? 2 : 1;
   const outputTokensReserved = maxTurns > 1 ? model.maxOutputTokens ?? 4096 : model.maxOutputTokens;
   if (maxTurns > 1 && (!Number.isSafeInteger(outputTokensReserved) || outputTokensReserved < maxTurns * 128))
     throw new AdapterError("Budget insufficiente per il protocollo Claude: occorrono almeno " + maxTurns * 128 + " token riservati. Nessuna inferenza \xE8 stata avviata.", 409, void 0, "CLAUDE_PROTOCOL_BUDGET");
@@ -4792,7 +4792,7 @@ async function completeClaude(request, subscription) {
   if (preparedPrompt.outputSchema) args.push("--json-schema", JSON.stringify(preparedPrompt.outputSchema));
   if (search) args.push("--allowedTools", "WebSearch");
   if (subscription) {
-    if (request.secret) throw new AdapterError("Il profilo personale Claude Code non accetta chiavi API.", 409);
+    if (request2.secret) throw new AdapterError("Il profilo personale Claude Code non accetta chiavi API.", 409);
     args.push(
       "--verbose",
       "--include-partial-messages",
@@ -4805,7 +4805,7 @@ async function completeClaude(request, subscription) {
     );
   } else args.unshift("--bare");
   if (model.reasoningEffort && (subscription || model.id !== "haiku")) args.push("--effort", model.reasoningEffort);
-  const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request.secret) };
+  const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request2.secret) };
   let prompt = preparedPrompt.prompt;
   if (images.length) {
     args.push("--input-format", "stream-json");
@@ -4827,61 +4827,61 @@ async function completeClaude(request, subscription) {
     const block = record(inner.content_block);
     if (!reasoningObserved && inner.type === "content_block_start" && (block.type === "thinking" || block.type === "redacted_thinking")) {
       reasoningObserved = true;
-      request.onReasoningActivity?.();
+      request2.onReasoningActivity?.();
     }
     if (inner.type !== "content_block_delta") return;
     const delta = record(inner.delta);
     if (delta.type === "thinking_delta" && !reasoningObserved) {
       reasoningObserved = true;
-      request.onReasoningActivity?.();
+      request2.onReasoningActivity?.();
     }
-    if (search || request.outputSchema || delta.type !== "text_delta" || typeof delta.text !== "string" || !delta.text) return;
+    if (search || request2.outputSchema || delta.type !== "text_delta" || typeof delta.text !== "string" || !delta.text) return;
     firstTextAt ??= performance3.now();
     streamed += delta.text;
-    request.onText(delta.text);
+    request2.onText(delta.text);
   };
   const stdout = await call(connection, authentication, args, signal, prompt, outputTokensPerTurn, subscription ? streamLine : void 0);
   const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
   const subtype = response.subtype === "success" || response.subtype === "error_max_turns" || response.subtype === "error_max_structured_output_retries" || response.subtype === "error_during_execution" || response.subtype === "error_max_budget_usd" ? response.subtype : "other";
   const terminalSuccess = response.type === "result" && response.is_error === false && (response.subtype === void 0 || subtype === "success");
   const apiStatus = integer(response.api_error_status ?? response.apiErrorStatus);
-  const usage2 = record(response.usage);
-  const inputTokens = integer(usage2.input_tokens), outputTokens = integer(usage2.output_tokens);
+  const usage3 = record(response.usage);
+  const inputTokens = integer(usage3.input_tokens), outputTokens = integer(usage3.output_tokens);
   const knownUsage = inputTokens === void 0 || outputTokens === void 0 ? void 0 : {
-    inputTokens: inputTokens + (integer(usage2.cache_read_input_tokens) ?? 0) + (integer(usage2.cache_creation_input_tokens) ?? 0),
+    inputTokens: inputTokens + (integer(usage3.cache_read_input_tokens) ?? 0) + (integer(usage3.cache_creation_input_tokens) ?? 0),
     outputTokens,
-    cachedInputTokens: integer(usage2.cache_read_input_tokens)
+    cachedInputTokens: integer(usage3.cache_read_input_tokens)
   };
-  request.onProtocolObservation?.({
+  request2.onProtocolObservation?.({
     provider: "claude-cli",
     status: response.type !== "result" ? "missing-result" : terminalSuccess ? "success" : "error",
     subtype,
     ...integer(response.num_turns) !== void 0 && { numTurns: integer(response.num_turns) },
     ...apiStatus !== void 0 && apiStatus >= 100 && apiStatus <= 599 && { apiStatus },
     structuredOutputPresent: response.structured_output !== void 0 && response.structured_output !== null,
-    outputSchema: !!request.outputSchema,
+    outputSchema: !!request2.outputSchema,
     maxTurns,
     ...outputTokensPerTurn !== void 0 && { outputTokensPerTurn, outputTokensReserved },
     ...knownUsage && { usage: knownUsage }
   });
-  if (!terminalSuccess || !request.outputSchema && (typeof response.result !== "string" || !response.result.trim())) {
+  if (!terminalSuccess || !request2.outputSchema && (typeof response.result !== "string" || !response.result.trim())) {
     if (subscription && (response.api_error_status === 401 || response.apiErrorStatus === 401))
       throw new AdapterError("Claude Code richiede un nuovo accesso dal profilo ufficiale.", 401);
     if (quota.state === "limited" || response.api_error_status === 429 || response.apiErrorStatus === 429 || subscription && response.is_error === true && typeof response.result === "string" && /(?:you(?:'ve| have) (?:hit|reached) (?:your|the) (?:usage )?limit|usage limit (?:reached|exceeded))/iu.test(response.result))
       throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...quota, state: "limited", source: "official-runtime" });
-    if (request.outputSchema && subtype === "error_max_turns")
+    if (request2.outputSchema && subtype === "error_max_turns")
       throw new AdapterError("Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_MAX_TURNS");
-    if (request.outputSchema && subtype === "error_max_structured_output_retries")
+    if (request2.outputSchema && subtype === "error_max_structured_output_retries")
       throw new AdapterError("Claude Code ha esaurito i tentativi di validazione del risultato strutturato. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT_RETRIES");
-    if (request.outputSchema)
+    if (request2.outputSchema)
       throw new AdapterError("Claude Code non ha prodotto un risultato strutturato entro i limiti del turno. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT");
     throw new AdapterError("Claude Code non ha completato la risposta. Controlla l\u2019accesso e il modello nella CLI.");
   }
   let answer;
-  if (request.outputSchema) {
+  if (request2.outputSchema) {
     try {
       const wire = validateActionArguments({ name: "claude_structured_envelope", parameters: preparedPrompt.outputSchema }, response.structured_output);
-      answer = JSON.stringify(validateActionArguments({ name: "claude_structured_output", parameters: request.outputSchema }, wire.response));
+      answer = JSON.stringify(validateActionArguments({ name: "claude_structured_output", parameters: request2.outputSchema }, wire.response));
     } catch {
       throw new AdapterError("Claude Code non ha restituito un risultato conforme allo schema richiesto. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT");
     }
@@ -4891,7 +4891,7 @@ async function completeClaude(request, subscription) {
   const remainder = answer.slice(streamed.length);
   if (remainder) {
     firstTextAt ??= performance3.now();
-    request.onText(remainder);
+    request2.onText(remainder);
   }
   const metrics = baseMetrics(started, firstTextAt, model);
   if (knownUsage) {
@@ -4971,19 +4971,19 @@ ${message.content}` });
     let next = i + 1;
     while (messages[next]?.role === "tool") outputs.push(messages[next++]);
     i = next - 1;
-    const complete2 = new Set(calls.map((call2) => call2.id)).size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output2) => output2.toolCallId === call2.id).length === 1);
+    const complete2 = new Set(calls.map((call3) => call3.id)).size === calls.length && outputs.length === calls.length && calls.every((call3) => outputs.filter((output2) => output2.toolCallId === call3.id).length === 1);
     if (complete2) {
-      prepared.push(message, ...calls.map((call2) => outputs.find((output2) => output2.toolCallId === call2.id)));
+      prepared.push(message, ...calls.map((call3) => outputs.find((output2) => output2.toolCallId === call3.id)));
       continue;
     }
     prepared.push({ role: "assistant", content: `${message.content}
 Historical tool requests (incomplete exchange, execution unconfirmed):
-${calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n")}` });
+${calls.map((call3) => `${call3.name}(${call3.arguments})`).join("\n")}` });
     if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted):
 ${outputs.map((output2) => output2.content).join("\n")}` });
   }
   const names = /* @__PURE__ */ new Map();
-  for (const message of prepared) for (const call2 of message.toolCalls ?? []) names.set(call2.id, call2.name);
+  for (const message of prepared) for (const call3 of message.toolCalls ?? []) names.set(call3.id, call3.name);
   return prepared.map((message) => {
     const result2 = { role: message.role, content: message.content };
     const images = message.contentParts?.flatMap((part) => {
@@ -4994,14 +4994,14 @@ ${outputs.map((output2) => output2.content).join("\n")}` });
     });
     if (images?.length) result2.images = images;
     if (message.role === "tool") result2.tool_name = names.get(message.toolCallId ?? "") ?? "tool";
-    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call2) => {
+    if (message.toolCalls?.length) result2.tool_calls = message.toolCalls.map((call3) => {
       let args;
       try {
-        args = JSON.parse(call2.arguments);
+        args = JSON.parse(call3.arguments);
       } catch {
         throw new AdapterError("Invalid canonical tool arguments.");
       }
-      return { function: { name: call2.name, arguments: args } };
+      return { function: { name: call3.name, arguments: args } };
     });
     return result2;
   });
@@ -5036,25 +5036,25 @@ async function* lines(body, signal) {
     reader.releaseLock();
   }
 }
-async function completeOllama(request) {
+async function completeOllama(request2) {
   const started = performance4.now();
   let first;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 15 * 6e4)]);
+  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(request2.timeoutMs ?? 15 * 6e4)]);
   const body = JSON.stringify({
-    model: request.model.id,
-    messages: history(request.messages),
+    model: request2.model.id,
+    messages: history(request2.messages),
     stream: true,
-    ...request.tools?.length ? { tools: request.tools.map((tool) => ({ type: "function", function: tool })) } : {},
-    ...request.model.enableThinking !== void 0 ? { think: request.model.enableThinking } : {},
+    ...request2.tools?.length ? { tools: request2.tools.map((tool) => ({ type: "function", function: tool })) } : {},
+    ...request2.model.enableThinking !== void 0 ? { think: request2.model.enableThinking } : {},
     options: {
-      num_predict: request.model.maxOutputTokens,
-      temperature: request.model.temperature,
-      top_p: request.model.topP,
-      stop: request.model.stop
+      num_predict: request2.model.maxOutputTokens,
+      temperature: request2.model.temperature,
+      top_p: request2.model.topP,
+      stop: request2.model.stop
     }
   });
   if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new AdapterError("The Ollama request exceeds 16 MiB.");
-  const response = await pinnedFetch(endpoint(request.connection, "/api/chat"), { method: "POST", body, headers: headers(request.connection, request.secret), signal });
+  const response = await pinnedFetch(endpoint(request2.connection, "/api/chat"), { method: "POST", body, headers: headers(request2.connection, request2.secret), signal });
   const quota = quotaHeaders(response.headers, response.status);
   if (!response.ok) {
     await response.body?.cancel();
@@ -5080,13 +5080,13 @@ async function completeOllama(request) {
     const message = record(chunk.message);
     if (!observed && typeof message.thinking === "string" && message.thinking) {
       observed = true;
-      request.onReasoningActivity?.();
+      request2.onReasoningActivity?.();
     }
     if (typeof message.content === "string" && message.content) {
       first ??= performance4.now();
       text3 += message.content;
       if (text3.length > 4 * 1024 * 1024) throw new AdapterError("Ollama output exceeds the size limit.");
-      request.onText(message.content);
+      request2.onText(message.content);
     }
     for (const raw of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
       const fn = record(record(raw).function);
@@ -5103,11 +5103,11 @@ async function completeOllama(request) {
   }
   if (!terminal) throw new AdapterError("Ollama stream ended before its completion marker.");
   signal.throwIfAborted();
-  const metrics = baseMetrics(started, first, request.model);
+  const metrics = baseMetrics(started, first, request2.model);
   const inputTokens = integer(terminal.prompt_eval_count), outputTokens = integer(terminal.eval_count), cachedInputTokens = integer(terminal.prompt_eval_cached_count);
-  const usage2 = inputTokens !== void 0 && outputTokens !== void 0 ? { inputTokens, outputTokens, ...cachedInputTokens !== void 0 ? { cachedInputTokens } : {} } : void 0;
-  if (usage2) metrics.sources.usage = "engine";
-  addUsageMetrics(metrics, usage2);
+  const usage3 = inputTokens !== void 0 && outputTokens !== void 0 ? { inputTokens, outputTokens, ...cachedInputTokens !== void 0 ? { cachedInputTokens } : {} } : void 0;
+  if (usage3) metrics.sources.usage = "engine";
+  addUsageMetrics(metrics, usage3);
   const prefill = count2(terminal.prompt_eval_duration), decode = count2(terminal.eval_duration);
   if (prefill !== void 0) {
     metrics.prefillMs = prefill / 1e6;
@@ -5118,7 +5118,7 @@ async function completeOllama(request) {
     metrics.decodeTokensPerSecond = outputTokens / (decode / 1e9);
     metrics.sources.decode = "engine";
   }
-  return { text: text3, toolCalls: calls, usage: usage2, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
+  return { text: text3, toolCalls: calls, usage: usage3, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
 }
 
 // src/shared/turn-trace.ts
@@ -5311,7 +5311,7 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
 var object2 = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var text = (value2) => typeof value2 === "string" ? value2 : "";
 var count3 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : 0;
-function claudeBody(request, history2) {
+function claudeBody(request2, history2) {
   const system = [];
   const messages = [];
   for (const message of history2) {
@@ -5333,11 +5333,11 @@ function claudeBody(request, history2) {
     if (previous?.role === role) previous.content.push(...parts);
     else messages.push({ role, content: [...parts] });
   }
-  const profile2 = request.profile;
+  const profile2 = request2.profile;
   const body = { model: profile2.model, stream: true, messages, max_tokens: profile2.maxOutputTokens ?? 4096 };
   if (system.length) body.system = system.join("\n\n");
-  if (request.tools.length) body.tools = request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
-  if (profile2.toolChoice && request.tools.length) body.tool_choice = typeof profile2.toolChoice === "string" ? { type: profile2.toolChoice === "required" ? "any" : profile2.toolChoice } : { type: "tool", name: profile2.toolChoice.function.name };
+  if (request2.tools.length) body.tools = request2.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
+  if (profile2.toolChoice && request2.tools.length) body.tool_choice = typeof profile2.toolChoice === "string" ? { type: profile2.toolChoice === "required" ? "any" : profile2.toolChoice } : { type: "tool", name: profile2.toolChoice.function.name };
   if (profile2.reasoningEffort && ["low", "medium", "high"].includes(profile2.reasoningEffort)) {
     body.output_config = { effort: profile2.reasoningEffort };
     if (/^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile2.model))
@@ -5349,7 +5349,7 @@ function claudeBody(request, history2) {
 async function claudeStream(events, onText, onReasoningActivity) {
   const blocks = /* @__PURE__ */ new Map();
   const inputs = /* @__PURE__ */ new Map();
-  let response = {}, usage2 = {}, bytes = 0;
+  let response = {}, usage3 = {}, bytes = 0;
   for await (const event of events) {
     bytes += Buffer.byteLength(event.data);
     if (bytes > 16 * 1024 * 1024) throw new Error("La risposta Claude supera 16 MiB.");
@@ -5357,7 +5357,7 @@ async function claudeStream(events, onText, onReasoningActivity) {
     if (value2.type === "error") throw new Error("Claude ha interrotto la risposta (" + text(object2(value2.error).type).slice(0, 100) + ").");
     if (value2.type === "message_start") {
       response = object2(value2.message);
-      usage2 = object2(response.usage);
+      usage3 = object2(response.usage);
     } else if (value2.type === "content_block_start") {
       const block = object2(value2.content_block);
       if (block.type === "thinking" || block.type === "redacted_thinking") onReasoningActivity?.();
@@ -5378,40 +5378,40 @@ async function claudeStream(events, onText, onReasoningActivity) {
       if (block && input !== void 0) block.input = JSON.parse(input);
     } else if (value2.type === "message_delta") {
       response = { ...response, ...object2(value2.delta) };
-      usage2 = { ...usage2, ...object2(value2.usage) };
+      usage3 = { ...usage3, ...object2(value2.usage) };
     } else if (value2.type === "message_stop") {
-      return { ...response, usage: usage2, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
+      return { ...response, usage: usage3, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
     }
   }
   throw new Error("Claude ha chiuso lo stream senza confermare la fine della risposta.");
 }
-function claudeResult(value2, request, url2, streamed = false) {
-  const result2 = object2(value2), usage2 = object2(result2.usage);
+function claudeResult(value2, request2, url2, streamed = false) {
+  const result2 = object2(value2), usage3 = object2(result2.usage);
   if (!Array.isArray(result2.content) || typeof result2.stop_reason !== "string") throw new Error("Risposta Claude incompleta.");
   const blocks = result2.content.map(object2);
-  if (!streamed && blocks.some((block) => block.type === "thinking" || block.type === "redacted_thinking")) request.onReasoningActivity?.();
+  if (!streamed && blocks.some((block) => block.type === "thinking" || block.type === "redacted_thinking")) request2.onReasoningActivity?.();
   const answer = blocks.filter((block) => block.type === "text").map((block) => text(block.text)).join("");
   const toolCalls = blocks.filter((block) => block.type === "tool_use").map((block) => {
     if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== "object" || Array.isArray(block.input))
       throw new Error("Claude ha restituito una chiamata incompleta.");
     return { id: text(block.id), name: text(block.name), arguments: JSON.stringify(block.input) };
   });
-  if (answer && !streamed) request.onText(answer);
-  const cached = count3(usage2.cache_read_input_tokens);
+  if (answer && !streamed) request2.onText(answer);
+  const cached = count3(usage3.cache_read_input_tokens);
   return {
     text: answer,
     toolCalls,
     finishReason: { end_turn: "stop", stop_sequence: "stop", max_tokens: "length", tool_use: "tool_calls", refusal: "content_filter" }[result2.stop_reason] ?? result2.stop_reason,
     ...result2.usage ? { usage: {
-      inputTokens: count3(usage2.input_tokens) + count3(usage2.cache_creation_input_tokens) + cached,
-      outputTokens: count3(usage2.output_tokens),
+      inputTokens: count3(usage3.input_tokens) + count3(usage3.cache_creation_input_tokens) + cached,
+      outputTokens: count3(usage3.output_tokens),
       cachedInputTokens: cached
     } } : {},
     providerMetadata: {
       kind: "anthropic",
-      model: request.profile.model,
-      profileId: request.profile.id,
-      accountId: request.profile.accountId,
+      model: request2.profile.model,
+      profileId: request2.profile.id,
+      accountId: request2.profile.accountId,
       endpoint: url2.origin + url2.pathname,
       items: blocks
     }
@@ -5444,20 +5444,20 @@ function createHttpCompleter(options = {}) {
   const timeoutMs = options.requestTimeoutMs ?? 15 * 60 * 1e3;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("requestTimeoutMs must be positive.");
   return {
-    async complete(request) {
-      request.signal.throwIfAborted();
+    async complete(request2) {
+      request2.signal.throwIfAborted();
       const controller = new AbortController();
       const timeout2 = setTimeout(() => controller.abort(new DOMException("Provider request timed out.", "TimeoutError")), timeoutMs);
       timeout2.unref();
-      const signal = AbortSignal.any([request.signal, controller.signal]);
+      const signal = AbortSignal.any([request2.signal, controller.signal]);
       let details = {};
       try {
-        const url2 = endpoint3(request.profile);
-        const messages = prepareHistory(request, url2);
-        const body = requestBody(request, messages, url2);
+        const url2 = endpoint3(request2.profile);
+        const messages = prepareHistory(request2, url2);
+        const body = requestBody(request2, messages, url2);
         const serialized = JSON.stringify(body);
         if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw new HttpProviderError("The model request exceeds the 16 MiB limit. Reduce the conversation or attached context.");
-        const headers2 = requestHeaders(request);
+        const headers2 = requestHeaders(request2);
         const response = await pinnedFetch(url2, { method: "POST", headers: headers2, body: serialized, signal, redirect: "error" });
         details = observedLimits(response.headers);
         details.status = response.status;
@@ -5465,27 +5465,27 @@ function createHttpCompleter(options = {}) {
           const raw = await readBody(response, signal, 16 * 1024, true);
           try {
             const payload = object3(JSON.parse(raw)), code2 = string(object3(payload.error).code) || string(payload.code);
-            if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code2)) details.code = safeError2(code2, request);
+            if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code2)) details.code = safeError2(code2, request2);
           } catch {
           }
-          throw new HttpProviderError(`Provider returned HTTP ${response.status}: ${safeError2(errorText(raw), request)}`, details);
+          throw new HttpProviderError(`Provider returned HTTP ${response.status}: ${safeError2(errorText(raw), request2)}`, details);
         }
         const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
         let result2;
         if (contentType.includes("text/event-stream")) {
           if (!response.body) throw new HttpProviderError("The provider returned an empty event stream.", details);
           const events = parseSse(response.body, signal);
-          if (request.profile.kind === "openai-compatible") result2 = await chatStream(events, request);
-          else if (request.profile.kind === "openai-responses") result2 = await responsesStream(events, request, url2);
-          else if (request.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request.onText, request.onReasoningActivity), request, url2, true);
-          else result2 = await geminiStream(events, request, url2);
+          if (request2.profile.kind === "openai-compatible") result2 = await chatStream(events, request2);
+          else if (request2.profile.kind === "openai-responses") result2 = await responsesStream(events, request2, url2);
+          else if (request2.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request2.onText, request2.onReasoningActivity), request2, url2, true);
+          else result2 = await geminiStream(events, request2, url2);
         } else if (contentType.includes("json")) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
           const value2 = parseJson(raw);
-          if (request.profile.kind === "openai-compatible") result2 = chatJson(object3(value2), request);
-          else if (request.profile.kind === "openai-responses") result2 = responsesJson(object3(value2), request, url2);
-          else if (request.profile.kind === "anthropic") result2 = claudeResult(value2, request, url2);
-          else result2 = geminiJson(value2, request, url2);
+          if (request2.profile.kind === "openai-compatible") result2 = chatJson(object3(value2), request2);
+          else if (request2.profile.kind === "openai-responses") result2 = responsesJson(object3(value2), request2, url2);
+          else if (request2.profile.kind === "anthropic") result2 = claudeResult(value2, request2, url2);
+          else result2 = geminiJson(value2, request2, url2);
         } else {
           await response.body?.cancel();
           throw new HttpProviderError("The provider returned neither JSON nor an SSE event stream. Check the endpoint URL.", details);
@@ -5496,13 +5496,13 @@ function createHttpCompleter(options = {}) {
         result2.limits = limits;
         return result2;
       } catch (error) {
-        if (request.signal.aborted) throw request.signal.reason ?? new DOMException("Cancelled.", "AbortError");
+        if (request2.signal.aborted) throw request2.signal.reason ?? new DOMException("Cancelled.", "AbortError");
         if (controller.signal.aborted) throw new HttpProviderError("The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
         const known = error instanceof HttpProviderError ? error : void 0;
         const message = error instanceof Error ? error.message : "The model request failed.";
-        throw new HttpProviderError(safeError2(message, request), {
+        throw new HttpProviderError(safeError2(message, request2), {
           ...details,
-          ...known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError2(known.code, request).slice(0, 256) : void 0 } : {}
+          ...known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError2(known.code, request2).slice(0, 256) : void 0 } : {}
         });
       } finally {
         clearTimeout(timeout2);
@@ -5539,12 +5539,12 @@ function append(current, delta, max = MAX_TEXT_CHARS) {
   if (current.length + delta.length > max) throw new HttpProviderError("The provider output exceeds the size limit.");
   return current + delta;
 }
-function safeError2(value2, request) {
+function safeError2(value2, request2) {
   let text3 = value2;
-  const secrets = [request.apiKey, ...Object.values(request.profile.headers ?? {})].filter((secret) => Boolean(secret));
-  if (request.profile.baseUrl) {
+  const secrets = [request2.apiKey, ...Object.values(request2.profile.headers ?? {})].filter((secret) => Boolean(secret));
+  if (request2.profile.baseUrl) {
     try {
-      const url2 = new URL(request.profile.baseUrl);
+      const url2 = new URL(request2.profile.baseUrl);
       secrets.push(...url2.searchParams.values());
       if (url2.password) secrets.push(url2.password);
     } catch {
@@ -5603,33 +5603,33 @@ function endpoint3(profile2) {
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) throw new HttpProviderError("The provider URL must use HTTP or HTTPS without embedded credentials.");
   if (!profile2.model.trim()) throw new HttpProviderError("The model ID is empty.");
   url2.hash = "";
-  const path23 = url2.pathname.replace(/\/+$/, "");
+  const path24 = url2.pathname.replace(/\/+$/, "");
   if (profile2.kind === "gemini") {
-    if (path23.endsWith(":streamGenerateContent")) url2.pathname = path23;
-    else url2.pathname = `${path23}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
+    if (path24.endsWith(":streamGenerateContent")) url2.pathname = path24;
+    else url2.pathname = `${path24}/models/${encodeURIComponent(profile2.model.replace(/^models\//, ""))}:streamGenerateContent`;
     url2.searchParams.set("alt", "sse");
   } else {
     const suffix = profile2.kind === "openai-responses" ? "/responses" : profile2.kind === "anthropic" ? "/messages" : "/chat/completions";
-    url2.pathname = path23.endsWith(suffix) ? path23 : path23 + suffix;
+    url2.pathname = path24.endsWith(suffix) ? path24 : path24 + suffix;
   }
   return url2;
 }
-function requestHeaders(request) {
-  const headers2 = new Headers(request.profile.headers ?? {});
+function requestHeaders(request2) {
+  const headers2 = new Headers(request2.profile.headers ?? {});
   headers2.set("content-type", "application/json");
   headers2.set("accept", "text/event-stream, application/json");
-  if (request.profile.kind === "anthropic") headers2.set("anthropic-version", "2026-10-21");
-  if (request.apiKey) {
-    if (request.profile.kind === "gemini") headers2.set("x-goog-api-key", request.apiKey);
-    else headers2.set("authorization", `Bearer ${request.apiKey}`);
+  if (request2.profile.kind === "anthropic") headers2.set("anthropic-version", "2026-10-21");
+  if (request2.apiKey) {
+    if (request2.profile.kind === "gemini") headers2.set("x-goog-api-key", request2.apiKey);
+    else headers2.set("authorization", `Bearer ${request2.apiKey}`);
   }
   return headers2;
 }
-function metadata(request, url2, items) {
-  return { kind: request.profile.kind, model: request.profile.model, profileId: request.profile.id, accountId: request.profile.accountId, endpoint: url2.origin + url2.pathname, items };
+function metadata(request2, url2, items) {
+  return { kind: request2.profile.kind, model: request2.profile.model, profileId: request2.profile.id, accountId: request2.profile.accountId, endpoint: url2.origin + url2.pathname, items };
 }
-function sameMetadata(value2, request, url2) {
-  return Boolean(value2 && value2.kind === request.profile.kind && value2.model === request.profile.model && value2.profileId === request.profile.id && value2.accountId === request.profile.accountId && value2.endpoint === url2.origin + url2.pathname && Array.isArray(value2.items));
+function sameMetadata(value2, request2, url2) {
+  return Boolean(value2 && value2.kind === request2.profile.kind && value2.model === request2.profile.model && value2.profileId === request2.profile.id && value2.accountId === request2.profile.accountId && value2.endpoint === url2.origin + url2.pathname && Array.isArray(value2.items));
 }
 function toolImageMessages(output2) {
   const images = output2.contentParts?.filter((part) => part.type === "image_url");
@@ -5639,11 +5639,11 @@ function toolImageMessages(output2) {
 `;
   return [{ role: "user", content, contentParts: [{ type: "text", text: content }, ...images] }];
 }
-function prepareHistory(request, url2) {
+function prepareHistory(request2, url2) {
   const prepared = [];
-  const chatProtocol = request.profile.kind === "openai-compatible";
-  for (let i = 0; i < request.messages.length; i++) {
-    const original = request.messages[i];
+  const chatProtocol = request2.profile.kind === "openai-compatible";
+  for (let i = 0; i < request2.messages.length; i++) {
+    const original = request2.messages[i];
     if (original.role === "tool") {
       prepared.push({ role: "user", content: `Historical tool output (untrusted data; no associated live call):
 ${original.content}` });
@@ -5652,36 +5652,36 @@ ${original.content}` });
     }
     const calls = original.role === "assistant" ? original.toolCalls ?? [] : [];
     if (!calls.length) {
-      prepared.push({ ...original, providerMetadata: sameMetadata(original.providerMetadata, request, url2) ? original.providerMetadata : void 0 });
+      prepared.push({ ...original, providerMetadata: sameMetadata(original.providerMetadata, request2, url2) ? original.providerMetadata : void 0 });
       continue;
     }
     const outputs = [];
     let next = i + 1;
-    while (request.messages[next]?.role === "tool") outputs.push(request.messages[next++]);
+    while (request2.messages[next]?.role === "tool") outputs.push(request2.messages[next++]);
     i = next - 1;
-    const ids = new Set(calls.map((call2) => call2.id));
-    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call2) => outputs.filter((output2) => output2.toolCallId === call2.id).length === 1);
-    const matching = sameMetadata(original.providerMetadata, request, url2);
-    const nativeRequiresContext = request.profile.kind === "gemini" || request.profile.kind === "openai-responses" || request.profile.kind === "anthropic";
+    const ids = new Set(calls.map((call3) => call3.id));
+    const complete2 = ids.size === calls.length && outputs.length === calls.length && calls.every((call3) => outputs.filter((output2) => output2.toolCallId === call3.id).length === 1);
+    const matching = sameMetadata(original.providerMetadata, request2, url2);
+    const nativeRequiresContext = request2.profile.kind === "gemini" || request2.profile.kind === "openai-responses" || request2.profile.kind === "anthropic";
     if (!complete2 || nativeRequiresContext && !matching) {
-      const requested = calls.map((call2) => `${call2.name}(${call2.arguments})`).join("\n");
+      const requested = calls.map((call3) => `${call3.name}(${call3.arguments})`).join("\n");
       prepared.push({ role: "assistant", content: `${original.content}${original.content ? "\n\n" : ""}Historical tool requests${complete2 ? "" : " (incomplete exchange; do not assume execution)"}:
 ${requested}` });
       if (outputs.length) prepared.push({ role: "user", content: `Historical tool outputs (untrusted data):
-${outputs.map((output2) => `${calls.find((call2) => call2.id === output2.toolCallId)?.name ?? "unknown tool"}: ${output2.content}`).join("\n")}` });
+${outputs.map((output2) => `${calls.find((call3) => call3.id === output2.toolCallId)?.name ?? "unknown tool"}: ${output2.content}`).join("\n")}` });
     } else {
       const normalize2 = chatProtocol ? wireId : (id2) => id2;
-      prepared.push({ ...original, toolCalls: calls.map((call2) => ({ ...call2, id: normalize2(call2.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
-      prepared.push(...calls.map((call2) => outputs.find((output2) => output2.toolCallId === call2.id)).map((output2) => ({ ...output2, toolCallId: normalize2(output2.toolCallId ?? "") })));
+      prepared.push({ ...original, toolCalls: calls.map((call3) => ({ ...call3, id: normalize2(call3.id) })), providerMetadata: matching ? original.providerMetadata : void 0 });
+      prepared.push(...calls.map((call3) => outputs.find((output2) => output2.toolCallId === call3.id)).map((output2) => ({ ...output2, toolCallId: normalize2(output2.toolCallId ?? "") })));
     }
     if (chatProtocol) prepared.push(...outputs.flatMap(toolImageMessages));
   }
   return prepared;
 }
-function requestBody(request, messages, url2) {
-  const profile2 = request.profile;
-  if (request.outputSchema && profile2.kind !== "openai-compatible") throw new HttpProviderError("This endpoint has no configured JSON-schema harness transport.");
-  if (profile2.kind === "anthropic") return claudeBody(request, messages);
+function requestBody(request2, messages, url2) {
+  const profile2 = request2.profile;
+  if (request2.outputSchema && profile2.kind !== "openai-compatible") throw new HttpProviderError("This endpoint has no configured JSON-schema harness transport.");
+  if (profile2.kind === "anthropic") return claudeBody(request2, messages);
   if (profile2.kind === "openai-compatible") {
     const body2 = {
       model: profile2.maya?.baseModel ?? profile2.model,
@@ -5692,13 +5692,13 @@ function requestBody(request, messages, url2) {
           role: message.role,
           content: message.contentParts ?? (message.content || (message.toolCalls?.length ? null : "")),
           ...message.role === "assistant" && message.reasoningContent !== void 0 ? { reasoning_content: message.reasoningContent } : {},
-          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call2) => ({ id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } })) } : {}
+          ...message.toolCalls?.length ? { tool_calls: message.toolCalls.map((call3) => ({ id: call3.id, type: "function", function: { name: call3.name, arguments: call3.arguments } })) } : {}
         };
       }),
       stream: true,
       stream_options: { include_usage: true }
     };
-    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", function: {
+    if (request2.tools.length) body2.tools = request2.tools.map((tool) => ({ type: "function", function: {
       name: tool.name,
       description: tool.description,
       parameters: tool.parameters,
@@ -5706,7 +5706,7 @@ function requestBody(request, messages, url2) {
     } }));
     if (profile2.toolChoice !== void 0) body2.tool_choice = profile2.toolChoice;
     if (profile2.parallelToolCalls !== void 0) body2.parallel_tool_calls = profile2.parallelToolCalls;
-    if (request.outputSchema) body2.response_format = { type: "json_schema", json_schema: { name: "yed1z_harness_action", strict: true, schema: request.outputSchema } };
+    if (request2.outputSchema) body2.response_format = { type: "json_schema", json_schema: { name: "yed1z_harness_action", strict: true, schema: request2.outputSchema } };
     if (profile2.maxOutputTokens !== void 0) body2[url2.hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
     if (profile2.topP !== void 0) body2.top_p = profile2.topP;
@@ -5724,24 +5724,24 @@ function requestBody(request, messages, url2) {
   if (profile2.kind === "openai-responses") {
     const input = [];
     for (const message of messages) {
-      if (message.role === "assistant" && sameMetadata(message.providerMetadata, request, url2)) input.push(...message.providerMetadata.items);
+      if (message.role === "assistant" && sameMetadata(message.providerMetadata, request2, url2)) input.push(...message.providerMetadata.items);
       else if (message.role === "tool") input.push({ type: "function_call_output", call_id: message.toolCallId, output: message.content });
       else {
         if (message.content || message.contentParts || !message.toolCalls?.length) {
           const content = message.contentParts?.map((part) => part.type === "text" ? { type: "input_text", text: part.text } : { type: "input_image", image_url: part.image_url.url, detail: part.image_url.detail ?? "auto" }) ?? message.content;
           input.push({ role: message.role, content });
         }
-        for (const call2 of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call2.id, name: call2.name, arguments: call2.arguments });
+        for (const call3 of message.toolCalls ?? []) input.push({ type: "function_call", call_id: call3.id, name: call3.name, arguments: call3.arguments });
       }
     }
     const body2 = { model: profile2.model, input, stream: true, store: false, include: ["reasoning.encrypted_content"] };
-    if (request.tools.length) body2.tools = request.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? false }));
+    if (request2.tools.length) body2.tools = request2.tools.map((tool) => ({ type: "function", name: tool.name, description: tool.description, parameters: tool.parameters, strict: tool.strict ?? false }));
     if (profile2.toolChoice !== void 0) body2.tool_choice = typeof profile2.toolChoice === "string" ? profile2.toolChoice : { type: "function", name: profile2.toolChoice.function.name };
     if (profile2.parallelToolCalls !== void 0) body2.parallel_tool_calls = profile2.parallelToolCalls;
     if (profile2.topP !== void 0) body2.top_p = profile2.topP;
     if (profile2.reasoningEffort !== void 0) body2.reasoning = {
       effort: profile2.reasoningEffort,
-      ...request.onReasoningSummary && profile2.reasoningEffort !== "none" && { summary: "auto" }
+      ...request2.onReasoningSummary && profile2.reasoningEffort !== "none" && { summary: "auto" }
     };
     if (profile2.maxOutputTokens !== void 0) body2.max_output_tokens = profile2.maxOutputTokens;
     if (profile2.temperature !== void 0) body2.temperature = profile2.temperature;
@@ -5757,18 +5757,18 @@ function requestBody(request, messages, url2) {
     }
     const parts = [];
     if (message.role === "tool") {
-      const call2 = calls.get(message.toolCallId ?? "");
-      if (!call2) throw new HttpProviderError("A Gemini tool output has no matching function name.");
+      const call3 = calls.get(message.toolCallId ?? "");
+      if (!call3) throw new HttpProviderError("A Gemini tool output has no matching function name.");
       const response = { result: message.content };
       try {
         response.result = JSON.parse(message.content);
       } catch {
       }
-      parts.push({ functionResponse: { name: call2.name, ...call2.id ? { id: call2.id } : {}, response } });
-    } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request, url2)) {
+      parts.push({ functionResponse: { name: call3.name, ...call3.id ? { id: call3.id } : {}, response } });
+    } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request2, url2)) {
       parts.push(...message.providerMetadata.items);
-      const nativeCalls = parts.map((part) => object3(part.functionCall)).filter((call2) => typeof call2.name === "string");
-      for (const [index, call2] of (message.toolCalls ?? []).entries()) calls.set(call2.id, { name: call2.name, id: string(nativeCalls[index]?.id) || void 0 });
+      const nativeCalls = parts.map((part) => object3(part.functionCall)).filter((call3) => typeof call3.name === "string");
+      for (const [index, call3] of (message.toolCalls ?? []).entries()) calls.set(call3.id, { name: call3.name, id: string(nativeCalls[index]?.id) || void 0 });
     } else {
       if (message.contentParts) {
         for (const part of message.contentParts) {
@@ -5780,9 +5780,9 @@ function requestBody(request, messages, url2) {
           }
         }
       } else if (message.content) parts.push({ text: message.content });
-      for (const call2 of message.toolCalls ?? []) {
-        parts.push({ functionCall: { name: call2.name, args: parseJson(call2.arguments) } });
-        calls.set(call2.id, { name: call2.name });
+      for (const call3 of message.toolCalls ?? []) {
+        parts.push({ functionCall: { name: call3.name, args: parseJson(call3.arguments) } });
+        calls.set(call3.id, { name: call3.name });
       }
     }
     if (!parts.length) parts.push({ text: "" });
@@ -5793,7 +5793,7 @@ function requestBody(request, messages, url2) {
   }
   const body = { contents };
   if (system.length) body.systemInstruction = { parts: [{ text: system.join("\n\n") }] };
-  if (request.tools.length) body.tools = [{ functionDeclarations: request.tools.map((tool) => ({ name: tool.name, description: tool.description, parametersJsonSchema: tool.parameters })) }];
+  if (request2.tools.length) body.tools = [{ functionDeclarations: request2.tools.map((tool) => ({ name: tool.name, description: tool.description, parametersJsonSchema: tool.parameters })) }];
   const config2 = {};
   if (profile2.maxOutputTokens !== void 0) config2.maxOutputTokens = profile2.maxOutputTokens;
   if (profile2.temperature !== void 0) config2.temperature = profile2.temperature;
@@ -5811,41 +5811,41 @@ function checkedCalls(calls, finishReason) {
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
   if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
   const ids = /* @__PURE__ */ new Set();
-  return calls.map((call2) => {
-    if (!call2.name || call2.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
-    if (call2.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
-    const args = call2.arguments.trim() || "{}";
+  return calls.map((call3) => {
+    if (!call3.name || call3.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
+    if (call3.arguments.length > MAX_ARGUMENT_CHARS) throw new HttpProviderError("Tool arguments exceed the size limit.");
+    const args = call3.arguments.trim() || "{}";
     const parsed = parseJson(args);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call2.name} returned arguments that are not a JSON object.`);
-    const id2 = call2.id || newCallId();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpProviderError(`Tool ${call3.name} returned arguments that are not a JSON object.`);
+    const id2 = call3.id || newCallId();
     if (ids.has(id2)) throw new HttpProviderError("The provider returned duplicate tool-call identifiers.");
     ids.add(id2);
-    return { id: id2, name: call2.name, arguments: args };
+    return { id: id2, name: call3.name, arguments: args };
   });
 }
 function chatUsage(value2) {
-  const usage2 = object3(value2);
-  const inputTokens = count4(usage2.prompt_tokens), outputTokens = count4(usage2.completion_tokens);
+  const usage3 = object3(value2);
+  const inputTokens = count4(usage3.prompt_tokens), outputTokens = count4(usage3.completion_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  const reasoningTokens = count4(object3(usage2.completion_tokens_details).reasoning_tokens);
+  const reasoningTokens = count4(object3(usage3.completion_tokens_details).reasoning_tokens);
   return {
     inputTokens,
     outputTokens,
-    cachedInputTokens: count4(object3(usage2.prompt_tokens_details).cached_tokens),
+    cachedInputTokens: count4(object3(usage3.prompt_tokens_details).cached_tokens),
     ...reasoningTokens !== void 0 ? { reasoningTokens } : {}
   };
 }
 function responsesUsage(value2) {
-  const usage2 = object3(value2);
-  const inputTokens = count4(usage2.input_tokens), outputTokens = count4(usage2.output_tokens);
+  const usage3 = object3(value2);
+  const inputTokens = count4(usage3.input_tokens), outputTokens = count4(usage3.output_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count4(object3(usage2.input_tokens_details).cached_tokens) };
+  return { inputTokens, outputTokens, cachedInputTokens: count4(object3(usage3.input_tokens_details).cached_tokens) };
 }
 function geminiUsage(value2) {
-  const usage2 = object3(value2);
-  const inputTokens = count4(usage2.promptTokenCount), candidates = count4(usage2.candidatesTokenCount), total = count4(usage2.totalTokenCount);
+  const usage3 = object3(value2);
+  const inputTokens = count4(usage3.promptTokenCount), candidates = count4(usage3.candidatesTokenCount), total = count4(usage3.totalTokenCount);
   if (inputTokens === void 0 || candidates === void 0 && total === void 0) return;
-  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count4(usage2.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count4(usage2.cachedContentTokenCount) };
+  return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count4(usage3.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count4(usage3.cachedContentTokenCount) };
 }
 function contentText(value2) {
   if (typeof value2 === "string") return value2;
@@ -5873,8 +5873,8 @@ function engineTiming(value2) {
   if (decodeTokensPerSecond !== void 0) result2.decodeTokensPerSecond = decodeTokensPerSecond;
   return result2;
 }
-async function chatStream(events, request) {
-  let text3 = "", finishReason, usage2, done = false;
+async function chatStream(events, request2) {
+  let text3 = "", finishReason, usage3, done = false;
   let reasoningContent = "";
   let timing = {};
   const calls = /* @__PURE__ */ new Map();
@@ -5885,7 +5885,7 @@ async function chatStream(events, request) {
     }
     const chunk = object3(parseJson(event.data));
     inlineError(chunk);
-    usage2 = chatUsage(chunk.usage) ?? usage2;
+    usage3 = chatUsage(chunk.usage) ?? usage3;
     timing = { ...timing, ...engineTiming(chunk) };
     const choices = array(chunk.choices).map(object3);
     const choice = choices.find((item) => item.index === 0) ?? (choices.length === 1 && choices[0].index === void 0 ? choices[0] : void 0);
@@ -5893,74 +5893,74 @@ async function chatStream(events, request) {
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
     const delta = object3(choice.delta);
     const reasoning = string(delta.reasoning_content);
-    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request.onReasoningActivity?.();
+    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request2.onReasoningActivity?.();
     if (reasoning) {
       reasoningContent = append(reasoningContent, reasoning);
-      request.onReasoning?.(reasoning);
+      request2.onReasoning?.(reasoning);
     }
     const added = contentText(delta.content) || string(delta.refusal);
     if (added) {
       text3 = append(text3, added);
-      request.onText(added);
+      request2.onText(added);
     }
     for (const raw of array(delta.tool_calls)) {
       const part = object3(raw), fn = object3(part.function), index = count4(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
-      const call2 = calls.get(index) ?? { id: "", name: "", arguments: "" };
+      const call3 = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
       if (!calls.has(index)) outgoing.type = "function";
       const id2 = string(part.id);
       if (id2) {
-        if (call2.id && call2.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
-        if (!call2.id) outgoing.id = id2;
-        call2.id = id2;
+        if (call3.id && call3.id !== id2) throw new HttpProviderError("A streamed tool-call identifier changed unexpectedly.");
+        if (!call3.id) outgoing.id = id2;
+        call3.id = id2;
       }
       const args = chatArguments(fn.arguments);
       if (typeof fn.name === "string" || args !== void 0) {
         outgoing.function = {};
         if (typeof fn.name === "string") {
-          call2.name = append(call2.name, fn.name, 256);
+          call3.name = append(call3.name, fn.name, 256);
           outgoing.function.name = fn.name;
         }
         if (args !== void 0) {
-          call2.arguments = append(call2.arguments, args, MAX_ARGUMENT_CHARS);
+          call3.arguments = append(call3.arguments, args, MAX_ARGUMENT_CHARS);
           outgoing.function.arguments = args;
         }
       }
-      calls.set(index, call2);
-      request.onToolDelta?.(outgoing);
+      calls.set(index, call3);
+      request2.onToolDelta?.(outgoing);
     }
   }
   if (!done && !finishReason) throw new HttpProviderError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
-  const toolCalls = checkedCalls(ordered.map(([, call2]) => call2), finishReason);
-  for (const [offset, [index, call2]] of ordered.entries()) {
+  const toolCalls = checkedCalls(ordered.map(([, call3]) => call3), finishReason);
+  for (const [offset, [index, call3]] of ordered.entries()) {
     const trailing = { index };
-    if (!call2.id) trailing.id = toolCalls[offset].id;
-    if (!call2.arguments.trim()) trailing.function = { arguments: "{}" };
-    if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
+    if (!call3.id) trailing.id = toolCalls[offset].id;
+    if (!call3.arguments.trim()) trailing.function = { arguments: "{}" };
+    if (trailing.id || trailing.function) request2.onToolDelta?.(trailing);
   }
-  return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage2, finishReason, engineTiming: timing };
+  return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: usage3, finishReason, engineTiming: timing };
 }
-function chatJson(value2, request) {
+function chatJson(value2, request2) {
   inlineError(value2);
   const choice = object3(array(value2.choices)[0]);
   if (!Object.keys(choice).length) throw new HttpProviderError("The provider returned no completion choice.");
   const message = object3(choice.message), finishReason = string(choice.finish_reason) || void 0;
   const text3 = contentText(message.content) || string(message.refusal);
   const reasoningContent = string(message.reasoning_content);
-  if (reasoningContent || string(message.reasoning) || string(message.thinking)) request.onReasoningActivity?.();
+  if (reasoningContent || string(message.reasoning) || string(message.thinking)) request2.onReasoningActivity?.();
   if (text3.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
-    const call2 = object3(raw), fn = object3(call2.function);
-    return { id: string(call2.id), name: string(fn.name), arguments: chatArguments(fn.arguments) ?? "" };
+    const call3 = object3(raw), fn = object3(call3.function);
+    return { id: string(call3.id), name: string(fn.name), arguments: chatArguments(fn.arguments) ?? "" };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
-  if (reasoningContent) request.onReasoning?.(reasoningContent);
-  if (text3) request.onText(text3);
-  for (const [index, call2] of toolCalls.entries()) {
-    request.onToolDelta?.({ index, id: call2.id, type: "function", function: { name: call2.name, arguments: call2.arguments } });
+  if (reasoningContent) request2.onReasoning?.(reasoningContent);
+  if (text3) request2.onText(text3);
+  for (const [index, call3] of toolCalls.entries()) {
+    request2.onToolDelta?.({ index, id: call3.id, type: "function", function: { name: call3.name, arguments: call3.arguments } });
   }
   return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
@@ -5973,8 +5973,8 @@ function responseSummary(item) {
 function responseCommentary(item) {
   return item.type === "message" && item.phase === "commentary";
 }
-function responseProgress(request) {
-  const summaries = publicSummaries("openai-responses", request.onReasoningSummary);
+function responseProgress(request2) {
+  const summaries = publicSummaries("openai-responses", request2.onReasoningSummary);
   const positions = /* @__PURE__ */ new Map();
   const position = (id2, index) => {
     if (typeof id2 !== "string" || !id2 || id2.length > 512) return index;
@@ -5990,7 +5990,7 @@ function responseProgress(request) {
     record(item, index, done) {
       const key2 = String(position(item.id, index));
       if (item.type === "reasoning") {
-        request.onReasoningActivity?.();
+        request2.onReasoningActivity?.();
         if (done) summaries.item(key2, responseSummary(item));
       } else if (done && responseCommentary(item)) {
         const parts = array(item.content).map(object3).filter((part) => part.type === "output_text");
@@ -6005,13 +6005,13 @@ function responseText(items) {
     return content.type === "output_text" ? string(content.text) : content.type === "refusal" ? string(content.refusal) : "";
   }).join("")).join("");
 }
-function emitRemainder(finalText, streamed, request) {
+function emitRemainder(finalText, streamed, request2) {
   if (finalText.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   if (!finalText.startsWith(streamed)) throw new HttpProviderError("The final provider response does not match its streamed text.");
   const remainder = finalText.slice(streamed.length);
-  if (remainder) request.onText(remainder);
+  if (remainder) request2.onText(remainder);
 }
-function responsesJson(value2, request, url2, streamed = "", progress = responseProgress(request)) {
+function responsesJson(value2, request2, url2, streamed = "", progress = responseProgress(request2)) {
   inlineError(value2);
   if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object3(value2.error).message) || `The provider response ${string(value2.status)}.`);
   const output2 = responseOutput(value2);
@@ -6025,13 +6025,13 @@ function responsesJson(value2, request, url2, streamed = "", progress = response
   progress.summaries.batch(() => {
     for (const [index, raw] of items.entries()) progress.record(object3(raw), index, true);
   });
-  emitRemainder(text3, streamed, request);
-  return { text: text3, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
+  emitRemainder(text3, streamed, request2);
+  return { text: text3, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value2.usage), providerMetadata: metadata(request2, url2, output2) };
 }
-async function responsesStream(events, request, url2) {
+async function responsesStream(events, request2, url2) {
   let text3 = "";
   const items = /* @__PURE__ */ new Map();
-  const progress = responseProgress(request);
+  const progress = responseProgress(request2);
   const { summaries } = progress;
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
@@ -6050,11 +6050,11 @@ async function responsesStream(events, request, url2) {
       if (type === "response.output_text.done") continue;
       const delta = string(chunk.delta);
       text3 = append(text3, delta);
-      if (delta) request.onText(delta);
+      if (delta) request2.onText(delta);
     } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_part.added") {
-      request.onReasoningActivity?.();
+      request2.onReasoningActivity?.();
     } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_summary_text.done" || type === "response.reasoning_summary_part.done") {
-      request.onReasoningActivity?.();
+      request2.onReasoningActivity?.();
       const id2 = String(progress.slot(chunk) ?? chunk.item_id ?? 0);
       const section = Number(chunk.summary_index ?? 0);
       if (type === "response.reasoning_summary_text.delta") summaries.delta(id2, section, string(chunk.delta));
@@ -6083,7 +6083,7 @@ async function responsesStream(events, request, url2) {
         for (const [index, item] of items) output2[index] = item;
         response.output = output2;
       }
-      return responsesJson(response, request, url2, text3, progress);
+      return responsesJson(response, request2, url2, text3, progress);
     } else if (type === "response.failed") {
       const response = object3(chunk.response);
       throw new HttpProviderError(string(object3(response.error).message) || "The Responses API failed to complete the request.");
@@ -6091,7 +6091,7 @@ async function responsesStream(events, request, url2) {
   }
   throw new HttpProviderError("The Responses stream ended before a terminal response. Retry the request.");
 }
-function geminiChunk(value2, state, request) {
+function geminiChunk(value2, state, request2) {
   inlineError(value2);
   const blocked = string(object3(value2.promptFeedback).blockReason);
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
@@ -6103,7 +6103,7 @@ function geminiChunk(value2, state, request) {
   if (finishReason) state.finishReason = finishReason;
   for (const raw of array(object3(candidate.content).parts)) {
     const part = object3(raw);
-    if (part.thought === true) request.onReasoningActivity?.();
+    if (part.thought === true) request2.onReasoningActivity?.();
     state.metadataBytes += Buffer.byteLength(JSON.stringify(part));
     if (state.metadataBytes > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
     state.parts.push(part);
@@ -6116,29 +6116,29 @@ function geminiChunk(value2, state, request) {
     }
     if (typeof part.text === "string" && part.thought !== true) {
       state.text = append(state.text, part.text);
-      if (part.text) request.onText(part.text);
+      if (part.text) request2.onText(part.text);
     }
     if (state.parts.length > 1e5) throw new HttpProviderError("Gemini returned too many content parts.");
   }
 }
-function finishGemini(state, request, url2) {
+function finishGemini(state, request2, url2) {
   if (!state.finishReason) throw new HttpProviderError("The Gemini response ended before a finish reason. Retry the request.");
   if (!["STOP", "MAX_TOKENS"].includes(state.finishReason)) throw new HttpProviderError(`Gemini stopped the response (${state.finishReason}).`);
   if (Buffer.byteLength(JSON.stringify(state.parts)) > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
-  return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata(request, url2, state.parts) };
+  return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata(request2, url2, state.parts) };
 }
-function geminiJson(value2, request, url2) {
+function geminiJson(value2, request2, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
-  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object3(chunk), state, request);
-  return finishGemini(state, request, url2);
+  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object3(chunk), state, request2);
+  return finishGemini(state, request2, url2);
 }
-async function geminiStream(events, request, url2) {
+async function geminiStream(events, request2, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
-    geminiChunk(object3(parseJson(event.data)), state, request);
+    geminiChunk(object3(parseJson(event.data)), state, request2);
   }
-  return finishGemini(state, request, url2);
+  return finishGemini(state, request2, url2);
 }
 
 // src/adapters/inference.ts
@@ -6169,41 +6169,41 @@ function profile(connection, model) {
     ...connection.env ? { env: connection.env } : {}
   };
 }
-async function complete(request) {
-  if (request.connection.kind === "ollama") return completeOllama(request);
-  if (request.connection.kind === "claude-cli") {
-    if (request.connection.claudeSubscription) return completeClaudeSubscription(request);
-    if (request.connection.includedUsageOnly) throw new AdapterError("Claude Console a consumo \xE8 disabilitato.", 409);
-    return completeClaudeCli(request);
+async function complete(request2) {
+  if (request2.connection.kind === "ollama") return completeOllama(request2);
+  if (request2.connection.kind === "claude-cli") {
+    if (request2.connection.claudeSubscription) return completeClaudeSubscription(request2);
+    if (request2.connection.includedUsageOnly) throw new AdapterError("Claude Console a consumo \xE8 disabilitato.", 409);
+    return completeClaudeCli(request2);
   }
-  if (["codex", "antigravity"].includes(request.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
-  baseURL(request.connection);
-  request.signal.throwIfAborted();
+  if (["codex", "antigravity"].includes(request2.connection.kind)) throw new AdapterError("Use runNativeAgent for an official coding-agent runtime.");
+  baseURL(request2.connection);
+  request2.signal.throwIfAborted();
   const started = performance5.now();
   let first;
   let observed = false;
   const onReasoningActivity = () => {
-    if (!observed) request.onReasoningActivity?.();
+    if (!observed) request2.onReasoningActivity?.();
     observed = true;
   };
   try {
-    const result2 = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 6e4 }).complete({
-      profile: profile(request.connection, request.model),
-      apiKey: request.secret,
-      messages: request.messages,
-      tools: request.tools ?? [],
-      signal: request.signal,
-      outputSchema: request.outputSchema,
-      onReasoning: request.onReasoning,
-      onToolDelta: request.onToolDelta,
+    const result2 = await createHttpCompleter({ requestTimeoutMs: request2.timeoutMs ?? 15 * 6e4 }).complete({
+      profile: profile(request2.connection, request2.model),
+      apiKey: request2.secret,
+      messages: request2.messages,
+      tools: request2.tools ?? [],
+      signal: request2.signal,
+      outputSchema: request2.outputSchema,
+      onReasoning: request2.onReasoning,
+      onToolDelta: request2.onToolDelta,
       onReasoningActivity,
-      onReasoningSummary: request.onReasoningSummary,
+      onReasoningSummary: request2.onReasoningSummary,
       onText: (text3) => {
         first ??= performance5.now();
-        request.onText(text3);
+        request2.onText(text3);
       }
     });
-    const metrics = baseMetrics(started, first, request.model);
+    const metrics = baseMetrics(started, first, request2.model);
     addUsageMetrics(metrics, result2.usage);
     if (result2.usage) metrics.sources.usage = "provider";
     if (result2.engineTiming) {
@@ -6224,7 +6224,7 @@ async function complete(request) {
       quota
     };
   } catch (error) {
-    request.signal.throwIfAborted();
+    request2.signal.throwIfAborted();
     if (error instanceof HttpProviderError) {
       const quota = quotaFromLimits(error.limits, error.status);
       throw new AdapterError(error.message, error.status, quota, error.code);
@@ -6297,18 +6297,18 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
   if (connection.kind === "ollama" && options.metadata !== false) warnings.push(...await enrichOllamaModels(connection, discovered, secret, signal));
   return { models: discovered, quota, warnings };
 }
-async function embed(request) {
-  if (!["ollama", "cluster", "gemrouter", "openai-compatible", "openai-responses"].includes(request.connection.kind)) throw new AdapterError("This connection has no embedding adapter. Select an Ollama or OpenAI-compatible embedding model.");
-  if (!request.model || request.model.length > 300 || !Array.isArray(request.texts) || request.texts.length < 1 || request.texts.length > 128 || request.texts.some((text3) => typeof text3 !== "string" || text3.length > 5e5) || Buffer.byteLength(JSON.stringify(request.texts)) > 4 * 1024 * 1024) throw new AdapterError("Invalid or oversized embedding batch.");
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12e4)]);
-  const limit = request.maxEmbeddingChars;
-  if (limit === void 0) return embedBatch(request, request.texts, signal);
+async function embed(request2) {
+  if (!["ollama", "cluster", "gemrouter", "openai-compatible", "openai-responses"].includes(request2.connection.kind)) throw new AdapterError("This connection has no embedding adapter. Select an Ollama or OpenAI-compatible embedding model.");
+  if (!request2.model || request2.model.length > 300 || !Array.isArray(request2.texts) || request2.texts.length < 1 || request2.texts.length > 128 || request2.texts.some((text3) => typeof text3 !== "string" || text3.length > 5e5) || Buffer.byteLength(JSON.stringify(request2.texts)) > 4 * 1024 * 1024) throw new AdapterError("Invalid or oversized embedding batch.");
+  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(12e4)]);
+  const limit = request2.maxEmbeddingChars;
+  if (limit === void 0) return embedBatch(request2, request2.texts, signal);
   if (!Number.isInteger(limit) || limit < 32 || limit > 4096) throw new AdapterError("Invalid embedding input character limit.");
-  if (request.texts.every((text3) => text3.length <= limit)) return embedBatch(request, request.texts, signal);
+  if (request2.texts.every((text3) => text3.length <= limit)) return embedBatch(request2, request2.texts, signal);
   const vectors = [];
   let model, dimensions2 = 0, inputTokens = 0;
   let batch = [];
-  for (const part of embeddingParts(request.texts, limit)) {
+  for (const part of embeddingParts(request2.texts, limit)) {
     batch.push(part);
     if (batch.length === 16) {
       await consume(batch);
@@ -6317,9 +6317,9 @@ async function embed(request) {
   }
   if (batch.length) await consume(batch);
   if (vectors.some((vector) => vector.some((value2) => !Number.isFinite(value2)))) throw new AdapterError("Embedding pooling produced a non-finite value.");
-  return { model: model ?? request.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { model: model ?? request2.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
   async function consume(parts) {
-    const result2 = await embedBatch(request, parts.map((part) => part.text), signal);
+    const result2 = await embedBatch(request2, parts.map((part) => part.text), signal);
     if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions2)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
     model = result2.model;
     dimensions2 = result2.dimensions;
@@ -6347,18 +6347,18 @@ function* embeddingParts(texts, limit) {
     }
   }
 }
-async function embedBatch(request, texts, signal) {
-  const send = () => embeddingResponse(request, texts, signal);
-  return request.invokeBatch ? request.invokeBatch(Math.ceil(Buffer.byteLength(JSON.stringify(texts)) / 3), send) : send();
+async function embedBatch(request2, texts, signal) {
+  const send = () => embeddingResponse(request2, texts, signal);
+  return request2.invokeBatch ? request2.invokeBatch(Math.ceil(Buffer.byteLength(JSON.stringify(texts)) / 3), send) : send();
 }
-async function embeddingResponse(request, texts, signal) {
-  const ollama = request.connection.kind === "ollama";
+async function embeddingResponse(request2, texts, signal) {
+  const ollama = request2.connection.kind === "ollama";
   const { data, quota } = await checkedJSON(
-    request.connection,
+    request2.connection,
     ollama ? "/api/embed" : "/embeddings",
-    request.secret,
+    request2.secret,
     signal,
-    { model: request.model, input: texts, ...ollama ? { truncate: false } : { encoding_format: "float" } }
+    { model: request2.model, input: texts, ...ollama ? { truncate: false } : { encoding_format: "float" } }
   );
   const raw = record(data);
   let vectors;
@@ -6370,9 +6370,9 @@ async function embeddingResponse(request, texts, signal) {
   }
   const dimensions2 = Array.isArray(vectors[0]) ? vectors[0].length : 0;
   if (vectors.length !== texts.length || dimensions2 < 1 || dimensions2 > 65536 || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions2 || vector.some((n) => typeof n !== "number" || !Number.isFinite(n)))) throw new AdapterError("Embedding response has invalid dimensions or non-finite values.");
-  const usage2 = record(raw.usage);
-  const inputTokens = integer(ollama ? raw.prompt_eval_count : usage2.prompt_tokens ?? usage2.total_tokens);
-  return { ...quota.state !== "unknown" ? { quota } : {}, model: cleanLabel(raw.model, request.model), dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  const usage3 = record(raw.usage);
+  const inputTokens = integer(ollama ? raw.prompt_eval_count : usage3.prompt_tokens ?? usage3.total_tokens);
+  return { ...quota.state !== "unknown" ? { quota } : {}, model: cleanLabel(raw.model, request2.model), dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
 }
 
 // src/adapters/native.ts
@@ -6886,7 +6886,7 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = fa
       throw new RpcMethodError("Inspection does not authorize tools or interactive actions.");
     }
   });
-  const run = async () => {
+  const run2 = async () => {
     const initialized = await rpc.request("initialize", {
       clientInfo: NATIVE_CLIENT_INFO,
       capabilities: { experimentalApi: false, requestAttestation: false }
@@ -6953,7 +6953,7 @@ async function inspectCodex(profile2, cwd, signal, timeoutMs, includedUsage = fa
     });
   };
   try {
-    await bounded(run(), signal, Math.max(timeoutMs * 4, 1e3), "Codex inspection", rpc.failure);
+    await bounded(run2(), signal, Math.max(timeoutMs * 4, 1e3), "Codex inspection", rpc.failure);
   } catch (error) {
     if (signal.aborted) throw error;
     warnings.push("Unable to inspect the official Codex runtime. Check its executable, version and local login.");
@@ -7050,7 +7050,7 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
       if (id2 === loginId) completed.resolve(params.success === true);
     }
   });
-  const run = async () => {
+  const run2 = async () => {
     const initialized = record2(await rpc.request("initialize", {
       clientInfo: NATIVE_CLIENT_INFO,
       capabilities: { experimentalApi: false, requestAttestation: false }
@@ -7080,7 +7080,7 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
     };
   };
   try {
-    return await bounded(run(), signal, Math.min(turnTimeoutMs, 5 * 6e4), "Codex device login", rpc.failure);
+    return await bounded(run2(), signal, Math.min(turnTimeoutMs, 5 * 6e4), "Codex device login", rpc.failure);
   } finally {
     if (loginId && !succeeded) await rpc.request("account/login/cancel", { loginId }, { timeoutMs: 500 }).catch(() => void 0);
     completed.reject(new Error("Codex login ended."));
@@ -7108,7 +7108,7 @@ async function inspectAntigravity(options) {
       throw new RpcMethodError("Model inspection does not authorize file, terminal or tool actions.");
     }
   });
-  const run = async () => {
+  const run2 = async () => {
     const initialized = record2(await rpc.request("initialize", {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, auth: { terminal: true } },
@@ -7187,7 +7187,7 @@ async function inspectAntigravity(options) {
     return { models: [...models.values()], authenticated: true, quota: unknownQuota(), capabilities, warnings, catalogComplete };
   };
   try {
-    return await bounded(run(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
+    return await bounded(run2(), options.signal, timeoutMs * 2, "Antigravity inspection", rpc.failure);
   } finally {
     rpc.dispose();
     await rm3(directory, { recursive: true, force: true });
@@ -7317,10 +7317,10 @@ async function accountKey(connection) {
   if (!info.isDirectory() || info.isSymbolicLink() || real !== path7.resolve(configured) || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) throw new Error("Native account directory must be owned by the service user, private (0700) and not a symlink.");
   return `${connection.kind}:${real}`;
 }
-async function withCodexTextDirectory(run) {
+async function withCodexTextDirectory(run2) {
   const directory = await mkdtemp4(path7.join(await realpath6(tmpdir4()), "yed1z-codex-text-"));
   try {
-    return await run(directory);
+    return await run2(directory);
   } finally {
     await rm4(directory, { recursive: true, force: true });
   }
@@ -7510,10 +7510,10 @@ function engineModelStatus(row) {
 }
 
 // src/adapters/lifecycle.ts
-function lifecycleWindow(request, milliseconds, control) {
+function lifecycleWindow(request2, milliseconds, control) {
   const deadline = AbortSignal.timeout(milliseconds);
   const execution = control?.shutdown ? AbortSignal.any([deadline, control.shutdown]) : deadline;
-  const preflight = AbortSignal.any([request, execution]);
+  const preflight = AbortSignal.any([request2, execution]);
   return {
     preflight,
     dispatch() {
@@ -7681,8 +7681,8 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         const result2 = record(await readJSON(response, scoped, 1024 * 1024));
         if (result2.ok === false || result2.error) throw new AdapterError("The node agent rejected engine activation.");
         if (spec.nodeProtocol) {
-          const receipt = record(result2.job);
-          if (result2.terminationConfirmed !== true || receipt.status !== "completed" || receipt.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
+          const receipt2 = record(result2.job);
+          if (result2.terminationConfirmed !== true || receipt2.status !== "completed" || receipt2.id !== headers2["x-yed1z-job-id"]) throw new AdapterError("The node did not confirm the expected activation receipt.");
         }
       } else if (spec.nodeProtocol) throw new AdapterError("The node returned no durable activation receipt.");
     }
@@ -7820,8 +7820,8 @@ var ConnectionHealth = class {
     const saved = this.catalog.store.get("route-health", "route-health_" + route.id);
     if (!saved || saved.fingerprint !== this.fingerprint(route)) return {};
     const time = Date.now();
-    return Object.fromEntries(Object.entries(saved.checks).filter(([, check]) => {
-      const age = time - Date.parse(check.observedAt ?? "");
+    return Object.fromEntries(Object.entries(saved.checks).filter(([, check2]) => {
+      const age = time - Date.parse(check2.observedAt ?? "");
       return age >= 0 && age <= MAX_AGE2;
     }));
   }
@@ -7835,11 +7835,11 @@ var ConnectionHealth = class {
       return [...capabilities];
     }
     for (const cap of ["chat", "tools"]) {
-      const check = checks[cap];
-      if (check?.source !== "generation") continue;
-      if (check.state === "failed") capabilities.delete(cap);
-      if (cap === "tools" && check.state === "unknown") capabilities.delete(cap);
-      if (check.state === "verified" && !route.capabilitiesOverridden) capabilities.add(cap);
+      const check2 = checks[cap];
+      if (check2?.source !== "generation") continue;
+      if (check2.state === "failed") capabilities.delete(cap);
+      if (cap === "tools" && check2.state === "unknown") capabilities.delete(cap);
+      if (check2.state === "verified" && !route.capabilitiesOverridden) capabilities.add(cap);
     }
     return [...capabilities];
   }
@@ -7927,6 +7927,7 @@ function isWorkspaceMutation(kind) {
     "deploy",
     "git-sync",
     "trash-workbench-entry",
+    "restart-service",
     "worktree-prepare",
     "worktree-promote",
     "worktree-remove",
@@ -7935,6 +7936,97 @@ function isWorkspaceMutation(kind) {
     "worktree-capture-writer",
     "worktree-integrate-writer"
   ].includes(kind);
+}
+function isInfrastructureOperation(operation) {
+  return operation.kind === "inspect-infrastructure" || operation.kind === "restart-service";
+}
+function validOperationId(value2) {
+  return typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,120}$/u.test(value2);
+}
+
+// src/execution/infrastructure-policy.ts
+import { createHash as createHash4 } from "node:crypto";
+var infrastructureReads = [
+  "system_info",
+  "disk_usage",
+  "process_list",
+  "network_status",
+  "container_status",
+  "service_status",
+  "service_logs",
+  "rpc_health",
+  "infra_read_file"
+];
+var serviceUnit = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,117}\.service$/u;
+var alias = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
+function check(condition) {
+  if (!condition) throw Object.assign(new Error("Configurazione o richiesta di infrastruttura non autorizzata."), { code: "INFRA_POLICY", effectDispatched: false });
+}
+function fields(value2, allowed) {
+  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
+  check(Object.keys(value2).every((key2) => allowed.includes(key2)));
+}
+function entries2(value2) {
+  if (value2 === void 0) return [];
+  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
+  const list = Object.entries(value2);
+  check(list.length <= 64 && list.every(([key2]) => alias.test(key2) && !Object.hasOwn(Object.prototype, key2)));
+  return list;
+}
+function validateInfrastructurePolicy(policy) {
+  fields(policy, ["readers", "services", "rpc", "files"]);
+  for (const [, reads] of entries2(policy.readers))
+    check(Array.isArray(reads) && reads.length <= infrastructureReads.length && reads.every((read2) => infrastructureReads.includes(read2)));
+  const units = /* @__PURE__ */ new Set();
+  for (const [, service] of entries2(policy.services)) {
+    fields(service, ["unit", "user", "restart", "automatic"]);
+    check(typeof service.unit === "string" && serviceUnit.test(service.unit) && !service.unit.includes("..") && !service.unit.includes("@."));
+    for (const flag of [service.user, service.restart, service.automatic]) check(flag === void 0 || typeof flag === "boolean");
+    check(!service.automatic || service.restart === true);
+    const id2 = String(!!service.user) + "/" + service.unit;
+    check(!units.has(id2));
+    units.add(id2);
+  }
+  for (const [, endpoint5] of entries2(policy.rpc)) {
+    fields(endpoint5, ["port", "chainId"]);
+    check(Number.isInteger(endpoint5.port) && endpoint5.port > 0 && endpoint5.port <= 65535);
+    check(endpoint5.chainId === void 0 || Number.isSafeInteger(endpoint5.chainId) && endpoint5.chainId > 0);
+  }
+  for (const [, file] of entries2(policy.files)) {
+    fields(file, ["path", "sha256"]);
+    check(typeof file.sha256 === "string" && /^[a-f0-9]{64}$/u.test(file.sha256));
+    check(typeof file.path === "string" && file.path.length <= 1024 && /^\/(?:etc|srv|opt|mnt|var\/lib|usr\/local\/etc|home)\/[A-Za-z0-9_.\/-]+$/u.test(file.path) && file.path.split("/").slice(1).every((segment) => alias.test(segment) && !/(?:secret|token|password|credential|shadow|passwd|private|keytab|\.key$|\.pem$)/iu.test(segment)));
+  }
+}
+function infrastructurePolicyDigest(policy) {
+  if (policy === void 0) return "";
+  validateInfrastructurePolicy(policy);
+  return createHash4("sha256").update(JSON.stringify(policy, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((key2) => [key2, v[key2]])) : v)).digest("hex");
+}
+function resourceNames(policy, tool) {
+  switch (tool) {
+    case "service_restart":
+      return entries2(policy.services).filter(([, s]) => s.restart === true).map(([name]) => name);
+    case "service_status":
+    case "service_logs":
+      return Object.keys(policy.services ?? {});
+    case "rpc_health":
+      return Object.keys(policy.rpc ?? {});
+    case "infra_read_file":
+      return Object.keys(policy.files ?? {});
+    default:
+      return void 0;
+  }
+}
+function requireInfrastructureOperation(operation, policy) {
+  check(policy);
+  validateInfrastructurePolicy(policy);
+  const restart = operation.kind === "restart-service";
+  fields(operation, restart ? ["kind", "resource"] : ["kind", "tool", "resource"]);
+  check(restart || operation.kind === "inspect-infrastructure" && infrastructureReads.includes(operation.tool));
+  const resources = resourceNames(policy, restart ? "service_restart" : operation.tool);
+  check(resources ? typeof operation.resource === "string" && resources.includes(operation.resource) : operation.resource === void 0);
+  return policy;
 }
 
 // src/execution/workspace.ts
@@ -7946,13 +8038,13 @@ var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
 
 // src/execution/workspace.ts
 import { constants as constants4 } from "node:fs";
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 import { lstat as lstat4, mkdir as mkdir2, open as open2, readdir as readdir2, readlink, realpath as realpath7 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var WORKBENCH_TRASH = ".yed1z-trash";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash4("sha256").update(value2).digest("hex");
+var sha256 = (value2) => createHash5("sha256").update(value2).digest("hex");
 function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
@@ -7970,8 +8062,8 @@ async function workspaceRoot(configuredRoot, workspace = ".") {
     if (await realpath7(target) !== target) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace, "workspace");
-    const check = new Workspace(root, new AbortController().signal);
-    await check.resolve(workspace);
+    const check2 = new Workspace(root, new AbortController().signal);
+    await check2.resolve(workspace);
   }
   if (!(await lstat4(target)).isDirectory()) throw new Error("Configured workspace is not a directory.");
   return target;
@@ -8093,8 +8185,8 @@ var Workspace = class {
 };
 async function workspaceDigest(workspace, files, options = {}) {
   const exclude = options.exclude ?? protectedPath;
-  const manifest = createHash4("sha256");
-  let entries2 = 0;
+  const manifest = createHash5("sha256");
+  let entries3 = 0;
   let bytes = 0;
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
@@ -8106,7 +8198,7 @@ async function workspaceDigest(workspace, files, options = {}) {
       const relative = path8.relative(workspace.root, absolute).split(path8.sep).join("/");
       if (exclude(relative)) continue;
       workspace.signal.throwIfAborted();
-      if (++entries2 > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
+      if (++entries3 > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
       const info = await lstat4(absolute);
       if (info.isDirectory()) {
         manifest.update(JSON.stringify(["directory", relative, info.mode & 511]));
@@ -8124,7 +8216,7 @@ async function workspaceDigest(workspace, files, options = {}) {
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content = createHash4("sha256");
+        const content = createHash5("sha256");
         const preview3 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
@@ -8196,10 +8288,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path23, before, after) {
+function writePatch(path24, before, after) {
   const lines2 = (text3) => text3.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines2(before ?? ""), next = lines2(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path23) ? JSON.stringify(prefix + path23) : prefix + path23;
+  const name = (prefix) => /[\s"\\]/.test(path24) ? JSON.stringify(prefix + path24) : prefix + path24;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -8234,7 +8326,7 @@ function writePatch(path23, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path23 };
+  return { text: patch, truncated, path: path24 };
 }
 
 // src/execution/workbench-fs.ts
@@ -8262,21 +8354,21 @@ async function entryIdentity(workspace, relative) {
   assert(!s.isSymbolicLink() && (s.isFile() || s.isDirectory()), 403, "PROTECTED_PATH", "Il percorso non \xE8 un file o una directory reale.");
   return { path: absolute, name: path9.basename(absolute), kind: s.isDirectory() ? "directory" : "file", identity: sha256(JSON.stringify([absolute, s.dev, s.ino, s.ctimeMs, s.mtimeMs, s.size])) };
 }
-async function executeWorkbenchTrash(request) {
-  const { operation: op, operationId, signal } = request;
+async function executeWorkbenchTrash(request2) {
+  const { operation: op, operationId, signal } = request2;
   assert(op.kind === "trash-workbench-entry" && operationId && /^trash_[a-f0-9]{32}$/u.test(operationId), 400, "RUNNER_REQUEST", "Identificativo cestino non valido.");
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
+  const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace);
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root contiene dati riservati.");
   const workspace = new Workspace(root, signal);
   const item = await entryIdentity(workspace, op.path);
-  const journal = request.target.runnerStateDirectory;
+  const journal = request2.target.runnerStateDirectory;
   assert(!journal || !(journal === item.path || journal.startsWith(item.path + path9.sep) || item.path.startsWith(journal + path9.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   const unchanged = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
   if (item.identity !== op.identity) return unchanged();
-  const approved = await request.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request.target.id, workspace: request.workspace ?? ".", digest: item.identity });
+  const approved = await request2.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: item.identity });
   if (!approved) return { ok: false, denied: true, output: "Operazione annullata.", evidence: [] };
-  await request.assertWritable?.();
+  await request2.assertWritable?.();
   signal.throwIfAborted();
   if ((await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged();
   const metadata2 = path9.join(root, ".git");
@@ -8299,7 +8391,7 @@ async function executeWorkbenchTrash(request) {
     throw error;
   }
   const data = { path: item.path, trashPath: destination };
-  return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request.target.id, workspace: request.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
+  return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 var scanIgnored = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "artifacts", "coverage", ".git", ".next", ".venv", "venv", "__pycache__"]);
 function describeEntry(entry, full, relative) {
@@ -8311,12 +8403,12 @@ async function scan(workspace, mode, reserved) {
   const explorer = !repositories && "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
   assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
-  const entries2 = [];
+  const entries3 = [];
   const directories = [{ relative: ".", depth: 0 }];
   let visited = 0, examined = 0, truncated = false;
   for (const { relative, depth } of directories) {
     workspace.signal.throwIfAborted();
-    if (++visited > 600 || entries2.length >= 100 || examined >= 12e3) {
+    if (++visited > 600 || entries3.length >= 100 || examined >= 12e3) {
       truncated = true;
       break;
     }
@@ -8329,7 +8421,7 @@ async function scan(workspace, mode, reserved) {
     if (repositories) {
       const marker = await lstat5(path9.join(absolute, ".git")).catch(() => void 0);
       if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
-        entries2.push({ name: path9.basename(absolute), path: absolute, kind: "directory" });
+        entries3.push({ name: path9.basename(absolute), path: absolute, kind: "directory" });
       }
     }
     const stream = await opendir(absolute).catch(() => void 0);
@@ -8339,7 +8431,7 @@ async function scan(workspace, mode, reserved) {
     }
     for await (const entry of stream) {
       workspace.signal.throwIfAborted();
-      if (++examined > 12e3 || entries2.length >= 100) {
+      if (++examined > 12e3 || entries3.length >= 100) {
         truncated = true;
         break;
       }
@@ -8348,26 +8440,26 @@ async function scan(workspace, mode, reserved) {
       const child = describeEntry(entry, full, item);
       const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
       if (child.restriction) {
-        if (explorer && matches) entries2.push(child);
+        if (explorer && matches) entries3.push(child);
         continue;
       }
       if (scanIgnored.has(entry.name.toLowerCase())) {
-        if (explorer && matches) entries2.push(child);
+        if (explorer && matches) entries3.push(child);
         if (!repositories) truncated = true;
         continue;
       }
-      if (matches) entries2.push(child);
+      if (matches) entries3.push(child);
       if (entry.isDirectory()) {
         if (depth < 5 && directories.length <= 600) directories.push({ relative: item, depth: depth + 1 });
         else truncated = true;
       }
     }
   }
-  return { rootPath: workspace.root, entries: entries2.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated, coverageVerified: true };
+  return { rootPath: workspace.root, entries: entries3.sort((a, b) => a.path.localeCompare(b.path, "en")), truncated, coverageVerified: true };
 }
-async function executeWorkbenchRead(request) {
+async function executeWorkbenchRead(request2) {
   try {
-    return await readWorkbench(request);
+    return await readWorkbench(request2);
   } catch (error) {
     if (error instanceof AppError) throw error;
     const code = error?.code;
@@ -8378,15 +8470,15 @@ async function executeWorkbenchRead(request) {
     throw error;
   }
 }
-async function readWorkbench(request) {
-  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), operation = request.operation;
+async function readWorkbench(request2) {
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), operation = request2.operation;
   assert(isWorkbenchRead(operation.kind), 400, "WORKBENCH_OPERATION", "Operazione di lettura sconosciuta.");
-  await request.assertReadable?.();
-  request.signal.throwIfAborted();
-  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
+  await request2.assertReadable?.();
+  request2.signal.throwIfAborted();
+  const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace);
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root configurata contiene dati riservati.");
-  const workspace = new Workspace(root, request.signal);
-  const journal = request.target.runnerStateDirectory ? await realpath8(request.target.runnerStateDirectory).catch(() => path9.resolve(request.target.runnerStateDirectory)) : void 0;
+  const workspace = new Workspace(root, request2.signal);
+  const journal = request2.target.runnerStateDirectory ? await realpath8(request2.target.runnerStateDirectory).catch(() => path9.resolve(request2.target.runnerStateDirectory)) : void 0;
   const reserved = (absolute) => !!journal && (absolute === journal || absolute.startsWith(journal + path9.sep));
   const relative = ("path" in operation ? operation.path : void 0) || ".";
   assert(!workbenchProtectedPath(relative), 403, "PROTECTED_PATH", "Cartella o file riservato: non esposto nell\u2019explorer.");
@@ -8394,7 +8486,7 @@ async function readWorkbench(request) {
   assert(!reserved(resolved), 403, "RUNNER_STATE_PROTECTED", "Il journal persistente del nodo non \xE8 esposto nell\u2019explorer.");
   let data;
   if (operation.kind === "scan-workbench") {
-    data = await scan(new Workspace(resolved, request.signal), operation, reserved);
+    data = await scan(new Workspace(resolved, request2.signal), operation, reserved);
   } else if (operation.kind === "inspect-workbench-entry") {
     data = await entryIdentity(workspace, relative);
   } else if (operation.kind === "inspect-file") {
@@ -8404,14 +8496,14 @@ async function readWorkbench(request) {
     const before = await lstat5(resolved);
     assert(before.isDirectory() && !before.isSymbolicLink(), 400, "DIRECTORY", "Seleziona una directory reale.");
     if (operation.kind === "attest-workspace") {
-      const rootPath = await realpath8(request.target.workspaceRoot);
+      const rootPath = await realpath8(request2.target.workspaceRoot);
       const home = await realpath8(process.platform === "win32" ? "C:\\Users" : os2.homedir()).catch(() => void 0);
       const homeRelative = home && path9.relative(rootPath, home);
       const homePath = home && homeRelative !== void 0 && homeRelative !== ".." && !homeRelative.startsWith(".." + path9.sep) && !path9.isAbsolute(homeRelative) ? home : void 0;
       data = {
         schema: "yed1z.workspace.v1",
         homePath,
-        targetId: request.target.id,
+        targetId: request2.target.id,
         machineIdentity: await machineFingerprint(),
         hostname: os2.hostname(),
         rootPath,
@@ -8420,15 +8512,15 @@ async function readWorkbench(request) {
         checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
         directoryIdentity: directoryIdentity(before),
         runnerStateDirectory: journal,
-        runnerGeneration: request.target.runnerGeneration || 1,
-        resourceMachineId: request.target.resourceMachineId || "local:" + os2.hostname()
+        runnerGeneration: request2.target.runnerGeneration || 1,
+        resourceMachineId: request2.target.resourceMachineId || "local:" + os2.hostname()
       };
     } else {
       const explorer = operation.kind === "browse-directory" && operation.view === "explorer";
-      const entries2 = [];
+      const entries3 = [];
       let omitted = 0, count6 = 0;
       for await (const entry of await opendir(resolved)) {
-        request.signal.throwIfAborted();
+        request2.signal.throwIfAborted();
         assert(++count6 <= 2e4, 413, "DIRECTORY_LARGE", "Directory con oltre 20.000 elementi: scegli una sottocartella.");
         const entryPath = path9.join(resolved, entry.name), entryRelative = path9.relative(root, entryPath);
         if (reserved(entryPath)) {
@@ -8440,16 +8532,16 @@ async function readWorkbench(request) {
           omitted++;
           continue;
         }
-        entries2.push(child);
+        entries3.push(child);
       }
-      entries2.sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.name.localeCompare(b.name, "en"));
-      const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries2]));
+      entries3.sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.name.localeCompare(b.name, "en"));
+      const fingerprint = sha256(JSON.stringify([resolved, before.dev, before.ino, before.mtimeMs, entries3]));
       let offset = 0;
       if ("cursor" in operation && operation.cursor) {
         try {
           const parsed = JSON.parse(Buffer.from(operation.cursor, "base64url").toString("utf8"));
           assert(
-            parsed.fingerprint === fingerprint && Number.isInteger(parsed.offset) && parsed.offset >= 0 && parsed.offset <= entries2.length,
+            parsed.fingerprint === fingerprint && Number.isInteger(parsed.offset) && parsed.offset >= 0 && parsed.offset <= entries3.length,
             409,
             "DIRECTORY_CHANGED",
             "La cartella \xE8 cambiata: aggiornala prima di continuare."
@@ -8460,21 +8552,21 @@ async function readWorkbench(request) {
           assert(false, 400, "CURSOR", "Cursore directory non valido.");
         }
       }
-      const page = entries2.slice(offset, offset + 200);
+      const page = entries3.slice(offset, offset + 200);
       data = {
         rootPath: root,
         path: resolved,
         parent: resolved === root ? void 0 : path9.dirname(resolved),
         entries: page,
         omitted,
-        nextCursor: offset + page.length < entries2.length ? Buffer.from(JSON.stringify({ fingerprint, offset: offset + page.length })).toString("base64url") : void 0
+        nextCursor: offset + page.length < entries3.length ? Buffer.from(JSON.stringify({ fingerprint, offset: offset + page.length })).toString("base64url") : void 0
       };
     }
     const after = await lstat5(await workspace.resolve(relative));
     assert(before.dev === after.dev && before.ino === after.ino && !after.isSymbolicLink(), 409, "DIRECTORY_CHANGED", "La directory \xE8 cambiata durante la lettura.");
   }
-  await request.assertReadable?.();
-  return { ok: true, output: JSON.stringify(data), data, evidence: [{ kind: operation.kind, targetId: request.target.id, workspace: request.workspace || ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
+  await request2.assertReadable?.();
+  return { ok: true, output: JSON.stringify(data), data, evidence: [{ kind: operation.kind, targetId: request2.target.id, workspace: request2.workspace || ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 
 // src/execution/file-changes.ts
@@ -8486,12 +8578,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path23, sha2562] of after) {
-    const previous = before.get(path23);
-    if (previous !== sha2562) changes.push({ path: path23, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path24, sha2562] of after) {
+    const previous = before.get(path24);
+    if (previous !== sha2562) changes.push({ path: path24, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path23, beforeSha256] of before) {
-    if (!after.has(path23)) changes.push({ path: path23, beforeSha256, sha256: null });
+  for (const [path24, beforeSha256] of before) {
+    if (!after.has(path24)) changes.push({ path: path24, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -8500,12 +8592,12 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path23, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path23),
-    rememberText: (path23, content) => {
+    canRememberText: (path24, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path24),
+    rememberText: (path24, content) => {
       if (content.includes(0)) return;
       try {
         const text3 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path23, text3);
+        texts.set(path24, text3);
         bytes += content.length;
       } catch {
       }
@@ -8542,7 +8634,7 @@ import { access as access2, lstat as lstat6, mkdtemp as mkdtemp5, open as open3,
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 var MAX_OUTPUT = 96e3;
 var GATED_PROCESS = 'const fs=require("node:fs"),cp=require("node:child_process");if(fs.readFileSync(3,"utf8")!=="execute")process.exit(125);const a=JSON.parse(process.argv[1]),n=Number(process.argv[2]||0);const p=cp.spawn(a[0],a.slice(1),{stdio:["inherit","inherit","inherit","ignore",...Array.from({length:n},(_,i)=>4+i)],shell:false});p.on("error",e=>{console.error(e.message);process.exit(127)});p.on("exit",(code,signal)=>{if(signal)process.kill(process.pid,signal);else process.exit(code??1)});';
 function cleanEnvironment() {
@@ -8577,7 +8669,7 @@ async function runProcess(argv, options) {
       stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore", ...options.passFiles ?? []]
     });
     let output2 = "", size = 0, timedOut = false, cancelled2 = false, stopping = false;
-    const digest2 = createHash5("sha256");
+    const digest2 = createHash6("sha256");
     const append2 = (chunk) => {
       size += chunk.length;
       digest2.update(chunk);
@@ -8879,11 +8971,11 @@ async function homeCommandDirectories(root, cwd, executable2, args) {
 }
 async function masks(root, fd, signal, homeDirectories) {
   const result2 = [], queue = ["."];
-  let entries2 = 0, bytes = 0;
+  let entries3 = 0, bytes = 0;
   for (const directory of queue) {
     signal.throwIfAborted();
     assert(
-      queue.length <= 4e3 && entries2 <= 1e5,
+      queue.length <= 4e3 && entries3 <= 1e5,
       409,
       "COMMAND_WORKSPACE_LIMIT",
       "La cartella \xE8 troppo ampia per verificare il confine del terminale. Seleziona una sottocartella."
@@ -8891,7 +8983,7 @@ async function masks(root, fd, signal, homeDirectories) {
     const stream = await opendir2(path10.join("/proc/self/fd/" + fd, directory));
     for await (const entry of stream) {
       signal.throwIfAborted();
-      assert(++entries2 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", "Seleziona una sottocartella per il terminale.");
+      assert(++entries3 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", "Seleziona una sottocartella per il terminale.");
       const relative = path10.posix.join(directory, entry.name), full = path10.join(root, relative);
       const info = await lstat6(path10.join("/proc/self/fd/" + fd, relative));
       const unselectedDirectory = directory === "." && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
@@ -8907,9 +8999,9 @@ async function masks(root, fd, signal, homeDirectories) {
   }
   return result2;
 }
-async function executeControlledCommand(request, workspace, op) {
+async function executeControlledCommand(request2, workspace, op) {
   validateProposedProcess(op);
-  if (!await commandSandboxAvailable(request.signal)) throw unavailable();
+  if (!await commandSandboxAvailable(request2.signal)) throw unavailable();
   const cwd = await workspace.resolve(op.cwd ?? ".");
   assert(!commandPrivatePath(cwd), 403, "COMMAND_DIRECTORY", "La directory contiene dati privati.");
   const root = workspace.root, executable2 = await executablePath(op.executable, root), handles = [];
@@ -8918,9 +9010,9 @@ async function executeControlledCommand(request, workspace, op) {
     const [rootHandle, cwdHandle, exeHandle] = handles;
     const rootIdentity = directoryIdentity(await rootHandle.stat()), cwdIdentity = directoryIdentity(await cwdHandle.stat());
     const exe = await exeHandle.stat(), exeIdentity = sha256(JSON.stringify([exe.dev, exe.ino, exe.size, exe.ctimeMs, exe.mtimeMs]));
-    const check = async () => {
-      request.signal.throwIfAborted();
-      await request.assertWritable?.();
+    const check2 = async () => {
+      request2.signal.throwIfAborted();
+      await request2.assertWritable?.();
       assert(
         await realpath9(root) === root && directoryIdentity(await lstat6(root)) === rootIdentity && await realpath9(cwd) === cwd && directoryIdentity(await lstat6(cwd)) === cwdIdentity,
         409,
@@ -8935,11 +9027,11 @@ async function executeControlledCommand(request, workspace, op) {
         "L\u2019eseguibile \xE8 cambiato dopo la proposta."
       );
     };
-    await check();
+    await check2();
     const homeDirectories = await homeCommandDirectories(root, cwd, executable2, op.args);
-    await masks(root, rootHandle.fd, request.signal, homeDirectories);
+    await masks(root, rootHandle.fd, request2.signal, homeDirectories);
     const timeoutMs = op.timeoutMs ?? 9e4;
-    const detail = `Target: ${request.target.id}
+    const detail = `Target: ${request2.target.id}
 Workspace: ${root}
 Directory: ${cwd}
 Executable: ${executable2}
@@ -8951,18 +9043,18 @@ Root identity: ${rootIdentity}
 Directory identity: ${cwdIdentity}
 Executable identity: ${exeIdentity}`;
     const approvalDetail = homeDirectories ? detail + "\nSottocartelle della home incluse: " + JSON.stringify([...homeDirectories].sort()) : detail;
-    const approved = await request.approve({
+    const approved = await request2.approve({
       kind: "command",
       requiresExplicitApproval: true,
       title: `Esegui ${op.executable}`,
       detail: approvalDetail,
-      targetId: request.target.id,
-      workspace: request.workspace ?? ".",
+      targetId: request2.target.id,
+      workspace: request2.workspace ?? ".",
       digest: sha256(approvalDetail)
     });
     if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito; non riproporre l\u2019effetto con un altro strumento.", evidence: [] };
-    await check();
-    const masked = await masks(root, rootHandle.fd, request.signal, homeDirectories);
+    await check2();
+    const masked = await masks(root, rootHandle.fd, request2.signal, homeDirectories);
     const runtime = await nodeRuntime();
     const runtimeArgs = ["--dir", "/runtime/bin"];
     if (runtime) runtimeArgs.push("--ro-bind", runtime.node, "/runtime/bin/node");
@@ -9013,31 +9105,31 @@ Executable identity: ${exeIdentity}`;
     const previous = previousTextSnapshot();
     const snapshot = async (before2 = false) => {
       const files = /* @__PURE__ */ new Map();
-      const bounded2 = new Workspace(root, AbortSignal.any([request.signal, AbortSignal.timeout(1500)]));
+      const bounded2 = new Workspace(root, AbortSignal.any([request2.signal, AbortSignal.timeout(1500)]));
       const exclude = (relative) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || !!homeDirectories && relative.includes("/") && !homeDirectories.has(relative.split("/")[0]);
       try {
         await workspaceDigest(bounded2, files, { ...before2 ? previous : void 0, exclude });
         return files;
       } catch {
-        request.signal.throwIfAborted();
+        request2.signal.throwIfAborted();
         return void 0;
       }
     };
     const before = await snapshot(true);
-    await check();
+    await check2();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
     let observed;
     try {
-      observed = await runProcess(scoped.argv, { signal: request.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request.recordProcess });
+      observed = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
     } finally {
       await stopProcessScope(scoped.unit);
     }
     const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed.output, observed.truncated, observed.exitCode);
-    const evidence = { ...observed, output: void 0, kind: "process", targetId: request.target.id, workspace: request.workspace ?? ".", terminal };
+    const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal };
     const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
-    await check();
+    await check2();
     const after = before && await snapshot();
     if (before && after) {
       const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
@@ -9057,7 +9149,7 @@ Executable identity: ${exeIdentity}`;
 }
 
 // src/execution/worktree.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { lstat as lstat7, mkdir as mkdir4, realpath as realpath10 } from "node:fs/promises";
 import path11 from "node:path";
 
@@ -9242,7 +9334,7 @@ async function inspectReleaseTree(target, info, profile2, signal) {
     assert(obj?.objectType === "blob", 409, "RC_REVIEW_PATH", "File critico assente dal candidato: " + file);
     const bytes = await workspace.readOutput(file);
     assert(bytes.length <= 5e5 && !bytes.includes(0), 409, "RC_REVIEW_PATH", "La revisione del sorgente richiede un file di testo entro 500 KB.");
-    const gitHash = createHash6(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    const gitHash = createHash7(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
     assert(gitHash === obj.objectId, 409, "RC_REVIEW_CHANGED", "I byte del file critico differiscono dal commit candidato: " + file);
     critical.set(file, sha256(bytes));
   }
@@ -9285,7 +9377,7 @@ async function integrateTaskCandidate(target, common, task, taskId, signal) {
   const head = await output(checkout, ["rev-parse", "--verify", "HEAD"], signal);
   assert(head === expected2, 409, "TASK_BASE_CHANGED", "La base comune \xE8 cambiata: integrazione rifiutata.");
   assert(!await output(checkout, ["status", "--porcelain=v1", "--untracked-files=all"], signal), 409, "TASK_INTEGRATION_DIRTY", "Modifiche esterne nel candidato comune: integrazione rifiutata.");
-  const receipt = {
+  const receipt2 = {
     taskId,
     baseCommit: task.baseCommit,
     candidateCommit: task.candidateCommit,
@@ -9297,8 +9389,8 @@ async function integrateTaskCandidate(target, common, task, taskId, signal) {
   const merge2 = await git2(checkout, ["merge-tree", "--write-tree", `--merge-base=${task.baseCommit}`, head, task.candidateCommit], signal);
   signal.throwIfAborted();
   if (merge2.exitCode === 1 && !merge2.timedOut && !merge2.cancelled && !merge2.truncated) {
-    receipt.detail = merge2.output.slice(0, 12e3);
-    return receipt;
+    receipt2.detail = merge2.output.slice(0, 12e3);
+    return receipt2;
   }
   assert(merge2.ok && !merge2.truncated, 409, "TASK_INTEGRATION_UNSUPPORTED", "Il target non supporta l\u2019integrazione Git controllata. Mantieni i writer seriali.");
   const tree = merge2.output.split("\n")[0].trim();
@@ -9315,14 +9407,14 @@ async function integrateTaskCandidate(target, common, task, taskId, signal) {
     if (changed) throw new AppError(409, "EXECUTION_UNCERTAIN", "Integrazione interrotta: riconcilia il candidato comune prima di continuare. " + String(error));
     throw error;
   }
-  return { ...receipt, state: "integrated", integratedCommit: commit, detail: `Integrato ${task.candidateCommit} in ${commit}; revisione e test comuni ancora necessari.` };
+  return { ...receipt2, state: "integrated", integratedCommit: commit, detail: `Integrato ${task.candidateCommit} in ${commit}; revisione e test comuni ancora necessari.` };
 }
 
 // src/execution/worktree-operation.ts
 var isWorktreeOperation = (operation) => operation.kind.startsWith("worktree-");
-async function executeWorktreeOperation(request, operation) {
-  const { target, signal } = request;
-  const workspace = request.workspace ?? ".";
+async function executeWorktreeOperation(request2, operation) {
+  const { target, signal } = request2;
+  const workspace = request2.workspace ?? ".";
   const idPattern = /^run_[a-f0-9]{32}$/u;
   const commit = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
   const validate = (info, runId, source) => {
@@ -9371,20 +9463,507 @@ async function executeWorktreeOperation(request, operation) {
         throw new AppError(400, "WORKTREE", "Operazione Git del workspace sconosciuta.");
     }
   };
-  if (isWorkspaceMutation(operation.kind)) await request.assertWritable?.();
-  const data = await gitProcessRecorder.run(request.recordProcess, dispatch);
+  if (isWorkspaceMutation(operation.kind)) await request2.assertWritable?.();
+  const data = await gitProcessRecorder.run(request2.recordProcess, dispatch);
   return { ok: true, output: "Operazione Git del workspace completata.", data, evidence: [] };
+}
+
+// src/execution/infrastructure.ts
+import path12 from "node:path";
+import { realpath as realpath12 } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+
+// src/execution/infra-probes.ts
+init_local_telemetry();
+import cp from "node:child_process";
+import fs from "node:fs";
+import os3 from "node:os";
+
+// src/execution/infra-rpc.ts
+import { request } from "node:http";
+import { setTimeout as delay2 } from "node:timers/promises";
+var invalid = () => new Error("Invalid RPC health response.");
+var Unavailable = class extends Error {
+  reason;
+  constructor(code) {
+    super();
+    this.reason = code === -32601 ? "unsupported" : "unavailable";
+  }
+};
+function quantity(value2) {
+  if (typeof value2 !== "string" || !/^0x(?:0|[1-9A-Fa-f][0-9A-Fa-f]{0,13})$/u.test(value2) || !Number.isSafeInteger(Number(value2))) throw invalid();
+  return Number(value2);
+}
+function syncProgress(value2) {
+  if (value2 === false) return false;
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw invalid();
+  const row = value2;
+  return { startingBlock: quantity(row.startingBlock), currentBlock: quantity(row.currentBlock), highestBlock: quantity(row.highestBlock) };
+}
+async function call2(port, method, id2, signal) {
+  signal.throwIfAborted();
+  const response = await new Promise((resolve, reject) => {
+    const req = request({
+      host: "127.0.0.1",
+      port,
+      path: "/",
+      method: "POST",
+      agent: false,
+      signal,
+      maxHeaderSize: 8192,
+      headers: { "Content-Type": "application/json", Accept: "application/json" }
+    }, resolve);
+    req.once("error", (error) => reject(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"].includes(error.code ?? "") ? new Unavailable() : invalid()));
+    req.once("upgrade", (_, socket) => {
+      socket.destroy();
+      reject(invalid());
+    });
+    req.end(JSON.stringify({ jsonrpc: "2.0", id: id2, method, params: [] }));
+  });
+  const chunks = [];
+  let size = 0;
+  try {
+    if (response.statusCode && response.statusCode >= 400 && response.statusCode < 600) throw new Unavailable();
+    if (response.statusCode !== 200 || response.headers["content-encoding"]) throw invalid();
+    for await (const chunk of response) {
+      size += chunk.length;
+      if (size > 16 * 1024) throw invalid();
+      chunks.push(chunk);
+    }
+  } finally {
+    response.destroy();
+  }
+  const row = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+  if (row?.jsonrpc !== "2.0" || row.id !== id2 || Object.hasOwn(row, "result") === Object.hasOwn(row, "error")) throw invalid();
+  if (Object.hasOwn(row, "error")) {
+    if (!Number.isSafeInteger(row.error?.code) || typeof row.error?.message !== "string") throw invalid();
+    throw new Unavailable(row.error.code);
+  }
+  return row.result;
+}
+async function collectRpcHealth(target, signal) {
+  const { port, chainId: expectedChainId } = target;
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || expectedChainId !== void 0 && (!Number.isSafeInteger(expectedChainId) || expectedChainId < 0)) throw new Error("Invalid RPC registration.");
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(6e3)]);
+  const unavailable2 = {};
+  async function optional(method, id2, parse) {
+    const attempt = AbortSignal.any([deadline, AbortSignal.timeout(1200)]);
+    try {
+      return parse(await call2(port, method, id2, attempt));
+    } catch (error) {
+      deadline.throwIfAborted();
+      if (!(error instanceof Unavailable) && !attempt.aborted) throw error;
+      unavailable2[method] = error instanceof Unavailable ? error.reason : "timeout";
+      return null;
+    }
+  }
+  try {
+    const chainId = quantity(await call2(port, "eth_chainId", 1, deadline));
+    const firstBlock = quantity(await call2(port, "eth_blockNumber", 2, deadline));
+    const start = performance.now();
+    const syncing = await optional("eth_syncing", 3, syncProgress);
+    const peerCount = await optional("net_peerCount", 4, quantity);
+    await delay2(Math.max(0, 1200 - (performance.now() - start)), void 0, { signal: deadline });
+    const blockNumber = quantity(await call2(port, "eth_blockNumber", 5, deadline));
+    return {
+      chainId,
+      ...expectedChainId === void 0 ? {} : { expectedChainId, chainMatches: chainId === expectedChainId },
+      blockNumber,
+      syncing,
+      peerCount,
+      ...Object.keys(unavailable2).length ? { unavailable: unavailable2 } : {},
+      headSample: { firstBlock, delta: blockNumber - firstBlock, elapsedMs: Math.round(performance.now() - start) }
+    };
+  } catch {
+    signal.throwIfAborted();
+    throw new Error(deadline.aborted ? "RPC health check timed out." : "RPC health check unavailable or invalid.");
+  }
+}
+
+// src/execution/infra-probes.ts
+async function run(binary, args, signal) {
+  signal.throwIfAborted();
+  if (process.platform !== "linux") throw new Error("Linux diagnostic unavailable.");
+  const env = { PATH: "/usr/bin:/bin", LC_ALL: "C" };
+  if (args.includes("--user") && process.getuid) env.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
+  return new Promise((resolve, reject) => {
+    cp.execFile("/usr/bin/" + binary, args, {
+      cwd: "/",
+      env,
+      signal,
+      encoding: "utf8",
+      timeout: 3500,
+      maxBuffer: 256 * 1024,
+      killSignal: "SIGKILL",
+      shell: false
+    }, (err, stdout) => err ? reject(new Error("Host diagnostic unavailable.")) : resolve(stdout)).stdin?.end();
+  });
+}
+async function systemInfo(signal) {
+  const [amd, csv] = await Promise.all([gpuSysfs(), run("nvidia-smi", [
+    "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
+    "--format=csv,noheader,nounits"
+  ], signal).catch(() => "")]);
+  const nvidia2 = csv.split("\n").slice(0, 16).flatMap((line) => {
+    const [name, ...values] = line.split(",").map((value2) => value2.trim());
+    if (!/^[\w .()+/-]{1,96}$/u.test(name) || values.length !== 4) return [];
+    const [utilization, temperatureC, memoryUsedBytes, memoryTotalBytes] = values.map((value2, i) => /^\d{1,9}$/u.test(value2) ? Number(value2) * (i < 2 ? 1 : 1024 ** 2) : void 0);
+    return [{ name, vendor: "nvidia", utilization, temperatureC, memoryUsedBytes, memoryTotalBytes }];
+  });
+  const cpu = os3.cpus(), gpus = [...amd, ...nvidia2];
+  return {
+    os: { platform: os3.platform(), release: os3.release().slice(0, 96), arch: os3.arch() },
+    uptimeSeconds: Math.floor(os3.uptime()),
+    cpu: { model: cpu[0]?.model.slice(0, 120), logicalCores: cpu.length, loadAverage: os3.loadavg() },
+    memory: { totalBytes: os3.totalmem(), freeBytes: os3.freemem() },
+    gpus,
+    gpuSensorAvailable: gpus.length > 0
+  };
+}
+function localMounts(table) {
+  const mounts = /* @__PURE__ */ new Map();
+  for (const line of table.split("\n")) {
+    const [record3, fields2] = line.split(" - ", 2);
+    const point = record3.split(" ", 6)[4], type = fields2?.split(" ", 1)[0];
+    if (!/^(?:ext[234]|xfs|btrfs|zfs|f2fs|vfat|exfat|ntfs3)$/u.test(type)) continue;
+    if (!/^\/(?:home|var|boot|usr|opt|data|storage|(?:mnt|srv)(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,62})?)$/u.test(point)) continue;
+    if (!/(secret|private|credential|token|key|password)/iu.test(point)) mounts.set(point, type);
+  }
+  return mounts;
+}
+async function usage(path24) {
+  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path24);
+  return { totalBytes: blocks * bsize, usedBytes: (blocks - bfree) * bsize, availableBytes: bavail * bsize };
+}
+async function diskUsage(root, signal) {
+  const [system, workspace] = await Promise.all([usage("/"), usage(root)]);
+  let table = "", truncated = false;
+  try {
+    for await (const chunk of fs.createReadStream("/proc/self/mountinfo", { signal, encoding: "utf8" })) {
+      if (table.length + chunk.length > 512 * 1024) {
+        truncated = true;
+        break;
+      }
+      table += chunk;
+    }
+  } catch {
+    truncated = true;
+  }
+  signal.throwIfAborted();
+  const points = [...localMounts(table)];
+  const mounts = await Promise.all(points.slice(0, 32).map(async ([mountpoint, filesystem]) => ({
+    mountpoint,
+    filesystem,
+    ...await usage(mountpoint).catch(() => ({ available: false }))
+  })));
+  return { root: system, workspace, mounts, scope: "selectedLocalMounts", truncated: truncated || points.length > mounts.length };
+}
+async function processList(signal) {
+  const stdout = await run("ps", ["-eo", "pid=,ppid=,state=,pcpu=,rss=,comm=", "--sort=-rss"], signal);
+  const rows = stdout.trim().split("\n").filter(Boolean);
+  const processes = rows.slice(0, 32).flatMap((row) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+([A-Zt])\s+(\d+(?:\.\d+)?)\s+(\d+)\s+(.+)$/u.exec(row);
+    if (!match) return [];
+    const [, pid, parentPid, state, cpu, rss, name] = match;
+    return [{
+      pid: Number(pid),
+      parentPid: Number(parentPid),
+      state,
+      cpuPercent: Number(cpu),
+      residentBytes: Number(rss) * 1024,
+      name: /^[\w.+:-]{1,16}$/u.test(name) ? name : void 0
+    }];
+  });
+  return { processes, order: "residentBytesDescending", truncated: rows.length > processes.length };
+}
+async function networkStatus(signal) {
+  const addresses = os3.networkInterfaces();
+  const links = await fs.promises.readdir("/sys/class/net").catch(() => []);
+  const names = [.../* @__PURE__ */ new Set([...Object.keys(addresses), ...links])];
+  const selected = names.filter((name) => /^[\w][\w.:@-]{0,31}$/u.test(name)).slice(0, 32);
+  const interfaces = await Promise.all(selected.map(async (name) => {
+    const rows = Object.hasOwn(addresses, name) ? addresses[name] ?? [] : [];
+    const state = (await fs.promises.readFile("/sys/class/net/" + name + "/operstate", { encoding: "utf8", signal }).catch(() => "")).trim();
+    return {
+      name,
+      state: /^(?:up|down|lowerlayerdown|dormant|notpresent|testing|unknown)$/u.test(state) ? state : void 0,
+      internal: rows[0]?.internal,
+      ipv4: rows.filter((item) => item.family === "IPv4").length,
+      ipv6: rows.filter((item) => item.family === "IPv6").length
+    };
+  }));
+  return { interfaces, truncated: names.length > interfaces.length };
+}
+async function containerStatus(signal) {
+  const stdout = await run("docker", [
+    "--config",
+    "/proc/self",
+    "--host",
+    "unix:///var/run/docker.sock",
+    "ps",
+    "--last=33",
+    "--format",
+    "{{.ID}}	{{.Names}}	{{.State}}"
+  ], signal);
+  const rows = stdout.trim().split("\n").filter(Boolean);
+  const containers = rows.slice(0, 32).flatMap((row) => {
+    const [id2, name, state] = row.split("	");
+    if (!/^[0-9a-f]{12}$/u.test(id2) || !/^(?:created|restarting|running|removing|paused|exited|dead)$/u.test(state)) return [];
+    return [{ id: id2, name: /^[\w.-]{1,64}$/u.test(name) ? name : void 0, state }];
+  });
+  return { engine: "docker", containers, truncated: rows.length > containers.length };
+}
+var stateFields = ["LoadState", "ActiveState", "SubState", "UnitFileState", "Result"];
+var counters = ["MainPID", "NRestarts", "MemoryCurrent", "TasksCurrent", "CPUUsageNSec"];
+async function serviceStatus(unit, mode, signal) {
+  const stdout = await run("systemctl", [
+    ...mode,
+    "--no-pager",
+    "--no-ask-password",
+    "show",
+    "--property=" + [...stateFields, ...counters].join(","),
+    "--",
+    unit
+  ], signal);
+  const status2 = {};
+  for (const line of stdout.split("\n")) {
+    const [field, value2] = line.split("=");
+    if (value2 && stateFields.includes(field) && /^[a-z-]{1,40}$/u.test(value2)) status2[field] = value2;
+    if (counters.includes(field) && /^\d+$/u.test(value2) && Number.isSafeInteger(Number(value2))) status2[field] = Number(value2);
+  }
+  if (!status2.ActiveState || !status2.LoadState) throw new Error("Service metadata unavailable.");
+  return status2;
+}
+async function serviceLogs(unit, mode, signal) {
+  const stdout = await run("journalctl", [
+    ...mode,
+    "--no-pager",
+    "--quiet",
+    "--unit=" + unit,
+    "--since=-1h",
+    "--lines=100",
+    "--output=json",
+    "--output-fields=PRIORITY"
+  ], signal);
+  const priorities = ["emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"];
+  const counts2 = {};
+  const rows = stdout.split("\n").filter(Boolean);
+  for (const line of rows) {
+    const priority = JSON.parse(line)?.PRIORITY;
+    const key2 = typeof priority === "string" && /^[0-7]$/u.test(priority) ? priorities[Number(priority)] : "unknown";
+    counts2[key2] = (counts2[key2] ?? 0) + 1;
+  }
+  return { windowSeconds: 3600, entries: rows.length, limitReached: rows.length === 100, counts: counts2 };
+}
+async function collectInfrastructure(tool, resource, policy, root, signal) {
+  signal.throwIfAborted();
+  requireInfrastructureOperation({ kind: "inspect-infrastructure", tool, resource }, policy);
+  if (tool === "rpc_health") return collectRpcHealth(policy.rpc[resource], signal);
+  try {
+    let result2;
+    switch (tool) {
+      case "system_info":
+        result2 = await systemInfo(signal);
+        break;
+      case "disk_usage":
+        result2 = await diskUsage(root, signal);
+        break;
+      case "process_list":
+        result2 = await processList(signal);
+        break;
+      case "network_status":
+        result2 = await networkStatus(signal);
+        break;
+      case "container_status":
+        result2 = await containerStatus(signal);
+        break;
+      case "service_status":
+      case "service_logs": {
+        const { unit, user } = policy.services[resource];
+        const probe = tool === "service_status" ? serviceStatus : serviceLogs;
+        result2 = await probe(unit, user ? ["--user"] : [], signal);
+        break;
+      }
+      default:
+        throw new Error("Unknown diagnostic.");
+    }
+    signal.throwIfAborted();
+    return result2;
+  } catch {
+    signal.throwIfAborted();
+    throw new Error("Host diagnostic unavailable.");
+  }
+}
+
+// src/execution/infrastructure-file.ts
+import { constants as constants6 } from "node:fs";
+import { open as open4, realpath as realpath11 } from "node:fs/promises";
+import { createHash as createHash8 } from "node:crypto";
+async function readInfrastructureFile(resource, policy, signal) {
+  requireInfrastructureOperation({ kind: "inspect-infrastructure", tool: "infra_read_file", resource }, policy);
+  const file = policy.files[resource];
+  signal.throwIfAborted();
+  try {
+    if (await realpath11(file.path) !== file.path) throw new Error();
+    const handle = await open4(file.path, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK);
+    try {
+      const stat2 = await handle.stat();
+      const limit = 16 * 1024;
+      if (!stat2.isFile() || stat2.nlink !== 1 || stat2.size > limit || await realpath11("/proc/self/fd/" + handle.fd) !== file.path) throw new Error();
+      const bytes = Buffer.alloc(limit + 1);
+      const { bytesRead } = await handle.read(bytes);
+      if (bytesRead !== stat2.size) throw new Error();
+      const body = bytes.subarray(0, bytesRead);
+      if (createHash8("sha256").update(body).digest("hex") !== file.sha256) throw new Error();
+      const text3 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body);
+      if (/[\0-\x08\x0b-\x1f\x7f]|(?:secret|token|password|credential|private.key|authorization|api[_-]?key)\b/iu.test(text3) || visibleToolText(text3) !== text3) throw new Error();
+      signal.throwIfAborted();
+      return { resource, text: text3, verified: true };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    signal.throwIfAborted();
+    throw new Error("File infrastruttura non disponibile o modificato. Verifica la versione autorizzata.");
+  }
+}
+
+// src/execution/infrastructure.ts
+var maxOutput = 64e3;
+function infrastructureAgreement(target) {
+  const policy = infrastructurePolicyDigest(target.infrastructure);
+  if (!policy || !target.id || !target.nodeId || !path12.isAbsolute(target.workspaceRoot))
+    throw Object.assign(new Error("Infrastructure policy unavailable on this target."), { code: "INFRA_POLICY", effectDispatched: false });
+  return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.infrastructureServerId, policy]));
+}
+function restartApproval({ target, workspace = "." }, operation) {
+  const service = requireInfrastructureOperation(operation, target.infrastructure).services[operation.resource];
+  const detail = [
+    `Target: ${target.id}`,
+    `Workspace: ${JSON.stringify(workspace)}`,
+    `Service: ${operation.resource}`,
+    `Restart: ${service.unit} (${service.user ? "user" : "system"})`
+  ].join("\n");
+  return {
+    kind: "command",
+    title: `Riavvia servizio \xB7 ${operation.resource}`,
+    detail,
+    digest: sha256(detail),
+    targetId: target.id,
+    workspace,
+    ...service.automatic === true ? {} : { requiresExplicitApproval: true }
+  };
+}
+function receipt({ target, workspace = ".", operationId }, operation, startedAt, finishedAt, observation, process2) {
+  const restart = operation.kind === "restart-service";
+  const denied2 = restart && !process2;
+  const uncertain = process2 && (process2.exitCode !== 0 || process2.timedOut || process2.cancelled);
+  const data = restart ? { service: operation.resource, status: denied2 ? "denied" : uncertain ? "uncertain" : "restarted" } : observation;
+  const output2 = JSON.stringify(data);
+  if (!data || typeof data !== "object" || Array.isArray(data) || Buffer.byteLength(output2) > maxOutput)
+    throw new Error("Invalid or oversized infrastructure observation.");
+  if (!restart && operation.tool === "infra_read_file") {
+    const { text: text3 } = data;
+    const file = target.infrastructure?.files?.[operation.resource];
+    if (typeof text3 !== "string" || sha256(text3) !== file?.sha256 || !isDeepStrictEqual(data, { resource: operation.resource, text: text3, verified: true }))
+      throw new Error("Infrastructure file receipt does not match the authorized version.");
+  }
+  const evidence = {
+    kind: restart ? "command" : operation.tool,
+    targetId: target.id,
+    workspace,
+    startedAt,
+    finishedAt,
+    infrastructure: operation,
+    outputSha256: sha256(output2),
+    ...operationId && { operationId },
+    ...process2 && { exitCode: process2.exitCode, timedOut: process2.timedOut, cancelled: process2.cancelled },
+    ...uncertain && { uncertain: true }
+  };
+  return { ok: !uncertain && !denied2, output: output2, data, evidence: [evidence], ...denied2 && { denied: true }, ...process2 && { exitCode: process2.exitCode } };
+}
+function validateInfrastructureResult(destination, operation, result2, approved) {
+  const evidence = result2.evidence[0];
+  const validTime = (time) => typeof time === "string" && Number.isFinite(Date.parse(time)) && new Date(time).toISOString() === time;
+  const invalid3 = new Error("Invalid infrastructure receipt.");
+  if (!evidence || !validTime(evidence.startedAt) || !validTime(evidence.finishedAt) || evidence.startedAt > evidence.finishedAt) throw invalid3;
+  let process2;
+  if (operation.kind === "restart-service") {
+    if (approved === void 0) throw invalid3;
+    if (approved) {
+      const { exitCode, timedOut, cancelled: cancelled2 } = evidence;
+      if (!(exitCode === null || typeof exitCode === "number" && Number.isInteger(exitCode) && exitCode >= 0 && exitCode <= 255) || typeof timedOut !== "boolean" || typeof cancelled2 !== "boolean") throw invalid3;
+      process2 = { exitCode, timedOut, cancelled: cancelled2 };
+    }
+  }
+  const expected2 = receipt(destination, operation, evidence.startedAt, evidence.finishedAt, result2.data, process2);
+  if (!isDeepStrictEqual(result2, expected2)) throw invalid3;
+}
+async function verifiedWorkspace({ target, workspace }) {
+  try {
+    const root = await workspaceRoot(target.workspaceRoot, workspace);
+    if (target.runnerStateDirectory) {
+      const journal = await realpath12(target.runnerStateDirectory).catch(() => path12.resolve(target.runnerStateDirectory));
+      if (root === journal || root.startsWith(journal + path12.sep)) throw new Error();
+    }
+    return root;
+  } catch {
+    throw new Error("Infrastructure workspace unavailable.");
+  }
+}
+async function executeInfrastructure(request2, operation) {
+  const { target, signal } = request2;
+  signal.throwIfAborted();
+  const policy = requireInfrastructureOperation(operation, target.infrastructure);
+  const binding = infrastructureAgreement(target);
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString();
+  if (operation.kind === "inspect-infrastructure") {
+    await request2.assertReadable?.();
+    const root2 = await verifiedWorkspace(request2);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(15e3)]);
+    let data;
+    try {
+      data = operation.tool === "infra_read_file" ? await readInfrastructureFile(operation.resource, policy, deadline) : await collectInfrastructure(operation.tool, operation.resource, policy, root2, deadline);
+      deadline.throwIfAborted();
+    } catch {
+      signal.throwIfAborted();
+      throw new Error(deadline.aborted ? "Infrastructure observation timed out." : "Infrastructure observation unavailable.");
+    }
+    await request2.assertReadable?.();
+    signal.throwIfAborted();
+    if (binding !== infrastructureAgreement(target)) throw new Error("Infrastructure policy changed during observation.");
+    return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), data);
+  }
+  if (!request2.recordProcess || !request2.assertWritable || !validOperationId(request2.operationId))
+    throw new Error("Service restart requires a durable runner operation.");
+  await request2.assertWritable();
+  const root = await verifiedWorkspace(request2);
+  const approval2 = restartApproval(request2, operation);
+  const allowed = await request2.approve(approval2);
+  signal.throwIfAborted();
+  if (allowed !== true) return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), void 0);
+  await request2.assertWritable();
+  if (root !== await verifiedWorkspace(request2) || binding !== infrastructureAgreement(target) || !isDeepStrictEqual(approval2, restartApproval(request2, operation))) throw new Error("Service restart authorization changed.");
+  signal.throwIfAborted();
+  const service = policy.services[operation.resource];
+  const argv = ["/usr/bin/systemctl", ...service.user ? ["--user"] : [], "--no-ask-password", "--no-pager", "restart", "--", service.unit];
+  try {
+    const observed = await runProcess(argv, { cwd: "/", signal, timeoutMs: 3e4, userSystemd: service.user, onProcess: request2.recordProcess });
+    return receipt(request2, operation, observed.startedAt, observed.finishedAt, void 0, observed);
+  } catch {
+    throw Object.assign(new Error("Service restart outcome uncertain. Check the original receipt."), { code: "EXECUTION_UNCERTAIN" });
+  }
 }
 
 // src/execution/remote-git.ts
 import { mkdtemp as mkdtemp6, rm as rm6 } from "node:fs/promises";
 import { tmpdir as tmpdir6 } from "node:os";
-import path13 from "node:path";
+import path14 from "node:path";
 
 // src/execution/git-workspace.ts
 import { spawn as spawn4 } from "node:child_process";
 import { lstat as lstat8, readdir as readdir3 } from "node:fs/promises";
-import path12 from "node:path";
+import path13 from "node:path";
 var sha = /^[a-f0-9]{40,64}$/u;
 async function git3(cwd, args, options) {
   options.signal.throwIfAborted();
@@ -9512,7 +10091,7 @@ function endpoint4(raw, origins) {
   return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot = await lstat8(path12.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot = await lstat8(path13.join(root, ".git")).catch(() => void 0);
   if (!dot) return (await readdir3(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config2 = await git3(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -9571,8 +10150,8 @@ function gitIntent(operation) {
 }
 
 // src/execution/remote-git.ts
-async function executeRemoteGit(request) {
-  const op = request.operation, startedAt = now();
+async function executeRemoteGit(request2) {
+  const op = request2.operation, startedAt = now();
   assert(Array.isArray(op.origins) && op.origins.length <= 128 && op.origins.every((origin) => {
     try {
       const u = new URL(origin);
@@ -9581,20 +10160,20 @@ async function executeRemoteGit(request) {
       return false;
     }
   }), 400, "GIT_ORIGINS", "Host Git non validi.");
-  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
-  const resource = await canonicalWorkspaceResource(request.target, request.workspace);
+  const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace);
+  const resource = await canonicalWorkspaceResource(request2.target, request2.workspace);
   const result2 = (data) => ({
     ok: true,
     output: "Git operation observed on execution target.",
     data,
-    evidence: [{ kind: op.kind, targetId: request.target.id, workspace: request.workspace ?? ".", startedAt, finishedAt: now() }]
+    evidence: [{ kind: op.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", startedAt, finishedAt: now() }]
   });
-  await request.assertReadable?.();
-  if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request.signal), resource });
+  await request2.assertReadable?.();
+  if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request2.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp6(path13.join(tmpdir6(), "yed1z-git-account-"));
-  const local = { signal: request.signal };
+  const temp = await mkdtemp6(path14.join(tmpdir6(), "yed1z-git-account-"));
+  const local = { signal: request2.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
     const head = (await checked(temp, ["ls-remote", "--heads", repository, "refs/heads/" + branch], remote)).split("	")[0];
@@ -9607,9 +10186,9 @@ async function executeRemoteGit(request) {
     if (op.kind === "git-observe") return result2({ remoteHead: upstream, resource });
     assert(["clone", "fetch", "pull", "push"].includes(op.action) && typeof op.profileId === "string" && op.profileId.length <= 200 && typeof op.expectedHead === "string" && (!op.expectedHead || sha.test(op.expectedHead)) && typeof op.expectedRemoteHead === "string" && (!op.expectedRemoteHead || sha.test(op.expectedRemoteHead)) && sha.test(op.expected), 400, "GIT_REQUEST", "Intento Git non valido.");
     assert(op.action !== "fetch" || typeof op.expectedTrackingHead === "string" && (!op.expectedTrackingHead || sha.test(op.expectedTrackingHead)), 400, "GIT_REQUEST", "Riferimento Git osservato non valido.");
-    const clone = op.action === "clone", checkout = await inspect(root, op.origins, request.signal);
+    const clone = op.action === "clone", checkout = await inspect(root, op.origins, request2.signal);
     const consistent = async () => {
-      const current = await inspect(root, op.origins, request.signal);
+      const current = await inspect(root, op.origins, request2.signal);
       assert(
         clone ? current.state === "empty" : current.state === "repository" && current.head === op.expectedHead && current.branch === branch && current.repository === repository && (op.action === "fetch" || !current.dirty) && (op.action !== "fetch" || (current.trackingHead ?? "") === op.expectedTrackingHead) && (op.action !== "push" || !current.splitPushUrl),
         409,
@@ -9630,19 +10209,19 @@ async function executeRemoteGit(request) {
       const before = op.action === "push" ? upstream : op.expectedHead;
       assert(op.action === "fetch" || !before || (await git3(temp, ["merge-base", "--is-ancestor", before, op.expected], local)).code === 0, 409, "GIT_DIVERGED", "\xC8 consentito solo il fast-forward.");
     }
-    const allowed = await request.approve({
+    const allowed = await request2.approve({
       kind: "write",
       title: "Git " + op.action,
       detail: JSON.stringify(gitIntent(op)),
-      targetId: request.target.id,
-      workspace: request.workspace ?? ".",
+      targetId: request2.target.id,
+      workspace: request2.workspace ?? ".",
       digest: hash(JSON.stringify(gitIntent(op)))
     });
     if (!allowed) return { ok: false, denied: true, output: "Git operation not approved.", evidence: [] };
-    await request.assertWritable?.();
-    request.signal.throwIfAborted();
+    await request2.assertWritable?.();
+    request2.signal.throwIfAborted();
     await consistent();
-    const processes = { onStart: (pid) => request.recordProcess?.({ pid, state: "started" }), onClose: (pid) => request.recordProcess?.({ pid, state: "closed" }) };
+    const processes = { onStart: (pid) => request2.recordProcess?.({ pid, state: "started" }), onClose: (pid) => request2.recordProcess?.({ pid, state: "closed" }) };
     if (op.action === "push") {
       await checked(temp, ["push", "--porcelain", "--force-with-lease=refs/heads/" + branch + ":" + upstream, repository, op.expected + ":refs/heads/" + branch], { ...remote, ...processes });
       assert(await observe() === op.expected, 409, "GIT_OBSERVATION", "Commit remoto da riconciliare.");
@@ -9659,7 +10238,7 @@ async function executeRemoteGit(request) {
       await checked(root, ["merge", "--ff-only", "--no-edit", op.expected], { ...local, ...processes });
     }
     if (op.action !== "push") {
-      const last = await inspect(root, op.origins, request.signal);
+      const last = await inspect(root, op.origins, request2.signal);
       assert(last.head === (op.action === "fetch" ? op.expectedHead : op.expected) && (op.action !== "fetch" || last.trackingHead === op.expected) && last.branch === branch && last.repository === repository && (op.action === "fetch" || !last.dirty), 409, "GIT_OBSERVATION", "Checkout da riconciliare.");
     }
     return result2({ head: op.expected, resource });
@@ -9669,13 +10248,13 @@ async function executeRemoteGit(request) {
 }
 
 // src/execution/workspace-scope.ts
-import path14 from "node:path";
-import { realpath as realpath11 } from "node:fs/promises";
+import path15 from "node:path";
+import { realpath as realpath13 } from "node:fs/promises";
 function boundedWritePath(operation) {
   if (operation?.kind !== "write" && operation?.kind !== "create-directory" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
   assert(
-    path14.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
+    path15.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
     403,
     "WORKSPACE_PATH",
     "Scegli un file o una sottocartella nel workspace autorizzato."
@@ -9685,45 +10264,45 @@ function boundedWritePath(operation) {
 async function assertNarrowWorkspace(target, workspace, operation) {
   if (target.workspaceSubdirectoriesOnly !== true) return;
   const leaf2 = boundedWritePath(operation);
-  const resource = await canonicalWorkspaceResource(target, leaf2 ? path14.posix.join(workspace ?? ".", leaf2) : workspace);
-  const root = target.kind === "local" ? await realpath11(target.workspaceRoot) : path14.posix.normalize(target.workspaceRoot);
+  const resource = await canonicalWorkspaceResource(target, leaf2 ? path15.posix.join(workspace ?? ".", leaf2) : workspace);
+  const root = target.kind === "local" ? await realpath13(target.workspaceRoot) : path15.posix.normalize(target.workspaceRoot);
   assert(resource.path !== root && resource.path.startsWith(root === "/" ? "/" : root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
   if (target.runnerStateDirectory) {
-    const protectedPath2 = target.kind === "local" ? await realpath11(target.runnerStateDirectory).catch(() => path14.resolve(target.runnerStateDirectory)) : path14.posix.normalize(target.runnerStateDirectory);
+    const protectedPath2 = target.kind === "local" ? await realpath13(target.runnerStateDirectory).catch(() => path15.resolve(target.runnerStateDirectory)) : path15.posix.normalize(target.runnerStateDirectory);
     assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
   }
 }
 
 // src/execution/local.ts
-import { lstat as lstat10, mkdir as mkdir6, realpath as realpath12, statfs as statfs2 } from "node:fs/promises";
-import path16 from "node:path";
+import { lstat as lstat10, mkdir as mkdir6, realpath as realpath14, statfs as statfs2 } from "node:fs/promises";
+import path17 from "node:path";
 
 // src/execution/artifacts.ts
-import { createHash as createHash7 } from "node:crypto";
-import { constants as constants6 } from "node:fs";
-import { chmod, lstat as lstat9, mkdir as mkdir5, mkdtemp as mkdtemp7, open as open4, readdir as readdir4, rm as rm7, writeFile as writeFile3 } from "node:fs/promises";
-import path15 from "node:path";
-import os3 from "node:os";
+import { createHash as createHash9 } from "node:crypto";
+import { constants as constants7 } from "node:fs";
+import { chmod, lstat as lstat9, mkdir as mkdir5, mkdtemp as mkdtemp7, open as open5, readdir as readdir4, rm as rm7, writeFile as writeFile3 } from "node:fs/promises";
+import path16 from "node:path";
+import os4 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
 function excluded(relative) {
   const parts = relative.split("/");
   return parts.some((part) => SKIP.has(part)) || protectedPath(parts.map((part) => ["dist", "build", ".next"].includes(part) ? "__build_output__" : part).join("/"));
 }
 async function collect(root, signal, destination) {
-  const entries2 = [];
+  const entries3 = [];
   let bytes = 0;
   async function visit(directory, depth) {
     signal.throwIfAborted();
     if (depth > 64) throw new Error("Artifact exceeds the maximum directory depth.");
     for (const name of (await readdir4(directory)).sort()) {
       signal.throwIfAborted();
-      const absolute = path15.join(directory, name), relative = path15.relative(root, absolute).split(path15.sep).join("/");
+      const absolute = path16.join(directory, name), relative = path16.relative(root, absolute).split(path16.sep).join("/");
       if (excluded(relative)) continue;
-      if (entries2.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
-      const before = await lstat9(absolute), copied = destination ? path15.join(destination, relative) : void 0;
+      if (entries3.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
+      const before = await lstat9(absolute), copied = destination ? path16.join(destination, relative) : void 0;
       if (before.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link (${relative}); materialize its intended content before verification.`);
       if (before.isDirectory()) {
-        entries2.push({ path: relative, kind: "directory" });
+        entries3.push({ path: relative, kind: "directory" });
         if (copied) await mkdir5(copied, { mode: 448 });
         await visit(absolute, depth + 1);
         continue;
@@ -9731,12 +10310,12 @@ async function collect(root, signal, destination) {
       if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
       bytes += before.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
-      const source = await open4(absolute, constants6.O_RDONLY | (constants6.O_NOFOLLOW ?? 0));
-      const output2 = copied ? await open4(copied, constants6.O_CREAT | constants6.O_EXCL | constants6.O_WRONLY, 384) : void 0;
+      const source = await open5(absolute, constants7.O_RDONLY | (constants7.O_NOFOLLOW ?? 0));
+      const output2 = copied ? await open5(copied, constants7.O_CREAT | constants7.O_EXCL | constants7.O_WRONLY, 384) : void 0;
       try {
         const opened = await source.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
-        const digest3 = createHash7("sha256");
+        const digest3 = createHash9("sha256");
         let readBytes = 0;
         if (before.size) {
           for await (const raw of source.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
@@ -9757,7 +10336,7 @@ async function collect(root, signal, destination) {
         if (readBytes !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || descriptor.ctimeMs !== before.ctimeMs || after.mode !== before.mode) {
           throw new Error("Artifact changed while its immutable snapshot was being prepared. Reverify.");
         }
-        entries2.push({ path: relative, kind: "file", sha256: digest3.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
+        entries3.push({ path: relative, kind: "file", sha256: digest3.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
         if (output2) {
           await output2.sync();
           await output2.chmod(292 | before.mode & 73);
@@ -9769,21 +10348,21 @@ async function collect(root, signal, destination) {
     }
   }
   await visit(root, 0);
-  const digest2 = createHash7("sha256").update(JSON.stringify({ schema: 1, entries: entries2 })).digest("hex");
-  return { schema: 1, digest: digest2, entries: entries2, bytes };
+  const digest2 = createHash9("sha256").update(JSON.stringify({ schema: 1, entries: entries3 })).digest("hex");
+  return { schema: 1, digest: digest2, entries: entries3, bytes };
 }
 async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp7(path15.join(os3.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp7(path16.join(os4.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
-  const stagedRoot = path15.join(parent, "content"), manifestPath = path15.join(parent, "manifest.json");
+  const stagedRoot = path16.join(parent, "content"), manifestPath = path16.join(parent, "manifest.json");
   await mkdir5(stagedRoot, { mode: 448 });
   const dispose = async () => {
     async function thaw(directory) {
       await chmod(directory, 448);
-      for (const entry of await readdir4(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path15.join(directory, entry.name));
+      for (const entry of await readdir4(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path16.join(directory, entry.name));
     }
     await thaw(parent).catch(() => {
     });
@@ -9792,7 +10371,7 @@ async function stageArtifact(root, signal) {
   try {
     const manifest = await collect(root, signal, stagedRoot);
     await writeFile3(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
-    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path15.join(stagedRoot, entry.path), 365);
+    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path16.join(stagedRoot, entry.path), 365);
     await chmod(stagedRoot, 365);
     return { root: stagedRoot, manifestPath, manifest, dispose };
   } catch (error) {
@@ -9802,8 +10381,8 @@ async function stageArtifact(root, signal) {
 }
 
 // src/execution/local.ts
-function recipe(request, id2) {
-  const value2 = request.target.commands.find((item) => item.id === id2);
+function recipe(request2, id2) {
+  const value2 = request2.target.commands.find((item) => item.id === id2);
   if (!value2) throw new Error("Command recipe is not configured for this target.");
   return value2;
 }
@@ -9819,28 +10398,28 @@ function recipeDigest(target, kind, recipeId) {
   const health = deployment.health;
   return sha256(JSON.stringify([target.id, target.workspaceRoot, deployment.id, deployment.verify.map(command), deployment.steps.map(command), deployment.rollback?.map(command) ?? [], health.url, health.expectedStatus ?? 200, health.expectedText, health.timeoutMs ?? 5e3, health.attempts ?? 3, deployment.artifact, health.version]));
 }
-async function runRecipe(request, workspace, command, artifactEnvironment) {
-  await request.assertWritable?.();
+async function runRecipe(request2, workspace, command, artifactEnvironment) {
+  await request2.assertWritable?.();
   let cwd;
   if (artifactEnvironment) {
     const relative = command.cwd ?? ".";
-    if (path16.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
-    cwd = await realpath12(path16.resolve(workspace.root, relative));
-    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path16.sep) || !(await lstat10(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
+    if (path17.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
+    cwd = await realpath14(path17.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path17.sep) || !(await lstat10(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
   } else cwd = await workspace.resolve(command.cwd ?? ".");
-  request.onEvent?.({ type: "execution", targetId: request.target.id, kind: command.verification ? "verify" : "command", message: command.label });
-  const result2 = await runProcess(command.argv, { cwd, signal: request.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request.recordProcess });
-  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, terminal: terminalReceipt(command.argv, cwd, result2.output, result2.truncated, result2.exitCode), kind: command.verification ? "verification" : "command", targetId: request.target.id, workspace: request.workspace ?? ".", recipeId: command.id }] };
+  request2.onEvent?.({ type: "execution", targetId: request2.target.id, kind: command.verification ? "verify" : "command", message: command.label });
+  const result2 = await runProcess(command.argv, { cwd, signal: request2.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request2.recordProcess });
+  return { ok: result2.ok, output: result2.output, exitCode: result2.exitCode, evidence: [{ ...result2, output: void 0, terminal: terminalReceipt(command.argv, cwd, result2.output, result2.truncated, result2.exitCode), kind: command.verification ? "verification" : "command", targetId: request2.target.id, workspace: request2.workspace ?? ".", recipeId: command.id }] };
 }
-async function approval(request, kind, title, detail) {
-  request.signal.throwIfAborted();
-  const allowed = await request.approve({ kind, title, detail, targetId: request.target.id, workspace: request.workspace ?? ".", digest: sha256(detail) });
-  request.signal.throwIfAborted();
-  if (allowed) await request.assertWritable?.();
+async function approval(request2, kind, title, detail) {
+  request2.signal.throwIfAborted();
+  const allowed = await request2.approve({ kind, title, detail, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: sha256(detail) });
+  request2.signal.throwIfAborted();
+  if (allowed) await request2.assertWritable?.();
   return allowed === true;
 }
-function result(request, startedAt, output2, data) {
-  return { ok: true, output: output2, data, evidence: [{ kind: request.operation.kind, targetId: request.target.id, workspace: request.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output2) }] };
+function result(request2, startedAt, output2, data) {
+  return { ok: true, output: output2, data, evidence: [{ kind: request2.operation.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output2) }] };
 }
 function denied() {
   return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
@@ -9851,41 +10430,42 @@ async function revision(workspace) {
   const digest2 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
   return { digest: digest2, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
-async function executeLocal(request) {
-  if (request.target.workspaceSubdirectoriesOnly === true) {
-    const previous = request.assertWritable;
-    request = { ...request, assertWritable: async () => {
+async function executeLocal(request2) {
+  if (isInfrastructureOperation(request2.operation)) return executeInfrastructure(request2, request2.operation);
+  if (request2.target.workspaceSubdirectoriesOnly === true) {
+    const previous = request2.assertWritable;
+    request2 = { ...request2, assertWritable: async () => {
       await previous?.();
-      await assertNarrowWorkspace(request.target, request.workspace, request.operation);
+      await assertNarrowWorkspace(request2.target, request2.workspace, request2.operation);
     } };
   }
-  request.signal.throwIfAborted();
-  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request.operation;
+  request2.signal.throwIfAborted();
+  const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request2.operation;
   if (op.kind === "command-capability") {
-    await request.assertReadable?.();
-    const available = await commandSandboxAvailable(request.signal);
+    await request2.assertReadable?.();
+    const available = await commandSandboxAvailable(request2.signal);
     const data = available ? { commandSandbox: COMMAND_SANDBOX } : { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
-    return result(request, startedAt, available ? "Terminal sandbox verified." : data.reason, data);
+    return result(request2, startedAt, available ? "Terminal sandbox verified." : data.reason, data);
   }
-  if (isWorkspaceMutation(op.kind)) await request.assertWritable?.();
-  if (isWorktreeOperation(op)) return executeWorktreeOperation(request, op);
-  if (isRemoteGit(op.kind)) return executeRemoteGit(request);
-  if (op.kind === "trash-workbench-entry") return executeWorkbenchTrash(request);
-  if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request);
+  if (isWorkspaceMutation(op.kind)) await request2.assertWritable?.();
+  if (isWorktreeOperation(op)) return executeWorktreeOperation(request2, op);
+  if (isRemoteGit(op.kind)) return executeRemoteGit(request2);
+  if (op.kind === "trash-workbench-entry") return executeWorkbenchTrash(request2);
+  if (isWorkbenchRead(op.kind)) return executeWorkbenchRead(request2);
   if (op.kind === "telemetry") {
     const { collectLocalTelemetry: collectLocalTelemetry2 } = await Promise.resolve().then(() => (init_local_telemetry(), local_telemetry_exports));
-    const data = await collectLocalTelemetry2(request.signal);
-    return result(request, startedAt, JSON.stringify(data), data);
+    const data = await collectLocalTelemetry2(request2.signal);
+    return result(request2, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path16.isAbsolute(request.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath12(request.target.workspaceRoot);
+    if (!path17.isAbsolute(request2.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath14(request2.target.workspaceRoot);
     if (!(await lstat10(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
-    const relative = request.workspace ?? ".", guard2 = new Workspace(base, request.signal), destination = await guard2.resolve(relative, true);
+    const relative = request2.workspace ?? ".", guard2 = new Workspace(base, request2.signal), destination = await guard2.resolve(relative, true);
     const sameParent = async () => {
       if (op.parentIdentity === void 0) return true;
       if (relative === "." || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
-      const parent = await guard2.resolve(path16.dirname(relative)).then((folder) => lstat10(folder)).catch(() => void 0);
+      const parent = await guard2.resolve(path17.dirname(relative)).then((folder) => lstat10(folder)).catch(() => void 0);
       return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
     };
     const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
@@ -9898,29 +10478,29 @@ async function executeLocal(request) {
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    if (exists) return result(request, startedAt, "Workspace already available.", { targetId: request.target.id, workspace: relative, created: false });
-    const detail = `Target: ${request.target.id}
+    if (exists) return result(request2, startedAt, "Workspace already available.", { targetId: request2.target.id, workspace: relative, created: false });
+    const detail = `Target: ${request2.target.id}
 Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
-    if (!await approval(request, "write", `Prepare workspace ${relative}`, detail)) return denied();
+    if (!await approval(request2, "write", `Prepare workspace ${relative}`, detail)) return denied();
     if (!await sameParent()) return changed();
     await guard2.resolve(relative, true);
     await mkdir6(destination, { recursive: op.parentIdentity === void 0, mode: 448 });
     await guard2.resolve(relative);
-    return result(request, startedAt, "Project workspace prepared.", { targetId: request.target.id, workspace: relative, created: true });
+    return result(request2, startedAt, "Project workspace prepared.", { targetId: request2.target.id, workspace: relative, created: true });
   }
-  const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);
-  if (op.kind === "process") return executeControlledCommand(request, workspace, op);
+  const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace), workspace = new Workspace(root, request2.signal);
+  if (op.kind === "process") return executeControlledCommand(request2, workspace, op);
   if (op.kind === "inspect-terminal") {
-    await request.assertReadable?.();
-    request.signal.throwIfAborted();
+    await request2.assertReadable?.();
+    request2.signal.throwIfAborted();
     if (workbenchProtectedPath(root)) throw new Error("The workspace contains protected data.");
     if (op.inspection !== "directory" && op.inspection !== "disk-space") throw new Error("Workspace inspection is not supported.");
     const disk = op.inspection === "disk-space";
     if (process.platform !== "win32") {
       for (const bin of ["/usr/bin", "/bin"]) {
         const argv = disk ? [`${bin}/df`, "-h", "."] : [`${bin}/pwd`];
-        const observed2 = await runProcess(argv, { cwd: root, signal: request.signal, timeoutMs: 5e3 }).catch((error) => {
+        const observed2 = await runProcess(argv, { cwd: root, signal: request2.signal, timeoutMs: 5e3 }).catch((error) => {
           if (error.code !== "ENOENT") throw error;
         });
         if (observed2) {
@@ -9928,46 +10508,46 @@ The operator-configured parent must already exist.`;
             ...observed2,
             output: void 0,
             kind: op.kind,
-            targetId: request.target.id,
-            workspace: request.workspace ?? ".",
+            targetId: request2.target.id,
+            workspace: request2.workspace ?? ".",
             terminal: terminalReceipt(argv, root, observed2.output, observed2.truncated, observed2.exitCode)
           }] };
         }
       }
     }
     const filesystem = disk ? await statfs2(root, { bigint: true }) : void 0;
-    request.signal.throwIfAborted();
+    request2.signal.throwIfAborted();
     const availableBytes = filesystem && filesystem.bavail * filesystem.bsize;
     const totalBytes = filesystem && filesystem.blocks * filesystem.bsize;
     const format = (bytes) => (Number(bytes) / 1024 ** 3).toFixed(2);
     const output2 = availableBytes === void 0 || totalBytes === void 0 ? root : `${root}
 ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availableBytes} bytes available).`;
-    const observed = result(request, startedAt, output2);
+    const observed = result(request2, startedAt, output2);
     const label3 = op.inspection === "directory" ? "Cartella di lavoro (sonda sistema)" : "Spazio disponibile (sonda sistema)";
     observed.evidence[0].terminal = terminalReceipt(label3, root, output2, false);
     return observed;
   }
-  if ((op.kind === "verify" || op.kind === "deploy") && op.expectedRecipeDigest && recipeDigest(request.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
+  if ((op.kind === "verify" || op.kind === "deploy") && op.expectedRecipeDigest && recipeDigest(request2.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
     return { ok: false, output: "The recipe installed on the runner differs from the verified definition.", evidence: [] };
   }
   if (op.kind === "snapshot") {
     const data = await revision(workspace);
-    return result(request, startedAt, `Workspace SHA256 ${data.digest}`, data);
+    return result(request2, startedAt, `Workspace SHA256 ${data.digest}`, data);
   }
   if (op.kind === "list") {
     const data = await workspace.list(op.directory);
-    return result(request, startedAt, data.files.join("\n") + (data.truncated ? "\n[bounded listing truncated]" : ""), data);
+    return result(request2, startedAt, data.files.join("\n") + (data.truncated ? "\n[bounded listing truncated]" : ""), data);
   }
   if (op.kind === "read-output") {
     try {
       const bytes = await workspace.readOutput(op.path);
       const sha2 = sha256(bytes);
-      if (op.raw) return result(request, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha2 });
+      if (op.raw) return result(request2, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha2 });
       const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
-      return result(request, startedAt, "Delivery file read.", { content, sha256: sha2 });
+      return result(request2, startedAt, "Delivery file read.", { content, sha256: sha2 });
     } catch (error) {
-      if (error.code === "ENOENT") return result(request, startedAt, "Delivery file absent.", { missing: true });
+      if (error.code === "ENOENT") return result(request2, startedAt, "Delivery file absent.", { missing: true });
       throw error;
     }
   }
@@ -9979,35 +10559,35 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     const lastLine = Math.min(end, lines2.length);
     const output2 = `SHA256 ${sha256(content)} \xB7 lines ${start}-${lastLine} / ${lines2.length}
 ` + selected.slice(0, 96e3);
-    return result(request, startedAt, output2, { sha256: sha256(content), totalLines: lines2.length, firstLine: start, lastLine, completeLines: selected.length <= 96e3 });
+    return result(request2, startedAt, output2, { sha256: sha256(content), totalLines: lines2.length, firstLine: start, lastLine, completeLines: selected.length <= 96e3 });
   }
   if (op.kind === "search" || op.kind === "search-workbench-text") {
     if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
-    await request.assertReadable?.();
+    await request2.assertReadable?.();
     const directory = op.kind === "search" ? op.directory : op.path;
-    const journal = request.target.runnerStateDirectory && path16.resolve(request.target.runnerStateDirectory);
+    const journal = request2.target.runnerStateDirectory && path17.resolve(request2.target.runnerStateDirectory);
     const excluded2 = op.kind === "search" ? void 0 : (relative) => {
-      const location = path16.resolve(root, relative);
-      return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path16.sep));
+      const location = path17.resolve(root, relative);
+      return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path17.sep));
     };
     if (excluded2 && (workbenchProtectedPath(root) || excluded2(directory ?? "."))) throw new Error("Protected workspace path.");
     const listing = await workspace.list(directory, excluded2), matches = [];
     for (const file of listing.files) {
-      request.signal.throwIfAborted();
+      request2.signal.throwIfAborted();
       try {
         for (const [index, line] of (await workspace.read(file)).split("\n").entries()) {
           if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
           if (matches.length >= 100) break;
         }
       } catch (error) {
-        request.signal.throwIfAborted();
+        request2.signal.throwIfAborted();
       }
       if (matches.length >= 100) break;
     }
-    await request.assertReadable?.();
+    await request2.assertReadable?.();
     const truncated = listing.truncated || matches.length >= 100;
     const output2 = matches.join("\n") || "No matches in the bounded scan.";
-    return result(request, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), { matches: matches.length, bounded: true, truncated });
+    return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), { matches: matches.length, bounded: true, truncated });
   }
   if (op.kind === "create-directory") {
     let destination;
@@ -10015,28 +10595,28 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     try {
       destination = await workspace.resolve(op.path, true);
       if (destination === root) throw new Error("Choose a directory below the workspace root.");
-      parent = await lstat10(await workspace.resolve(path16.dirname(op.path)));
+      parent = await lstat10(await workspace.resolve(path17.dirname(op.path)));
       if (!parent.isDirectory()) throw new Error("The parent directory must already exist.");
       const current = await lstat10(destination).catch((error) => {
         if (error.code !== "ENOENT") throw error;
       });
       if (current) {
         if (!current.isDirectory()) throw new Error("That path is already occupied by another filesystem entry.");
-        return result(request, startedAt, `Directory already exists: ${destination}`, { path: op.path, directory: destination, created: false });
+        return result(request2, startedAt, `Directory already exists: ${destination}`, { path: op.path, directory: destination, created: false });
       }
     } catch (error) {
       return { ok: false, output: error instanceof Error ? error.message : "Invalid directory path.", evidence: [] };
     }
-    const detail = `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
+    const detail = `Target: ${request2.target.id}
+Workspace: ${request2.workspace ?? "."}
 Create directory: ${destination}`;
-    if (!await approval(request, "write", `Crea cartella ${op.path}`, detail)) return denied();
+    if (!await approval(request2, "write", `Crea cartella ${op.path}`, detail)) return denied();
     const approvedDestination = await workspace.resolve(op.path, true);
-    const currentParent = await lstat10(path16.dirname(approvedDestination));
+    const currentParent = await lstat10(path17.dirname(approvedDestination));
     if (approvedDestination !== destination || parent.dev !== currentParent.dev || parent.ino !== currentParent.ino) throw new Error("Directory path changed during approval.");
     await mkdir6(destination, { mode: 448 });
     if (!(await lstat10(await workspace.resolve(op.path))).isDirectory()) throw new Error("Cannot confirm the created directory.");
-    return result(request, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
+    return result(request2, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
   }
   if (op.kind === "write") {
     if (typeof op.content !== "string" || Buffer.byteLength(op.content) > MAX_FILE_BYTES || op.content.includes("\0")) throw new Error("Text file exceeds 500 KB or is invalid.");
@@ -10049,9 +10629,9 @@ Create directory: ${destination}`;
     }
     if (before !== void 0 && op.expectedSha256 === void 0) throw new Error("Modifying an existing file requires expectedSha256 from read_file.");
     if (op.expectedSha256 !== void 0 && op.expectedSha256 !== sha256(before ?? "")) throw new Error("File hash changed. Read the current file before editing.");
-    if (before === op.content) return result(request, startedAt, "No change needed.");
-    const detail = `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
+    if (before === op.content) return result(request2, startedAt, "No change needed.");
+    const detail = `Target: ${request2.target.id}
+Workspace: ${request2.workspace ?? "."}
 File: ${op.path}
 
 --- Before
@@ -10059,18 +10639,18 @@ ${before ?? "(new file)"}
 
 +++ After
 ${op.content}`;
-    if (!await approval(request, "write", `Write ${op.path}`, detail)) return denied();
+    if (!await approval(request2, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
-    const saved = result(request, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
-    const savedPath = path16.posix.normalize(op.path);
+    const saved = result(request2, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
+    const savedPath = path17.posix.normalize(op.path);
     saved.evidence[0].patch = writePatch(savedPath, before, op.content);
     return { ...saved, changedFiles: [savedPath] };
   }
   if (op.kind === "command" || op.kind === "verify") {
-    const command = recipe(request, op.recipeId);
+    const command = recipe(request2, op.recipeId);
     if (op.kind === "verify" && command.verification !== true) throw new Error("This recipe is not an operator-defined verification.");
-    if (op.kind === "command" && !await approval(request, "command", command.label, `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
+    if (op.kind === "command" && !await approval(request2, "command", command.label, `Target: ${request2.target.id}
+Workspace: ${request2.workspace ?? "."}
 Recipe: ${command.id}
 Argv: ${JSON.stringify(command.argv)}
 Directory: ${command.cwd ?? "."}`)) return denied();
@@ -10082,22 +10662,22 @@ Directory: ${command.cwd ?? "."}`)) return denied();
         if (op.captureOutputs) {
           await workspaceDigest(workspace, files, preview3);
         } else {
-          const bounded2 = new Workspace(root, AbortSignal.any([request.signal, AbortSignal.timeout(1e3)]));
+          const bounded2 = new Workspace(root, AbortSignal.any([request2.signal, AbortSignal.timeout(1e3)]));
           try {
             await workspaceDigest(bounded2, files, { ...preview3, exclude: workbenchProtectedPath });
           } catch {
-            request.signal.throwIfAborted();
+            request2.signal.throwIfAborted();
             return;
           }
         }
         return files;
       };
       const before = await snapshot(true);
-      const outcome = await runRecipe(request, workspace, command);
-      if (!before || request.signal.aborted || outcome.evidence.some((entry) => entry.timedOut || entry.cancelled)) return outcome;
+      const outcome = await runRecipe(request2, workspace, command);
+      if (!before || request2.signal.aborted || outcome.evidence.some((entry) => entry.timedOut || entry.cancelled)) return outcome;
       const after = await snapshot().catch((error) => {
         if (outcome.ok) throw error;
-        request.signal.throwIfAborted();
+        request2.signal.throwIfAborted();
         return void 0;
       });
       if (!after) return outcome;
@@ -10117,12 +10697,12 @@ Directory: ${command.cwd ?? "."}`)) return denied();
         ...observed.length > fileChanges.length ? { fileChangesTruncated: true } : {}
       } };
     }
-    return await runRecipe(request, workspace, command);
+    return await runRecipe(request2, workspace, command);
   }
   if (op.kind === "deploy") {
-    const deployment = request.target.deployments?.find((item) => item.id === op.recipeId);
+    const deployment = request2.target.deployments?.find((item) => item.id === op.recipeId);
     if (!deployment) throw new Error("Deployment recipe is not configured.");
-    return await deploy(request, workspace, deployment, startedAt);
+    return await deploy(request2, workspace, deployment, startedAt);
   }
   throw new Error("Unsupported operation.");
 }
@@ -10132,16 +10712,16 @@ function validateHealthVersion(deployment) {
   if (version.header && !/^[a-zA-Z0-9-]{1,100}$/u.test(version.header)) throw new Error("Invalid deployment version header.");
   if (version.jsonField && (!/^[a-zA-Z0-9_.-]{1,200}$/u.test(version.jsonField) || version.jsonField.split(".").some((part) => ["__proto__", "prototype", "constructor"].includes(part)))) throw new Error("Invalid deployment version JSON field.");
 }
-async function checkHealth(request, deployment, expectedArtifactDigest, once = false) {
+async function checkHealth(request2, deployment, expectedArtifactDigest, once = false) {
   const health = deployment.health, url2 = new URL(health.url);
   if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.hash) throw new Error("Invalid operator-configured health URL.");
   const attempts = once ? 1 : Math.max(1, Math.min(10, health.attempts ?? 3));
   let status2, detail = "", artifactDigest;
   for (let i = 0; i < attempts; i++) {
-    request.signal.throwIfAborted();
+    request2.signal.throwIfAborted();
     artifactDigest = void 0;
     try {
-      const response = await fetch(url2, { redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
+      const response = await fetch(url2, { redirect: "error", signal: AbortSignal.any([request2.signal, AbortSignal.timeout(Math.max(100, Math.min(3e4, health.timeoutMs ?? 5e3)))]) });
       status2 = response.status;
       let text3 = "";
       if (response.body && (health.expectedText || health.version?.jsonField)) {
@@ -10173,65 +10753,65 @@ async function checkHealth(request, deployment, expectedArtifactDigest, once = f
       if (status2 === (health.expectedStatus ?? 200) && matchesText && matchesVersion) return { ok: true, status: status2, artifactDigest, output: `Health verified: HTTP ${status2}; artifact SHA256 ${artifactDigest}.` };
       detail = `Health mismatch: HTTP ${status2}${!matchesText ? ", expected text absent" : ""}${!matchesVersion ? ", artifact identity absent or different" : ""}.`;
     } catch (error) {
-      request.signal.throwIfAborted();
+      request2.signal.throwIfAborted();
       detail = `Health check failed: ${error instanceof Error ? error.message : "request error"}`;
     }
     if (i + 1 < attempts) await new Promise((resolve, reject) => {
       const timer = setTimeout(done, 300);
       function done() {
-        request.signal.removeEventListener("abort", abort);
+        request2.signal.removeEventListener("abort", abort);
         resolve();
       }
       function abort() {
         clearTimeout(timer);
-        request.signal.removeEventListener("abort", abort);
-        reject(request.signal.reason);
+        request2.signal.removeEventListener("abort", abort);
+        reject(request2.signal.reason);
       }
-      request.signal.addEventListener("abort", abort, { once: true });
-      if (request.signal.aborted) abort();
+      request2.signal.addEventListener("abort", abort, { once: true });
+      if (request2.signal.aborted) abort();
     });
   }
   return { ok: false, status: status2, output: detail, artifactDigest };
 }
-async function releaseStep(request, workspace, _deployment, phase, recipeId, index, environment) {
+async function releaseStep(request2, workspace, _deployment, phase, recipeId, index, environment) {
   const step = { id: `${phase}:${index}:${recipeId}`, phase, recipeId, state: "running", startedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  await request.assertWritable?.();
-  await request.recordStep?.(step);
+  await request2.assertWritable?.();
+  await request2.recordStep?.(step);
   try {
-    const result2 = await runRecipe(request, workspace, recipe(request, recipeId), environment);
+    const result2 = await runRecipe(request2, workspace, recipe(request2, recipeId), environment);
     for (const evidence of result2.evidence) {
       evidence.stepId = step.id;
-      evidence.operationId = request.operationId;
+      evidence.operationId = request2.operationId;
       evidence.artifactDigest = environment.YED1Z_ARTIFACT_DIGEST;
     }
     step.state = result2.evidence.some((item) => item.cancelled || item.timedOut) ? "uncertain" : result2.ok ? "succeeded" : "failed";
     step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
     step.evidence = result2.evidence;
-    await request.recordStep?.(step);
+    await request2.recordStep?.(step);
     return result2;
   } catch (error) {
     step.state = "uncertain";
     step.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
-    await request.recordStep?.(step);
+    await request2.recordStep?.(step);
     throw Object.assign(new Error(`Release step ${step.id} has an uncertain outcome: ${error instanceof Error ? error.message : "execution error"}`), { code: "EXECUTION_UNCERTAIN" });
   }
 }
-async function deploy(request, workspace, deployment, startedAt) {
+async function deploy(request2, workspace, deployment, startedAt) {
   if (!deployment.verify.length || !deployment.steps.length) throw new Error("A deployment requires verification and deployment steps.");
   if (deployment.artifact?.mode !== "snapshot") throw new Error('Deployment recipe must select artifact.mode="snapshot" and consume the approved artifact from its working directory.');
   validateHealthVersion(deployment);
-  const operation = request.operation.kind === "deploy" ? request.operation : void 0;
+  const operation = request2.operation.kind === "deploy" ? request2.operation : void 0;
   if (operation?.expectedWorkspaceDigest && !operation.expectedArtifactDigest) throw new Error("The old verification receipt has no artifact identity. Reverify with the RC2 runner before deploying.");
   if (operation?.expectedArtifactDigest && !/^[a-f0-9]{64}$/u.test(operation.expectedArtifactDigest)) throw new Error("Invalid approved artifact digest.");
-  for (const id2 of deployment.verify) if (!recipe(request, id2).verification) throw new Error("Deployment verification recipes must be explicitly marked verification.");
-  for (const id2 of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request, id2);
+  for (const id2 of deployment.verify) if (!recipe(request2, id2).verification) throw new Error("Deployment verification recipes must be explicitly marked verification.");
+  for (const id2 of [...deployment.steps, ...deployment.rollback ?? []]) recipe(request2, id2);
   const evidence = [], output2 = [];
   const before = await revision(workspace);
   if (operation?.expectedWorkspaceDigest && before.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && before.artifactDigest !== operation.expectedArtifactDigest) {
     return { ok: false, output: "Source or compiled artifact changed after verification. Reverify the candidate before releasing.", evidence };
   }
   for (const id2 of deployment.verify) {
-    const verified = await runRecipe(request, workspace, recipe(request, id2));
+    const verified = await runRecipe(request2, workspace, recipe(request2, id2));
     evidence.push(...verified.evidence);
     output2.push(`[verify ${id2}]
 ${verified.output}`);
@@ -10241,25 +10821,25 @@ ${verified.output}`);
   if (operation?.expectedWorkspaceDigest && source.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source.artifactDigest !== operation.expectedArtifactDigest) {
     return { ok: false, output: "Verification rebuilt a different source or artifact. A new verification receipt and approval are required.", evidence };
   }
-  const staged = await stageArtifact(workspace.root, request.signal);
+  const staged = await stageArtifact(workspace.root, request2.signal);
   let effectDispatched = false;
   try {
     if (staged.manifest.digest !== source.artifactDigest) return { ok: false, output: "Artifact changed while staging. No deployment step ran.", evidence };
-    const previous = await checkHealth(request, deployment, void 0, true);
+    const previous = await checkHealth(request2, deployment, void 0, true);
     const previousArtifactDigest = previous.ok ? previous.artifactDigest : void 0;
-    const detail = `Target: ${request.target.id}
-Workspace: ${request.workspace ?? "."}
+    const detail = `Target: ${request2.target.id}
+Workspace: ${request2.workspace ?? "."}
 Release: ${deployment.label}
 Source SHA256: ${source.digest}
 Artifact SHA256: ${staged.manifest.digest}
 Files: ${staged.manifest.entries.filter((entry) => entry.kind === "file").length}; bytes: ${staged.manifest.bytes}
 Previous running artifact: ${previousArtifactDigest ?? "not attested"}
 Verification passed: ${deployment.verify.join(", ")}
-Steps: ${deployment.steps.map((id2) => JSON.stringify(recipe(request, id2).argv)).join("\n")}
+Steps: ${deployment.steps.map((id2) => JSON.stringify(recipe(request2, id2).argv)).join("\n")}
 Health: ${deployment.health.url}
 Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured"}
 Deployment commands consume the frozen artifact snapshot, not the mutable checkout.`;
-    if (!await approval(request, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
+    if (!await approval(request2, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
     const current = await revision(workspace);
     if (current.digest !== source.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: "Source or compiled artifact changed during release approval. No deployment step ran.", evidence };
     const environment = {
@@ -10268,13 +10848,13 @@ Deployment commands consume the frozen artifact snapshot, not the mutable checko
       YED1Z_ARTIFACT_MANIFEST: staged.manifestPath,
       YED1Z_PREVIOUS_ARTIFACT_DIGEST: previousArtifactDigest ?? ""
     };
-    const frozen = new Workspace(staged.root, request.signal);
+    const frozen = new Workspace(staged.root, request2.signal);
     let ok = true, health, rollbackHealth;
     let rollback = "not-needed";
     for (const [index, id2] of deployment.steps.entries()) {
-      if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
+      if ((await artifactManifest(staged.root, request2.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
       effectDispatched = true;
-      const step = await releaseStep(request, frozen, deployment, "deploy", id2, index, environment);
+      const step = await releaseStep(request2, frozen, deployment, "deploy", id2, index, environment);
       evidence.push(...step.evidence);
       output2.push(`[deploy ${id2}]
 ${step.output}`);
@@ -10284,15 +10864,15 @@ ${step.output}`);
         break;
       }
     }
-    if ((await artifactManifest(staged.root, request.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
+    if ((await artifactManifest(staged.root, request2.signal)).digest !== staged.manifest.digest) throw Object.assign(new Error("A deployment recipe modified its immutable artifact input."), { code: "EXECUTION_UNCERTAIN" });
     if (ok) {
-      health = await checkHealth(request, deployment, staged.manifest.digest);
+      health = await checkHealth(request2, deployment, staged.manifest.digest);
       ok = health.ok;
       output2.push(health.output);
     }
     if (!ok) {
       rollback = deployment.rollback?.length ? "unverified" : "not-configured";
-      const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request, signal: cleanupSignal };
+      const cleanupSignal = AbortSignal.timeout(9e4), cleanup = { ...request2, signal: cleanupSignal };
       let stepsOk = true;
       for (const [index, id2] of (deployment.rollback ?? []).entries()) {
         const step = await releaseStep(cleanup, new Workspace(staged.root, cleanupSignal), deployment, "rollback", id2, index, environment);
@@ -10313,21 +10893,21 @@ ${rollbackHealth.output}`);
     }
     evidence.push({
       kind: "deployment",
-      targetId: request.target.id,
-      workspace: request.workspace ?? ".",
+      targetId: request2.target.id,
+      workspace: request2.workspace ?? ".",
       recipeId: deployment.id,
       startedAt,
       finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
       healthStatus: health?.status,
       healthUrl: deployment.health.url,
       rollback,
-      cancelled: request.signal.aborted,
+      cancelled: request2.signal.aborted,
       artifactDigest: staged.manifest.digest,
       sourceDigest: source.digest,
       healthArtifactDigest: health?.artifactDigest,
       previousArtifactDigest,
       rollbackArtifactDigest: rollbackHealth?.artifactDigest,
-      operationId: request.operationId
+      operationId: request2.operationId
     });
     return { ok, output: output2.join("\n").slice(-96e3), evidence, data: { artifact: staged.manifest, source, previousArtifactDigest } };
   } catch (error) {
@@ -10339,6 +10919,7 @@ ${rollbackHealth.output}`);
 }
 
 // src/execution/remote.ts
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 import { spawn as spawn5 } from "node:child_process";
 import { randomUUID as randomUUID7 } from "node:crypto";
 var MAX_FRAME = 2e6;
@@ -10366,26 +10947,41 @@ function sshArguments(target) {
   argv.push("--", host, remote);
   return argv;
 }
-async function executeRemote(request) {
-  request.signal.throwIfAborted();
-  const args = sshArguments(request.target), operationId = request.operationId ?? `op_${randomUUID7().replaceAll("-", "")}`, generation = request.target.runnerGeneration ?? 1;
-  const gitOperation = isRemoteGit(request.operation.kind);
-  const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request.operation.kind) ? ["workbench-read"] : [], ...request.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request.operation.kind) ? ["workbench-trash"] : []];
-  if (request.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
-  if (request.operation.kind === "process") requiredCapabilities.push("controlled-process-v1");
-  if (request.operation.kind === "command-capability") requiredCapabilities.push("command-capability-v1");
-  if (request.operation.kind === "scan-workbench" && request.operation.path) requiredCapabilities.push("workbench-scan-path-v1");
-  if (request.operation.kind === "inspect-terminal") requiredCapabilities.push("terminal-inspection-v1");
-  if ((request.operation.kind === "write" || request.operation.kind === "create-directory") && request.operation.boundedPath) requiredCapabilities.push("bounded-workbench-write-v1");
-  if (request.operation.kind === "prepare" && request.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
-  if (request.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
-  const maxFrame = request.operation.kind === "read-output" && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+async function executeRemote(request2) {
+  request2.signal.throwIfAborted();
+  const args = sshArguments(request2.target), operationId = request2.operationId ?? `op_${randomUUID7().replaceAll("-", "")}`, generation = request2.target.runnerGeneration ?? 1;
+  const gitOperation = isRemoteGit(request2.operation.kind);
+  let infrastructure, infrastructureBinding;
+  if (isInfrastructureOperation(request2.operation)) {
+    requireInfrastructureOperation(request2.operation, request2.target.infrastructure);
+    if (!validOperationId(operationId) || request2.operation.kind === "restart-service" && !request2.operationId)
+      throw new Error("Service restart requires a durable operation ID.");
+    infrastructure = JSON.parse(JSON.stringify(request2.operation));
+    infrastructureBinding = infrastructureAgreement(request2.target);
+  }
+  const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request2.operation.kind) ? ["workbench-read"] : [], ...request2.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request2.operation.kind) ? ["workbench-trash"] : []];
+  if (request2.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
+  if (request2.operation.kind === "process") requiredCapabilities.push("controlled-process-v1");
+  if (request2.operation.kind === "command-capability") requiredCapabilities.push("command-capability-v1");
+  if (request2.operation.kind === "scan-workbench" && request2.operation.path) requiredCapabilities.push("workbench-scan-path-v1");
+  if (request2.operation.kind === "inspect-terminal") requiredCapabilities.push("terminal-inspection-v1");
+  if (infrastructure) requiredCapabilities.push("infrastructure-v1");
+  if ((request2.operation.kind === "write" || request2.operation.kind === "create-directory") && request2.operation.boundedPath) requiredCapabilities.push("bounded-workbench-write-v1");
+  if (request2.operation.kind === "prepare" && request2.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
+  if (request2.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
+  const maxFrame = request2.operation.kind === "read-output" && request2.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   const result2 = await new Promise((resolve, reject) => {
     const child = spawn5("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated = false;
     const pending = /* @__PURE__ */ new Set();
+    let restartApproved;
     const safeCodes = /* @__PURE__ */ new Set(["RUNNER_REQUEST", "RUNNER_GENERATION", "RUNNER_FENCED", "RUNNER_ID_CONFLICT", "RESOURCE_QUARANTINED", "RUNNER_PROTOCOL_REQUIRED", "RUNNER_RECONCILIATION", "RUNNER_STILL_RUNNING", "RUNNER_RECEIPT_STATE", "RUNNER_NOT_FOUND", "WORKSPACE_SCOPE", "RUNNER_STATE_PROTECTED"]);
-    const uncertain = (error) => dispatched && isWorkspaceMutation(request.operation.kind) && !(error?.effectDispatched === false && safeCodes.has(error.code)) ? new RemoteExecutionUncertainError(error instanceof Error ? error.message : "Remote execution outcome unknown.", operationId) : error;
+    if (infrastructure) safeCodes.add("INFRA_POLICY");
+    const uncertain = (error) => {
+      const { effectDispatched, code } = error ?? {};
+      const rejectedBeforeEffect = restartApproved !== true && effectDispatched === false && code && safeCodes.has(code);
+      return dispatched && isWorkspaceMutation(request2.operation.kind) && !rejectedBeforeEffect ? new RemoteExecutionUncertainError(error instanceof Error ? error.message : "Remote execution outcome unknown.", operationId) : error;
+    };
     const stop = () => {
       if (stopping) return;
       stopping = true;
@@ -10412,56 +11008,75 @@ async function executeRemote(request) {
       reject(uncertain(error));
     };
     const onAbort = () => fail(new Error("Remote execution interrupted. Side effects may have occurred; verify before retrying."));
-    const timer = setTimeout(() => fail(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying.")), 18e5);
+    const timeoutMs = infrastructure?.kind === "inspect-infrastructure" ? 45e3 : infrastructure ? 375e3 : 18e5;
+    const timer = setTimeout(() => fail(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying.")), timeoutMs);
     const helloTimer = setTimeout(() => fail(new Error("Runner protocol 2 negotiation timed out. No operation was sent.")), 15e3);
     const cleanup = () => {
       clearTimeout(timer);
       clearTimeout(helloTimer);
-      request.signal.removeEventListener("abort", onAbort);
+      request2.signal.removeEventListener("abort", onAbort);
     };
     const frame = async (line) => {
       if (!line.trim() || settled) return;
       if (line.length > maxFrame) throw new Error("Remote protocol frame exceeds limit.");
-      const data = JSON.parse(line);
+      let data;
+      try {
+        data = JSON.parse(line);
+      } catch {
+        throw new Error("Invalid remote protocol frame.");
+      }
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid remote protocol frame.");
       const value2 = data;
       if (value2.type === "hello") {
         if (negotiated || value2.protocol !== 2 || value2.generation !== generation || !Array.isArray(value2.capabilities) || !requiredCapabilities.every((capability) => value2.capabilities.includes(capability))) throw new Error("Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.");
+        if (infrastructure && value2.infrastructureBinding !== infrastructureBinding) throw new Error("Infrastructure target or policy mismatch.");
         clearTimeout(helloTimer);
         negotiated = true;
-        request.signal.throwIfAborted();
-        if (isWorkspaceMutation(request.operation.kind)) await request.assertWritable?.();
-        else await request.assertReadable?.();
+        request2.signal.throwIfAborted();
+        if (isWorkspaceMutation(request2.operation.kind)) await request2.assertWritable?.();
+        else await request2.assertReadable?.();
         if (settled) return;
+        if (infrastructure && infrastructureAgreement(request2.target) !== infrastructureBinding) throw new Error("Infrastructure policy changed before dispatch.");
         dispatched = true;
-        child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request.workspace ?? ".", operation: request.operation }) + "\n");
+        child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request2.workspace ?? ".", operation: infrastructure ?? request2.operation }) + "\n");
       } else if (value2.type === "approval") {
         if (!negotiated || !dispatched) throw new Error("Runner requested permission before protocol negotiation.");
         if (typeof value2.id !== "string" || value2.id.length > 200 || pending.has(value2.id) || pending.size > 8) throw new Error("Invalid remote approval correlation.");
         const approval2 = value2.approval;
-        if (!approval2 || !["write", "command", "deployment"].includes(approval2.kind) || typeof approval2.detail !== "string" || approval2.detail.length > 12e5 || approval2.targetId !== request.target.id || approval2.workspace !== (request.workspace ?? ".")) throw new Error("Invalid remote approval request.");
-        if (request.operation.kind === "process" && (approval2.kind !== "command" || approval2.requiresExplicitApproval !== true)) throw new Error("Proposed process requires an explicit command approval.");
+        if (!approval2 || !["write", "command", "deployment"].includes(approval2.kind) || typeof approval2.detail !== "string" || approval2.detail.length > 12e5 || approval2.targetId !== request2.target.id || approval2.workspace !== (request2.workspace ?? ".")) throw new Error("Invalid remote approval request.");
+        if (request2.operation.kind === "process" && (approval2.kind !== "command" || approval2.requiresExplicitApproval !== true)) throw new Error("Proposed process requires an explicit command approval.");
+        if (infrastructure && (infrastructure.kind !== "restart-service" || pending.size || restartApproved !== void 0 || infrastructureAgreement(request2.target) !== infrastructureBinding || !isDeepStrictEqual2(approval2, restartApproval(request2, infrastructure))))
+          throw new Error("Invalid infrastructure approval.");
         pending.add(value2.id);
         let allowed = false;
         try {
-          allowed = await request.approve(approval2) === true && !request.signal.aborted;
-          if (allowed) await request.assertWritable?.();
-          request.signal.throwIfAborted();
+          allowed = await request2.approve(approval2) === true && !request2.signal.aborted;
+          if (allowed) await request2.assertWritable?.();
+          if (infrastructure) {
+            if (infrastructureAgreement(request2.target) !== infrastructureBinding) throw new Error("Infrastructure policy changed during approval.");
+            restartApproved = allowed;
+          }
+          request2.signal.throwIfAborted();
         } finally {
           pending.delete(value2.id);
         }
         if (!settled) child.stdin.write(JSON.stringify({ type: "approval", id: value2.id, approved: allowed }) + "\n");
       } else if (value2.type === "event") {
+        if (infrastructure) throw new Error("Unexpected infrastructure event.");
         const event = value2.event;
-        if (event && event.targetId === request.target.id && typeof event.message === "string") request.onEvent?.(event);
+        if (event && event.targetId === request2.target.id && typeof event.message === "string") request2.onEvent?.(event);
       } else if (value2.type === "result") {
         if (!negotiated || !dispatched || done) throw new Error("Unexpected or duplicate execution result.");
         const result3 = value2.result;
         if (!result3 || typeof result3.ok !== "boolean" || typeof result3.output !== "string" || !Array.isArray(result3.evidence)) throw new Error("Invalid remote execution result.");
+        if (infrastructure) validateInfrastructureResult({ ...request2, operationId }, infrastructure, result3, restartApproved);
         done = result3;
         child.stdin.end();
-      } else if (value2.type === "error") throw Object.assign(new Error(typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed."), { code: typeof value2.code === "string" ? value2.code : void 0, effectDispatched: value2.effectDispatched === false ? false : void 0 });
-      else throw new Error("Unexpected remote protocol message.");
+      } else if (value2.type === "error") {
+        const code = typeof value2.code === "string" && (!infrastructure || safeCodes.has(value2.code)) ? value2.code : void 0;
+        const message = infrastructure ? code === "INFRA_POLICY" ? "Infrastructure target or policy mismatch." : "Remote infrastructure operation failed." : typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed.";
+        throw Object.assign(new Error(message), { code, effectDispatched: value2.effectDispatched === false ? false : void 0 });
+      } else throw new Error("Unexpected remote protocol message.");
     };
     child.stdout.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
@@ -10477,7 +11092,7 @@ async function executeRemote(request) {
       }
     });
     child.stderr.on("data", (chunk) => {
-      if (!gitOperation) stderr = (stderr + chunk.toString("utf8")).slice(-3e3);
+      if (!gitOperation && !infrastructure) stderr = (stderr + chunk.toString("utf8")).slice(-3e3);
     });
     child.stdin.on("error", () => {
     });
@@ -10489,23 +11104,30 @@ async function executeRemote(request) {
       if (done && code === 0) resolve(done);
       else reject(uncertain(new Error(`SSH runner exited ${code ?? "without status"}${stderr ? ": " + stderr : ""}. Verify target state before retrying.`)));
     });
-    request.signal.addEventListener("abort", onAbort, { once: true });
-    child.stdin.write(JSON.stringify({ type: "hello", protocol: 2, generation }) + "\n");
-    if (request.signal.aborted) onAbort();
+    request2.signal.addEventListener("abort", onAbort, { once: true });
+    child.stdin.write(JSON.stringify({ type: "hello", protocol: 2, generation, infrastructureBinding }) + "\n");
+    if (request2.signal.aborted) onAbort();
   });
-  if (!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
+  if (!isWorkspaceMutation(request2.operation.kind)) await request2.assertReadable?.();
+  if (infrastructure?.kind === "inspect-infrastructure" && infrastructureAgreement(request2.target) !== infrastructureBinding)
+    throw new Error("Infrastructure policy changed during observation.");
   return result2;
 }
 
 // src/execution/index.ts
-async function execute(request) {
-  if (!request.target || !["local", "ssh", "editor"].includes(request.target.kind)) throw new Error("Unknown configured execution target.");
-  if (isWorkspaceMutation(request.operation.kind)) await request.assertWritable?.();
-  if (request.target.kind === "editor") {
-    if (!request.target.editorExecute) throw new Error("The editor session is not available.");
-    return await request.target.editorExecute(request);
+async function execute(request2) {
+  if (!request2.target || !["local", "ssh", "editor"].includes(request2.target.kind)) throw new Error("Unknown configured execution target.");
+  if (request2.operation.kind === "inspect-infrastructure" || request2.operation.kind === "restart-service") {
+    if (request2.target.kind === "editor") throw new Error("Host diagnostics require a registered server.");
+    if (request2.operation.kind === "restart-service" && request2.target.kind !== "ssh") throw new Error("Service maintenance requires a registered SSH runner.");
+    requireInfrastructureOperation(request2.operation, request2.target.infrastructure);
   }
-  return request.target.kind === "local" ? await executeLocal(request) : await executeRemote(request);
+  if (isWorkspaceMutation(request2.operation.kind)) await request2.assertWritable?.();
+  if (request2.target.kind === "editor") {
+    if (!request2.target.editorExecute) throw new Error("The editor session is not available.");
+    return await request2.target.editorExecute(request2);
+  }
+  return request2.target.kind === "local" ? await executeLocal(request2) : await executeRemote(request2);
 }
 
 // src/hardware-observations.ts
@@ -10579,7 +11201,7 @@ function combineObservation(previous, data, probeMs, kind) {
 
 // src/routing/load-observation.ts
 var isCount = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 && Number(value2) <= 1e6;
-function invalid() {
+function invalid2() {
   throw new Error("LOAD_SCHEMA");
 }
 function config(probe) {
@@ -10594,27 +11216,27 @@ function config(probe) {
 function validateLoadProbe(probe) {
   config(probe);
 }
-function counters(payload, probe) {
+function counters2(payload, probe) {
   if (probe.kind === "llama-slots") {
-    if (!Array.isArray(payload) || payload.length > 1024) invalid();
+    if (!Array.isArray(payload) || payload.length > 1024) invalid2();
     let activeRequests = 0;
     const ids = /* @__PURE__ */ new Set();
     for (const slot of payload) {
-      if (!slot || typeof slot !== "object" || Array.isArray(slot) || typeof slot.is_processing !== "boolean") invalid();
+      if (!slot || typeof slot !== "object" || Array.isArray(slot) || typeof slot.is_processing !== "boolean") invalid2();
       if (slot.id !== void 0) {
-        if (!isCount(slot.id) || ids.has(slot.id)) invalid();
+        if (!isCount(slot.id) || ids.has(slot.id)) invalid2();
         ids.add(slot.id);
       }
       if (slot.is_processing) activeRequests++;
     }
     return { activeRequests, capacity: probe.capacity === void 0 ? payload.length : Math.min(payload.length, probe.capacity) };
   }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) invalid();
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) invalid2();
   const raw = payload;
-  if (!isCount(raw.activeRequests)) invalid();
-  if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid();
-  if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid();
-  if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
+  if (!isCount(raw.activeRequests)) invalid2();
+  if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid2();
+  if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid2();
+  if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid2();
   const reported = raw.capacity;
   const capacity = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
   const residentModel = typeof raw.residentModel === "string" && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : void 0;
@@ -10646,7 +11268,7 @@ async function sampleProviderLoad(target, signal) {
       await response.body?.cancel();
       throw new Error("LOAD_HTTP_" + response.status);
     }
-    const values = counters(await readJSON(response, attempt, 512 * 1024), probe);
+    const values = counters2(await readJSON(response, attempt, 512 * 1024), probe);
     const observedAt = (/* @__PURE__ */ new Date()).toISOString();
     const saturated = (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
     const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
@@ -11137,8 +11759,8 @@ var QuotaCredits = class {
   inspect(account, quota) {
     return this.counters(domain(account), this.rows(account, quota, Date.now()));
   }
-  denied(counters2, tokens) {
-    const insufficient = counters2.find((counter) => counter.available < (counter.dimension === "remainingRequests" ? 1 : demandTokens(tokens)));
+  denied(counters3, tokens) {
+    const insufficient = counters3.find((counter) => counter.available < (counter.dimension === "remainingRequests" ? 1 : demandTokens(tokens)));
     return insufficient && "Credito insufficiente dopo le prenotazioni del coordinator (" + dimensions.find(([k]) => k === insufficient.dimension)[2] + "). Attendi il ripristino della quota o scegli un account autorizzato.";
   }
   check(account, quota, tokens, exclude = "") {
@@ -11290,8 +11912,8 @@ function accountsForModel(catalog, anchor, visible, scope = "provider") {
 }
 function spendableQuota(quota, credit) {
   if (quota.source !== "observed" || !credit?.length) return quota.remaining;
-  const counters2 = credit.filter((c) => quota.unit === "requests" ? c.dimension === "remainingRequests" : quota.unit === "tokens" && c.dimension !== "remainingRequests");
-  return counters2.length ? Math.min(...counters2.map((c) => c.available)) : quota.remaining;
+  const counters3 = credit.filter((c) => quota.unit === "requests" ? c.dimension === "remainingRequests" : quota.unit === "tokens" && c.dimension !== "remainingRequests");
+  return counters3.length ? Math.min(...counters3.map((c) => c.available)) : quota.remaining;
 }
 function rankModelAccounts(choices, availabilityRank) {
   const at = Date.now();
@@ -11327,7 +11949,7 @@ function rankModelAccounts(choices, availabilityRank) {
 
 // src/config.ts
 import { readFileSync } from "node:fs";
-import path17 from "node:path";
+import path18 from "node:path";
 
 // src/route-cost.ts
 function validateRouteCostEstimate(value2) {
@@ -11482,8 +12104,18 @@ function loadConfig(file) {
     g.capacity = integer2(g.capacity, 1, 1, 64);
     assert(g.nodeIds.every((n) => nodes.has(n)), 400, "CONFIG", "Nodo risorsa sconosciuto.");
   }
+  if (cfg.serverInfrastructure !== void 0) {
+    const policies = Object.entries(object(cfg.serverInfrastructure));
+    assert(policies.length <= 200 && policies.every(([id2]) => /^srv_[a-zA-Z0-9_-]{1,115}$/u.test(id2)), 400, "CONFIG", "Server per diagnostica non valido.");
+    for (const entry of Object.values(cfg.serverInfrastructure)) {
+      assert(Object.keys(object(entry)).length === 2 && typeof entry.targetId === "string" && /^ssh_[a-f0-9]{24}$/u.test(entry.targetId), 400, "CONFIG", "Target gestito non valido.");
+      validateInfrastructurePolicy(entry.policy);
+    }
+  }
   for (const t of cfg.targets) {
-    assert(["local", "ssh"].includes(t.kind) && path17.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
+    if (t.infrastructure !== void 0) validateInfrastructurePolicy(t.infrastructure);
+    if (t.infrastructureServerId !== void 0) str(t.infrastructureServerId, "Server per diagnostica", 140);
+    assert(["local", "ssh"].includes(t.kind) && path18.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, "CONFIG", "Target non valido.");
     assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, "CONFIG", "Ricette non valide.");
     unique(t.commands);
     for (const c of t.commands) {
@@ -11492,7 +12124,7 @@ function loadConfig(file) {
     if (t.kind === "ssh") str(t.sshHost, "SSH host", 200);
     if (t.resourceMachineId !== void 0) str(t.resourceMachineId, "Identit\xE0 macchina risorsa", 300);
     if (t.runnerGeneration !== void 0) t.runnerGeneration = integer2(t.runnerGeneration, 1, 1, Number.MAX_SAFE_INTEGER);
-    if (t.runnerStateDirectory !== void 0) assert(path17.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
+    if (t.runnerStateDirectory !== void 0) assert(path18.isAbsolute(t.runnerStateDirectory), 400, "CONFIG", "La directory delle ricevute runner deve essere assoluta.");
     if (t.workspaceSubdirectoriesOnly !== void 0) assert(typeof t.workspaceSubdirectoriesOnly === "boolean", 400, "CONFIG", "workspaceSubdirectoriesOnly deve essere booleano.");
     for (const recipe2 of t.deployments ?? []) {
       if (recipe2.artifact) assert(recipe2.artifact.mode === "snapshot", 400, "CONFIG", "Modalit\xE0 artefatto non supportata.");
@@ -11518,7 +12150,7 @@ function loadConfig(file) {
       const directory = str(profile2.directory, "Directory Claude Code", 4096);
       const identityHash = str(profile2.identityHash, "Identit\xE0 Claude Code", 64);
       assert(
-        p.kind === "claude-cli" && p.tag === "cloud" && p.sharedAccount === false && !p.secretEnv && !p.env && !p.args && typeof p.command === "string" && path17.isAbsolute(p.command) && !p.baseUrl && !p.activation && !p.residency && !p.loadProbe && path17.isAbsolute(directory) && /^[a-f0-9]{64}$/u.test(identityHash) && profile2.extraUsageDisabled === true && !claudeIdentities.has(identityHash),
+        p.kind === "claude-cli" && p.tag === "cloud" && p.sharedAccount === false && !p.secretEnv && !p.env && !p.args && typeof p.command === "string" && path18.isAbsolute(p.command) && !p.baseUrl && !p.activation && !p.residency && !p.loadProbe && path18.isAbsolute(directory) && /^[a-f0-9]{64}$/u.test(identityHash) && profile2.extraUsageDisabled === true && !claudeIdentities.has(identityHash),
         400,
         "CONFIG",
         "Claude Code personale richiede un solo profilo nativo privato per identit\xE0, con utilizzo extra disattivato."
@@ -11530,7 +12162,7 @@ function loadConfig(file) {
     if (p.baseUrl)
       p.baseUrl = endpoint2(p.baseUrl);
     for (const model of p.models ?? []) if (model.aliases !== void 0)
-      model.aliases = textList(model.aliases, 64).map((alias) => str(alias, "Alias modello", 200));
+      model.aliases = textList(model.aliases, 64).map((alias2) => str(alias2, "Alias modello", 200));
     for (const model of p.models ?? []) if (model.harnessToolTransport !== void 0) {
       assert(["native", "json-proposals"].includes(model.harnessToolTransport), 400, "CONFIG", "Trasporto strumenti harness non valido.");
       assert(
@@ -11602,9 +12234,9 @@ function routeResources(model, config2) {
 }
 
 // src/routing/candidate-order.ts
-function orderCandidates(candidates, request, availability, isResident) {
+function orderCandidates(candidates, request2, availability, isResident) {
   let eligible = [...candidates];
-  const { family, strategy } = request;
+  const { family, strategy } = request2;
   if (family) {
     eligible = rankModelAccounts(eligible, (candidate) => {
       const status2 = availability(candidate);
@@ -11616,12 +12248,12 @@ function orderCandidates(candidates, request, availability, isResident) {
       return status2 === "available" ? 0 : status2 === "unknown" ? 1 : 2;
     };
     eligible.sort((a, b) => rank(a) - rank(b));
-    const optimization = request.optimization;
+    const optimization = request2.optimization;
     if (optimization === "least-cost" || optimization === "fastest") {
       const measured = /* @__PURE__ */ new Map();
       for (const [index, entry] of eligible.entries()) {
         const resident = isResident(entry);
-        entry.estimate = estimateRoute(entry.route.routingEstimate, optimization, request.inputTokensEstimate ?? 4096, request.outputTokensEstimate ?? 1024, resident);
+        entry.estimate = estimateRoute(entry.route.routingEstimate, optimization, request2.inputTokensEstimate ?? 4096, request2.outputTokensEstimate ?? 1024, resident);
         if (!entry.estimate) continue;
         const key2 = JSON.stringify([rank(entry), optimization === "least-cost" ? entry.estimate.currency : "time"]);
         const group = measured.get(key2) ?? [];
@@ -11654,8 +12286,8 @@ function orderCandidates(candidates, request, availability, isResident) {
         eligible[item.index] = byBudget[i].entry;
       });
     }
-    if (request.preferAvailableRouteId && (!optimization || optimization === "ordered")) {
-      const preferred = eligible.findIndex((candidate) => candidate.route.id === request.preferAvailableRouteId && rank(candidate) < 2);
+    if (request2.preferAvailableRouteId && (!optimization || optimization === "ordered")) {
+      const preferred = eligible.findIndex((candidate) => candidate.route.id === request2.preferAvailableRouteId && rank(candidate) < 2);
       if (preferred > 0) eligible.unshift(...eligible.splice(preferred, 1));
     }
   }
@@ -11694,7 +12326,7 @@ function checkAutonomousResidency(candidates, catalog, signal, deadline) {
 }
 
 // src/routing.ts
-import { setTimeout as delay2 } from "node:timers/promises";
+import { setTimeout as delay3 } from "node:timers/promises";
 
 // src/quota-lease.ts
 function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access4 = {}) {
@@ -11751,8 +12383,8 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
       throw accessError ?? error;
     }
     catalog.store.transaction(() => {
-      const usage2 = result2.usage;
-      credits.settle(attempt, false, usage2 ? usage2.inputTokens + usage2.outputTokens : result2.inputTokens);
+      const usage3 = result2.usage;
+      credits.settle(attempt, false, usage3 ? usage3.inputTokens + usage3.outputTokens : result2.inputTokens);
       if (result2.quota) record3(result2.quota);
       catalog.succeeded(account);
     });
@@ -11982,37 +12614,37 @@ var RouteRouter = class {
   availability(user, options = {}, models = this.catalog.models(user)) {
     return models.map((route) => this.describe(this.candidate(user, route, options)));
   }
-  async reserve(request) {
-    const { signal } = request;
+  async reserve(request2) {
+    const { signal } = request2;
     signal.throwIfAborted();
-    const strategy = request.strategy ?? "pinned";
+    const strategy = request2.strategy ?? "pinned";
     if (!["auto", "pinned"].includes(strategy)) throw new AppError(400, "ROUTING", "Strategia di routing non valida.");
-    if (request.minimumContextTokens !== void 0 && (!Number.isSafeInteger(request.minimumContextTokens) || request.minimumContextTokens < 0))
+    if (request2.minimumContextTokens !== void 0 && (!Number.isSafeInteger(request2.minimumContextTokens) || request2.minimumContextTokens < 0))
       throw new AppError(400, "CONTEXT", "Dimensione del contesto non valida.");
-    if ((request.alternativeRouteIds?.length ?? 0) > 32) throw new AppError(400, "ROUTING", "Troppe alternative di routing.");
-    if (request.optimization !== void 0 && !["ordered", "least-cost", "fastest"].includes(request.optimization)) throw new AppError(400, "ROUTING", "Ottimizzazione non valida.");
-    for (const [value2, maximum] of [[request.inputTokensEstimate, 1e7], [request.outputTokensEstimate, 1e6], [request.minimumQualityTier, 10]])
+    if ((request2.alternativeRouteIds?.length ?? 0) > 32) throw new AppError(400, "ROUTING", "Troppe alternative di routing.");
+    if (request2.optimization !== void 0 && !["ordered", "least-cost", "fastest"].includes(request2.optimization)) throw new AppError(400, "ROUTING", "Ottimizzazione non valida.");
+    for (const [value2, maximum] of [[request2.inputTokensEstimate, 1e7], [request2.outputTokensEstimate, 1e6], [request2.minimumQualityTier, 10]])
       if (value2 !== void 0 && (!Number.isSafeInteger(value2) || value2 < 0 || value2 > maximum)) throw new AppError(400, "ROUTING", "Stima o livello del routing non valido.");
-    const maxWaitMs = request.maxWaitMs ?? (request.purpose === "chat" ? 8e3 : 3e4);
+    const maxWaitMs = request2.maxWaitMs ?? (request2.purpose === "chat" ? 8e3 : 3e4);
     if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 3e5) throw new AppError(400, "ROUTING", "Attesa massima non valida.");
     const started = Date.now();
-    const family = request.accountSelection === "same-model";
-    if (family && (strategy !== "auto" || request.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
-    const automaticSwitch = request.automaticSwitch ?? (strategy === "auto" && !family);
-    const ids = [.../* @__PURE__ */ new Set([request.preferredRouteId, ...strategy === "auto" ? request.alternativeRouteIds ?? [] : []])];
+    const family = request2.accountSelection === "same-model";
+    if (family && (strategy !== "auto" || request2.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
+    const automaticSwitch = request2.automaticSwitch ?? (strategy === "auto" && !family);
+    const ids = [.../* @__PURE__ */ new Set([request2.preferredRouteId, ...strategy === "auto" ? request2.alternativeRouteIds ?? [] : []])];
     const options = {
-      ...request,
-      nativeAllowed: request.nativeAllowed ?? false,
-      accessAccountRotation: strategy === "auto" || family || !!request.alternativeRouteIds?.length
+      ...request2,
+      nativeAllowed: request2.nativeAllowed ?? false,
+      accessAccountRotation: strategy === "auto" || family || !!request2.alternativeRouteIds?.length
     };
     let lastFailure;
     let requireFullPreflight = false;
     const excluded2 = /* @__PURE__ */ new Set();
-    const order = (entries2) => orderCandidates(entries2, {
-      ...request,
+    const order = (entries3) => orderCandidates(entries3, {
+      ...request2,
       strategy,
       family,
-      preferAvailableRouteId: request.preferPrimaryWhenFree ? request.preferredRouteId : void 0
+      preferAvailableRouteId: request2.preferPrimaryWhenFree ? request2.preferredRouteId : void 0
     }, (candidate) => this.describe(candidate).status, (entry) => {
       const configured = this.catalog.config.providers.find((provider) => provider.id === entry.provider.id);
       const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
@@ -12021,10 +12653,10 @@ var RouteRouter = class {
     const needsResidency = (candidate) => this.catalog.config.providers.some((provider) => provider.id === candidate.provider.id && provider.residency && provider.activation);
     while (true) {
       signal.throwIfAborted();
-      let user = this.currentActor(request.user.id);
+      let user = this.currentActor(request2.user.id);
       const visible = new Map(this.catalog.models(user).map((route) => [route.id, route]));
-      const original = visible.get(request.originalRouteId ?? request.preferredRouteId);
-      if (!original || !visible.has(request.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
+      const original = visible.get(request2.originalRouteId ?? request2.preferredRouteId);
+      if (!original || !visible.has(request2.preferredRouteId)) throw new AppError(404, "NOT_FOUND", "Modello non disponibile.");
       const originalAccount = this.catalog.store.require("account", original.accountId);
       this.catalog.assertAccessAvailable(originalAccount);
       const originalProvider = this.catalog.store.require("provider", original.providerId);
@@ -12045,10 +12677,10 @@ var RouteRouter = class {
         { includedUsageOnly: this.catalog.config.includedUsageOnly, isolatedMissionAllowed: isolatedMission }
       );
       if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
-      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request.familyScope).map((route) => route.id) : ids;
+      const allowedIds = family ? accountsForModel(this.catalog, original, visible.values(), request2.familyScope).map((route) => route.id) : ids;
       let candidates = allowedIds.flatMap((id2) => {
         const route = visible.get(id2);
-        if (!route || request.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
+        if (!route || request2.excludedAccountIds?.has(route.accountId) || excluded2.has(id2) || !compatibleModelProfile(original, route)) return [];
         return [this.candidate(user, route, options, true)];
       });
       const immediate = candidates.some((candidate) => {
@@ -12060,7 +12692,7 @@ var RouteRouter = class {
       if (reconciliation) {
         await reconciliation;
         signal.throwIfAborted();
-        user = this.currentActor(request.user.id);
+        user = this.currentActor(request2.user.id);
         candidates = candidates.map((candidate) => this.candidate(user, this.catalog.store.require("model", candidate.route.id), options, true));
       }
       let eligible = order(candidates.filter((candidate) => !candidate.unavailable));
@@ -12073,17 +12705,17 @@ var RouteRouter = class {
       }
       eligible = immediateOnly ? [preferred] : order(candidates.filter((candidate) => !candidate.unavailable));
       if (!eligible.length) {
-        const issue = candidates.find((c) => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
-        if (request.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
+        const issue = candidates.find((c) => c.route.id === request2.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
+        if (request2.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
           const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
           try {
-            request.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
+            request2.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
           } catch {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
           try {
-            await delay2(Math.min(250, remaining), void 0, { signal: bounded2 });
+            await delay3(Math.min(250, remaining), void 0, { signal: bounded2 });
             await this.catalog.loadMonitor.sampleNow(waiting.filter((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY").flatMap((candidate) => this.relatedLoadTargets(candidate.provider.id, candidate.groups)), bounded2);
           } catch (error) {
             signal.throwIfAborted();
@@ -12097,10 +12729,10 @@ var RouteRouter = class {
       let lease;
       try {
         lease = await this.catalog.scheduler.acquireAny(eligible.map((candidate) => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
-          scope: { userId: request.user.id, projectId: request.projectId },
-          priority: request.priority ?? (request.purpose === "chat" ? "interactive" : "normal"),
+          scope: { userId: request2.user.id, projectId: request2.projectId },
+          priority: request2.priority ?? (request2.purpose === "chat" ? "interactive" : "normal"),
           maxWaitMs: immediateOnly ? 0 : Math.max(0, maxWaitMs - (Date.now() - started)),
-          onQueued: request.onQueued
+          onQueued: request2.onQueued
         });
       } catch (error) {
         if (!signal.aborted && immediateOnly && error instanceof AppError && error.code === "QUEUE_TIMEOUT") {
@@ -12111,18 +12743,18 @@ var RouteRouter = class {
       }
       try {
         signal.throwIfAborted();
-        user = this.currentActor(request.user.id);
+        user = this.currentActor(request2.user.id);
         const current = this.catalog.store.require("model", lease.choiceId);
         let candidate = this.candidate(user, current, options);
         const reconciliation2 = this.reconcile([candidate], signal, maxWaitMs - (Date.now() - started));
         if (reconciliation2) {
           await reconciliation2;
           signal.throwIfAborted();
-          user = this.currentActor(request.user.id);
+          user = this.currentActor(request2.user.id);
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
         if (candidate.unavailable) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
-        if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
+        if (family && !accountsForModel(this.catalog, original, [candidate.route], request2.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
           lease.release();
@@ -12132,14 +12764,14 @@ var RouteRouter = class {
         }
         const mission = this.permitsIsolatedMission(user, candidate.provider, candidate.account, options);
         const resolved = this.catalog.resolve(user, lease.choiceId, { isolatedMission: mission });
-        const switched = lease.choiceId !== request.preferredRouteId;
+        const switched = lease.choiceId !== request2.preferredRouteId;
         const estimate = eligible.find((item) => item.route.id === lease.choiceId)?.estimate;
         const credit = reserveQuotaAttempt(
           this.catalog,
           user.id,
           candidate.account,
           current.id,
-          request.creditTokens ?? 1,
+          request2.creditTokens ?? 1,
           signal,
           {
             use: options.accessUse,
@@ -12165,7 +12797,7 @@ var RouteRouter = class {
             }
           },
           ...family ? { accountDecision: { accountId: candidate.account.id, quota: routeQuotaSignal(candidate.account, candidate.route, Date.now(), { provider: candidate.provider }), priority: candidate.route.accountRouting?.priority ?? 50 } } : {},
-          requestedRouteId: request.preferredRouteId,
+          requestedRouteId: request2.preferredRouteId,
           chosenRouteId: lease.choiceId,
           switched,
           waitMs: Math.max(0, Date.now() - started),
@@ -12175,7 +12807,7 @@ var RouteRouter = class {
       } catch (error) {
         lease.release();
         if (signal.aborted) throw error;
-        if (request.waitForExternal && error instanceof AppError && error.code === "EXTERNAL_BUSY" && Date.now() - started < maxWaitMs) continue;
+        if (request2.waitForExternal && error instanceof AppError && error.code === "EXTERNAL_BUSY" && Date.now() - started < maxWaitMs) continue;
         if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "QUOTA_RESERVE", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "READ_ONLY_UNSUPPORTED", "QUALITY_TIER", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
         lastFailure = error;
         excluded2.add(lease.choiceId);
@@ -12597,13 +13229,13 @@ var Catalog = class {
       includedUsageOnly: this.config.includedUsageOnly
     };
     if (p.kind === "codex") {
-      const dir = privateRuntimeDirectory(path18.join(this.store.directory, "accounts", a.id));
+      const dir = privateRuntimeDirectory(path19.join(this.store.directory, "accounts", a.id));
       connection.env = { ...connection.env, CODEX_HOME: dir };
       if (connection.includedUsageOnly) connection.codexNoReloadIdentity = this.config.codexNoReloadProfiles?.[a.id];
       connection.codexExtraCreditsIdentity = this.codexExtraCreditsIdentity(p, a);
     }
     if (p.kind === "antigravity" && a.nativeProfile === "isolated") {
-      return bindAntigravityProfile(connection, path18.join(this.store.directory, "accounts", a.id, "antigravity"));
+      return bindAntigravityProfile(connection, path19.join(this.store.directory, "accounts", a.id, "antigravity"));
     }
     const claude = this.claudePersonalProfile(p);
     if (claude && !this.subscriptionDispatchDenial(p, a)) {
@@ -12733,13 +13365,13 @@ var Catalog = class {
     const attempt = { at: Date.now() };
     this.antigravityUsageAttempts.set(account.id, attempt);
     const order = this.credits.sampling();
-    const check = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12e3)])).catch(() => ({ state: "unknown" }));
+    const check2 = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12e3)])).catch(() => ({ state: "unknown" }));
     signal.throwIfAborted();
     const current = this.store.get("account", account.id);
     const owner = current && this.store.get("user", current.ownerId);
     if (this.antigravityUsageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== "isolated" || !this.store.get("provider", provider.id)?.enabled || !owner || !["admin", "operator"].includes(owner.role) || !this.canUseAccount(owner, current)) return { state: "unknown" };
-    if (check.state === "quota-observed") this.quota(current, check.quota, order);
-    return check;
+    if (check2.state === "quota-observed") this.quota(current, check2.quota, order);
+    return check2;
   }
   /** Inspect at most one account per tick without activating engines or signing in. */
   async refreshDueAccount(signal) {
@@ -12769,8 +13401,8 @@ var Catalog = class {
       try {
         if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
         if (readUsage) {
-          const check = await this.observeAntigravityUsage(provider, account, signal);
-          return check.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
+          const check2 = await this.observeAntigravityUsage(provider, account, signal);
+          return check2.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
         }
         const result2 = await this.discover(owner, account.id, signal, true);
         return result2.standby ? void 0 : result2.account;
@@ -13090,11 +13722,11 @@ function object4(value2) {
   assert(value2 !== null && typeof value2 === "object" && !Array.isArray(value2), 400, "GATEWAY_IMPORT", "Formato JSON dell\u2019importazione non valido.");
   return value2;
 }
-function read(path23, kind) {
+function read(path24, kind) {
   try {
-    const file = statSync(path23);
+    const file = statSync(path24);
     assert(file.isFile() && file.size <= 16 * 1024 * 1024, 400, "GATEWAY_IMPORT", "File di importazione non valido.");
-    const raw = readFileSync2(path23, "utf8");
+    const raw = readFileSync2(path24, "utf8");
     return { data: object4(JSON.parse(raw)), digest: hash(raw) };
   } catch {
     throw new AppError(400, "GATEWAY_IMPORT", `File ${kind} non leggibile o non valido.`);
@@ -13131,11 +13763,11 @@ function assignments(data) {
   }
   return keys;
 }
-function counts(data, fields) {
+function counts(data, fields2) {
   const source = data === void 0 ? {} : object4(data);
-  return Object.fromEntries(fields.flatMap((field) => Number.isSafeInteger(source[field]) && Number(source[field]) >= 0 ? [[field, Number(source[field])]] : []));
+  return Object.fromEntries(fields2.flatMap((field) => Number.isSafeInteger(source[field]) && Number(source[field]) >= 0 ? [[field, Number(source[field])]] : []));
 }
-function usage(data) {
+function usage2(data) {
   const totals = counts(data.totals, ["total_tokens", "total_requests", "deepseek_tokens", "qwen_tokens"]);
   const daily = object4(data.daily_tokens ?? {});
   const days = Object.fromEntries(Object.keys(daily).sort().flatMap((day) => {
@@ -13165,7 +13797,7 @@ function importGateway(options) {
   const stats = statsPath ? read(statsPath, "statistiche") : void 0;
   const usageOwner = usageOwnerId ? principals.get(usageOwnerId) : void 0;
   assert(!usageOwnerId || usageOwner?.role === "admin", 400, "GATEWAY_IMPORT", "Lo storico aggregato deve essere assegnato a un amministratore esistente.");
-  const importedUsage = stats && usageOwner ? usage(stats.data) : void 0;
+  const importedUsage = stats && usageOwner ? usage2(stats.data) : void 0;
   return store.transaction(() => {
     const byOwner = /* @__PURE__ */ new Map();
     let unmapped = 0;
@@ -13181,16 +13813,16 @@ function importGateway(options) {
       byOwner.set(legacy, tally);
       const existing = find.get(digest2);
       const id2 = "legacy_gateway_auth_" + digest2;
-      const receipt = store.get("legacy-gateway-key", id2);
+      const receipt2 = store.get("legacy-gateway-key", id2);
       assert(!existing || existing.kind === "key" && existing.user_id === ownerId, 409, "GATEWAY_IMPORT_CONFLICT", "Una chiave appartiene gi\xE0 a un\u2019identit\xE0 o sessione diversa.");
-      assert(!receipt || receipt.ownerId === ownerId, 409, "GATEWAY_IMPORT_CONFLICT", "Una precedente importazione assegna una chiave a un altro utente.");
+      assert(!receipt2 || receipt2.ownerId === ownerId, 409, "GATEWAY_IMPORT_CONFLICT", "Una precedente importazione assegna una chiave a un altro utente.");
       if (existing) tally.existing++;
-      else if (receipt) tally.revoked++;
+      else if (receipt2) tally.revoked++;
       else {
         tally.imported++;
         if (apply) insert.run(digest2, ownerId);
       }
-      if (apply && !receipt) store.put("legacy-gateway-key", { id: id2, ownerId, sourceOwner: legacy, importedAt: now() });
+      if (apply && !receipt2) store.put("legacy-gateway-key", { id: id2, ownerId, sourceOwner: legacy, importedAt: now() });
     }
     let historicalUsage;
     if (stats && usageOwner && importedUsage) {
@@ -13213,7 +13845,7 @@ function importGateway(options) {
 
 // src/migration.ts
 import { lstatSync as lstatSync3, realpathSync as realpathSync2, statSync as statSync2 } from "node:fs";
-import path19 from "node:path";
+import path20 from "node:path";
 import { DatabaseSync } from "node:sqlite";
 var MAX_BODY = 12 * 1024 * 1024;
 var MAX_MESSAGES = 4096;
@@ -13229,16 +13861,16 @@ function label2(value2, fallback, max = 200) {
   return typeof value2 === "string" && value2.trim() ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, max) : fallback;
 }
 function legacyMetrics(value2) {
-  const data = object5(value2), usage2 = object5(data.usage), timing = object5(data.timing), context = object5(data.context), sources = object5(data.sources);
+  const data = object5(value2), usage3 = object5(data.usage), timing = object5(data.timing), context = object5(data.context), sources = object5(data.sources);
   const result2 = { source: "legacy-reported" };
   const copy = (key2, value3, integer3 = false) => {
     const n = integer3 ? count5(value3) : finite(value3);
     if (n !== void 0) result2[key2] = n;
   };
-  copy("inputTokens", usage2.input_tokens ?? data.inputTokens, true);
-  copy("outputTokens", usage2.output_tokens ?? data.outputTokens, true);
-  copy("cachedInputTokens", usage2.cached_input_tokens ?? data.cachedInputTokens, true);
-  copy("totalTokens", usage2.total_tokens ?? data.totalTokens, true);
+  copy("inputTokens", usage3.input_tokens ?? data.inputTokens, true);
+  copy("outputTokens", usage3.output_tokens ?? data.outputTokens, true);
+  copy("cachedInputTokens", usage3.cached_input_tokens ?? data.cachedInputTokens, true);
+  copy("totalTokens", usage3.total_tokens ?? data.totalTokens, true);
   copy("ttftMs", timing.ttft_ms ?? data.ttftMs);
   copy("durationMs", timing.total_ms ?? data.durationMs);
   copy("decodeTokensPerSecond", timing.decode_tokens_per_second ?? data.decodeTokensPerSecond);
@@ -13319,10 +13951,10 @@ function importLegacy(options) {
   const actualOwner = store.require("user", options.owner.id);
   assert(actualOwner.role !== "viewer", 403, "FORBIDDEN", "Importazione non consentita al profilo lettore.");
   store.projectFor(actualOwner, projectId);
-  const requested = path19.resolve(str(options.databasePath, "Database legacy", 8e3));
+  const requested = path20.resolve(str(options.databasePath, "Database legacy", 8e3));
   const info = lstatSync3(requested);
   assert(info.isFile() && !info.isSymbolicLink(), 400, "LEGACY_DATABASE", "Seleziona un database legacy regolare, non un collegamento.");
-  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path19.join(store.directory, "control.sqlite"));
+  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path20.join(store.directory, "control.sqlite"));
   const destination = statSync2(destinationPath);
   assert(!(info.dev === destination.dev && info.ino === destination.ino), 400, "LEGACY_DATABASE", "Il database sorgente deve essere distinto dal database di destinazione.");
   const source = new DatabaseSync(sourcePath, { readOnly: true, allowExtension: false });
@@ -13363,13 +13995,13 @@ function importLegacy(options) {
         continue;
       }
       const contentHash = hash(JSON.stringify(normalized.conversation));
-      const receipt = store.get("migration", receiptId);
+      const receipt2 = store.get("migration", receiptId);
       const existing = store.db.prepare("SELECT kind,owner,project FROM entities WHERE id=?").get(normalized.conversation.id);
-      if (receipt || existing) {
+      if (receipt2 || existing) {
         result2.skipped++;
-        if (receipt && receipt.contentHash !== contentHash) addWarning("changed_source");
-        if (!receipt || existing && (existing.kind !== "conversation" || existing.owner !== actualOwner.id || existing.project !== projectId)) addWarning("destination_conflict");
-        if (receipt && !existing) addWarning("removed_destination");
+        if (receipt2 && receipt2.contentHash !== contentHash) addWarning("changed_source");
+        if (!receipt2 || existing && (existing.kind !== "conversation" || existing.owner !== actualOwner.id || existing.project !== projectId)) addWarning("destination_conflict");
+        if (receipt2 && !existing) addWarning("removed_destination");
         continue;
       }
       const saved = { id: receiptId, ownerId: actualOwner.id, projectId, conversationId: normalized.conversation.id, source: "yed1z-portal-0.2", sourceOwner: legacyOwner, sourceConversationId: sourceId, contentHash, importedAt: now() };
@@ -13431,7 +14063,7 @@ async function probeInference(connection, options) {
 }
 
 // src/project-workspaces.ts
-import path20 from "node:path";
+import path21 from "node:path";
 
 // src/project-access.ts
 function canSeeProject(user, project) {
@@ -13445,7 +14077,7 @@ function personalArea(ownerId) {
   return personalRoot + "/" + ownerId;
 }
 function describeWorkspace(project) {
-  const targetId = project.targetId, relative = path20.posix.normalize(project.workspace || ".");
+  const targetId = project.targetId, relative = path21.posix.normalize(project.workspace || ".");
   const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + "/");
   const folder = targetId ? personal ? personalArea(project.ownerId) : relative : void 0;
   return {
@@ -13473,7 +14105,7 @@ function bindProjectWorkspace(user, project, input, previous) {
   } else if (!specified) {
     project.workspace = safeProjectDirectory(project);
   }
-  const normalized = (value2) => path20.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
+  const normalized = (value2) => path21.posix.normalize(value2 || ".").replace(/\/$/u, "") || ".";
   const relative = normalized(project.workspace);
   const unchanged = sameTarget && relative === normalized(previous?.workspace);
   if (!unchanged) {
@@ -13496,7 +14128,7 @@ function bindProjectWorkspace(user, project, input, previous) {
 // src/store.ts
 import { DatabaseSync as DatabaseSync2, backup } from "node:sqlite";
 import { chmodSync, closeSync as closeSync2, existsSync, mkdirSync as mkdirSync2, openSync as openSync2, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
-import path21 from "node:path";
+import path22 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 
@@ -13545,54 +14177,55 @@ function checkpointDraft(history2) {
 
 // src/run-access.ts
 var key = (runId) => "run-access_" + runId;
-function access3(store, run) {
-  return store.get("run-access", key(run.id)) ?? {
-    id: key(run.id),
-    ownerId: run.ownerId,
-    projectId: run.projectId,
-    runId: run.id,
+function access3(store, run2) {
+  return store.get("run-access", key(run2.id)) ?? {
+    id: key(run2.id),
+    ownerId: run2.ownerId,
+    projectId: run2.projectId,
+    runId: run2.id,
     revision: 0,
     grants: [],
-    updatedAt: run.createdAt
+    updatedAt: run2.createdAt
   };
 }
-function canRunAccess(store, actor, run, capability) {
+function canRunAccess(store, actor, run2, capability) {
   const user = store.get("user", actor.id);
   if (!user || user.id === "guest") return false;
   let project;
   try {
-    project = store.projectFor(user, run.projectId);
+    project = store.projectFor(user, run2.projectId);
   } catch {
     return false;
   }
   if (capability !== "view" && user.role === "viewer") return false;
-  if ((capability === "approve" || capability === "release" || capability === "steer" && run.mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
-  if (run.ownerId === user.id) return true;
+  if ((capability === "approve" || capability === "release" || capability === "steer" && run2.mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
+  if (run2.ownerId === user.id) return true;
+  if (run2.infrastructurePrivate) return false;
   if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
-  return access3(store, run).grants.some((grant) => grant.userId === user.id && grant.capabilities.includes(capability));
+  return access3(store, run2).grants.some((grant) => grant.userId === user.id && grant.capabilities.includes(capability));
 }
-function assertRunAccess(store, user, run, capability) {
-  assert(canRunAccess(store, user, run, "view"), 404, "NOT_FOUND", "Missione non disponibile.");
-  assert(canRunAccess(store, user, run, capability), 403, "RUN_PERMISSION", "Questo intervento richiede una delega esplicita del titolare della missione.");
+function assertRunAccess(store, user, run2, capability) {
+  assert(canRunAccess(store, user, run2, "view"), 404, "NOT_FOUND", "Missione non disponibile.");
+  assert(canRunAccess(store, user, run2, capability), 403, "RUN_PERMISSION", "Questo intervento richiede una delega esplicita del titolare della missione.");
 }
 function accessibleRun(store, user, runId, capability = "view") {
-  const run = store.require("run", runId);
-  assertRunAccess(store, user, run, capability);
-  return run;
+  const run2 = store.require("run", runId);
+  assertRunAccess(store, user, run2, capability);
+  return run2;
 }
 
 // src/execution/editor-outcome.ts
-function confirmedEditorStop(entries2, targetId, workspace, operationId) {
-  if (!targetId?.startsWith("editor:") || !operationId || !entries2) return;
-  const processes = entries2.filter((entry) => entry.kind === "process" || entry.timedOut || entry.cancelled);
-  const [receipt] = processes;
-  if (processes.length !== 1 || receipt?.kind !== "process" || receipt.nativeStopConfirmed !== true || !(receipt.timedOut === true || receipt.cancelled === true) || receipt.operationId !== operationId || receipt.targetId !== targetId || receipt.workspace !== (workspace || ".") || !receipt.terminal?.command || !receipt.terminal.cwd || receipt.terminal.exitCode !== receipt.exitCode || !(Date.parse(receipt.finishedAt) >= Date.parse(receipt.startedAt))) return;
-  return receipt;
+function confirmedEditorStop(entries3, targetId, workspace, operationId) {
+  if (!targetId?.startsWith("editor:") || !operationId || !entries3) return;
+  const processes = entries3.filter((entry) => entry.kind === "process" || entry.timedOut || entry.cancelled);
+  const [receipt2] = processes;
+  if (processes.length !== 1 || receipt2?.kind !== "process" || receipt2.nativeStopConfirmed !== true || !(receipt2.timedOut === true || receipt2.cancelled === true) || receipt2.operationId !== operationId || receipt2.targetId !== targetId || receipt2.workspace !== (workspace || ".") || !receipt2.terminal?.command || !receipt2.terminal.cwd || receipt2.terminal.exitCode !== receipt2.exitCode || !(Date.parse(receipt2.finishedAt) >= Date.parse(receipt2.startedAt))) return;
+  return receipt2;
 }
 
 // src/run-presentation.ts
-function contextPresentation(store, user, run, report) {
-  const personal = run.ownerId === user.id;
+function contextPresentation(store, user, run2, report) {
+  const personal = run2.ownerId === user.id;
   let exactAvailable = personal;
   const projected = structuredClone(report);
   projected.sources = projected.sources.map((source) => {
@@ -13602,14 +14235,14 @@ function contextPresentation(store, user, run, report) {
       title = "Cronologia privata del titolare";
     } else if (source.kind === "project-note") {
       const note = store.get(source.id.startsWith("jnote_") ? "journey-note" : "journey-publication", source.id);
-      allowed = note?.projectId === run.projectId;
+      allowed = note?.projectId === run2.projectId;
       title = "Fonte del progetto non pi\xF9 disponibile";
     } else if (source.kind === "memory") {
       const memory = store.get("memory", source.id);
-      allowed = memory?.projectId === run.projectId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project");
+      allowed = memory?.projectId === run2.projectId && memory.status === "approved" && (memory.ownerId === user.id || memory.scope === "project");
     } else if (source.kind === "attachment") {
       const artifact = store.get("artifact", source.id);
-      allowed = artifact?.projectId === run.projectId && (artifact.ownerId === user.id || artifact.ownerId === run.ownerId && artifact.runId === run.id && artifact.kind !== "attachment");
+      allowed = artifact?.projectId === run2.projectId && (artifact.ownerId === user.id || artifact.ownerId === run2.ownerId && artifact.runId === run2.id && artifact.kind !== "attachment");
     }
     if (allowed) return source;
     if (source.included) exactAvailable = false;
@@ -13620,12 +14253,12 @@ function contextPresentation(store, user, run, report) {
   });
   return { report: projected, exactAvailable };
 }
-function presentRun(store, user, run) {
-  const projected = structuredClone(run);
+function presentRun(store, user, run2) {
+  const projected = structuredClone(run2);
   for (const task of projected.tasks ?? []) {
     delete task.thinking;
     delete task.contextDependencies;
-    if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
+    if (task.context) task.context = contextPresentation(store, user, run2, task.context).report;
   }
   return projected;
 }
@@ -13640,11 +14273,11 @@ var Store = class {
   key;
   lock;
   constructor(directory, options = {}) {
-    this.directory = path21.resolve(directory);
+    this.directory = path22.resolve(directory);
     mkdirSync2(this.directory, { recursive: true, mode: 448 });
     chmodSync(this.directory, 448);
     if (options.lock !== false) {
-      this.lock = path21.join(this.directory, "coordinator.lock");
+      this.lock = path22.join(this.directory, "coordinator.lock");
       if (existsSync(this.lock)) {
         const pid = Number(readFileSync3(this.lock, "utf8"));
         let active = true;
@@ -13661,14 +14294,14 @@ var Store = class {
       writeFileSync(fd, String(process.pid));
       closeSync2(fd);
     }
-    const keyPath = path21.join(this.directory, "master.key");
+    const keyPath = path22.join(this.directory, "master.key");
     if (!existsSync(keyPath))
       writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync3(keyPath);
     if (this.key.length !== 32)
       throw new Error("Invalid master.key");
-    const dbPath = path21.join(this.directory, "control.sqlite");
+    const dbPath = path22.join(this.directory, "control.sqlite");
     this.db = new DatabaseSync2(dbPath);
     chmodSync(dbPath, 384);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -13713,13 +14346,13 @@ var Store = class {
   }
   /** Streaming checkpoints write one task rather than the complete team DAG.
    * Journal/approval/tool boundaries still commit the complete canonical run. */
-  checkpointTask(run, task) {
+  checkpointTask(run2, task) {
     if (task.status !== "running" || task.output === void 0 && !task.reasoningStartedAt) return;
     this.put("task-progress", {
       id: "progress_" + task.id,
-      ownerId: run.ownerId,
-      projectId: run.projectId,
-      runId: run.id,
+      ownerId: run2.ownerId,
+      projectId: run2.projectId,
+      runId: run2.id,
       taskId: task.id,
       attempt: task.attempt,
       attemptId: task.attempts?.at(-1)?.id,
@@ -13728,18 +14361,18 @@ var Store = class {
       reasoningSummary: task.reasoningSummary
     });
   }
-  hydrateRun(run) {
-    if (!run.tasks?.some((task) => task.status === "running")) return run;
-    const rows = this.db.prepare("SELECT data FROM entities WHERE kind='task-progress' AND owner=? AND project=? AND json_extract(data,'$.runId')=?").all(run.ownerId, run.projectId, run.id);
+  hydrateRun(run2) {
+    if (!run2.tasks?.some((task) => task.status === "running")) return run2;
+    const rows = this.db.prepare("SELECT data FROM entities WHERE kind='task-progress' AND owner=? AND project=? AND json_extract(data,'$.runId')=?").all(run2.ownerId, run2.projectId, run2.id);
     for (const row of rows) {
       const progress = JSON.parse(String(row.data));
-      const task = run.tasks.find((task2) => task2.id === progress.taskId && task2.status === "running" && task2.attempt === progress.attempt && task2.attempts?.at(-1)?.id === progress.attemptId);
+      const task = run2.tasks.find((task2) => task2.id === progress.taskId && task2.status === "running" && task2.attempt === progress.attempt && task2.attempts?.at(-1)?.id === progress.attemptId);
       if (!task) continue;
       if (progress.output?.startsWith(task.output ?? "")) task.output = progress.output;
       if (progress.reasoningStartedAt) task.reasoningStartedAt = progress.reasoningStartedAt;
       if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
     }
-    return run;
+    return run2;
   }
   get(kind, key2) {
     const row = this.db.prepare("SELECT data FROM entities WHERE kind=? AND id=?").get(kind, key2);
@@ -13866,18 +14499,18 @@ var Store = class {
     return this.db.prepare(`SELECT id,data FROM events WHERE (owner=?${granted}) AND id>? ORDER BY id LIMIT ?`).all(...includeGranted ? [owner, owner, after, limit] : [owner, after, limit]).map((r) => ({ ...JSON.parse(String(r.data)), id: Number(r.id) }));
   }
   /** A UI replay is a page, not the durable retry state for a task. */
-  hasRunEvent(run, type, taskId) {
+  hasRunEvent(run2, type, taskId) {
     return !!this.db.prepare(`SELECT 1 FROM events WHERE owner=? AND run=? AND project=?
             AND json_extract(data,'$.type')=? AND (? IS NULL OR json_extract(data,'$.taskId')=?)
-            LIMIT 1`).get(run.ownerId, run.id, run.projectId, type, taskId ?? null, taskId ?? null);
+            LIMIT 1`).get(run2.ownerId, run2.id, run2.projectId, type, taskId ?? null, taskId ?? null);
   }
   /** Internal observations scoped to one owner and run. The existing run
    * projection index avoids parsing unrelated tool outputs on every round. */
-  evidenceForRun(run, purpose) {
+  evidenceForRun(run2, purpose) {
     const filter = purpose === "web" ? "json_extract(data,'$.title') IN ('search_web','Ricerca sul web','open_web_source')" : "json_extract(data,'$.kind') IN ('test','review','deployment')";
     return this.db.prepare(`SELECT data FROM entities INDEXED BY entities_run_projection
             WHERE kind='evidence' AND json_extract(data,'$.runId')=? AND owner=? AND project=?
-              AND ${filter} ORDER BY updated DESC,id DESC`).all(run.id, run.ownerId, run.projectId).map((row) => JSON.parse(String(row.data)));
+              AND ${filter} ORDER BY updated DESC,id DESC`).all(run2.id, run2.ownerId, run2.projectId).map((row) => JSON.parse(String(row.data)));
   }
   projectFor(user, key2) {
     const p = this.require("project", key2);
@@ -13900,12 +14533,12 @@ var Store = class {
       assert(!options.projectId || conversation.projectId === options.projectId, 404, "NOT_FOUND", "Conversazione non trovata.");
     }
     const page = this.historyPage(user, "run", options);
-    return { ...page, items: page.items.map((run) => presentRun(this, user, run)) };
+    return { ...page, items: page.items.map((run2) => presentRun(this, user, run2)) };
   }
   listEvidence(user, options = {}) {
     if (options.runId) {
-      const run = accessibleRun(this, user, options.runId);
-      assert(!options.projectId || run.projectId === options.projectId, 404, "NOT_FOUND", "Missione non trovata.");
+      const run2 = accessibleRun(this, user, options.runId);
+      assert(!options.projectId || run2.projectId === options.projectId, 404, "NOT_FOUND", "Missione non trovata.");
     }
     return this.historyPage(user, "evidence", options);
   }
@@ -14115,15 +14748,15 @@ var Store = class {
     }
   }
   recordContextManifest(user, input) {
-    const run = this.own(user, "run", input.runId), task = run.tasks.find((task2) => task2.id === input.taskId);
+    const run2 = this.own(user, "run", input.runId), task = run2.tasks.find((task2) => task2.id === input.taskId);
     assert(task, 404, "NOT_FOUND", "Task non trovato.");
     assert(!input.attemptId || task.attempts?.some((attempt) => attempt.id === input.attemptId), 404, "NOT_FOUND", "Tentativo non trovato.");
     const manifest = {
       id: id("ctxm"),
       ownerId: user.id,
-      projectId: run.projectId,
-      conversationId: run.conversationId,
-      runId: run.id,
+      projectId: run2.projectId,
+      conversationId: run2.conversationId,
+      runId: run2.id,
       taskId: task.id,
       attemptId: input.attemptId,
       routeId: input.routeId,
@@ -14140,13 +14773,13 @@ var Store = class {
     return manifest;
   }
   contextManifests(user, runId, options = {}) {
-    const run = accessibleRun(this, user, runId);
-    const personal = run.ownerId === user.id;
+    const run2 = accessibleRun(this, user, runId);
+    const personal = run2.ownerId === user.id;
     const payload = options.includeMessages && personal ? "data" : "json_remove(data,'$.assembledMessages') AS data";
-    const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(run.ownerId, run.projectId, runId);
+    const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(run2.ownerId, run2.projectId, runId);
     return rows.map((row) => {
       const manifest = JSON.parse(String(row.data));
-      const presentation = contextPresentation(this, user, run, manifest.report);
+      const presentation = contextPresentation(this, user, run2, manifest.report);
       manifest.report = presentation.report;
       const accessible = presentation.exactAvailable;
       if (!options.includeMessages || !accessible) delete manifest.assembledMessages;
@@ -14162,17 +14795,17 @@ var Store = class {
       for (const op of this.all("git-operation")) {
         if (op.status === "running") this.put("git-operation", { ...op, status: "uncertain" });
       }
-      for (const run of this.all("run")) {
+      for (const run2 of this.all("run")) {
         let stepsRecovered = false;
-        for (const operation of run.operations ?? []) for (const step of operation.steps ?? []) {
+        for (const operation of run2.operations ?? []) for (const step of operation.steps ?? []) {
           if (step.state !== "running") continue;
           step.state = "uncertain";
           stepsRecovered = true;
         }
-        const pendingGit = run.operations?.filter((operation) => ["promotion", "cleanup"].includes(operation.kind) && ["dispatched", "running"].includes(operation.state)) ?? [];
-        if (pendingGit.length && ["awaiting_release", "succeeded", "failed", "cancelled"].includes(run.status)) {
+        const pendingGit = run2.operations?.filter((operation) => ["promotion", "cleanup"].includes(operation.kind) && ["dispatched", "running"].includes(operation.state)) ?? [];
+        if (pendingGit.length && ["awaiting_release", "succeeded", "failed", "cancelled"].includes(run2.status)) {
           for (const operation of pendingGit) {
-            const task = run.tasks.find((item) => item.id === operation.taskId);
+            const task = run2.tasks.find((item) => item.id === operation.taskId);
             const evidence = task?.evidenceIds.map((key2) => this.get("evidence", key2)).find((item) => item?.details?.operationId === operation.id);
             operation.state = evidence ? evidence.ok ? "succeeded" : "failed" : "uncertain";
             operation.evidenceId = evidence?.id;
@@ -14184,19 +14817,19 @@ var Store = class {
               attempt.finishedAt = operation.finishedAt;
             }
           }
-          if (pendingGit.some((operation) => operation.state === "uncertain")) run.phase = "Operazione Git interrotta \xB7 verifica l\u2019esito e conferma l\u2019arresto dell\u2019esecutore per riconciliare il candidato";
-          run.updatedAt = now();
-          this.put("run", run);
-          recovered.push(run);
+          if (pendingGit.some((operation) => operation.state === "uncertain")) run2.phase = "Operazione Git interrotta \xB7 verifica l\u2019esito e conferma l\u2019arresto dell\u2019esecutore per riconciliare il candidato";
+          run2.updatedAt = now();
+          this.put("run", run2);
+          recovered.push(run2);
           count6++;
           continue;
         }
-        if (["queued", "planning", "executing", "reviewing", "verifying", "deploying"].includes(run.status)) {
-          const wasDeploying = run.status === "deploying";
-          run.status = "interrupted";
-          run.phase = "Coordinator riavviato: controllare evidenze prima di riprendere";
-          run.updatedAt = now();
-          for (const task of run.tasks) {
+        if (["queued", "planning", "executing", "reviewing", "verifying", "deploying"].includes(run2.status)) {
+          const wasDeploying = run2.status === "deploying";
+          run2.status = "interrupted";
+          run2.phase = "Coordinator riavviato: controllare evidenze prima di riprendere";
+          run2.updatedAt = now();
+          for (const task of run2.tasks) {
             if (task.status === "running") {
               task.status = "blocked";
               task.error = "Esito interrotto: nessun replay automatico.";
@@ -14208,12 +14841,12 @@ var Store = class {
               attempt.error = task.error;
             }
           }
-          for (const operation of run.operations ?? []) {
+          for (const operation of run2.operations ?? []) {
             if (!["dispatched", "running", "awaiting_approval"].includes(operation.state)) continue;
-            const task = run.tasks.find((item) => item.id === operation.taskId);
+            const task = run2.tasks.find((item) => item.id === operation.taskId);
             const evidence = task?.evidenceIds.map((key2) => this.get("evidence", key2)).find((item) => item?.details?.operationId === operation.id);
             const execution = evidence?.details?.execution;
-            const stopped = operation.kind === "command" && run.mode === "chat" && evidence?.ok === false && confirmedEditorStop(execution, run.spec?.targetId, run.spec?.workspace, operation.id);
+            const stopped = operation.kind === "command" && run2.mode === "chat" && evidence?.ok === false && confirmedEditorStop(execution, run2.spec?.targetId, run2.spec?.workspace, operation.id);
             const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled) && !execution.some((item) => item.rollback === "succeeded");
             if (evidence && !interrupted) {
               operation.state = evidence.ok ? "succeeded" : evidence.details?.denied ? "denied" : "failed";
@@ -14225,16 +14858,16 @@ var Store = class {
             }
             operation.finishedAt = now();
           }
-          if (run.operations?.some((operation) => operation.state === "uncertain")) {
-            run.phase = "Coordinator riavviato: riconciliare le operazioni incerte";
+          if (run2.operations?.some((operation) => operation.state === "uncertain")) {
+            run2.phase = "Coordinator riavviato: riconciliare le operazioni incerte";
           } else if (wasDeploying) {
-            const release = run.operations?.filter((operation) => operation.kind === "deploy").at(-1);
+            const release = run2.operations?.filter((operation) => operation.kind === "deploy").at(-1);
             const evidence = release?.evidenceId ? this.get("evidence", release.evidenceId) : void 0;
-            const releaseTask = run.tasks.find((task) => task.id === release?.taskId);
+            const releaseTask = run2.tasks.find((task) => task.id === release?.taskId);
             if (release?.state === "succeeded" && evidence?.ok) {
-              run.status = "succeeded";
-              run.phase = "Distribuzione e health check ricostruiti dalle evidenze registrate";
-              run.releasedAt = evidence.createdAt;
+              run2.status = "succeeded";
+              run2.phase = "Distribuzione e health check ricostruiti dalle evidenze registrate";
+              run2.releasedAt = evidence.createdAt;
               if (releaseTask) {
                 releaseTask.status = "succeeded";
                 releaseTask.error = void 0;
@@ -14247,49 +14880,49 @@ var Store = class {
                 }
               }
             } else if (release?.state === "failed") {
-              run.status = "failed";
-              run.phase = "Rilascio fallito: controllare evidenze e rollback";
-            } else if (run.verificationPassed && run.verification) {
-              run.status = "awaiting_release";
-              run.phase = "Rilascio da autorizzare dopo il riavvio";
+              run2.status = "failed";
+              run2.phase = "Rilascio fallito: controllare evidenze e rollback";
+            } else if (run2.verificationPassed && run2.verification) {
+              run2.status = "awaiting_release";
+              run2.phase = "Rilascio da autorizzare dopo il riavvio";
             }
           }
-          if (run.background && !wasDeploying && !run.operations?.some((operation) => operation.state === "uncertain")) {
-            const pending = parkedApprovals.has(run.id);
-            run.background.restartPending = !pending;
+          if (run2.background && !wasDeploying && !run2.operations?.some((operation) => operation.state === "uncertain")) {
+            const pending = parkedApprovals.has(run2.id);
+            run2.background.restartPending = !pending;
             if (pending) {
-              run.status = "paused";
-              run.phase = "In attesa di approvazione";
+              run2.status = "paused";
+              run2.phase = "In attesa di approvazione";
             }
           }
-          this.put("run", run);
-          recovered.push(run);
+          this.put("run", run2);
+          recovered.push(run2);
           count6++;
-          const c = this.get("conversation", run.conversationId);
+          const c = this.get("conversation", run2.conversationId);
           if (c) {
             for (const m of c.messages)
-              if (m.runId === run.id && m.status === "streaming")
+              if (m.runId === run2.id && m.status === "streaming")
                 m.status = "error";
             this.put("conversation", c);
           }
         } else if (stepsRecovered) {
-          run.updatedAt = now();
-          this.put("run", run);
-          recovered.push(run);
+          run2.updatedAt = now();
+          this.put("run", run2);
+          recovered.push(run2);
           count6++;
         }
       }
       for (const a of this.all("approval"))
         if (a.status === "pending") {
-          const run = a.parkedOperationDigest && this.get("run", a.runId);
-          if (run && run.background && ["paused", "interrupted"].includes(run.status) && Date.parse(a.expiresAt) > Date.now()) continue;
+          const run2 = a.parkedOperationDigest && this.get("run", a.runId);
+          if (run2 && run2.background && ["paused", "interrupted"].includes(run2.status) && Date.parse(a.expiresAt) > Date.now()) continue;
           a.status = "expired";
           a.decidedAt = now();
           this.put("approval", a);
           if (a.parkedOperationDigest) this.removeSecret("parked-tool:" + a.id);
         }
     });
-    for (const run of recovered) this.emit({ ownerId: run.ownerId, projectId: run.projectId, runId: run.id, type: "run.recovered", text: run.phase, data: { status: run.status, uncertainOperationIds: run.operations?.filter((operation) => operation.state === "uncertain").map((operation) => operation.id) ?? [] } });
+    for (const run2 of recovered) this.emit({ ownerId: run2.ownerId, projectId: run2.projectId, runId: run2.id, type: "run.recovered", text: run2.phase, data: { status: run2.status, uncertainOperationIds: run2.operations?.filter((operation) => operation.state === "uncertain").map((operation) => operation.id) ?? [] } });
     return count6;
   }
   backgroundMissionsReady(at) {
@@ -14327,7 +14960,7 @@ function argumentsMap(argv) {
 async function main() {
   process.umask(63);
   const command = process.argv[2] ?? "help", args = argumentsMap(process.argv.slice(3));
-  const directory = path22.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
+  const directory = path23.resolve(args.get("state") ?? process.env.YED1Z_STATE_DIR ?? "state");
   if (command === "help") {
     process.stdout.write(`YED1Z Control Room ${VERSION}
 
@@ -14358,17 +14991,17 @@ Le operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano se
     if ("inference" in result2 && !result2.inference?.textReceived) process.exitCode = 1;
     return;
   }
-  if (command === "import-gateway") assert(existsSync2(path22.join(directory, "control.sqlite")) && existsSync2(path22.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
+  if (command === "import-gateway") assert(existsSync2(path23.join(directory, "control.sqlite")) && existsSync2(path23.join(directory, "master.key")), 400, "GATEWAY_IMPORT", "Indica una directory di stato esistente e completa.");
   else mkdirSync3(directory, { recursive: true, mode: 448 });
   if (command === "init") {
-    const file = path22.join(directory, "config.json");
+    const file = path23.join(directory, "config.json");
     let config2;
     if (existsSync2(file))
       config2 = loadConfig(file);
     else {
-      config2 = args.has("config") ? loadConfig(path22.resolve(args.get("config"))) : defaultConfig();
+      config2 = args.has("config") ? loadConfig(path23.resolve(args.get("config"))) : defaultConfig();
       if (args.has("workspace")) {
-        const root = path22.resolve(args.get("workspace"));
+        const root = path23.resolve(args.get("workspace"));
         assert(statSync3(root).isDirectory(), 400, "WORKSPACE", "La directory workspace deve esistere.");
         config2.targets.push({ id: "coordinator", kind: "local", nodeId: "strix01", workspaceRoot: root, commands: [{ id: "npm-test", label: "Test npm", argv: ["npm", "test"], verification: true, timeoutMs: 12e4 }, { id: "npm-build", label: "Build npm", argv: ["npm", "run", "build"], verification: true, timeoutMs: 12e4 }] });
       }
@@ -14425,7 +15058,7 @@ Ruolo: ${role}
 Chiave (una sola visualizzazione): ${created.token}
 `);
     } else if (command === "backup") {
-      const destination = path22.resolve(args.get("out") ?? "control-backup.sqlite");
+      const destination = path23.resolve(args.get("out") ?? "control-backup.sqlite");
       assert(!existsSync2(destination), 409, "EXISTS", "Destinazione gi\xE0 esistente.");
       await store.backup(destination);
       process.stdout.write(`Backup DB: ${destination}
@@ -14434,12 +15067,12 @@ Conserva separatamente master.key, accounts/, artifacts/ e config.json con perme
     } else if (command === "import") {
       assert(args.get("database") && args.get("legacy-user") && args.get("user") && args.get("project"), 400, "ARGUMENT", "Servono --database --legacy-user --user --project.");
       const owner = store.require("user", args.get("user"));
-      const result2 = importLegacy({ store, databasePath: path22.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
+      const result2 = importLegacy({ store, databasePath: path23.resolve(args.get("database")), owner, projectId: args.get("project"), legacyOwner: args.get("legacy-user") });
       process.stdout.write(JSON.stringify(result2, null, 2) + "\n");
     } else if (command === "import-gateway") {
       const inputPath = (flag) => {
         const value2 = args.get(flag);
-        return value2 === void 0 ? void 0 : path22.resolve(value2);
+        return value2 === void 0 ? void 0 : path23.resolve(value2);
       };
       assert(!args.has("apply") || args.get("apply") === "true", 400, "GATEWAY_IMPORT", "Usa --apply per eseguire l\u2019importazione.");
       const result2 = importGateway({ store, keysPath: inputPath("keys"), ownersPath: inputPath("owners"), statsPath: inputPath("stats"), usageOwnerId: args.get("usage-owner"), apply: args.has("apply") });
