@@ -12,7 +12,26 @@ import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapter
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { historicalWorkspaceInvocation, workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
 import { proposedCommand } from '../src/orchestration/workspace-tool-trace.ts';
-import { nativeUpdates, progressAwareStream } from '../src/orchestration/public-updates.ts';
+import { chatPreview, nativeUpdates, progressAwareStream } from '../src/orchestration/public-updates.ts';
+
+test('live previews hide split progress notes and tool syntax, and discard pending text on withdrawal', async () => {
+    const frames: unknown[]=[];
+    for (const raw of [' Progress: reading a file','Aggiornamento: controllo','{"tool":"read_file"}',
+        '<tool_call>{"name":"search_web"}</tool_call>', ' ```json\n{}\n```']) {
+        const preview=chatPreview(delta=>frames.push(delta));
+        for (const character of raw) preview.write(character);
+        preview.stop();
+    }
+    assert.deepEqual(frames,[]);
+    const preview=chatPreview((delta,offset,discard)=>frames.push([delta,offset,!!discard]));
+    preview.write('Primo testo');
+    preview.write(' in attesa');
+    preview.stop(true);
+    preview.stop(true);
+    preview.write('tardivo');
+    await new Promise(resolve=>setTimeout(resolve,60));
+    assert.deepEqual(frames,[['Primo testo',0,false],['',0,true]]);
+});
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
 

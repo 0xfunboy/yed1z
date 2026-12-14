@@ -5,7 +5,7 @@ import { availableWebSources, hasNativeWeb, singlePageSelector, observedWebCompl
 import { infrastructureReads } from '../execution/infrastructure-policy.ts';
 import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
-import { nativeUpdates, progressAwareStream, publicUpdateGuidance } from './public-updates.ts';
+import { chatPreview, nativeUpdates, progressAwareStream, publicUpdateGuidance } from './public-updates.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
 import { workspacePaths, assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
@@ -82,6 +82,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
     const router = new RouteRouter(this.catalog);
     let queueMs = 0, loadMs = 0;
     let partialOutput = '', checkpointAt = 0;
+    let preview: ReturnType<typeof chatPreview> | undefined;
     let sawNonTextOutput = false;
     let reasoningObserved = false;
     const reasoningActivity = () => {
@@ -970,10 +971,26 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
                     const bufferWebCompletion=needsWebPage();
+                    // A server chat offers read tools even for ordinary questions.
+                    // Preview plain native text only before any tool result or
+                    // required verification. Never store it as a task or answer.
+                    const previewMessage = serverReadTools && round === 0 && !workspaceTextTools &&
+                        !workspaceInspection && !lookup && !workspaceChangeRequired && !requestedCommand &&
+                        !run.webQuery && !bufferWebCompletion && !task.actions?.length && !task.evidenceIds.length &&
+                        !mutatingToolCompleted && !successfulReads.length && !handoff
+                        ? conversation.messages.find(m => m.runId === run.id && m.role === 'assistant' && m.status === 'streaming' && !m.text)
+                        : undefined;
+                    if (previewMessage) preview = chatPreview((delta, offset, discard) => {
+                        if (!signal.aborted || discard) this.ephemeral(run, 'message.delta', {
+                            messageId: previewMessage.id, delta, offset,
+                            ...(discard ? {discardPreview:true} : {preview:true}),
+                            ...(!offset && !discard ? {routeId:task.routeId, inference:task.inference, routingNotice:previewMessage.routingNotice} : {}),
+                        },task.id);
+                    });
                     const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
-                    const display = visibleAnswerStream(wire?.write ?? progress?.write ?? deliver, reasoningActivity);
+                    const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
                     // After a tool result the chat has the longer task deadline. Keep
                     // the isolated provider turn from expiring on the short text timer.
                     const toolContinuation = isChat && workspaceTextTools && task.actions?.some(action=>action.status==='succeeded');
@@ -996,7 +1013,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             if (!successfulReads.length) showSummary(appendProviderSummary(summaries, summary));
                             else reasoningActivity();
                         },
-                        onReasoningActivity: reasoningActivity, onToolDelta: () => { sawNonTextOutput = true; },
+                        onReasoningActivity: reasoningActivity, onToolDelta: () => { sawNonTextOutput = true; preview?.stop(true); },
                         onText: delta => { if (delta) sawNonTextOutput = true; display.write(delta); } };
                     result = await reservation.invoke(packed.inputTokens + imageTokens + maximum, onQuota => {
                         assertRoundAuthorized(round);
@@ -1007,6 +1024,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : this.completion(request);
                     });
                     display.finish();
+                    preview?.stop(result.toolCalls.length > 0);
                     wire?.finish();
                     progress?.finish(result.toolCalls.length > 0);
                     if (workspaceTextReview) {
@@ -1131,6 +1149,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 reply = {text:'', calls:sameLookup ? [call] : [{id:run.id+'_lookup_'+round,name,arguments:JSON.stringify(args)}], recovered:false, malformed:false};
             }
             if (reply.malformed) {
+                preview?.stop(true);
                 // One correction per distinct observation. A later bad envelope
                 // must not erase the results of an earlier successful read.
                 const receipts = successfulReceipts();
@@ -1514,6 +1533,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         throw new AppError(409, 'TOOL_LIMIT', `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);
     }
     catch (caught) {
+        preview?.stop(true);
         let error = caught;
         let code = String((caught as { code?: string })?.code);
         if (code === 'WORKSPACE_READ_REVOKED') {

@@ -310,16 +310,41 @@ test('sharing never grants viewer streaming of private traces; revocation blocks
             createdAt:now(),updatedAt:now(),goal:'Testing',mode:'chat',status:'succeeded',tasks:[]});
         const grant=await api(alice.token,'/api/runs/'+mission.id+'/grants','PUT',{expectedRevision:0,grants:[{userId:viewer.user.id,capabilities:['view']}]});
         assert.equal(grant.status,200);
+        const reads = t.mock.method(app.store, 'get');
         app.store.emit({ownerId:alice.user.id,projectId:project.id,runId:mission.id,type:'message.delta',data:{delta:'PRIVATE transcript'}});
         app.store.emit({ownerId:alice.user.id,projectId:project.id,runId:mission.id,type:'task.updated',text:'Task finished'});
         app.store.emit({ownerId:viewer.user.id,type:'probe.granted'});
         const allowed=await through('probe.granted');
+        reads.mock.restore();
+        assert.ok(!reads.mock.calls.some(call => call.arguments[0] === 'run'), 'SSE must not hydrate full runs to project frames');
         assert.match(allowed,/Task finished/);assert.doesNotMatch(allowed,/PRIVATE|message\.delta/);
         const history=await api(viewer.token,'/api/runs/'+mission.id+'/events?after=0');
         assert.equal(history.status,200);
         assert.match(JSON.stringify(history.data),/Task finished/);
         assert.doesNotMatch(JSON.stringify(history.data),/PRIVATE|message\.delta/);
         assert.equal((await api(viewer.token,route)).status,404);
+        // The same open stream must recheck both run privacy and the current
+        // grant. A project reader still gets the redacted journey invalidation.
+        const probeRun = async (marker: string) => {
+            const scope = {ownerId: alice.user.id, projectId: project.id, runId: mission.id};
+            app.store.emit({...scope, type: 'task.delta', data: {delta: 'PRIVATE progress'}});
+            app.store.emit({...scope, type: 'run.updated', text: 'PRIVATE run'});
+            app.store.emit({ownerId: viewer.user.id, type: marker});
+            const data = await through(marker);
+            assert.match(data, /project\.journey\.updated/);
+            assert.doesNotMatch(data, /PRIVATE|task\.delta|run\.updated/);
+        };
+        app.store.put('run', {...mission, infrastructurePrivate: true});
+        await probeRun('probe.infrastructure');
+        app.store.put('run', mission);
+        const revoked = await api(alice.token, '/api/runs/'+mission.id+'/grants', 'PUT', {expectedRevision: 1, grants: []});
+        assert.equal(revoked.status, 200);
+        await probeRun('probe.revoked');
+        app.store.db.prepare('DELETE FROM auth WHERE user_id=?').run(viewer.user.id);
+        app.store.emit({ownerId: viewer.user.id, type: 'probe.closed'});
+        const timeout = setTimeout(() => stop.abort(), 3000);
+        try { assert.equal((await reader.read()).done, true); } finally { clearTimeout(timeout); }
+
 
     } finally {stop.abort(); await reader.cancel().catch(()=>{});}
 });

@@ -503,7 +503,68 @@ test('file analysis repairs a missing root read with a unique located basename a
   assert.deepEqual(proofs.map(item=>[item.title,item.ok]),[['read_file',false],['find_files',true],['read_file',true]]);
 });
 
+test('ordinary server text reaches the owner during generation and only the validated answer is committed', async t => {
+  const frames:Record<string,unknown>[]=[];
+  let release!:()=>void, announce!:()=>void;
+  const entered=new Promise<void>(resolve=>{announce=resolve;});
+  const paused=new Promise<void>(resolve=>{release=resolve;});
+  const f=await fixture(t,{completion:async request=>{
+    for (const part of ['<thi','nk>hidden</think>','Una spiegazione']) request.onText(part);
+    announce();
+    await paused;
+    request.onText(' breve.');
+    return result('<think>hidden</think>Una spiegazione breve.');
+  }});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const thread=made.data.conversation.id;
+  f.app.store.events.on('event', event=>{if(event.type==='message.delta') frames.push(event.data);});
+  const checks=t.mock.method(f.app.workbench,'verify');
+  const accepted=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Spiegami la differenza tra un array e un insieme.',routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202);
+  try {
+    await entered;
+    assert.equal(checks.mock.callCount(),1);
+    assert.equal(frames[0]?.preview,true);
+    assert.equal(frames[0]?.delta,'Una spiegazione');
+    assert.equal(frames[0]?.offset,0);
+    assert.equal(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,'');
+  } finally {release();}
+  await f.app.orchestrator.idle(accepted.data.id);
+  const final=f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!;
+  assert.equal(final.text,'Una spiegazione breve.');
+  assert.equal(frames.at(-1)?.committed,true);
+  assert.equal(frames.at(-1)?.delta,final.text);
+  assert.equal(frames.at(-1)?.messageId,final.id);
+  assert.doesNotMatch(JSON.stringify(frames),/hidden/u);
+});
+
+test('server chat retracts an unconfirmed preamble before a read and publishes the answer after validation', async t => {
+  const frames:Record<string,unknown>[]=[];
+  const f=await fixture(t,{completion:async request=>{
+    if (!request.messages.some(message=>message.role==='tool')) {
+      request.onText('Verifico il dato.');
+      return {...result('Verifico il dato.'),toolCalls:[{id:'proof',name:'read_file',arguments:'{"path":"marker.txt"}'}]};
+    }
+    request.onText('Dato verificato');
+    assert.deepEqual(frames.map(x=>x.delta),['Verifico il dato.','']);
+    assert.equal(frames.at(-1)?.discardPreview,true);
+    return result('Dato verificato');
+  }});
+  await writeFile(path.join(f.workspace,'marker.txt'),'test');
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const thread=made.data.conversation.id;
+  f.app.store.events.on('event', event=>{if(event.type==='message.delta') frames.push(event.data);});
+  const accepted=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Qual è il prossimo passo?',routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202);
+  await f.app.orchestrator.idle(accepted.data.id);
+  assert.equal(f.app.store.require<Run>('run',accepted.data.id).status,'succeeded');
+  assert.equal(frames.at(-1)?.committed,true);
+  assert.equal(frames.at(-1)?.delta,'Dato verificato');
+  assert.equal(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,'Dato verificato');
+});
+
 test('an ordinary server chat rechecks private grants before publishing an autonomous read', async t => {
+  const deltas:string[]=[];
   let began!:()=>void, proceed!:()=>void;
   const observed = new Promise<void>(resolve=>{began=resolve;});
   const release = new Promise<void>(resolve=>{proceed=resolve;});
@@ -519,6 +580,7 @@ test('an ordinary server chat rechecks private grants before publishing an auton
   }});
   await mkdir(path.join(f.workspace,'candidate'));
   await writeFile(path.join(f.workspace,'candidate','marker.txt'),'original value');
+  f.app.store.events.on('event', event=>{if(event.type==='message.delta') deltas.push(event.data.delta);});
   const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
   const thread=made.data.conversation.id;
   const accepted=await f.api('/api/conversations/'+thread+'/messages',{body:{text:'Qual è il prossimo passo?',routeId:f.routes.coder.id}});
@@ -532,6 +594,7 @@ test('an ordinary server chat rechecks private grants before publishing an auton
   assert.equal(run.spec?.workspaceInspection,undefined);
   assert.equal(run.status,'failed');
   assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED');
+  assert.deepEqual(deltas,[]);
   assert.equal(run.tasks[0]?.actions?.[0]?.output,undefined);
   assert.equal(run.tasks[0]?.reasoningSummary,undefined);
   assert.equal(run.tasks[0]?.actions?.[0]?.observation,undefined);

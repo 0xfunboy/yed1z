@@ -287,6 +287,66 @@ class WindowApi extends FixtureApi {
   }
 }
 
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} reconciles early frames, preview withdrawal and the verified answer`, async t => {
+  const api = new WindowApi(); api.native = native;
+  const { root, app, dom } = await setup(t, api);
+  const chat = api.state.conversations[0]!, run = { ...runFixture(), mode: 'chat' as const };
+  api.state.runs.push(run);
+  chat.messages.push({ id: 'early', role: 'assistant', text: '', status: 'streaming', runId: run.id, createdAt: now });
+  const blocked = deferred();
+  t.after(blocked.resolve);
+  api.gate = { before: chat.messages.length, value: blocked };
+  const page = app.refresh();
+  await until(() => api.started, 'Missing page request');
+  const body = () => root.querySelector('[data-message-id=early] .message-body')?.textContent || '';
+  const frame = (delta: string, offset: number, extra = {}) => api.emit({type:'message.delta', runId:run.id,
+    projectId:'p1', ownerId:undefined, data:{messageId:'early', delta, offset, ...extra}});
+  const paint = () => new Promise(resolve => dom.window.requestAnimationFrame(resolve));
+  frame('Ritirato', 0, {preview:true});
+  frame('', 0, {discardPreview:true});
+  frame('Prima', 0, {preview:true});
+  frame(' parte', 5, {preview:true});
+  assert.equal(body(), '', 'The authorized page must arrive before rendering');
+  blocked.resolve(); await page;
+  assert.equal(body(), 'Prima parte');
+  frame(' parte', 5, {preview:true});
+  frame(' completa', 11, {preview:true});
+  await paint();
+  assert.equal(body(), 'Prima parte completa');
+  frame('', 0, {discardPreview:true});
+  await paint();
+  assert.match(body(), /Preparazione della risposta/);
+  frame('Riepilogo provvisorio', 0, {preview:true});
+  frame('Risposta verificata', 0, {committed:true});
+  await paint();
+  assert.equal(body(), 'Risposta verificata');
+  const reply = chat.messages.at(-1)!;
+  reply.status = 'complete'; reply.text = 'Testo finale';
+  chat.updatedAt = new Date(Date.parse(now) + 1000).toISOString();
+  await app.refresh();
+  frame('Tardivo', 0, {committed:true});
+  frame(' extra', 12);
+  await paint();
+  assert.equal(body(), 'Testo finale');
+});
+
+test('a stream gap reloads the same transcript revision and uses only the authorized prefix', async t => {
+  const api = new WindowApi(), run = {...runFixture(), mode:'chat' as const};
+  const chat = api.state.conversations[0]!;
+  api.state.runs.push(run);
+  chat.messages.push({id:'answer', role:'assistant', runId:run.id, text:'In', status:'streaming', createdAt:now});
+  const {root,app} = await setup(t,api);
+  const body = () => root.querySelector('[data-message-id=answer] .message-body')?.textContent;
+  const event = {type:'message.delta',projectId:'p1',runId:run.id,data:{messageId:'answer',delta:' finale',offset:6}};
+  for (const mismatch of [{ownerId:'other'}, {runId:'other'}, {projectId:'other'}])
+    api.emit({...event,...mismatch,data:{messageId:'answer',delta:'riservato',offset:2}});
+  api.emit(event);
+  assert.equal(body(), 'In');
+  chat.messages.at(-1)!.text = 'Inizio';
+  await app.refresh();
+  assert.equal(body(), 'Inizio finale');
+});
+
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} loads an accepted turn and unlocks Stop independently of a slow draft save`, async t => {
   const post = deferred(), draft = deferred(), index = deferred();
   t.after(() => { post.resolve(); draft.resolve(); index.resolve(); });

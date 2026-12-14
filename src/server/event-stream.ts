@@ -3,8 +3,7 @@ import type { RunEvent, User } from '../contracts.ts';
 import type { Store } from '../store.ts';
 import { journeyStreamEvent } from '../project-journey.ts';
 import { assert, now } from '../util.ts';
-import { canRunAccess } from '../run-access.ts';
-import type { Run } from '../contracts.ts';
+import { canViewRunStream } from '../run-access.ts';
 
 export interface EventStreamContext {
     store: Store;
@@ -47,8 +46,7 @@ export function openEventStream(context: EventStreamContext, req: IncomingMessag
         // belongs to the author; project readers reload the authorized projection.
         if (event.type === 'message.delta' && current.id !== event.ownerId) return;
         if (event.type.startsWith('terminal.') && (current.id === 'guest' || current.id !== event.ownerId)) return;
-        const run = event.runId ? context.store.get<Run>('run', event.runId) : undefined;
-        const delivery = run && canRunAccess(context.store, current, run, 'view')
+        const delivery = event.runId && canViewRunStream(context.store, current, event.runId)
             ? event : journeyStreamEvent(context.store, current, event);
         if (!delivery) return;
         const {ownerId, ...visible} = delivery;

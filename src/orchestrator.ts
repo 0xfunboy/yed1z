@@ -704,7 +704,10 @@ export class Orchestrator {
         }
         try {
             const confirmEditorWorkspace = () => this.assertEditorWorkspace(user, project, run, signal);
-            await confirmEditorWorkspace();
+            // Acquiring a chat lease only reserves the canonical path in memory.
+            // Attest the host once, after any wait, before using that path. Never
+            // carry a check from before the lease across a competing writer.
+            if (run.mode !== 'chat' || !run.spec?.workspaceActions) await confirmEditorWorkspace();
             if (run.mode === 'mission') {
                 run.phase = 'Attesa workspace esclusivo';
                 this.save(run);
@@ -910,6 +913,7 @@ export class Orchestrator {
             this.emit(run, 'terminal.summary_unavailable', 'Risultato del terminale conservato. Il modello non ha completato la risposta.', {error:safeError(error)}, task.id);
             throw error;
         });
+        const buffered = message.text.length === 0;
         message.text = result.text;
         if (asksForToolInventory(run.goal) && !task.inference && !run.webQuery) {
             message.source = 'service';
@@ -930,6 +934,17 @@ export class Orchestrator {
         Object.assign(final.messages.find(m => m.id === message.id)!, message);
         final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
         this.store.put('conversation', final);
+        // Structured replies and answers that rely on a workspace observation
+        // can only be published after validation. Deliver the committed text
+        // without waiting for another index + history request. Large messages
+        // still use the normal paged refresh instead of overflowing SSE.
+        if (buffered && message.source === 'model' && message.text &&
+            Buffer.byteLength(JSON.stringify(message.text)) <= 256 * 1024) {
+            this.ephemeral(run, 'message.delta', {
+                messageId: message.id, offset: 0, delta: message.text, committed: true,
+                routeId: message.routeId, inference: message.inference, routingNotice: message.routingNotice,
+            }, task.id);
+        }
         run.status = terminal && !terminal.ok ? 'failed' : 'succeeded';
         run.phase = trash ? (trash.ok ? 'Spostato nel cestino' : trash.denied ? 'Spostamento non approvato' : 'Spostamento non riuscito')
             : !terminal || terminal.ok ? 'Risposta completata' : terminal.denied ? 'Comando non approvato' : 'Comando non riuscito';

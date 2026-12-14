@@ -1,4 +1,5 @@
 import type { ToolCall } from '../adapters/types.ts';
+import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import { publicActionUpdate, publicUpdateLimit } from '../shared/turn-trace.ts';
 
 export const publicUpdateGuidance = 'Give the user a concrete progress update in their language. Explain what you will check or change and why it matters. When relevant, connect the next step to a specific result already observed. Use a few plain sentences, without repeating earlier updates. Exclude private reasoning, secrets, code, raw output and predictions of success. Keep updates out of tool arguments and the final answer.';
@@ -25,6 +26,52 @@ export function nativeUpdates(text: string, calls: readonly ToolCall[]) {
 }
 
 const tags = ['progress:', 'aggiornamento:'];
+
+/** Speculative first-round prose is owner-only and never a checkpoint. Suppress
+ * structured output and progress prefixes even if a packet splits the label.
+ * The first words go straight through. Coalesce only subsequent bursts. */
+export function chatPreview(send: (delta: string, offset: number, discard?: boolean) => void) {
+    let offset = 0, pending = '', stopped = false;
+    const filter = localToolAnswerStream(part => { pending += part; });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function flush() {
+        timer = undefined;
+        if (!pending || stopped) return;
+        const text = pending;
+        pending = '';
+        send(text, offset);
+        offset += text.length;
+    }
+    function stop(discard = false) {
+        if (timer) clearTimeout(timer);
+        pending = '';
+        stopped = true;
+        if (discard && offset) {
+            send('', 0, true);
+            offset = 0;
+        }
+    }
+    return {
+        write(text: string) {
+            if (stopped || !text) return;
+            // The filter may emit the first character separately from the
+            // remainder of a packet. Present them in one frame.
+            filter.write(text);
+            if (!pending) return;
+            if (offset === 0) {
+                const start = pending.trimStart();
+                if (start.length === 0 && pending.length < 1024) return;
+                const prefix = start.slice(0, 15).toLowerCase();
+                if (!start || /^[{\[<`~]/u.test(start) || tags.some(tag => prefix.startsWith(tag))) return stop();
+                if (tags.some(tag => tag.startsWith(prefix))) return;
+                flush();
+            } else if (!timer) {
+                timer = setTimeout(flush, 40);
+            }
+        },
+        stop,
+    };
+}
 /** For chats that stream plain answers immediately, defer explicitly
  * labelled text until the provider confirms whether a tool call follows. */
 export function progressAwareStream(deliver: (chunk:string)=>void) {

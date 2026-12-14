@@ -38,10 +38,10 @@ export class MessageHistory {
 
   constructor(api: ClientApi, context: HistoryContext) { this.api = api; this.context = context; }
 
-  adopt(next: Conversation, previous?: Conversation): void {
+  adopt(next: Conversation, previous?: Conversation, reload = false): void {
     if (!next.messageWindow || !previous?.messageWindow || next.ownerId !== previous.ownerId || next.projectId !== previous.projectId) return;
     if ((next.historyRevision ?? 0) !== (previous.historyRevision ?? 0)) { this.forget(next.id); return; }
-    if (previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
+    if (!reload && previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
       next.messages = previous.messages; next.messageWindow = previous.messageWindow;
     } else if (previous.messages.length && previous.messageWindow.total <= next.messageWindow.total) {
       this.previous.set(next.id, previous);

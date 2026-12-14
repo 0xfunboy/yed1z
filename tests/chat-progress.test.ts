@@ -30,7 +30,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.match(panel().textContent!,/Preparazione della risposta/);
     assert.doesNotMatch(reply().textContent!,/INTERNAL|Ragionamento in corso|Sintesi del ragionamento/);
     api.emit({type:'task.reasoning_started',runId:run.id,taskId:task.id,createdAt:now});
-    await app.refresh();
+    await new Promise(resolve => dom.window.requestAnimationFrame(resolve));
     assert.match(panel().textContent!,/Ragionamento in corso/);
     assert.equal(reply().querySelector('.trace-summary'),null);
     task.reasoningSummary = {source:'codex',text:'Ho verificato',truncated:false};

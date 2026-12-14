@@ -58,6 +58,7 @@ import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { missionActivity, recoverInComposer, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
+import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
@@ -226,6 +227,7 @@ export class ControlRoom {
   private identityEpoch = 0;
   private readonly composerShortcuts: ComposerShortcuts;
   private readonly conversationHistory: ConversationHistory;
+  private readonly liveAnswers = new LiveAnswers();
   private readonly messageHistory: MessageHistory;
   private readonly workbench: Workbench;
   private conversationPages = new Map<string, { items: Conversation[]; nextCursor: string | null; total: number; loading: boolean; error?: string }>();
@@ -1285,7 +1287,7 @@ export class ControlRoom {
         const previousRuns = previousUser === data.user.id ? this.data?.runs : undefined;
         for (const summary of data.conversations) {
           const previous = previousThreads.find(chat => chat.id === summary.id);
-          this.messageHistory.adopt(summary, previous);
+          this.messageHistory.adopt(summary, previous, previous && this.liveAnswers.needsPage(previous));
         }
         // Keep loaded pages through live bootstrap updates, but never retain a
         // thread whose ownership/project permission disappeared from the index.
@@ -1379,6 +1381,7 @@ export class ControlRoom {
           await this.readPage(selectedChat, selectedChat.id === acceptedThread ? latest : undefined).catch(() => {});
         }
         if(this.disposed || epoch!==this.identityEpoch)return;
+        this.liveAnswers.reconcile(data);
         if (!this.choosingHome && (previousUser !== data.user.id || (previousDraft !== this.routingKey && !removedSelection))) this.restoreDraft();
         if (this.selectedAttachments.length && !this.sending) {
           this.selectedAttachments = this.draftAttachments(this.selectedAttachments.map(item => item.id));
@@ -1763,8 +1766,9 @@ export class ControlRoom {
     else focusJourney();
   }
 
-  private scheduleRefresh(): void {
-    if (this.refreshTimer || this.disposed) return;
+  private scheduleRefresh(immediate = false): void {
+    if (this.disposed || (this.refreshTimer && !immediate)) return;
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
     const epoch = this.identityEpoch;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = undefined;
@@ -1773,7 +1777,7 @@ export class ControlRoom {
       void Promise.resolve(this.loading).then(() => {
         if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
       });
-    }, 250);
+    }, immediate ? 0 : 250);
   }
   private onEvent(event: RunEvent): void {
     if (event.type === 'run.grants_changed' && event.runId) {
@@ -1837,33 +1841,22 @@ export class ControlRoom {
     }
     if (!event.type.endsWith('.delta')) { this.events.push(event); if (this.events.length > 300) this.events.splice(0, this.events.length - 300); }
     if (event.type === 'message.delta' && event.data && this.data) {
-      const { messageId, delta, offset, routeId, routingNotice } = event.data;
-      const inference = event.data.inference as ChatMessage['inference'];
-      if (typeof messageId === 'string' && typeof delta === 'string') {
-        let found = false;
-        for (const conversation of this.data.conversations) {
-          const message = conversation.messages.findLast(item => item.id === messageId);
-          if (message) {
-            found = true;
-            const textOnly = message.status === 'streaming' && message.role === 'assistant' && !!message.text.trim()
-              && routeId === undefined && !inference && !routingNotice;
-            if (typeof offset === 'number' && Number.isSafeInteger(offset)) {
-              if (offset > message.text.length) { this.scheduleRefresh(); break; }
-              if (offset + delta.length <= message.text.length) break;
-              message.text += delta.slice(message.text.length - offset);
-            } else message.text += delta;
-            if (typeof routeId === 'string') message.routeId = routeId;
-            if (routingNotice === 'cloud-quota-local' || routingNotice === 'cloud-quota-alternative') {
-              message.routingNotice = routingNotice;
-              message.reasoningEffort = undefined;
-            }
-            if (inference && typeof inference.providerLabel === 'string' && typeof inference.modelLabel === 'string' &&
-              ['local', 'cloud', 'endpoint'].includes(inference.origin)) message.inference = inference;
-            message.status = 'streaming'; if (conversation.id === this.conversationId) this.paintStream(textOnly ? message : 'full'); break;
-          }
-        }
-        if (!found) this.scheduleRefresh();
-      }
+      const result = this.liveAnswers.receive(this.data, event);
+      if (result === 'refresh') {
+        const id = event.data.messageId, epoch = this.identityEpoch;
+        if (this.loading && typeof id === 'string') {
+          void this.loading.then(() => {
+            if (epoch === this.identityEpoch && this.liveAnswers.pending(id)) this.scheduleRefresh();
+          }, () => {});
+        } else this.scheduleRefresh();
+      } else if (result?.chatId === this.conversationId) this.paintStream(result.textOnly ? result.message : 'full');
+    } else if (event.type === 'task.reasoning_started' && event.runId && event.taskId &&
+      this.conversation?.messages.some(message => message.runId === event.runId && message.status === 'streaming') &&
+      this.data?.runs.find(run => run.id === event.runId)?.tasks.some(task => task.id === event.taskId)) {
+      this.paintStream('full');
+    } else if (event.type === 'run.updated' && event.runId && event.runId === this.openChat?.id &&
+      typeof event.data?.status === 'string' && closedRunStatuses.has(event.data.status)) {
+      this.scheduleRefresh(true);
     } else if (event.type === 'task.delta' && event.taskId && typeof event.data?.delta === 'string') {
       const progress = this.taskProgress.get(event.taskId) ?? { text: '', cursor: 0, incomplete: false };
       const offset = typeof event.data.offset === 'number' ? event.data.offset : progress.cursor;
@@ -2661,6 +2654,7 @@ export class ControlRoom {
       this.renderAttachments();
     }
     this.messageHistory.forget(conversation.id);
+    this.liveAnswers.forget(conversation, this.data);
     for (const page of this.conversationPages.values()) page.items = page.items.filter(item => item.id !== conversation.id);
     this.forgetDraft(conversation.projectId + '/' + conversation.id);
     if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = undefined;
@@ -3000,6 +2994,7 @@ export class ControlRoom {
     try {
       const current = await this.messageHistory.read(chat);
       if (current && this.conversation === current) {
+        if (this.data) this.liveAnswers.reconcile(this.data);
         this.messageLimit = Math.max(this.messageLimit, current.messages.length);
         this.renderMessages();
       }
@@ -7106,7 +7101,7 @@ export class ControlRoom {
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
     this.historyArchived = false;
-    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
+    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
@@ -9732,7 +9727,7 @@ export class ControlRoom {
   }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.messageHistory.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { this.disposed = true; this.messageHistory.clear(); this.liveAnswers.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
 function initials(name: string): string { return name.split('·')[0].match(/[\p{L}\p{N}]+/gu)?.slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'Y'; }

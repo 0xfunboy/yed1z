@@ -25,6 +25,7 @@ export class Store {
     conversationServerIds: (user: User) => string[] = () => [];
     db: DatabaseSync;
     private readonly deletedProject: StatementSync;
+    private readonly streamRunIdentity: StatementSync;
     directory: string;
     events = new EventEmitter();
     key: Buffer;
@@ -93,6 +94,7 @@ export class Store {
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
         this.deletedProject = this.db.prepare('SELECT 1 FROM project_deletions WHERE id=?');
+        this.streamRunIdentity = this.db.prepare("SELECT owner,project FROM entities WHERE kind='run' AND id=?");
         this.events.setMaxListeners(300);
     }
     private checkProjectScope(scope?: string): void {
@@ -127,6 +129,18 @@ export class Store {
             if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
         }
         return run;
+    }
+    /** owner/project are committed with data by put(). Never load the task DAG
+     * or its progress checkpoints just to authorize an event frame. */
+    runIdentity(id: string): Pick<Run, 'id' | 'ownerId' | 'projectId'> | undefined {
+        const row = this.streamRunIdentity.get(id);
+        if (typeof row?.owner !== 'string' || typeof row.project !== 'string') return;
+        return {id, ownerId: row.owner, projectId: row.project};
+    }
+    /** Only an otherwise authorized delegate needs this JSON field. */
+    runAllowsDelegation(id: string): boolean {
+        return !!this.db.prepare(`SELECT 1 FROM entities WHERE kind='run' AND id=?
+            AND COALESCE(json_extract(data,'$.infrastructurePrivate'),0)=0`).get(id);
     }
     get<T>(kind: string, key: string): T | undefined {
         const row = this.db.prepare('SELECT data FROM entities WHERE kind=? AND id=?').get(kind, key);

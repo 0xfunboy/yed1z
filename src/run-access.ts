@@ -35,17 +35,27 @@ export function hasRunDelegates(store:Store,run:Run):boolean {
  * private conversation or an execution permission. Read current authority on
  * every operation, including already-open streams and queued controls. */
 export function canRunAccess(store: Store, actor: User, run: Run, capability: RunCapability): boolean {
+    return checkAccess(store, actor, run, capability, run.mode, () => !run.infrastructurePrivate);
+}
+
+export function canViewRunStream(store: Store, actor: User, runId: string): boolean {
+    const run = store.runIdentity(runId);
+    return !!run && checkAccess(store, actor, run, 'view', undefined, () => store.runAllowsDelegation(run.id));
+}
+
+function checkAccess(store: Store, actor: User, run: Pick<Run, 'id' | 'ownerId' | 'projectId'>,
+    capability: RunCapability, mode: Run['mode'] | undefined, allowsDelegation: () => boolean): boolean {
     const user = store.get<User>('user', actor.id);
     if (!user || user.id === 'guest') return false;
     let project;
     try { project = store.projectFor(user, run.projectId); } catch { return false; }
     if (capability !== 'view' && user.role === 'viewer') return false;
-    if ((capability === 'approve' || capability === 'release' || (capability === 'steer' && run.mode === 'mission'))
+    if ((capability === 'approve' || capability === 'release' || (capability === 'steer' && mode === 'mission'))
         && !['operator', 'admin'].includes(user.role)) return false;
     if (run.ownerId === user.id) return true;
-    if (run.infrastructurePrivate) return false;
     if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
-    return access(store, run).grants.some(grant => grant.userId === user.id && grant.capabilities.includes(capability));
+    const grants = store.get<RunAccess>('run-access', key(run.id))?.grants;
+    return !!grants?.some(grant => grant.userId === user.id && grant.capabilities.includes(capability)) && allowsDelegation();
 }
 
 export function assertRunAccess(store: Store, user: User, run: Run, capability: RunCapability): void {
