@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { execute, executeTool, toolDefinitions, quoteRemote, getCommandCapability } from '../src/execution/index.ts';
 import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
 import { editorNativeShell } from '../src/execution/editor-native-command.ts';
-import { commandSandboxAvailable, COMMAND_SANDBOX } from '../src/execution/controlled-command.ts';
+import { commandSandboxAvailable, COMMAND_SANDBOX, unavailableExecutable } from '../src/execution/controlled-command.ts';
 import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
 import { runProcess } from '../src/execution/process.ts';
 import type { ExecutionApproval, ExecutionTarget } from '../src/execution/types.ts';
@@ -125,6 +125,18 @@ test('a denied proposed command performs no write and grants never substitute fo
     await assert.rejects(stat(path.join(f.root,'denied.txt')),{code:'ENOENT'});
 });
 
+test('sandbox lookup failure is a preflight observation, without approval, terminal or side effects',linux,async t=>{
+    const f=await fixture(t);
+    const result=await f.run({executable:'./yed1z-absent',args:[]});
+    assert.equal(result.ok,false);
+    assert.equal(result.denied,undefined);
+    assert.equal(result.exitCode,undefined);
+    assert.deepEqual(result.data,{notStarted:true,reason:'executable_unavailable'});
+    assert.deepEqual(result.evidence,[]);
+    assert.match(result.output,/Comando non avviato/);
+    assert.equal(f.approvals.length,0);
+});
+
 test('cwd replacement or revocation during approval prevents process dispatch',linux,async t=>{
     const f=await fixture(t);await mkdir(path.join(f.root,'cwd'));
     await assert.rejects(f.run({executable:'node',args:['-e','require("fs").writeFileSync("must-not-exist","bad")'],cwd:'cwd'},async()=>{
@@ -222,6 +234,15 @@ test('SSH negotiated process execution keeps a durable once-only receipt and the
         operation:{kind:'process' as const,executable:'node',args:['-e','require("fs").appendFileSync("once.txt","once\\n");console.log(process.cwd())'],timeoutMs:5000},
         approve:async(a:ExecutionApproval)=>{assert.equal(a.requiresExplicitApproval,true);return true;}};
     assert.equal((await getCommandCapability(request.target,request.signal)).commandSandbox,COMMAND_SANDBOX);
+    // The unavailable program is detected after SSH admission but before
+    // approval. Its receipt must not quarantine the next independent command.
+    const missing=await execute({...request,operationId:'missing-program',operation:{kind:'process',executable:'./yed1z-absent',args:[]},
+        approve:async()=>assert.fail('no executable to approve')});
+    assert.equal(missing.ok,false);
+    assert.deepEqual(missing.data,{notStarted:true,reason:'executable_unavailable'});
+    const before=await execute({...request,operation:{kind:'receipt',operationId:'missing-program'}});
+    assert.equal((before.data as any).state,'failed');
+    assert.deepEqual((before.data as any).processes,[]);
     const first=await execute(request);assert.equal(first.ok,true,first.output);assert.equal(first.evidence[0].terminal?.cwd,f.root);
     const second=await execute({...request,approve:async()=>assert.fail('completed receipt is not reapproved')});assert.equal(second.ok,true,second.output);
     assert.equal(await readFile(path.join(f.root,'once.txt'),'utf8'),'once\n');
@@ -238,6 +259,27 @@ async function editorChannel(t:test.TestContext) {
     const editor=new EditorWorkspaces(store);editor.bind(project,mount);store.put('project',project);
     return {f,store,user,key,session,mount,project,editor};
 }
+
+test('editor channel accepts only a clean unavailable-executable response at preparation',linux,async t=>{
+    const {user,key,session,mount,project,editor}=await editorChannel(t);
+    const nativeShell=await editorNativeShell();assert.ok(nativeShell);
+    const signal=AbortSignal.timeout(6000),auth={key,session,nativeShell};
+    await editor.poll(user,project.id,{...auth,wait:false},signal);
+    const target=editor.target(project,session)!;
+    for (const [index,extra] of [{},{changedFiles:['injected']},{exitCode:0},{evidence:[{}]}].entries()) {
+        const run=executeTool({name:'run_command',arguments:{executable:'./yed1z-absent',args:[]}},
+            {target,signal,operationId:'missing-'+index,approve:async()=>assert.fail('proposal cannot start')},false,true,false,true,true);
+        const job=await editor.poll(user,project.id,auth,signal);
+        assert.ok(job && !job.approvalDigest);
+        const value=await executeEditorJob({...mount,nativeShell},project.id,job,signal,async()=>assert.fail('preparation only'));
+        const rejected=index>0 ? assert.rejects(run,{code:'EDITOR_APPROVAL'}) : undefined;
+        assert.ok('result' in value && !value.approval);
+        editor.complete(user,project.id,{...auth,jobId:job.id,value:{result:{...value.result,...extra}}});
+        if (rejected) await rejected;
+        else assert.deepEqual((await run).data,{notStarted:true,reason:'executable_unavailable'});
+    }
+    editor.revoke(project.id);
+});
 
 test('editor native command never dispatches when a new poll loses the shell during approval',linux,async t=>{
     const {user,key,session,mount,project,editor}=await editorChannel(t);
@@ -288,6 +330,17 @@ async function nativeConsentJob(t:test.TestContext) {
         {...claim,value:{result:{ok:true,output:mount.path,evidence:[{...process,...overrides}]}}});
     return {user,session,mount,project,editor,nativeShell,signal,auth,result,proposed,approved,claim,waiting,complete};
 }
+
+test('an editor cannot replace an approved or confirmed operation with a preparation lookup failure',linux,async t=>{
+    for (const confirmed of [false,true]) {
+        const {user,project,editor,result,claim}=await nativeConsentJob(t);
+        if (confirmed) await editor.confirm(user,project.id,claim);
+        const rejected=assert.rejects(result,{code:confirmed ? 'REMOTE_UNCERTAIN' : 'EDITOR_COMMAND_NOT_STARTED'});
+        editor.complete(user,project.id,{...claim,value:{result:unavailableExecutable()}});
+        await rejected;
+        editor.revoke(project.id);
+    }
+});
 
 test('editor confirmation after reading a native prompt refreshes only the matching unexpired session',linux,async t=>{
     const {user,session,mount,project,editor,nativeShell,signal,auth,result,proposed,approved}=await nativeConsentJob(t);

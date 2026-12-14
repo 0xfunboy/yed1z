@@ -47,6 +47,24 @@ test('editor native command binds literal argv, shell, folder and explicit appro
     assert.ok(result.evidence.some(x=>x.patch?.path==='my folder/new.txt'));
 });
 
+test('native executable lookup before approval never invents an execution receipt',async t=>{
+    const f=await fixture(t);
+    const result=await f.run({...f.proposal(''),executable:'./yed1z-absent'});
+    assert.equal(result.ok,false);
+    assert.equal(result.denied,undefined);
+    assert.deepEqual(result.data,{notStarted:true,reason:'executable_unavailable'});
+    assert.deepEqual(result.evidence,[]);
+    assert.match(result.output,/Comando non avviato/);
+    assert.equal(f.approvals.length,0);
+    if (process.platform!=='win32') {
+        const link=path.join(f.cwd,'temporary-program');
+        await symlink(process.execPath,link);
+        await assert.rejects(f.run({...f.proposal(''),executable:link},{approve:async()=>{
+            await rm(link);return true;
+        }}),{code:'WORKSPACE_CHANGED'});
+    }
+});
+
 test('native approval denial, missing operation, changed destination and revocation perform no writes',async t=>{
     const f=await fixture(t);
     const op=f.proposal('require("fs").writeFileSync("never.txt","unexpected")');

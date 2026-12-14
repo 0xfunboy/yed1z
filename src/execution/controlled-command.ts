@@ -84,7 +84,15 @@ async function nodeRuntime():Promise<{node:string;root:string}|undefined> {
         return {node,root:path.basename(parent)==='bin'?path.dirname(parent):parent};
     }
 }
-async function executablePath(executable:string, root:string):Promise<string> {
+/** Only during preparation. A failed lookup in the authorized environment
+ * says nothing about installations elsewhere on the host. Throwing after SSH
+ * admission would instead mark an undispatched process as uncertain. */
+export function unavailableExecutable(): ExecutionResult {
+    return {ok:false, output:'Comando non avviato. Eseguibile non disponibile nell’ambiente autorizzato. Verifica il nome, il percorso o un’alternativa disponibile.',
+        data:{notStarted:true,reason:'executable_unavailable'},evidence:[]};
+}
+
+async function executablePath(executable:string, root:string):Promise<string|undefined> {
     const runtime=await nodeRuntime();
     const candidates=path.isAbsolute(executable) ? [executable] : executable.includes('/') ? [path.resolve(root,executable)]
         : executable==='node' && runtime ? [runtime.node] : (process.env.PATH??'/usr/bin:/bin').split(path.delimiter).filter(path.isAbsolute).map(folder=>path.join(folder,executable));
@@ -97,7 +105,6 @@ async function executablePath(executable:string, root:string):Promise<string> {
         if (!entry.isFile() || entry.nlink!==1) continue;
         try { await access(absolute,constants.X_OK);return absolute; } catch { /* Continue authoritative PATH. */ }
     }
-    throw new AppError(409,'COMMAND_EXECUTABLE','Eseguibile non disponibile nei runtime installati o nel workspace autorizzato.');
 }
 
 // These are context-size exclusions, not private data. Commands need their dependencies.
@@ -162,6 +169,8 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
     const cwd=await workspace.resolve(op.cwd??'.');
     assert(!commandPrivatePath(cwd),403,'COMMAND_DIRECTORY','La directory contiene dati privati.');
     const root=workspace.root,executable=await executablePath(op.executable,root),handles:FileHandle[]=[];
+    request.signal.throwIfAborted();
+    if (!executable) return unavailableExecutable();
     try {
         for (const file of [root,cwd,executable]) handles.push(await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|(file===executable?0:constants.O_DIRECTORY)));
         const [rootHandle,cwdHandle,exeHandle]=handles;

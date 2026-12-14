@@ -178,6 +178,19 @@ test('Claude structured output preserves arguments and ignores unvalidated narra
     assert.deepEqual(f.output,[JSON.stringify(proposal)],'Missing or invalid structured output must not leak a false proposal.');
 });
 
+test('Claude structured lookups preserve a single selector and reject conflicting destinations',async t=>{
+    const f=await fixture(t);
+    const outputSchema=workspaceProposalSchema([{name:'list_files',description:'Browse',parameters:{
+        type:'object',properties:{directory:{type:'string'}},additionalProperties:false
+    }}],false);
+    const lookup=async(args:unknown)=>{
+        await writeFile(f.turnPath,JSON.stringify([{...reply,structured_output:{response:{tool:'list_files',arguments:args}}}]));
+        return completeClaudeSubscription({...f.request,outputSchema});
+    };
+    assert.deepEqual(JSON.parse((await lookup({path:'docs'})).text).arguments,{directory:'docs'});
+    await assert.rejects(lookup({path:'docs',directory:'.'}),{providerCode:'CLAUDE_STRUCTURED_OUTPUT'});
+});
+
 test('Claude protocol failures retain only allowlisted terminal metadata and never expose internal output', async t => {
     const f=await fixture(t);
     const observations:Parameters<NonNullable<InferenceRequest['onProtocolObservation']>>[0][]=[];

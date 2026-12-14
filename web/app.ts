@@ -806,8 +806,8 @@ export class ControlRoom {
       this.english ? 'Only for this chat, until you switch back to Manual.' : 'La scelta vale solo per questa chat, finché non torni a Manuale.',
       'automatic-approval-dialog');
     const warning = this.usesEditorWorkspace
-      ? this.english ? 'Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions.'
-        : 'I comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.'
+      ? this.english ? 'Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions. Recognized system installers still require approval.'
+        : 'I comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi. I comandi riconosciuti come installazioni di sistema richiedono conferma.'
       : this.english ? 'File changes and approved command recipes run without further confirmation. Releases require separate approval.'
         : 'Le modifiche ai file e le ricette di comando autorizzate partono senza altre conferme. I rilasci richiedono un’approvazione separata.';
     const identity = this.el('div', 'conversation-identity');

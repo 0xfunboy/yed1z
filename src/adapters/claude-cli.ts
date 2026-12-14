@@ -13,6 +13,7 @@ import { advertisedWindow } from './model-windows.ts';
 import { claudeModelVersion, claudeSubscriptionModels, isClaudeModelId } from '../shared/team-models.ts';
 import { validReasoningEffort } from '../model-reasoning.ts';
 import { validateActionArguments } from '../action-validation.ts';
+import { lookupEnvelope } from '../read-lookup.ts';
 import type { AdapterConnection, DiscoveredModel, InferenceRequest, InferenceResult, QuotaObservation } from './types.ts';
 
 export const isClaudeConsoleKey = (secret: string | undefined): secret is string => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
@@ -325,7 +326,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     let answer: string;
     if (request.outputSchema) {
         try {
-            const wire = validateActionArguments({name:'claude_structured_envelope',parameters:preparedPrompt.outputSchema!}, response.structured_output);
+            const wire = validateActionArguments({name:'claude_structured_envelope',parameters:preparedPrompt.outputSchema!}, lookupEnvelope(response.structured_output));
             answer = JSON.stringify(validateActionArguments({name:'claude_structured_output',parameters:request.outputSchema}, wire.response));
         } catch {
             throw new AdapterError('Claude Code non ha restituito un risultato conforme allo schema richiesto. Nessuna proposta è stata eseguita.', 502, undefined, 'CLAUDE_STRUCTURED_OUTPUT');

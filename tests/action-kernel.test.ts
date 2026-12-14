@@ -43,3 +43,62 @@ test('a valid mutation prefix never produces a prepared plan with an invalid suf
     ],tools,scope),{code:'ACTION_ARGUMENTS_INVALID'});
     assert.throws(()=>prepareActionBatch([{id:'unknown',name:'launch_shell',arguments:'{}'}],tools,scope),{code:'ACTION_TOOL_UNAVAILABLE'});
 });
+
+test('all read transports bind one lookup selector and preserve literal paths and the source proposal',()=>{
+    for (const transport of ['native-tools','native-callback','json-proposals'] as const) {
+        const batch=[
+            {id:'find',name:'find_files',arguments:JSON.stringify({path:'my docs/東京',query:'..'})},
+            {id:'list',name:'list_files',arguments:JSON.stringify({directory:''})},
+            {id:'search',name:'search_files',arguments:JSON.stringify({path:'src/..actual.ts',query:'../literal'})},
+            {id:'space',name:'list_files',arguments:JSON.stringify({directory:' '})}
+        ];
+        const originals=structuredClone(batch);
+        const actions=prepareActionBatch(batch,tools,{...scope,transport});
+        assert.deepEqual(batch,originals);
+        assert.deepEqual(actions.map(action=>action.arguments),[
+            {directory:'my docs/東京',query:'..'}, {directory:'.'},
+            {directory:'src/..actual.ts',query:'../literal'}, {directory:' '},
+        ]);
+        assert.ok(actions.every(action=>!action.readPathError && !action.effect));
+        assert.deepEqual(actions.map(action=>JSON.parse(action.call.arguments)), actions.map(action=>action.arguments));
+    }
+});
+
+test('lookup repairs cannot swallow ambiguous selectors, change permissions or enable a write batch',()=>{
+    for (const args of [{path:'docs',directory:'.'},{path:'docs',unknown:true},{path:1},{path:''},{directory:null}])
+        assert.throws(()=>prepareActionBatch([{id:'list',name:'list_files',arguments:JSON.stringify(args)}],tools,scope),
+            {code:'ACTION_ARGUMENTS_INVALID'});
+    const write={id:'write',name:'write_file',arguments:'{"path":"item.txt","content":"must not apply"}'};
+    for (const args of [{path:'docs'},{directory:'src/../file'}])
+        assert.throws(()=>prepareActionBatch([write,{id:'list',name:'list_files',arguments:JSON.stringify(args)}],tools,scope),
+            {code:'ACTION_ARGUMENTS_INVALID'});
+    assert.throws(()=>prepareActionBatch([{id:'list',name:'list_files',arguments:'{"path":"docs"}'}],[],scope),
+        {code:'ACTION_TOOL_UNAVAILABLE'});
+    assert.throws(()=>prepareActionBatch([{id:'write',name:'create_directory',arguments:'{"directory":"docs"}'}],tools,scope),
+        {code:'ACTION_ARGUMENTS_INVALID'});
+});
+
+test('a traversal is never executed or implicitly redirected to the root, including native callbacks and related files',()=>{
+    for (const [name,args] of [
+        ['list_files',{directory:'..'}],
+        ['find_files',{path:'..\\src',query:'reports'}],
+        ['read_file',{path:'../private.txt'}],
+        ['search_files',{directory:'src/../docs',query:'report'}],
+        ['query_typescript',{mode:'symbols',path:'module.ts',files:['../other.ts']}]
+    ] as const) {
+        const call={id:'refused',name,arguments:JSON.stringify(args)};
+        const [action]=prepareActionBatch([call],tools,scope);
+        assert.match(action.readPathError ?? '',/Percorso non valido.*"\.".*"\.\."/);
+        assert.match(action.call.arguments,/\.\./);
+        assert.throws(()=>prepareActionBatch([call],tools,{...scope,transport:'native-callback'}),
+            {code:'ACTION_ARGUMENTS_INVALID'});
+    }
+});
+
+test('invalid file targets or reversed line windows stay local without reordering or widening the request',()=>{
+    for (const args of [{path:''},{path:'.'},{path:'invalid\0name'},{path:'report.txt',startLine:42,endLine:9}]) {
+        const [action]=prepareActionBatch([{id:'refused',name:'read_file',arguments:JSON.stringify(args)}],tools,scope);
+        assert.ok(action.readPathError);
+        assert.deepEqual(action.arguments,args);
+    }
+});

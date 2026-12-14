@@ -1,4 +1,5 @@
-import { hostToolInstructions, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
+import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
+import { hostToolInstructions, infrastructureInventory, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
 import {evidenceHandoff, historicalEvidenceTool, readTurnEvidence, validateDiffAttachment} from '../turn-evidence.ts';
 import { availableWebSources, hasNativeWeb, singlePageSelector, observedWebCompletion, openTurnSource, searchWithRoute, webArgumentRecovery, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
@@ -404,6 +405,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let repairEmptyWebCall = false;
         const unavailablePages = new Set<string>();
         const hostTools = () => serverReadTools ? infrastructureTools(this.store,run,target,!toolReadOnly) : [];
+        // The registered object carries the SSH attestation. The execution copy
+        // may also include the command sandbox negotiated for this turn.
+        const hostInventory = serverReadTools ? infrastructureInventory(this.store,run,localTarget,!toolReadOnly) : undefined;
+        const unavailable = new Set<string>();
+        const hostReadNames = new Set<string>();
+        const relevantGaps = hostInventory?.unavailable.filter(({name})=>inventoryOnly ||
+            (name==='container_status' ? /\b(?:docker|containers?|podman)\b/iu :
+                name==='process_list' ? /\b(?:processi?|processes|ps)\b/iu :
+                    /\b(?:systemd|systemctl|journalctl|servizi?|services?)\b/iu).test(run.goal)) ?? [];
+        // Never attach machine facts to unrelated ordinary conversations.
+        if (relevantGaps.length) {
+            run.infrastructurePrivate=true;
+            for (const {name} of relevantGaps) hostReadNames.add(name);
+        }
         const assertHostTool = (name:string) => {
             if (!isInfrastructureTool(name)) return;
             assert(hostTools().some(tool=>tool.name===name) && run.spec?.definitionDigest===this.definitionDigest(project),
@@ -414,7 +429,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const workspace = target && (!isChat || canInspect || workspaceActions)
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals())
                     .filter(tool => !(browsingRoot && tool.name==='run_command') && (!role || role.tools.includes(tool.name))) : [];
-            if (!role) workspace.push(...hostTools());
+            if (!role && hostInventory) {
+                const allowed = new Set(hostInventory.tools.map(tool=>tool.name));
+                workspace.push(...hostTools().filter(tool=>allowed.has(tool.name) && !unavailable.has(tool.name)));
+            }
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
                 ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,
                     snapshots ?? turnWebSourceSnapshots(this.store,run),repairEmptyWebCall,unavailablePages)]
@@ -456,6 +474,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const tools = effectiveTools();
             const nativeCommands = nativeShell && tools.some(tool=>tool.name==='run_command');
             if (tools.some(tool=>isInfrastructureTool(tool.name))) instructions.push(hostToolInstructions);
+            if (isChat) instructions.push(recoveryPolicy);
+            if (relevantGaps.length) instructions.push('Unavailable diagnostics on this runner: '+JSON.stringify(relevantGaps)+
+                '. Report only relevant gaps. A missing Docker prerequisite means the container count is unknown. Use offered direct health checks for the requested service.');
             if (browsingRoot) instructions.push('This is a server browsing root. Workspace processes require a selected child workspace. Do not retry commands here by changing cwd. Host diagnostics require a registered infrastructure tool, regardless of folder.');
             if(planning) instructions.push('Current phase: mission planning. Produce a structured task plan for the workers, not an execution report. The user objective describes their assignment; do not try to fulfill it yourself. Read-only inspection may inform planning when necessary. Do not request broader permissions because worker effects are unavailable to this planning task. Return the plan even when worker file, command or web work has not started; the coordinator admits the plan before workers execute.');
             if(needsWebPage() && tools.some(tool=>tool.name==='open_web_source')) instructions.push('This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.');
@@ -487,7 +508,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.');
             if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
             else if (automaticEditor && tools.some(tool=>tool.name==='run_command')) {
-                instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for necessary steps without asking the user to confirm them in prose. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
+                instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
             }
             else if (nativeCommands) {
                 instructions.push('Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.');
@@ -581,7 +602,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         };
         if (inventoryOnly) {
             const names = effectiveTools().map(tool=>tool.name);
-            const text = names.length ? 'Strumenti disponibili per questo turno di chat:\n\n' + names.map(name=>{
+            let text = names.length ? 'Strumenti disponibili per questo turno di chat:\n\n' + names.map(name=>{
                 const command = name==='run_command' && nativeShell
                     ? ' · '+editorOS+' · '+(target?.editorPlatform==='win32' ? 'PowerShell' : path.posix.basename(nativeShell))+
                         (automaticEditor ? ' · approvazione automatica per questa richiesta' : ' · approvazione per ogni comando')
@@ -589,6 +610,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return '- `'+name+'`'+command;
             }).join('\n') :
                 'Questo turno di chat dispone soltanto del contesto testuale.';
+            if (relevantGaps.length) {
+                for (const {name} of relevantGaps) assertHostTool(name);
+                text+='\n\n**Controlli non disponibili su questo server**\n\n'+relevantGaps.map(({name,reason})=>
+                    '- `'+name+'` · '+hostLimitation(reason)).join('\n');
+            }
             task.output = text;
             task.status = 'succeeded';
             task.endedAt = now();
@@ -831,7 +857,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!successfulReads.some(read=>!isInfrastructureTool(read.tool)))
                 return {missing, reason:lastInspectionError || 'Il modello non ha consultato la cartella di lavoro.'};
         };
-        const hostReadNames = new Set<string>();
         const assertHostReads = () => {
             if (!hostReadNames.size) return;
             const allowed=new Set(hostTools().map(t=>t.name));
@@ -839,7 +864,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 403,'WORKSPACE_READ_REVOKED','Accesso alla diagnostica del server cambiato.');
         };
         const assertReadsCurrent = async () => {
-            if (!successfulReads.length) return;
+            if (!successfulReads.length && !hostReadNames.size) return;
             try {
                 this.assertCurrentInputs(user,conversation,task.context!,run);
                 if (!serverReadTools) return;
@@ -858,6 +883,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         };
         const attemptedToolCalls = new Set<string>();
         const stoppedCommands = new Map<string,string>();
+        const missingCommands = new Map<string,string>();
+        let missingProgram: string | undefined;
+        let unavailableRetry = false;
+        let stalledLookups = 0;
+        const preflightRejections = new Set<string>();
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
         const anotherRound = (round:number) => round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls;
         // A final answer can salvage verified observations, never a pending change,
@@ -888,10 +918,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (workspaceChangeRequired) {
                 const state=completionState();
                 assert(state.completed.length,409,'WORKSPACE_ACTION_NOT_PERFORMED',
+                    missingProgram ? 'Modifica non completata. '+missingProgram :
                     'La modifica richiesta non ha una ricevuta di esecuzione riuscita su questo workspace. Nessuna dichiarazione del modello certifica il completamento.');
                 const delivery=assessWorkspaceDelivery(run,state);
                 if (!delivery.complete) {
-                    const message=partialDeliveryMessage(delivery);
+                    const message=[partialDeliveryMessage(delivery),missingProgram].filter(Boolean).join(' ');
                     this.evidence(run,task,'tool','Consegna parziale',false,message,
                         {workspaceDelivery:delivery,sourceEvidenceIds:state.mutations.map(item=>item.id)});
                     throw new AppError(409,'WORKSPACE_ACTION_PARTIAL',message);
@@ -972,7 +1003,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions, archived: packed.archived }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
-                    if (successfulReads.length) await assertReadsCurrent();
+                    if (successfulReads.length || hostReadNames.size) await assertReadsCurrent();
                     else this.assertCurrentInputs(user, conversation, task.context!, run);
                     assertRoundAuthorized(round);
                     loadMs += Date.now() - activationStarted;
@@ -988,7 +1019,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const previewMessage = serverReadTools && round === 0 && !workspaceTextTools &&
                         !workspaceInspection && !lookup && !workspaceChangeRequired && !requestedCommand &&
                         !run.webQuery && !bufferWebCompletion && !task.actions?.length && !task.evidenceIds.length &&
-                        !mutatingToolCompleted && !successfulReads.length && !handoff
+                        !mutatingToolCompleted && !successfulReads.length && !hostReadNames.size && !handoff
                         ? conversation.messages.find(m => m.runId === run.id && m.role === 'assistant' && m.status === 'streaming' && !m.text)
                         : undefined;
                     if (previewMessage) preview = chatPreview((delta, offset, discard) => {
@@ -1174,7 +1205,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     // through the explicitly negotiated structured JSON bridge.
                     if (checkPrintedCalls) workspaceTextTools = true;
                     const hint = formatIssue === 'invalid_arguments' ? 'Match the argument names, types and bounds exactly. ' :
-                        formatIssue === 'unoffered_tool' ? 'The proposed tool is unavailable. Use only a tool in the current inventory. ' : '';
+                        formatIssue === 'unoffered_tool' ? unavailableToolHint(tools)+' ' : '';
                     messages.push({role:'system',content:'The last response did not match the requested JSON protocol. '+hint+'Use the existing tool results. Do not repeat applied changes or executed commands. Return exactly one JSON object with no XML tags, prose or code fences. Use a single new allowed proposal, or the requested final object.'});
                     this.emit(run, 'tool.format_retry', 'Il modello sta correggendo il formato della chiamata allo strumento.', { routeId: route.id }, task.id);
                     continue;
@@ -1190,6 +1221,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 preparedActions = prepareActionBatch(reply.calls, registry, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
             } catch (error) {
                 const code = error instanceof ActionValidationError || error instanceof AppError ? error.code : undefined;
+                // Never send an unknown native function or its arguments back
+                // through a provider's history. Request one new proposal. Keep
+                // invalid batches atomic, and never retry privileged effects.
+                const unavailableCall = code==='ACTION_TOOL_UNAVAILABLE' && isChat && canInspect && tools.length>0 &&
+                    !approved && !coordinatorLookup && !mutatingToolCompleted && !partialOutput.trim() && !output.trim() &&
+                    reply.calls.length===1 && !['run_command','write_file','apply_patch','create_directory','service_restart'].includes(reply.calls[0].name);
+                const repairTool = unavailableCall && !unavailableRetry && anotherRound(round);
                 const webFailure = code==='ACTION_ARGUMENTS_INVALID' ? webRecovery.reject(error instanceof ActionValidationError
                     ? error.toolName : reply.calls.find(call=>typeof call.arguments==='string' && !canonicalToolArguments(call.arguments))?.name) : undefined;
                 const receipts = successfulReceipts();
@@ -1210,8 +1248,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         messages.push({role:'tool',toolCallId:call.id,content:output});
                     }
                 }
+                if (repairTool) {
+                    unavailableRetry=true;
+                    messages.push({role:'system',content:unavailableToolHint(tools)});
+                    this.emit(run,'tool.unavailable_retry','Strumento non disponibile. Cerco un’alternativa autorizzata.',{round},task.id);
+                    continue;
+                }
                 if (!retryable) {
-                    if (code === 'ACTION_ARGUMENTS_INVALID' && trySynthesis(round,receipts)) continue;
+                    if ((code === 'ACTION_ARGUMENTS_INVALID' || unavailableCall) && trySynthesis(round,receipts)) continue;
                     throw error;
                 }
                 repairEmptyWebCall = localReader && webFailure?.name==='open_web_source' && reply.calls.some(call => {
@@ -1228,6 +1272,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (localReader && unavailablePages.size && webRecovery.suppressed('open_web_source') && needsWebPage())
                     assertWebObservation();
                 continue;
+            }
+            // Do not spend the rest of a long turn on the same deterministic
+            // preflight failure. Allow one reminder, then synthesize only if
+            // the mandatory evidence checks permit it.
+            if (isChat && preparedActions.length) {
+                const stalled = preparedActions.every(({call,arguments:args,readPathError,digest})=>
+                    readPathError ? preflightRejections.has(digest) :
+                    call.name==='run_command' && missingCommands.has(JSON.stringify([args.executable,args.cwd || '.'])));
+                stalledLookups=stalled ? stalledLookups+1 : 0;
+                if (stalledLookups>=2) {
+                    if (trySynthesis(round,successfulReceipts())) continue;
+                    throw new AppError(409,'WORKSPACE_TOOL_UNAVAILABLE',
+                        preparedActions[0].readPathError ?? missingProgram ?? 'Indica la risorsa da usare per proseguire.');
+                }
             }
             repairEmptyWebCall = false;
             reply.calls = preparedActions.map(action=>action.call);
@@ -1325,6 +1383,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.assertCurrentInputs(user, conversation, task.context!, run);
                 assertHostReads();
                 if (selectedWriter) checkAssignment(route.id);
+                // A previous call in this same batch can have confirmed a missing prerequisite.
+                if (unavailable.has(call.name)) {
+                    assertHostTool(call.name);
+                    messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({ok:false,notRepeated:true,
+                        instruction:'This check was already found unavailable. Consult the previous receipt and use another authorized observation.'})});
+                    continue;
+                }
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
                 if (call.name === historicalEvidenceTool.name) {
                     const content = historicalReceipt(args,preparedAction.provenance,publicUpdate).output;
@@ -1378,6 +1443,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     continue;
                 }
                 const effect = preparedAction.effect;
+                const install = call.name==='run_command' && automaticEditor && needsInstallationApproval(args);
+                const missingKey = call.name==='run_command' && typeof args.executable==='string'
+                    ? JSON.stringify([args.executable,args.cwd || '.']) : undefined;
+                if (missingKey && missingCommands.has(missingKey)) {
+                    messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({ok:false,notRepeated:true,
+                        evidenceId:missingCommands.get(missingKey),instruction:'This executable was unavailable. No new process started. Use another verified method or ask for the missing prerequisite.'})});
+                    continue;
+                }
                 const nativeCommand = nativeShell && isChat && call.name==='run_command'
                     ? JSON.stringify([args.executable,args.args ?? [],args.cwd || '.']) : undefined;
                 if (nativeCommand && stoppedCommands.has(nativeCommand)) {
@@ -1404,12 +1477,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const inspectingFiles = canInspect && ['list_files','read_file','search_files','find_files'].includes(call.name);
                 let resultTool: ExecutionResult;
                 try {
+                    if (preparedAction.readPathError) {
+                        preflightRejections.add(preparedAction.digest);
+                        throw new AppError(400,'WORKSPACE_PATH',preparedAction.readPathError);
+                    }
                     if (editorRoot) await this.assertEditorWorkspace(user, project, run, signal, serverReadTools);
                     if (inspectingFiles) this.workbench.inspectConversationTool(user,project,call.name,args);
                     resultTool = completed
                         ? { ok: true, output: 'This operation was already performed. Inspect the workspace before taking further action.', evidence: [] }
                         : await executeTool(call, { target, workspace: project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
-                            automaticTurn:automaticEditor && call.name==='run_command' ? this.editorCommandTurn(run) : undefined,
+                            automaticTurn:automaticEditor && !install && call.name==='run_command' ? this.editorCommandTurn(run) : undefined,
                             assertReadable:()=>{
                                 assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                                 if (host) assertHostTool(call.name);
@@ -1428,7 +1505,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                     if (target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
                                         a={...a,requiresExplicitApproval:true};
                                 }
-                                return this.approveExecution(run, task, a, signal, operation, call);
+                                return this.approveExecution(run, task, a, signal, operation, call, install);
                             }, onEvent: e => this.emit(run, 'tool.status', e.message, { operationId: operation?.id }, task.id) }, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals(),host ? hostTools() : []);
                     if (call.name === 'run_command' && !completed && resultTool.ok && !resultTool.evidence.some(entry=>entry.terminal))
                         throw new AppError(409,'EXECUTION_UNCERTAIN','Il runner non ha restituito la ricevuta del comando. Verifica lo stato prima di proseguire.');
@@ -1458,7 +1535,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     hostReadNames.add(call.name);
                     successfulReads.push({tool:call.name,args});
                 }
-                if (operation) mutatingToolCompleted = true;
+                if (operation && !executableUnavailable(resultTool)) mutatingToolCompleted = true;
                 const stopped = nativeCommand && operation && !resultTool.ok
                     ? confirmedEditorStop(resultTool.evidence,target?.id,project.workspace,operation.id) : undefined;
                 const uncertain = Boolean(operation && !stopped && resultTool.evidence.some(e => e.cancelled || e.timedOut || e.uncertain));
@@ -1522,7 +1599,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && this.operationReceipts(run).length === 1)
                     return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, round, last);
                 if (nativeCommand && (stopped || resultTool.denied)) stoppedCommands.set(nativeCommand,evidence.id);
+                if (missingKey && executableUnavailable(resultTool)) {
+                    missingCommands.set(missingKey,evidence.id);
+                    missingProgram=missingProgramMessage(args.executable,!!nativeShell);
+                } else if (call.name==='run_command' && resultTool.ok && !completed) {
+                    // A completed process may have changed the environment.
+                    missingCommands.clear();
+                    missingProgram=undefined;
+                }
+                if (call.name==='container_status' && resultTool.ok && (resultTool.data as {available?:unknown}|undefined)?.available===false)
+                    unavailable.add(call.name);
                 messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance,
+                    ...recoveryFeedback(call.name,resultTool,!!nativeShell),
                     ...(inspectingFiles && !resultTool.ok && {instruction:'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.'}),
                     ...(stopped && {nativeStopConfirmed:true,timedOut:stopped.timedOut,cancelled:stopped.cancelled,
                         exitCode:stopped.exitCode,outputPartial:true,

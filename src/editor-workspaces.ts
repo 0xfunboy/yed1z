@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { Project, Run, User } from './contracts.ts';
 import type { EditorAutomaticTurn } from './editor-workspace-protocol.ts';
 import type { Store } from './store.ts';
@@ -12,6 +13,7 @@ import { EDITOR_NATIVE_CONSENT_MS, editorOperation, type EditorChatFolder, type 
 import { workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { editorNativeAvailable, validEditorShell } from './execution/command-capability.ts';
+import { unavailableExecutable } from './execution/controlled-command.ts';
 
 const freshness = 18_000;
 interface Pending {
@@ -356,6 +358,14 @@ export class EditorWorkspaces {
                     finished,authorizeWrite:request.assertWritable,claimed:false,verifyCommand,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
+                        // The only non-denial before confirmation is a failed
+                        // executable lookup, without a proposal or side effects.
+                        if (verifyCommand && (value.result.data as {reason?:string}|undefined)?.reason==='executable_unavailable') {
+                            if (approvalDigest || !isDeepStrictEqual(value,{result:unavailableExecutable()})) {
+                                fail(new AppError(409,'EDITOR_APPROVAL','Risultato non valido per la verifica dell’eseguibile.'));return;
+                            }
+                            finish();resolve(value);return;
+                        }
                         if (verifyCommand && !channel.pending?.confirmed &&
                             (value.result.ok || value.result.denied!==true || value.result.evidence.length)) {
                             fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di comando senza conferma dell’editor.'));return;

@@ -7,10 +7,25 @@ import os from 'node:os';
 import { Readable } from 'node:stream';
 import { test, type TestContext } from 'node:test';
 import { collectInfrastructure } from '../src/execution/infra-probes.ts';
+import { unavailableInfrastructure } from '../src/execution/infra-prerequisites.ts';
 import type { InfrastructurePolicy } from '../src/execution/infrastructure-policy.ts';
 
 const probe = (tool: string, resource?: string, policy: InfrastructurePolicy = {}, signal = new AbortController().signal) =>
     collectInfrastructure(tool, resource, policy, os.tmpdir(), signal);
+
+test('host prerequisite checks use fixed paths and treat a denied stat as inconclusive',t=>{
+    const target = {id:'server',kind:'local' as const,nodeId:'local',workspaceRoot:os.tmpdir(),commands:[],infrastructure:{}};
+    const observed:string[] = [];
+    t.mock.method(fs,'statSync',(file:string)=>{
+        observed.push(file);
+        if (file==='/usr/bin/systemctl') throw Object.assign(Error('PRIVATE_ERROR'),{code:'EACCES'});
+        if (file==='/var/run/docker.sock' || file==='/usr/bin/journalctl') return undefined;
+        return {};
+    });
+    const unavailable = unavailableInfrastructure(target,'machine',['service_status','service_logs','container_status','process_list','disk_usage']);
+    assert.deepEqual(observed.sort(),['/usr/bin/docker','/usr/bin/journalctl','/usr/bin/ps','/usr/bin/systemctl','/var/run/docker.sock']);
+    assert.deepEqual(unavailable,[{name:'service_logs',reason:'journalctl_missing'},{name:'container_status',reason:'docker_socket_missing'}]);
+});
 
 test('runner refuses user paths, hostnames, arguments, inherited aliases and malformed registrations before I/O', async t => {
     const exec = t.mock.method(cp, 'execFile', () => { throw Error('unexpected command'); });

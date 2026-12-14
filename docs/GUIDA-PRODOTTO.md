@@ -125,7 +125,7 @@ Due chat possono lavorare sulla stessa macchina. Se toccano gli stessi file occo
 ## Comandi su Questo PC
 
 1. Installa l’estensione aggiornata in VS Code desktop e apri una finestra attendibile. Scegli **Questo PC** e la cartella di lavoro. Puoi riaprire una chat che usa già quella cartella.
-2. In **Manuale** controlla ogni comando nativo in chat e confermalo nella finestra di VS Code. Se scegli **Approvazioni → Automatica**, leggi l’avviso prima di confermare. In questa chat i comandi locali partono senza altre conferme e possono usare la rete e leggere o modificare file anche fuori dalla cartella con i tuoi permessi.
+2. In **Manuale** controlla ogni comando nativo in chat e confermalo nella finestra di VS Code. Se scegli **Approvazioni → Automatica**, leggi l’avviso prima di confermare. In questa chat i comandi locali ordinari partono senza altre conferme e possono usare la rete e leggere o modificare file anche fuori dalla cartella con i tuoi permessi. I comandi riconosciuti come installazioni di sistema richiedono una conferma separata anche in Automatica. Il controllo si basa sul comando visibile e può non riconoscere installazioni nascoste in uno script.
 3. Prova con «Esegui git --version qui e mostrami il risultato». Lascia il PC acceso, connesso e con VS Code aperto. In **Automatica** ogni invio riceve la propria autorizzazione, anche quando il messaggio va in coda. Se modifichi il testo in coda o disconnetti l’editor, l’autorizzazione di quella richiesta decade.
 4. Apri **Attività → Passaggi** per controllare comando, output e codice di uscita. Il terminale interattivo ha una sessione separata. Il modello non legge le altre schede del terminale.
 

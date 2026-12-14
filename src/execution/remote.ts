@@ -1,6 +1,7 @@
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { infrastructureAgreement, restartApproval, validateInfrastructureResult } from './infrastructure.ts';
+import { rememberPrerequisites } from './infra-prerequisites.ts';
 import { requireInfrastructureOperation, type InfrastructureOperation } from './infrastructure-policy.ts';
 import { isRemoteGit } from './remote-git-types.ts';
 import { spawn } from 'node:child_process';
@@ -52,6 +53,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+  let inventoryBinding:string|undefined, missing:unknown;
   const result = await new Promise<ExecutionResult>((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
@@ -87,7 +89,9 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         else await request.assertReadable?.();
         if(settled)return;
         if (infrastructure && infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed before dispatch.');
-        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation})+'\n');
+        if (request.operation.kind === 'attest-workspace' && request.target.infrastructure && value.capabilities.includes('infrastructure-inventory-v1'))
+          inventoryBinding = infrastructureAgreement(request.target);
+        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation,inventoryBinding})+'\n');
       }else if(value.type==='approval'){
         if(!negotiated||!dispatched)throw new Error('Runner requested permission before protocol negotiation.');
         if(typeof value.id!=='string'||value.id.length>200||pending.has(value.id)||pending.size>8)throw new Error('Invalid remote approval correlation.');
@@ -118,6 +122,7 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
         if(!negotiated||!dispatched||done)throw new Error('Unexpected or duplicate execution result.');
         const result=value.result as ExecutionResult;if(!result||typeof result.ok!=='boolean'||typeof result.output!=='string'||!Array.isArray(result.evidence))throw new Error('Invalid remote execution result.');
         if (infrastructure) validateInfrastructureResult({...request,operationId},infrastructure,result,restartApproved);
+        if (inventoryBinding) missing = value.missing;
         done=result;child.stdin.end();
       }else if(value.type==='error'){
         const code = typeof value.code==='string' && (!infrastructure || safeCodes.has(value.code)) ? value.code : undefined;
@@ -141,5 +146,11 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
   if(!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
   if (infrastructure?.kind === 'inspect-infrastructure' && infrastructureAgreement(request.target) !== infrastructureBinding)
     throw new Error('Infrastructure policy changed during observation.');
+  if (request.operation.kind === 'attest-workspace' && request.target.infrastructure) {
+    const proof = result.data as {targetId?:unknown; machineIdentity?:unknown} | undefined;
+    const current = result.ok && proof?.targetId === request.target.id && inventoryBinding &&
+      inventoryBinding === infrastructureAgreement(request.target);
+    rememberPrerequisites(request.target,current ? proof?.machineIdentity : undefined,missing);
+  }
   return result;
 }

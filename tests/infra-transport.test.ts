@@ -11,6 +11,7 @@ import type { Approval, Evidence, Run } from '../src/contracts.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { execute, type ExecutionRequest, type ExecutionTarget } from '../src/execution/index.ts';
 import { infrastructureAgreement, restartApproval } from '../src/execution/infrastructure.ts';
+import { unavailableInfrastructure } from '../src/execution/infra-prerequisites.ts';
 import { RunnerJournal } from '../src/execution/runner-journal.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 
@@ -45,6 +46,9 @@ async function fixture(t:test.TestContext, outcome:'success'|'failed'|'timeout'=
         global.setTimeout = (fn,ms,...rest) => timer(fn, ms === 30000 && '${outcome}' === 'timeout' ? 100 : ms, ...rest);
         require('node:os').networkInterfaces = () => ({sample:[{family:'IPv4',internal:false,address:'fixture-private-address'}]});
         const fs = require('node:fs/promises'), {readdir,readFile} = fs;
+        const sync = require('node:fs'), {statSync} = sync;
+        sync.statSync = (file, ...rest) => file === '/usr/bin/docker' ? undefined :
+            file === '/usr/bin/systemctl' ? statSync(process.execPath) : statSync(file,...rest);
         fs.readdir = async (dir,...rest) => dir === '/sys/class/net' ? ['sample'] : readdir(dir,...rest);
         fs.readFile = async (file,...rest) => file === '/etc/machine-id' ? 'a'.repeat(32) :
             file === '/sys/class/net/sample/operstate' ? 'up' : readFile(file,...rest);
@@ -99,6 +103,30 @@ test('SSH host observation binds the configured node and policy, checks read gra
     await assert.rejects(f.run({operation:restart}),/operation ID/);
 });
 
+test('SSH attestation delivers private prerequisite hints only for the matching target, policy and machine',unix,async t=>{
+    const f = await fixture(t);
+    const operation = {kind:'attest-workspace'} as const;
+    const proof = await f.run({operation});
+    assert.equal(proof.ok,true);
+    assert.doesNotMatch(JSON.stringify(proof),/docker_cli|inventoryBinding|journalctl_missing/);
+    const {machineIdentity} = proof.data as {machineIdentity:string};
+    const hints = (machine=machineIdentity) => unavailableInfrastructure(f.target,machine,['container_status','service_status']);
+    assert.deepEqual(hints(),[{name:'container_status',reason:'docker_cli_missing'}]);
+    assert.deepEqual(hints('other-machine'),[]);
+    f.target.sshHost = 'replaced';
+    assert.deepEqual(hints(),[]);
+    f.target.sshHost = 'fixture';
+    const mismatched = {...f.target,infrastructure:{}};
+    await f.save(mismatched);
+    const refreshed = await f.run({operation});
+    assert.equal(refreshed.ok,true);
+    assert.deepEqual(hints(),[]);
+    await f.save();
+    let checks = 0;
+    await assert.rejects(f.run({operation,assertReadable:()=>{if (++checks === 2) throw Error('revoked');}}),/revoked/);
+    assert.deepEqual(hints(),[]);
+});
+
 test('SSH runner reports missing Docker as a bounded observation and rechecks authorization',
     {skip:process.platform !== 'linux'},async t=>{
     const f = await fixture(t);
@@ -112,6 +140,60 @@ test('SSH runner reports missing Docker as a bounded observation and rechecks au
     assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
     let checks = 0;
     await assert.rejects(f.run({operation,assertReadable:()=>{if (++checks === 2) throw Error('revoked');}}),/revoked/);
+});
+
+for (const json of [false,true]) test('SSH server chat omits unavailable Docker and keeps authorized alternatives via '+(json?'JSON':'native tools'),unix,async t=>{
+    const f = await fixture(t);
+    const directory = await mkdtemp(path.join(os.tmpdir(),'yed1z-inventory-app-'));
+    let turns = 0;
+    const app = new Application({
+        directory, config:{...defaultConfig(),port:0,nodes:[],links:[],resourceGroups:[],targets:[f.target],
+            providers:[{id:'infra-fixture',label:'Fixture',kind:'openai-compatible',baseUrl:'http://127.0.0.1:1/v1',
+                enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'chat',label:'Chat',contextWindow:32768,
+                    capabilities:json?['chat']:['chat','tools']}]}]},
+        complete:async request=>{
+            turns++;
+            const text = request.messages.map(m=>m.content).join('\n');
+            assert.match(text,/docker_cli_missing/);
+            if (json) {
+                const schema = text.split('\n').find(line=>line.startsWith('Allowed tools'));
+                assert.ok(schema);
+                assert.match(schema,/service_status/);
+                assert.doesNotMatch(schema,/container_status/);
+            } else {
+                assert.equal(request.tools?.some(item=>item.name==='container_status'),false);
+                assert.equal(request.tools?.some(item=>item.name==='service_status'),true);
+            }
+            const answer = 'Il conteggio dei container non è disponibile.';
+            return {text:json?JSON.stringify({answer}):answer,toolCalls:[],finishReason:'stop',usage:{inputTokens:10,outputTokens:10},
+                metrics:{totalMs:1,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}},
+                quota:{state:'unknown',source:'unknown',observedAt:new Date().toISOString()}};
+        }
+    });
+    try {
+        const owner = app.store.createUser('Server owner','admin');
+        app.catalog.seed(owner.user);
+        const routeId = app.catalog.models(owner.user)[0]!.id;
+        const port = await app.listen();
+        const api = async (endpoint:string,body:unknown,status:number)=>{
+            const response = await fetch('http://127.0.0.1:'+port+endpoint,{method:'POST',
+                headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+            const data = await response.json();
+            assert.equal(response.status,status,JSON.stringify(data));
+            return data;
+        };
+        const {project,conversation} = await api('/api/workbench/servers/configured%3Afixture/conversations',{routeId,visibility:'private'},201);
+        const accepted:Run = await api('/api/conversations/'+conversation.id+'/messages',{
+            text:'Quanti container Docker sono in esecuzione sul server?',routeId,mode:'chat',expectedWorkspace:conversationDestination(project,conversation),
+            permissions:{write:false,commands:false,deploy:false},routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
+        },202);
+        await app.orchestrator.idle(accepted.id);
+        const run=app.store.require<Run>('run',accepted.id);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(turns,1);
+        assert.equal(run.infrastructurePrivate,true);
+        assert.equal(app.store.all<Evidence>('evidence').some(e=>e.runId===run.id && e.title==='container_status'),false);
+    } finally { await app.close(); await rm(directory,{recursive:true,force:true}); }
 });
 
 test('runner refuses legacy and malformed infrastructure requests before journal admission',unix,async t=>{
@@ -282,6 +364,7 @@ for (const {scenario,automatic,commands,decision,failed} of [
                 const tool = request.tools?.find(item=>item.name==='service_restart');
                 assert.deepEqual(tool?.parameters.properties,{resource:{type:'string',enum:['demo']}});
                 assert.equal(request.tools?.some(item=>item.name==='run_command'),false);
+                assert.doesNotMatch(JSON.stringify(request.messages),/docker_cli_missing/);
             }
             return {
                 text:result ? 'Esito registrato.' : '',

@@ -1662,17 +1662,17 @@ export class Orchestrator {
         assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
         return this.editorWorkspaces.automaticTurn(run);
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false): Promise<boolean> { if (a.kind === 'deployment')
         return false;
         let explicitCommand = false;
         if (call?.name === 'run_command') {
             try { explicitCommand = typeof JSON.parse(call.arguments).executable === 'string'; }
             catch { return false; }
         }
-        const editorGrant = explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
+        const editorGrant = !installation && explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
             operation?.kind==='command' && a.targetId===editorTargetId(run.projectId) && a.workspace===(run.spec?.workspace || '.') &&
             this.editorCommandTurn(run);
-        const granted = editorGrant || (!a.requiresExplicitApproval && !explicitCommand &&
+        const granted = editorGrant || (!installation && !a.requiresExplicitApproval && !explicitCommand &&
             (a.kind === 'write' ? run.permissions.write : run.permissions.commands));
         if (granted) {
             this.emit(run, 'approval.granted', a.title, {
@@ -1682,7 +1682,7 @@ export class Orchestrator {
             return true;
         }
         if (run.background && operation && call) return this.parkedApproval(run, task, a, signal, operation, call);
-        return this.approval(run, task, a.kind, a.title, a.detail, signal, operation, a.digest);
+        return this.approval(run, task, a.kind, installation ? 'Conferma installazione · '+a.title : a.title, a.detail, signal, operation, a.digest);
     }
     approvedToolCall(run:Run,task:AgentTask): {approval:Approval;call:ToolCall}|undefined {
         if (!run.background) return;

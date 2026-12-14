@@ -8,6 +8,7 @@ import { parseReviewShape } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { visibleAnswerStream } from './visible-answer.ts';
 import { validateActionArguments } from '../action-validation.ts';
+import { lookupEnvelope } from '../read-lookup.ts';
 import { infrastructureReads } from '../execution/infrastructure-policy.ts';
 import { publicActionUpdate } from '../shared/turn-trace.ts';
 import { publicUpdateGuidance } from './public-updates.ts';
@@ -116,7 +117,7 @@ export function decodeCodexWorkspaceReply(raw: string, tools: readonly ToolDefin
             if (Object.hasOwn(proposal,'arguments') !== Object.hasOwn(proposal,'arguments_json') &&
                 Object.keys(proposal).every(key=>['tool','arguments','arguments_json','publicUpdate'].includes(key))) issue='invalid_arguments';
         }
-        const envelope=validateActionArguments({name:'codex_workspace_response',parameters:codexWorkspaceSchema(tools,purpose)},value);
+        const envelope=validateActionArguments({name:'codex_workspace_response',parameters:codexWorkspaceSchema(tools,purpose)},lookupEnvelope(value));
         const response=envelope.response as Record<string,unknown>;
         if (typeof response.tool==='string') {
             const args:unknown=Object.hasOwn(response,'arguments') ? response.arguments : JSON.parse(response.arguments_json as string);

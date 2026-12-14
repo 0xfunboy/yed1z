@@ -701,6 +701,32 @@ test('private server permissions are rechecked before a follow-up action with no
     assert.deepEqual(f.tools(run.id).map(r=>r.title),['disk_usage']);
 });
 
+test('a parent lookup is refused before dispatch and a corrected lookup stays inside the chosen folder',async t=>{
+    const f=await fixture(t,async request=>{
+        const results=request.messages.filter(m=>m.role==='tool');
+        if (!results.length) return response('',[{id:'parent',name:'find_files',arguments:'{"query":"report","path":".."}'}]);
+        if (results.length===1) {
+            assert.match(JSON.parse(results[0].content).output,/directory="\."/);
+            return response('',[{id:'child',name:'find_files',arguments:'{"query":"report","path":"docs"}'}]);
+        }
+        return response('Ho trovato docs/report.md.');
+    });
+    await mkdir(path.join(f.workspace,'docs'));
+    await writeFile(path.join(f.workspace,'docs','report.md'),'inside');
+    await writeFile(path.join(f.workspace,'report-elsewhere.md'),'elsewhere');
+    const run=await f.done(await f.send('Controlla i file del workspace e ricostruisci i risultati.'));
+    assert.equal(run.status,'succeeded',run.error);
+    const failed=f.tools(run.id).find(entry=>!entry.ok)!;
+    const succeeded=f.tools(run.id).find(entry=>entry.ok)!;
+    assert.deepEqual(failed.details?.execution,[]);
+    assert.match(failed.output,/directory="\."/);
+    assert.match(succeeded.output,/docs\/report\.md/);
+    assert.doesNotMatch(succeeded.output,/elsewhere/);
+    assert.deepEqual(run.tasks[0].actions?.map(action=>action.status),['failed','succeeded']);
+    assert.match(run.tasks[0].actions![1].invocation ?? '',/directory="docs"/);
+    assert.equal(f.calls.length,3);
+});
+
 test('a failed optional parent search cannot hide a missing required file behind successful unrelated reads',async t=>{
     const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')
         ?response('Unverified document contents.')
@@ -832,4 +858,46 @@ test('a sequence of malformed proposals without a receipt gets only one correcti
     assert.equal(run.errorCode,'TOOL_FORMAT');
     assert.equal(f.calls.length,2);
     assert.equal(f.tools(run.id).length,0);
+});
+
+for(const bridge of [false,true]) test('unavailable tool is replaced by a verified workspace read via '+(bridge?'JSON':'native tools'),async t=>{
+    let step=0;
+    const f=await fixture(t,async request=>{
+        const wire=JSON.stringify(request.messages);
+        assert.match(wire,/ask one specific question/);
+        if (++step===1) return bridge ? response(JSON.stringify({tool:'unknown_reader',arguments:{query:'PRIVATE_ARGS'}})) :
+            response('',[{id:'missing',name:'unknown_reader',arguments:'{"query":"PRIVATE_ARGS"}'}]);
+        assert.doesNotMatch(wire,/PRIVATE_ARGS/);
+        if(step===2) {
+            assert.match(wire,/different authorized method/);
+            return bridge ? response(JSON.stringify({tool:'read_file',arguments:{path:'report.txt'}})) :
+                response('',[{id:'read',name:'read_file',arguments:'{"path":"report.txt"}'}]);
+        }
+        assert.match(wire,/verified-marker/);
+        return response(bridge?'{"answer":"verified-marker"}':'verified-marker');
+    });
+    if (bridge) f.app.store.put('model',{...f.route,capabilities:['chat']});
+    await writeFile(path.join(f.workspace,'report.txt'),'verified-marker');
+    const run=await f.done(await f.send('Analizza i rapporti della cartella e controlla i risultati.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(step,3);
+    assert.deepEqual(f.tools(run.id).filter(r=>r.ok).map(r=>r.title),['read_file']);
+    assert.equal(run.operations?.length ?? 0,0);
+});
+
+test('repeated invalid lookups cannot exhaust a chat with verified results', async t=>{
+    let step=0;
+    const f=await fixture(t,async request=>{
+        if (++step===1) return response('',[{id:'read',name:'read_file',arguments:'{"path":"report.txt"}'}]);
+        if (step<=4) return response('',[{id:'outside-'+step,name:'find_files',arguments:'{"directory":"..","query":"report"}'}]);
+        assert.equal(step,5);
+        assert.equal(request.tools?.length,0);
+        assert.ok(JSON.stringify(request.messages).includes('verified-marker'));
+        return response('{"answer":"verified-marker"}');
+    });
+    await writeFile(path.join(f.workspace,'report.txt'),'verified-marker');
+    const run=await f.done(await f.send('Analizza i rapporti della cartella e controlla i risultati.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(step,5);
+    assert.equal(f.tools(run.id).filter(r=>r.ok).length,1);
 });

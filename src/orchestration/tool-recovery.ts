@@ -1,0 +1,75 @@
+import type { ToolDefinition } from '../adapters/types.ts';
+import type { ExecutionResult } from '../execution/types.ts';
+
+/** Common to every route, including text-only turns. No model or error message
+ * can authorize a different execution target, a dependency or a new effect. */
+export const recoveryPolicy = [
+    'If blocked, finish independent work first. Check the current target, exact arguments and prerequisites. Try a different permitted method that can verify the same fact, not a bypass. Do not retry denied, uncertain or unchanged failed actions.',
+    'Distinguish unavailable here from absent on the machine. Check existing equivalents before suggesting software. If still blocked, say what was verified and ask one specific question for the missing input, permission or setup. Never request secrets.',
+    'For a necessary new system dependency explain its purpose and destination, ask before installing and wait for approval. Never install to resolve an optional check. After a fix verify the prerequisite and resume only the outstanding work.'
+].join(' ');
+
+export function unavailableToolHint(tools: readonly ToolDefinition[]) {
+    return 'No proposal in the rejected batch ran. Use only a different authorized method from ' +
+        JSON.stringify(tools.map(t=>t.name)) +
+        '. Do not recreate an unavailable or denied effect via a shell. If no equivalent exists, report the gap and ask for the smallest missing prerequisite.';
+}
+
+const reasons: Record<string,string> = {
+    docker_cli_missing: 'Il comando Docker di sistema non è disponibile al runner.',
+    docker_socket_missing: 'Il socket Docker di sistema non è disponibile al runner.',
+    systemctl_missing: 'Il comando systemctl non è disponibile al runner.',
+    journalctl_missing: 'Il comando journalctl non è disponibile al runner.',
+    ps_missing: 'Il comando ps non è disponibile al runner.',
+};
+export function hostLimitation(reason:string) {
+    return Object.hasOwn(reasons,reason) ? reasons[reason] : 'Controllo non disponibile sul server.';
+}
+
+// Recognize ordinary system installers, including commands passed to the
+// native shell. This selects *stricter* approval, never grants execution.
+// An opaque script is not something a command-name check can sandbox.
+export function needsInstallationApproval(args: Record<string,unknown>): boolean {
+    if (typeof args.executable !== 'string' || !Array.isArray(args.args)) return false;
+    const binary = args.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu,'') ?? '';
+    const shell = /^(?:sh|bash|dash|zsh|fish|pwsh|powershell|cmd|env|sudo)$/iu.test(binary);
+    const command = (shell ? args.args.join(' ') : [binary,...args.args].join(' ')).replace(/["']/gu,' ');
+    const prefix = shell ? /(?:^|[\s\\/;|&])/u : /^/u;
+    // Keep ordinary project dependency restores (npm ci, npm install, etc.)
+    // on the user's existing approval policy.
+    const action = /(?:apt(?:-get)?|yum|dnf|zypper|apk|pacman|snap|flatpak|brew|port|winget|choco(?:latey)?|scoop|pipx)(?:\.exe)?\s+(?:--?[\w=-]+\s+){0,8}(?:install|add|i|-S\w*)\b|msiexec(?:\.exe)?\s+\/(?:i|package)\b|(?:Install-(?:Module|Package|Script)|Add-AppxPackage)\b/iu;
+    if (new RegExp(prefix.source+'(?:'+action.source+')','iu').test(command)) return true;
+    return command.split(/[;&|\n]/u).some(part=>
+        /(?:^|[\s\\/])(?:npm|pnpm|yarn)(?:\.cmd)?\s/iu.test(part) &&
+        /\s(?:i|install|add)\b/iu.test(part) && /\s(?:--global|-g)\b/u.test(part));
+
+}
+
+export function executableUnavailable(result:ExecutionResult):boolean {
+    const data = result.data as {notStarted?:unknown;reason?:unknown} | undefined;
+    return !result.ok && !result.denied && !result.evidence.length && !result.changedFiles?.length &&
+        data?.notStarted===true && data.reason==='executable_unavailable';
+}
+
+export function missingProgramMessage(executable:unknown, native:boolean):string {
+    const name=typeof executable==='string' ? executable.split(/[\\/]/u).at(-1) : '';
+    const subject=name && /^[\w.+-]{1,80}$/u.test(name) ? '«'+name+'»' : 'Il programma richiesto';
+    return subject+' non è disponibile '+(native?'nella sessione di VS Code. Puoi indicarmi il percorso o confermare che vuoi installarlo su questo PC?'
+        :'nell’ambiente di esecuzione della chat. Puoi indicarmi un percorso autorizzato o un ambiente che lo includa?');
+}
+
+export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean) {
+    if (result.denied) return {instruction:'Respect the denial. Do not retry or use another tool to bypass it. Continue independent work only.'};
+    if (name==='run_command' && executableUnavailable(result)) return {
+        notStarted:true, reason:'executable_unavailable',
+        instruction:'No process started. Check for an existing equivalent or a verified executable path before asking for setup. '+
+            (native ? 'Only if indispensable, ask for approval to install on this PC.' :
+                'This isolated runner cannot install on the host. Ask for a configured runtime only if indispensable.')
+    };
+    if (name==='container_status' && (result.data as {available?:unknown}|undefined)?.available===false)
+        return {instruction:'Container count is unknown. Do not repeat this check. For service health use an offered direct diagnostic such as rpc_health or service_status instead.'};
+    if (result.ok) return {};
+    return {instruction:name==='run_command' ?
+        'Inspect the receipt. A failure can still have side effects. Check the current state before further work. Never infer that software is absent solely from an exit code.' :
+        'This check failed. Use an independent authorized observation when possible. Keep verified results and explain any remaining gap.'};
+}

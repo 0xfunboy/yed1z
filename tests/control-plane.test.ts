@@ -3400,7 +3400,7 @@ async function nativeChatSession(t:test.TestContext,completion:Completion,automa
     assert.equal(await proof(),before,'No command executes before editor confirmation');
     await perform(approved);
   };
-  return {f,send,commandTurn,poll,auth,chat,base,pc};
+  return {f,send,commandTurn,perform,poll,auth,chat,base,pc};
 }
 
 async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy',consent:'manual'|'permissions'|'automatic'='manual'){
@@ -3577,4 +3577,60 @@ test('legacy native timeout without stop confirmation still requires manual reco
   assert.equal(f.app.store.require<Run>('run',run.id).status,'cancelled');
   await reconnect();
   await continueChat();
+});
+
+test('automatic editor commands require a separate installation decision and never replay a denied install', {timeout:20000}, async t=>{
+  let index=0;
+  // An inert shell function stands in for the package manager. The test
+  // never invokes an actual installer, even if the approval regresses.
+  const {f,send,poll,perform,pc}=await nativeChatSession(t,async request=>{
+    if (++index>2) {
+      assert.ok(request.messages.some(m=>m.role==='tool' && m.content?.includes('denied')));
+      return result('Installazione rifiutata.');
+    }
+    return {...result(''),toolCalls:[{id:'package-'+index,name:'run_command',arguments:JSON.stringify({
+      executable:'/bin/bash',args:['-c','brew() { printf simulated; }; brew install fake-tool > proof.txt']
+    })}],finishReason:'tool_calls'};
+  },true);
+  const accepted=await send('Controlla se puoi usare lo strumento.',true,'b'.repeat(32));
+  assert.equal(accepted.status,202);
+  const id=accepted.data.id;
+  const proposal=await poll(true);
+  assert.equal(proposal.operation.kind,'process');
+  assert.equal(proposal.automaticTurn,undefined);
+  await perform(proposal);
+  const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===id && a.status==='pending');
+  await eventually(()=>!!pending());
+  assert.match(pending()!.title,/Conferma installazione/);
+  assert.match(pending()!.detail,/brew install fake-tool/);
+  f.app.orchestrator.decide(f.alice.user,pending()!.id,false);
+  await f.app.orchestrator.idle(id);
+  const run=f.app.store.require<Run>('run',id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.operations?.map(o=>o.state),['denied']);
+  await assert.rejects(readFile(path.join(pc,'proof.txt')),{code:'ENOENT'});
+});
+
+test('a missing editor executable can be replaced without retrying the original process', {timeout:20000}, async t=>{
+  let index=0;
+  const {f,send,poll,perform,commandTurn,pc}=await nativeChatSession(t,async request=>{
+    ++index;
+    if (index>1) assert.ok(request.messages.some(m=>m.role==='tool' && m.content?.includes('executable_unavailable')));
+    if (index===3) assert.ok(request.messages.some(m=>m.role==='tool' && m.content?.includes('notRepeated')));
+    if (index===4) return result('Verifica completata con il programma alternativo.');
+    const args=index===3 ? {executable:process.execPath,args:['-e','require("fs").writeFileSync("proof.txt","checked")']} :
+      {executable:'qa-missing-tool-yed1z-2400',args:[index===1?'--version':'-v']};
+    return {...result(''),toolCalls:[{id:'tool-'+index,name:'run_command',arguments:JSON.stringify(args)}],finishReason:'tool_calls'};
+  },true);
+  const token='c'.repeat(32);
+  const accepted=await send('Controlla gli strumenti del PC e usa un’alternativa se serve.',true,token);
+  assert.equal(accepted.status,202);
+  const id=accepted.data.id;
+  await perform(await poll(true));
+  await commandTurn(id,token);
+  await f.app.orchestrator.idle(id);
+  const run=f.app.store.require<Run>('run',id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.operations?.map(o=>o.state),['failed','succeeded']);
+  assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checked');
 });

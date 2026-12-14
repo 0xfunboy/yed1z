@@ -65,6 +65,15 @@ test('Codex transport does not repair or discard values rejected by the original
     }
 });
 
+test('Codex typed lookup aliases keep the original scope and pass the same strict envelope validation',()=>{
+    const proposal=(args:unknown)=>wrap({tool:'find_files',arguments:args,publicUpdate:'Check.'});
+    const decoded=codexWorkspaceReply(proposal({path:'docs',query:'report'}),tools,false);
+    assert.deepEqual(JSON.parse(decoded!).arguments,{directory:'docs',query:'report'});
+    for(const args of [{query:'report',path:'docs',directory:'.'},{query:'report',path:'docs',other:true},{query:'x',path:'docs'}])
+        assert.equal(codexWorkspaceReply(proposal(args),tools,false),undefined);
+    assert.equal(codexWorkspaceReply(proposal({path:'docs',query:'report'}),[],false),undefined);
+});
+
 test('Codex rejects prose, unoffered tools, malformed envelopes and argument JSON without producing calls',()=>{
     for(const raw of ['Done.',JSON.stringify({tool:'read_file',arguments:{path:'report.txt'}}),
         wrap({tool:'shell',arguments_json:'{}'}),wrap({tool:'read_file',arguments_json:'{'}),

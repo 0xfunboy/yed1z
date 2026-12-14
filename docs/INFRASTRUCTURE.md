@@ -46,6 +46,14 @@ Le risposte degli strumenti entrano nel contesto del modello selezionato, anche 
 
 Il controllo RPC usa solo HTTP verso `127.0.0.1` sul nodo e la porta registrata. Il modello non sceglie URL, credenziali, metodo o parametri. Il coordinatore può anticipare il controllo nelle richieste dirette con un solo alias disponibile. Il runner legge `eth_chainId`, `eth_blockNumber`, `eth_syncing`, `net_peerCount` e di nuovo `eth_blockNumber`. Due campioni identici in un intervallo breve non bastano a dichiarare il nodo fermo. Un metodo facoltativo assente resta indicato come non disponibile. Se mancano accessi o utility, correggi la configurazione sul server senza dare al runner privilegi aggiuntivi per comodità.
 
+## Come YED1Z sceglie i controlli disponibili
+
+Alla verifica della cartella il runner SSH aggiornato segnala al coordinatore se mancano `ps`, `docker`, `systemctl`, `journalctl` in `/usr/bin` o il socket `/var/run/docker.sock`. Questa verifica legge i metadati dei percorsi di sistema senza avviare programmi, aprire connessioni aggiuntive o installare software. Per i server locali registrati il coordinatore verifica direttamente gli stessi percorsi.
+
+Per il turno corrente il modello riceve solo le funzioni autorizzate di cui risultano disponibili i prerequisiti o per le quali manca una verifica recente. Se manca Docker si può comunque controllare lo stato di un nodo tramite `rpc_health` e dell’eventuale servizio registrato tramite `service_status`. Il numero dei container resta sconosciuto. La presenza di un programma da sola non garantisce che il servizio sia attivo o che l’utente abbia i permessi necessari.
+
+Le segnalazioni SSH valgono soltanto per la macchina e la configurazione verificate. Dopo un minuto serve una nuova verifica per applicare il filtro ai turni successivi. I runner precedenti continuano a controllare le operazioni al momento dell’uso. Se installi o attivi un prerequisito, verifica di nuovo la cartella e invia un nuovo messaggio. Ogni esecuzione resta soggetta ai permessi e alle approvazioni correnti.
+
 ## Manutenzione e revoca
 
 Per consultare un servizio registra in `policy` una voce come `"services": {"gateway": {"unit": "gateway.service", "user": true}}`. Il flag `user` seleziona il gestore systemd dell’utente. Il gestore predefinito è quello di sistema. Aggiungi `"restart": true` solo per unità fidate. Verifica anche che eseguibili, configurazione e dipendenze del servizio siano protetti dalle modifiche degli utenti meno privilegiati.

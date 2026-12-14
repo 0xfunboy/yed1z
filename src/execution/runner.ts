@@ -1,5 +1,6 @@
 import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
 import { infrastructureAgreement } from './infrastructure.ts';
+import { missingPrerequisites } from './infra-prerequisites.ts';
 import { requireInfrastructureOperation } from './infrastructure-policy.ts';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -51,7 +52,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).filter(item=>item.workspaceSubdirectoriesOnly!==true).map(item => item.workspaceRoot));
   try {
     await new Promise<void>((resolve, reject) => {
-      const complete = (result: ExecutionResult) => { finished = true; send({ type: 'result', result }); rl.close(); process.stdin.pause(); resolve(); };
+      const complete = (result: ExecutionResult, missing?:string[]) => { finished = true; send({ type: 'result', result, missing }); rl.close(); process.stdin.pause(); resolve(); };
       const fail = (cause: unknown) => { finished = true; cancel(); rl.close(); process.stdin.pause(); reject(cause); };
       rl.on('line', (line: string) => {
         if (finished) return;
@@ -71,7 +72,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -129,7 +130,9 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               const receipt = getJournal().finish(operationId!, result);
               if (receipt.state === 'uncertain' && result.ok) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
             }
-            complete(result);
+            const inventory = negotiated && operation.kind === 'attest-workspace' && result.ok && target.infrastructure &&
+              typeof frame.inventoryBinding === 'string' && frame.inventoryBinding === infrastructureAgreement(target);
+            complete(result,inventory ? missingPrerequisites() : undefined);
           } catch (error) {
             if (admitted) {
               if (getJournal().get(operationId!)?.state === 'running') getJournal().finish(operationId!, undefined, error);

@@ -12,7 +12,8 @@ import {
     type InfrastructureOperation, type InfrastructurePolicy
 } from '../src/execution/infrastructure-policy.ts';
 import type { ExecutionTarget, ToolDefinition } from '../src/execution/types.ts';
-import { infrastructureTools, isInfrastructureTool, requestedDiagnostics, requestedService } from '../src/orchestration/infrastructure-tools.ts';
+import { infrastructureInventory, infrastructureTools, isInfrastructureTool, requestedDiagnostics, requestedService } from '../src/orchestration/infrastructure-tools.ts';
+import { rememberPrerequisites } from '../src/execution/infra-prerequisites.ts';
 import { Store } from '../src/store.ts';
 
 const digest = 'b'.repeat(64);
@@ -106,6 +107,37 @@ async function fixture(t: test.TestContext) {
 }
 
 const names = (tools: ToolDefinition[]) => tools.map(tool => tool.name);
+
+test('the per-turn host inventory filters only authorized tools and never publishes untrusted SSH data', async t=>{
+    const {store,run,target,member,viewer,createRun,tools} = await fixture(t);
+    const inventory = (turn=run) => infrastructureInventory(store,turn,target,true);
+    assert.deepEqual(inventory().tools,tools());
+    rememberPrerequisites(target,'machine',['docker_cli_missing','systemctl_missing','ps_missing']);
+    const initial = inventory();
+    assert.deepEqual(initial.unavailable,[
+        {name:'process_list',reason:'ps_missing'},
+        {name:'container_status',reason:'docker_cli_missing'},
+        {name:'service_status',reason:'systemctl_missing'},
+        {name:'service_restart',reason:'systemctl_missing'}
+    ]);
+    assert.deepEqual(names(initial.tools),['system_info','disk_usage','network_status','service_logs','rpc_health','infra_read_file']);
+    const delegated = inventory(createRun(member));
+    assert.deepEqual(names(delegated.tools),['disk_usage','rpc_health']);
+    assert.deepEqual(delegated.unavailable,[]);
+    assert.deepEqual(inventory(createRun(viewer)),{tools:[],unavailable:[]});
+    rememberPrerequisites(target,'machine',['docker_socket_missing','journalctl_missing']);
+    assert.deepEqual(inventory().unavailable,[{name:'container_status',reason:'docker_socket_missing'},
+        {name:'service_logs',reason:'journalctl_missing'}]);
+    assert.equal(initial.unavailable[1].reason,'docker_cli_missing');
+    const now=Date.now();
+    const clock=t.mock.method(Date,'now',()=>now+61_000);
+    assert.deepEqual(inventory().unavailable,[]);
+    clock.mock.restore();
+    for (const data of [['ps_missing','PRIVATE_ERROR'],['__proto__'],{reason:'PRIVATE_ERROR'},undefined]) {
+        rememberPrerequisites(target,'machine',data);
+        assert.deepEqual(inventory(),{tools:tools(),unavailable:[]});
+    }
+});
 
 test('the inventory follows current membership, ownership, visibility, role and explicit reader grants', async t => {
     const {store, project, target, run, admin, member, operator, viewer, createRun, tools} = await fixture(t);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { terminalReceipt, visibleToolText } from '../shared/turn-trace.ts';
 import { AppError, assert } from '../util.ts';
-import { validateProposedProcess } from './controlled-command.ts';
+import { unavailableExecutable, validateProposedProcess } from './controlled-command.ts';
 import { compareFileSnapshots, observedPatches, previousTextSnapshot } from './file-changes.ts';
 import { cleanEnvironment, type ProcessResult } from './process.ts';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
@@ -38,7 +38,7 @@ export async function editorNativeShell(): Promise<string | undefined> {
     if (process.platform === 'linux') return executableFile('/bin/bash');
 }
 
-async function resolveExecutable(name: string, cwd: string, shell: string): Promise<string> {
+async function resolveExecutable(name: string, cwd: string, shell: string): Promise<string | undefined> {
     const binary = windows && !/\.exe$/iu.test(name) ? name+'.exe' : name;
     if (windows && /^[a-z]:[^\\/]|^\\\\|\.cmd$|\.bat$/iu.test(name)) {
         throw new AppError(400,'COMMAND_EXECUTABLE','Usa un eseguibile locale. Per gli script specifica PowerShell e i suoi argomenti.');
@@ -55,7 +55,6 @@ async function resolveExecutable(name: string, cwd: string, shell: string): Prom
         const file = await executableFile(candidate);
         if (file) return file;
     }
-    throw new AppError(409,'COMMAND_EXECUTABLE','Eseguibile non trovato sul computer che ospita VS Code. Per un comando interno usa la shell indicata.');
 }
 
 /** Only the OS can establish that the group is gone. A successful signal or
@@ -170,11 +169,14 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
         assert(folder.isDirectory() && await realpath(cwd)===cwd && await realpath(root)===root,
             409,'COMMAND_DIRECTORY','La directory di lavoro non è valida.');
         const file = await resolveExecutable(op.executable,cwd,shell);
+        signal.throwIfAborted();
+        if (!file) return;
         const identity = sha256(JSON.stringify([directoryIdentity(await lstat(root)),directoryIdentity(folder),
             await binaryIdentity(shell),await binaryIdentity(file),searchPath()]));
         return {root,cwd,file,identity};
     };
     const plan = await inspect();
+    if (!plan) return unavailableExecutable();
     const {root,cwd,file} = plan;
     await guard?.(file);
     // Both Windows PowerShell and pwsh can inherit an OEM code page when
@@ -222,7 +224,7 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     };
     const recheck = async () => {
         const current = await inspect();
-        assert(current.identity===plan.identity && current.root===root && current.cwd===cwd && current.file===file,
+        assert(current && current.identity===plan.identity && current.root===root && current.cwd===cwd && current.file===file,
             409,'WORKSPACE_CHANGED','La destinazione o l’eseguibile è cambiato dopo l’approvazione.');
         signal.throwIfAborted();
     };
