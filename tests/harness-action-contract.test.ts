@@ -12,6 +12,7 @@ import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapter
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { historicalWorkspaceInvocation, workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
 import { proposedCommand } from '../src/orchestration/workspace-tool-trace.ts';
+import { nativeUpdates, progressAwareStream } from '../src/orchestration/public-updates.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import { now } from '../src/util.ts';
 
@@ -217,6 +218,60 @@ test('native tool progress stays with the first observed call, distinct from pri
     assert.equal(message.reasoningSummary.text,'Ora controllo il progetto.\n\nConfronto i risultati.');
     assert.equal(message.text,'Verifica conclusa.');
     assert.doesNotMatch(JSON.stringify(message),/PRIVATE|UNLABELLED/);
+});
+
+test('a native batch saves a separate public update per action and keeps all updates out of the next prompt',async t=>{
+    const notes=[
+        'Cerco le regole del progetto nella guida. Verifico se indica come avviare i test.',
+        'Controllo quali moduli sono presenti nella cartella. Posso così confrontare i nomi reali con gli esempi della guida.',
+    ];
+    const f=await fixture(t,async request=>{
+        if(request.messages.some(m=>m.role==='tool')){
+            for(const note of notes) assert.ok(!JSON.stringify(request.messages).includes(note));
+            return response('Ho verificato la cartella.');
+        }
+        return response('Progress: '+notes[0]+'\r\nAggiornamento: '+notes[1],[
+            {id:'read',name:'read_file',arguments:'{"path":"spec.md"}'},
+            {id:'list',name:'list_files',arguments:'{}'},
+        ]);
+    });
+    await writeFile(path.join(f.workspace,'spec.md'),'Documento');
+    const run=await f.done(await f.send('Verifica le dipendenze della cartella e i documenti disponibili.'));
+    assert.equal(run.status,'succeeded',run.error);
+    const window=await f.api('/api/conversations/'+f.conversation.id+'/window');
+    const message=window.data.messages.at(-1);
+    assert.deepEqual(message.actions.map((a:{publicUpdate?:string})=>a.publicUpdate),notes);
+    assert.equal(message.text,'Ho verificato la cartella.');
+});
+
+test('public notes never drift across ambiguous, duplicated, sensitive or substituted native calls',()=>{
+    const calls=['one','two','three'].map(id=>({id,name:'list_files',arguments:'{}'}));
+    const lines='Progress: First.\nProgress: Bearer SECRET\nProgress: Last.';
+    assert.deepEqual([...nativeUpdates(lines,calls)!],[['one','First.'],['three','Last.']]);
+    assert.equal(nativeUpdates(lines,calls.slice(1))?.size,0);
+    assert.equal(nativeUpdates(lines,[calls[0],calls[0],calls[1]])?.size,0);
+    assert.equal(nativeUpdates('Progress: Read.\nUNLABELLED',calls.slice(1))?.size,0);
+    assert.equal(nativeUpdates('Progress: Read.',calls)?.get('replacement'),undefined);
+    assert.equal(nativeUpdates('Progress: First.\nProgress: Second.',calls.slice(0,1))?.get('one'),'First.\nSecond.');
+    assert.equal(nativeUpdates('Unlabelled',calls),undefined);
+});
+
+test('split public progress prefixes stay out of the streamed answer only on tool rounds',()=>{
+    for (const prefix of ['Progress: ','Aggiornamento: ']) {
+        const line='  '+prefix+'Read the tests.';
+        for(const hasCalls of [true,false]){
+            const chunks:string[]=[];
+            const stream=progressAwareStream(chunk=>chunks.push(chunk));
+            for(const char of line)stream.write(char);
+            assert.deepEqual(chunks,[]);
+            stream.finish(hasCalls);
+            assert.equal(chunks.join(''),hasCalls ? '' : line);
+        }
+    }
+    const chunks:string[]=[];
+    const stream=progressAwareStream(chunk=>chunks.push(chunk));
+    stream.write('Pro');stream.write('getto pronto.');
+    assert.equal(chunks.join(''),'Progetto pronto.');
 });
 
 test('chat records ordered, bounded display receipts without copying envelopes, hidden paths or credentials', async t => {

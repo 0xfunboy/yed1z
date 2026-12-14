@@ -25,6 +25,18 @@ test('Codex workspace schema uses a strict object envelope and the exact offered
     assert.deepEqual(branch.properties.tool?.enum,tools.map(tool=>tool.name));
 });
 
+test('Codex forwards public proposal updates without mixing them with the action or the final answer',()=>{
+    const base={tool:'read_file',arguments_json:'{"path":"report.txt"}'};
+    const note='Controllo il riepilogo delle prove.\nLo confronto con i risultati già registrati.';
+    const reply=workspaceTextReply(codexWorkspaceReply(wrap({...base,publicUpdate:note}),tools,false)!,tools,false);
+    assert.equal(reply.publicUpdate,note);
+    assert.equal(reply.calls[0].arguments,base.arguments_json);
+    assert.equal(reply.text,'');
+    assert.equal(codexWorkspaceReply(wrap({...base,publicUpdate:'Bearer PRIVATE'}),tools,false),codexWorkspaceReply(wrap(base),tools,false));
+    assert.equal(codexWorkspaceReply(wrap({...base,publicUpdate:note}),tools,true),undefined);
+    assert.equal(codexWorkspaceReply(wrap({answer:'done',publicUpdate:note}),tools,false),undefined);
+});
+
 test('Codex argument JSON preserves optional omission, exact whitespace, Unicode and nested patch values',()=>{
     for(const [tool,args] of [
         ['write_file',{path:'report.txt',content:'  exact 東京\r\nlast line\n'}],

@@ -94,13 +94,17 @@ function stepList(ui: Controls, progress: Progress) {
         start = end;
         const info = describeAction(action, live);
         const update = publicActionUpdate(action.publicUpdate);
-        const note = update && update !== previousUpdate && !linked.some(el=>el.textContent?.trim() === update) ? update : undefined;
+        // A provider can send the same public paragraph both in its summary
+        // and in the proposal. Keep each distinct paragraph in this step.
+        const paragraphs = new Set(linked.map(el => el.textContent?.trim()));
+        const notes = update && update !== previousUpdate ? update.split('\n').filter(line => !paragraphs.has(line)) : [];
         previousUpdate = update;
         const explained = linked.some(block => block.matches('p,ol,ul,blockquote') &&
             block.textContent !== block.querySelector(':scope > code')?.textContent);
         const content = [...linked];
-        if (note || !explained) content.push(ui.el('p','',note ?? actionExplanation(action, info, en)));
-        const group = item(linked.length ? 'public' : note ? 'update' : 'explanation', content);
+        for (const note of notes) content.push(ui.el('p','',note));
+        if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
+        const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
         const entry = ui.el('div','progress-record');
         entry.append(actionPreview(ui,action,progress,ordinal,info));
         const outcome = actionOutcome(action,live,en,info);

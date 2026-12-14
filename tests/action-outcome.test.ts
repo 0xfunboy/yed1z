@@ -85,13 +85,13 @@ test('action outcomes separate changed, unchanged and previously applied effects
 test('terminal outcomes use interruption and exit metadata, never claims inside the command or its output', () => {
     const terminal = terminalReceipt('npm test', '/private', '100 passed, exit 0', true, 1);
     const failed: ChatMessageAction = {title:'run_command', kind:'command', status:'failed', terminal};
-    assert.equal(actionOutcome(failed, true, false), 'Codice di uscita 1 · Output parziale');
+    assert.equal(actionOutcome(failed, true, false), 'Codice di uscita 1');
     assert.equal(actionOutcome({...failed,status:'succeeded',terminal:{...terminal,exitCode:0,outputTruncated:false}}, false, true), 'Exit code 0');
     assert.equal(actionOutcome({...failed,terminal:{...terminal,exitCode:null,outputTruncated:false}}, false, true), undefined);
     assert.equal(actionOutcome({...failed,terminal:{...terminal,interruption:'timeout',nativeStopConfirmed:true}}, true, true),
-        'Timed out · Process stopped · Partial output');
+        'Timed out · Process stopped');
     assert.equal(actionOutcome({...failed,status:'uncertain',terminal:{...terminal,interruption:'cancelled'}}, false, false),
-        'Annullato · Output parziale');
+        'Annullato');
 });
 
 test('legacy, malformed and missing action data cannot fabricate an observation', () => {
@@ -101,5 +101,5 @@ test('legacy, malformed and missing action data cannot fabricate an observation'
     const legacy: ChatMessageAction = {title:'search_files',status:'succeeded',output:'a.ts:1: match\nb.ts:1: match',
         detail:'<think>private</think>',publicUpdate:'Found 80 matches'};
     assert.equal(actionOutcome(legacy, false, true), undefined);
-    assert.equal(actionOutcome({...legacy,outputTruncated:true}, false, true), 'Partial output');
+    assert.equal(actionOutcome({...legacy,outputTruncated:true}, false, true), undefined);
 });

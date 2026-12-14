@@ -66,13 +66,18 @@ export function visibleToolText(text: string) {
         .replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]'));
 }
 
+export const publicUpdateLimit = 2048;
 /** Only the explicit public field of a tool proposal is eligible. Ignore
  * malformed descriptions without requesting or repeating the operation. */
 export function publicActionUpdate(value: unknown): string | undefined {
-    if (typeof value !== 'string' || value.length > 240) return;
-    const text = value.trim();
-    if (!text || /[\p{Cc}\p{Cf}<>{}\x60]|https?:\/\/|\[redacted\]/iu.test(text) || visibleToolText(text) !== text) return;
-    return text;
+    if (typeof value !== 'string' || value.length > publicUpdateLimit) return;
+    const text = value.replace(/\r\n/g, '\n').trim();
+    // Validate the entire note before splitting it for display. A credential
+    // may span two lines. No HTML, commands or markdown are interpreted here.
+    if (!text || visibleToolText(text) !== text || /https?:\/\/|\[redacted\]/iu.test(text)) return;
+    const lines = text.split(/\n+/u).map(line => line.trim()).filter(Boolean);
+    if (lines.length > 8 || lines.some(line => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s/u.test(line))) return;
+    return lines.join('\n');
 }
 
 export function toolExcerpt(text: string, partial = false, limit = 2048) {

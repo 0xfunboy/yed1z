@@ -20,7 +20,8 @@ async function eventually(predicate:()=>boolean) {
 
 for(const streaming of [false,true]) test(`configured JSON proposals preserve exact whitespace, CRLF and Unicode through ${streaming?'SSE':'JSON'}, approval and disk`,async t=>{
     const expected='  leading space\r\nUnicode 東京 🧪\n\n';
-    const publicUpdate='Preparo il file di prova per verificare la codifica e i ritorni a capo.';
+    const publicUpdate='Preparo il file di prova per verificare la codifica e i ritorni a capo.\nIl contenuto include caratteri Unicode e spazi significativi. Confronterò i byte registrati con quelli attesi per controllare che il passaggio dal modello al file preservi anche questi dettagli.';
+    assert.ok(publicUpdate.length>240);
     const calls:Record<string,any>[]=[];
     const engine=createServer(async(req,res)=>{
         if(req.url==='/v1/models') {
@@ -82,7 +83,7 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     await eventually(()=>!!pending()||app.store.require<Run>('run',started.data.id).status==='failed');
     assert.ok(pending(),app.store.require<Run>('run',started.data.id).error);
     assert.equal(app.store.require<Run>('run',started.data.id).tasks[0].actions?.[0].publicUpdate,publicUpdate);
-    assert.ok(!JSON.stringify(pending()).includes(publicUpdate));
+    for (const paragraph of publicUpdate.split('\n')) assert.ok(!JSON.stringify(pending()).includes(paragraph));
     assert.ok(pending()!.detail.endsWith('+++ After\n'+expected));
     await assert.rejects(readFile(path.join(workspace,'exact.txt')),{code:'ENOENT'});
     assert.equal((await api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
@@ -92,7 +93,8 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     const saved=app.store.require<import('../src/contracts.ts').Conversation>('conversation',opened.data.conversation.id).messages.at(-1)!;
     assert.equal(saved.actions?.[0].publicUpdate, publicUpdate);
     assert.equal(saved.text,'File verificato.');
-    assert.ok(!JSON.stringify(calls).includes(publicUpdate),'Public descriptions stay out of subsequent model prompts.');
+    for (const paragraph of publicUpdate.split('\n'))
+        assert.ok(!JSON.stringify(calls).includes(paragraph),'Public descriptions stay out of subsequent model prompts.');
     assert.deepEqual(await readFile(path.join(workspace,'exact.txt')),Buffer.from(expected));
     assert.equal(run.tasks[0].routeId,route.id);
     assert.equal(run.budget.callsUsed,2);

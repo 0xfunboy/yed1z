@@ -42,8 +42,6 @@ export function actionOutcome(action: ChatMessageAction, live: boolean, en: bool
     else if (terminal?.interruption === 'cancelled') parts.push(en ? 'Cancelled' : 'Annullato');
     else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? 'Exit code ' : 'Codice di uscita ') + terminal.exitCode);
     if (terminal?.nativeStopConfirmed === true) parts.push(en ? 'Process stopped' : 'Processo terminato');
-    if ((terminal ? terminal.outputTruncated : action.outputTruncated) === true)
-        parts.push(en ? 'Partial output' : 'Output parziale');
     if (parts.length) return parts.join(' · ');
     if (state === 'uncertain') return en ? 'Check before retrying' : 'Verifica prima di riprovare';
 }

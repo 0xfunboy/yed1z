@@ -180,6 +180,35 @@ test('one numbered item binds each call to all public paragraphs, its own outcom
     assert.equal(list.querySelector('.trace-output')?.textContent,'guida');
 });
 
+test('a shortened file preview labels only the disclosed output in live and historical steps', async t => {
+    const api = new FixtureApi();
+    const reply = api.state.conversations[0]!.messages[1]!;
+    reply.status = 'streaming';
+    reply.text = '';
+    reply.actions = [{title:'read_file · guida.md',status:'succeeded',output:'Prima riga',outputTruncated:true}];
+    const {root,app,setLanguage,flush} = await setup(t,api);
+    const check = async (label:string) => {
+        const panel = root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
+        panel.open = true;
+        const action = panel.querySelector<HTMLDetailsElement>('details.trace-tool')!;
+        assert.equal(panel.querySelector('.progress-outcome'),null);
+        assert.doesNotMatch(panel.textContent!,/Output parziale|Partial output/);
+        await openAction(action);
+        assert.equal(panel.textContent!.match(/Output parziale|Partial output/g)?.length,1);
+        assert.equal(action.querySelector('.trace-tool-body .fine-print')?.textContent,label);
+        action.querySelector('summary')!.click();
+        assert.equal(action.open,false);
+        assert.equal(panel.querySelector('.trace-tool[open] .fine-print, .progress-outcome'),null);
+    };
+    await check('Output parziale');
+    reply.status = 'complete';
+    reply.text = 'Done.';
+    setLanguage('en');
+    await app.refresh();
+    await flush();
+    await check('Partial output');
+});
+
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {
     const api = new FixtureApi();
     const answer = api.state.conversations[0]!.messages[1]!;
@@ -227,7 +256,8 @@ test('observed steps use outcomes and safe labels across local, native and archi
     assert.equal(panel.querySelector('.trace-command .trace-shell')?.textContent,'bash verify.sh --token [redacted]');
     assert.equal(panel.querySelector('.trace-command .trace-output')?.textContent,'error\nBearer [redacted]');
     assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
-    assert.match(panel.textContent!,/Output parziale/);
+    assert.equal(panel.textContent!.match(/Output parziale/g)?.length,1);
+    assert.equal(actions[1]!.querySelector('.trace-command .fine-print')?.textContent,'Output parziale');
     assert.match(panel.textContent!,/Operazione non eseguita/);
     assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
 });
@@ -293,6 +323,19 @@ test('one public update never suppresses descriptions for subsequent, truncated 
     for (const [index,step] of list.querySelectorAll('.progress-explanation').entries())
         assert.ok(step.textContent!.includes('config'+(index+1)));
     assert.equal(list.textContent!.split(text).length,2);
+});
+
+test('long structured explanations stay grouped by call with no repeated public summary paragraph',async t=>{
+    const api=new FixtureApi();
+    const reply=api.state.conversations[0]!.messages[1]!;
+    const text='Controllo il file principale.';
+    const extra='Confronto i moduli con la guida per individuare il punto di ingresso. '.repeat(4).trim();
+    reply.reasoningSummary={source:'provider-public',text,truncated:false};
+    reply.actions=[{title:'read_file',status:'succeeded',progressOffset:text.length,publicUpdate:text+'\r\n\r\n'+extra}];
+    const {root}=await setup(t,api);
+    const steps=root.querySelectorAll('[data-message-id=m2] .progress-step');
+    assert.equal(steps.length,1);
+    assert.deepEqual(Array.from(steps[0].querySelectorAll('p'),p=>p.textContent),[text,extra]);
 });
 
 test('structured public notes are displayed once, with a specific description for repeated and unsafe notes',async t=>{

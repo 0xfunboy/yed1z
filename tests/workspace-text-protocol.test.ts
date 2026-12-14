@@ -12,7 +12,7 @@ test('public action updates stay outside tool arguments and never relax proposal
     assert.ok(reply.publicUpdate?.startsWith('Controllo'));
     assert.equal(reply.text,'');
     assert.deepEqual(JSON.parse(reply.calls[0].arguments),call.arguments);
-    for (const bad of ['<think>private</think>', 'a'.repeat(241),'Bearer SECRET','password=secret','x\n## Title','']) {
+    for (const bad of ['<think>private</think>', 'a'.repeat(2049),'Bearer SECRET','password=secret','x\n## Title','', 'Verifico.\nBearer SECRET','test\n'.repeat(9)]) {
         const clean=decode(bad);
         assert.equal(clean.publicUpdate,undefined);
         assert.equal(clean.calls.length,1);

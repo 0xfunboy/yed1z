@@ -1990,12 +1990,16 @@ try {
                 await closedActions(panel,1);
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 assert.match(await panel.locator('.progress-explanation').innerText(),/app\.ts/);
-                const note = 'Verifico dove viene avviata l’applicazione.';
+                const paragraphs = ['Verifico dove viene avviata l’applicazione.',
+                    'La guida indica due possibili punti di ingresso. Confronto i moduli importati e i percorsi dichiarati nella configurazione per identificare la versione che viene caricata quando si apre la schermata iniziale.'];
+                const note = paragraphs.join('\n');
+                assert.ok(note.length > 240);
                 task.actions[0]!.publicUpdate = note;
                 publish();
                 const annotated = panel.locator('ol.trace-summary > li.progress-item > .progress-update');
                 await annotated.waitFor();
-                assert.equal(await annotated.innerText(),note);
+                assert.deepEqual(await annotated.locator('p').allTextContents(),paragraphs);
+                assert.ok(await annotated.evaluate((el:HTMLElement)=>el.scrollWidth<=el.clientWidth+1));
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 assert.equal(await panel.locator('.progress-update + .progress-record .trace-tool-preview').innerText(),'read_file(path="src/app.ts")');
                 delete task.actions;
@@ -2187,6 +2191,7 @@ try {
                     id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',
                     progressOffset:summarized ? progress(index+1).length : 0,
                     invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
+                    outputTruncated:index===count,
                     observation:index===selected && !running ? {firstLine:1,lastLine:2,totalLines:7} : undefined,
                 });
                 const chat:Conversation = {id:conversationId,projectId:project.id,ownerId:user.id,
@@ -2211,7 +2216,17 @@ try {
                 await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${conversationId}`);
                 const reply = ui.locator('[data-message-id="qa-disclosure-answer"]');
                 const panel = reply.locator('.model-progress.message-tool-activity');
+                const language = summarized ? 'it' : 'en';
+                await panel.waitFor();
+                await switchLanguage(ui,language);
                 const rows = await closedActions(panel,count);
+                const partial = panel.locator('li.progress-item').nth(count);
+                const partialLabel = language==='en' ? 'Partial output' : 'Output parziale';
+                const checkPartial = async (open:boolean) => {
+                    const visible = await partial.innerText();
+                    assert.equal(visible.split(partialLabel).length-1,open ? 1 : 0);
+                    if (open) assert.equal(await partial.locator('.trace-tool-body').getByText(partialLabel,{exact:true}).isVisible(),true);
+                };
                 const checkExplanations = async (size:number) => {
                     const items = panel.locator('ol.trace-summary > li.progress-item');
                     assert.equal(await items.count(),size);
@@ -2267,6 +2282,7 @@ try {
                 publish();
                 await rows.nth(count).waitFor();
                 await verifySelected();
+                await checkPartial(false);
                 assert.ok(await liveHeight(count+1)>expandedHeight);
                 assert.ok(await header.evaluate((node:HTMLElement)=>node.ownerDocument.activeElement===node));
                 await layout(ui,screenshot+'-live-'+width);
@@ -2295,9 +2311,17 @@ try {
                 await layout(ui,screenshot+'-'+width);
                 await header.press('Enter');
                 assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                await checkPartial(false);
+                const partialHeader = rows.nth(count).locator('summary.trace-tool-header');
+                await partialHeader.press('Enter');
+                await partial.locator('.trace-output').waitFor();
+                await checkPartial(true);
+                await partialHeader.press('Enter');
+                await checkPartial(false);
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
+                partialOutputOnlyInOpenAction:['it','en'],
                 explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:7,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
@@ -2305,6 +2329,7 @@ try {
             await ui.close();
             application!.store.remove('run',runId);
             application!.store.remove('conversation',conversationId);
+            await switchLanguage(page,originalLanguage);
         }
     });
     await check('long-chat-opens-on-the-latest-reply', async () => {
