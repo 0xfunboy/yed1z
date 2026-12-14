@@ -6,6 +6,10 @@ Il candidato `c6a959fba93b` dai sorgenti `e1ec68cbe622` ha superato 1678 test, 8
 
 In **Risultati della ricerca web**, la sintesi e gli estratti mostrano titoli, tabelle, elenchi, grassetto e codice copiabile. La lista separa le fonti della ricerca dai link citati nel testo. **Pagina consultata** richiede una lettura osservata. Lo stesso formato si applica alle conversazioni salvate e alle missioni, nel browser e in VS Code.
 
+Il runtime `c6a959fba93b` è attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nessuna chiamata ai modelli.
+
 **14 dicembre 2026 · Continuità dei turni e output registrato**
 
 Il candidato `188a47d5bdf6` dai sorgenti `bca0fac820dd` ha superato 1677 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-continuity-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

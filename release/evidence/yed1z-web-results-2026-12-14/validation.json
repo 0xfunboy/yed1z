@@ -383,5 +383,147 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "dd646ccf2b2c87bb8752b6539fbc2dd52e28a2a9",
+    "observedAt": "2026-12-14T19:27:04+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49371983950"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 151946981351,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 151946981915,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 151946982138,
+      "status": "queued",
+      "conclusion": null
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T19:25:02+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "publicHealthDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "apiHealthDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "inferenceHealthDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T19:26:55+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T19:25:02+00:00",
+    "vsixSha256": "6adc8c3a9e4e47762955d3e885b208338b23e26c2d630ec4073585097824febf",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/dd646ccf2b2c87bb8752b6539fbc2dd52e28a2a9/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "6adc8c3a9e4e47762955d3e885b208338b23e26c2d630ec4073585097824febf",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "publicAssetRendering": {
+    "scope": "Isolated fixture replay with assets downloaded from the public site. No live conversations or inference.",
+    "assetsMatchInstalledExtension": true,
+    "sha256": {
+      "app.js": "1b69e58052204662d296eabbe77ffe92bcd1e2533b51aef730d473df10944e5c",
+      "style.css": "3b03eccb8aa50da3d7402bc7e35fe26561f175c544e2c5b16362bbd795356be0",
+      "index.html": "778d88584891f73f89849fc8fe901c7d3360d64cdd0bf3f3594f239efde16baf"
+    },
+    "chromium": "160.0.8195.19",
+    "cases": [
+      {
+        "viewport": 1366,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      },
+      {
+        "viewport": 360,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      }
+    ]
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
