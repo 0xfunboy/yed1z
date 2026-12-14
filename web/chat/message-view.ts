@@ -68,7 +68,7 @@ export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage
 }
 
 export function recoverInComposer(code?:string): boolean {
-  return code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
+  return code === 'TOOL_FORMAT' || code === 'ACTION_ARGUMENTS_INVALID' || code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
     !!code?.startsWith('WEB_SEARCH_') || !!code?.startsWith('TERMINAL_');
 }
 
@@ -249,6 +249,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
     const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_') || ui.run?.errorCode === 'WEB_SOURCE_NOT_OBSERVED';
     const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
+    const formatFailed = ui.run?.errorCode === 'TOOL_FORMAT' || ui.run?.errorCode === 'ACTION_ARGUMENTS_INVALID';
     const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
     const notice = ui.el('div', 'chat-failure');
     const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
@@ -256,6 +257,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
       : ui.run?.errorCode === 'WORKSPACE_NOT_INSPECTED' ? (english ? 'Workspace inspection incomplete' : 'Consultazione della cartella incompleta')
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
+      : formatFailed ? (english ? 'Invalid response format' : 'Formato della risposta non valido')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
     const description = partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
       : antigravityVerification
@@ -277,7 +279,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     if (ui.recover && !partial) {
       next.append(ui.button(ui.t(recoverInComposer(ui.run?.errorCode) ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
-        ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
+        ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : formatFailed ? 'edit' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
     }
     if (next.childElementCount) notice.append(next);
     activity.append(notice);

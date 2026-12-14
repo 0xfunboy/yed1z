@@ -2184,6 +2184,7 @@ try {
     await check('live-action-disclosures-grow-and-collapse-on-completion', async () => {
         const ui = await context.newPage(); observe(ui,'action-disclosures');
         const runId = 'qa-disclosure-run', conversationId = 'qa-disclosure-chat', taskId = 'qa-disclosure-task';
+        const evidenceId = 'qa-disclosure-receipt';
         const widths = [1366,360], count = 24, selected = 15;
         const updates = Array.from({length:count+1},(_,index)=>'Leggo il modulo '+index+' del progetto.');
         const progress = (size:number) => updates.slice(0,size).join('\n\n');
@@ -2283,7 +2284,12 @@ try {
                 const expandedHeight = await liveHeight(count);
                 assert.ok(expandedHeight>initialHeight);
                 actions[selected] = action(selected);
-                actions.push(action(count));
+                const lastRead = action(count);
+                const recorded = lastRead.output + (width === 360 ? '' : '\nexport const altro = true;');
+                application!.store.put('evidence',{id:evidenceId,ownerId:user.id,projectId:project.id,runId,taskId,
+                    kind:'tool',createdAt:now(),ok:true,title:'read_file',output:recorded});
+                run.tasks[0].evidenceIds.push(evidenceId);
+                actions.push(Object.assign(lastRead,{evidenceId}));
                 if (summary) summary.text = progress(count+1);
                 publish();
                 await rows.nth(count).waitFor();
@@ -2319,20 +2325,32 @@ try {
                 assert.equal(await panel.locator('.trace-output:visible,.progress-outcome:visible').count(),0);
                 await checkPartial(false);
                 const partialHeader = rows.nth(count).locator('summary.trace-tool-header');
+                const receipt = ui.waitForResponse((response:any)=>new URL(response.url()).pathname==='/api/evidence/'+evidenceId);
                 await partialHeader.press('Enter');
                 await partial.locator('.trace-output').waitFor();
+                assert.equal((await receipt).status(),200);
+                await settled(ui);
                 await checkPartial(true);
+                const expand = partial.locator('.trace-load');
+                if (width === 360) assert.equal(await expand.count(),0);
+                else {
+                    await expand.press('Enter');
+                    assert.equal(await partial.locator('.trace-output').textContent(),recorded);
+                    assert.equal(await expand.count(),0);
+                    assert.ok(!(await partial.innerText()).includes(partialLabel));
+                }
                 await partialHeader.press('Enter');
                 await checkPartial(false);
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
-                partialOutputOnlyInOpenAction:['it','en'],outcomeOnlyInOpenAction:['it','en'],
+                partialOutputOnlyInOpenAction:['it','en'],outcomeOnlyInOpenAction:['it','en'],recordedOutputOnlyWhenLonger:true,
                 explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:89,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
         } finally {
             await ui.close();
+            application!.store.remove('evidence',evidenceId);
             application!.store.remove('run',runId);
             application!.store.remove('conversation',conversationId);
             await switchLanguage(page,originalLanguage);

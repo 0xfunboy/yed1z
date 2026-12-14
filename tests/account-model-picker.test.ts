@@ -32,6 +32,22 @@ function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
 
+test('a format failure recovers the draft without switching models or replaying the turn', async t => {
+  const api = new FixtureApi();
+  const run = {...runFixture('failed'),mode:'chat' as const,errorCode:'TOOL_FORMAT'};
+  api.state.runs = [run];
+  const [request, reply] = api.state.conversations[0]!.messages;
+  Object.assign(request!,{runId:run.id});
+  Object.assign(reply!,{runId:run.id,status:'error',text:''});
+  const ui = await setup(t, api);
+  const notice = ui.root.querySelector<HTMLElement>('.chat-failure')!;
+  assert.match(notice.textContent!, /Formato della risposta non valido/);
+  ui.buttonText('Recupera domanda', notice).click();
+  assert.equal(ui.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,request!.text);
+  assert.equal(ui.root.querySelector('dialog[open]'),null);
+  assert.ok(api.calls.every(call=>!(call.method==='POST' && call.path.endsWith('/messages'))));
+});
+
 test('Antigravity verification points to the official client and recovers the user question', async t => {
   const api = new FixtureApi();
   const run = { ...runFixture('failed'), mode:'chat' as const, phase:'Google verification', errorCode:'ANTIGRAVITY_VERIFICATION_REQUIRED' };

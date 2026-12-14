@@ -143,6 +143,33 @@ test('search retries have a durable per-turn limit and retain the rejected actio
     assert.equal(evidence.length,4);assert.equal(evidence.filter(item=>item.ok).length,3);assert.match(evidence.find(item=>!item.ok)?.output??'',/WEB_SEARCH_LIMIT/);
 });
 
+test('a verified web page survives repeated malformed proposals without another fetch',async t=>{
+    const url='https://docs.example.org/reference';
+    let fetched=0, step=0;
+    t.mock.method(publicDocumentTransport,'fetch',async()=>{
+        fetched++;
+        return {url,response:new Response('Verified page marker.',{headers:{'Content-Type':'text/plain'}})};
+    });
+    const f=await fixture(t,async request=>{
+        step++;
+        if (step === 1) return answer('','open_web_source',{url},'official');
+        if (step === 2) return answer('<tool_call>PRIVATE_MALFORMED</tool_call>');
+        if (step < 4) return answer('{"tool":"PRIVATE_MALFORMED');
+        assert.deepEqual(request.tools,[]);
+        assert.ok(request.messages.some(m=>m.content.includes('Verified page marker.')));
+        assert.ok(request.messages.every(m=>!m.content.includes('PRIVATE_MALFORMED')));
+        return answer(JSON.stringify({answer:'Verified page marker. '+url}));
+    },undefined,[{url,title:'Reference',excerpt:'Only an index candidate.'}]);
+    const run=await f.send('Search the web for public reference');
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(fetched,1);
+    assert.equal(step,4);
+    const events=f.app.store.replay(f.owner.user.id).filter(e=>e.runId===run.id && e.type==='inference.protocol_observed');
+    assert.deepEqual(events.filter(e=>e.data?.format==='malformed').map(e=>e.data?.formatIssue),['invalid_envelope','invalid_json']);
+    assert.equal(events.at(-1)?.data?.synthesisOnly,true);
+    assert.doesNotMatch(JSON.stringify(events),/PRIVATE_MALFORMED/);
+});
+
 test('a generic web request repairs a promise into an observed page before completing',async t=>{
     let fetched=0;
     t.mock.method(publicDocumentTransport,'fetch',async(input)=>{

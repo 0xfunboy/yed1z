@@ -149,7 +149,8 @@ test('wire amplification cannot skip a feasible mandatory prefix when optional h
     const connection:AdapterConnection={id:'claude',kind:'claude-cli',label:'Fixture',claudeSubscription:{identityHash:'fixture'}};
     const measure=(messages:Message[])=>workspaceTextRequestTokens({connection,messages,tools:[]},{kind:'answer'},false,true);
     const withoutHistory=compileContext(input),budget=Math.floor(4096*.85)-1024;
-    input.history=[{id:'escaped-prior-turn',role:'user',runId:'past',text:'\\"'.repeat(2110),status:'complete',createdAt}];
+    // Exceed the wire budget even with the shorter answer-only instructions.
+    input.history=[{id:'escaped-prior-turn',role:'user',runId:'past',text:'\\"'.repeat(2600),status:'complete',createdAt}];
     const initialPrefix=compileContext(input),initialWire=measure(initialPrefix.messages);
     assert(initialWire>budget);assert(measure(withoutHistory.messages)<=budget);
     assert(initialPrefix.report.estimatedTokens-(initialWire-budget)<estimateTokens(input.instructions)+estimateTokens(input.goal),

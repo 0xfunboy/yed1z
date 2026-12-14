@@ -1324,6 +1324,7 @@
   "Il modello è temporaneamente saturo": "The model is temporarily at capacity",
   "Puoi attendere qualche minuto o scegliere un altro modello.": "Wait a few minutes or choose another model.",
   "La risposta si è interrotta": "The response was interrupted",
+  "Il modello non ha restituito una risposta nel formato richiesto. Le azioni già registrate restano consultabili nei passaggi.": "The model did not return the required response format. You can still review the recorded actions in Steps.",
   "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
   "Scegli modello e recupera domanda": "Choose a model and recover the question",
   "Recupera domanda": "Recover question",

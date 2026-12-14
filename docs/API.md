@@ -717,8 +717,16 @@ Gli errori upstream conservano uno stato valido e, quando disponibile,
 HTTP già inviato non può cambiare.
 
 `tool_choice`, `parallel_tool_calls`, `temperature` e le altre opzioni elencate
-sopra sono validate e inoltrate secondo l'adapter. `response_format`, embedding
-e gestione dei file non fanno parte di questo contratto di facciata.
+sopra sono validate e inoltrate secondo l'adapter.
+
+Su `/v1/chat/completions`, il ponte tra due istanze YED1Z accetta il formato
+interno `response_format.json_schema` con nome `yed1z_harness_action` e
+`strict: true` per una rotta OpenAI-compatible fissata con `json-proposals`.
+Il server ricostruisce e confronta lo schema di chat con i contratti conosciuti
+prima dell’inoltro. Il limite è 32 KiB e 31 strumenti. Il formato non può essere
+combinato con chiamate native. Il client resta responsabile di autorizzare
+ed eseguire le azioni. Gli schemi arbitrari, gli embedding e la gestione
+dei file restano fuori dal contratto di questa API.
 Le immagini sono disponibili solo nel percorso Chat Completions compatibile
 descritto sopra. `/v1/responses` supporta turni testuali stateless, function tools,
 namespace, risultato dello strumento e streaming.

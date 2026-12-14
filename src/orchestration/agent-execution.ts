@@ -12,7 +12,7 @@ import { workspacePaths, assessWorkspaceDelivery, partialDeliveryMessage, unknow
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, isPublicSummary, publicActionUpdate, toolExcerpt, visibleToolText, workspaceInvocation, type ProviderSummary } from '../shared/turn-trace.ts';
 import { proposedCommand, workspaceActionResult, workspaceObservation } from './workspace-tool-trace.ts';
-import { completeWorkspaceText, workspaceTextRequestTokens, workspaceTextReply, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
+import { completeWorkspaceText, workspaceTextRequestTokens, workspaceTextReply, type ToolFormatIssue, type WorkspaceResponsePurpose } from './text-workspace-tools.ts';
 import { localToolAnswerStream } from '../shared/local-tool-answer.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import type { Account, AgentTask, Artifact, ChatMessageAction, Conversation, Evidence, Metrics, ModelRoute, Project, Provider, Run, User } from '../contracts.ts';
@@ -785,11 +785,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let reselections = 0;
         let firstInferenceRound = 0;
         let repairRound = -1;
-        let formatRepairs = 0;
-        let lastRepairReceipts = 0;
+        const successfulReceipts = () => task.actions?.filter(action=>action.status==='succeeded' && action.evidenceId).length ?? 0;
+        const initialReceipts = successfulReceipts();
+        let lastRepairReceipts = initialReceipts;
+        let synthesisOnly = false;
         let reviewDecisionRepaired = false;
         let reviewCoverageRepaired = workspaceTextReview && this.store.hasRunEvent(run,'review.coverage_retry',task.id);
         let invalidActionRounds = 0;
+        let lastInvalidReceipts = initialReceipts;
         const failedInspections = new Map<string,string>();
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
         const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
@@ -842,6 +845,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const attemptedToolCalls = new Set<string>();
         const stoppedCommands = new Map<string,string>();
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
+        const anotherRound = (round:number) => round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls;
+        // A final answer can salvage verified observations, never a pending change,
+        // a rejected authorization, or an unfinished read. Existing completion
+        // checks still apply to this last, tool-free request on the same route.
+        const trySynthesis = (round:number, receipts:number) => {
+            if (synthesisOnly || !isChat || receipts <= initialReceipts || !anotherRound(round) ||
+                mutatingToolCompleted || workspaceChangeRequired || requestedCommand || partialOutput.trim() || output.trim() ||
+                failedInspections.size || needsWebPage()) return false;
+            synthesisOnly = true;
+            workspaceTextTools = true;
+            messages.push({role:'system',content:'Final answer only. No further actions are available. Answer the original question using the verified results already received. Explain what you established, explicitly identify anything you could not verify, and never describe a proposal as executed. Do not output calls or requests to wait.'});
+            this.emit(run,'tool.format_synthesis','Il modello prepara la risposta con i risultati già verificati.',{routeId:route.id,receipts},task.id);
+            return true;
+        };
         const assertRoundAuthorized = (round: number) => {
             if (run.mode === 'mission' && !interactive && ['codex','antigravity','claude-cli'].includes(provider.kind))
                 assert(this.catalog.isolatedMissionAllowed(user,provider,account),403,'ISOLATED_MISSION_ACCESS',
@@ -888,7 +905,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             signal.throwIfAborted();
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
-            const tools = effectiveTools();
+            const tools = synthesisOnly ? [] : effectiveTools();
             const offeredWebSnapshot=turnWebSourceSnapshots(this.store,run).find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
@@ -899,7 +916,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const initialCalls=approved ? [approved.call] : diagnostics;
             if (diagnostics.length) firstInferenceRound=1;
             let roundPreview: ProviderSummary | undefined;
-            let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics']}) | undefined = initialCalls.length
+            let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics'];toolFormatIssue?:ToolFormatIssue}) | undefined = initialCalls.length
                 ? {text:'',toolCalls:initialCalls} : undefined;
             let startedHttp = false;
             let protocolOutputTokens: number | undefined;
@@ -1031,8 +1048,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 summaries = appendProviderSummary(summaries, roundSummary);
                 showSummary(summaries);
             }
-            let reply = initialCalls.length ? {text:'',calls:initialCalls,recovered:true,malformed:false} : workspaceTextTools ? workspaceTextReply(answer, tools, responsePurpose(),isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals') : localToolProtocol(provider)
-                ? localToolReply(answer, result.toolCalls, tools) : { text: answer, calls: result.toolCalls, recovered: false, malformed: false };
+            const allowFinalText = !synthesisOnly && isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals';
+            const checkPrintedCalls = localToolProtocol(provider) || isChat && tools.length && canInspect;
+            let reply = initialCalls.length ? {text:'',calls:initialCalls,recovered:true,malformed:false}
+                : synthesisOnly && result.toolCalls.length ? {text:'',calls:[],recovered:false,malformed:true}
+                : workspaceTextTools ? workspaceTextReply(answer,tools,responsePurpose(),allowFinalText)
+                : checkPrintedCalls ? localToolReply(answer,result.toolCalls,tools)
+                : {text:answer,calls:result.toolCalls,recovered:false,malformed:false};
+            const formatIssue = result.toolFormatIssue ?? ('toolFormatIssue' in reply ? reply.toolFormatIssue : undefined);
             const last: Metrics = { ...(result.metrics ? resultMetrics({metrics:result.metrics,usage:result.usage}) : {source:'unknown'}), queueMs, contextMs, loadMs };
             if (!initialCalls.length) {
                 const validNativeCall = !reply.recovered && reply.calls.some(call => tools.some(tool => tool.name === call.name));
@@ -1058,6 +1081,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!initialCalls.length) this.emit(run,'inference.protocol_observed','Formato della risposta del modello osservato',{
                 transport:workspaceTextTools ? 'json-proposals' : 'native-tools',
                 format:reply.malformed ? 'malformed' : 'valid',proposalCount:reply.calls.length,
+                ...(reply.malformed && {formatIssue:formatIssue ?? 'invalid_envelope'}), synthesisOnly,
                 finalAnswerOnly:!reply.malformed && !reply.calls.length && !!reply.text.trim(),
             },task.id);
             // Keep presentation separate from authorization, tool arguments and model history.
@@ -1095,23 +1119,24 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (reply.malformed) {
                 // One correction per distinct observation. A later bad envelope
                 // must not erase the results of an earlier successful read.
-                const receipts = task.actions?.filter(action=>action.status==='succeeded' && action.evidenceId).length ?? 0;
+                const receipts = successfulReceipts();
                 const canRepair = repairRound < 0 || isChat && workspaceTextTools && !mutatingToolCompleted &&
-                    formatRepairs < 3 && receipts > lastRepairReceipts;
+                    receipts > lastRepairReceipts;
                 if (canRepair && tools.length && !partialOutput.trim() && !output.trim() && (!reply.text.trim() || canInspect) &&
-                    (!mutatingToolCompleted || workspaceTextTools) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                    (!mutatingToolCompleted || workspaceTextTools) && anotherRound(round)) {
                     repairRound = round + 1;
-                    formatRepairs++;
                     lastRepairReceipts = receipts;
                     // A compatibility reply is never an executable call. Retry
                     // through the explicitly negotiated structured JSON bridge.
-                    if (!workspaceTextTools && localToolProtocol(provider)) workspaceTextTools = true;
-                    messages.push({ role: 'system', content: workspaceTextTools ? 'The last response did not match the requested JSON protocol. Use the existing tool results. Do not repeat applied changes or executed commands. Return exactly one JSON object with no prose or code fences. Use a single new allowed proposal, or the requested final object.'
-                        : 'The last response used invalid tool markup. Use only a structured call to an offered tool with the declared arguments, or provide a final answer if no tool is needed.' });
+                    if (checkPrintedCalls) workspaceTextTools = true;
+                    const hint = formatIssue === 'invalid_arguments' ? 'Match the argument names, types and bounds exactly. ' :
+                        formatIssue === 'unoffered_tool' ? 'The proposed tool is unavailable. Use only a tool in the current inventory. ' : '';
+                    messages.push({role:'system',content:'The last response did not match the requested JSON protocol. '+hint+'Use the existing tool results. Do not repeat applied changes or executed commands. Return exactly one JSON object with no XML tags, prose or code fences. Use a single new allowed proposal, or the requested final object.'});
                     this.emit(run, 'tool.format_retry', 'Il modello sta correggendo il formato della chiamata allo strumento.', { routeId: route.id }, task.id);
                     continue;
                 }
-                throw new AppError(422, 'TOOL_FORMAT', 'Il modello ha restituito una chiamata non valida o non autorizzata. Riprova con uno strumento supportato oppure cambia modello.');
+                if (trySynthesis(round,receipts)) continue;
+                throw new AppError(422, 'TOOL_FORMAT', 'Il modello non ha restituito una risposta nel formato richiesto. Le azioni già registrate restano consultabili nei passaggi.');
             }
             // Every adapter enters the same prepare/validate/authorize boundary.
             // An invalid suffix cannot execute an otherwise valid batch prefix.
@@ -1123,7 +1148,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const code = error instanceof ActionValidationError || error instanceof AppError ? error.code : undefined;
                 const webFailure = code==='ACTION_ARGUMENTS_INVALID' ? webRecovery.reject(error instanceof ActionValidationError
                     ? error.toolName : reply.calls.find(call=>typeof call.arguments==='string' && !canonicalToolArguments(call.arguments))?.name) : undefined;
-                const retryable = code === 'ACTION_ARGUMENTS_INVALID' && invalidActionRounds < 2 && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls;
+                const receipts = successfulReceipts();
+                if (isChat && !mutatingToolCompleted && receipts > lastInvalidReceipts) invalidActionRounds = 0;
+                lastInvalidReceipts = receipts;
+                const retryable = code === 'ACTION_ARGUMENTS_INVALID' && invalidActionRounds < 2 && anotherRound(round);
                 if (retryable) messages.push({role:'assistant',content:'',toolCalls:reply.calls});
                 for (const call of reply.calls.slice(0,32)) {
                     const output = JSON.stringify({ok:false,code:code ?? 'TOOL_FORMAT',error:safeError(error),executed:false,batchRejected:true});
@@ -1138,7 +1166,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         messages.push({role:'tool',toolCallId:call.id,content:output});
                     }
                 }
-                if (!retryable) throw error;
+                if (!retryable) {
+                    if (code === 'ACTION_ARGUMENTS_INVALID' && trySynthesis(round,receipts)) continue;
+                    throw error;
+                }
                 repairEmptyWebCall = localToolProtocol(provider) && reply.calls.every(call => {
                     const args = canonicalToolArguments(call.arguments);
                     return call.name === 'open_web_source' && args && Object.keys(args).length === 0;
@@ -1221,7 +1252,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const missing = expectedFiles.filter(file=>![...filesRead].some(observed=>readMatches(file,observed)) &&
                         !(searchRequest && filesSearched.has(relativePath(file))));
                     const inspected=successfulReads.some(read=>!isInfrastructureTool(read.tool));
-                    if (!requestedReadRepair && (missing.length || !inspected) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
+                    if (!synthesisOnly && !requestedReadRepair && (missing.length || !inspected) && anotherRound(round)) {
                         requestedReadRepair = true;
                         output = '';
                         if (searchRequest && missing.length && tools.some(t=>t.name==='search_files')) {

@@ -1,4 +1,5 @@
 import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
+import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { describeAction } from './action-description.ts';
@@ -81,20 +82,62 @@ export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: stri
     return row;
 }
 
-function recordedOutput(name: string, proof: Evidence) {
-    // Web receipts contain provider and paging metadata as well as the actual
-    // results. Display the observed titles, addresses and excerpts as text.
+function recordedOutput(name: string, proof: Evidence, infrastructure: boolean) {
     const raw = proof.output ?? '';
-    if (['search_web','web_search','open_web_source'].includes(name) && raw.trimStart().startsWith('{')) {
+    // The coordinator stores up to 64k characters. Do not cut the receipt
+    // a second time when the reader explicitly asks for the rest.
+    const limit = 64000;
+    // Match the inline presentation of infrastructure receipts. The
+    // serialized envelope is not part of the observed file.
+    if (infrastructure && proof.ok) {
+        try {
+            const data = JSON.parse(raw);
+            const text = name === 'infra_read_file' ? data.text : JSON.stringify(data,null,2);
+            if (typeof text === 'string') return workspaceToolExcerpt(name,text,data,limit);
+        } catch { /* Do not display a partial serialized envelope. */ }
+        return;
+    }
+    // Display observed web titles, addresses and excerpts, never the
+    // provider or paging metadata in the envelope.
+    if (['search_web','web_search','webSearch','open_web_source'].includes(name) && raw.trimStart().startsWith('{')) {
         try {
             const data = JSON.parse(raw);
             const sources = Array.isArray(data.sources) ? data.sources : [data];
             const lines = [data.error, data.summary, ...sources.flatMap((source: Record<string,unknown>) =>
                 [source?.title,source?.url,source?.excerpt])].filter(item=>typeof item === 'string' && item);
-            if (lines.length) return workspaceToolExcerpt(name,lines.join('\n'),undefined,32768);
+            return workspaceToolExcerpt(name,lines.join('\n'),undefined,limit);
         } catch { return; }
     }
-    return workspaceToolExcerpt(name,raw,proof.details?.workspaceObservation,32768);
+    return workspaceToolExcerpt(name,raw,proof.details?.workspaceObservation,limit);
+}
+
+function recordedPreview(action: ChatMessageAction, name: string, proof: Evidence) {
+    const records: ExecutionEvidence[] = Array.isArray(proof.details?.execution) ? proof.details.execution : [];
+    const storedPartial = proof.details?.storedOutputTruncated === true ||
+        typeof proof.details?.originalOutputCharacters === 'number' && proof.details.originalOutputCharacters > (proof.output?.length ?? 0);
+    const commands = records.filter(record => record?.terminal?.command);
+    if (commands.length) {
+        // A terminal receipt is a tail, whereas a tool preview is a prefix.
+        // Only use longer stdout from the same command, never an execution envelope.
+        const [record] = commands;
+        if (commands.length !== 1 || !record?.terminal) return;
+        const terminal = record.terminal;
+        if (action.terminal && displayText(action.terminal.command) !== displayText(terminal.command)) return;
+        let output = terminal.output === undefined ? undefined : displayText(terminal.output);
+        let outputTruncated = terminal.outputTruncated;
+        if (proof.title === 'run_command' && output && proof.output && !storedPartial) {
+            const stdout = displayText(proof.output);
+            if (stdout.length > output.length && stdout.endsWith(output)) {
+                output = stdout;
+                outputTruncated = record.truncated !== false;
+            }
+        }
+        outputTruncated ||= !!(terminal.interruption || record.timedOut || record.cancelled || record.truncated || storedPartial);
+        return {terminal:{...terminal,...action.terminal,output,outputTruncated},targetId:record.targetId,output,outputTruncated};
+    }
+    if (action.terminal) return;
+    const excerpt = recordedOutput(name, proof, !!records[0]?.infrastructure);
+    if (excerpt) return {...excerpt,outputTruncated:excerpt.outputTruncated || storedPartial};
 }
 
 interface Scope { runId?: string; taskId?: string; liveStatus?: string; }
@@ -168,7 +211,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         const body = ui.el('div','trace-tool-body');
         card.append(body);
         const outcome = actionOutcome(action,!!scope.liveStatus,en,info);
-        const render = (terminal?: TerminalReceipt, output?: string, truncated = false, proof?: Evidence, source = '') => {
+        const render = (terminal?: TerminalReceipt, output?: string, truncated = false, historical?: string, source = '') => {
             body.replaceChildren();
             // Terminal receipts already include the exit status and interruption in their metadata.
             if (!listing && terminal?.command) {
@@ -188,7 +231,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                 if (cwd) body.append(ui.el('small','trace-command-meta',displayText(cwd)));
                 field(ui,body,proposed,command,false);
             } else {
-                const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title,proof) : prior);
+                const call = action.invocation || (historical ?? prior);
                 const label = action.invocation ? (en ? 'Call' : 'Chiamata')
                     : call ? (en ? 'Partial call' : 'Chiamata parziale') : (en ? 'Recorded label' : 'Descrizione registrata');
                 setPreview(call || action.title);
@@ -197,7 +240,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
             if (output !== undefined) result(ui,body,output,truncated,waiting);
             else if (action.detail && action.detail !== action.title) {
                 field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
-            } else if (state !== 'denied' && (proof || !(action.evidenceId && scope.runId && ui.readEvidence))) {
+            } else if (state !== 'denied' && (historical !== undefined || !(action.evidenceId && scope.runId && ui.readEvidence))) {
                 result(ui,body,undefined,false,waiting);
             }
         };
@@ -207,35 +250,44 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         const existing = action.terminal ? action.terminal.output : action.output;
         const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
         if (existing !== undefined && (!partial || action.terminal?.interruption)) return;
+        // A partial observation (page, selected lines, bounded search) need
+        // not have a longer recording. Check just this opened action once.
         const fetch = async () => {
-            if (retry.hidden) return;
-            retry.hidden = true;
-            const notice = ui.el('small','fine-print',en ? 'Loading output…' : 'Caricamento output…');
-            body.append(notice);
+            const notice = existing === undefined ? ui.el('small','fine-print',en ? 'Loading output…' : 'Caricamento output…') : undefined;
+            if (notice) body.append(notice);
             try {
                 const proof = await read(id);
                 if (proof.id !== id || proof.runId !== runId || (taskId !== undefined && taskId !== proof.taskId)) throw new Error();
-                const record = Array.isArray(proof.details?.execution) && proof.details.execution.find(item=>item?.terminal?.command);
-                if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
-                    render(record.terminal,undefined,false,proof,ui.targetName?.(record.targetId) ?? '');
-                } else if (!action.terminal) {
-                    const excerpt = recordedOutput(name,proof);
-                    if (excerpt && (existing === undefined || excerpt.output.length > existing.length)) {
-                        render(undefined,excerpt.output,excerpt.outputTruncated || !!proof.details?.storedOutputTruncated,proof);
-                    } else render(undefined,existing,!!partial,proof);
-                } else {
-                    notice.remove();
-                    retry.remove();
-                }
+                const next = recordedPreview(action,name,proof);
+                if (action.terminal && !next?.terminal) return;
+                const historical = historicalWorkspaceInvocation(action.title,proof) ?? '';
+                const terminal = next?.terminal;
+                const source = next?.targetId ? ui.targetName?.(next.targetId) : undefined;
+                const show = () => render(terminal,next?.output,next?.outputTruncated,historical,source);
+                if (existing === undefined) return show();
+                const visible = displayText(existing);
+                const longer = next?.output;
+                if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal ||
+                    !(terminal ? longer.endsWith(visible) : longer.startsWith(visible))) return;
+                const expand = ui.button(en ? 'Show recorded output' : 'Mostra output registrato',()=>{
+                    const focused = ui.document.activeElement === expand;
+                    show();
+                    if (focused) (body.querySelector<HTMLElement>('.trace-copy-output') ?? header).focus({preventScroll:true});
+                },{className:'trace-load button small subtle'});
+                body.append(expand);
             } catch {
-                notice.remove();
-                retry.textContent = en ? 'Receipt unavailable · Retry' : 'Ricevuta non disponibile · Riprova';
-                retry.hidden = false;
+                if (existing === undefined) {
+                    const retry = ui.button(en ? 'Receipt unavailable · Retry' : 'Ricevuta non disponibile · Riprova',()=>{
+                        retry.remove();
+                        return fetch();
+                    },{className:'trace-load button small subtle'});
+                    body.append(retry);
+                }
+            } finally {
+                notice?.remove();
             }
         };
-        const retry = ui.button(en ? 'Load recorded output' : 'Carica output registrato',fetch,{className:'trace-load button small subtle'});
-        body.append(retry);
-        if (existing === undefined) void fetch();
+        void fetch();
     };
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.

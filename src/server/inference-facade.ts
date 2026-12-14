@@ -16,6 +16,7 @@ import { fromResponses, ResponsesOutput } from '../responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from '../routing.ts';
 import { AppError, assert, id, integer, now, safeError, str } from '../util.ts';
 import { body, json, MAX_HTTP_BODY_BYTES, STANDARD_CONTEXT_CHARS, sendHttpError } from './http.ts';
+import { harnessFormat } from './harness-format.ts';
 
 const qwenChatGuidance = [
     'Write the final answer in the explicitly requested language, or otherwise in the language of the latest user request.',
@@ -103,10 +104,19 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const b: Record<string, unknown> = responses ? fromResponses(input, maxMessageChars) : input;
     const messages = chatMessages(b.messages, maxMessageChars);
     const tools = chatTools(b.tools);
+    const outputSchema = responses ? undefined : harnessFormat(b.response_format);
+    if (outputSchema) {
+        assert(route.harnessToolTransport==='json-proposals' && context.store.require<Provider>('provider',route.providerId).kind==='openai-compatible' &&
+            preferences.strategy==='pinned' && !family,400,'HARNESS_ROUTE','Le proposte YED1Z richiedono un modello compatibile selezionato esplicitamente.');
+        assert(!tools.length && b.tool_choice===undefined && b.parallel_tool_calls===undefined &&
+            !messages.some(message=>message.role==='tool' || message.toolCalls?.length),
+            400,'HARNESS_FORMAT','La proposta YED1Z non accetta strumenti nativi.');
+    }
+    const formatBytes=outputSchema ? Buffer.byteLength(JSON.stringify(b.response_format)) : 0;
     const hasImages = messages.some(message => message.contentParts?.some(part => part.type === 'image_url'));
     const requiredCapabilities = [...(tools.length ? ['tools'] : []), ...(hasImages ? ['vision'] : [])];
     // Text, tool arguments and schemas consume context. Image bytes have a separate HTTP size limit.
-    const textSize = JSON.stringify({ messages: messages.map(({contentParts, ...textMessage}) => textMessage), tools }).length;
+    const textSize = JSON.stringify({ messages: messages.map(({contentParts, ...textMessage}) => textMessage), tools }).length + formatBytes;
     const needsLargeWindow = messages.some(message => message.content.length > STANDARD_MESSAGE_CHARS) || textSize > STANDARD_CONTEXT_CHARS;
     assert(largeWindow || !needsLargeWindow, 413, 'SIZE', 'Contesto troppo grande.');
     const controller = new AbortController();
@@ -135,9 +145,10 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
     // Admission can exclude an underfunded account before switching hardware.
     // Each individual adapter call is priced again with its selected model.
-    const creditInput = Math.ceil(Buffer.byteLength(JSON.stringify([messages,tools])) / 3);
+    const creditInput = Math.ceil((Buffer.byteLength(JSON.stringify([messages,tools]))+formatBytes) / 3);
+    const creditTokens = creditInput + (maxOutputTokens ?? (outputSchema ? historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096 : 1));
     const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
-    const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput) || undefined;
+    const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput, outputSchema ? creditTokens : 0) || undefined;
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
         ? Date.now() + 90_000 : undefined;
     const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
@@ -175,7 +186,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         if (retryingAdmission) await delay(Math.min(250, Math.max(0, waitUntil - Date.now())), undefined, { signal });
         const reservation = new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
             optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
-            creditTokens: creditInput + (maxOutputTokens ?? 1),
+            creditTokens,
             accountSelection: preferences.accountSelection, familyScope, excludedAccountIds: exhaustedAccounts,
             alternativeRouteIds: family ? [] : remaining.slice(1), purpose: 'chat', requiredCapabilities,
             minimumContextTokens, nativeAllowed: false, priority: 'interactive', maxWaitMs: Math.max(0,waitUntil-Date.now()), signal });
@@ -218,6 +229,8 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         try {
             assertRequest();
             const kind = resolved.connection.kind;
+            assert(!outputSchema || (route.id===preferredId && route.harnessToolTransport==='json-proposals' && kind==='openai-compatible'),
+                409,'HARNESS_ROUTE','La rotta prenotata non accetta proposte YED1Z.');
             const compatible = ['cluster', 'openai-compatible', 'gemrouter'].includes(kind);
             if (b.ablate !== undefined)
                 assert(typeof b.ablate === 'boolean' && b.ablate === resolved.connection.maya?.ablate, 400, 'MODEL_VARIANT', 'Il flag ablate deve corrispondere al profilo Maya selezionato. Scegli il modello dal catalogo.');
@@ -259,7 +272,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             const qwenChat = !responses && isQwenGufo(route);
             const defaultDeepSeek = legacyProvider === 'strix-deepseek' && options.reasoningEffort === undefined &&
                 options.templateReasoningEffort === undefined && options.enableThinking !== false;
-            const inferenceRequest: InferenceRequest = { connection: resolved.connection,
+            const inferenceRequest: InferenceRequest = { connection: resolved.connection, ...(outputSchema && {outputSchema}),
                 model: { ...engineOptions, ...(defaultDeepSeek ? {enableThinking:true, templateReasoningEffort:'xhigh'} : {}), id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
                     ...(qwenChat && qwenReasoningBudget !== undefined ? { reasoningBudgetTokens: qwenReasoningBudget } : {}) },
                 secret: resolved.secret, messages: qwenChat ? [{ role: 'system', content: qwenChatGuidance }, ...messages] : messages, tools, signal, onText: text => {
@@ -283,7 +296,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                     }
                 } };
             const invoke = (payload: InferenceRequest) => lease.invoke(
-                Math.ceil(Buffer.byteLength(JSON.stringify([payload.messages,payload.tools]))/3)+(payload.model.maxOutputTokens ?? defaultBudget),
+                Math.ceil((Buffer.byteLength(JSON.stringify([payload.messages,payload.tools]))+formatBytes)/3)+(payload.model.maxOutputTokens ?? defaultBudget),
                 () => { assertRequest(); return context.complete(payload); });
             let result: InferenceResult;
             try {

@@ -216,6 +216,86 @@ test('a shortened file preview labels only the disclosed output in live and hist
     await check('Partial output');
 });
 
+for (const native of [false,true]) test('only additional authorized output can be expanded in ' + (native ? 'VS Code' : 'Web'), async t => {
+    const api = new FixtureApi();
+    api.native = native;
+    const run = runFixture('executing');
+    const task = run.tasks[0]!;
+    run.mode = 'chat'; run.tasks = [task];
+    task.status = 'running';
+    const file = (id:string) => ({id,title:'read_file',status:'succeeded',evidenceId:id,output:'First',outputTruncated:true});
+    const terminal = {command:'npm test',cwd:'/work',output:'tail',outputTruncated:true,exitCode:0};
+    task.actions = [
+        file('full'), {...file('same'),title:'list_files',observation:{entries:1,partial:true}},
+        {...file('short'),outputTruncated:false}, file('foreign'), file('missing'), file('limited'),
+        {...file('web'),title:'search_web'}, {id:'cmd',title:'run_command',status:'succeeded',evidenceId:'cmd',terminal},
+        {id:'stopped',title:'run_command',status:'failed',evidenceId:'stopped',terminal:{...terminal,interruption:'timeout'}},
+        {...file('infra'),title:'infra_read_file'}, file('hidden'),
+        {id:'wrong',title:'run_command',status:'succeeded',evidenceId:'wrong',terminal},
+    ];
+    api.state.runs.push(run);
+    const reply = api.state.conversations[0]!.messages[1]!;
+    Object.assign(reply,{status:'streaming',text:'',runId:run.id});
+    const full = Promise.withResolvers<string>();
+    const reads:string[] = [];
+    const request = api.request.bind(api);
+    api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
+        if (!url.startsWith('/api/evidence/')) return request<T>(method,url,body);
+        const id = url.split('/').at(-1)!;
+        reads.push(id);
+        const proof = {id,runId:run.id,taskId:task.id};
+        switch (id) {
+            case 'full': return {...proof,output:await full.promise} as T;
+            case 'same': return {...proof,output:'{"entries":[{"path":"First"}],"nextCursor":"PRIVATE"}'} as T;
+            case 'foreign': return {...proof,taskId:'other',output:'First PRIVATE'} as T;
+            case 'missing': throw new Error('PRIVATE');
+            case 'limited': return {...proof,output:'First part',details:{storedOutputTruncated:true}} as T;
+            case 'web': return {...proof,output:'{"sources":[{"title":"First","excerpt":"More"}],"id":"PRIVATE"}'} as T;
+            case 'cmd': return {...proof,title:'run_command',output:'head\ntail',details:{execution:[{terminal,truncated:false}]}} as T;
+            case 'infra': return {...proof,ok:true,output:'{"text":"First line","resource":"PRIVATE"}',details:{execution:[{infrastructure:{}}]}} as T;
+            case 'hidden': return {...proof,output:'First\u001b[0m'} as T;
+            case 'wrong': return {...proof,details:{execution:[{terminal:{...terminal,command:'other',output:'PRIVATE tail'}}]}} as T;
+            default: throw new Error('unexpected request');
+        }
+    };
+    const {root,app,flush} = await setup(t,api);
+    const rows = () => [...root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.trace-tool')];
+    const row = (id:string) => rows()[task.actions!.findIndex(action => action.id === id)]!;
+    const button = (id:string) => row(id).querySelector<HTMLButtonElement>('.trace-load');
+    const output = (id:string) => row(id).querySelector('.trace-output')!.textContent;
+    await flush();
+    assert.deepEqual(reads,[]);
+    await openAction(row('full'));
+    assert.deepEqual(reads,['full']);
+    assert.equal(button('full'),null);
+    assert.equal(output('full'),'First');
+    const visible = 'First' + 'x'.repeat(36000);
+    full.resolve(visible + ' Bearer private-token');
+    await flush();
+    assert.ok(button('full'));
+    assert.equal(output('full'),'First');
+    button('full')!.click();
+    assert.equal(output('full'),visible+' Bearer [redacted]');
+    assert.equal(button('full'),null);
+    assert.doesNotMatch(row('full').textContent!,/Output parziale|private-token/);
+    run.phase = 'Verifica';
+    await app.refresh();
+    await Promise.all(rows().filter(action => !action.open).map(openAction));
+    await flush();
+    assert.deepEqual(reads.sort(),['cmd','foreign','full','hidden','infra','limited','missing','same','web','wrong']);
+    for (const id of ['full','same','short','foreign','missing','stopped','hidden','wrong']) assert.equal(button(id),null,id);
+    for (const id of ['same','foreign','missing','stopped']) assert.match(row(id).textContent!,/Output parziale/,id);
+    for (const id of ['limited','web','cmd','infra']) button(id)!.click();
+    assert.equal(output('limited'),'First part');
+    assert.match(row('limited').textContent!,/Output parziale/);
+    assert.equal(output('web'),'First\nMore');
+    assert.equal(output('cmd'),'head\ntail');
+    assert.equal(output('infra'),'First line');
+    for (const id of ['full','short','web','cmd','infra']) assert.doesNotMatch(row(id).textContent!,/Output parziale/,id);
+    assert.equal(root.querySelector('.trace-load'),null);
+    assert.doesNotMatch(root.textContent!,/PRIVATE|private-token/);
+});
+
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {
     const api = new FixtureApi();
     const answer = api.state.conversations[0]!.messages[1]!;
