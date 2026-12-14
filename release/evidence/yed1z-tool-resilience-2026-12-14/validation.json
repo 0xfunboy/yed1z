@@ -1,0 +1,122 @@
+{
+  "scope": "tool-resilience",
+  "qualifiedAt": "2026-12-14T16:31:50.102Z",
+  "sourceRevision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
+  "sourceTree": "28c09ec4256660fa3f17dc21d543569ba61b9987",
+  "sourceTests": {
+    "tests": 1657,
+    "pass": 1657,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
+  "declaredLimits": [
+    "Search remains bounded to authorized text files. Recovery uses only an authorized public query and cannot replay commands or lift provider quota limits.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1884785,
+  "vsixSha256": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
+    "runtimeArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "search_files confines an explicit file to that file and retains literal matches, line numbers and bounds",
+    "SSH filename and text searches stay scoped to the requested directory or file and recheck authorization",
+    "a directory-only editor can supply a verified text file for search without exposing other lines or retrying denials",
+    "only incomplete WebSearch turns qualify for independent research, never access, quota or budget refusals",
+    "inspection diagnostics appear once and recovery keeps the model in Web",
+    "inspection diagnostics appear once and recovery keeps the model in VS Code",
+    "chat accepts a verified single-file search for the named source without a redundant read",
+    "Codex search proposals preserve typed arguments and reject mixed or unoffered tools",
+    "a later malformed proposal can be corrected after a new verified read without replaying it",
+    "progress prose followed by a serialized action is neither an answer nor executable",
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T16:31:41.821Z",
+    "modelCalls": 0,
+    "passed": 79,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "e61118f23e2601deb446989f6a7e3e03d60350915bc68518731fbe853b7de03a",
+      "style.css": "5b4b55b784cdfc0afb490f59c029224bcf7c5e78f3682d4d225c15b59191f1c5",
+      "index.html": "70228c7fef4ce8c655ec6500098d14f074949d502eb4b46b405bf7f45f7de43b"
+    },
+    "provenance": "Browser and editor checks used the build from the recorded source commit.",
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 7,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "sourceRevision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
+    "packageSha": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
+    "artifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "reloadWindow": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "modelCalls": 0,
+    "installedPayloadStarted": false,
+    "partialOnlyInOpenAction": true,
+    "publicNoteLength": 257,
+    "publicNoteParagraphs": 2
+  }
+}

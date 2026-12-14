@@ -1257,7 +1257,6 @@ function providerWebReceipt(provider, sources, answer) {
 function claudeWebSearch(onActivity) {
   const calls = /* @__PURE__ */ new Set();
   const sources = /* @__PURE__ */ new Map();
-  let completed = false;
   return {
     observe(event) {
       if (event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
@@ -1272,7 +1271,6 @@ function claudeWebSearch(onActivity) {
         if (event.type !== "user" || block.type !== "tool_result" || block.is_error === true || typeof block.tool_use_id !== "string" || !calls.has(block.tool_use_id)) continue;
         const output2 = record(event.tool_use_result);
         if (output2.detachedToolCall || !Array.isArray(output2.results)) continue;
-        completed = true;
         for (const group of output2.results) {
           const rows = record(group).content;
           if (!Array.isArray(rows)) continue;
@@ -1284,7 +1282,9 @@ function claudeWebSearch(onActivity) {
         }
       }
     },
-    receipt: (answer) => completed ? providerWebReceipt("Claude Code", sources.values(), answer) : void 0
+    // Empty results and tool error prose can also arrive as a successful
+    // SDK message. Only a matched, public result can ground the summary.
+    receipt: (answer) => sources.size ? providerWebReceipt("Claude Code", sources.values(), answer) : void 0
   };
 }
 
@@ -4844,7 +4844,8 @@ async function completeClaude(request2, subscription) {
   const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
   const subtype = response.subtype === "success" || response.subtype === "error_max_turns" || response.subtype === "error_max_structured_output_retries" || response.subtype === "error_during_execution" || response.subtype === "error_max_budget_usd" ? response.subtype : "other";
   const terminalSuccess = response.type === "result" && response.is_error === false && (response.subtype === void 0 || subtype === "success");
-  const apiStatus = integer(response.api_error_status ?? response.apiErrorStatus);
+  const rawApiStatus = response.api_error_status ?? response.apiErrorStatus;
+  const apiStatus = integer(rawApiStatus);
   const usage3 = record(response.usage);
   const inputTokens = integer(usage3.input_tokens), outputTokens = integer(usage3.output_tokens);
   const knownUsage = inputTokens === void 0 || outputTokens === void 0 ? void 0 : {
@@ -4869,6 +4870,8 @@ async function completeClaude(request2, subscription) {
       throw new AdapterError("Claude Code richiede un nuovo accesso dal profilo ufficiale.", 401);
     if (quota.state === "limited" || response.api_error_status === 429 || response.apiErrorStatus === 429 || subscription && response.is_error === true && typeof response.result === "string" && /(?:you(?:'ve| have) (?:hit|reached) (?:your|the) (?:usage )?limit|usage limit (?:reached|exceeded))/iu.test(response.result))
       throw new AdapterError("Claude Code ha raggiunto un limite del provider.", 429, { ...quota, state: "limited", source: "official-runtime" });
+    if (search && (rawApiStatus == null || apiStatus !== void 0 && apiStatus >= 500 && apiStatus < 600) && (response.type !== "result" || subtype === "success" || subtype === "error_max_turns" || subtype === "error_during_execution" || response.subtype === void 0))
+      throw new AdapterError("Claude Code non ha completato la ricerca web.", response.type === "result" ? 502 : void 0, quota, "NATIVE_WEB_INCOMPLETE");
     if (request2.outputSchema && subtype === "error_max_turns")
       throw new AdapterError("Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_MAX_TURNS");
     if (request2.outputSchema && subtype === "error_max_structured_output_retries")
@@ -10421,6 +10424,35 @@ async function approval(request2, kind, title, detail) {
 function result(request2, startedAt, output2, data) {
   return { ok: true, output: output2, data, evidence: [{ kind: request2.operation.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output2) }] };
 }
+async function searchText(request2, startedAt, query, scope, read2) {
+  const matches = [];
+  for (const file of typeof scope === "string" ? [scope] : scope.files) {
+    request2.signal.throwIfAborted();
+    let text3;
+    try {
+      text3 = await read2(file);
+    } catch (error) {
+      request2.signal.throwIfAborted();
+      if (typeof scope === "string") throw error;
+      continue;
+    }
+    for (const [index, line] of text3.split("\n").entries()) {
+      if (line.includes(query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
+      if (matches.length >= 100) break;
+    }
+    if (matches.length >= 100) break;
+  }
+  request2.signal.throwIfAborted();
+  await request2.assertReadable?.();
+  const truncated = typeof scope !== "string" && scope.truncated || matches.length >= 100;
+  const output2 = matches.join("\n") || "No matches in the bounded scan.";
+  return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), {
+    matches: matches.length,
+    bounded: true,
+    truncated,
+    ...typeof scope === "string" && { searchedFile: scope }
+  });
+}
 function denied() {
   return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
 }
@@ -10571,23 +10603,10 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
       return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path17.sep));
     };
     if (excluded2 && (workbenchProtectedPath(root) || excluded2(directory ?? "."))) throw new Error("Protected workspace path.");
-    const listing = await workspace.list(directory, excluded2), matches = [];
-    for (const file of listing.files) {
-      request2.signal.throwIfAborted();
-      try {
-        for (const [index, line] of (await workspace.read(file)).split("\n").entries()) {
-          if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-          if (matches.length >= 100) break;
-        }
-      } catch (error) {
-        request2.signal.throwIfAborted();
-      }
-      if (matches.length >= 100) break;
-    }
-    await request2.assertReadable?.();
-    const truncated = listing.truncated || matches.length >= 100;
-    const output2 = matches.join("\n") || "No matches in the bounded scan.";
-    return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), { matches: matches.length, bounded: true, truncated });
+    const scope = directory && directory !== "." ? await lstat10(await workspace.resolve(directory)) : void 0;
+    if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error("Search requires a directory or a regular text file.");
+    const singleFile = scope?.isFile() && directory ? path17.posix.normalize(directory) : void 0;
+    return searchText(request2, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded2), (file) => workspace.read(file));
   }
   if (op.kind === "create-directory") {
     let destination;

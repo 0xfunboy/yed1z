@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Ricerca nei file e sul web](evidence/yed1z-tool-resilience-2026-12-14/validation.json) | Ricerca su file singolo, recupero web e gestione degli errori in Web e VS Code. |
 | [Spiegazioni dei passaggi e output parziale](evidence/yed1z-step-details-2026-12-14/validation.json) | Aggiornamenti pubblici per azione e avviso visibile solo nel dettaglio aperto, in Web e VS Code. |
 | [Diagnostica e manutenzione del server](evidence/yed1z-infra-2026-12-14/validation.json) | Chat private, letture autorizzate, riavvii con approvazione, scelta della cartella e gestione degli errori web. |
 | [Passaggi e risultati per tutti i modelli](evidence/yed1z-uniform-steps-2026-12-14/validation.json) | Una voce numerata per azione, commenti pubblici e risultati osservati in Web e VS Code. |

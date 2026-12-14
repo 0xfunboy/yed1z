@@ -13737,6 +13737,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (content2.firstChild) body.append(content2);
     return true;
   }
+  function recoverInComposer(code) {
+    return code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
+  }
   function renderMessage(message, ui) {
     const request = message.role === "user";
     const assistant = message.role === "assistant";
@@ -13745,7 +13748,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const antigravityVerification = !!chatTask && ui.run?.errorCode === ANTIGRAVITY_VERIFICATION_REQUIRED;
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
-    const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
+    const failed = assistant && !ui.previousAttempt && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
+    const repeatedError = failed && message.status === "error" && ui.run?.errorCode !== "WORKSPACE_ACTION_PARTIAL" && message.text.trim() === ui.run?.error?.trim();
+    const answer = repeatedError ? "" : hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
     const label2 = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article2 = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article2.dataset.messageId = message.id;
@@ -13811,7 +13816,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : void 0;
     const revoked = ui.run?.errorCode === "WORKSPACE_READ_REVOKED";
     const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
-    const failed = assistant && ui.run?.mode === "chat" && ["failed", "interrupted"].includes(ui.run.status);
     const searching = ui.run?.phase === "Ricerca sul web" || recorded?.some((action) => action.title === "web_search" && action.status === "running");
     const commandRunning = ui.run?.phase === "Lettura del terminale" || ui.run?.phase === "Esecuzione comando";
     const pendingText = searching ? ui.t("Ricerca sul web\u2026") : commandRunning ? english ? "Running in the terminal\u2026" : "Esecuzione nel terminale\u2026" : ui.t("Preparazione della risposta\u2026");
@@ -13906,11 +13910,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (failed) {
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
-      const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_");
+      const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_") || ui.run?.errorCode === "WEB_SOURCE_NOT_OBSERVED";
       const terminalFailed = ui.run?.errorCode?.startsWith("TERMINAL_");
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const notice = ui.el("div", "chat-failure");
-      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
@@ -13925,9 +13929,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (ui.recover && !partial) {
         next.append(ui.button(
-          ui.t(searchFailed || terminalFailed ? "Recupera domanda" : "Scegli modello e recupera domanda"),
+          ui.t(recoverInComposer(ui.run?.errorCode) ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
-          { className: "button small", icon: searchFailed ? "search" : terminalFailed ? "terminal" : "chip" }
+          { className: "button small", icon: terminalFailed ? "terminal" : recoverInComposer(ui.run?.errorCode) ? "search" : "chip" }
         ));
       }
       if (next.childElementCount) notice.append(next);
@@ -19117,7 +19121,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.selectedAttachments = this.draftAttachments(original.attachmentIds);
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
-        if (run?.errorCode?.startsWith("WEB_SEARCH_") || run?.errorCode?.startsWith("TERMINAL_")) input.focus();
+        if (recoverInComposer(run?.errorCode)) input.focus();
         else this.modelDialog();
       };
       if (input.value.trim() || this.selectedAttachments.length) {

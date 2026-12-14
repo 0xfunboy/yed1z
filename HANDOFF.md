@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Ricerca nei file e sul web**
+
+Il candidato `f2c3e9164a6a` dai sorgenti `d8012278885f` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-resilience-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La ricerca nel codice accetta anche un file singolo e non estende la scansione alle cartelle vicine. In caso di interruzione recuperabile della ricerca nativa, il coordinatore può consultare un indice pubblico per la stessa query autorizzata. I comandi già eseguiti restano registrati. La correzione di proposte malformate richiede risultati verificati per poter continuare e non esegue testo libero.
+
 **14 dicembre 2026 · Spiegazioni dei passaggi e output parziale**
 
 Il candidato `3feaf4971cb6` dai sorgenti `ce5fc298b447` ha superato 1.640 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-step-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In **Passaggi** le note pubbliche possono avere più paragrafi. Ogni azione conserva la propria spiegazione anche se il modello propone più chiamate insieme. Se manca una nota utilizzabile, YED1Z descrive l’operazione dai dati disponibili. «Output parziale» compare solo accanto all’estratto quando apri la singola azione.
 
-Il runtime `3feaf4971cb6` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati in VS Code su Linux i paragrafi associati all’azione e l’avviso visibile solo nel dettaglio aperto, anche dopo la ricarica. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `3feaf4971cb6` era attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati in VS Code su Linux i paragrafi associati all’azione e l’avviso visibile solo nel dettaglio aperto, anche dopo la ricarica. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 **14 dicembre 2026 · Diagnostica delle chat server**
 

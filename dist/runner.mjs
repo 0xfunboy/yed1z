@@ -2794,6 +2794,35 @@ async function approval(request2, kind, title, detail) {
 function result(request2, startedAt, output2, data) {
   return { ok: true, output: output2, data, evidence: [{ kind: request2.operation.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString(), outputSha256: sha256(output2) }] };
 }
+async function searchText(request2, startedAt, query, scope, read) {
+  const matches = [];
+  for (const file of typeof scope === "string" ? [scope] : scope.files) {
+    request2.signal.throwIfAborted();
+    let text;
+    try {
+      text = await read(file);
+    } catch (error2) {
+      request2.signal.throwIfAborted();
+      if (typeof scope === "string") throw error2;
+      continue;
+    }
+    for (const [index, line] of text.split("\n").entries()) {
+      if (line.includes(query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
+      if (matches.length >= 100) break;
+    }
+    if (matches.length >= 100) break;
+  }
+  request2.signal.throwIfAborted();
+  await request2.assertReadable?.();
+  const truncated = typeof scope !== "string" && scope.truncated || matches.length >= 100;
+  const output2 = matches.join("\n") || "No matches in the bounded scan.";
+  return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), {
+    matches: matches.length,
+    bounded: true,
+    truncated,
+    ...typeof scope === "string" && { searchedFile: scope }
+  });
+}
 function denied() {
   return { ok: false, denied: true, output: "Action denied. Do not retry it through another tool or target.", evidence: [] };
 }
@@ -2944,23 +2973,10 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
       return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path11.sep));
     };
     if (excluded2 && (workbenchProtectedPath(root) || excluded2(directory ?? "."))) throw new Error("Protected workspace path.");
-    const listing = await workspace.list(directory, excluded2), matches = [];
-    for (const file of listing.files) {
-      request2.signal.throwIfAborted();
-      try {
-        for (const [index, line] of (await workspace.read(file)).split("\n").entries()) {
-          if (line.includes(op.query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-          if (matches.length >= 100) break;
-        }
-      } catch (error2) {
-        request2.signal.throwIfAborted();
-      }
-      if (matches.length >= 100) break;
-    }
-    await request2.assertReadable?.();
-    const truncated = listing.truncated || matches.length >= 100;
-    const output2 = matches.join("\n") || "No matches in the bounded scan.";
-    return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), { matches: matches.length, bounded: true, truncated });
+    const scope = directory && directory !== "." ? await lstat7(await workspace.resolve(directory)) : void 0;
+    if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error("Search requires a directory or a regular text file.");
+    const singleFile = scope?.isFile() && directory ? path11.posix.normalize(directory) : void 0;
+    return searchText(request2, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded2), (file) => workspace.read(file));
   }
   if (op.kind === "create-directory") {
     let destination;
