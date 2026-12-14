@@ -1,0 +1,387 @@
+{
+  "scope": "web-results",
+  "qualifiedAt": "2026-12-14T19:22:06.767Z",
+  "sourceRevision": "e1ec68cbe62200f8e734b7168dddc4a2620d01fc",
+  "sourceTree": "7c4249dc3d21f9758ba469cd37e4d88cdff17b1c",
+  "sourceTests": {
+    "tests": 1678,
+    "pass": 1678,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+  "declaredLimits": [
+    "Presentation of existing web results only. Public source links do not establish that a page was read. No new searches or inference calls were required.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1886201,
+  "vsixSha256": "6adc8c3a9e4e47762955d3e885b208338b23e26c2d630ec4073585097824febf",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+    "runtimeArtifactDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "native web search distinguishes a provider summary, cited pages and searches without links",
+    "native and coordinator web results share formatted summaries and excerpts without promoting links to observed pages",
+    "nested formatting keeps HTML, images and unsafe destinations inert",
+    "reading a table with the keyboard survives new rows and completion in the same reply",
+    "chat tables preserve inline markup, aligned headers, escaped pipes and adjacent blocks",
+    "Web copies completed Markdown and individual code blocks byte for byte",
+    "VS Code copies completed Markdown and individual code blocks byte for byte",
+    "a verified web page survives repeated malformed proposals without another fetch",
+    "chat API bridges bounded YED1Z proposals only to a qualified pinned endpoint",
+    "final-only instructions and schemas offer a single answer and reject new calls across transports",
+    "cloud chat can repair four malformed responses separated by fresh reads without replay",
+    "local chat can repair four malformed responses separated by fresh reads without replay",
+    "cloud chat rejects a further proposal during answer-only recovery without dispatching it",
+    "local chat after two consecutive format errors uses the five verified results for an answer only",
+    "local native rejected arguments cannot replenish the retry budget",
+    "Codex requests typed read arguments only, including pagination, host aliases, and exact line windows",
+    "a format failure recovers the draft without switching models or replaying the turn",
+    "only additional authorized output can be expanded in Web",
+    "only additional authorized output can be expanded in VS Code",
+    "one numbered item binds each call to all public paragraphs, its own outcome and an independent output",
+    "legacy paths display without runner metadata, preserve empty output and hide revoked actions",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in Web",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in VS Code",
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T18:41:10.195Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "1b69e58052204662d296eabbe77ffe92bcd1e2533b51aef730d473df10944e5c",
+      "style.css": "3b03eccb8aa50da3d7402bc7e35fe26561f175c544e2c5b16362bbd795356be0",
+      "index.html": "778d88584891f73f89849fc8fe901c7d3360d64cdd0bf3f3594f239efde16baf"
+    },
+    "provenance": "Browser and editor checks used the candidate built before committing. All modified source file hashes and built assets matched the recorded revision.",
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "6adc8c3a9e4e47762955d3e885b208338b23e26c2d630ec4073585097824febf",
+    "artifactDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

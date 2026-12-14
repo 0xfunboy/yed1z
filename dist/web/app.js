@@ -3243,6 +3243,17 @@
     return focus;
   }
 
+  // src/shared/web-source.ts
+  function publicWebUrl(link) {
+    try {
+      const url = new URL(link);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
+      if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
+      return url;
+    } catch {
+    }
+  }
+
   // node_modules/marked/lib/marked.esm.js
   function G() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
@@ -4737,10 +4748,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/markdown.ts
   function renderMarkdown(document2, text, inlineImage) {
+    return renderBlocks(document2, text, { web: false, inlineImage });
+  }
+  function renderWebMarkdown(document2, text) {
+    return renderBlocks(document2, text, { web: true });
+  }
+  function renderBlocks(document2, text, mode) {
     const fragment = document2.createDocumentFragment();
     try {
       const tokens = w.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
-      appendTokens(document2, fragment, tokens, inlineImage);
+      appendTokens(document2, fragment, tokens, mode);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       const fallback = document2.createElement("p");
@@ -4749,7 +4766,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return fragment;
   }
-  function appendTokens(document2, parent, tokens, inlineImage) {
+  function appendTokens(document2, parent, tokens, mode) {
     for (const token of tokens) {
       switch (token.type) {
         case "space":
@@ -4764,14 +4781,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         case "list_item": {
           const tag = token.type === "heading" ? "h" + Math.min(6, token.depth + 1) : token.type === "paragraph" ? "p" : token.type === "list_item" ? "li" : token.type;
           const element = document2.createElement(tag);
-          appendTokens(document2, element, token.tokens, inlineImage);
+          appendTokens(document2, element, token.tokens, mode);
           parent.append(element);
           break;
         }
         case "list": {
           const list = document2.createElement(token.ordered ? "ol" : "ul");
           if (token.ordered && token.start !== 1) list.setAttribute("start", String(token.start));
-          appendTokens(document2, list, token.items, inlineImage);
+          appendTokens(document2, list, token.items, mode);
           parent.append(list);
           break;
         }
@@ -4798,30 +4815,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           break;
         }
         case "image": {
-          const image = inlineImage?.(token.href, token.text);
+          if (mode.web) {
+            parent.append(token.text);
+            break;
+          }
+          const image = mode.inlineImage?.(token.href, token.text);
           parent.append(image ?? (/^data:/i.test(token.href) ? token.text || (document2.documentElement.lang === "en" ? "Image unavailable" : "Immagine non disponibile") : token.raw));
           break;
         }
         case "link": {
-          const url = URL.parse(token.href);
+          const url = mode.web ? publicWebUrl(token.href) : URL.parse(token.href);
           if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-            parent.append(token.raw);
+            parent.append(mode.web ? token.text : token.raw);
             break;
           }
           const anchor = document2.createElement("a");
           anchor.href = url.href;
           anchor.target = "_blank";
           anchor.rel = "noopener noreferrer";
-          appendTokens(document2, anchor, token.tokens);
+          appendTokens(document2, anchor, token.tokens, { web: mode.web });
           parent.append(anchor);
           break;
         }
         case "table":
-          parent.append(renderTable(document2, token, inlineImage));
+          parent.append(renderTable(document2, token, mode));
           break;
         case "text":
         case "escape":
-          if (token.type === "text" && token.tokens) appendTokens(document2, parent, token.tokens, inlineImage);
+          if (token.type === "text" && token.tokens) appendTokens(document2, parent, token.tokens, mode);
           else parent.append(token.text);
           break;
         default:
@@ -4836,14 +4857,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const end = closing2 && closing2[1].startsWith(opening2[1]) ? closing2.index : void 0;
     return token.raw.slice(opening2[0].length, end);
   }
-  function renderTable(document2, token, inlineImage) {
+  function renderTable(document2, token, mode) {
     const table = document2.createElement("table");
     const appendRow = (row, values) => {
       for (const value of values) {
         const cell = document2.createElement(value.header ? "th" : "td");
         if (value.header) cell.scope = "col";
         if (value.align) cell.dataset.align = value.align;
-        appendTokens(document2, cell, value.tokens, inlineImage);
+        appendTokens(document2, cell, value.tokens, mode);
         row.append(cell);
       }
     };
@@ -5978,17 +5999,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return text.split(nextInstruction);
   }
 
-  // src/shared/web-source.ts
-  function publicWebUrl(link) {
-    try {
-      const url = new URL(link);
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
-      if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
-      return url;
-    } catch {
-    }
-  }
-
   // src/shared/web-research.ts
   function isNativeWebProvider(provider) {
     return provider === "Codex" || provider === "Claude Code" || provider === "Antigravity";
@@ -7023,7 +7033,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
         c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
-        c("Per una ricerca scrivi in chat \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri le fonti della risposta per verificare i link e controlla le chiamate agli strumenti in Attivit\xE0.", "For a search, ask \u201CSearch the web for the Node.js documentation\u201D in chat. With a local model, YED1Z retrieves public sources for the model. Open the sources in the reply to check the links and inspect tool calls in Activity."),
+        c("Scrivi \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri Risultati della ricerca web per leggere la sintesi, se disponibile, e gli estratti delle fonti. La dicitura Pagina consultata indica quali pagine sono state aperte.", "Ask \u201CSearch the web for the Node.js documentation\u201D. With a local model, YED1Z retrieves public sources for the model. Open Web search results to read the summary, when available, and source excerpts. The Page read label identifies the pages that were opened."),
         c("Se il modello invia due volte parametri non validi allo stesso strumento web, YED1Z lo disattiva per il resto del turno. Una diagnosi locale pu\xF2 proseguire con i dati verificati del server. Se hai richiesto la lettura di una pagina, controlla che sia riuscita in Attivit\xE0 \u2192 Passaggi.", "If the model sends invalid arguments to the same web tool twice, YED1Z disables it for the rest of the turn. Local diagnostics can continue using verified server data. If you asked to read a page, check Activity \u2192 Steps for a successful read.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
@@ -13893,18 +13903,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
     else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
-    if (canCopy) {
-      for (const pre of body.querySelectorAll("pre")) {
-        const code = pre.querySelector("code");
-        if (!code) continue;
-        const frame = ui.el("div", "message-code");
-        const tools = ui.el("div", "message-code-tools");
-        if (code.dataset.language) tools.append(ui.el("span", "", code.dataset.language));
-        tools.append(ui.button(english ? "Copy code" : "Copia codice", () => ui.copyText(code.textContent ?? ""), { className: "button small subtle", icon: "copy" }));
-        pre.replaceWith(frame);
-        frame.append(tools, pre);
-      }
-    }
+    if (canCopy) addCodeCopy(body, ui);
     if (progress) activity.append(progress);
     if (assistant) {
       const observed2 = message.webResearch;
@@ -14110,9 +14109,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (files) section.append(files);
     return section;
   }
+  function addCodeCopy(body, ui) {
+    const english = ui.document.documentElement.lang === "en";
+    for (const pre of body.querySelectorAll("pre")) {
+      const code = pre.querySelector("code");
+      if (!code) continue;
+      const frame = ui.el("div", "message-code");
+      const tools = ui.el("div", "message-code-tools");
+      if (code.dataset.language) tools.append(ui.el("span", "", code.dataset.language));
+      tools.append(ui.button(english ? "Copy code" : "Copia codice", () => ui.copyText(code.textContent ?? ""), { className: "button small subtle", icon: "copy" }));
+      pre.replaceWith(frame);
+      frame.append(tools, pre);
+    }
+  }
   function webSourceDetails(research, ui) {
     if (!research) return;
-    const list = ui.el("ol");
+    const textBlock = (text, className = "") => {
+      const block = ui.el("div", ("web-result-text " + className).trim());
+      block.append(renderWebMarkdown(ui.document, text));
+      addCodeCopy(block, ui);
+      return block;
+    };
+    const list = ui.el("ol", "web-source-list");
     for (const source of research.sources) {
       const url = publicWebUrl(source.url);
       if (!url) continue;
@@ -14122,11 +14140,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       link.rel = "noopener noreferrer";
       const method = source.document?.method === "pdf" ? "PDF" : source.document?.method === "javascript" ? "JavaScript" : void 0;
       const origin = source.retrieval === "page" ? url.hostname + " \xB7 " + ui.t("Pagina consultata") + (method ? " \xB7 " + method : "") + (source.document?.settled === false ? " \xB7 " + ui.t("Pagina ancora in caricamento") : "") : url.hostname;
-      item.append(link, ui.el("small", "", origin));
-      if (source.excerpt) item.append(ui.el("p", "web-source-excerpt", source.excerpt));
+      item.append(link, ui.el("small", "web-source-origin", origin));
+      if (source.excerpt?.trim()) item.append(textBlock(source.excerpt, "web-source-excerpt"));
       list.append(item);
     }
-    if (!list.childElementCount && !isNativeWebProvider(research.provider)) return;
+    if (!list.childElementCount && !isNativeWebProvider(research.provider) && !research.summary?.trim()) return;
     const panel = ui.el("details", "turn-trace message-web-sources");
     panel.dataset.traceKey = "web-sources";
     const summary = ui.el("summary", "", list.childElementCount ? ui.t`Risultati della ricerca web · ${list.childElementCount}` : ui.t("Ricerca sul web"));
@@ -14135,16 +14153,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const observed = ui.el("time", "", ui.time(research.observedAt));
     observed.dateTime = research.observedAt;
     const metadata = ui.el("div", "web-source-heading");
-    metadata.append(observed);
     if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
+    metadata.append(observed);
     panel.append(metadata);
     if (research.summary?.trim()) {
       const report = ui.el("div", "web-provider-summary");
-      report.append(ui.el("strong", "", ui.t("Sintesi della ricerca del provider")), ui.el("p", "", research.summary));
+      report.append(ui.el("div", "web-results-label", ui.t("Sintesi della ricerca del provider")), textBlock(research.summary));
       panel.append(report);
     }
-    if (list.childElementCount) panel.append(list);
-    else panel.append(ui.el("p", "web-source-excerpt", ui.t("Il provider ha completato la ricerca senza restituire collegamenti.")));
+    if (list.childElementCount) {
+      list.setAttribute("aria-label", ui.t("Fonti web"));
+      if (research.summary?.trim()) panel.append(ui.el("div", "web-results-label", ui.t("Fonti web")));
+      panel.append(list);
+    } else panel.append(ui.el("p", "web-source-excerpt", ui.t("Il provider ha completato la ricerca senza restituire collegamenti.")));
     return panel;
   }
   function renderMetrics(metrics, ui) {

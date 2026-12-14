@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Formattazione dei risultati web](evidence/yed1z-web-results-2026-12-14/validation.json) | Sintesi, tabelle, elenchi e fonti della ricerca in Web e VS Code. |
 | [Continuità dei turni e output registrato](evidence/yed1z-tool-continuity-2026-12-14/validation.json) | Recupero delle risposte malformate e verifica del testo aggiuntivo prima di offrire l’espansione. |
 | [Risultati nel dettaglio delle azioni](evidence/yed1z-action-details-2026-12-14/validation.json) | Conteggi e righe lette nel dettaglio dell’azione aperta, in diretta e nello storico su Web e VS Code. |
 | [Ricerca nei file e sul web](evidence/yed1z-tool-resilience-2026-12-14/validation.json) | Ricerca su file singolo, recupero web e gestione degli errori in Web e VS Code. |
