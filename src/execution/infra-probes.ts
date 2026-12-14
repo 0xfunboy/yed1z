@@ -16,7 +16,7 @@ async function run(binary: Binary, args: string[], signal: AbortSignal): Promise
     return new Promise((resolve, reject) => {
         cp.execFile('/usr/bin/' + binary, args, {
             cwd: '/', env, signal, encoding: 'utf8', timeout: 3500, maxBuffer: 256 * 1024, killSignal: 'SIGKILL', shell: false
-        }, (err, stdout) => err ? reject(new Error('Host diagnostic unavailable.')) : resolve(stdout)).stdin?.end();
+        }, (err, stdout) => err ? reject(Object.assign(new Error('Host diagnostic unavailable.'), {code: err.code})) : resolve(stdout)).stdin?.end();
     });
 }
 
@@ -102,8 +102,23 @@ async function networkStatus(signal: AbortSignal) {
 
 async function containerStatus(signal: AbortSignal) {
     // /proc/self cannot contain a Docker config or CLI plugins. Pin the system socket.
-    const stdout = await run('docker', ['--config', '/proc/self', '--host', 'unix:///var/run/docker.sock',
-        'ps', '--last=33', '--format', '{{.ID}}\t{{.Names}}\t{{.State}}'], signal);
+    const socket = '/var/run/docker.sock';
+    let stdout: string;
+    try {
+        stdout = await run('docker', ['--config', '/proc/self', '--host', 'unix://' + socket,
+            'ps', '--last=33', '--format', '{{.ID}}\t{{.Names}}\t{{.State}}'], signal);
+    } catch (error) {
+        signal.throwIfAborted();
+        // A missing dependency is observable. It says nothing about the number
+        // of containers. Do not infer absence from a denial, timeout or stderr.
+        const code = (error as {code?: unknown})?.code;
+        if (code === 'ENOENT') return {engine: 'docker', available: false, containers: null, reason: 'docker_cli_missing'};
+        if (typeof code === 'number' && code !== 0) {
+            const missing = await fs.promises.stat(socket).then(() => false, err => err.code === 'ENOENT');
+            if (missing) return {engine: 'docker', available: false, containers: null, reason: 'docker_socket_missing'};
+        }
+        throw error;
+    }
     const rows = stdout.trim().split('\n').filter(Boolean);
     const containers = rows.slice(0, 32).flatMap(row => {
         const [id, name, state] = row.split('\t');

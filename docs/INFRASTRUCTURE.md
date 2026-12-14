@@ -34,7 +34,7 @@ Per una nuova macchina completa prima **Prepara server** per ottenere il target.
 | `disk_usage` | Spazio alla radice, nella cartella e sui volumi locali selezionati, fino a 32 mount |
 | `process_list` | Fino a 32 processi ordinati per memoria, senza argomenti o variabili d’ambiente |
 | `network_status` | Stato delle interfacce e conteggi per famiglia di indirizzi |
-| `container_status` | Fino a 32 container Docker visibili, con ID, nome e stato |
+| `container_status` | Fino a 32 container Docker visibili, con ID, nome e stato. Se manca il comando Docker o il socket di sistema, il runner aggiornato restituisce `available: false` e `containers: null`. Il numero di container resta sconosciuto. |
 | `service_status` | Stato e contatori selezionati per un’unità systemd registrata |
 | `service_logs` | Conteggio per priorità sugli ultimi 100 eventi visibili dell’ultima ora, senza messaggi grezzi |
 | `rpc_health` | Chain ID, due campioni del blocco, sincronizzazione e peer disponibili |

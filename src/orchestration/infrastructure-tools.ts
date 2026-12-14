@@ -10,7 +10,7 @@ const description: Record<InfrastructureTool,string> = {
     disk_usage:'Read host disk usage for the workspace and visible mounts. Match the exact mountpoint requested.',
     process_list:'Inspect a bounded list of host processes. Command lines and environment are omitted.',
     network_status:'Read host network interface summaries, without probing other addresses.',
-    container_status:'Read bounded status of containers visible to the runner, without environment or logs.',
+    container_status:'Read up to 32 containers visible to the runner through system Docker, without environment or logs. If available is false, report the limitation once. The container count is unknown. Do not retry.',
     service_status:'Read the current state of a registered service.',
     service_logs:'Inspect a bounded, sanitized summary of recent events for a registered service.',
     rpc_health:'Read a registered local RPC. Check chain, latest block, synchronization, peers and observed head progress.',

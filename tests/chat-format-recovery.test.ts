@@ -11,7 +11,7 @@ import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts
 import { now } from '../src/util.ts';
 
 type Route = 'cloud' | 'local';
-type Step = number | 'malformed' | 'invalid';
+type Step = number | 'malformed' | 'invalid' | 'parent';
 const file = (number: number) => `report-${number}.txt`;
 const marker = (number: number) => `observation[${number}]`;
 const answer = 'Ho confrontato i dati registrati nei rapporti.';
@@ -27,6 +27,10 @@ function response(step:Step | 'answer', native:boolean, round:number): Inference
         // A printed tool call is invalid on the native transport. On the JSON
         // bridge an incomplete proposal must never be treated as an action.
         result.text = native ? JSON.stringify({name:'read_file', arguments:{path:file(1)}}) : '{"tool":"read_file","arguments":';
+    } else if (step === 'parent') {
+        const args = {query:'reports',directory:'..'};
+        if (native) result.toolCalls.push({id:'outside-'+round, name:'find_files', arguments:JSON.stringify(args)});
+        else result.text = JSON.stringify({tool:'find_files', arguments:args});
     } else if (step === 'invalid') {
         result.toolCalls.push({id:'invalid-'+round, name:'read_file', arguments:JSON.stringify({path:file(1), startLine:'1'})});
     } else if (native) {
@@ -43,6 +47,8 @@ async function exercise(t: test.TestContext, tag: Route, schedule:Step[], repeat
     await mkdir(workspace);
     const reads = schedule.filter(step => typeof step === 'number');
     const invalid = schedule.filter(step => step === 'invalid').length;
+    const parents = schedule.filter(step => step === 'parent').length;
+    if (parents) await writeFile(path.join(root,'reports-outside.txt'),'outside');
     for (const n of reads) await writeFile(path.join(workspace, file(n)), marker(n));
     const config: Config = {
         ...defaultConfig(), port: 0, telemetryIntervalMs: 300000,
@@ -88,7 +94,14 @@ async function exercise(t: test.TestContext, tag: Route, schedule:Step[], repeat
     assert.deepEqual(saved.actions?.filter(action => action.status === 'succeeded').map(action => action.title),
         reads.map(n => 'read_file · '+file(n)));
     const receipts = app.store.all<Evidence>('evidence').filter(item => item.runId === id && item.kind === 'tool');
-    assert.equal(receipts.length, reads.length + invalid);
+    assert.equal(receipts.length, reads.length + invalid + parents);
+    if (parents) {
+        const attempts = receipts.filter(item => item.title === 'find_files');
+        assert.equal(attempts.length, parents);
+        assert.ok(attempts.every(item => !item.ok && item.output.includes('Percorso non valido')));
+        assert.equal(saved.actions?.filter(a=>a.status==='failed' && attempts.some(r=>r.id===a.evidenceId)).length, parents);
+        assert.doesNotMatch(JSON.stringify({saved,receipts,calls}),/reports-outside/);
+    }
     const rejected = receipts.filter(item => !item.ok && item.details?.actionRejected);
     assert.equal(rejected.length, invalid);
     for (const receipt of rejected) {
@@ -102,7 +115,7 @@ async function exercise(t: test.TestContext, tag: Route, schedule:Step[], repeat
         assert.ok(last.messages.some(message => message.content.includes(marker(n))), 'Missing observation '+n);
     }
     const events = app.store.replay(owner.user.id).filter(event => event.runId === id).map(event => event.type);
-    assert.equal(events.filter(type => type === 'tool.started').length, reads.length);
+    assert.equal(events.filter(type => type === 'tool.started').length, reads.length + parents);
     return {calls, recovery:events.filter(type => type.startsWith('tool.format_') || type === 'tool.arguments_retry')};
 }
 
@@ -114,6 +127,19 @@ test('a cloud workspace with native tools never treats a printed call as the fin
 });
 
 for (const tag of ['cloud', 'local'] as const) {
+    test(`${tag} long chat keeps the answer and rejected parent search after eight later verified reads`,async t=>{
+        const {calls,recovery} = await exercise(t,tag,[
+            ...Array.from({length:19},(_,i)=>i+1),'parent',21,22,23,24,25,26,27,28
+        ]);
+        assert.deepEqual(recovery,[]);
+        assert.match(JSON.stringify(calls[20].messages),/Percorso non valido/);
+    });
+
+    test(`${tag} can synthesize verified results despite an optional failed search`,async t=>{
+        const {recovery}=await exercise(t,tag,[1,'parent',2,'malformed','malformed']);
+        assert.deepEqual(recovery,['tool.format_retry','tool.format_synthesis']);
+    });
+
     test(`${tag} chat can repair four malformed responses separated by fresh reads without replay`, async t => {
         const {calls, recovery} = await exercise(t, tag,
             [1, 2, 3, 'malformed', 4, 5, 6, 'malformed', 7, 'malformed', 8, 9, 10, 11, 12, 13, 'malformed']);

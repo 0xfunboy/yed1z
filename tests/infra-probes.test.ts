@@ -103,6 +103,34 @@ test('fixed binaries use private environments and project only safe fields with 
     await assert.rejects(probe('container_status'), {message: 'Host diagnostic unavailable.'});
 });
 
+test('Docker absence differs from an empty list and never swallows cancellation or access errors',
+    {skip: process.platform !== 'linux'}, async t => {
+    let status: number | string | undefined;
+    const calls = t.mock.method(cp, 'execFile', (binary: string, _args: string[], _options: cp.ExecFileOptions,
+        callback: (error: Error | null, stdout: string, stderr: string) => void) => {
+        assert.equal(binary, '/usr/bin/docker');
+        callback(status === undefined ? null : Object.assign(Error('PRIVATE_ERROR'), {code: status}), '', 'PRIVATE_STDERR');
+        return {};
+    });
+    let socketError = 'ENOENT';
+    const stat = t.mock.method(fs.promises, 'stat', async (file: string) => {
+        assert.equal(file, '/var/run/docker.sock');
+        throw Object.assign(Error('PRIVATE_PATH'), {code: socketError});
+    });
+    assert.deepEqual(await probe('container_status'), {engine: 'docker', containers: [], truncated: false});
+    status = 'ENOENT';
+    assert.deepEqual(await probe('container_status'), {engine: 'docker', available: false, containers: null, reason: 'docker_cli_missing'});
+    assert.equal(stat.mock.callCount(), 0);
+    status = 1;
+    assert.deepEqual(await probe('container_status'), {engine: 'docker', available: false, containers: null, reason: 'docker_socket_missing'});
+    socketError = 'EACCES';
+    await assert.rejects(probe('container_status'), {message: 'Host diagnostic unavailable.'});
+    for (status of ['EACCES', 'ETIMEDOUT']) await assert.rejects(probe('container_status'), {message: 'Host diagnostic unavailable.'});
+    assert.equal(stat.mock.callCount(), 2);
+    await assert.rejects(probe('container_status', undefined, {}, AbortSignal.abort()), {name: 'AbortError'});
+    assert.equal(calls.mock.callCount(), 6);
+});
+
 async function fixture(t: TestContext, handler: RequestListener): Promise<InfrastructurePolicy> {
     const server = createServer(handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

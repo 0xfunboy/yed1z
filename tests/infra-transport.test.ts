@@ -48,6 +48,12 @@ async function fixture(t:test.TestContext, outcome:'success'|'failed'|'timeout'=
         fs.readdir = async (dir,...rest) => dir === '/sys/class/net' ? ['sample'] : readdir(dir,...rest);
         fs.readFile = async (file,...rest) => file === '/etc/machine-id' ? 'a'.repeat(32) :
             file === '/sys/class/net/sample/operstate' ? 'up' : readFile(file,...rest);
+        const execFile = cp.execFile;
+        cp.execFile = (file, ...args) => {
+            if (file !== '/usr/bin/docker') return execFile(file, ...args);
+            args.at(-1)(Object.assign(Error('PRIVATE_ERROR'), {code:'ENOENT'}), '', 'PRIVATE_STDERR');
+            return {};
+        };
         cp.spawn = (executable,args,options) => {
             if (executable !== process.execPath || args[0] !== '-e' || options.shell || options.cwd !== '/' ||
                 options.stdio[3] !== 'pipe' || options.env.DBUS_SESSION_BUS_ADDRESS) throw Error('Unexpected spawn');
@@ -91,6 +97,21 @@ test('SSH host observation binds the configured node and policy, checks read gra
     assert.equal(f.receipt('policy'),undefined);
     await assert.rejects(f.run({target:{...f.target,kind:'local'},operation:restart,operationId:'local'}));
     await assert.rejects(f.run({operation:restart}),/operation ID/);
+});
+
+test('SSH runner reports missing Docker as a bounded observation and rechecks authorization',
+    {skip:process.platform !== 'linux'},async t=>{
+    const f = await fixture(t);
+    const operation = {kind:'inspect-infrastructure',tool:'container_status'} as const;
+    const result = await f.run({operation});
+    assert.equal(result.ok,true);
+    assert.deepEqual(result.data,{engine:'docker',available:false,containers:null,reason:'docker_cli_missing'});
+    assert.deepEqual(JSON.parse(result.output),result.data);
+    assert.deepEqual(result.evidence[0].infrastructure,operation);
+    assert.equal(result.evidence[0].outputSha256,sha256(result.output));
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
+    let checks = 0;
+    await assert.rejects(f.run({operation,assertReadable:()=>{if (++checks === 2) throw Error('revoked');}}),/revoked/);
 });
 
 test('runner refuses legacy and malformed infrastructure requests before journal admission',unix,async t=>{

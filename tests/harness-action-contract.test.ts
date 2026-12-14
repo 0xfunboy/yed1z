@@ -701,6 +701,64 @@ test('private server permissions are rechecked before a follow-up action with no
     assert.deepEqual(f.tools(run.id).map(r=>r.title),['disk_usage']);
 });
 
+test('a failed optional parent search cannot hide a missing required file behind successful unrelated reads',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')
+        ?response('Unverified document contents.')
+        :response('',[
+            {id:'outside',name:'find_files',arguments:JSON.stringify({directory:'..',query:'reports'})},
+            {id:'missing',name:'read_file',arguments:JSON.stringify({path:'missing.md'})},
+            {id:'unrelated',name:'read_file',arguments:JSON.stringify({path:'other.md'})},
+        ]));
+    await writeFile(path.join(f.workspace,'other.md'),'other observations');
+    const run=await f.done(await f.send('Leggi e analizza missing.md nel workspace.'));
+    assert.deepEqual(run.tasks[0].actions?.map(a=>a.status),['failed','failed','succeeded']);
+    assert.equal(run.errorCode,'WORKSPACE_NOT_INSPECTED',run.error);
+    assert.match(run.error ?? '',/missing\.md/);
+    assert.doesNotMatch(run.error ?? '',/Percorso non valido/);
+    const saved=f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!;
+    assert.doesNotMatch(saved.text,/Unverified document contents/);
+});
+
+test('a successful required read survives a later optional failure in the same model response',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')
+        ?response('Il documento indica 2026. Non ho potuto cercare nella cartella superiore.')
+        :response('',[
+            {id:'source',name:'read_file',arguments:JSON.stringify({path:'notes.md'})},
+            {id:'parent',name:'find_files',arguments:JSON.stringify({directory:'..',query:'reports'})},
+        ]));
+    await writeFile(path.join(f.workspace,'notes.md'),'2026');
+    const run=await f.done(await f.send('Leggi e analizza notes.md nel workspace.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(run.tasks[0].actions?.map(a=>a.status),['succeeded','failed']);
+    assert.equal(f.calls.length,2);
+    const saved=f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!;
+    assert.match(saved.text,/2026/);
+});
+
+test('a failed optional file probe does not turn a verified server diagnosis into a file assignment',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool' && m.content?.includes('Percorso non valido'))
+        ?response('Ho potuto verificare il disco. La cartella superiore è fuori ambito.')
+        :response('',[{id:'parent',name:'find_files',arguments:JSON.stringify({directory:'..',query:'reports'})}]));
+    f.app.config.targets[0].infrastructure={};
+    const run=await f.done(await f.send('Come è la situazione RPC e quanto spazio libero rimane?'));
+    assert.equal(run.spec?.workspaceInspection,undefined);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(run.tasks[0].actions?.map(a=>a.status),['succeeded','failed']);
+    assert.ok(f.tools(run.id).some(r=>r.title==='disk_usage' && r.ok));
+    assert.equal(f.calls.length,2);
+});
+
+test('a workspace turn with only failed searches cannot certify a result',async t=>{
+    const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')
+        ?response('No files found.')
+        :response('',[{id:'outside',name:'find_files',arguments:JSON.stringify({directory:'..',query:'reports'})}]));
+    const run=await f.done(await f.send('Controlla i file del workspace e ricostruisci i risultati.'));
+    assert.equal(run.errorCode,'WORKSPACE_NOT_INSPECTED',run.error);
+    assert.match(run.error ?? '',/Percorso non valido/);
+    assert.equal(f.tools(run.id).length,1);
+    assert.equal(f.calls.length,3,'Only one opportunity to request a permitted read.');
+});
+
 test('RPC health does not count as a successful workspace file inspection',async t=>{
     const f=await fixture(t,async ()=>response('Ho verificato tutto.'));
     f.app.config.targets[0].infrastructure={};
