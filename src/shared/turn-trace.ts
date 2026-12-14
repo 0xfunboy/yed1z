@@ -8,9 +8,6 @@ export interface ProviderSummary {
 }
 
 export const summaryLimit = 12_000;
-// Keep a separate budget for the whole turn. A long first response must
-// not prevent a later tool round from publishing its own update.
-const turnSummaryLimit = 8 * summaryLimit;
 export function isPublicSummary(value?: ProviderSummary): value is ProviderSummary {
     return !!value && (value.source === 'provider-public' || value.source === 'codex' || value.source === 'openai-responses') &&
         typeof value.text === 'string' && !!value.text.trim() && !/<\/?(?:think|thinking|reasoning|analysis)\b/iu.test(value.text);
@@ -23,6 +20,9 @@ export function providerSummary(source: ProviderSummary['source'], text: string)
 }
 /** Each tool round can return its own provider-authored public summary. */
 export function appendProviderSummary(previous: ProviderSummary | undefined, next: ProviderSummary): ProviderSummary {
+    // Keep a separate budget for the whole turn. A long first response must
+    // not prevent a later tool round from publishing its own update.
+    const turnSummaryLimit = 8 * summaryLimit;
     if (!isPublicSummary(previous)) return next;
     if (previous.text.length >= turnSummaryLimit) return previous.truncated ? previous : {...previous,truncated:true};
     if (previous.text === next.text || previous.text.endsWith('\n\n' + next.text)) return previous;
