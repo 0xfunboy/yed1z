@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Letture nei turni lunghi**
+
+Il candidato `b6bc47d70b3e` dai sorgenti `08e8a604d368` ha superato 1699 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-long-reads-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Un errore di ricerca facoltativa resta nei passaggi. Se le verifiche richieste sono riuscite, la chat conserva la risposta. Un percorso con `..` resta fuori ambito. Le letture obbligatorie mancanti indicano il documento da verificare. Quando sul server manca il comando Docker o il socket, il runner aggiornato segnala che il numero di container è sconosciuto.
+
+Le prove comparative hanno raggiunto 65 azioni con modelli simulati e filesystem di prova. In una verifica distinta con 28 azioni proposte da uno script, Gufo ha generato la risposta finale dal dato letto nell’ultima azione.
+
 **14 dicembre 2026 · Tempo di risposta della chat**
 
 Il candidato `a8c7d78bc239` dai sorgenti `6392b09136c5` ha superato 1689 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-first-reply-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Nelle chat server il testo ordinario può apparire mentre il modello lo genera. 
 
 Nella prova Chromium con rete simulata, il tempo mediano dall’invio al primo testo è sceso da 1529 a 321 ms. In una prova separata sul modello Gufo, il primo testo di una risposta di 90 parole è arrivato 3,41 secondi prima della conferma finale. Il verbale distingue i tempi del client e quelli delle prove sui due modelli locali residenti.
 
-Il runtime `a8c7d78bc239` è attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `a8c7d78bc239` era attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Il collaudo desktop usa dati di prova. Le chiamate di inferenza locali sono documentate separatamente.
 

@@ -13508,7 +13508,7 @@ async function run(binary, args2, signal) {
       maxBuffer: 256 * 1024,
       killSignal: "SIGKILL",
       shell: false
-    }, (err, stdout) => err ? reject(new Error("Host diagnostic unavailable.")) : resolve(stdout)).stdin?.end();
+    }, (err, stdout) => err ? reject(Object.assign(new Error("Host diagnostic unavailable."), { code: err.code })) : resolve(stdout)).stdin?.end();
   });
 }
 async function systemInfo(signal) {
@@ -13607,16 +13607,29 @@ async function networkStatus(signal) {
   return { interfaces, truncated: names.length > interfaces.length };
 }
 async function containerStatus(signal) {
-  const stdout = await run("docker", [
-    "--config",
-    "/proc/self",
-    "--host",
-    "unix:///var/run/docker.sock",
-    "ps",
-    "--last=33",
-    "--format",
-    "{{.ID}}	{{.Names}}	{{.State}}"
-  ], signal);
+  const socket = "/var/run/docker.sock";
+  let stdout;
+  try {
+    stdout = await run("docker", [
+      "--config",
+      "/proc/self",
+      "--host",
+      "unix://" + socket,
+      "ps",
+      "--last=33",
+      "--format",
+      "{{.ID}}	{{.Names}}	{{.State}}"
+    ], signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const code = error?.code;
+    if (code === "ENOENT") return { engine: "docker", available: false, containers: null, reason: "docker_cli_missing" };
+    if (typeof code === "number" && code !== 0) {
+      const missing2 = await fs.promises.stat(socket).then(() => false, (err) => err.code === "ENOENT");
+      if (missing2) return { engine: "docker", available: false, containers: null, reason: "docker_socket_missing" };
+    }
+    throw error;
+  }
   const rows = stdout.trim().split("\n").filter(Boolean);
   const containers = rows.slice(0, 32).flatMap((row) => {
     const [id2, name, state] = row.split("	");
@@ -21575,7 +21588,7 @@ var description = {
   disk_usage: "Read host disk usage for the workspace and visible mounts. Match the exact mountpoint requested.",
   process_list: "Inspect a bounded list of host processes. Command lines and environment are omitted.",
   network_status: "Read host network interface summaries, without probing other addresses.",
-  container_status: "Read bounded status of containers visible to the runner, without environment or logs.",
+  container_status: "Read up to 32 containers visible to the runner through system Docker, without environment or logs. If available is false, report the limitation once. The container count is unknown. Do not retry.",
   service_status: "Read the current state of a registered service.",
   service_logs: "Inspect a bounded, sanitized summary of recent events for a registered service.",
   rpc_health: "Read a registered local RPC. Check chain, latest block, synchronization, peers and observed head progress.",
@@ -34701,7 +34714,7 @@ ${role.instructions}`);
       if (editorRoot) {
         const workspacePath = run2.spec?.serverScope?.path ?? run2.spec?.serverDirectory?.path ?? run2.spec?.editorWorkspace?.path;
         const destination = target?.kind === "editor" ? { host: target.editorHost, os: editorOS, directory: workspacePath, shell: nativeCommands ? nativeShell : void 0 } : { server: serverLabel, target: target?.id, directory: workspacePath };
-        instructions.push(`The conversation workspace is ${JSON.stringify(destination)}. Use workspace-relative paths for tools. The inference host is separate from this workspace.`);
+        instructions.push(`The conversation workspace is ${JSON.stringify(destination)}. Use workspace-relative paths for tools. Each file tool starts at "." (the workspace root), independently of earlier calls. Never use ".." to go up. The inference host is separate from this workspace.`);
         if (isChat) instructions.push("Current coordinator tools: " + JSON.stringify(tools.map((tool) => tool.name)) + ". For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.");
         else if (registeredRecipes) instructions.push("Configured command recipes remain available alongside any explicitly offered sandboxed command capability.");
       }
@@ -35029,7 +35042,7 @@ ${m.content}`).join("\n\n");
     let reviewCoverageRepaired = workspaceTextReview && this.store.hasRunEvent(run2, "review.coverage_retry", task.id);
     let invalidActionRounds = 0;
     let lastInvalidReceipts = initialReceipts;
-    const failedInspections = /* @__PURE__ */ new Map();
+    let lastInspectionError;
     const successfulReads = [];
     const lookup2 = serverReadTools ? run2.spec?.workspaceLookup : void 0;
     const expectedFiles = workspaceInspection ? namedWorkspacePaths(run2.goal) : [];
@@ -35052,6 +35065,13 @@ ${m.content}`).join("\n\n");
       if (relative2.includes("/")) return false;
       const matches = successfulReads.flatMap((read) => read.observation?.kind === "find_files" ? read.observation.entries.filter((entry) => entry.kind === "file" && path28.posix.basename(entry.path) === relative2).map((entry) => entry.path) : []);
       return new Set(matches).size === 1 && matches[0] === observed;
+    };
+    const inspectionGap = () => {
+      if (!workspaceInspection && (!lastInspectionError || serverObserved)) return;
+      const missing2 = expectedFiles.filter((file) => ![...filesRead].some((observed) => readMatches(file, observed)) && !(searchRequest && filesSearched.has(relativePath2(file))));
+      if (missing2.length) return { missing: missing2, reason: "Lettura non verificata per " + missing2.join(", ") + "." };
+      if (!successfulReads.some((read) => !isInfrastructureTool(read.tool)))
+        return { missing: missing2, reason: lastInspectionError || "Il modello non ha consultato la cartella di lavoro." };
     };
     const hostReadNames = /* @__PURE__ */ new Set();
     const assertHostReads = () => {
@@ -35087,7 +35107,7 @@ ${m.content}`).join("\n\n");
     const maximumRounds = effectiveTaskRole(this.store, run2, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
     const anotherRound = (round) => round + 1 < maximumRounds && run2.budget.callsUsed < run2.budget.maxModelCalls;
     const trySynthesis = (round, receipts) => {
-      if (synthesisOnly || !isChat || receipts <= initialReceipts || !anotherRound(round) || mutatingToolCompleted || workspaceChangeRequired || requestedCommand || partialOutput.trim() || output2.trim() || failedInspections.size || needsWebPage()) return false;
+      if (synthesisOnly || !isChat || receipts <= initialReceipts || !anotherRound(round) || mutatingToolCompleted || workspaceChangeRequired || requestedCommand || partialOutput.trim() || output2.trim() || inspectionGap() || needsWebPage()) return false;
       synthesisOnly = true;
       workspaceTextTools = true;
       messages.push({ role: "system", content: "Final answer only. No further actions are available. Answer the original question using the verified results already received. Explain what you established, explicitly identify anything you could not verify, and never describe a proposal as executed. Do not output calls or requests to wait." });
@@ -35547,10 +35567,10 @@ ${m.content}`).join("\n\n");
             continue;
           }
         }
-        if (workspaceInspection || expectedFiles.length || failedInspections.size) {
-          const missing2 = expectedFiles.filter((file) => ![...filesRead].some((observed) => readMatches(file, observed)) && !(searchRequest && filesSearched.has(relativePath2(file))));
-          const inspected = successfulReads.some((read) => !isInfrastructureTool(read.tool));
-          if (!synthesisOnly && !requestedReadRepair && (missing2.length || !inspected) && anotherRound(round)) {
+        const gap = inspectionGap();
+        if (gap) {
+          if (!synthesisOnly && !requestedReadRepair && anotherRound(round)) {
+            const { missing: missing2 } = gap;
             requestedReadRepair = true;
             output2 = "";
             if (searchRequest && missing2.length && tools.some((t) => t.name === "search_files")) {
@@ -35558,12 +35578,7 @@ ${m.content}`).join("\n\n");
             } else messages.push({ role: "system", content: "The workspace question has no successful read for the requested source yet. Use an offered read tool. If only a filename was supplied, find_files locates its exact relative path. Multiple matches require a clarification. Missing sources: " + JSON.stringify(missing2) + ". Never report invented content or a tool call as prose." });
             continue;
           }
-          assert(
-            inspected && !failedInspections.size && !missing2.length,
-            409,
-            "WORKSPACE_NOT_INSPECTED",
-            failedInspections.values().next().value || (missing2.length ? "Lettura non verificata per " + missing2.join(", ") + "." : "Il modello non ha consultato la cartella di lavoro.")
-          );
+          throw new AppError(409, "WORKSPACE_NOT_INSPECTED", gap.reason);
         }
         if (!output2.trim()) throw new AppError(502, "EMPTY_ANSWER", "Il modello non ha fornito una risposta. Riprova o scegli un altro modello.");
         return finishReply(output2, round, last);
@@ -35762,25 +35777,16 @@ ${m.content}`).join("\n\n");
         const commandChanges = call3.name === "run_command" ? resultTool.data?.fileChanges : void 0;
         const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter((change) => fileChange(change) || isFileObservation(change)) : [];
         const observation = serverReadTools && resultTool.ok && (call3.name === "list_files" || call3.name === "find_files") ? resultTool.data : void 0;
-        const inspectionKey = JSON.stringify([call3.name, args2]);
         const inspectionError = resultTool.ok ? "" : "Consultazione non riuscita. " + resultTool.output.slice(0, 600);
         if (inspectingFiles) {
           if (resultTool.ok) {
-            failedInspections.delete(inspectionKey);
             successfulReads.push({ tool: call3.name, args: args2, observation });
             if (call3.name === "search_files" && typeof args2?.directory === "string") {
               const searched = resultTool.data?.searchedFile;
               if (typeof searched === "string" && searched === relativePath2(args2.directory)) filesSearched.add(searched);
             }
-            if (call3.name === "read_file" && typeof args2?.path === "string") {
-              const observed = relativePath2(args2.path);
-              filesRead.add(observed);
-              for (const key2 of failedInspections.keys()) {
-                const [failedTool, failedArgs] = JSON.parse(key2);
-                if (failedTool === "read_file" && typeof failedArgs?.path === "string" && readMatches(failedArgs.path, observed)) failedInspections.delete(key2);
-              }
-            }
-          } else failedInspections.set(inspectionKey, inspectionError);
+            if (call3.name === "read_file" && typeof args2?.path === "string") filesRead.add(relativePath2(args2.path));
+          } else lastInspectionError = inspectionError;
         }
         const evidence2 = this.evidence(run2, task, "tool", call3.name, resultTool.ok, resultTool.output, {
           action: preparedAction.provenance,
@@ -35831,6 +35837,7 @@ ${m.content}`).join("\n\n");
           ok: resultTool.ok,
           status: action.status,
           action: preparedAction.provenance,
+          ...inspectingFiles && !resultTool.ok && { instruction: 'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.' },
           ...stopped && {
             nativeStopConfirmed: true,
             timedOut: stopped.timedOut,
@@ -41605,7 +41612,12 @@ var WorkbenchServers = class {
     const root = path34.posix.resolve(record6.observation?.rootPath ?? target.workspaceRoot, project.workspace ?? ".");
     assert(["list_files", "read_file", "search_files", "find_files"].includes(name), 403, "SERVER_READ", "Strumento non disponibile per questa lettura.");
     const supplied = name === "read_file" ? args2?.path : args2?.directory ?? ".";
-    assert(typeof supplied === "string" && !supplied.split(/[\\/]/u).includes(".."), 400, "WORKSPACE_PATH", "Percorso non valido.");
+    assert(
+      typeof supplied === "string" && !supplied.split(/[\\/]/u).includes(".."),
+      400,
+      "WORKSPACE_PATH",
+      'Percorso non valido. Ogni ricerca parte dalla cartella della chat ("."). Non puoi risalire con "..".'
+    );
     const directory = path34.posix.resolve(root, supplied);
     relative(root, directory);
     this.assertDestination(user, project.serverId, project.targetId, directory, name === "search_files");

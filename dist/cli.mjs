@@ -9599,7 +9599,7 @@ async function run(binary, args, signal) {
       maxBuffer: 256 * 1024,
       killSignal: "SIGKILL",
       shell: false
-    }, (err, stdout) => err ? reject(new Error("Host diagnostic unavailable.")) : resolve(stdout)).stdin?.end();
+    }, (err, stdout) => err ? reject(Object.assign(new Error("Host diagnostic unavailable."), { code: err.code })) : resolve(stdout)).stdin?.end();
   });
 }
 async function systemInfo(signal) {
@@ -9698,16 +9698,29 @@ async function networkStatus(signal) {
   return { interfaces, truncated: names.length > interfaces.length };
 }
 async function containerStatus(signal) {
-  const stdout = await run("docker", [
-    "--config",
-    "/proc/self",
-    "--host",
-    "unix:///var/run/docker.sock",
-    "ps",
-    "--last=33",
-    "--format",
-    "{{.ID}}	{{.Names}}	{{.State}}"
-  ], signal);
+  const socket = "/var/run/docker.sock";
+  let stdout;
+  try {
+    stdout = await run("docker", [
+      "--config",
+      "/proc/self",
+      "--host",
+      "unix://" + socket,
+      "ps",
+      "--last=33",
+      "--format",
+      "{{.ID}}	{{.Names}}	{{.State}}"
+    ], signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const code = error?.code;
+    if (code === "ENOENT") return { engine: "docker", available: false, containers: null, reason: "docker_cli_missing" };
+    if (typeof code === "number" && code !== 0) {
+      const missing2 = await fs.promises.stat(socket).then(() => false, (err) => err.code === "ENOENT");
+      if (missing2) return { engine: "docker", available: false, containers: null, reason: "docker_socket_missing" };
+    }
+    throw error;
+  }
   const rows = stdout.trim().split("\n").filter(Boolean);
   const containers = rows.slice(0, 32).flatMap((row) => {
     const [id2, name, state] = row.split("	");
