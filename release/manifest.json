@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T09:45:17+00:00",
+  "generatedAt": "2026-12-14T09:49:18+00:00",
   "revision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
   "qualificationRevision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
   "sourceRevision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-uniform-steps-2026-12-14/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -131,10 +131,13 @@
   "artifactPublication": {
     "sourceCommit": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
     "status": "qualified",
-    "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756"
+    "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756",
+    "commit": "8280c7d25dd06c495b94c1c4cc1752854a39f333"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "verifiedCommit": "8280c7d25dd06c495b94c1c4cc1752854a39f333",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49257575261"
   },
   "qualificationScope": "uniform-steps",
   "historicalOperationalConfiguration": {

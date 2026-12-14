@@ -6,6 +6,8 @@ Il candidato `f33334fdf0a1` dai sorgenti `32d2811ef461` ha superato 1594 test, 7
 
 In **Passaggi** ogni numero raggruppa le spiegazioni pubbliche, la chiamata e il risultato osservato. Per i modelli senza commenti pubblici YED1Z descrive le azioni con i dati disponibili. Installa il VSIX sul PC e ricarica la finestra.
 
+Il runtime `f33334fdf0a1` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Spiegazioni verificate nel pannello Linux durante il lavoro, alla riapertura e dopo la ricarica. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+
 **14 dicembre 2026 · Spiegazione di ogni azione**
 
 Il candidato `0b2447ee5e16` dai sorgenti `6f42c40b52c8` ha superato 1582 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-action-explanations-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
