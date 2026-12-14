@@ -6,6 +6,8 @@ Il candidato `0b2447ee5e16` dai sorgenti `6f42c40b52c8` ha superato 1582 test, 7
 
 In **Passaggi** ogni azione visibile ha una frase anche se il modello invia solo la chiamata. Il protocollo delle proposte supporta un aggiornamento pubblico separato dai parametri. Se manca, YED1Z descrive la richiesta dai dati visibili, anche nello storico. Lo stato e la ricevuta restano separati. Installa il VSIX sul PC e ricarica la finestra.
 
+Il runtime `0b2447ee5e16` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Spiegazioni verificate nel pannello Linux durante il lavoro, alla riapertura e dopo la ricarica. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+
 **13 dicembre 2026 · Reattività della chat e filtro PC facoltativo**
 
 Il candidato `5b502b614760` dai sorgenti `80bc0ec27a24` ha superato 1576 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-speed-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

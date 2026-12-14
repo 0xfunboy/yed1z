@@ -443,7 +443,7 @@
     "inference": "fixture",
     "consent": "VS Code API fixture",
     "windowsRouting": "simulated host",
-    "windowsPowerShell": "separate Windows CI job",
+    "windowsPowerShell": "Passed on GitHub Actions windows-latest, real PowerShell and file output in nested directories. Extension modal and reconnect tested with a VS Code API fixture.",
     "chatApprovals": {
       "host": "Simulated Windows, compiled VS Code webview in Chromium",
       "widths": [
@@ -453,10 +453,278 @@
       "automaticMessagesAfterReload": 2,
       "manualAfterRevocationAndReload": true,
       "folderShownBeforeConfirmation": true
+    },
+    "protectionCI": "Windows PowerShell and macOS zsh. Direct mutations, folder overlap and preflight denials. Tests used temporary files only.",
+    "downloadedPackageConsent": "Executed the actual downloaded VSIX extension code on Linux against isolated VS Code API fixtures. Verified manual prompts, expiry, cancellation and scoped automatic turns including queued requests. Verified optional machine protection settings including default-off and change of permissions during native prompt.",
+    "sourceCoordinatorAndDownloadedVSIX": {
+      "transport": "HTTP loopback",
+      "platform": "Linux, native process in temporary subfolder with spaces",
+      "editorAPI": "fixture",
+      "inference": "fixture",
+      "protectedCommandDeniedBeforeApproval": true,
+      "protectedFileUnchanged": true,
+      "automaticCommands": 2,
+      "automaticPrompts": 0,
+      "nextManualCommands": 1,
+      "nextManualPrompts": 1,
+      "processOutputFileVerified": true
     }
   },
   "actionUpdates": {
     "mode": "Public provider updates, explicit publicUpdate on JSON proposals, localized descriptions otherwise",
     "scope": "Simulated model responses with a real coordinator, loopback HTTP JSON and SSE, manual file approval, filesystem check, and Web and VS Code presentation. No live model calls."
-  }
+  },
+  "ci": {
+    "status": "success",
+    "verifiedCommit": "5611e797e9580fa46c1433f93efbc8564df466b9",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49252678980"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T09:21:47+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "publicHealthDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "apiHealthDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "inferenceHealthDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T09:22:14+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T09:21:48+00:00",
+    "vsixSha256": "00936130663a49015c3ef5c43c06c0ba1d9166b0b7cfa15c2b4fa193d38ea548",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/5611e797e9580fa46c1433f93efbc8564df466b9/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "00936130663a49015c3ef5c43c06c0ba1d9166b0b7cfa15c2b4fa193d38ea548",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 4,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 50,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 50,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "naturalLiveHeight": true,
+    "selectedActionClosedOnCompletion": true,
+    "chatBoundAttachment": true,
+    "deletedAttachmentIsolated": true,
+    "actionInitiallyClosed": true,
+    "actionKeyboardToggle": true,
+    "actionSurvivesUpdate": true,
+    "activityBeforeAnswer": true,
+    "terminalBetweenUpdates": true,
+    "outputCopied": true,
+    "liveTerminalOutput": true,
+    "reopenedTerminalOutput": true,
+    "reloadedTerminalOutput": true,
+    "inlineImage": true,
+    "enlargedImage": true,
+    "reloadedImage": true,
+    "imageDownloadButton": true,
+    "imageDownloadVerified": true,
+    "noHorizontalOverflow": true,
+    "liveHeights": [
+      {
+        "size": 24,
+        "list": 3171,
+        "content": 3171,
+        "viewport": 447
+      },
+      {
+        "size": 25,
+        "list": 3296,
+        "content": 3296,
+        "viewport": 447
+      }
+    ],
+    "terminalExitCode": 0,
+    "imageDownloadChannel": "Authenticated fixture HTTP download, native save dialog not exercised",
+    "imageStates": [
+      {
+        "reloaded": false,
+        "width": 298,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 245,
+          "height": 153.125
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 272,
+          "height": 408
+        }
+      },
+      {
+        "reloaded": true,
+        "width": 297,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 244,
+          "height": 152.5
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 271,
+          "height": 406.5
+        }
+      }
+    ],
+    "scope": "VS Code Linux in an isolated profile using the verified installed extension",
+    "confirmedAutomatic": true,
+    "automaticAfterReload": true,
+    "revertedManual": true,
+    "independentNewChat": true,
+    "actionExplanations": {
+      "live": 2,
+      "narrowSidebar": true,
+      "collapsedAtEnd": true,
+      "reopened": 2,
+      "linkedProviderSteps": 2,
+      "additionalDescriptions": 23,
+      "reloaded": 2
+    }
+  },
+  "releaseNotes": [
+    "Existing team windows were left open and will use the new assets on reload.",
+    "Interactive Windows and macOS VS Code windows were not exercised. Host commands require the matching desktop VSIX."
+  ],
+  "ciJobs": [
+    {
+      "id": 151526436319,
+      "name": "macos-editor",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 151526436840,
+      "name": "verify",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 151526437104,
+      "name": "windows-editor",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    }
+  ]
 }
