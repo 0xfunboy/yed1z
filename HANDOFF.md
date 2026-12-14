@@ -8,6 +8,8 @@ In chat privata la diagnostica usa il server selezionato anche dalla home SSH. L
 
 Il selettore salva la sottocartella e consente il ritorno alla radice. Dopo due proposte web con parametri errati YED1Z disattiva lo strumento per il turno. Una richiesta esplicita di lettura web richiede sempre una ricevuta valida.
 
+Il runtime `4e1c10b19f42` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Un solo runner SSH è stato aggiornato conservando server, cartella e journal. Verificate le letture RPC e disco su un server reale, senza chiamare un modello o modificare la chat. Nessun servizio di destinazione abilitato al riavvio. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Ricarica le finestre già aperte con `Developer: Reload Window`.
+
 **14 dicembre 2026 · Passaggi e risultati per tutti i modelli**
 
 Il candidato `f33334fdf0a1` dai sorgenti `32d2811ef461` ha superato 1594 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-uniform-steps-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
