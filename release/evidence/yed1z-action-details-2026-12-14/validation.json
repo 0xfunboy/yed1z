@@ -1,0 +1,165 @@
+{
+  "scope": "action-details",
+  "qualifiedAt": "2026-12-14T17:00:35.972Z",
+  "sourceRevision": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
+  "sourceTree": "b7b28925c45e4a5eca6f2a203b1696b3c9d754c7",
+  "sourceTests": {
+    "tests": 1657,
+    "pass": 1657,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+  "declaredLimits": [
+    "Display change only. Closed actions keep their status and preview. Counts, line ranges and command metadata appear inside the expanded action.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "b36785de828ad683e30575775443975012db192115cc58578e0d6a7d8cb513fe",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1884797,
+  "vsixSha256": "8135a79b02f2408192f08e36bada64bbd6f36b3d1744b76f1c3084e0a1dceb38",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "runtimeArtifactDigest": "b36785de828ad683e30575775443975012db192115cc58578e0d6a7d8cb513fe",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "one numbered item binds each call to all public paragraphs, its own outcome and an independent output",
+    "legacy paths display without runner metadata, preserve empty output and hide revoked actions",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in Web",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in VS Code",
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T17:00:27.392Z",
+    "modelCalls": 0,
+    "passed": 79,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "ccc332fd90e34d9aaf021a89f716970394c1f4160d0b53b2c0d278339d8575f6",
+      "style.css": "dfab456a0dcd390ed5c1c3d9c2b3dc57dc00f8b417056234cb49381a40aec288",
+      "index.html": "6c0bdbac831ec9423c09023b72780c93f6923b4a3bd1f43c002f658d6cb66f35"
+    },
+    "provenance": "Browser and editor checks used the build from the recorded source commit.",
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "sourceRevision": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
+    "packageSha": "8135a79b02f2408192f08e36bada64bbd6f36b3d1744b76f1c3084e0a1dceb38",
+    "artifactDigest": "b36785de828ad683e30575775443975012db192115cc58578e0d6a7d8cb513fe",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "reloadWindow": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "modelCalls": 0,
+    "installedPayloadStarted": false,
+    "outcomeChecks": [
+      {
+        "phase": "live",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "live",
+        "index": 1,
+        "expected": null,
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reopened",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reopened",
+        "index": 1,
+        "expected": "38 voci · parziale",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reloaded",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reloaded",
+        "index": 1,
+        "expected": "38 voci · parziale",
+        "hiddenAfterClose": true
+      }
+    ],
+    "outcomeOnlyInOpenAction": true,
+    "partialOnlyInOpenAction": true,
+    "publicNoteLength": 257,
+    "publicNoteParagraphs": 2
+  }
+}

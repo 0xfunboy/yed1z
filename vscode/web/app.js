@@ -462,6 +462,44 @@
     }
   }
 
+  // web/chat/action-outcome.ts
+  function count(value) {
+    return value !== void 0 && Number.isSafeInteger(value) && value >= 0;
+  }
+  function observedResult(observation, en) {
+    const { alreadyApplied, firstLine, lastLine, totalLines, webSourceCount, matches, entries, fileChange, directoryCreated } = observation;
+    if (alreadyApplied === true) return en ? "Already applied" : "Gi\xE0 applicata";
+    if (fileChange === "created") return en ? "File created" : "File creato";
+    if (fileChange === "modified") return en ? "File modified" : "File modificato";
+    if (fileChange === "unchanged") return en ? "File unchanged" : "File invariato";
+    if (directoryCreated === true) return en ? "Folder created" : "Cartella creata";
+    if (directoryCreated === false) return en ? "Folder already existed" : "Cartella gi\xE0 presente";
+    if (count(firstLine) && firstLine > 0 && count(lastLine) && firstLine <= lastLine && (totalLines === void 0 || count(totalLines) && totalLines >= lastLine)) {
+      const range = firstLine === lastLine ? (en ? "Line " : "Riga ") + firstLine : (en ? "Lines " : "Righe ") + firstLine + "\u2013" + lastLine;
+      return totalLines === void 0 ? range : range + (en ? " of " : " di ") + totalLines;
+    }
+    if (count(webSourceCount)) return webSourceCount + (webSourceCount === 1 ? en ? " source" : " fonte" : en ? " sources" : " fonti");
+    if (count(matches)) return matches + (matches === 1 ? en ? " match" : " corrispondenza" : en ? " matches" : " corrispondenze");
+    if (count(entries)) return entries + (entries === 1 ? en ? " entry" : " voce" : en ? " entries" : " voci");
+  }
+  function actionOutcome(action, live, en, info = describeAction(action, live)) {
+    const { state, waiting } = info;
+    if (action.kind === "status" || waiting) return;
+    const { terminal, observation } = action;
+    if (state === "denied" && !terminal) return en ? "Not executed" : "Operazione non eseguita";
+    if (state === "succeeded" && observation && !terminal?.interruption) {
+      const result2 = observedResult(observation, en);
+      if (result2) return observation.partial === true ? result2 + (en ? " \xB7 partial" : " \xB7 parziale") : result2;
+    }
+    const parts = [];
+    if (terminal?.interruption === "timeout") parts.push(en ? "Timed out" : "Tempo scaduto");
+    else if (terminal?.interruption === "cancelled") parts.push(en ? "Cancelled" : "Annullato");
+    else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? "Exit code " : "Codice di uscita ") + terminal.exitCode);
+    if (terminal?.nativeStopConfirmed === true) parts.push(en ? "Process stopped" : "Processo terminato");
+    if (parts.length) return parts.join(" \xB7 ");
+    if (state === "uncertain") return en ? "Check before retrying" : "Verifica prima di riprovare";
+  }
+
   // web/chat/action-preview.ts
   var outcomes = /* @__PURE__ */ new Map([
     ["dispatched", ["Inviato", "Dispatched"]],
@@ -506,6 +544,16 @@
     ["cancel_task", ["Annullamento attivit\xE0", "Task cancellation"]],
     ["imageView", ["Anteprima immagine", "Image preview"]]
   ]);
+  function outcomeBox(ui, value, command = false) {
+    const en = ui.document.documentElement.lang === "en";
+    const box = ui.el("div", "trace-result");
+    const label2 = command ? en ? "Execution" : "Esecuzione" : en ? "Result" : "Risultato";
+    box.append(
+      ui.el("span", "trace-result-label", label2),
+      ui.el("span", command ? "progress-outcome trace-command-meta" : "progress-outcome", visibleToolText(value))
+    );
+    return box;
+  }
   function field(ui, row, label2, value, output) {
     const text = visibleToolText(value);
     const bar = ui.el("div", "trace-field");
@@ -540,7 +588,7 @@
       receipt.nativeStopConfirmed && (en ? "Process stopped" : "Processo terminato"),
       typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""
     ].filter(Boolean).join(" \xB7 ");
-    if (metadata) row.append(ui.el("small", "trace-command-meta", visibleToolText(metadata)));
+    if (metadata) row.append(outcomeBox(ui, metadata, true));
     field(ui, row, en ? "Command" : "Comando", receipt.command, false);
     result(ui, row, receipt.output, receipt.outputTruncated, waiting);
     return row;
@@ -616,17 +664,19 @@
       if (card.childElementCount > 1) return;
       const body = ui.el("div", "trace-tool-body");
       card.append(body);
+      const outcome = actionOutcome(action, !!scope.liveStatus, en, info);
       const render = (terminal, output, truncated = false, proof, source = "") => {
         body.replaceChildren();
+        if (!listing && terminal?.command) {
+          setPreview(terminal.command);
+          body.append(terminalRow(terminal, ui, source, waiting));
+          return;
+        }
+        if (outcome) body.append(outcomeBox(ui, outcome));
         if (listing && terminal) {
           if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
           field(ui, body, en ? "Call" : "Chiamata", listing, false);
           result(ui, body, terminal.output, terminal.outputTruncated, waiting);
-          return;
-        }
-        if (terminal?.command) {
-          setPreview(terminal.command);
-          body.append(terminalRow(terminal, ui, source, waiting));
           return;
         }
         if (action.proposedCommand) {
@@ -642,8 +692,9 @@
         if (output !== void 0) result(ui, body, output, truncated, waiting);
         else if (action.detail && action.detail !== action.title) {
           field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
-        } else if (state === "denied") body.append(ui.el("small", "fine-print", en ? "Not executed" : "Operazione non eseguita"));
-        else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui, body, void 0, false, waiting);
+        } else if (state !== "denied" && (proof || !(action.evidenceId && scope.runId && ui.readEvidence))) {
+          result(ui, body, void 0, false, waiting);
+        }
       };
       render(action.terminal, action.output, action.outputTruncated);
       const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
@@ -6924,7 +6975,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e i risultati disponibili, come le righe lette o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps includes an explanation and available results such as the lines read or the exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
+        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
@@ -13198,44 +13249,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
-  // web/chat/action-outcome.ts
-  function count(value) {
-    return value !== void 0 && Number.isSafeInteger(value) && value >= 0;
-  }
-  function observedResult(observation, en) {
-    const { alreadyApplied, firstLine, lastLine, totalLines, webSourceCount, matches, entries, fileChange, directoryCreated } = observation;
-    if (alreadyApplied === true) return en ? "Already applied" : "Gi\xE0 applicata";
-    if (fileChange === "created") return en ? "File created" : "File creato";
-    if (fileChange === "modified") return en ? "File modified" : "File modificato";
-    if (fileChange === "unchanged") return en ? "File unchanged" : "File invariato";
-    if (directoryCreated === true) return en ? "Folder created" : "Cartella creata";
-    if (directoryCreated === false) return en ? "Folder already existed" : "Cartella gi\xE0 presente";
-    if (count(firstLine) && firstLine > 0 && count(lastLine) && firstLine <= lastLine && (totalLines === void 0 || count(totalLines) && totalLines >= lastLine)) {
-      const range = firstLine === lastLine ? (en ? "Line " : "Riga ") + firstLine : (en ? "Lines " : "Righe ") + firstLine + "\u2013" + lastLine;
-      return totalLines === void 0 ? range : range + (en ? " of " : " di ") + totalLines;
-    }
-    if (count(webSourceCount)) return webSourceCount + (webSourceCount === 1 ? en ? " source" : " fonte" : en ? " sources" : " fonti");
-    if (count(matches)) return matches + (matches === 1 ? en ? " match" : " corrispondenza" : en ? " matches" : " corrispondenze");
-    if (count(entries)) return entries + (entries === 1 ? en ? " entry" : " voce" : en ? " entries" : " voci");
-  }
-  function actionOutcome(action, live, en, info = describeAction(action, live)) {
-    const { state, waiting } = info;
-    if (action.kind === "status" || waiting) return;
-    const { terminal, observation } = action;
-    if (state === "denied" && !terminal) return en ? "Not executed" : "Operazione non eseguita";
-    if (state === "succeeded" && observation && !terminal?.interruption) {
-      const result2 = observedResult(observation, en);
-      if (result2) return observation.partial === true ? result2 + (en ? " \xB7 partial" : " \xB7 parziale") : result2;
-    }
-    const parts = [];
-    if (terminal?.interruption === "timeout") parts.push(en ? "Timed out" : "Tempo scaduto");
-    else if (terminal?.interruption === "cancelled") parts.push(en ? "Cancelled" : "Annullato");
-    else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? "Exit code " : "Codice di uscita ") + terminal.exitCode);
-    if (terminal?.nativeStopConfirmed === true) parts.push(en ? "Process stopped" : "Processo terminato");
-    if (parts.length) return parts.join(" \xB7 ");
-    if (state === "uncertain") return en ? "Check before retrying" : "Verifica prima di riprovare";
-  }
-
   // web/chat/turn-activity.ts
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
@@ -13306,8 +13319,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
       const entry = ui.el("div", "progress-record");
       entry.append(actionPreview(ui, action, progress, ordinal, info));
-      const outcome = actionOutcome(action, live, en, info);
-      if (outcome) entry.append(ui.el("small", "progress-outcome", outcome));
       group.append(entry);
     }
     remaining();

@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T16:44:26+00:00",
-  "revision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
-  "qualificationRevision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
-  "sourceRevision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
-  "sourceTree": "28c09ec4256660fa3f17dc21d543569ba61b9987",
+  "generatedAt": "2026-12-14T17:00:35.972Z",
+  "revision": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
+  "qualificationRevision": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
+  "sourceRevision": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
+  "sourceTree": "b7b28925c45e4a5eca6f2a203b1696b3c9d754c7",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+  "runtimeArtifactDigest": "b36785de828ad683e30575775443975012db192115cc58578e0d6a7d8cb513fe",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
-  "vsixBytes": 1884785,
+  "vsixSha256": "8135a79b02f2408192f08e36bada64bbd6f36b3d1744b76f1c3084e0a1dceb38",
+  "vsixBytes": 1884797,
   "validation": {
     "tests": {
       "tests": 1657,
@@ -41,38 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-tool-resilience-2026-12-14/validation.json"
+    "detail": "release/evidence/yed1z-action-details-2026-12-14/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
+    "head": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-tool-resilience-2026-12-14/validation.json"
+    "release/evidence/yed1z-action-details-2026-12-14/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-tool-resilience-2026-12-14",
-  "operationalIncrement": "File-scoped text search on local, SSH and editor hosts. Isolated web recovery, typed search proposals and single error notices.",
+  "evidenceDirectory": "release/evidence/yed1z-action-details-2026-12-14",
+  "operationalIncrement": "Details for one action at a time in the shared chat interface. Each action can be opened and closed independently.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-tool-resilience-2026-12-14/validation.json",
+  "verification": "release/evidence/yed1z-action-details-2026-12-14/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "ce5fc298b4472115b4707424b5115ddca51b6617",
-    "runtimeArtifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
-    "vsixSha256": "f5ef628fdc7a96097953ac5d53b0fd25a363c8129fc5c63c0f1fc5bee72af491",
-    "evidence": "release/evidence/yed1z-step-details-2026-12-14/validation.json"
+    "sourceRevision": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
+    "runtimeArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "vsixSha256": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
+    "evidence": "release/evidence/yed1z-tool-resilience-2026-12-14/validation.json"
   },
   "limits": [
-    "Search remains bounded to authorized text files. Recovery uses only an authorized public query and cannot replay commands or lift provider quota limits.",
+    "Display change only. Closed actions keep their status and preview. Counts, line ranges and command metadata appear inside the expanded action.",
     "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
     "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
   ],
@@ -120,18 +120,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d8012278885f4630a2fb8e61f00a690c1e3e5d1b",
+    "sourceCommit": "b766d8b2f3d53d3dacfb1723c5e867ed36d7c3e2",
     "status": "qualified",
-    "runtimeArtifactDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
-    "commit": "fc000e11dfac1fc19d21fbe49394ebb7cb154060"
+    "runtimeArtifactDigest": "b36785de828ad683e30575775443975012db192115cc58578e0d6a7d8cb513fe"
   },
   "ci": {
-    "status": "success",
-    "commit": "fc000e11dfac1fc19d21fbe49394ebb7cb154060",
-    "observedAt": "2026-12-14T16:44:26+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49335951016"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "tool-resilience",
+  "qualificationScope": "action-details",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

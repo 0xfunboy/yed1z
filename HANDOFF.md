@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Risultati nel dettaglio delle azioni**
+
+Il candidato `b36785de828a` dai sorgenti `b766d8b2f3d5` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-action-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Passaggi** apri una singola azione per vedere il riquadro **Risultato** con il numero di voci, le righe lette o le corrispondenze. Per i comandi trovi i dati del terminale nel riquadro **Esecuzione**. Quando richiudi la riga restano visibili la spiegazione, l’anteprima e lo stato.
+
 **14 dicembre 2026 · Ricerca nei file e sul web**
 
 Il candidato `f2c3e9164a6a` dai sorgenti `d8012278885f` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-resilience-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 La ricerca nel codice accetta anche un file singolo e non estende la scansione alle cartelle vicine. In caso di interruzione recuperabile della ricerca nativa, il coordinatore può consultare un indice pubblico per la stessa query autorizzata. I comandi già eseguiti restano registrati. La correzione di proposte malformate richiede risultati verificati per poter continuare e non esegue testo libero.
 
-Il runtime `f2c3e9164a6a` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `f2c3e9164a6a` era attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 Prove con file sintetici e modelli reali durante lo sviluppo. Hanno completato ricerca nel file, ricerca web e lettura di una pagina 22 configurazioni cloud su 23 e 7 locali su 7. Claude Fable ha restituito un limite del provider. Verificato anche MiniLM per gli embedding. Alcune prove precedono le modifiche finali. Dopo un riavvio inatteso del nodo GPU durante una prova GLM, la sola richiesta di test interrotta è stata riconciliata. Le due varianti GLM hanno superato prove brevi. La causa del riavvio resta da accertare.
 
