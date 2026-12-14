@@ -8,6 +8,10 @@ Se il modello sbaglia il formato, ogni nuova lettura riuscita permette una corre
 
 In **Passaggi** apri la singola azione. **Mostra output registrato** compare solo se la ricevuta accessibile contiene altro testo. Quando è visibile l’intero risultato, l’avviso **Output parziale** scompare.
 
+Il runtime `188a47d5bdf6` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+Durante lo sviluppo, 22 configurazioni cloud su 23 e 7 locali su 7 hanno restituito il nome casuale di una funzione letta da un file di prova. Claude Fable ha segnalato un limite del provider. Alcune verifiche hanno usato richieste ridotte o hanno preceduto gli ultimi ritocchi. Le prove degli errori ripetuti usano risposte simulate. Verificata anche la lettura di Qwen4 tramite Chat Completions dopo il rilascio.
+
 **14 dicembre 2026 · Risultati nel dettaglio delle azioni**
 
 Il candidato `b36785de828a` dai sorgenti `b766d8b2f3d5` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-action-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

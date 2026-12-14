@@ -175,5 +175,432 @@
     "recordedOutputOnlyWhenLonger": true,
     "publicNoteLength": 257,
     "publicNoteParagraphs": 2
-  }
+  },
+  "liveModelChecks": {
+    "scope": "Live provider checks during development with isolated temporary sessions. Some checks preceded final edits. Malformed proposals and repeated failures were exercised with scripted replies, not real user chats.",
+    "criteria": "Each successful route produced a read_file receipt on a synthetic TypeScript file and returned its randomized function name. Compact checks used a short prompt and only the read tool. No inference profiles were reconfigured.",
+    "cloud": [
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-terra",
+        "startedAt": "2026-12-14T18:08:22.477Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "startedAt": "2026-12-14T18:06:43.186Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-astra",
+        "startedAt": "2026-12-14T18:06:51.680Z",
+        "status": "verified"
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-opus-5-5",
+        "startedAt": "2026-12-14T18:06:58.111Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-sol",
+        "startedAt": "2026-12-14T18:08:12.838Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-astra",
+        "startedAt": "2026-12-14T18:07:31.609Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-sol",
+        "startedAt": "2026-12-14T18:07:46.904Z",
+        "status": "verified"
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-haiku-5-5",
+        "startedAt": "2026-12-14T18:06:37.444Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-carbon",
+        "startedAt": "2026-12-14T18:06:51.635Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator-argon",
+        "startedAt": "2026-12-14T18:09:43.110Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.1-terra",
+        "startedAt": "2026-12-14T18:07:05.578Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "startedAt": "2026-12-14T18:07:21.052Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "claude-sonnet-5-5",
+        "startedAt": "2026-12-14T18:13:39.858Z",
+        "status": "verified"
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-fable-5-2[1m]",
+        "startedAt": "2026-12-14T18:07:04.939Z",
+        "status": "provider limit"
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-sonnet-5-5",
+        "startedAt": "2026-12-14T18:06:51.733Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "startedAt": "2026-12-14T18:08:43.226Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-neon",
+        "startedAt": "2026-12-14T18:10:14.254Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-luna",
+        "startedAt": "2026-12-14T18:08:00.336Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator-neon",
+        "startedAt": "2026-12-14T18:07:06.476Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.3-astra",
+        "startedAt": "2026-12-14T18:06:21.700Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "claude-opus-5-5",
+        "startedAt": "2026-12-14T18:13:54.905Z",
+        "status": "verified"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-luna",
+        "startedAt": "2026-12-14T18:08:33.914Z",
+        "status": "verified"
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator",
+        "startedAt": "2026-12-14T18:08:26.366Z",
+        "status": "verified"
+      }
+    ],
+    "local": [
+      {
+        "runtime": "strix",
+        "model": "qwen38-uncensored-gufo",
+        "observedAt": "2026-12-14T18:15:24.147Z",
+        "compact": false,
+        "verified": true
+      },
+      {
+        "runtime": "strix",
+        "model": "deepseek-v4.1-flash",
+        "observedAt": "2026-12-14T18:14:40.457Z",
+        "compact": true,
+        "verified": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "glm-5.3-flash",
+        "observedAt": "2026-12-14T18:13:46.551Z",
+        "compact": true,
+        "verified": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "glm-5.3-flash-abliterated",
+        "observedAt": "2026-12-14T18:13:59.001Z",
+        "compact": true,
+        "verified": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "qwen3.8-flash-next-iq3_s",
+        "observedAt": "2026-12-14T18:13:09.013Z",
+        "compact": true,
+        "verified": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "deepseek-v4.1-flash",
+        "observedAt": "2026-12-14T18:12:38.581Z",
+        "compact": true,
+        "verified": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "observedAt": "2026-12-14T18:07:58.979Z",
+        "compact": false,
+        "verified": true
+      }
+    ],
+    "postDeployment": {
+      "observedAt": "2026-12-14T18:18:58.656Z",
+      "healthyIdleLocalRuntimes": 2,
+      "qwen4StructuredChatAPIRead": "2026-12-14T18:18:52.474Z",
+      "initialProxyFormatFailures": "The pre-release Chat Completions proxy intermittently dropped the schema constraint. Direct chat bridge passed. A post-release proxy check verified the observed file marker.",
+      "mixedFileAndWebChecks": [
+        {
+          "model": "gpt-6.3-astra",
+          "sourceCount": 8,
+          "pageCount": 1,
+          "fileMarkerVerified": true,
+          "completed": true
+        },
+        {
+          "model": "gemini-4-hydrogen",
+          "sourceCount": 1,
+          "pageCount": 1,
+          "fileMarkerVerified": true,
+          "completed": true
+        }
+      ],
+      "mixedTestScope": "Temporary workspace with an arbitrary function name plus a public TypeScript documentation search. An initial isolated Codex attempt lacked the runtime catalogue, used a 16,384-token fallback and stopped at the context budget after repeated reads. The rerun used the 272,000-token window reported by the production catalogue. Limits were unchanged in production."
+    }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "ddffa48835bdf37603c0a30105a82474d04d2eca",
+    "observedAt": "2026-12-14T18:24:27+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49358372311"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 151898338804,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 151898339257,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 151898339815,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T18:18:39+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+    "publicHealthDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+    "apiHealthDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+    "inferenceHealthDigest": "188a47d5bdf65bd47c9940629cb33c33e49a3afde98d8be2ed6e7ccd597167b8",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T18:24:27+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T18:18:39+00:00",
+    "vsixSha256": "38d7684eb210bc62cdaf54be862ffaccaeedb41ba85e263da3a4cbbcc0e9f897",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/ddffa48835bdf37603c0a30105a82474d04d2eca/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "38d7684eb210bc62cdaf54be862ffaccaeedb41ba85e263da3a4cbbcc0e9f897",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 2,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "automaticAfterReload": true,
+    "partialOnlyInOpenAction": true,
+    "recordedOutputOnlyWhenLonger": true,
+    "outcomeOnlyInOpenAction": true,
+    "outcomeChecks": [
+      {
+        "phase": "live",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "live",
+        "index": 1,
+        "expected": null,
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reopened",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reopened",
+        "index": 1,
+        "expected": "38 voci · parziale",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reloaded",
+        "index": 0,
+        "expected": "Righe 1–89 di 89",
+        "hiddenAfterClose": true
+      },
+      {
+        "phase": "reloaded",
+        "index": 1,
+        "expected": "38 voci · parziale",
+        "hiddenAfterClose": true
+      }
+    ],
+    "publicNoteLength": 257,
+    "publicNoteParagraphs": 2
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
