@@ -2417,7 +2417,7 @@ try {
             createdAt: now(), updatedAt: now(),
             messages: Array.from({length: 32}, (_, index) => ({
                 id: `qa-transcript-turn-${index}`, role: index % 2 === 0 ? 'user' : 'assistant',
-                text: `Messaggio di prova ${index + 1} della conversazione.`, createdAt: now(), status: 'complete',
+                text: `Messaggio di prova ${index + 1} della conversazione.`, createdAt: now(), status: index === 31 ? 'streaming' : 'complete',
             })),
         });
         const latest = chat.messages.at(-1)!;
@@ -2456,9 +2456,17 @@ try {
             assert.equal(await thread.locator('#messages').evaluate((node: HTMLElement) => node.scrollTop), scrollback);
             await thread.setViewportSize(viewport);
             const delta = '\n\n' + Array.from({length: 12}, () => 'Nuovo testo del turno in streaming.').join('\n\n');
+            // A late packet for a settled turn must not reopen that answer.
+            const settledReply = chat.messages.at(-3)!;
+            application!.store.emit({ownerId: user.id, projectId: project.id, type: 'message.delta',
+                data: {messageId: settledReply.id, offset: settledReply.text.length, delta: 'Late packet'}});
             application!.store.emit({ownerId: user.id, projectId: project.id, type: 'message.delta',
                 data: {messageId: latest.id, offset: latest.text.length, delta}});
-            await thread.locator(`[data-message-id="${latest.id}"].pending`).waitFor();
+            await thread.locator(`[data-message-id="${latest.id}"].pending`).filter({hasText:'Nuovo testo del turno in streaming.'}).waitFor();
+            const previous = thread.locator(`[data-message-id="${settledReply.id}"]`);
+            assert.equal(await previous.count(),1);
+            assert.doesNotMatch(await previous.innerText(),/Late packet/u);
+            assert.equal(await previous.evaluate((node:HTMLElement)=>node.classList.contains('pending')),false);
             assert.equal(await thread.locator('#messages').evaluate((node: HTMLElement) => node.scrollTop), scrollback);
             assert.equal(await composer.inputValue(), draft);
             assert.equal(await composer.evaluate((node: HTMLElement) => node === document.activeElement), true);
