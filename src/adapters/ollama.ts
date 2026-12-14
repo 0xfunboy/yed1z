@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { activityDeadline } from './activity-deadline.ts';
 import { AdapterError, endpoint, headers, integer, pinnedFetch, quotaHeaders, record, count } from './http-utils.ts';
 import { addUsageMetrics, baseMetrics } from './metrics.ts';
 import type { InferenceRequest, InferenceResult, Message, ToolCall } from './types.ts';
@@ -56,8 +57,18 @@ async function* lines(body: ReadableStream<Uint8Array>, signal: AbortSignal): As
 
 /** Ollama native streaming keeps tokenizer counts and nanosecond engine timings. */
 export async function completeOllama(request: InferenceRequest): Promise<InferenceResult> {
+  const deadline = activityDeadline(request.signal, request.timeoutMs ?? 15 * 60_000, request.onProgress, 'Ollama request');
+  try {
+    return await streamOllama({ ...request, signal: deadline.signal, onProgress: deadline.progress });
+  } catch (error) {
+    deadline.signal.throwIfAborted();
+    throw error;
+  } finally { deadline.dispose(); }
+}
+
+async function streamOllama(request: InferenceRequest): Promise<InferenceResult> {
   const started = performance.now(); let first: number | undefined;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 15 * 60_000)]);
+  const { signal } = request;
   const body = JSON.stringify({ model: request.model.id, messages: history(request.messages), stream: true,
     ...(request.tools?.length ? { tools: request.tools.map(tool => ({ type: 'function', function: tool })) } : {}),
     ...(request.model.enableThinking !== undefined ? { think: request.model.enableThinking } : {}),
@@ -73,11 +84,14 @@ export async function completeOllama(request: InferenceRequest): Promise<Inferen
   let text = '', terminal: Record<string, unknown> | undefined; const calls: ToolCall[] = [];
   let observed = false;
   for await (const line of lines(response.body, signal)) {
+    signal.throwIfAborted();
     let chunk: Record<string, unknown>; try { chunk = record(JSON.parse(line)); } catch { throw new AdapterError('Ollama returned malformed JSON.'); }
     if (chunk.error) throw new AdapterError('Ollama reported an inference error.');
     const message = record(chunk.message);
     // Thinking content is intentionally not exposed or persisted as a transcript.
-    if (!observed && typeof message.thinking === 'string' && message.thinking) {
+    const thinking = typeof message.thinking === 'string' && message.thinking;
+    if (thinking || typeof message.content === 'string' && message.content) request.onProgress?.();
+    if (!observed && thinking) {
       observed = true;
       request.onReasoningActivity?.();
     }
@@ -86,6 +100,7 @@ export async function completeOllama(request: InferenceRequest): Promise<Inferen
       const fn = record(record(raw).function); const name = typeof fn.name === 'string' ? fn.name : '';
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== 'object' || Array.isArray(fn.arguments)) throw new AdapterError('Ollama returned an invalid tool call.');
       const args = JSON.stringify(fn.arguments); if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError('Ollama tool arguments exceed the size limit.');
+      request.onProgress?.();
       calls.push({ id: `call_${randomUUID().replaceAll('-', '')}`, name, arguments: args });
     }
     if (chunk.done === true) { terminal = chunk; break; }

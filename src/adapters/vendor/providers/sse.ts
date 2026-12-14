@@ -60,7 +60,11 @@ export async function* parseSse(
         const width = buffer[end] === '\r' && buffer[end + 1] === '\n' ? 2 : 1;
         buffer = buffer.slice(end + width);
         const result = line(value);
-        if (result) yield result;
+        if (result) {
+          yield result;
+          // A single transport read may contain many more events after cancellation.
+          signal?.throwIfAborted();
+        }
       }
       if (finished) break;
     }

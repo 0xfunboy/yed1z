@@ -1,6 +1,7 @@
 import type { ApprovalRequest, ExternalBackend, ExternalRequest, ExternalResult, RuntimeAction } from '../core/types.ts';
 import { acpChoices, acpSelector } from './acp-options.ts';
 import { AntigravityWebLookup } from './antigravity-web.ts';
+import { activityDeadline } from '../../activity-deadline.ts';
 import { NATIVE_CLIENT_INFO } from '../../client-info.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/provider-status.ts';
 import {
@@ -64,19 +65,21 @@ export class AntigravityBackend implements ExternalBackend {
       requestTimeoutMs: this.options.requestTimeoutMs,
       onNotification: (method, params) => {
         // session/load replays stored messages; the canonical chat already has those.
-        if (method !== 'session/update' || !prompting || params.sessionId !== sessionId) return;
+        if (method !== 'session/update' || !prompting || signal.aborted || params.sessionId !== sessionId) return;
         const update = record(params.update);
         if (update.sessionUpdate === 'agent_message_chunk') {
           const content = record(update.content);
           if (content.type === 'text' && typeof content.text === 'string') {
             textBytes += Buffer.byteLength(content.text);
             if (textBytes > 8 * 1024 * 1024) throw new Error('Antigravity response exceeded the 8 MiB limit.');
+            if (content.text) deadline.progress();
             text += content.text;
             if (emittedTextLength || !verificationBanner.startsWith(normalizeBanner(text))) emitText();
           }
         } else if (update.sessionUpdate === 'agent_thought_chunk') {
           const content = record(update.content);
-          if (content.type === 'text' && typeof content.text === 'string') {
+          if (content.type === 'text' && typeof content.text === 'string' && content.text) {
+            deadline.progress();
             if (thinkingStart === undefined) {
               thinkingStart = performance.now();
               request.onEvent({ type: 'reasoning' });
@@ -97,7 +100,10 @@ export class AntigravityBackend implements ExternalBackend {
             status: update.status === 'in_progress' ? 'running' : string(update.status) || previous?.status || 'pending',
             detail: locations ? preview(locations).slice(0, 4000) : previous?.detail,
           };
-          if (id && (previous || actions.size < 256)) actions.set(id, action);
+          if (id && (previous || actions.size < 256)) {
+            if (!previous || previous.status !== action.status) deadline.progress();
+            actions.set(id, action);
+          }
           request.onEvent({ type: 'tool', name: title, detail: action.detail, actionId: id, action });
         } else if (update.sessionUpdate === 'plan') {
           request.onEvent({ type: 'status', text: 'Antigravity updated its task plan.' });
@@ -125,6 +131,7 @@ export class AntigravityBackend implements ExternalBackend {
       },
     });
 
+    const deadline = activityDeadline(signal, this.options.turnTimeoutMs, request.onProgress, 'Antigravity turn');
     const run = async (): Promise<ExternalResult> => {
       request.onEvent({ type: 'status', text: 'Connecting to the official Antigravity runtime…' });
       const initialized = record(await rpc.request('initialize', {
@@ -163,7 +170,7 @@ export class AntigravityBackend implements ExternalBackend {
       // Keep this request alive during cancellation so the agent can acknowledge it.
       promptResponse = rpc.request('session/prompt', {
         sessionId, prompt: [{ type: 'text', text: request.prompt }],
-      }, { timeoutMs: this.options.turnTimeoutMs });
+      }, { timeoutMs: null }); // The outer deadline also covers session/prompt.
       const response = record(await promptResponse);
       finished = true;
       if (response.stopReason === 'cancelled') throw cancelled();
@@ -188,8 +195,9 @@ export class AntigravityBackend implements ExternalBackend {
     };
 
     try {
-      return await bounded(run(), signal, this.options.turnTimeoutMs, 'Antigravity turn', rpc.failure);
+      return await bounded(run(), deadline.signal, undefined, 'Antigravity turn', rpc.failure);
     } finally {
+      deadline.dispose();
       controller.abort();
       if (prompting && sessionId && !finished) {
         rpc.notify('session/cancel', { sessionId });

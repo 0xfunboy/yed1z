@@ -27,7 +27,7 @@ import { journeyContext } from '../project-journey.ts';
 import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
 import { ConnectionHealth } from '../connection-health.ts';
 import { resultMetrics } from '../catalog.ts';
-import { runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
+import { AdapterError, runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
 import type { InferenceRequest, InferenceResult, Message, QuotaObservation, ToolDefinition } from '../adapters/types.ts';
 import { workspaceTerminalRequest } from '../shared/terminal-request.ts';
 import { agentCommandRecipes, editorNativeAvailable, executeTool, toolDefinitions, getCommandCapability } from '../execution/index.ts';
@@ -153,6 +153,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const registeredRecipes = !!run.spec?.serverId && localTarget?.kind !== 'editor' &&
             (!localTarget?.workspaceSubdirectoriesOnly || (project.workspace ?? '.') !== '.');
         const isChat = run.mode === 'chat';
+        // Let the adapter measure silence between chunks. The first real
+        // progress lifts the short outer startup guard, never the team cap.
+        const onProgress = isChat ? () => this.active.get(run.id)?.extendChatDeadline?.(true) : undefined;
         const planning = run.mode==='mission' && task.role==='primary' && (!run.checkpoint?.plannerTaskId || run.checkpoint.plannerTaskId===task.id);
         const webAllowed = !run.spec?.webSearchDisabled && permitsWebResearch(run.goal);
         const workspaceActions = isChat && run.spec?.workspaceActions === true;
@@ -699,7 +702,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 task.context = {...compiled.report,requestTokens:nativeInput,
                     requestBudgetTokens:promptTokenBudget(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, nativeMaximum)};
                 this.store.put('run',run);
-                const result = await reservation.invoke(nativeInput+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, approve: async a => {
+                const result = await reservation.invoke(nativeInput+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: observedQuotaReservePercent(route, provider), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, onProgress, approve: async a => {
                     const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
@@ -814,6 +817,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let reselections = 0;
         let firstInferenceRound = 0;
         let repairRound = -1;
+        let structuredLimitRepaired = false;
         const successfulReceipts = () => task.actions?.filter(action=>action.status==='succeeded' && action.evidenceId).length ?? 0;
         const initialReceipts = successfulReceipts();
         let lastRepairReceipts = initialReceipts;
@@ -975,17 +979,34 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics'];toolFormatIssue?:ToolFormatIssue}) | undefined = initialCalls.length
                 ? {text:'',toolCalls:initialCalls} : undefined;
             let startedHttp = false;
-            let protocolOutputTokens: number | undefined;
+            let protocolUsage: InferenceResult['usage'];
+            const continuation = isChat && (structuredLimitRepaired || !!task.actions?.length);
+            const idleMs = continuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs;
             let fallbackRouteIds: string[] = [];
-            const maximum = initialCalls.length ? 0 : this.reserveOutput(run, Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, task.context!.reservedOutputTokens, isChat ? CHAT_OUTPUT_LIMIT : Number.MAX_SAFE_INTEGER), task);
+            const base = Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, task.context!.reservedOutputTokens, isChat ? CHAT_OUTPUT_LIMIT : Number.MAX_SAFE_INTEGER);
+            const window = route.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+            // Claude Code splits a single structured request across two internal
+            // turns. Only use spare space after packing the original context.
+            const allowance = continuation && workspaceTextTools && provider.kind==='claude-cli'
+                ? Math.min(route.maxOutputTokens ?? 16_384, 16_384, Math.floor(window / 3)) : base;
+            const reserved = initialCalls.length ? 0 : this.reserveOutput(run, allowance, task);
             try {
                 if (!initialCalls.length) {
-                    const continuation = messages.slice(contextPrefixLength);
+                    const history = messages.slice(contextPrefixLength);
                     const purpose = responsePurpose();
                     const measureTokens = (value: Message[]) => workspaceTextTools
                         ? workspaceTextRequestTokens({connection,messages:value,tools},purpose,isChat,route.harnessToolTransport==='json-proposals')
                         : requestTokens(value,tools);
-                    const packed = packRollingContext(frozenContextInput!, continuation, tools, route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, maximum + imageTokens,measureTokens);
+                    const minimum = Math.min(base, reserved);
+                    const packed = packRollingContext(frozenContextInput!, history, tools, window, minimum + imageTokens, measureTokens);
+                    const extra = Math.min(reserved - minimum, packed.inputBudgetTokens - packed.inputTokens);
+                    const maximum = minimum + extra;
+                    if (extra > 0) {
+                        packed.inputBudgetTokens -= extra;
+                        const report = packed.context.report;
+                        report.reservedOutputTokens = maximum;
+                        report.budgetTokens = Math.min(report.budgetTokens, promptTokenBudget(window,maximum + (report.reservedToolTokens ?? 0)));
+                    }
                     // Manifests snapshot the prefix. Changing wire size alone
                     // (e.g. another tool response) must not duplicate one.
                     const {requestTokens: _input, requestBudgetTokens: _limit, ...prefixReport} = task.context!;
@@ -996,7 +1017,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                 prefixTokens:packed.context.report.estimatedTokens,omittedSources:packed.context.report.sources.filter(source=>!source.included).map(source=>source.id)},task.id);
                     }
                     task.context={...packed.context.report,requestTokens:packed.inputTokens + imageTokens,requestBudgetTokens:packed.inputBudgetTokens + imageTokens};
-                    messages=[...packed.context.messages,...continuation];
+                    messages=[...packed.context.messages,...history];
                     contextPrefixLength=packed.context.messages.length;
                     if (packed.reductions.length || packed.archived) this.emit(run, 'context.tools_compacted',
                         packed.archived ? 'Letture precedenti archiviate per proseguire nel contesto disponibile' : 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto',
@@ -1033,14 +1054,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
                     const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
-                    // After a tool result the chat has the longer task deadline. Keep
-                    // the isolated provider turn from expiring on the short text timer.
-                    const toolContinuation = isChat && workspaceTextTools && task.actions?.some(action=>action.status==='succeeded');
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route),
                         ...(nativeReader && (pageChoices.length>0 || repairEmptyWebCall) && provider.kind==='openai-compatible' && {parallelToolCalls:false}) },
-                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: toolContinuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs,
+                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, onProgress, timeoutMs: idleMs,
                         onProtocolObservation:observation=>{
-                            protocolOutputTokens=observation.usage?.outputTokens;
+                            protocolUsage=observation.usage;
                             this.emit(run,'inference.provider_protocol','Esito del protocollo del provider osservato',
                                 {routeId:route.id,accountId:account.id,...observation},task.id);
                         },
@@ -1075,7 +1093,30 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
             }
             catch (error) {
-                if(protocolOutputTokens !== undefined) run.budget.outputTokensUsed+=protocolOutputTokens;
+                if (protocolUsage) {
+                    run.budget.outputTokensUsed += protocolUsage.outputTokens;
+                    totals.inputTokens += protocolUsage.inputTokens;
+                    totals.outputTokens += protocolUsage.outputTokens;
+                    totals.cachedInputTokens += protocolUsage.cachedInputTokens ?? 0;
+                }
+                // Only an isolated, conclusively rejected proposal may be
+                // reformulated. No failed provider payload enters the history.
+                if (startedHttp && isChat && workspaceTextTools && provider.kind==='claude-cli' &&
+                    error instanceof AdapterError && error.providerCode==='CLAUDE_STRUCTURED_OUTPUT_LIMIT' &&
+                    protocolUsage && !signal.aborted && !structuredLimitRepaired && anotherRound(round) &&
+                    run.budget.maxOutputTokens - run.budget.outputTokensUsed >= 256) {
+                    structuredLimitRepaired = true;
+                    messages.push({role:'system',content:'The last response exceeded the structured output allowance. No tool was dispatched from that response. Use the existing receipts. Return only one small next step or a concise final answer. Split large edits into smaller changes. Do not repeat completed operations.'});
+                    this.emit(run,'inference.structured_limit_repair','Preparo un passaggio più breve conservando le operazioni già confermate.',{round,routeId:route.id},task.id);
+                    continue;
+                }
+                if (startedHttp && isChat && !signal.aborted &&
+                    (error instanceof DOMException && error.name==='TimeoutError' ||
+                        error instanceof AdapterError && error.providerCode==='timeout')) {
+                    this.emit(run,'inference.idle_timeout','Attesa interrotta per inattività del modello.',{round,routeId:route.id,idleMs},task.id);
+                    const duration = idleMs===LONG_CHAT_HTTP_MS ? '10 minuti' : '90 secondi';
+                    throw new AppError(504,'MODEL_IDLE_TIMEOUT','Attesa interrotta dopo '+duration+' senza nuovi contenuti dal modello. Le operazioni già registrate restano consultabili nei passaggi.');
+                }
                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
                 const capacity = startedHttp && providerAtCapacity(error);
                 if (capacity) this.catalog.markSaturated(route.id);
@@ -1093,7 +1134,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 this.emit(run, capacity ? 'route.saturated' : 'route.rate_limited', 'Il provider ha rifiutato la richiesta prima della risposta', { routeId: route.id, status: capacity ? 503 : 429, attemptId: task.attempts?.at(-1)?.id }, task.id);
             }
             finally {
-                this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - maximum));
+                this.outputReservations.set(run.id, Math.max(0, (this.outputReservations.get(run.id) ?? 0) - reserved));
                 releaseReservation();
             }
             if (!result) {

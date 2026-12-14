@@ -468,6 +468,113 @@ test('provider redirects are rejected and cannot forward an API key', async () =
   try { await assert.rejects(discoverModels(conn(app.url), 'secret', signal()), /redirect/); assert.equal(leaked, false); } finally { await app.close(); await target.close(); }
 });
 
+for (const kind of ['openai-compatible','ollama','openai-responses','anthropic','gemini'] as const) {
+  test(kind + ' renews chat inactivity on generated deltas and never on keep-alives', async t => {
+    t.mock.timers.enable({ apis:['setTimeout'] });
+    const app = await server(async (req,res) => {
+      await body(req);
+      res.writeHead(200, {'content-type':kind==='ollama'?'application/x-ndjson':'text/event-stream'});
+      const emit = (frame:object) => res.write(kind==='ollama' ? JSON.stringify(frame)+'\n' : 'data: '+JSON.stringify(frame)+'\n\n');
+      if (kind!=='ollama') res.write(': heartbeat\n\n');
+      emit({});
+      if (kind==='openai-compatible') {
+        emit({choices:[{delta:{role:'assistant',content:''}}]});
+        emit({choices:[{delta:{reasoning_content:'private'}}]});
+        emit({choices:[{delta:{tool_calls:[{index:0,id:'a',function:{name:'lookup',arguments:'{'}}]}}]});
+        emit({choices:[{delta:{tool_calls:[{index:0,function:{arguments:'}'}}]},finish_reason:'tool_calls'}]});
+        res.write('data: [DONE]\n\n');
+      } else if (kind==='ollama') {
+        emit({message:{content:'',thinking:''}});
+        emit({message:{thinking:'private'}});
+        emit({message:{thinking:'more'}});
+        emit({message:{content:'Ready'},done:true});
+      } else if (kind==='openai-responses') {
+        emit({type:'response.in_progress'});
+        emit({type:'response.reasoning_text.delta',delta:'private'});
+        emit({type:'response.reasoning_summary_text.delta',delta:'Reading.'});
+        emit({type:'response.output_text.delta',delta:'Ready'});
+        emit({type:'response.completed',response:{output:[{type:'message',content:[{type:'output_text',text:'Ready'}]}]}});
+      } else if (kind==='anthropic') {
+        emit({type:'ping'});
+        emit({type:'content_block_start',index:0,content_block:{type:'thinking'}});
+        emit({type:'content_block_delta',index:0,delta:{type:'thinking_delta',thinking:'private'}});
+        emit({type:'content_block_stop',index:0});
+        emit({type:'content_block_start',index:1,content_block:{type:'tool_use',id:'a',name:'lookup'}});
+        emit({type:'content_block_delta',index:1,delta:{type:'input_json_delta',partial_json:'{}'}});
+        emit({type:'content_block_stop',index:1});
+        emit({type:'message_delta',delta:{stop_reason:'tool_use'}});
+        emit({type:'message_stop'});
+      } else {
+        emit({candidates:[{content:{parts:[{thought:true,text:''}]}}]});
+        emit({candidates:[{content:{parts:[{thought:true,text:'private'}]}}]});
+        emit({candidates:[{content:{parts:[{text:'Rea'}]}}]});
+        emit({candidates:[{content:{parts:[{text:'dy'}]},finishReason:'STOP'}]});
+      }
+      res.end();
+    });
+    t.after(app.close);
+    let activity = 0;
+    const result = await complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
+      messages:[{role:'user',content:'hi'}], signal:signal(), timeoutMs:100,
+      tools:[{name:'lookup',description:'Read a value',parameters:{type:'object'}}],
+      onText:()=>{}, onProgress:(...args)=>{
+        assert.equal(args.length,0);
+        activity++;
+        t.mock.timers.tick(80);
+      }});
+    assert.equal(activity,3);
+    if (kind==='openai-compatible' || kind==='anthropic') assert.equal(result.toolCalls[0].name,'lookup');
+    else assert.equal(result.text,'Ready');
+  });
+}
+
+test('a chat stream with no further generation times out without replaying the request', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let requests=0;
+  const app = await server(async (req,res) => {
+    await body(req);
+    requests++;
+    res.writeHead(200, {'content-type':'text/event-stream'});
+    res.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n');
+  });
+  t.after(app.close);
+  await assert.rejects(complete({connection:conn(app.url),model:{id:'fixture'},messages:[{role:'user',content:'hi'}],
+    signal:signal(),timeoutMs:100,onProgress:()=>{},onText:()=>t.mock.timers.tick(101)}),
+    (error:unknown)=>error instanceof AdapterError && error.providerCode==='timeout');
+  assert.equal(requests,1);
+});
+
+for (const kind of ['openai-compatible','ollama'] as const) {
+  test(kind + ' cancellation during an active chat discards buffered events', async t => {
+    const controller = new AbortController();
+    const app = await server(async (req,res) => {
+      await body(req);
+      res.writeHead(200, {'content-type':kind==='ollama'?'application/x-ndjson':'text/event-stream'});
+      res.end(['first','late'].map(content => kind==='ollama'
+        ? JSON.stringify({message:{content},done:content==='late'})+'\n'
+        : 'data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n').join(''));
+    });
+    t.after(app.close);
+    const received:string[]=[];
+    await assert.rejects(complete({connection:conn(app.url,kind),model:{id:'fixture'},messages:[{role:'user',content:'hi'}],
+      signal:controller.signal,onProgress:()=>{},onText:text=>{received.push(text);controller.abort(new Error('stop'));}}),/stop/);
+    assert.deepEqual(received,['first']);
+  });
+}
+
+test('HTTP calls outside chat retain their absolute timeout even during generation',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const app = await server(async (req,res)=>{
+    await body(req);
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    res.end('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'.repeat(2)+'data: [DONE]\n\n');
+  });
+  t.after(app.close);
+  await assert.rejects(complete({connection:conn(app.url),model:{id:'fixture'},messages:[{role:'user',content:'hi'}],
+    signal:signal(),timeoutMs:100,onText:()=>t.mock.timers.tick(80)}),
+    (error:unknown)=>error instanceof AdapterError && error.providerCode==='timeout');
+});
+
 test('cancel aborts an active HTTP stream without another request', async () => {
   let requests = 0; const controller = new AbortController();
   const app = await server((_req, res) => { requests++; res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"choices":[{"index":0,"delta":{"content":"started"}}]}\n\n'); });

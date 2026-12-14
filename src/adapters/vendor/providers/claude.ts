@@ -42,7 +42,7 @@ export function claudeBody(request: CompletionRequest, history: Message[]): Json
     return body;
 }
 
-export async function claudeStream(events: AsyncIterable<{ data: string }>, onText: (delta: string) => void, onReasoningActivity?: () => void): Promise<Json> {
+export async function claudeStream(events: AsyncIterable<{ data: string }>, onText: (delta: string) => void, onReasoningActivity?: () => void, onProgress?: () => void): Promise<Json> {
     const blocks = new Map<number, Json>();
     const inputs = new Map<number, string>();
     let response: Json = {}, usage: Json = {}, bytes = 0;
@@ -57,11 +57,14 @@ export async function claudeStream(events: AsyncIterable<{ data: string }>, onTe
         } else if (value.type === 'content_block_start') {
             const block = object(value.content_block);
             if (block.type === 'thinking' || block.type === 'redacted_thinking') onReasoningActivity?.();
+            if (block.type === 'tool_use' && text(block.name) || block.type === 'text' && text(block.text)) onProgress?.();
             blocks.set(Number(value.index), { ...block });
             if (block.type === 'text' && text(block.text)) onText(text(block.text));
         } else if (value.type === 'content_block_delta') {
             const index = Number(value.index), block = blocks.get(index), delta = object(value.delta);
             if (!block) throw new Error('Claude ha inviato un frammento senza blocco.');
+            if (delta.type === 'text_delta' && text(delta.text) || delta.type === 'thinking_delta' && text(delta.thinking) ||
+                delta.type === 'input_json_delta' && text(delta.partial_json)) onProgress?.();
             if (delta.type === 'text_delta') {
                 block.text = text(block.text) + text(delta.text);
                 if (text(delta.text)) onText(text(delta.text));

@@ -267,7 +267,7 @@ export async function completeWorkspaceText(
             if (event.type === 'reasoning' || event.type === 'summary') request.onReasoningActivity?.();
             if (event.type === 'summary' && event.summary) request.onReasoningSummary?.(event.summary);
         },
-        turnTimeoutMs:request.timeoutMs
+        turnTimeoutMs:request.timeoutMs, onProgress:request.onProgress
     });
     const decoded=prepared.native.outputSchema ? decodeCodexWorkspaceReply(result.text,tools ?? [],purpose) : {text:result.text};
     return {

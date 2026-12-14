@@ -67,6 +67,8 @@ export interface CompletionRequest {
   apiKey?: string;
   messages: Message[];
   tools: ToolDefinition[];
+  /** Opt into a sliding inactivity timer for chat. Only report new model output. */
+  onProgress?: () => void;
   signal: AbortSignal;
   onText: (text: string) => void;
   onReasoning?: (delta: string) => void;
@@ -134,6 +136,8 @@ export interface ExternalRequest {
   codexSharedIncludedOnly?: boolean;
   observedQuotaReservePercent?: number;
   workspaceTools?: ExternalWorkspaceTools;
+  /** Opt into a sliding inactivity timer for chat. Only report new model output. */
+  onProgress?: () => void;
   signal: AbortSignal;
   onEvent: (event: RuntimeEvent) => void;
   approve: (request: ApprovalRequest) => Promise<boolean>;

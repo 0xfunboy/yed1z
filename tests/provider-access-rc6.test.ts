@@ -172,6 +172,23 @@ if (process.argv[2] === 'auth') {
         console.log(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429 }));
         process.exit(0);
     }
+    if (currentRequest.includes('fixture-structured-overrun')) {
+        const observed = context.filter(turn => turn.content.startsWith('{"workspaceResult":'));
+        const repaired = system.includes('exceeded the structured output allowance');
+        if (input.includes('DROPPED_FRAGMENT') || observed.length>1) process.exit(16);
+        if (!observed.length) {
+            console.log(JSON.stringify({type:'result',is_error:false,subtype:'success',num_turns:2,
+                structured_output:{response:{tool:'read_file',arguments:{path:'README.md'}}},usage:{input_tokens:40,output_tokens:10}}));
+        } else if (repaired && !currentRequest.includes('twice')) {
+            if (!observed[0].content.includes(${JSON.stringify(readMarker)})) process.exit(17);
+            console.log(JSON.stringify({type:'result',is_error:false,subtype:'success',num_turns:2,
+                structured_output:{response:{answer:'Confermato dal documento.'}},usage:{input_tokens:40,output_tokens:10}}));
+        } else {
+            console.log(JSON.stringify({type:'result',is_error:true,subtype:'success',num_turns:4,
+                result:'DROPPED_FRAGMENT',usage:{input_tokens:163140,output_tokens:8192}}));
+        }
+        process.exit(0);
+    }
     if (currentRequest.includes('fixture-protocol-error')) {
         console.log(JSON.stringify({type:'result',is_error:true,subtype:'error_max_turns',num_turns:3,usage:{input_tokens:100,output_tokens:90},
             result:'Do not publish this provider text',structured_output:{response:{tool:'write_file',arguments:{path:'must-not-exist',content:'ignored'}}}}));
@@ -404,6 +421,29 @@ if (process.argv[2] === 'auth') {
         assert.equal(protocol.length,2);
         assert.ok(protocol.every(event=>event.data?.routeId===route.id&&event.data?.accountId===account.id&&
             event.data?.status==='success'&&event.data?.structuredOutputPresent===true));
+    });
+    for (const repeat of [false,true]) await t.test('Claude structured overrun '+(repeat?'stops after one reformulation':'preserves prior reads and charges actual usage'), async()=>{
+        const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:route.id,
+            text:'Leggi README.md e dimmi il codice della verifica. fixture-structured-overrun '+(repeat?'twice':'once'),
+            routing:{strategy:'pinned',fallbackRouteIds:[]}});
+        assert.equal(accepted.status,202);
+        await f.app.orchestrator.idle(accepted.data.id);
+        const run=(await f.request('/api/runs/'+accepted.data.id)).data;
+        assert.equal(run.status,repeat?'failed':'succeeded',run.error);
+        assert.equal(run.budget.callsUsed,3);
+        assert.equal(run.budget.outputTokensUsed,10+8192+(repeat?8192:10));
+        assert.equal(run.operations?.length ?? 0,0);
+        const events=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id);
+        const observations=events.filter(event=>event.type==='inference.provider_protocol');
+        assert.equal(observations.length,3);
+        assert.ok(Number(observations[1].data?.outputTokensReserved)>4096);
+        assert.equal(events.filter(event=>event.type==='inference.structured_limit_repair').length,1);
+        assert.equal(f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='read_file').length,1);
+        assert.doesNotMatch(JSON.stringify([run,events]),/DROPPED_FRAGMENT/);
+        if (!repeat) {
+            assert.equal(run.tasks[0].output,'Confermato dal documento.');
+            assert.equal(run.tasks[0].metrics.outputTokens,8212);
+        }
     });
     await t.test('Claude protocol failure is observable and never dispatches residual structured output',async()=>{
         const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:route.id,text:'fixture-protocol-error',

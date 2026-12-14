@@ -63,7 +63,7 @@ interface Active {
     run: Run;
     controller: AbortController;
     requested?: 'pause' | 'cancel';
-    extendChatDeadline?: (usingTools?: boolean) => void;
+    extendChatDeadline?: (working?: boolean) => void;
     promise: Promise<void>;
 }
 interface TaskControl {
@@ -692,9 +692,9 @@ export class Orchestrator {
             : Math.min(remaining, usesTeamChatBudget ? longChatBudget : terminalBudget + 120_000 + (run.webQuery ? 15_000 : 0));
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
         if (active && run.mode === 'chat' && chatBudget < remaining) {
-            active.extendChatDeadline = (usingTools = false) => {
-                // A tool loop can use the full team allowance, always measured from the initial dispatch.
-                const budget = usingTools ? remaining : Math.min(remaining, longChatBudget);
+            active.extendChatDeadline = (working = false) => {
+                // Generation or a tool loop can use the full team allowance, always measured from the initial dispatch.
+                const budget = working ? remaining : Math.min(remaining, longChatBudget);
                 if (budget <= chatBudget) return;
                 chatBudget = budget;
                 clearTimeout(deadline);

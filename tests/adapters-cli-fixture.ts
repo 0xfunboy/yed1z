@@ -102,6 +102,13 @@ async function handle(message: Data): Promise<void> {
         if (schema?.type!=='object' || schema.additionalProperties!==false || !schema.required?.includes('response') ||
             proposal?.properties?.arguments_json?.type!=='string' || !proposal.properties.tool.enum.includes('write_file')) process.exit(35);
         const text=JSON.stringify({response:{tool:'write_file',arguments_json:JSON.stringify({path:'test.txt',content:'café\t\r\n'})}});
+        if(mode==='subscription-structured-progress'){
+          notify('item/agentMessage/delta',{turnId:'earlier',itemId:'wrong',delta:'WRONG_TURN'});
+          notify('item/reasoning/textDelta',{threadId:'other',delta:'WRONG_THREAD'});
+          notify('item/reasoning/textDelta',{delta:''});
+          notify('turn/plan/updated',{});
+          notify('item/reasoning/textDelta',{delta:'PRIVATE_THOUGHT'});
+        }
         notify('item/started',{item:{id:'comment',type:'agentMessage',phase:'commentary'}});
         notify('item/agentMessage/delta',{itemId:'comment',delta:'Interim narration must not become structured output.'});
         notify('item/completed',{item:{id:'comment',type:'agentMessage',phase:'commentary',text:'Interim narration must not become structured output.'}});

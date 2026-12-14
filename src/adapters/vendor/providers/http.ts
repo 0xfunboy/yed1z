@@ -4,6 +4,7 @@ import type {
   ChatToolDelta, CompletionRequest, CompletionResult, HttpCompleter, Message,
   Profile, ProviderMetadata, ToolCall, Usage,
 } from '../core/types.ts';
+import { activityDeadline } from '../../activity-deadline.ts';
 import { parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
 import { observedLimits, type ObservedLimits } from './limits.ts';
@@ -44,12 +45,13 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
   const timeoutMs = options.requestTimeoutMs ?? 15 * 60 * 1000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('requestTimeoutMs must be positive.');
   return {
-    async complete(request) {
-      request.signal.throwIfAborted();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(new DOMException('Provider request timed out.', 'TimeoutError')), timeoutMs);
-      timeout.unref();
-      const signal = AbortSignal.any([request.signal, controller.signal]);
+    async complete(input) {
+      input.signal.throwIfAborted();
+      const deadline = activityDeadline(input.signal, timeoutMs, input.onProgress, 'Provider request');
+      const { signal } = deadline;
+      // Only parsed generation deltas count. Keep-alives and usage frames
+      // must not keep an otherwise stalled request alive.
+      const request = { ...input, onProgress: deadline.progress };
       let details: ErrorDetails = {};
       try {
         const url = endpoint(request.profile);
@@ -76,7 +78,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
           const events = parseSse(response.body, signal);
           if (request.profile.kind === 'openai-compatible') result = await chatStream(events, request);
           else if (request.profile.kind === 'openai-responses') result = await responsesStream(events, request, url);
-          else if (request.profile.kind === 'anthropic') result = claudeResult(await claudeStream(events, request.onText, request.onReasoningActivity), request, url, true);
+          else if (request.profile.kind === 'anthropic') result = claudeResult(await claudeStream(events, request.onText, request.onReasoningActivity, request.onProgress), request, url, true);
           else result = await geminiStream(events, request, url);
         } else if (contentType.includes('json')) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
@@ -96,14 +98,14 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         return result;
       } catch (error) {
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException('Cancelled.', 'AbortError');
-        if (controller.signal.aborted) throw new HttpProviderError('The model request timed out. Check the server or reduce the context.', { ...details, code: 'timeout' });
+        if (signal.aborted) throw new HttpProviderError(input.onProgress ? 'The model request timed out waiting for further activity.' : 'The model request timed out. Check the server or reduce the context.', { ...details, code: 'timeout' });
         const known = error instanceof HttpProviderError ? error : undefined;
         const message = error instanceof Error ? error.message : 'The model request failed.';
         throw new HttpProviderError(safeError(message, request), {
           ...details,
           ...(known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError(known.code, request).slice(0, 256) : undefined } : {}),
         });
-      } finally { clearTimeout(timeout); }
+      } finally { deadline.dispose(); }
     },
   };
 }
@@ -463,9 +465,11 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
     if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
     const delta = object(choice.delta);
     const reasoning = string(delta.reasoning_content);
-    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request.onReasoningActivity?.();
+    const thinking = reasoning || string(delta.reasoning) || string(delta.thinking);
+    if (thinking) request.onReasoningActivity?.();
     if (reasoning) { reasoningContent = append(reasoningContent, reasoning); request.onReasoning?.(reasoning); }
     const added = contentText(delta.content) || string(delta.refusal);
+    if (added || thinking) request.onProgress?.();
     if (added) { text = append(text, added); request.onText(added); }
     for (const raw of array(delta.tool_calls)) {
       const part = object(raw), fn = object(part.function), index = count(part.index);
@@ -491,6 +495,7 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
           outgoing.function.arguments = args;
         }
       }
+      if (outgoing.id || outgoing.function?.name || outgoing.function?.arguments) request.onProgress?.();
       calls.set(index, call);
       request.onToolDelta?.(outgoing);
     }
@@ -608,6 +613,7 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
     const type = string(chunk.type) || event.event;
     if (type === 'error') throw new HttpProviderError(string(chunk.message) || 'The Responses API reported a stream error.', { code: string(chunk.code) || undefined });
     if (type === 'response.output_text.delta' || type === 'response.output_text.done' || type === 'response.refusal.delta') {
+      if (type !== 'response.output_text.done' && string(chunk.delta)) request.onProgress?.();
       const index = progress.slot(chunk);
       if (index !== undefined && responseCommentary(items.get(index) ?? {})) {
         const section = Number(chunk.content_index ?? 0);
@@ -620,9 +626,11 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       text = append(text, delta);
       if (delta) request.onText(delta);
     } else if (type === 'response.reasoning_text.delta' || type === 'response.reasoning_summary_part.added') {
+      if (type === 'response.reasoning_text.delta' && string(chunk.delta)) request.onProgress?.();
       request.onReasoningActivity?.();
     } else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_summary_text.done' || type === 'response.reasoning_summary_part.done') {
       request.onReasoningActivity?.();
+      if (type === 'response.reasoning_summary_text.delta' && string(chunk.delta)) request.onProgress?.();
       const id = String(progress.slot(chunk) ?? chunk.item_id ?? 0);
       const section = Number(chunk.summary_index ?? 0);
       if (type === 'response.reasoning_summary_text.delta') summaries.delta(id, section, string(chunk.delta));
@@ -632,6 +640,7 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       const index = count(chunk.output_index);
       if (index === undefined || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError('The Responses stream returned an invalid output index.');
       const item = object(chunk.item);
+      if (!items.has(index) && item.type === 'function_call' && string(item.name)) request.onProgress?.();
       items.set(index, item);
       progress.record(item, index, type === 'response.output_item.done');
     } else if (type === 'response.function_call_arguments.delta') {
@@ -639,6 +648,7 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       const item = index === undefined ? undefined : items.get(index);
       if (!item || item.type !== 'function_call') throw new HttpProviderError('The Responses stream sent function arguments before their call.');
       item.arguments = append(string(item.arguments), string(chunk.delta), MAX_ARGUMENT_CHARS);
+      if (string(chunk.delta)) request.onProgress?.();
     } else if (type === 'response.function_call_arguments.done') {
       const index = count(chunk.output_index);
       const item = index === undefined ? undefined : items.get(index);
@@ -686,6 +696,7 @@ function geminiChunk(value: JsonObject, state: GeminiState, request: CompletionR
       if (!args || typeof args !== 'object' || Array.isArray(args)) throw new HttpProviderError('Gemini returned non-object function arguments.');
       state.calls.push({ id: string(fn.id) || newCallId(), name: string(fn.name), arguments: JSON.stringify(args) });
     }
+    if (string(part.text) || string(fn.name)) request.onProgress?.();
     if (typeof part.text === 'string' && part.thought !== true) {
       state.text = append(state.text, part.text);
       if (part.text) request.onText(part.text);

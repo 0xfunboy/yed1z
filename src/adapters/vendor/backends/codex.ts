@@ -1,4 +1,5 @@
 import type { ExternalBackend, ExternalRequest, ExternalResult, RuntimeAction, Usage } from '../core/types.ts';
+import { activityDeadline } from '../../activity-deadline.ts';
 import { codexArgs, confirmCodexProfile } from './codex-profile.ts';
 import { codexAccountIdentity, codexIncludedUsage, codexIncludedQuotaRemaining } from './codex-entitlement.ts';
 import { quotaSnapshot } from '../inspect.ts';
@@ -114,6 +115,7 @@ export class CodexBackend implements ExternalBackend {
     const completedMessages = new Map<string,{text:string;phase?:string}>();
     const toolItems = new Map<string, Data>();
     const early: Array<[string, Data]> = [];
+    const observedToolPhases = new Set<string>();
     const workspaceTools = request.workspaceTools;
     const toolNames = new Map(workspaceTools?.definitions.map(tool => [`yed1z_${tool.name}`, tool]) ?? []);
     let workspaceCalls = 0;
@@ -209,6 +211,16 @@ export class CodexBackend implements ExternalBackend {
       }
       if (params.turnId && params.turnId !== turnId) return;
       if (method === 'turn/completed') { finish(record(params.turn)); return; }
+      // A structured call may yield many deltas before a validated final
+      // message. Renew on actual work scoped to this turn, never on quota,
+      // retry status, unrelated notifications or raw transport traffic.
+      const currentTurn = params.threadId === threadId && params.turnId === turnId;
+      if (currentTurn && string(params.delta) && (
+        method === 'item/agentMessage/delta' || method === 'item/reasoning/textDelta' ||
+        method === 'item/reasoning/summaryTextDelta' ||
+        (method === 'item/commandExecution/outputDelta' || method === 'item/fileChange/outputDelta') &&
+          toolItems.has(string(params.itemId))
+      )) deadline.progress();
       if (method === 'item/agentMessage/delta') {
         append(string(params.itemId) || 'assistant', string(params.delta), true);
       } else if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryPartAdded') {
@@ -234,6 +246,11 @@ export class CodexBackend implements ExternalBackend {
           if (forbiddenTextTool(type)) {
             completion.reject(new Error('Codex ha richiesto uno strumento fuori dalla chat testuale.'));
             return;
+          }
+          const phase = method + '/' + id;
+          if (currentTurn && id && observedToolPhases.size < 512 && !observedToolPhases.has(phase)) {
+            observedToolPhases.add(phase);
+            deadline.progress();
           }
           if (method === 'item/started' && toolItems.size < 256) toolItems.set(id, item);
           if (method === 'item/completed') observeWebSearch(item);
@@ -289,7 +306,9 @@ export class CodexBackend implements ExternalBackend {
           if (!params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments))
             return reply(false, 'Workspace tool arguments must be a JSON object.');
           workspaceCalls++;
+          deadline.progress();
           const result = await workspaceTools.execute(tool.name, record(params.arguments), signal);
+          deadline.progress();
           return reply(result.ok, result.output);
         }
         if (method === 'mcpServer/elicitation/request') return { action: 'decline', content: null };
@@ -432,8 +451,9 @@ export class CodexBackend implements ExternalBackend {
       };
     };
 
+    const deadline = activityDeadline(signal, this.options.turnTimeoutMs, request.onProgress, 'Codex turn');
     try {
-      const result = await bounded(run(), signal, this.options.turnTimeoutMs, 'Codex turn', rpc.failure);
+      const result = await bounded(run(), deadline.signal, undefined, 'Codex turn', rpc.failure);
       // Optional account observation is outside the turn failure race. A CLI
       // closing, lacking this RPC, or timing out cannot fail a completed task.
       if (!request.signal.aborted) {
@@ -450,6 +470,7 @@ export class CodexBackend implements ExternalBackend {
       }
       return result;
     } finally {
+      deadline.dispose();
       controller.abort();
       turnReady.reject(cancelled());
       completion.reject(cancelled());

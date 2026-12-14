@@ -23,7 +23,9 @@ test('Antigravity read-only rejects a writer fixture before process creation, in
 test('Antigravity merges incremental tool reports by ACP call ID and exposes only reasoning activity', async t => {
     const cwd = await mkdtemp(path.join(tmpdir(), 'yed1z-agy-tools-'));
     t.after(() => rm(cwd, { force: true, recursive: true }));
+    t.mock.timers.enable({apis:['setTimeout']});
     const updates = [
+        {sessionUpdate:'agent_thought_chunk',content:{type:'text',text:''}},
         {sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'PRIVATE-THOUGHT'}},
         {sessionUpdate:'tool_call',toolCallId:'one',title:'Read main.ts',kind:'read',locations:[{path:'main.ts'}]},
         {sessionUpdate:'tool_call_update',toolCallId:'one',status:'in_progress'},
@@ -43,13 +45,20 @@ input.on('line', line => {
     }
 });`;
     const events: RuntimeEvent[] = [];
-    const result = await new AntigravityBackend().run({
+    let activity = 0;
+    const result = await new AntigravityBackend({turnTimeoutMs:100}).run({
+        onProgress: (...args) => {
+            assert.equal(args.length,0);
+            activity++;
+            t.mock.timers.tick(80);
+        },
         cwd, prompt:'Read main.ts.', readOnly:false, signal:AbortSignal.timeout(3000), approve:async () => false,
         profile:{id:'agy',name:'fixture',kind:'antigravity',model:'current',command:process.execPath,args:['-e',script,JSON.stringify(updates)]},
         onEvent:event => events.push(event),
     });
     assert.deepEqual(events.filter(event => event.type === 'tool').map(event => [event.actionId, event.action?.status]),
         [['one','pending'],['one','running'],['one','completed']]);
+    assert.equal(activity,5);
     assert.equal(result.actions?.length, 1);
     assert.equal(result.actions[0].title, 'Read main.ts');
     assert.match(result.actions[0].detail ?? '', /main\.ts/);

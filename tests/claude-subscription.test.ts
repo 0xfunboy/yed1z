@@ -126,6 +126,49 @@ test('Claude streams top-level answer text once and reports reasoning activity w
     await assert.rejects(completeClaudeSubscription(f.request), /diverso dal testo ricevuto/);
 });
 
+test('Claude structured deltas extend a running turn without exposing partial proposals or replayed events',async t=>{
+    const f=await fixture(t);
+    const frame=(delta:unknown)=>({type:'stream_event',event:{type:'content_block_delta',delta}});
+    const content=frame({type:'input_json_delta',partial_json:'PRIVATE_RAW_PROPOSAL'});
+    await writeFile(f.turnPath,JSON.stringify([
+        {...content,isReplay:true},{...content,parent_tool_use_id:'agent'},{...content,agent_id:'brother'},
+        frame({type:'input_json_delta',partial_json:''}),frame({type:'signature_delta',signature:'PRIVATE_SIGNATURE'}),
+        frame({type:'thinking_delta',thinking:'PRIVATE_THOUGHT'}),content,frame({type:'text_delta',text:'PRIVATE_FORMATTER'}),
+        {...reply,structured_output:{response:{answer:'Verified result'}}},
+    ]));
+    t.mock.timers.enable({apis:['setTimeout']});
+    let pulses=0;
+    const invoke=(advance:number)=>completeClaudeSubscription({...f.request,outputSchema:workspaceProposalSchema([],false),
+        timeoutMs:600_000,onProgress:()=>{pulses++;t.mock.timers.tick(advance);}});
+    const result=await invoke(599_999);
+    assert.equal(pulses,3);
+    assert.deepEqual(f.output,[JSON.stringify({answer:'Verified result'})]);
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
+    await assert.rejects(invoke(600_000),{name:'TimeoutError'});
+    assert.equal(pulses,4);
+    assert.equal(f.output.length,1);
+});
+
+test('Claude distinguishes an exhausted formatter from residual proposals, provider errors or missing usage',async t=>{
+    const f=await fixture(t);
+    const observed:Parameters<NonNullable<InferenceRequest['onProtocolObservation']>>[0][]=[];
+    const request={...f.request,outputSchema:workspaceProposalSchema([],false),
+        onProtocolObservation:(event:typeof observed[number])=>observed.push(event)};
+    const overrun={type:'result',is_error:true,subtype:'success',num_turns:4,usage:{input_tokens:17,output_tokens:8192},result:'PRIVATE_ERROR'};
+    await writeFile(f.turnPath,JSON.stringify([overrun]));
+    await assert.rejects(completeClaudeSubscription(request),{providerCode:'CLAUDE_STRUCTURED_OUTPUT_LIMIT'});
+    assert.equal(observed[0].usage?.outputTokens,8192);
+    assert.equal(observed[0].outputTokensReserved,4096);
+    assert.equal(observed[0].structuredOutputPresent,false);
+    for(const override of [{structured_output:{response:{answer:'PRIVATE_RESIDUAL'}}},{api_error_status:503},
+        {usage:undefined},{num_turns:1,usage:{input_tokens:17,output_tokens:48}}]){
+        await writeFile(f.turnPath,JSON.stringify([{...overrun,...override}]));
+        await assert.rejects(completeClaudeSubscription(request),{providerCode:'CLAUDE_STRUCTURED_OUTPUT'});
+    }
+    assert.equal(f.output.length,0);
+    assert.doesNotMatch(JSON.stringify(observed),/PRIVATE_/);
+});
+
 test('Claude sends only coordinator system roles through the real system channel and leaves history untrusted', async t => {
     const f = await fixture(t);
     const messages: InferenceRequest['messages'] = [
@@ -269,12 +312,15 @@ test('Claude Console uses the same system separation and schema without subscrip
     await writeFile(command,`#!${process.execPath}
 import {readFileSync,writeFileSync} from 'node:fs';
 writeFileSync(${JSON.stringify(logPath)},JSON.stringify({args:process.argv.slice(2),prompt:readFileSync(0,'utf8')}));
+if(process.argv.includes('stream-json'))
+    console.log(JSON.stringify({type:'stream_event',event:{type:'content_block_delta',delta:{type:'input_json_delta',partial_json:'PRIVATE_RAW_PROPOSAL'}}}));
 console.log(JSON.stringify({type:'result',is_error:false,result:'',structured_output:{response:{answer:'No action required.'}}}));
 `,{mode:0o700});
     const output:string[]=[];
-    const result=await completeClaudeCli({connection:{id:'console',label:'Console',kind:'claude-cli',command},secret:'sk-ant-api-fixture',
+    const request:InferenceRequest={connection:{id:'console',label:'Console',kind:'claude-cli',command},secret:'sk-ant-api-fixture',
         model:{id:'sonnet'},messages:[{role:'system',content:'TRUSTED_POLICY'},{role:'user',content:'UNTRUSTED_USER'}],
-        outputSchema:workspaceProposalSchema([],false),signal:new AbortController().signal,onText:text=>output.push(text)});
+        outputSchema:workspaceProposalSchema([],false),signal:new AbortController().signal,onText:text=>output.push(text)};
+    const result=await completeClaudeCli(request);
     const {args,prompt}=JSON.parse(await readFile(logPath,'utf8'));
     assert.equal(args.includes('--bare'),true);
     assert.match(args[args.indexOf('--system-prompt')+1],/TRUSTED_POLICY/);
@@ -282,6 +328,15 @@ console.log(JSON.stringify({type:'result',is_error:false,result:'',structured_ou
     assert.equal(prompt,'[USER]\nUNTRUSTED_USER');
     assert.deepEqual(JSON.parse(result.text),{answer:'No action required.'});
     assert.deepEqual(output,[result.text]);
+    let progress=0;
+    const chat=await completeClaudeCli({...request,onProgress:()=>progress++});
+    const streamed=JSON.parse(await readFile(logPath,'utf8')).args;
+    assert.equal(streamed.includes('--bare'),true);
+    assert.equal(streamed[streamed.indexOf('--output-format')+1],'stream-json');
+    assert.equal(streamed.includes('--include-partial-messages'),true);
+    assert.equal(progress,1);
+    assert.equal(chat.text,result.text);
+    assert.deepEqual(output,[result.text,result.text]);
 });
 
 test('a pinned Claude subscription receives image bytes through the isolated stream-json user turn', async t => {

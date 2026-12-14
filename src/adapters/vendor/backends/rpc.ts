@@ -90,16 +90,17 @@ export function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => voi
 }
 
 export async function bounded<T>(
-  operation: Promise<T>, signal: AbortSignal, timeoutMs: number, label: string,
+  operation: Promise<T>, signal: AbortSignal, timeoutMs: number | undefined, label: string,
   failure?: Promise<never>,
 ): Promise<T> {
-  if (signal.aborted) throw cancelled();
+  const interruption = () => signal.reason?.name === 'TimeoutError' ? signal.reason : cancelled();
+  if (signal.aborted) throw interruption();
   let abort!: () => void;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const guard = new Promise<never>((_, reject) => {
-    abort = () => reject(cancelled());
+    abort = () => reject(interruption());
     signal.addEventListener('abort', abort, { once: true });
-    timer = setTimeout(() => reject(new Error(`${label} timed out.`)), timeoutMs);
+    if (timeoutMs !== undefined) timer = setTimeout(() => reject(new Error(`${label} timed out.`)), timeoutMs);
   });
   try {
     return await Promise.race(failure ? [operation, guard, failure] : [operation, guard]);
@@ -186,7 +187,7 @@ export class JsonRpcProcess {
     });
   }
 
-  request<T = unknown>(method: string, params: unknown = {}, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
+  request<T = unknown>(method: string, params: unknown = {}, options: { timeoutMs?: number | null; signal?: AbortSignal } = {}): Promise<T> {
     if (this.terminalError) return Promise.reject(this.terminalError);
     if (options.signal?.aborted) return Promise.reject(cancelled());
     const id = this.nextId++;
@@ -199,7 +200,8 @@ export class JsonRpcProcess {
         pending.cleanup();
         reject(cancelled());
       };
-      const timer = setTimeout(() => {
+      // A prompt with a parent activity deadline must not race a second fixed timer.
+      const timer = options.timeoutMs === null ? undefined : setTimeout(() => {
         const pending = this.pending.get(id);
         if (!pending) return;
         this.pending.delete(id);

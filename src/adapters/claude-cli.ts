@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { AdapterError, cleanLabel, count, integer, record, unknownQuota } from './http-utils.ts';
 import { addUsageMetrics, baseMetrics } from './metrics.ts';
 import { claudeWebSearch } from './claude-web-search.ts';
+import { activityDeadline } from './activity-deadline.ts';
 import { prepareClaudePrompt } from './claude-prompt.ts';
 import { advertisedWindow } from './model-windows.ts';
 import { claudeModelVersion, claudeSubscriptionModels, isClaudeModelId } from '../shared/team-models.ts';
@@ -37,7 +38,8 @@ async function call(connection: AdapterConnection, auth: { secret: string } | { 
         return await new Promise<string>((resolve, reject) => {
             let streamFailure: Error | undefined;
             const processHandle = execFile(connection.command ?? 'claude', args, {
-                cwd, signal, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, killSignal: 'SIGKILL',
+                // stream-json includes a separate SDK envelope for every partial delta.
+                cwd, signal, encoding: 'utf8', maxBuffer: (onLine ? 8 : 2) * 1024 * 1024, killSignal: 'SIGKILL',
                 env: { PATH: 'secret' in auth ? connection.env?.PATH ?? process.env.PATH : process.env.PATH, ...credentials,
                     CLAUDE_CODE_MAX_RETRIES: '0', DISABLE_AUTOUPDATER: '1',
                     ...('profileDirectory' in auth && { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }),
@@ -74,7 +76,7 @@ function jsonResponse(stdout: string): Record<string, unknown> {
     catch { throw new AdapterError('La CLI ufficiale Claude Code non ha restituito un risultato JSON valido.'); }
 }
 
-function claudeSubscriptionTurn(stdout: string): { response: Record<string, unknown>; quota: QuotaObservation } {
+function claudeStreamTurn(stdout: string): { response: Record<string, unknown>; quota: QuotaObservation } {
     const observed = unknownQuota();
     const observedAt = Date.parse(observed.observedAt);
     const windows = new Map<number, NonNullable<QuotaObservation['buckets']>[number]['windows'][number]>();
@@ -218,29 +220,29 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     const images = messages.flatMap(message => message.contentParts?.flatMap(part => part.type === 'image_url' ? [part.image_url.url] : []) ?? []);
     if (!upstreamId || request.tools?.length || (!subscription && images.length))
         throw new AdapterError('La connessione Claude Code non supporta la combinazione di immagini e strumenti richiesta.');
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMs ?? 120000)]);
+    const stream = subscription || !!request.onProgress;
+    const usingSearch = subscription && request.webSearch;
     const started = performance.now();
-    const search = subscription && request.webSearch ? claudeWebSearch(request.onWebSearchActivity) : undefined;
     const preparedPrompt = prepareClaudePrompt(messages, request.outputSchema, subscription);
     // The native formatter is itself a tool/result cycle. Its bounded
     // continuation stays inside the same isolated process, never an action replay.
-    const maxTurns = search ? 3 : request.outputSchema ? 2 : 1;
+    const maxTurns = usingSearch ? 3 : request.outputSchema ? 2 : 1;
     const outputTokensReserved = maxTurns > 1 ? model.maxOutputTokens ?? 4096 : model.maxOutputTokens;
     if(maxTurns > 1 && (!Number.isSafeInteger(outputTokensReserved) || outputTokensReserved! < maxTurns * 128))
         throw new AdapterError('Budget insufficiente per il protocollo Claude: occorrono almeno '+(maxTurns*128)+' token riservati. Nessuna inferenza è stata avviata.',409,undefined,'CLAUDE_PROTOCOL_BUDGET');
     const outputTokensPerTurn = maxTurns > 1 ? Math.floor(outputTokensReserved! / maxTurns) : model.maxOutputTokens;
-    const args = ['--print', '--output-format', subscription ? 'stream-json' : 'json', '--no-session-persistence', '--no-chrome',
-        '--tools', search ? 'WebSearch' : '', '--disallowedTools', 'mcp__*', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+    const args = ['--print', '--output-format', stream ? 'stream-json' : 'json', '--no-session-persistence', '--no-chrome',
+        '--tools', usingSearch ? 'WebSearch' : '', '--disallowedTools', 'mcp__*', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
         '--disable-slash-commands', '--max-turns', String(maxTurns), '--model', upstreamId, '--system-prompt', preparedPrompt.system];
     if (preparedPrompt.outputSchema) args.push('--json-schema', JSON.stringify(preparedPrompt.outputSchema));
-    if (search) args.push('--allowedTools','WebSearch');
+    if (usingSearch) args.push('--allowedTools','WebSearch');
+    if (stream) args.push('--verbose', '--include-partial-messages');
     if (subscription) {
         if (request.secret) throw new AdapterError('Il profilo personale Claude Code non accetta chiavi API.', 409);
-        args.push('--verbose', '--include-partial-messages', '--setting-sources', '', '--settings', subscriptionSettings,
+        args.push('--setting-sources', '', '--settings', subscriptionSettings,
             '--permission-mode', 'dontAsk');
     } else args.unshift('--bare');
     if (model.reasoningEffort && (subscription || model.id !== 'haiku')) args.push('--effort', model.reasoningEffort);
-    const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request.secret) };
     let prompt = preparedPrompt.prompt;
     if (images.length) {
         args.push('--input-format', 'stream-json');
@@ -251,13 +253,18 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         });
         prompt = JSON.stringify({ type: 'user', message: { role: 'user', content: [...parts, { type: 'text', text: prompt }] }, parent_tool_use_id: null }) + '\n';
     }
+    const deadline = activityDeadline(request.signal, request.timeoutMs ?? 120_000, request.onProgress, 'Claude Code');
+    const search = usingSearch ? claudeWebSearch(() => {
+        deadline.progress();
+        request.onWebSearchActivity?.();
+    }) : undefined;
     let streamed = '';
     let firstTextAt: number | undefined;
     let reasoningObserved = false;
     const streamLine = (line: string) => {
         const event = jsonResponse(line);
         search?.observe(event);
-        if (event.type !== 'stream_event' || event.parent_tool_use_id != null) return;
+        if (event.type !== 'stream_event' || event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
         const inner = record(event.event);
         const block = record(inner.content_block);
         if (!reasoningObserved && inner.type === 'content_block_start' && (block.type === 'thinking' || block.type === 'redacted_thinking')) {
@@ -266,6 +273,11 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         }
         if (inner.type !== 'content_block_delta') return;
         const delta = record(inner.delta);
+        // Keep structured proposals and private thinking buffered. Only the
+        // presence of fresh content renews the current inference's deadline.
+        const content = delta.type === 'text_delta' ? delta.text : delta.type === 'thinking_delta' ? delta.thinking
+            : delta.type === 'input_json_delta' ? delta.partial_json : undefined;
+        if (typeof content === 'string' && content.length) deadline.progress();
         if (delta.type === 'thinking_delta' && !reasoningObserved) {
             reasoningObserved = true;
             request.onReasoningActivity?.();
@@ -277,8 +289,12 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         streamed += delta.text;
         request.onText(delta.text);
     };
-    const stdout = await call(connection, authentication, args, signal, prompt, outputTokensPerTurn, subscription ? streamLine : undefined);
-    const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
+    let stdout: string;
+    try {
+        const authentication = subscription ? (await subscriptionProfile(connection, deadline.signal)).authentication : {secret:consoleKey(request.secret)};
+        stdout = await call(connection, authentication, args, deadline.signal, prompt, outputTokensPerTurn, stream ? streamLine : undefined);
+    } finally { deadline.dispose(); }
+    const { response, quota } = stream ? claudeStreamTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
     const subtype = response.subtype === 'success' || response.subtype === 'error_max_turns' ||
         response.subtype === 'error_max_structured_output_retries' || response.subtype === 'error_during_execution' ||
         response.subtype === 'error_max_budget_usd' ? response.subtype : 'other';
@@ -288,6 +304,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         (response.subtype === undefined || subtype === 'success');
     const rawApiStatus = response.api_error_status ?? response.apiErrorStatus;
     const apiStatus = integer(rawApiStatus);
+    const numTurns = integer(response.num_turns);
     const usage = record(response.usage);
     const inputTokens = integer(usage.input_tokens), outputTokens = integer(usage.output_tokens);
     const knownUsage = inputTokens === undefined || outputTokens === undefined ? undefined : {
@@ -296,7 +313,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     };
     request.onProtocolObservation?.({provider:'claude-cli',
         status:response.type !== 'result' ? 'missing-result' : terminalSuccess ? 'success' : 'error', subtype,
-        ...(integer(response.num_turns) !== undefined && {numTurns:integer(response.num_turns)}),
+        ...(numTurns !== undefined && {numTurns}),
         ...(apiStatus !== undefined && apiStatus >= 100 && apiStatus <= 599 && {apiStatus}),
         structuredOutputPresent:response.structured_output !== undefined && response.structured_output !== null,
         outputSchema:!!request.outputSchema,maxTurns,
@@ -319,8 +336,16 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
             throw new AdapterError('Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta è stata eseguita.', 502, undefined, 'CLAUDE_MAX_TURNS');
         if (request.outputSchema && subtype === 'error_max_structured_output_retries')
             throw new AdapterError('Claude Code ha esaurito i tentativi di validazione del risultato strutturato. Nessuna proposta è stata eseguita.', 502, undefined, 'CLAUDE_STRUCTURED_OUTPUT_RETRIES');
+        // Some CLI versions label exhausted formatter cycles "success" while
+        // reporting is_error. Only a measured limit without a proposal can be
+        // repaired by the coordinator. Never parse partial SDK tool arguments.
+        if (request.outputSchema && !search && response.type === 'result' && response.is_error === true &&
+            subtype === 'success' && response.structured_output == null && knownUsage &&
+            (rawApiStatus == null || apiStatus !== undefined && apiStatus >= 200 && apiStatus < 300) &&
+            (knownUsage.outputTokens >= outputTokensReserved! || numTurns !== undefined && numTurns > maxTurns))
+            throw new AdapterError('Claude Code ha raggiunto il limite di generazione senza completare la proposta. Questo passaggio non ha eseguito operazioni.', 502, quota, 'CLAUDE_STRUCTURED_OUTPUT_LIMIT');
         if (request.outputSchema)
-            throw new AdapterError('Claude Code non ha prodotto un risultato strutturato entro i limiti del turno. Nessuna proposta è stata eseguita.', 502, undefined, 'CLAUDE_STRUCTURED_OUTPUT');
+            throw new AdapterError('Claude Code non ha completato la risposta strutturata. Questo passaggio non ha eseguito operazioni.', 502, undefined, 'CLAUDE_STRUCTURED_OUTPUT');
         throw new AdapterError('Claude Code non ha completato la risposta. Controlla l’accesso e il modello nella CLI.');
     }
     let answer: string;

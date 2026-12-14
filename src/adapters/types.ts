@@ -97,6 +97,8 @@ export interface InferenceRequest {
   secret?: string;
   messages: Message[];
   tools?: ToolDefinition[];
+  /** Opt into a sliding inactivity timer for chat. Only report new model output. */
+  onProgress?: () => void;
   signal: AbortSignal;
   onText: (text: string) => void;
   onReasoning?: (delta: string) => void;
@@ -131,6 +133,8 @@ export interface NativeRequest {
   outputSchema?: Record<string, unknown>;
   readOnly: boolean;
   workspaceTools?: import('./vendor/core/types.ts').ExternalWorkspaceTools;
+  /** Opt into a sliding inactivity timer for chat. Only report new model output. */
+  onProgress?: () => void;
   signal: AbortSignal;
   approve: (request: ApprovalRequest) => Promise<boolean>;
   onEvent: (event: RuntimeEvent) => void;

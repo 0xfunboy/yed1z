@@ -44,6 +44,30 @@ test('Codex enforces the requested output contract on the turn and returns only 
   }
 });
 
+test('Codex renews structured generation only for active turn content and still cancels stalled runs', async t => {
+  const a = await account('subscription-structured-progress'); t.after(a.close);
+  const tool=toolDefinitions({id:'fixture',kind:'local',workspaceRoot:'/fixture',commands:[]},false,true,true,true)
+    .find(tool=>tool.name==='write_file')!;
+  const events:RuntimeEvent[]=[];
+  t.mock.timers.enable({apis:['setTimeout']});
+  let pulses=0;
+  const invoke=(advance:number)=>runNativeAgent({
+    connection:{...a.connection,includedUsageOnly:true,codexNoReloadIdentity:createHash('sha256').update('private_email').digest('hex')},
+    isolatedText:true,model:{id:'fixture-model'},cwd:a.home,readOnly:true,prompt:'Request a workspace proposal.',
+    outputSchema:codexWorkspaceSchema([tool],false),signal:signal(),requestTimeoutMs:1500,turnTimeoutMs:600_000,
+    approve:async()=>assert.fail('Unexpected approval'),onEvent:event=>events.push(event),
+    onProgress:()=>{pulses++; t.mock.timers.tick(advance);}
+  });
+  const result=await invoke(599_999);
+  assert.equal(pulses,3,'Only reasoning, public commentary and the buffered final delta renew the turn');
+  assert.equal(JSON.parse(result.text).response.tool,'write_file');
+  assert.doesNotMatch(JSON.stringify({events,result}),/PRIVATE_THOUGHT|WRONG_TURN|WRONG_THREAD/);
+  events.length=0;
+  await assert.rejects(invoke(600_000),{name:'TimeoutError',message:'Codex turn timed out.'});
+  assert.equal(pulses,4);
+  assert.ok(!events.some(event=>event.type==='text'));
+});
+
 test('Codex reports public commentary before the action and keeps it out of the answer', async t => {
   const a = await account('public-commentary'); t.after(a.close);
   const events: RuntimeEvent[] = [];

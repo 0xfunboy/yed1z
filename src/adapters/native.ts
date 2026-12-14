@@ -96,7 +96,7 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
             codexExtraCreditsIdentity: request.connection.codexExtraCreditsIdentity,
             codexSharedIncludedOnly: request.connection.codexSharedIncludedOnly,
             workspaceTools: request.workspaceTools, resumeId: request.resumeId,
-            signal: request.signal, approve: async () => false,
+            signal: request.signal, onProgress: request.onProgress, approve: async () => false,
             onEvent: event => { if (event.type === 'quota') quota = normalizeNativeQuota(event.quota); request.onEvent(event); } });
           return { ...result, quota };
         });
@@ -108,14 +108,14 @@ export async function runNativeAgent(request: NativeRequest): Promise<NativeResu
       return withAntigravityText(request.connection, request.signal, async launch => {
         const backend = new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
         const result = await backend.run({ profile: { ...profile(request.connection, request.model), command: launch.command, args: launch.args, env: {} },
-          cwd: launch.cwd, prompt: query ?? request.prompt, systemInstructions:request.systemInstructions, ...(query && {webSearch:true,webQuery:query}), readOnly: false, approve: async () => false, signal: request.signal,
+          cwd: launch.cwd, prompt: query ?? request.prompt, systemInstructions:request.systemInstructions, ...(query && {webSearch:true,webQuery:query}), readOnly: false, approve: async () => false, signal: request.signal, onProgress: request.onProgress,
           onEvent: event => { if (event.type === 'tool' && !query) throw new Error('Strumenti non disponibili nella sessione testuale isolata.'); request.onEvent(event); } });
         return { ...result, quota: unknownQuota() };
       }, query ? 'web' : 'chat');
     }
     const instance = request.connection.kind === 'codex' ? new CodexBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs }) : new AntigravityBackend({ requestTimeoutMs: request.requestTimeoutMs, turnTimeoutMs: request.turnTimeoutMs });
     let quota = unknownQuota();
-    const result = await instance.run({ profile: profile(request.connection, request.model), cwd: request.cwd, prompt: request.prompt, systemInstructions:request.systemInstructions, outputSchema:request.outputSchema, readOnly: request.readOnly, workspaceTools: request.workspaceTools, signal: request.signal, resumeId: request.resumeId, approve: request.approve,
+    const result = await instance.run({ profile: profile(request.connection, request.model), cwd: request.cwd, prompt: request.prompt, systemInstructions:request.systemInstructions, outputSchema:request.outputSchema, readOnly: request.readOnly, workspaceTools: request.workspaceTools, signal: request.signal, onProgress: request.onProgress, resumeId: request.resumeId, approve: request.approve,
       onEvent: event => { if (event.type === 'quota') quota = normalizeNativeQuota(event.quota); request.onEvent(event); } });
     return { ...result, quota };
   });
