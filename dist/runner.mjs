@@ -1202,6 +1202,25 @@ async function executeInfrastructure(request2, operation) {
   }
 }
 
+// src/execution/infra-prerequisites.ts
+import fs2 from "node:fs";
+var prerequisites = {
+  ps_missing: "/usr/bin/ps",
+  docker_cli_missing: "/usr/bin/docker",
+  docker_socket_missing: "/var/run/docker.sock",
+  systemctl_missing: "/usr/bin/systemctl",
+  journalctl_missing: "/usr/bin/journalctl"
+};
+function missingPrerequisites() {
+  return Object.keys(prerequisites).filter((key) => {
+    try {
+      return !fs2.statSync(prerequisites[key], { throwIfNoEntry: false });
+    } catch {
+      return false;
+    }
+  });
+}
+
 // src/execution/runner.ts
 import { readFile as readFile3 } from "node:fs/promises";
 import { randomUUID as randomUUID4 } from "node:crypto";
@@ -1768,6 +1787,14 @@ async function nodeRuntime() {
     return { node, root: path4.basename(parent) === "bin" ? path4.dirname(parent) : parent };
   }
 }
+function unavailableExecutable() {
+  return {
+    ok: false,
+    output: "Comando non avviato. Eseguibile non disponibile nell\u2019ambiente autorizzato. Verifica il nome, il percorso o un\u2019alternativa disponibile.",
+    data: { notStarted: true, reason: "executable_unavailable" },
+    evidence: []
+  };
+}
 async function executablePath(executable, root) {
   const runtime = await nodeRuntime();
   const candidates = path4.isAbsolute(executable) ? [executable] : executable.includes("/") ? [path4.resolve(root, executable)] : executable === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path4.delimiter).filter(path4.isAbsolute).map((folder) => path4.join(folder, executable));
@@ -1784,7 +1811,6 @@ async function executablePath(executable, root) {
     } catch {
     }
   }
-  throw new AppError(409, "COMMAND_EXECUTABLE", "Eseguibile non disponibile nei runtime installati o nel workspace autorizzato.");
 }
 var buildDirectories = /* @__PURE__ */ new Set(["node_modules", ".venv", "venv", ".next", "dist", "build"]);
 var privateHomeFiles = /* @__PURE__ */ new Set([".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".claude.json"]);
@@ -1843,6 +1869,8 @@ async function executeControlledCommand(request2, workspace, op) {
   const cwd = await workspace.resolve(op.cwd ?? ".");
   assert(!commandPrivatePath(cwd), 403, "COMMAND_DIRECTORY", "La directory contiene dati privati.");
   const root = workspace.root, executable = await executablePath(op.executable, root), handles = [];
+  request2.signal.throwIfAborted();
+  if (!executable) return unavailableExecutable();
   try {
     for (const file of [root, cwd, executable]) handles.push(await open3(file, constants3.O_RDONLY | constants3.O_NOFOLLOW | (file === executable ? 0 : constants3.O_DIRECTORY)));
     const [rootHandle, cwdHandle, exeHandle] = handles;
@@ -3574,9 +3602,9 @@ async function startRunner(argv = process.argv.slice(2)) {
   const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path13.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
   try {
     await new Promise((resolve, reject) => {
-      const complete = (result2) => {
+      const complete = (result2, missing) => {
         finished = true;
-        send({ type: "result", result: result2 });
+        send({ type: "result", result: result2, missing });
         rl.close();
         process.stdin.pause();
         resolve();
@@ -3618,7 +3646,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -3707,7 +3735,8 @@ async function startRunner(argv = process.argv.slice(2)) {
               const receipt2 = getJournal().finish(operationId, result2);
               if (receipt2.state === "uncertain" && result2.ok) throw Object.assign(new Error("A command returned while a recorded process group is still alive. Reconcile the node before continuing."), { code: "REMOTE_UNCERTAIN" });
             }
-            complete(result2);
+            const inventory = negotiated && operation.kind === "attest-workspace" && result2.ok && target.infrastructure && typeof frame.inventoryBinding === "string" && frame.inventoryBinding === infrastructureAgreement(target);
+            complete(result2, inventory ? missingPrerequisites() : void 0);
           } catch (error2) {
             if (admitted) {
               if (getJournal().get(operationId)?.state === "running") getJournal().finish(operationId, void 0, error2);

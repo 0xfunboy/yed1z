@@ -1130,7 +1130,7 @@ function parseAntigravityQuota(data) {
   const result2 = record(data), command = record(result2.command);
   const { groups } = record(command.data);
   if (result2.status !== "SUCCESS" || command.name !== "usage" || !Array.isArray(groups)) return;
-  const observations = /* @__PURE__ */ new Map();
+  const observations2 = /* @__PURE__ */ new Map();
   for (const rawGroup of groups.slice(0, 32)) {
     const { buckets: buckets2 } = record(rawGroup);
     if (!Array.isArray(buckets2)) continue;
@@ -1150,11 +1150,11 @@ function parseAntigravityQuota(data) {
         remainingPercent: amount * 100,
         ...reset > 0 ? { resetsAt: reset / 1e3 } : {}
       };
-      observations.set(row.id, observations.has(row.id) ? void 0 : { group, window });
+      observations2.set(row.id, observations2.has(row.id) ? void 0 : { group, window });
     }
   }
   const buckets = /* @__PURE__ */ new Map();
-  for (const observation of observations.values()) {
+  for (const observation of observations2.values()) {
     if (!observation) continue;
     const { group, window } = observation;
     const bucket = buckets.get(group.id) ?? { ...group, windows: [] };
@@ -3087,13 +3087,13 @@ var Compiler = class {
       const number2 = this.numberGroup(node, mode);
       if (number2 !== void 0)
         parts.push(number2);
-      const object6 = this.objectGroup(node, base, single === "object");
-      if (object6 !== void 0)
-        parts.push(object6);
+      const object7 = this.objectGroup(node, base, single === "object");
+      if (object7 !== void 0)
+        parts.push(object7);
       const array2 = this.arrayGroup(node, base, single === "array");
       if (array2 !== void 0)
         parts.push(array2);
-      typeInGroup = single === "string" && string3 !== void 0 || numeric2 && number2 !== void 0 || single === "object" && object6 !== void 0 || single === "array" && array2 !== void 0;
+      typeInGroup = single === "string" && string3 !== void 0 || numeric2 && number2 !== void 0 || single === "object" && object7 !== void 0 || single === "array" && array2 !== void 0;
     }
     if (types !== void 0 && !typeInGroup)
       parts.unshift(typeCheck(types));
@@ -4532,6 +4532,26 @@ function validateActionArguments(definition, input) {
   throw new ActionValidationError("ACTION_ARGUMENTS_INVALID", definition.name, result2.errors);
 }
 
+// src/read-lookup.ts
+var directoryTools = /* @__PURE__ */ new Set(["list_files", "find_files", "search_files"]);
+function object2(value2) {
+  return !!value2 && typeof value2 === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value2));
+}
+function lookupArguments(tool, input) {
+  if (!directoryTools.has(tool) || !object2(input)) return input;
+  if (Object.hasOwn(input, "path")) {
+    if (Object.hasOwn(input, "directory") || typeof input.path !== "string" || !input.path) return input;
+    const { path: path24, ...rest } = input;
+    return { ...rest, directory: path24 };
+  }
+  return input.directory === "" ? { ...input, directory: "." } : input;
+}
+function lookupEnvelope(input) {
+  if (!object2(input) || !object2(input.response) || typeof input.response.tool !== "string") return input;
+  const args = lookupArguments(input.response.tool, input.response.arguments);
+  return args === input.response.arguments ? input : { ...input, response: { ...input.response, arguments: args } };
+}
+
 // src/adapters/claude-cli.ts
 var isClaudeConsoleKey = (secret) => !!secret && /^sk-ant-api[a-zA-Z0-9_-]+$/u.test(secret);
 function consoleKey(secret) {
@@ -4883,7 +4903,7 @@ async function completeClaude(request2, subscription) {
   let answer;
   if (request2.outputSchema) {
     try {
-      const wire = validateActionArguments({ name: "claude_structured_envelope", parameters: preparedPrompt.outputSchema }, response.structured_output);
+      const wire = validateActionArguments({ name: "claude_structured_envelope", parameters: preparedPrompt.outputSchema }, lookupEnvelope(response.structured_output));
       answer = JSON.stringify(validateActionArguments({ name: "claude_structured_output", parameters: request2.outputSchema }, wire.response));
     } catch {
       throw new AdapterError("Claude Code non ha restituito un risultato conforme allo schema richiesto. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT");
@@ -5311,7 +5331,7 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
 }
 
 // src/adapters/vendor/providers/claude.ts
-var object2 = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+var object3 = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var text = (value2) => typeof value2 === "string" ? value2 : "";
 var count3 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : 0;
 function claudeBody(request2, history2) {
@@ -5356,18 +5376,18 @@ async function claudeStream(events, onText, onReasoningActivity) {
   for await (const event of events) {
     bytes += Buffer.byteLength(event.data);
     if (bytes > 16 * 1024 * 1024) throw new Error("La risposta Claude supera 16 MiB.");
-    const value2 = object2(JSON.parse(event.data));
-    if (value2.type === "error") throw new Error("Claude ha interrotto la risposta (" + text(object2(value2.error).type).slice(0, 100) + ").");
+    const value2 = object3(JSON.parse(event.data));
+    if (value2.type === "error") throw new Error("Claude ha interrotto la risposta (" + text(object3(value2.error).type).slice(0, 100) + ").");
     if (value2.type === "message_start") {
-      response = object2(value2.message);
-      usage3 = object2(response.usage);
+      response = object3(value2.message);
+      usage3 = object3(response.usage);
     } else if (value2.type === "content_block_start") {
-      const block = object2(value2.content_block);
+      const block = object3(value2.content_block);
       if (block.type === "thinking" || block.type === "redacted_thinking") onReasoningActivity?.();
       blocks.set(Number(value2.index), { ...block });
       if (block.type === "text" && text(block.text)) onText(text(block.text));
     } else if (value2.type === "content_block_delta") {
-      const index = Number(value2.index), block = blocks.get(index), delta = object2(value2.delta);
+      const index = Number(value2.index), block = blocks.get(index), delta = object3(value2.delta);
       if (!block) throw new Error("Claude ha inviato un frammento senza blocco.");
       if (delta.type === "text_delta") {
         block.text = text(block.text) + text(delta.text);
@@ -5380,8 +5400,8 @@ async function claudeStream(events, onText, onReasoningActivity) {
       const index = Number(value2.index), input = inputs.get(index), block = blocks.get(index);
       if (block && input !== void 0) block.input = JSON.parse(input);
     } else if (value2.type === "message_delta") {
-      response = { ...response, ...object2(value2.delta) };
-      usage3 = { ...usage3, ...object2(value2.usage) };
+      response = { ...response, ...object3(value2.delta) };
+      usage3 = { ...usage3, ...object3(value2.usage) };
     } else if (value2.type === "message_stop") {
       return { ...response, usage: usage3, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
     }
@@ -5389,9 +5409,9 @@ async function claudeStream(events, onText, onReasoningActivity) {
   throw new Error("Claude ha chiuso lo stream senza confermare la fine della risposta.");
 }
 function claudeResult(value2, request2, url2, streamed = false) {
-  const result2 = object2(value2), usage3 = object2(result2.usage);
+  const result2 = object3(value2), usage3 = object3(result2.usage);
   if (!Array.isArray(result2.content) || typeof result2.stop_reason !== "string") throw new Error("Risposta Claude incompleta.");
-  const blocks = result2.content.map(object2);
+  const blocks = result2.content.map(object3);
   if (!streamed && blocks.some((block) => block.type === "thinking" || block.type === "redacted_thinking")) request2.onReasoningActivity?.();
   const answer = blocks.filter((block) => block.type === "text").map((block) => text(block.text)).join("");
   const toolCalls = blocks.filter((block) => block.type === "tool_use").map((block) => {
@@ -5467,7 +5487,7 @@ function createHttpCompleter(options = {}) {
         if (!response.ok) {
           const raw = await readBody(response, signal, 16 * 1024, true);
           try {
-            const payload = object3(JSON.parse(raw)), code2 = string(object3(payload.error).code) || string(payload.code);
+            const payload = object4(JSON.parse(raw)), code2 = string(object4(payload.error).code) || string(payload.code);
             if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code2)) details.code = safeError2(code2, request2);
           } catch {
           }
@@ -5485,8 +5505,8 @@ function createHttpCompleter(options = {}) {
         } else if (contentType.includes("json")) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
           const value2 = parseJson(raw);
-          if (request2.profile.kind === "openai-compatible") result2 = chatJson(object3(value2), request2);
-          else if (request2.profile.kind === "openai-responses") result2 = responsesJson(object3(value2), request2, url2);
+          if (request2.profile.kind === "openai-compatible") result2 = chatJson(object4(value2), request2);
+          else if (request2.profile.kind === "openai-responses") result2 = responsesJson(object4(value2), request2, url2);
           else if (request2.profile.kind === "anthropic") result2 = claudeResult(value2, request2, url2);
           else result2 = geminiJson(value2, request2, url2);
         } else {
@@ -5513,7 +5533,7 @@ function createHttpCompleter(options = {}) {
     }
   };
 }
-function object3(value2) {
+function object4(value2) {
   return value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 }
 function array(value2) {
@@ -5558,8 +5578,8 @@ function safeError2(value2, request2) {
 }
 function errorText(raw) {
   try {
-    const parsed = object3(JSON.parse(raw));
-    const error = object3(parsed.error);
+    const parsed = object4(JSON.parse(raw));
+    const error = object4(parsed.error);
     return string(error.message) || string(parsed.message) || string(parsed.error) || "Request rejected.";
   } catch {
     return raw.trimStart().startsWith("<") ? "The endpoint returned an HTML error page." : raw.trim() || "Request rejected.";
@@ -5770,7 +5790,7 @@ function requestBody(request2, messages, url2) {
       parts.push({ functionResponse: { name: call3.name, ...call3.id ? { id: call3.id } : {}, response } });
     } else if (message.role === "assistant" && sameMetadata(message.providerMetadata, request2, url2)) {
       parts.push(...message.providerMetadata.items);
-      const nativeCalls = parts.map((part) => object3(part.functionCall)).filter((call3) => typeof call3.name === "string");
+      const nativeCalls = parts.map((part) => object4(part.functionCall)).filter((call3) => typeof call3.name === "string");
       for (const [index, call3] of (message.toolCalls ?? []).entries()) calls.set(call3.id, { name: call3.name, id: string(nativeCalls[index]?.id) || void 0 });
     } else {
       if (message.contentParts) {
@@ -5827,36 +5847,36 @@ function checkedCalls(calls, finishReason) {
   });
 }
 function chatUsage(value2) {
-  const usage3 = object3(value2);
+  const usage3 = object4(value2);
   const inputTokens = count4(usage3.prompt_tokens), outputTokens = count4(usage3.completion_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  const reasoningTokens = count4(object3(usage3.completion_tokens_details).reasoning_tokens);
+  const reasoningTokens = count4(object4(usage3.completion_tokens_details).reasoning_tokens);
   return {
     inputTokens,
     outputTokens,
-    cachedInputTokens: count4(object3(usage3.prompt_tokens_details).cached_tokens),
+    cachedInputTokens: count4(object4(usage3.prompt_tokens_details).cached_tokens),
     ...reasoningTokens !== void 0 ? { reasoningTokens } : {}
   };
 }
 function responsesUsage(value2) {
-  const usage3 = object3(value2);
+  const usage3 = object4(value2);
   const inputTokens = count4(usage3.input_tokens), outputTokens = count4(usage3.output_tokens);
   if (inputTokens === void 0 || outputTokens === void 0) return;
-  return { inputTokens, outputTokens, cachedInputTokens: count4(object3(usage3.input_tokens_details).cached_tokens) };
+  return { inputTokens, outputTokens, cachedInputTokens: count4(object4(usage3.input_tokens_details).cached_tokens) };
 }
 function geminiUsage(value2) {
-  const usage3 = object3(value2);
+  const usage3 = object4(value2);
   const inputTokens = count4(usage3.promptTokenCount), candidates = count4(usage3.candidatesTokenCount), total = count4(usage3.totalTokenCount);
   if (inputTokens === void 0 || candidates === void 0 && total === void 0) return;
   return { inputTokens, outputTokens: candidates !== void 0 ? candidates + (count4(usage3.thoughtsTokenCount) ?? 0) : Math.max(0, (total ?? inputTokens) - inputTokens), cachedInputTokens: count4(usage3.cachedContentTokenCount) };
 }
 function contentText(value2) {
   if (typeof value2 === "string") return value2;
-  return array(value2).map((part) => string(object3(part).text)).join("");
+  return array(value2).map((part) => string(object4(part).text)).join("");
 }
 function inlineError(value2) {
   if (value2.error) {
-    const error = object3(value2.error);
+    const error = object4(value2.error);
     const code = string(error.code);
     const status2 = count4(error.status) ?? count4(error.code) ?? (code === "rate_limit_exceeded" ? 429 : void 0);
     throw new HttpProviderError(string(error.message) || string(value2.error) || "The provider reported a stream error.", {
@@ -5866,7 +5886,7 @@ function inlineError(value2) {
   }
 }
 function engineTiming(value2) {
-  const timings = object3(value2.timings), strix = object3(value2.strix);
+  const timings = object4(value2.timings), strix = object4(value2.strix);
   const result2 = {};
   const prefillMs = count4(timings.prompt_ms ?? strix.prefill_ms);
   const prefillTokensPerSecond = count4(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
@@ -5886,15 +5906,15 @@ async function chatStream(events, request2) {
       done = true;
       break;
     }
-    const chunk = object3(parseJson(event.data));
+    const chunk = object4(parseJson(event.data));
     inlineError(chunk);
     usage3 = chatUsage(chunk.usage) ?? usage3;
     timing = { ...timing, ...engineTiming(chunk) };
-    const choices = array(chunk.choices).map(object3);
+    const choices = array(chunk.choices).map(object4);
     const choice = choices.find((item) => item.index === 0) ?? (choices.length === 1 && choices[0].index === void 0 ? choices[0] : void 0);
     if (!choice) continue;
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
-    const delta = object3(choice.delta);
+    const delta = object4(choice.delta);
     const reasoning = string(delta.reasoning_content);
     if (reasoning || string(delta.reasoning) || string(delta.thinking)) request2.onReasoningActivity?.();
     if (reasoning) {
@@ -5907,7 +5927,7 @@ async function chatStream(events, request2) {
       request2.onText(added);
     }
     for (const raw of array(delta.tool_calls)) {
-      const part = object3(raw), fn = object3(part.function), index = count4(part.index);
+      const part = object4(raw), fn = object4(part.function), index = count4(part.index);
       if (index === void 0 || !Number.isInteger(index) || index >= MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned an invalid tool-call index.");
       const call3 = calls.get(index) ?? { id: "", name: "", arguments: "" };
       const outgoing = { index };
@@ -5948,15 +5968,15 @@ async function chatStream(events, request2) {
 }
 function chatJson(value2, request2) {
   inlineError(value2);
-  const choice = object3(array(value2.choices)[0]);
+  const choice = object4(array(value2.choices)[0]);
   if (!Object.keys(choice).length) throw new HttpProviderError("The provider returned no completion choice.");
-  const message = object3(choice.message), finishReason = string(choice.finish_reason) || void 0;
+  const message = object4(choice.message), finishReason = string(choice.finish_reason) || void 0;
   const text3 = contentText(message.content) || string(message.refusal);
   const reasoningContent = string(message.reasoning_content);
   if (reasoningContent || string(message.reasoning) || string(message.thinking)) request2.onReasoningActivity?.();
   if (text3.length > MAX_TEXT_CHARS || reasoningContent.length > MAX_TEXT_CHARS) throw new HttpProviderError("The provider output exceeds the size limit.");
   const toolCalls = checkedCalls(array(message.tool_calls).map((raw) => {
-    const call3 = object3(raw), fn = object3(call3.function);
+    const call3 = object4(raw), fn = object4(call3.function);
     return { id: string(call3.id), name: string(fn.name), arguments: chatArguments(fn.arguments) ?? "" };
   }), finishReason);
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
@@ -5968,10 +5988,10 @@ function chatJson(value2, request2) {
   return { text: text3, ...reasoningContent ? { reasoningContent } : {}, toolCalls, usage: chatUsage(value2.usage), finishReason, engineTiming: engineTiming(value2) };
 }
 function responseOutput(value2) {
-  return array(value2.output).map(object3).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
+  return array(value2.output).map(object4).filter((item) => ["message", "reasoning", "function_call"].includes(string(item.type)));
 }
 function responseSummary(item) {
-  return array(item.summary).map(object3).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
+  return array(item.summary).map(object4).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
 }
 function responseCommentary(item) {
   return item.type === "message" && item.phase === "commentary";
@@ -5996,7 +6016,7 @@ function responseProgress(request2) {
         request2.onReasoningActivity?.();
         if (done) summaries.item(key2, responseSummary(item));
       } else if (done && responseCommentary(item)) {
-        const parts = array(item.content).map(object3).filter((part) => part.type === "output_text");
+        const parts = array(item.content).map(object4).filter((part) => part.type === "output_text");
         summaries.item(key2, parts.map((part) => string(part.text)).join("\n\n"));
       }
     }
@@ -6004,7 +6024,7 @@ function responseProgress(request2) {
 }
 function responseText(items) {
   return items.filter((item) => item.type === "message" && !responseCommentary(item)).map((item) => array(item.content).map((part) => {
-    const content = object3(part);
+    const content = object4(part);
     return content.type === "output_text" ? string(content.text) : content.type === "refusal" ? string(content.refusal) : "";
   }).join("")).join("");
 }
@@ -6016,17 +6036,17 @@ function emitRemainder(finalText, streamed, request2) {
 }
 function responsesJson(value2, request2, url2, streamed = "", progress = responseProgress(request2)) {
   inlineError(value2);
-  if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object3(value2.error).message) || `The provider response ${string(value2.status)}.`);
+  if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object4(value2.error).message) || `The provider response ${string(value2.status)}.`);
   const output2 = responseOutput(value2);
   const text3 = responseText(output2);
   const status2 = string(value2.status);
   if (status2 && status2 !== "completed" && status2 !== "incomplete") throw new HttpProviderError(`The provider returned a nonterminal response (${status2}).`);
   if (!Array.isArray(value2.output)) throw new HttpProviderError("The provider returned no Responses output array.");
-  const finishReason = status2 === "incomplete" ? string(object3(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
+  const finishReason = status2 === "incomplete" ? string(object4(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
   const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
   const items = value2.output;
   progress.summaries.batch(() => {
-    for (const [index, raw] of items.entries()) progress.record(object3(raw), index, true);
+    for (const [index, raw] of items.entries()) progress.record(object4(raw), index, true);
   });
   emitRemainder(text3, streamed, request2);
   return { text: text3, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value2.usage), providerMetadata: metadata(request2, url2, output2) };
@@ -6038,7 +6058,7 @@ async function responsesStream(events, request2, url2) {
   const { summaries } = progress;
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
-    const chunk = object3(parseJson(event.data));
+    const chunk = object4(parseJson(event.data));
     inlineError(chunk);
     const type = string(chunk.type) || event.event;
     if (type === "error") throw new HttpProviderError(string(chunk.message) || "The Responses API reported a stream error.", { code: string(chunk.code) || void 0 });
@@ -6062,11 +6082,11 @@ async function responsesStream(events, request2, url2) {
       const section = Number(chunk.summary_index ?? 0);
       if (type === "response.reasoning_summary_text.delta") summaries.delta(id2, section, string(chunk.delta));
       else if (type === "response.reasoning_summary_text.done") summaries.section(id2, section, string(chunk.text));
-      else if (object3(chunk.part).type === "summary_text") summaries.section(id2, section, string(object3(chunk.part).text));
+      else if (object4(chunk.part).type === "summary_text") summaries.section(id2, section, string(object4(chunk.part).text));
     } else if (type === "response.output_item.added" || type === "response.output_item.done") {
       const index = count4(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
-      const item = object3(chunk.item);
+      const item = object4(chunk.item);
       items.set(index, item);
       progress.record(item, index, type === "response.output_item.done");
     } else if (type === "response.function_call_arguments.delta") {
@@ -6079,7 +6099,7 @@ async function responsesStream(events, request2, url2) {
       const item = index === void 0 ? void 0 : items.get(index);
       if (item && typeof chunk.arguments === "string") item.arguments = chunk.arguments;
     } else if (type === "response.completed" || type === "response.incomplete") {
-      const response = object3(chunk.response);
+      const response = object4(chunk.response);
       if (!response.status) response.status = type === "response.completed" ? "completed" : "incomplete";
       if (!Array.isArray(response.output)) {
         const output2 = [];
@@ -6088,29 +6108,29 @@ async function responsesStream(events, request2, url2) {
       }
       return responsesJson(response, request2, url2, text3, progress);
     } else if (type === "response.failed") {
-      const response = object3(chunk.response);
-      throw new HttpProviderError(string(object3(response.error).message) || "The Responses API failed to complete the request.");
+      const response = object4(chunk.response);
+      throw new HttpProviderError(string(object4(response.error).message) || "The Responses API failed to complete the request.");
     }
   }
   throw new HttpProviderError("The Responses stream ended before a terminal response. Retry the request.");
 }
 function geminiChunk(value2, state, request2) {
   inlineError(value2);
-  const blocked = string(object3(value2.promptFeedback).blockReason);
+  const blocked = string(object4(value2.promptFeedback).blockReason);
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
   state.usage = geminiUsage(value2.usageMetadata) ?? state.usage;
-  const candidates = array(value2.candidates).map(object3);
+  const candidates = array(value2.candidates).map(object4);
   const candidate = candidates.find((item) => item.index === 0) ?? candidates[0];
   if (!candidate) return;
   const finishReason = string(candidate.finishReason);
   if (finishReason) state.finishReason = finishReason;
-  for (const raw of array(object3(candidate.content).parts)) {
-    const part = object3(raw);
+  for (const raw of array(object4(candidate.content).parts)) {
+    const part = object4(raw);
     if (part.thought === true) request2.onReasoningActivity?.();
     state.metadataBytes += Buffer.byteLength(JSON.stringify(part));
     if (state.metadataBytes > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
     state.parts.push(part);
-    const fn = object3(part.functionCall);
+    const fn = object4(part.functionCall);
     if (Object.keys(fn).length) {
       if (state.calls.length >= MAX_TOOL_CALLS) throw new HttpProviderError("Gemini returned too many tool calls in one turn.");
       const args = fn.args === void 0 ? {} : fn.args;
@@ -6132,14 +6152,14 @@ function finishGemini(state, request2, url2) {
 }
 function geminiJson(value2, request2, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
-  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object3(chunk), state, request2);
+  for (const chunk of Array.isArray(value2) ? value2 : [value2]) geminiChunk(object4(chunk), state, request2);
   return finishGemini(state, request2, url2);
 }
 async function geminiStream(events, request2, url2) {
   const state = { text: "", parts: [], calls: [], metadataBytes: 0 };
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
-    geminiChunk(object3(parseJson(event.data)), state, request2);
+    geminiChunk(object4(parseJson(event.data)), state, request2);
   }
   return finishGemini(state, request2, url2);
 }
@@ -8933,6 +8953,14 @@ async function nodeRuntime() {
     return { node, root: path10.basename(parent) === "bin" ? path10.dirname(parent) : parent };
   }
 }
+function unavailableExecutable() {
+  return {
+    ok: false,
+    output: "Comando non avviato. Eseguibile non disponibile nell\u2019ambiente autorizzato. Verifica il nome, il percorso o un\u2019alternativa disponibile.",
+    data: { notStarted: true, reason: "executable_unavailable" },
+    evidence: []
+  };
+}
 async function executablePath(executable2, root) {
   const runtime = await nodeRuntime();
   const candidates = path10.isAbsolute(executable2) ? [executable2] : executable2.includes("/") ? [path10.resolve(root, executable2)] : executable2 === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path10.delimiter).filter(path10.isAbsolute).map((folder) => path10.join(folder, executable2));
@@ -8949,7 +8977,6 @@ async function executablePath(executable2, root) {
     } catch {
     }
   }
-  throw new AppError(409, "COMMAND_EXECUTABLE", "Eseguibile non disponibile nei runtime installati o nel workspace autorizzato.");
 }
 var buildDirectories = /* @__PURE__ */ new Set(["node_modules", ".venv", "venv", ".next", "dist", "build"]);
 var privateHomeFiles = /* @__PURE__ */ new Set([".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".claude.json"]);
@@ -9008,6 +9035,8 @@ async function executeControlledCommand(request2, workspace, op) {
   const cwd = await workspace.resolve(op.cwd ?? ".");
   assert(!commandPrivatePath(cwd), 403, "COMMAND_DIRECTORY", "La directory contiene dati privati.");
   const root = workspace.root, executable2 = await executablePath(op.executable, root), handles = [];
+  request2.signal.throwIfAborted();
+  if (!executable2) return unavailableExecutable();
   try {
     for (const file of [root, cwd, executable2]) handles.push(await open3(file, constants5.O_RDONLY | constants5.O_NOFOLLOW | (file === executable2 ? 0 : constants5.O_DIRECTORY)));
     const [rootHandle, cwdHandle, exeHandle] = handles;
@@ -9931,7 +9960,7 @@ async function executeInfrastructure(request2, operation) {
   const { target, signal } = request2;
   signal.throwIfAborted();
   const policy = requireInfrastructureOperation(operation, target.infrastructure);
-  const binding = infrastructureAgreement(target);
+  const binding2 = infrastructureAgreement(target);
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   if (operation.kind === "inspect-infrastructure") {
     await request2.assertReadable?.();
@@ -9947,7 +9976,7 @@ async function executeInfrastructure(request2, operation) {
     }
     await request2.assertReadable?.();
     signal.throwIfAborted();
-    if (binding !== infrastructureAgreement(target)) throw new Error("Infrastructure policy changed during observation.");
+    if (binding2 !== infrastructureAgreement(target)) throw new Error("Infrastructure policy changed during observation.");
     return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), data);
   }
   if (!request2.recordProcess || !request2.assertWritable || !validOperationId(request2.operationId))
@@ -9959,7 +9988,7 @@ async function executeInfrastructure(request2, operation) {
   signal.throwIfAborted();
   if (allowed !== true) return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), void 0);
   await request2.assertWritable();
-  if (root !== await verifiedWorkspace(request2) || binding !== infrastructureAgreement(target) || !isDeepStrictEqual(approval2, restartApproval(request2, operation))) throw new Error("Service restart authorization changed.");
+  if (root !== await verifiedWorkspace(request2) || binding2 !== infrastructureAgreement(target) || !isDeepStrictEqual(approval2, restartApproval(request2, operation))) throw new Error("Service restart authorization changed.");
   signal.throwIfAborted();
   const service = policy.services[operation.resource];
   const argv = ["/usr/bin/systemctl", ...service.user ? ["--user"] : [], "--no-ask-password", "--no-pager", "restart", "--", service.unit];
@@ -10952,6 +10981,35 @@ ${rollbackHealth.output}`);
 
 // src/execution/remote.ts
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+
+// src/execution/infra-prerequisites.ts
+var prerequisites = {
+  ps_missing: "/usr/bin/ps",
+  docker_cli_missing: "/usr/bin/docker",
+  docker_socket_missing: "/var/run/docker.sock",
+  systemctl_missing: "/usr/bin/systemctl",
+  journalctl_missing: "/usr/bin/journalctl"
+};
+var observations = /* @__PURE__ */ new WeakMap();
+function binding(target) {
+  return JSON.stringify([
+    infrastructureAgreement(target),
+    target.sshHost,
+    target.sshPort,
+    target.remoteConfig,
+    target.remoteNode,
+    target.remoteRunner,
+    target.runnerGeneration,
+    target.resourceMachineId
+  ]);
+}
+function rememberPrerequisites(target, machine, missing2) {
+  observations.delete(target);
+  if (!target.infrastructure || target.kind !== "ssh" || typeof machine !== "string" || !machine || !Array.isArray(missing2) || missing2.length > Object.keys(prerequisites).length || !missing2.every((key2) => typeof key2 === "string" && Object.hasOwn(prerequisites, key2))) return;
+  observations.set(target, { machine, binding: binding(target), missing: [...missing2], expires: Date.now() + 6e4 });
+}
+
+// src/execution/remote.ts
 import { spawn as spawn5 } from "node:child_process";
 import { randomUUID as randomUUID7 } from "node:crypto";
 var MAX_FRAME = 2e6;
@@ -11002,6 +11060,7 @@ async function executeRemote(request2) {
   if (request2.operation.kind === "prepare" && request2.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
   if (request2.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
   const maxFrame = request2.operation.kind === "read-output" && request2.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+  let inventoryBinding, missing2;
   const result2 = await new Promise((resolve, reject) => {
     const child = spawn5("ssh", args, { shell: false, env: cleanEnvironment(), detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated = false;
@@ -11069,8 +11128,10 @@ async function executeRemote(request2) {
         else await request2.assertReadable?.();
         if (settled) return;
         if (infrastructure && infrastructureAgreement(request2.target) !== infrastructureBinding) throw new Error("Infrastructure policy changed before dispatch.");
+        if (request2.operation.kind === "attest-workspace" && request2.target.infrastructure && value2.capabilities.includes("infrastructure-inventory-v1"))
+          inventoryBinding = infrastructureAgreement(request2.target);
         dispatched = true;
-        child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request2.workspace ?? ".", operation: infrastructure ?? request2.operation }) + "\n");
+        child.stdin.write(JSON.stringify({ type: "start", protocol: 2, operationId, workspace: request2.workspace ?? ".", operation: infrastructure ?? request2.operation, inventoryBinding }) + "\n");
       } else if (value2.type === "approval") {
         if (!negotiated || !dispatched) throw new Error("Runner requested permission before protocol negotiation.");
         if (typeof value2.id !== "string" || value2.id.length > 200 || pending.has(value2.id) || pending.size > 8) throw new Error("Invalid remote approval correlation.");
@@ -11102,6 +11163,7 @@ async function executeRemote(request2) {
         const result3 = value2.result;
         if (!result3 || typeof result3.ok !== "boolean" || typeof result3.output !== "string" || !Array.isArray(result3.evidence)) throw new Error("Invalid remote execution result.");
         if (infrastructure) validateInfrastructureResult({ ...request2, operationId }, infrastructure, result3, restartApproved);
+        if (inventoryBinding) missing2 = value2.missing;
         done = result3;
         child.stdin.end();
       } else if (value2.type === "error") {
@@ -11143,6 +11205,11 @@ async function executeRemote(request2) {
   if (!isWorkspaceMutation(request2.operation.kind)) await request2.assertReadable?.();
   if (infrastructure?.kind === "inspect-infrastructure" && infrastructureAgreement(request2.target) !== infrastructureBinding)
     throw new Error("Infrastructure policy changed during observation.");
+  if (request2.operation.kind === "attest-workspace" && request2.target.infrastructure) {
+    const proof = result2.data;
+    const current = result2.ok && proof?.targetId === request2.target.id && inventoryBinding && inventoryBinding === infrastructureAgreement(request2.target);
+    rememberPrerequisites(request2.target, current ? proof?.machineIdentity : void 0, missing2);
+  }
   return result2;
 }
 
@@ -11517,8 +11584,8 @@ var InferenceLoadMonitor = class {
   observationSequence = /* @__PURE__ */ new WeakMap();
   pending = /* @__PURE__ */ new Map();
   slots = new Scheduler([{ id: "load-probes", label: "Load probes", nodeIds: [], capacity: 4 }]);
-  constructor(observations = /* @__PURE__ */ new Map()) {
-    this.observations = observations;
+  constructor(observations2 = /* @__PURE__ */ new Map()) {
+    this.observations = observations2;
   }
   /** A sample started before a local release cannot distinguish our finished
    * request from external work. Require a new read, never subtract a count. */
@@ -12555,14 +12622,14 @@ var RouteRouter = class {
     return candidate;
   }
   externalLoad(providerId, hardware) {
-    const observations = this.catalog.loadObservations;
+    const observations2 = this.catalog.loadObservations;
     let unknown;
     for (const configured of this.relatedLoadTargets(providerId, hardware)) {
       const probe = configured.loadProbe;
       if (!probe || configured.enabled === false) continue;
       const relatedGroups = this.catalog.config.resourceGroups.filter((group) => configured.resourceGroupIds.includes(group.id) || group.nodeIds.some((node) => configured.nodeIds.includes(node))).map((group) => group.id);
       const shared = hardware.filter((group) => relatedGroups.includes(group));
-      const load = currentLoad(observations?.get(configured.id), probe);
+      const load = currentLoad(observations2?.get(configured.id), probe);
       if (load?.status !== "stale" && (load?.uncertainRequests ?? 0) > 0) return { code: "NODE_QUARANTINED", status: "unavailable", load, reason: "Il nodo conserva un\u2019operazione incerta: riconcilia l\u2019esito prima di ammettere nuove richieste o cambiare modello." };
       if (this.catalog.loadMonitor.needsReconciliation(configured.id)) {
         unknown ??= { code: "LOAD_UNAVAILABLE", status: "unavailable", load, reason: "La precedente prenotazione \xE8 terminata; serve una lettura aggiornata del carico prima della nuova ammissione." };
@@ -13750,7 +13817,7 @@ var Catalog = class {
 
 // src/gateway-migration.ts
 import { readFileSync as readFileSync2, statSync } from "node:fs";
-function object4(value2) {
+function object5(value2) {
   assert(value2 !== null && typeof value2 === "object" && !Array.isArray(value2), 400, "GATEWAY_IMPORT", "Formato JSON dell\u2019importazione non valido.");
   return value2;
 }
@@ -13759,7 +13826,7 @@ function read(path24, kind) {
     const file = statSync(path24);
     assert(file.isFile() && file.size <= 16 * 1024 * 1024, 400, "GATEWAY_IMPORT", "File di importazione non valido.");
     const raw = readFileSync2(path24, "utf8");
-    return { data: object4(JSON.parse(raw)), digest: hash(raw) };
+    return { data: object5(JSON.parse(raw)), digest: hash(raw) };
   } catch {
     throw new AppError(400, "GATEWAY_IMPORT", `File ${kind} non leggibile o non valido.`);
   }
@@ -13775,7 +13842,7 @@ function assignments(data) {
     assert(Array.isArray(data.keys), 400, "GATEWAY_IMPORT", "Lista delle chiavi legacy non valida.");
     for (const value2 of data.keys) keys.set(hash(token(value2)), void 0);
   }
-  const owners = data.users === void 0 ? Object.fromEntries(Object.entries(data).filter(([field]) => field !== "keys" && field !== "ip_map")) : object4(data.users);
+  const owners = data.users === void 0 ? Object.fromEntries(Object.entries(data).filter(([field]) => field !== "keys" && field !== "ip_map")) : object5(data.users);
   const add = (value2, owner) => {
     assert(owner.trim().length > 0 && owner.length <= 200 && !/[\x00-\x1f\x7f]/.test(owner), 400, "GATEWAY_IMPORT", "Proprietario legacy non valido.");
     const digest2 = hash(token(value2)), existing = keys.get(digest2);
@@ -13785,7 +13852,7 @@ function assignments(data) {
   for (const [key2, entry] of Object.entries(owners)) {
     if (typeof entry === "string") add(key2, entry);
     else {
-      const account = object4(entry);
+      const account = object5(entry);
       if (account.key !== void 0) add(account.key, key2);
       if (account.keys !== void 0) {
         assert(Array.isArray(account.keys), 400, "GATEWAY_IMPORT", "Lista delle chiavi di un proprietario non valida.");
@@ -13796,12 +13863,12 @@ function assignments(data) {
   return keys;
 }
 function counts(data, fields2) {
-  const source = data === void 0 ? {} : object4(data);
+  const source = data === void 0 ? {} : object5(data);
   return Object.fromEntries(fields2.flatMap((field) => Number.isSafeInteger(source[field]) && Number(source[field]) >= 0 ? [[field, Number(source[field])]] : []));
 }
 function usage2(data) {
   const totals = counts(data.totals, ["total_tokens", "total_requests", "deepseek_tokens", "qwen_tokens"]);
-  const daily = object4(data.daily_tokens ?? {});
+  const daily = object5(data.daily_tokens ?? {});
   const days = Object.fromEntries(Object.keys(daily).sort().flatMap((day) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
     const date2 = /* @__PURE__ */ new Date(day + "T00:00:00Z");
@@ -13883,7 +13950,7 @@ var MAX_BODY = 12 * 1024 * 1024;
 var MAX_MESSAGES = 4096;
 var MAX_CONVERSATIONS = 512;
 var EPOCH = "1970-01-01T00:00:00.000Z";
-var object5 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+var object6 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var finite = (value2) => typeof value2 === "number" && Number.isFinite(value2) && value2 >= 0 ? value2 : void 0;
 var count5 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : void 0;
 function date(value2, fallback) {
@@ -13893,7 +13960,7 @@ function label2(value2, fallback, max = 200) {
   return typeof value2 === "string" && value2.trim() ? value2.replace(/[\x00-\x1f\x7f]/g, "").slice(0, max) : fallback;
 }
 function legacyMetrics(value2) {
-  const data = object5(value2), usage3 = object5(data.usage), timing = object5(data.timing), context = object5(data.context), sources = object5(data.sources);
+  const data = object6(value2), usage3 = object6(data.usage), timing = object6(data.timing), context = object6(data.context), sources = object6(data.sources);
   const result2 = { source: "legacy-reported" };
   const copy = (key2, value3, integer3 = false) => {
     const n = integer3 ? count5(value3) : finite(value3);
@@ -13918,7 +13985,7 @@ function text2(value2) {
   if (typeof value2 === "string") return value2;
   if (!Array.isArray(value2) || value2.length > MAX_MESSAGES) return "";
   return value2.flatMap((part) => {
-    const item = object5(part);
+    const item = object6(part);
     return [void 0, "text", "input_text", "output_text"].includes(item.type) && typeof item.text === "string" ? [item.text] : [];
   }).join("\n");
 }
@@ -13942,7 +14009,7 @@ function normalize(data, key2, updated, active, owner, projectId) {
   const messages = [];
   let bytes = 0;
   for (let index = 0; index < data.messages.length; index++) {
-    const item = object5(data.messages[index]), originalRole = item.role;
+    const item = object6(data.messages[index]), originalRole = item.role;
     if (!["user", "assistant", "system", "tool"].includes(String(originalRole))) {
       warning("unsupported_message");
       continue;
@@ -14019,8 +14086,8 @@ function importLegacy(options) {
       let normalized;
       try {
         const parsed = JSON.parse(row.body);
-        assert(Object.keys(object5(parsed)).length, 400, "LEGACY_RECORD", "JSON conversazione non valido.");
-        normalized = normalize(object5(parsed), stableKey, row.updated_at, row.active_turn !== null, actualOwner, projectId);
+        assert(Object.keys(object6(parsed)).length, 400, "LEGACY_RECORD", "JSON conversazione non valido.");
+        normalized = normalize(object6(parsed), stableKey, row.updated_at, row.active_turn !== null, actualOwner, projectId);
       } catch {
         result2.skipped++;
         addWarning("invalid_records");

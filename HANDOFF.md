@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Strumenti e prerequisiti della macchina**
+
+Il candidato `c2673e503589` dai sorgenti `1f322ee88703` ha superato 1722 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-capabilities-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La chat usa i prerequisiti osservati dal runner per proporre controlli disponibili sulla macchina. Se manca un comando, cerca un’alternativa autorizzata. Le letture rifiutate lasciano visibili i risultati validi. I comandi riconosciuti come installazioni di sistema su Questo PC richiedono conferma anche in Automatica. Uno script può nascondere l’installazione.
+
+Le prove con dati sintetici comprendono un turno di 28 azioni in Chromium e VS Code e un turno di 21 azioni con un parametro di ricerca alternativo e un percorso respinto prima dell’invio al runner. I test dei provider cloud usano risposte simulate.
+
 **14 dicembre 2026 · Letture nei turni lunghi**
 
 Il candidato `b6bc47d70b3e` dai sorgenti `08e8a604d368` ha superato 1699 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-long-reads-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Un errore di ricerca facoltativa resta nei passaggi. Se le verifiche richieste s
 
 Le prove comparative hanno raggiunto 65 azioni con modelli simulati e filesystem di prova. In una verifica distinta con 28 azioni proposte da uno script, Gufo ha generato la risposta finale dal dato letto nell’ultima azione.
 
-Il runtime `b6bc47d70b3e` è attivo sul coordinatore. Aggiornato un solo runner SSH, verificando identità, configurazione, RPC e disco. Il runner ha segnalato che il comando Docker è assente. Gli altri server sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `b6bc47d70b3e` era attivo sul coordinatore. Aggiornato un solo runner SSH, verificando identità, configurazione, RPC e disco. Il runner ha segnalato che il comando Docker è assente. Gli altri server sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nel test con 28 azioni, la risposta e il dettaglio del passo 20 restano disponibili anche dopo il ricaricamento. Il collaudo desktop usa dati di prova. In una prova separata con il server aggiornato e dati sintetici, Gufo ha chiesto una lettura valida dopo la ricerca respinta al passo 20 e ha riportato il codice di controllo del file.
 

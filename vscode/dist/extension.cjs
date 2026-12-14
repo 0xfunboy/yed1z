@@ -1955,6 +1955,14 @@ async function nodeRuntime() {
     return { node, root: import_node_path5.default.basename(parent) === "bin" ? import_node_path5.default.dirname(parent) : parent };
   }
 }
+function unavailableExecutable() {
+  return {
+    ok: false,
+    output: "Comando non avviato. Eseguibile non disponibile nell\u2019ambiente autorizzato. Verifica il nome, il percorso o un\u2019alternativa disponibile.",
+    data: { notStarted: true, reason: "executable_unavailable" },
+    evidence: []
+  };
+}
 async function executablePath(executable, root) {
   const runtime = await nodeRuntime();
   const candidates = import_node_path5.default.isAbsolute(executable) ? [executable] : executable.includes("/") ? [import_node_path5.default.resolve(root, executable)] : executable === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(import_node_path5.default.delimiter).filter(import_node_path5.default.isAbsolute).map((folder) => import_node_path5.default.join(folder, executable));
@@ -1971,7 +1979,6 @@ async function executablePath(executable, root) {
     } catch {
     }
   }
-  throw new AppError(409, "COMMAND_EXECUTABLE", "Eseguibile non disponibile nei runtime installati o nel workspace autorizzato.");
 }
 var buildDirectories = /* @__PURE__ */ new Set(["node_modules", ".venv", "venv", ".next", "dist", "build"]);
 var privateHomeFiles = /* @__PURE__ */ new Set([".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".claude.json"]);
@@ -2030,6 +2037,8 @@ async function executeControlledCommand(request2, workspace5, op) {
   const cwd = await workspace5.resolve(op.cwd ?? ".");
   assert(!commandPrivatePath(cwd), 403, "COMMAND_DIRECTORY", "La directory contiene dati privati.");
   const root = workspace5.root, executable = await executablePath(op.executable, root), handles = [];
+  request2.signal.throwIfAborted();
+  if (!executable) return unavailableExecutable();
   try {
     for (const file of [root, cwd, executable]) handles.push(await (0, import_promises5.open)(file, import_node_fs3.constants.O_RDONLY | import_node_fs3.constants.O_NOFOLLOW | (file === executable ? 0 : import_node_fs3.constants.O_DIRECTORY)));
     const [rootHandle, cwdHandle, exeHandle] = handles;
@@ -4150,7 +4159,6 @@ async function resolveExecutable(name, cwd, shell) {
     const file = await executableFile(candidate);
     if (file) return file;
   }
-  throw new AppError(409, "COMMAND_EXECUTABLE", "Eseguibile non trovato sul computer che ospita VS Code. Per un comando interno usa la shell indicata.");
 }
 async function stopGroup(pid) {
   try {
@@ -4289,6 +4297,8 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
       "La directory di lavoro non \xE8 valida."
     );
     const file2 = await resolveExecutable(op.executable, cwd2, shell);
+    signal.throwIfAborted();
+    if (!file2) return;
     const identity = sha256(JSON.stringify([
       directoryIdentity(await (0, import_promises17.lstat)(root2)),
       directoryIdentity(folder),
@@ -4299,6 +4309,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
     return { root: root2, cwd: cwd2, file: file2, identity };
   };
   const plan = await inspect2();
+  if (!plan) return unavailableExecutable();
   const { root, cwd, file } = plan;
   await guard2?.(file);
   const scriptFlag = args.findIndex((arg) => /^-(?:Command|c)$/iu.test(arg));
@@ -4351,7 +4362,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
   const recheck = async () => {
     const current = await inspect2();
     assert(
-      current.identity === plan.identity && current.root === root && current.cwd === cwd && current.file === file,
+      current && current.identity === plan.identity && current.root === root && current.cwd === cwd && current.file === file,
       409,
       "WORKSPACE_CHANGED",
       "La destinazione o l\u2019eseguibile \xE8 cambiato dopo l\u2019approvazione."

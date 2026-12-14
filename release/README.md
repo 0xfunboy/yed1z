@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Strumenti e prerequisiti della macchina](evidence/yed1z-capabilities-2026-12-14/validation.json) | Verifiche disponibili sul server, alternative autorizzate e conferma delle installazioni di sistema riconosciute. |
 | [Letture nei turni lunghi](evidence/yed1z-long-reads-2026-12-14/validation.json) | Risposte dopo ricerche facoltative fallite, prove obbligatorie e disponibilità di Docker. |
 | [Tempo di risposta della chat](evidence/yed1z-first-reply-2026-12-14/validation.json) | Primo testo visibile, cronologia ed eventi in Web e VS Code. |
 | [Fonti web locali e invio dei messaggi](evidence/yed1z-local-web-speed-2026-12-14/validation.json) | Selettori di pagina, fonti alternative e invio della chat in Web e VS Code. |
