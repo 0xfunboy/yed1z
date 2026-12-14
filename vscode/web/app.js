@@ -8391,12 +8391,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       node.append(details);
       return node;
     }
-    async function load(append) {
+    async function load(append2) {
       const token = ++serial;
       try {
-        const result2 = await api.request("GET", path + (append && next ? "?before=" + next : ""));
+        const result2 = await api.request("GET", path + (append2 && next ? "?before=" + next : ""));
         if (token !== serial) return;
-        if (!append) cards.replaceChildren();
+        if (!append2) cards.replaceChildren();
         cards.append(...result2.items.map(card));
         next = result2.nextCursor;
         more.hidden = !next;
@@ -9089,15 +9089,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.detail.replaceChildren(el("h3", "", say("Discussioni e attivit\xE0", "Discussions and activity")), el("p", "fine-print", say("Apri un thread per leggere i passaggi pubblicati, discutere con i developer o seguire le attivit\xE0.", "Open a thread to read published handoffs, discuss with developers or follow the work.")));
     }
-    async loadIndex(append) {
-      if (!this.active || append && !this.next) return;
-      const gen = ++this.indexGeneration, { el, say, button } = this.ui, cursor = append ? this.next : null;
+    async loadIndex(append2) {
+      if (!this.active || append2 && !this.next) return;
+      const gen = ++this.indexGeneration, { el, say, button } = this.ui, cursor = append2 ? this.next : null;
       this.more.disabled = true;
       if (!this.rows.length) this.status.textContent = say("Caricamento\u2026", "Loading\u2026");
       try {
         const page = await this.api.request("GET", this.base + "?limit=30" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
         if (!this.active || gen !== this.indexGeneration) return;
-        this.rows = append ? [...new Map([...this.rows, ...page.items].map((row) => [row.id, row])).values()] : page.items;
+        this.rows = append2 ? [...new Map([...this.rows, ...page.items].map((row) => [row.id, row])).values()] : page.items;
         this.next = page.nextCursor;
         this.more.hidden = !this.next;
         this.drawIndex();
@@ -12672,7 +12672,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         select.addEventListener("change", () => {
           void load(selectedServer().rootPath);
         });
-        async function load(absolutePath, append = false) {
+        async function load(absolutePath, append2 = false) {
           if (picker.chatRoot && (!absolutePath || absolutePath !== picker.chatRoot && !absolutePath.startsWith(picker.chatRoot.replace(/\/$/, "") + "/") || absolutePath.split("/").includes(".."))) {
             feedback.replaceChildren();
             error(feedback, new Error(t("Scegli una cartella nel progetto.", "Choose a folder inside the project.")));
@@ -12682,15 +12682,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const connecting = picker.connect && server.kind === "ssh" && connected !== server.id;
           path.disabled = go.disabled = choose.disabled = createFolder.disabled = true;
           feedback.replaceChildren();
-          if (!append) listing = void 0;
-          if (!append) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
+          if (!append2) listing = void 0;
+          if (!append2) explorer.replaceChildren(el("p", connecting ? t("Connessione SSH in corso\u2026", "Connecting over SSH\u2026") : t("Lettura cartella\u2026", "Reading folder\u2026"), "wb-help"));
           try {
             if (connecting) {
               const proof = await api.request("POST", base + "/verify", picker.browse && absolutePath ? { path: absolutePath } : {});
               if (!absolutePath || absolutePath === server.rootPath) absolutePath = proof.path;
             }
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
-            const result2 = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
+            const result2 = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append2 && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
@@ -12698,7 +12698,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               info(feedback, t(`Connesso via SSH \xB7 ${label2}`, `Connected via SSH \xB7 ${label2}`));
             }
             if (result2.serverId && result2.serverId !== server.id) throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
-            listing = { ...result2, serverId: server.id, entries: append && listing ? [...listing.entries, ...result2.entries] : result2.entries };
+            listing = { ...result2, serverId: server.id, entries: append2 && listing ? [...listing.entries, ...result2.entries] : result2.entries };
             path.value = listing.path;
             explorer.replaceChildren();
             const tree = el("div", void 0, "wb-file-tree");
@@ -13304,22 +13304,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function blocks(ui, text) {
     return Array.from(renderMarkdown(ui.document, text).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
   }
-  function standalone(ui, text, append) {
+  function standalone(ui, text, append2) {
     let heading;
     function put(block) {
       const content2 = block.tagName === "LI" ? Array.from(block.childNodes) : [block];
-      append(heading ? [heading, ...content2] : content2);
+      append2(heading ? [heading, ...content2] : content2);
       heading = void 0;
     }
     for (const block of blocks(ui, text)) {
       if (block.matches("h2,h3,h4,h5,h6") || block.matches("p") && block.childNodes.length === 1 && block.firstElementChild?.matches("strong")) {
-        if (heading) append([heading]);
+        if (heading) append2([heading]);
         heading = block;
       } else if (block.matches("ol,ul")) {
         for (const item of Array.from(block.children)) put(item);
       } else put(block);
     }
-    if (heading) append([heading]);
+    if (heading) append2([heading]);
   }
   function stepList(ui, progress) {
     const list = ui.el("ol", "trace-summary");
@@ -14194,6 +14194,113 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
+  // web/chat/live-answer.ts
+  function append(message, frame, previews) {
+    const { offset, delta, data } = frame;
+    if (data.discardPreview === true) {
+      if (!previews.delete(message)) return "ignored";
+      message.text = "";
+      return "full";
+    }
+    if (data.committed === true) {
+      previews.delete(message);
+      message.text = "";
+    }
+    if (offset > message.text.length) return "gap";
+    const overlap = message.text.length - offset;
+    if (overlap >= delta.length || overlap && message.text.slice(offset) !== delta.slice(0, overlap)) return "ignored";
+    const { routeId, routingNotice } = data;
+    const inference = data.inference;
+    const textOnly = message.status === "streaming" && !!message.text.trim() && routeId === void 0 && !inference && !routingNotice;
+    if (data.preview === true) previews.add(message);
+    message.text += delta.slice(overlap);
+    if (typeof routeId === "string") message.routeId = routeId;
+    if (routingNotice === "cloud-quota-local" || routingNotice === "cloud-quota-alternative") {
+      message.routingNotice = routingNotice;
+      message.reasoningEffort = void 0;
+    }
+    if (inference && typeof inference.providerLabel === "string" && typeof inference.modelLabel === "string" && ["local", "cloud", "endpoint"].includes(inference.origin)) message.inference = inference;
+    message.status = "streaming";
+    return textOnly ? "text" : "full";
+  }
+  var LiveAnswers = class {
+    previews = /* @__PURE__ */ new WeakSet();
+    waiting = /* @__PURE__ */ new Map();
+    clear() {
+      this.waiting.clear();
+      this.previews = /* @__PURE__ */ new WeakSet();
+    }
+    forget(chat, state) {
+      for (const [id, entry] of this.waiting) {
+        if (chat.messages.some((message) => message.id === id) || state?.runs.some((run) => run.id === entry.runId && run.conversationId === chat.id)) this.waiting.delete(id);
+      }
+    }
+    pending(id) {
+      return this.waiting.has(id);
+    }
+    needsPage(chat) {
+      return !!this.waiting.size && chat.messages.some((message) => this.waiting.has(message.id));
+    }
+    receive(state, event) {
+      const data = event.data;
+      if (!data || event.ownerId && event.ownerId !== state.user.id) return;
+      const { messageId, delta, offset } = data;
+      if (typeof messageId !== "string" || typeof delta !== "string" || !delta && data.discardPreview !== true || offset !== void 0 && (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0)) return;
+      const { projectId, runId } = event;
+      const replace = data.discardPreview === true || data.committed === true;
+      if ((replace || data.preview === true) && (!runId || !projectId || offset === void 0 || replace && offset !== 0)) return;
+      let pending = this.waiting.get(messageId);
+      if (pending && (pending.runId !== runId || pending.projectId !== projectId)) return;
+      if (replace) {
+        this.waiting.delete(messageId);
+        pending = void 0;
+      }
+      for (const chat of state.conversations) {
+        const message = chat.messages.findLast((item) => item.id === messageId);
+        if (!message) continue;
+        if (chat.ownerId !== state.user.id || projectId && chat.projectId !== projectId) return;
+        if (runId && message.status !== "streaming") return;
+        if (message.role !== "assistant" || runId && message.runId !== runId || message.status && message.status !== "streaming") return;
+        const result2 = append(message, { offset: offset ?? message.text.length, delta, data }, this.previews);
+        if (result2 === "ignored") return;
+        if (result2 !== "gap") {
+          if (pending) this.drain(message, pending);
+          return { chatId: chat.id, message, textOnly: !pending && result2 === "text" };
+        }
+        break;
+      }
+      if (data.discardPreview === true) return;
+      if (offset === void 0 || !projectId || !runId) return "refresh";
+      if (!state.projects.some((project) => project.id === projectId)) return;
+      const entry = pending ?? { runId, projectId, frames: [], size: 0, since: Date.now() };
+      if (entry.frames.length >= 1024 || entry.size + delta.length > 256 * 1024) return "refresh";
+      if (!pending && this.waiting.size >= 8) this.waiting.delete(this.waiting.keys().next().value);
+      entry.frames.push({ offset, delta, data });
+      entry.size += delta.length;
+      this.waiting.set(messageId, entry);
+      if (!pending) return "refresh";
+    }
+    reconcile(state) {
+      for (const [id, pending] of this.waiting) {
+        if (Date.now() - pending.since > 6e4 || !state.projects.some((project) => project.id === pending.projectId)) {
+          this.waiting.delete(id);
+          continue;
+        }
+        const run = state.runs.find((item) => item.id === pending.runId && item.projectId === pending.projectId && item.ownerId === state.user.id);
+        const chat = state.conversations.find((item) => item.id === run?.conversationId && item.ownerId === state.user.id && item.projectId === pending.projectId);
+        const message = chat?.messages.findLast((item) => item.id === id);
+        if (message?.runId === pending.runId && message.status === "streaming" && message.role === "assistant") this.drain(message, pending);
+        else if (message || run && !chat) this.waiting.delete(id);
+      }
+    }
+    drain(message, pending) {
+      pending.frames.sort((a, b) => a.offset - b.offset);
+      pending.frames = pending.frames.filter((frame) => append(message, frame, this.previews) === "gap");
+      pending.size = pending.frames.reduce((size, frame) => size + frame.delta.length, 0);
+      if (!pending.frames.length) this.waiting.delete(message.id);
+    }
+  };
+
   // web/chat/history-window.ts
   function mergeWindows(older, current) {
     if (!older.messageWindow || !current.messageWindow || !older.messages.length || !current.messages.length) return;
@@ -14221,13 +14328,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.api = api;
       this.context = context;
     }
-    adopt(next, previous) {
+    adopt(next, previous, reload = false) {
       if (!next.messageWindow || !previous?.messageWindow || next.ownerId !== previous.ownerId || next.projectId !== previous.projectId) return;
       if ((next.historyRevision ?? 0) !== (previous.historyRevision ?? 0)) {
         this.forget(next.id);
         return;
       }
-      if (previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
+      if (!reload && previous.updatedAt === next.updatedAt && previous.messageWindow.total === next.messageWindow.total) {
         next.messages = previous.messages;
         next.messageWindow = previous.messageWindow;
       } else if (previous.messages.length && previous.messageWindow.total <= next.messageWindow.total) {
@@ -15028,7 +15135,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       send.disabled = !options.canSend() || sending;
       form.hidden = !options.canSend();
     }
-    async function refresh(force = false, append = false) {
+    async function refresh(force = false, append2 = false) {
       if (!options.current() || loading || !force && Date.now() - lastLoaded < 2e3) {
         render();
         return;
@@ -15037,7 +15144,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const attempt = ++serial;
       status.textContent = en ? "Loading discussion\u2026" : "Caricamento discussione\u2026";
       try {
-        const page = await api.request("GET", endpoint + (append && nextCursor ? "?cursor=" + encodeURIComponent(nextCursor) : ""));
+        const page = await api.request("GET", endpoint + (append2 && nextCursor ? "?cursor=" + encodeURIComponent(nextCursor) : ""));
         if (!options.current() || attempt !== serial) return;
         messages2 = [...new Map([...messages2, ...page.items].map((message) => [message.id, message])).values()];
         nextCursor = page.nextCursor;
@@ -15556,6 +15663,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     identityEpoch = 0;
     composerShortcuts;
     conversationHistory;
+    liveAnswers = new LiveAnswers();
     messageHistory;
     workbench;
     conversationPages = /* @__PURE__ */ new Map();
@@ -16768,7 +16876,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
           for (const summary of data.conversations) {
             const previous = previousThreads.find((chat) => chat.id === summary.id);
-            this.messageHistory.adopt(summary, previous);
+            this.messageHistory.adopt(summary, previous, previous && this.liveAnswers.needsPage(previous));
           }
           if (data.chatArchive && previousUser === data.user.id) {
             const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map((chat) => chat.id));
@@ -16883,6 +16991,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             });
           }
           if (this.disposed || epoch !== this.identityEpoch) return;
+          this.liveAnswers.reconcile(data);
           if (!this.choosingHome && (previousUser !== data.user.id || previousDraft !== this.routingKey && !removedSelection)) this.restoreDraft();
           if (this.selectedAttachments.length && !this.sending) {
             this.selectedAttachments = this.draftAttachments(this.selectedAttachments.map((item) => item.id));
@@ -17360,15 +17469,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (view === "control") this.setTeamDrawer(run.mode === "mission");
       else focusJourney();
     }
-    scheduleRefresh() {
-      if (this.refreshTimer || this.disposed) return;
+    scheduleRefresh(immediate = false) {
+      if (this.disposed || this.refreshTimer && !immediate) return;
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
       const epoch = this.identityEpoch;
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = void 0;
         void Promise.resolve(this.loading).then(() => {
           if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
         });
-      }, 250);
+      }, immediate ? 0 : 250);
     }
     onEvent(event) {
       if (event.type === "run.grants_changed" && event.runId) {
@@ -17445,36 +17555,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.events.length > 300) this.events.splice(0, this.events.length - 300);
       }
       if (event.type === "message.delta" && event.data && this.data) {
-        const { messageId, delta, offset, routeId, routingNotice } = event.data;
-        const inference = event.data.inference;
-        if (typeof messageId === "string" && typeof delta === "string") {
-          let found = false;
-          for (const conversation of this.data.conversations) {
-            const message = conversation.messages.findLast((item) => item.id === messageId);
-            if (message) {
-              found = true;
-              const textOnly = message.status === "streaming" && message.role === "assistant" && !!message.text.trim() && routeId === void 0 && !inference && !routingNotice;
-              if (typeof offset === "number" && Number.isSafeInteger(offset)) {
-                if (offset > message.text.length) {
-                  this.scheduleRefresh();
-                  break;
-                }
-                if (offset + delta.length <= message.text.length) break;
-                message.text += delta.slice(message.text.length - offset);
-              } else message.text += delta;
-              if (typeof routeId === "string") message.routeId = routeId;
-              if (routingNotice === "cloud-quota-local" || routingNotice === "cloud-quota-alternative") {
-                message.routingNotice = routingNotice;
-                message.reasoningEffort = void 0;
-              }
-              if (inference && typeof inference.providerLabel === "string" && typeof inference.modelLabel === "string" && ["local", "cloud", "endpoint"].includes(inference.origin)) message.inference = inference;
-              message.status = "streaming";
-              if (conversation.id === this.conversationId) this.paintStream(textOnly ? message : "full");
-              break;
-            }
-          }
-          if (!found) this.scheduleRefresh();
-        }
+        const result2 = this.liveAnswers.receive(this.data, event);
+        if (result2 === "refresh") {
+          const id = event.data.messageId, epoch = this.identityEpoch;
+          if (this.loading && typeof id === "string") {
+            void this.loading.then(() => {
+              if (epoch === this.identityEpoch && this.liveAnswers.pending(id)) this.scheduleRefresh();
+            }, () => {
+            });
+          } else this.scheduleRefresh();
+        } else if (result2?.chatId === this.conversationId) this.paintStream(result2.textOnly ? result2.message : "full");
+      } else if (event.type === "task.reasoning_started" && event.runId && event.taskId && this.conversation?.messages.some((message) => message.runId === event.runId && message.status === "streaming") && this.data?.runs.find((run) => run.id === event.runId)?.tasks.some((task) => task.id === event.taskId)) {
+        this.paintStream("full");
+      } else if (event.type === "run.updated" && event.runId && event.runId === this.openChat?.id && typeof event.data?.status === "string" && closedRunStatuses.has(event.data.status)) {
+        this.scheduleRefresh(true);
       } else if (event.type === "task.delta" && event.taskId && typeof event.data?.delta === "string") {
         const progress = this.taskProgress.get(event.taskId) ?? { text: "", cursor: 0, incomplete: false };
         const offset = typeof event.data.offset === "number" ? event.data.offset : progress.cursor;
@@ -18222,13 +18316,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
     }
-    async loadConversationPage(append = false, refresh = false) {
+    async loadConversationPage(append2 = false, refresh = false) {
       const serverId = this.threadServerId;
       if (!serverId && this.serverConversationMode()) return;
       if (!this.data || this.data.user.id === "guest" || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
       const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
       let page = this.conversationPages.get(key);
-      if (page?.loading || !append && page && !refresh || append && page && !page.nextCursor && !page.error) return;
+      if (page?.loading || !append2 && page && !refresh || append2 && page && !page.nextCursor && !page.error) return;
       page ??= { items: [], nextCursor: null, total: 0, loading: false };
       this.conversationPages.set(key, page);
       page.loading = true;
@@ -18239,7 +18333,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const archived = !!serverId && this.historyArchived;
       if (archived) params.set("archived", "1");
       if (query) params.set("q", query);
-      if (append && page.nextCursor) params.set("cursor", page.nextCursor);
+      if (append2 && page.nextCursor) params.set("cursor", page.nextCursor);
       this.renderHistory(false);
       try {
         const path = serverId ? "/api/workbench/servers/" + encodeURIComponent(serverId) + "/conversations" : "/api/conversations";
@@ -18254,7 +18348,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const origin = this.archiveServer(this.data.projects.find((project) => project.id === chat.projectId));
           return origin && origins?.includes(origin);
         });
-        page.items = [...new Map([...append ? page.items : [], ...items].map((chat) => [chat.id, chat])).values()];
+        page.items = [...new Map([...append2 ? page.items : [], ...items].map((chat) => [chat.id, chat])).values()];
         page.nextCursor = result2.nextCursor ?? null;
         page.total = result2.total;
         for (const summary of items) {
@@ -18334,6 +18428,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderAttachments();
       }
       this.messageHistory.forget(conversation.id);
+      this.liveAnswers.forget(conversation, this.data);
       for (const page of this.conversationPages.values()) page.items = page.items.filter((item) => item.id !== conversation.id);
       this.forgetDraft(conversation.projectId + "/" + conversation.id);
       if (this.deliveryState?.conversationId === conversation.id) this.deliveryState = void 0;
@@ -18709,6 +18804,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         const current = await this.messageHistory.read(chat);
         if (current && this.conversation === current) {
+          if (this.data) this.liveAnswers.reconcile(this.data);
           this.messageLimit = Math.max(this.messageLimit, current.messages.length);
           this.renderMessages();
         }
@@ -21805,15 +21901,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const start = Math.max(0, end - limit);
         hasUnlisted = start > 0;
         const options = [];
-        const append = (message, i) => {
+        const append2 = (message, i) => {
           const option = this.el("option", "", `#${numberAt(i)} \xB7 ${role(message)} \xB7 ${excerpt(message, 75)}`);
           option.value = message.id;
           options.push(option);
         };
-        for (let i = end - 1; i >= start; i--) append(snapshot.messages[i], i);
+        for (let i = end - 1; i >= start; i--) append2(snapshot.messages[i], i);
         if (selected) {
           const i = snapshot.messages.findIndex((message) => message.id === selected);
-          if (i >= 0 && i < start) append(snapshot.messages[i], i);
+          if (i >= 0 && i < start) append2(snapshot.messages[i], i);
         }
         anchor.replaceChildren(...options);
         prepareSelectLabel(anchor);
@@ -23527,6 +23623,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.desktopChoice = void 0;
       this.identityEpoch++;
       this.messageHistory.clear();
+      this.liveAnswers.clear();
       this.deliveryState = void 0;
       this.renderedMessages.clear();
       this.pendingReply = void 0;
@@ -26812,6 +26909,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     dispose() {
       this.disposed = true;
       this.messageHistory.clear();
+      this.liveAnswers.clear();
       this.renderedMessages.clear();
       this.clearTeamJourney();
       this.conversationHistory.clear();

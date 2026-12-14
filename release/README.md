@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Tempo di risposta della chat](evidence/yed1z-first-reply-2026-12-14/validation.json) | Primo testo visibile, cronologia ed eventi in Web e VS Code. |
 | [Fonti web locali e invio dei messaggi](evidence/yed1z-local-web-speed-2026-12-14/validation.json) | Selettori di pagina, fonti alternative e invio della chat in Web e VS Code. |
 | [Formattazione dei risultati web](evidence/yed1z-web-results-2026-12-14/validation.json) | Sintesi, tabelle, elenchi e fonti della ricerca in Web e VS Code. |
 | [Continuità dei turni e output registrato](evidence/yed1z-tool-continuity-2026-12-14/validation.json) | Recupero delle risposte malformate e verifica del testo aggiuntivo prima di offrire l’espansione. |

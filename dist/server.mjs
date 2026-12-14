@@ -19288,6 +19288,13 @@ function hasRunDelegates(store, run2) {
   return access5(store, run2).grants.length > 0;
 }
 function canRunAccess(store, actor, run2, capability) {
+  return checkAccess(store, actor, run2, capability, run2.mode, () => !run2.infrastructurePrivate);
+}
+function canViewRunStream(store, actor, runId) {
+  const run2 = store.runIdentity(runId);
+  return !!run2 && checkAccess(store, actor, run2, "view", void 0, () => store.runAllowsDelegation(run2.id));
+}
+function checkAccess(store, actor, run2, capability, mode, allowsDelegation) {
   const user = store.get("user", actor.id);
   if (!user || user.id === "guest") return false;
   let project;
@@ -19297,11 +19304,11 @@ function canRunAccess(store, actor, run2, capability) {
     return false;
   }
   if (capability !== "view" && user.role === "viewer") return false;
-  if ((capability === "approve" || capability === "release" || capability === "steer" && run2.mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
+  if ((capability === "approve" || capability === "release" || capability === "steer" && mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
   if (run2.ownerId === user.id) return true;
-  if (run2.infrastructurePrivate) return false;
   if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
-  return access5(store, run2).grants.some((grant2) => grant2.userId === user.id && grant2.capabilities.includes(capability));
+  const grants = store.get("run-access", key(run2.id))?.grants;
+  return !!grants?.some((grant2) => grant2.userId === user.id && grant2.capabilities.includes(capability)) && allowsDelegation();
 }
 function assertRunAccess(store, user, run2, capability) {
   assert(canRunAccess(store, user, run2, "view"), 404, "NOT_FOUND", "Missione non disponibile.");
@@ -32069,45 +32076,6 @@ function visibleAnswer(text2) {
   return visible2;
 }
 
-// src/orchestration/public-updates.ts
-var publicUpdateGuidance = "Give the user a concrete progress update in their language. Explain what you will check or change and why it matters. When relevant, connect the next step to a specific result already observed. Use a few plain sentences, without repeating earlier updates. Exclude private reasoning, secrets, code, raw output and predictions of success. Keep updates out of tool arguments and the final answer.";
-var label2 = /^(?:Progress|Aggiornamento):[ \t]+(.+)$/iu;
-function nativeUpdates(text2, calls) {
-  if (!calls.length || !/^(?:Progress|Aggiornamento):[ \t]/iu.test(text2.trimStart())) return;
-  const updates = /* @__PURE__ */ new Map();
-  if (calls.length > 32 || text2.length > (publicUpdateLimit + 32) * calls.length || new Set(calls.map((c) => c.id)).size !== calls.length) return updates;
-  const lines2 = text2.trim().split(/\r?\n/u).filter((line) => line.trim());
-  if (calls.length > 1 && lines2.length !== 1 && lines2.length !== calls.length) return updates;
-  const marked = lines2.map((line) => label2.exec(line.trim())?.[1]);
-  if (marked.some((line) => !line)) return updates;
-  const notes = calls.length === 1 ? [marked.join("\n")] : marked;
-  for (const [index, line] of notes.entries()) {
-    const note = publicActionUpdate(line);
-    if (note) updates.set(calls[index].id, note);
-  }
-  return updates;
-}
-var tags = ["progress:", "aggiornamento:"];
-function progressAwareStream(deliver) {
-  let prefix = "", pending = "", decided = false, annotated = false;
-  return {
-    write(chunk) {
-      if (decided) return deliver(chunk);
-      pending += chunk;
-      if (annotated) return;
-      prefix += (prefix ? chunk : chunk.trimStart()).slice(0, 15).toLowerCase();
-      annotated = tags.some((tag2) => prefix.startsWith(tag2));
-      if (annotated || tags.some((tag2) => tag2.startsWith(prefix))) return;
-      decided = true;
-      deliver(pending);
-      pending = "";
-    },
-    finish(hasCalls) {
-      if (pending && !hasCalls) deliver(pending);
-    }
-  };
-}
-
 // src/shared/local-tool-answer.ts
 var opening = "<tool_call>";
 var closing = "</tool_call>";
@@ -32220,6 +32188,87 @@ function localToolAnswer(value2) {
   stream.write(value2);
   const protocol = stream.finish();
   return { text: text2, ...protocol };
+}
+
+// src/orchestration/public-updates.ts
+var publicUpdateGuidance = "Give the user a concrete progress update in their language. Explain what you will check or change and why it matters. When relevant, connect the next step to a specific result already observed. Use a few plain sentences, without repeating earlier updates. Exclude private reasoning, secrets, code, raw output and predictions of success. Keep updates out of tool arguments and the final answer.";
+var label2 = /^(?:Progress|Aggiornamento):[ \t]+(.+)$/iu;
+function nativeUpdates(text2, calls) {
+  if (!calls.length || !/^(?:Progress|Aggiornamento):[ \t]/iu.test(text2.trimStart())) return;
+  const updates = /* @__PURE__ */ new Map();
+  if (calls.length > 32 || text2.length > (publicUpdateLimit + 32) * calls.length || new Set(calls.map((c) => c.id)).size !== calls.length) return updates;
+  const lines2 = text2.trim().split(/\r?\n/u).filter((line) => line.trim());
+  if (calls.length > 1 && lines2.length !== 1 && lines2.length !== calls.length) return updates;
+  const marked = lines2.map((line) => label2.exec(line.trim())?.[1]);
+  if (marked.some((line) => !line)) return updates;
+  const notes = calls.length === 1 ? [marked.join("\n")] : marked;
+  for (const [index, line] of notes.entries()) {
+    const note = publicActionUpdate(line);
+    if (note) updates.set(calls[index].id, note);
+  }
+  return updates;
+}
+var tags = ["progress:", "aggiornamento:"];
+function chatPreview(send) {
+  let offset = 0, pending = "", stopped = false;
+  const filter = localToolAnswerStream((part) => {
+    pending += part;
+  });
+  let timer;
+  function flush() {
+    timer = void 0;
+    if (!pending || stopped) return;
+    const text2 = pending;
+    pending = "";
+    send(text2, offset);
+    offset += text2.length;
+  }
+  function stop2(discard = false) {
+    if (timer) clearTimeout(timer);
+    pending = "";
+    stopped = true;
+    if (discard && offset) {
+      send("", 0, true);
+      offset = 0;
+    }
+  }
+  return {
+    write(text2) {
+      if (stopped || !text2) return;
+      filter.write(text2);
+      if (!pending) return;
+      if (offset === 0) {
+        const start = pending.trimStart();
+        if (start.length === 0 && pending.length < 1024) return;
+        const prefix = start.slice(0, 15).toLowerCase();
+        if (!start || /^[{\[<`~]/u.test(start) || tags.some((tag2) => prefix.startsWith(tag2))) return stop2();
+        if (tags.some((tag2) => tag2.startsWith(prefix))) return;
+        flush();
+      } else if (!timer) {
+        timer = setTimeout(flush, 40);
+      }
+    },
+    stop: stop2
+  };
+}
+function progressAwareStream(deliver) {
+  let prefix = "", pending = "", decided = false, annotated = false;
+  return {
+    write(chunk) {
+      if (decided) return deliver(chunk);
+      pending += chunk;
+      if (annotated) return;
+      prefix += (prefix ? chunk : chunk.trimStart()).slice(0, 15).toLowerCase();
+      annotated = tags.some((tag2) => prefix.startsWith(tag2));
+      if (annotated || tags.some((tag2) => tag2.startsWith(prefix))) return;
+      decided = true;
+      deliver(pending);
+      pending = "";
+    },
+    finish(hasCalls) {
+      if (pending && !hasCalls) deliver(pending);
+    }
+  };
 }
 
 // src/orchestration/local-tool-reply.ts
@@ -34205,6 +34254,7 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
   const router = new RouteRouter(this.catalog);
   let queueMs = 0, loadMs = 0;
   let partialOutput = "", checkpointAt = 0;
+  let preview3;
   let sawNonTextOutput = false;
   let reasoningObserved = false;
   const reasoningActivity = () => {
@@ -35178,6 +35228,16 @@ ${m.content}`).join("\n\n");
           this.emit(run2, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
           startedHttp = true;
           const bufferWebCompletion = needsWebPage();
+          const previewMessage = serverReadTools && round === 0 && !workspaceTextTools && !workspaceInspection && !lookup2 && !workspaceChangeRequired && !requestedCommand && !run2.webQuery && !bufferWebCompletion && !task.actions?.length && !task.evidenceIds.length && !mutatingToolCompleted && !successfulReads.length && !handoff ? conversation.messages.find((m) => m.runId === run2.id && m.role === "assistant" && m.status === "streaming" && !m.text) : void 0;
+          if (previewMessage) preview3 = chatPreview((delta, offset, discard) => {
+            if (!signal.aborted || discard) this.ephemeral(run2, "message.delta", {
+              messageId: previewMessage.id,
+              delta,
+              offset,
+              ...discard ? { discardPreview: true } : { preview: true },
+              ...!offset && !discard ? { routeId: task.routeId, inference: task.inference, routingNotice: previewMessage.routingNotice } : {}
+            }, task.id);
+          });
           const deliver = (delta) => {
             if (canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round === 0) return;
             checkpointText(delta);
@@ -35186,7 +35246,7 @@ ${m.content}`).join("\n\n");
           };
           const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : void 0;
           const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : void 0;
-          const display = visibleAnswerStream(wire?.write ?? progress?.write ?? deliver, reasoningActivity);
+          const display = visibleAnswerStream(previewMessage ? preview3.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
           const toolContinuation = isChat && workspaceTextTools && task.actions?.some((action) => action.status === "succeeded");
           const request2 = {
             connection,
@@ -35227,6 +35287,7 @@ ${m.content}`).join("\n\n");
             onReasoningActivity: reasoningActivity,
             onToolDelta: () => {
               sawNonTextOutput = true;
+              preview3?.stop(true);
             },
             onText: (delta) => {
               if (delta) sawNonTextOutput = true;
@@ -35241,6 +35302,7 @@ ${m.content}`).join("\n\n");
             return workspaceTextTools ? completeWorkspaceText(request2, this.completion, observedQuotaReservePercent(route, provider), onQuota, responsePurpose(), isChat, route.harnessToolTransport === "json-proposals") : this.completion(request2);
           });
           display.finish();
+          preview3?.stop(result2.toolCalls.length > 0);
           wire?.finish();
           progress?.finish(result2.toolCalls.length > 0);
           if (workspaceTextReview) {
@@ -35358,6 +35420,7 @@ ${m.content}`).join("\n\n");
         reply = { text: "", calls: sameLookup ? [call3] : [{ id: run2.id + "_lookup_" + round, name, arguments: JSON.stringify(args2) }], recovered: false, malformed: false };
       }
       if (reply.malformed) {
+        preview3?.stop(true);
         const receipts = successfulReceipts();
         const canRepair = repairRound < 0 || isChat && workspaceTextTools && !mutatingToolCompleted && receipts > lastRepairReceipts;
         if (canRepair && tools.length && !partialOutput.trim() && !output2.trim() && (!reply.text.trim() || canInspect) && (!mutatingToolCompleted || workspaceTextTools) && anotherRound(round)) {
@@ -35784,6 +35847,7 @@ ${m.content}`).join("\n\n");
     }
     throw new AppError(409, "TOOL_LIMIT", `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);
   } catch (caught) {
+    preview3?.stop(true);
     let error = caught;
     let code = String(caught?.code);
     if (code === "WORKSPACE_READ_REVOKED") {
@@ -37081,7 +37145,7 @@ Altri ${models.length - 24} modelli sono nel selettore.` : "");
     }
     try {
       const confirmEditorWorkspace = () => this.assertEditorWorkspace(user, project, run2, signal);
-      await confirmEditorWorkspace();
+      if (run2.mode !== "chat" || !run2.spec?.workspaceActions) await confirmEditorWorkspace();
       if (run2.mode === "mission") {
         run2.phase = "Attesa workspace esclusivo";
         this.save(run2);
@@ -37319,6 +37383,7 @@ ${item.excerpt}`), ...research.summary ? ["Sintesi del provider\n" + research.su
       this.emit(run2, "terminal.summary_unavailable", "Risultato del terminale conservato. Il modello non ha completato la risposta.", { error: safeError(error) }, task.id);
       throw error;
     });
+    const buffered = message.text.length === 0;
     message.text = result2.text;
     if (asksForToolInventory(run2.goal) && !task.inference && !run2.webQuery) {
       message.source = "service";
@@ -37339,6 +37404,17 @@ ${item.excerpt}`), ...research.summary ? ["Sintesi del provider\n" + research.su
     Object.assign(final.messages.find((m) => m.id === message.id), message);
     final.updatedAt = new Date(Math.max(Date.now(), Date.parse(final.updatedAt) + 1)).toISOString();
     this.store.put("conversation", final);
+    if (buffered && message.source === "model" && message.text && Buffer.byteLength(JSON.stringify(message.text)) <= 256 * 1024) {
+      this.ephemeral(run2, "message.delta", {
+        messageId: message.id,
+        offset: 0,
+        delta: message.text,
+        committed: true,
+        routeId: message.routeId,
+        inference: message.inference,
+        routingNotice: message.routingNotice
+      }, task.id);
+    }
     run2.status = terminal3 && !terminal3.ok ? "failed" : "succeeded";
     run2.phase = trash ? trash.ok ? "Spostato nel cestino" : trash.denied ? "Spostamento non approvato" : "Spostamento non riuscito" : !terminal3 || terminal3.ok ? "Risposta completata" : terminal3.denied ? "Comando non approvato" : "Comando non riuscito";
     if (terminal3 && !terminal3.ok) run2.errorCode = terminal3.denied ? "TERMINAL_COMMAND_DENIED" : "TERMINAL_COMMAND_FAILED";
@@ -39241,8 +39317,7 @@ function openEventStream(context, req, res, user, after) {
     if (!current) return;
     if (event.type === "message.delta" && current.id !== event.ownerId) return;
     if (event.type.startsWith("terminal.") && (current.id === "guest" || current.id !== event.ownerId)) return;
-    const run2 = event.runId ? context.store.get("run", event.runId) : void 0;
-    const delivery = run2 && canRunAccess(context.store, current, run2, "view") ? event : journeyStreamEvent(context.store, current, event);
+    const delivery = event.runId && canViewRunStream(context.store, current, event.runId) ? event : journeyStreamEvent(context.store, current, event);
     if (!delivery) return;
     const { ownerId, ...visible2 } = delivery;
     const frame = `${delivery.id > 0 ? `id: ${delivery.id}
@@ -43890,6 +43965,7 @@ var Store = class {
   conversationServerIds = () => [];
   db;
   deletedProject;
+  streamRunIdentity;
   directory;
   events = new EventEmitter();
   key;
@@ -43955,6 +44031,7 @@ var Store = class {
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
     this.deletedProject = this.db.prepare("SELECT 1 FROM project_deletions WHERE id=?");
+    this.streamRunIdentity = this.db.prepare("SELECT owner,project FROM entities WHERE kind='run' AND id=?");
     this.events.setMaxListeners(300);
   }
   checkProjectScope(scope2) {
@@ -43995,6 +44072,18 @@ var Store = class {
       if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
     }
     return run2;
+  }
+  /** owner/project are committed with data by put(). Never load the task DAG
+   * or its progress checkpoints just to authorize an event frame. */
+  runIdentity(id2) {
+    const row = this.streamRunIdentity.get(id2);
+    if (typeof row?.owner !== "string" || typeof row.project !== "string") return;
+    return { id: id2, ownerId: row.owner, projectId: row.project };
+  }
+  /** Only an otherwise authorized delegate needs this JSON field. */
+  runAllowsDelegation(id2) {
+    return !!this.db.prepare(`SELECT 1 FROM entities WHERE kind='run' AND id=?
+            AND COALESCE(json_extract(data,'$.infrastructurePrivate'),0)=0`).get(id2);
   }
   get(kind2, key2) {
     const row = this.db.prepare("SELECT data FROM entities WHERE kind=? AND id=?").get(kind2, key2);

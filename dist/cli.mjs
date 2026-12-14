@@ -1071,8 +1071,8 @@ async function responseError(response, signal, quota, prefix = "Provider") {
   } catch {
     signal.throwIfAborted();
   }
-  const access4 = providerAccessFailure({ status: response.status, message: text3 });
-  return new AdapterError(access4?.message ?? `${prefix} returned HTTP ${response.status}.`, response.status, quota, access4?.code);
+  const access3 = providerAccessFailure({ status: response.status, message: text3 });
+  return new AdapterError(access3?.message ?? `${prefix} returned HTTP ${response.status}.`, response.status, quota, access3?.code);
 }
 async function readBoundedText(response, signal, max) {
   if (!response.body) throw new AdapterError("Provider returned an empty body.", response.status);
@@ -6476,13 +6476,13 @@ var RpcRemoteError = class extends Error {
     const category = string2(data.type);
     const knownCategory = category === "modelProviderMismatch" ? category : "";
     const code = typeof error.code === "number" ? error.code : -32603;
-    const access4 = providerAccessFailure({ code: typeof error.code === "string" ? error.code : category, message: string2(error.message) });
+    const access3 = providerAccessFailure({ code: typeof error.code === "string" ? error.code : category, message: string2(error.message) });
     super(`${label3}: ${method} failed (RPC ${code}${knownCategory ? `, ${knownCategory}` : ""}). Check the official CLI's login and configuration.`);
     this.name = "RpcRemoteError";
     this.code = code;
     this.category = knownCategory;
-    this.providerCode = access4?.code;
-    if (!access4 && method === "session/prompt" && (code === 429 || data.status === 429 || data.status === "RESOURCE_EXHAUSTED")) this.status = 429;
+    this.providerCode = access3?.code;
+    if (!access3 && method === "session/prompt" && (code === 429 || data.status === 429 || data.status === "RESOURCE_EXHAUSTED")) this.status = 429;
   }
 };
 function deferred() {
@@ -7124,8 +7124,8 @@ async function inspectAntigravity(options) {
     try {
       session = record2(await rpc.request("session/new", { cwd: directory, mcpServers: [] }, { signal: options.signal }));
     } catch (error) {
-      const access4 = providerAccessFailure(error);
-      if (access4 && access4.kind !== "authentication") throw error;
+      const access3 = providerAccessFailure(error);
+      if (access3 && access3.kind !== "authentication") throw error;
       if (!(error instanceof RpcRemoteError) || error.code !== -32e3) throw error;
       return {
         models: [],
@@ -12348,7 +12348,7 @@ function checkAutonomousResidency(candidates, catalog, signal, deadline) {
 import { setTimeout as delay3 } from "node:timers/promises";
 
 // src/quota-lease.ts
-function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access4 = {}) {
+function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access3 = {}) {
   const credits = catalog.credits;
   const id2 = credits.reserve(selected, selected.quota, actorId, routeId, estimate);
   let pending = id2;
@@ -12358,22 +12358,22 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     if (released) throw new AppError(409, "CREDIT_STATE", "La prenotazione della rotta \xE8 scaduta.");
     const actor = catalog.store.require("user", actorId);
     if (actor.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 inviare richieste.");
-    const { account, route, provider } = catalog.resolve(actor, routeId, { isolatedMission: access4.isolatedMission });
+    const { account, route, provider } = catalog.resolve(actor, routeId, { isolatedMission: access3.isolatedMission });
     const denied2 = accessPolicyDenial(
       provider,
       account,
       actorId,
-      access4.use,
-      access4.automaticSelection,
-      access4.isolatedChat === true && catalog.teamSubscription(actor, provider, account),
-      { includedUsageOnly: catalog.config.includedUsageOnly, isolatedMissionAllowed: access4.isolatedMission === true && catalog.isolatedMissionAllowed(actor, provider, account) }
+      access3.use,
+      access3.automaticSelection,
+      access3.isolatedChat === true && catalog.teamSubscription(actor, provider, account),
+      { includedUsageOnly: catalog.config.includedUsageOnly, isolatedMissionAllowed: access3.isolatedMission === true && catalog.isolatedMissionAllowed(actor, provider, account) }
     );
     if (denied2) throw new AppError(403, "PROVIDER_ACCESS_POLICY", denied2);
     if (["codex", "antigravity"].includes(provider.kind) && !["admin", "operator"].includes(actor.role))
       throw new AppError(403, "TRUSTED_EXECUTION", "La CLI richiede ancora un operatore fidato al momento dell\u2019invio.");
     const quota = catalog.effectiveQuota(account);
     if (route.archived || route.discoveryStatus === "missing") throw new AppError(409, "DISABLED", "Il modello non \xE8 pi\xF9 disponibile.");
-    const allowCodexPlanOverage = access4.use === "interactive" && !access4.automaticSelection && account.codexExtraCreditsEnabled === true;
+    const allowCodexPlanOverage = access3.use === "interactive" && !access3.automaticSelection && account.codexExtraCreditsEnabled === true;
     const availability = routeQuotaSignal({ ...account, quota }, route, Date.now(), { allowCodexPlanOverage, provider });
     const reserve = quotaReserveDenial(availability, route, provider);
     if (reserve) throw new AppError(429, "QUOTA_RESERVE", reserve + " Attendi il ripristino o scegli un modello disponibile.");
@@ -14196,18 +14196,10 @@ function checkpointDraft(history2) {
 
 // src/run-access.ts
 var key = (runId) => "run-access_" + runId;
-function access3(store, run2) {
-  return store.get("run-access", key(run2.id)) ?? {
-    id: key(run2.id),
-    ownerId: run2.ownerId,
-    projectId: run2.projectId,
-    runId: run2.id,
-    revision: 0,
-    grants: [],
-    updatedAt: run2.createdAt
-  };
-}
 function canRunAccess(store, actor, run2, capability) {
+  return checkAccess(store, actor, run2, capability, run2.mode, () => !run2.infrastructurePrivate);
+}
+function checkAccess(store, actor, run2, capability, mode, allowsDelegation) {
   const user = store.get("user", actor.id);
   if (!user || user.id === "guest") return false;
   let project;
@@ -14217,11 +14209,11 @@ function canRunAccess(store, actor, run2, capability) {
     return false;
   }
   if (capability !== "view" && user.role === "viewer") return false;
-  if ((capability === "approve" || capability === "release" || capability === "steer" && run2.mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
+  if ((capability === "approve" || capability === "release" || capability === "steer" && mode === "mission") && !["operator", "admin"].includes(user.role)) return false;
   if (run2.ownerId === user.id) return true;
-  if (run2.infrastructurePrivate) return false;
   if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
-  return access3(store, run2).grants.some((grant) => grant.userId === user.id && grant.capabilities.includes(capability));
+  const grants = store.get("run-access", key(run2.id))?.grants;
+  return !!grants?.some((grant) => grant.userId === user.id && grant.capabilities.includes(capability)) && allowsDelegation();
 }
 function assertRunAccess(store, user, run2, capability) {
   assert(canRunAccess(store, user, run2, "view"), 404, "NOT_FOUND", "Missione non disponibile.");
@@ -14287,6 +14279,7 @@ var Store = class {
   conversationServerIds = () => [];
   db;
   deletedProject;
+  streamRunIdentity;
   directory;
   events = new EventEmitter();
   key;
@@ -14352,6 +14345,7 @@ var Store = class {
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(id UNINDEXED,document UNINDEXED,content,tokenize='unicode61');
       PRAGMA user_version=1;`);
     this.deletedProject = this.db.prepare("SELECT 1 FROM project_deletions WHERE id=?");
+    this.streamRunIdentity = this.db.prepare("SELECT owner,project FROM entities WHERE kind='run' AND id=?");
     this.events.setMaxListeners(300);
   }
   checkProjectScope(scope) {
@@ -14392,6 +14386,18 @@ var Store = class {
       if (progress.reasoningSummary) task.reasoningSummary = progress.reasoningSummary;
     }
     return run2;
+  }
+  /** owner/project are committed with data by put(). Never load the task DAG
+   * or its progress checkpoints just to authorize an event frame. */
+  runIdentity(id2) {
+    const row = this.streamRunIdentity.get(id2);
+    if (typeof row?.owner !== "string" || typeof row.project !== "string") return;
+    return { id: id2, ownerId: row.owner, projectId: row.project };
+  }
+  /** Only an otherwise authorized delegate needs this JSON field. */
+  runAllowsDelegation(id2) {
+    return !!this.db.prepare(`SELECT 1 FROM entities WHERE kind='run' AND id=?
+            AND COALESCE(json_extract(data,'$.infrastructurePrivate'),0)=0`).get(id2);
   }
   get(kind, key2) {
     const row = this.db.prepare("SELECT data FROM entities WHERE kind=? AND id=?").get(kind, key2);

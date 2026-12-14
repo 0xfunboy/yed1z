@@ -1,0 +1,769 @@
+{
+  "scope": "first-reply",
+  "qualifiedAt": "2026-12-14T20:52:31.385Z",
+  "sourceRevision": "6392b09136c50d358789f23d3a43cf58f8ef6148",
+  "sourceTree": "a5b1f6c096a3ed4463480e70c71352609b2d43c8",
+  "sourceTests": {
+    "tests": 1689,
+    "pass": 1689,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+  "declaredLimits": [
+    "Two resident local models were tested on an isolated workspace with synthetic questions. Browser, event delivery and model durations measure different stages. Cache usage and hardware load vary.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "chatSubmission": {
+    "scope": "Chromium loopback with simulated API latency. Submit to first visible assistant text. A text event follows admission by 50 ms, completion by 800 ms. Excludes model compute.",
+    "chromium": "160.0.8195.19",
+    "apiDelayMs": 150,
+    "fixture": true,
+    "samples": [
+      {
+        "name": "previous",
+        "sha": "aa26e6991c3086b72f46c27ce9dac5f9ca1298e01a8f3e8a5c098b98255637cf",
+        "results": [
+          {
+            "duration": 1527,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 1532,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 1529,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 1532,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 1525,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 1529
+      },
+      {
+        "name": "current",
+        "sha": "1a3dae1fcc8a4afda27a63ed8b031f13298c42ed365fc138f34e685dff16a9f6",
+        "results": [
+          {
+            "duration": 320,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 328,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 321,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 320,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 326,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 321
+      }
+    ],
+    "modelCalls": 0,
+    "externalRequests": 0
+  },
+  "residentModelChecks": {
+    "baseline": "52e90c55c396e600ca265f65c859b056280323f0",
+    "sourceSha256": {
+      "src/orchestration/agent-execution.ts": "de7fa72b9d02197c7b39726dcdc7585f63fa2fed96c472f6fbc55acaca5ba23b",
+      "src/orchestration/public-updates.ts": "bea8a9e8ec6d28af3e262375b4da9f42408bb62a2f3fde60568ee188490ab30b",
+      "src/orchestrator.ts": "8450155507b37738befe4f65923dcb32d20801e47893b55ec100bab324729b4f",
+      "src/run-access.ts": "052e7a149713bbcbaf6679e8a8ab6d4b785a3171b9ae3d03c052fb431f9570ae",
+      "src/server/event-stream.ts": "2f1930307f0693552eabaa0322d9a90e46d179004e655cd0f71cc127e5e1322a",
+      "src/store.ts": "8e6b1141cf64de31fd61e1654d20a3d9e244083b2654bd5b0a0d8e9a13878bca"
+    },
+    "labSha256": {
+      "timing.mts": "3e89fd1298eb2b8b7d5570abf07087ea9103401d9fa158c1c6ceaf31a4c637dc",
+      "long.mts": "f5109c142b77d7258644514953f7f62ff236f7ee883c53c2cd3c24f3c1f6b491",
+      "aggregate.mjs": "aa7b295bb05a3f0388a44c00ffbaf2aca65670a469b69e08d407829044478da0"
+    },
+    "scope": "Isolated coordinator and synthetic server workspace, live pinned local inference through shared gateway on idle resident models. Timings are milliseconds since chat POST, excluding preflight and browser rendering. First streamedTextMs measures first nonblank message.delta SSE delivered to client. Qwen4 internal onText is a structured envelope. No message.delta in baseline. Cache differs between runs. Headstart compares first SSE preview to committed SSE within the same turn.",
+    "scenarios": [
+      {
+        "phase": "baseline",
+        "scope": "workspace",
+        "provider": "strix-qwen",
+        "effort": "medium",
+        "observedAt": "2026-12-14T20:44:03.021Z",
+        "template": "capital cities",
+        "resultSha256": "bc41aa61148d76a51486717f535eec37e59e63e980fcf2f43d38fbeb1b3f57a0",
+        "rows": [
+          {
+            "turn": 1,
+            "ackMs": 35,
+            "invokeMs": 149,
+            "firstActivityMs": 2644,
+            "onText": 3138,
+            "deltaCount": 0,
+            "finalSavedMs": 3199,
+            "totalMs": 3201,
+            "inputTokens": 2857,
+            "cachedTokens": 0,
+            "outputTokens": 24,
+            "expected": true
+          },
+          {
+            "turn": 2,
+            "ackMs": 59,
+            "invokeMs": 165,
+            "firstActivityMs": 1057,
+            "onText": 1594,
+            "deltaCount": 0,
+            "finalSavedMs": 1668,
+            "totalMs": 1669,
+            "inputTokens": 3233,
+            "cachedTokens": 2048,
+            "outputTokens": 26,
+            "expected": true
+          }
+        ]
+      },
+      {
+        "phase": "baseline",
+        "scope": "workspace",
+        "provider": "cuda-qwen4",
+        "effort": "low",
+        "observedAt": "2026-12-14T20:44:10.518Z",
+        "template": "capital cities",
+        "resultSha256": "bab804d1fbe0a562da5e6a36a9b02d21d2245133aa35f11134013271cca3055b",
+        "rows": [
+          {
+            "turn": 1,
+            "ackMs": 32,
+            "invokeMs": 137,
+            "firstActivityMs": 909,
+            "onText": 976,
+            "deltaCount": 0,
+            "finalSavedMs": 1085,
+            "totalMs": 1086,
+            "inputTokens": 2247,
+            "cachedTokens": 0,
+            "outputTokens": 20,
+            "expected": true
+          },
+          {
+            "turn": 2,
+            "ackMs": 20,
+            "invokeMs": 117,
+            "firstActivityMs": 947,
+            "onText": 947,
+            "deltaCount": 0,
+            "finalSavedMs": 1058,
+            "totalMs": 1060,
+            "inputTokens": 2635,
+            "cachedTokens": 0,
+            "outputTokens": 13,
+            "expected": true
+          }
+        ]
+      },
+      {
+        "phase": "candidate",
+        "scope": "workspace",
+        "provider": "strix-qwen",
+        "effort": "medium",
+        "observedAt": "2026-12-14T20:47:39.230Z",
+        "template": "capital cities",
+        "resultSha256": "538015df63b71217e3a79a3624cdacd559f92f5f8b6505cb8b782dc2c43715ac",
+        "rows": [
+          {
+            "turn": 1,
+            "ackMs": 26,
+            "invokeMs": 126,
+            "firstActivityMs": 999,
+            "onText": 2612,
+            "streamedTextMs": 2613,
+            "deltaCount": 4,
+            "finalSavedMs": 2764,
+            "totalMs": 2766,
+            "inputTokens": 2860,
+            "cachedTokens": 2048,
+            "outputTokens": 66,
+            "expected": true
+          },
+          {
+            "turn": 2,
+            "ackMs": 19,
+            "invokeMs": 112,
+            "firstActivityMs": 1016,
+            "onText": 1558,
+            "streamedTextMs": 1559,
+            "deltaCount": 4,
+            "finalSavedMs": 1677,
+            "totalMs": 1678,
+            "inputTokens": 3240,
+            "cachedTokens": 2048,
+            "outputTokens": 31,
+            "expected": true
+          }
+        ]
+      },
+      {
+        "phase": "candidate",
+        "scope": "workspace",
+        "provider": "cuda-qwen4",
+        "effort": "low",
+        "observedAt": "2026-12-14T20:47:46.714Z",
+        "template": "capital cities",
+        "resultSha256": "4beed5ba037abb5ecff9c861df8ae16eb3cf231a2b3e062a0b3e6da69e3ddce1",
+        "rows": [
+          {
+            "turn": 1,
+            "ackMs": 27,
+            "invokeMs": 113,
+            "firstActivityMs": 858,
+            "onText": 944,
+            "streamedTextMs": 1067,
+            "deltaCount": 1,
+            "finalSavedMs": 1064,
+            "totalMs": 1066,
+            "inputTokens": 2230,
+            "cachedTokens": 0,
+            "outputTokens": 20,
+            "expected": true
+          },
+          {
+            "turn": 2,
+            "ackMs": 23,
+            "invokeMs": 111,
+            "firstActivityMs": 912,
+            "onText": 912,
+            "streamedTextMs": 1026,
+            "deltaCount": 1,
+            "finalSavedMs": 1024,
+            "totalMs": 1026,
+            "inputTokens": 2602,
+            "cachedTokens": 0,
+            "outputTokens": 13,
+            "expected": true
+          }
+        ]
+      },
+      {
+        "phase": "candidate",
+        "scope": "workspace",
+        "provider": "strix-qwen",
+        "effort": "medium",
+        "observedAt": "2026-12-14T20:47:58.368Z",
+        "template": "water cycle",
+        "resultSha256": "cd810c89192fe049025518bde1c6971dcd3ba61f7ac951286eca0a992a62b42c",
+        "rows": [
+          {
+            "turn": 1,
+            "ackMs": 39,
+            "invokeMs": 140,
+            "firstActivityMs": 940,
+            "onText": 1676,
+            "streamedTextMs": 1677,
+            "deltaCount": 65,
+            "finalSavedMs": 5087,
+            "totalMs": 5089,
+            "inputTokens": 2890,
+            "cachedTokens": 2048,
+            "outputTokens": 187,
+            "expected": true,
+            "wordCount": 90,
+            "previewCount": 64,
+            "previewPrefix": true,
+            "offsetsValid": true,
+            "committedMs": 5090,
+            "committedMatches": true,
+            "previewHeadstartMs": 3413
+          }
+        ]
+      }
+    ]
+  },
+  "eventStream": {
+    "scope": "Synthetic SQLite run metadata and event authorization. Per-frame projection time, excluding network.",
+    "framesBefore": [
+      {
+        "runBytes": 165,
+        "progressBodyBytes": 0,
+        "auths": 1430,
+        "frames": 1431,
+        "samples": [
+          0.033523185000000094,
+          0.03353608500000007,
+          0.03733129500000004,
+          0.03904144500000001,
+          0.041997835000000094,
+          0.04292071,
+          0.04629550999999999
+        ],
+        "medianMsPerFrame": 0.03904144500000001
+      },
+      {
+        "runBytes": 263204,
+        "progressBodyBytes": 65536,
+        "auths": 1430,
+        "frames": 1431,
+        "samples": [
+          0.23362210499999989,
+          0.24051480999999997,
+          0.24150223999999995,
+          0.25293702499999965,
+          0.2546106699999999,
+          0.26079225000000006,
+          0.26217104499999977
+        ],
+        "medianMsPerFrame": 0.25293702499999965
+      }
+    ],
+    "framesAfter": [
+      {
+        "runBytes": 165,
+        "progressBodyBytes": 0,
+        "auths": 1430,
+        "frames": 1431,
+        "samples": [
+          0.022039100000000006,
+          0.022829169999999975,
+          0.02399340500000001,
+          0.026675129999999995,
+          0.027721315000000003,
+          0.031586675,
+          0.03595810499999999
+        ],
+        "medianMsPerFrame": 0.026675129999999995
+      },
+      {
+        "runBytes": 263204,
+        "progressBodyBytes": 65536,
+        "auths": 1430,
+        "frames": 1431,
+        "samples": [
+          0.021842889999999927,
+          0.02256016500000001,
+          0.023306084999999966,
+          0.023902355000000028,
+          0.024155609999999966,
+          0.02874533999999997,
+          0.03532208499999996
+        ],
+        "medianMsPerFrame": 0.023902355000000028
+      }
+    ]
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1888004,
+  "vsixSha256": "6268250f68c0d54553b23be1f28464811e8bb9b407b49fd060f700784c237790",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "runtimeArtifactDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "ordinary server text reaches the owner during generation and only the validated answer is committed",
+    "server chat retracts an unconfirmed preamble before a read and publishes the answer after validation",
+    "an ordinary server chat rechecks private grants before publishing an autonomous read",
+    "live previews hide split progress notes and tool syntax, and discard pending text on withdrawal",
+    "Web reconciles early frames, preview withdrawal and the verified answer",
+    "VS Code reconciles early frames, preview withdrawal and the verified answer",
+    "a stream gap reloads the same transcript revision and uses only the authorized prefix",
+    "sharing never grants viewer streaming of private traces; revocation blocks old URLs and replay",
+    "a local reader selects another original ordinal after a failed page, without an empty batch or automatic fetch",
+    "exhausted local page correction stops a required read before unrelated inference or batch effects",
+    "a selected local model binds numbered public sources to the current turn",
+    "a run ID is rejected before fetching and only a new proposal with the observed receipt can read",
+    "Web loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "VS Code loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "a send during an older bootstrap gets a fresh index and rejects a superseded parallel page",
+    "native web search distinguishes a provider summary, cited pages and searches without links",
+    "native and coordinator web results share formatted summaries and excerpts without promoting links to observed pages",
+    "nested formatting keeps HTML, images and unsafe destinations inert",
+    "reading a table with the keyboard survives new rows and completion in the same reply",
+    "chat tables preserve inline markup, aligned headers, escaped pipes and adjacent blocks",
+    "Web copies completed Markdown and individual code blocks byte for byte",
+    "VS Code copies completed Markdown and individual code blocks byte for byte",
+    "a verified web page survives repeated malformed proposals without another fetch",
+    "chat API bridges bounded YED1Z proposals only to a qualified pinned endpoint",
+    "final-only instructions and schemas offer a single answer and reject new calls across transports",
+    "cloud chat can repair four malformed responses separated by fresh reads without replay",
+    "local chat can repair four malformed responses separated by fresh reads without replay",
+    "cloud chat rejects a further proposal during answer-only recovery without dispatching it",
+    "local chat after two consecutive format errors uses the five verified results for an answer only",
+    "local native rejected arguments cannot replenish the retry budget",
+    "Codex requests typed read arguments only, including pagination, host aliases, and exact line windows",
+    "a format failure recovers the draft without switching models or replaying the turn",
+    "only additional authorized output can be expanded in Web",
+    "only additional authorized output can be expanded in VS Code",
+    "one numbered item binds each call to all public paragraphs, its own outcome and an independent output",
+    "legacy paths display without runner metadata, preserve empty output and hide revoked actions",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in Web",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in VS Code",
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T20:52:19.062Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "1a3dae1fcc8a4afda27a63ed8b031f13298c42ed365fc138f34e685dff16a9f6",
+      "style.css": "b47c7210aea2958b83a9e52fe9c161bc0d4884792170d48902bfe006c148cf0e",
+      "index.html": "dc233ab31de07f48e0557f4067782b869a907dcebd3fb724f00dc4f04f51cf83"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "6268250f68c0d54553b23be1f28464811e8bb9b407b49fd060f700784c237790",
+    "artifactDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
