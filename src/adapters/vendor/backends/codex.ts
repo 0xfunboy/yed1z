@@ -80,8 +80,6 @@ export class CodexBackend implements ExternalBackend {
     if (includedUsage && (!request.readOnly || request.resumeId || request.workspaceTools))
       throw Object.assign(new Error('Il piano Codex è disponibile per chat testuale senza strumenti del progetto.'), { code: 'INCLUDED_USAGE_ONLY' });
     const controller = new AbortController();
-    const signal = AbortSignal.any([request.signal, controller.signal]);
-    const scopedRequest = { ...request, signal };
     const completion = deferred<void>();
     const turnReady = deferred<void>();
     let threadId = '';
@@ -186,10 +184,12 @@ export class CodexBackend implements ExternalBackend {
     };
 
     const notification = (method: string, params: Data) => {
+      // A single RPC read may contain queued events beyond an expired turn.
+      if (signal.aborted) return;
       if (method === 'account/rateLimits/updated') {
         // This notification is account-scoped in the official protocol. If a
         // compatible runtime supplies thread scope, reject unrelated threads.
-        if (signal.aborted || (params.threadId && params.threadId !== threadId && params.threadId !== request.resumeId)) return;
+        if (params.threadId && params.threadId !== threadId && params.threadId !== request.resumeId) return;
         const quota = quotaSnapshot(params);
         if (quota.state !== 'unknown') knownQuotaObserved = true;
         request.onEvent({ type: 'quota', quota: { ...quota, source: 'codex_notification', partial: true } });
@@ -221,6 +221,7 @@ export class CodexBackend implements ExternalBackend {
         (method === 'item/commandExecution/outputDelta' || method === 'item/fileChange/outputDelta') &&
           toolItems.has(string(params.itemId))
       )) deadline.progress();
+      if (signal.aborted) return;
       if (method === 'item/agentMessage/delta') {
         append(string(params.itemId) || 'assistant', string(params.delta), true);
       } else if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryPartAdded') {
@@ -251,6 +252,7 @@ export class CodexBackend implements ExternalBackend {
           if (currentTurn && id && observedToolPhases.size < 512 && !observedToolPhases.has(phase)) {
             observedToolPhases.add(phase);
             deadline.progress();
+            if (signal.aborted) return;
           }
           if (method === 'item/started' && toolItems.size < 256) toolItems.set(id, item);
           if (method === 'item/completed') observeWebSearch(item);
@@ -307,6 +309,7 @@ export class CodexBackend implements ExternalBackend {
             return reply(false, 'Workspace tool arguments must be a JSON object.');
           workspaceCalls++;
           deadline.progress();
+          signal.throwIfAborted();
           const result = await workspaceTools.execute(tool.name, record(params.arguments), signal);
           deadline.progress();
           return reply(result.ok, result.output);
@@ -430,6 +433,7 @@ export class CodexBackend implements ExternalBackend {
       early.length = 0;
       if (turn.status !== 'inProgress') finish(turn);
       await completion.promise;
+      signal.throwIfAborted();
       const answers = [...messages].filter(([id]) => messagePhases.get(id) !== 'commentary').map(([, text]) => text);
       let text=answers.join('\n\n');
       if (request.outputSchema) {
@@ -451,9 +455,12 @@ export class CodexBackend implements ExternalBackend {
       };
     };
 
-    const deadline = activityDeadline(signal, this.options.turnTimeoutMs, request.onProgress, 'Codex turn');
+    const deadline = activityDeadline(AbortSignal.any([request.signal, controller.signal]), this.options.turnTimeoutMs, request.onProgress, 'Codex turn');
+    const signal = deadline.signal;
+    const scopedRequest = { ...request, signal };
     try {
-      const result = await bounded(run(), deadline.signal, undefined, 'Codex turn', rpc.failure);
+      const result = await bounded(run(), signal, undefined, 'Codex turn', rpc.failure);
+      deadline.dispose();
       // Optional account observation is outside the turn failure race. A CLI
       // closing, lacking this RPC, or timing out cannot fail a completed task.
       if (!request.signal.aborted) {
