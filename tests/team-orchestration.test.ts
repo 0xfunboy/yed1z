@@ -588,7 +588,9 @@ test('a successful isolated sibling survives another writer pause and is integra
     const started=f.start('Implement the two independent files and verify the combined result.',{maxParallel:2});
     const state=()=>f.app.store.require<Run>('run',started.id);
     const wait=async(predicate:()=>boolean)=>{const until=Date.now()+5000;while(!predicate()){assert(Date.now()<until,'Timed out waiting for isolated writer state');await new Promise(resolve=>setTimeout(resolve,5));}};
-    await wait(()=>state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
+    // B can finish before A starts inference. Pause only once A is waiting
+    // for the abort, otherwise the resumed attempt would wait for it instead.
+    await wait(()=>!firstAlpha && state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
     const a=state().tasks.find(task=>task.label==='Writer A')!;
     f.app.orchestrator.controlTask(f.owner,a.id,'pause');
     await wait(()=>state().tasks.find(task=>task.id===a.id)?.control==='paused'&&!f.app.orchestrator.taskControls.has(a.id));
@@ -696,7 +698,8 @@ test('a dependent reader waits for integration while an isolated writer sibling 
     const started=f.start('Implement and inspect the candidate.',{maxParallel:2});
     const state=()=>f.app.store.require<Run>('run',started.id);
     const wait=async(predicate:()=>boolean)=>{const until=Date.now()+5000;while(!predicate()){assert(Date.now()<until,'Timed out waiting for candidate integration');await new Promise(resolve=>setTimeout(resolve,5));}};
-    await wait(()=>state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
+    // Both initial attempts must have started before pausing the blocked one.
+    await wait(()=>!alphaFirst && state().tasks.some(task=>task.label==='Writer B'&&task.status==='succeeded'));
     const a=state().tasks.find(task=>task.label==='Writer A')!;
     f.app.orchestrator.controlTask(f.owner,a.id,'pause');
     await wait(()=>state().phase==='Attesa di un agente in pausa');

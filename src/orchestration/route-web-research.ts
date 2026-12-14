@@ -1,4 +1,4 @@
-import { normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
+import { AdapterError, normalizeNativeQuota, runNativeAgent } from '../adapters/index.ts';
 import type { InferenceResult, NativeResult, ToolDefinition } from '../adapters/types.ts';
 import type { Account, AgentTask, ChatMessageAction, Evidence, ModelRoute, Provider, Run } from '../contracts.ts';
 import { workspaceInvocation } from '../shared/turn-trace.ts';
@@ -76,6 +76,17 @@ export async function searchWithRoute(this: Orchestrator, selection: RouteReserv
     } catch (error) {
         if(protocolOutputTokens !== undefined) run.budget.outputTokensUsed+=protocolOutputTokens;
         signal.throwIfAborted();
+        // Only this isolated, read-only lookup can fall back to the public
+        // index. Discard its incomplete response and let researchWeb obtain
+        // independent evidence. Never retry the CLI or the workspace tools.
+        if (started && (error instanceof AdapterError && error.providerCode === 'NATIVE_WEB_INCOMPLETE' ||
+            error instanceof DOMException && error.name === 'TimeoutError')) {
+            this.assertExecutionAuthority(run);
+            assert(!run.spec?.webSearchDisabled && permitsWebResearch(run.goal) && run.webQuery === query &&
+                publicToolResearchQuery(query) === query, 403, 'WEB_SEARCH_UNAUTHORIZED',
+                'La ricerca pubblica non è autorizzata per questa richiesta.');
+            return {diagnostics:{reason:'native-search-incomplete',routeId:route.id}} satisfies NativeWebLookup;
+        }
         if (started) throw new AppError(409, 'INFERENCE_INTERRUPTED', 'Ricerca del provider interrotta dopo l’avvio dello strumento.');
         if ((error as {code?:string})?.code === 'WEB_SEARCH_UNSUPPORTED') return;
         throw error;
@@ -225,7 +236,11 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
         run.webQuery = query;
         run.webExpandDocumentation = undefined;
         const native = hasNativeWeb(selected) && this.catalog.isolatedConversationRoute(selected.provider,selected.account);
-        const research = await this.researchWeb(run,signal,native ? ()=>searchWithRoute.call(this,selected!,run,task,signal) : undefined);
+        const research = await this.researchWeb(run,signal,native ? async ()=>{
+            const lookup = await searchWithRoute.call(this,selected!,run,task,signal);
+            authorize?.();
+            return lookup;
+        } : undefined);
         authorize?.();
         const snapshot = structuredClone(research);
         const output = JSON.stringify({...snapshot,sources:snapshot.sources.map((source,index)=>({source:index+1,...source}))});

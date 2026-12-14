@@ -54,3 +54,11 @@ export function namedWorkspacePaths(text:string): string[] {
     const matches = workspaceReferenceText(text).matchAll(/(?:^|[\s"'\x60(])((?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h))(?=$|[\s"'\x60)?,;:.!])/giu);
     return [...new Set([...matches].map(match=>match[1].replace(/^\.\//u,'')))];
 }
+
+/** A search result only shows matching lines. An independent request to
+ * read or analyse the document still needs a read_file receipt. */
+export function asksForFileSearch(text:string):boolean {
+    const local=workspaceReferenceText(text);
+    return /\b(?:search_files|cerca|cercami|trova|trovami|ricerca|search|find|grep)\b/iu.test(local) &&
+        !/\b(?:leggi|leggimi|contenuto|analizza|riassumi|esamina|read|contents?|analy[sz]e|summari[sz]e|review)\b/iu.test(local);
+}

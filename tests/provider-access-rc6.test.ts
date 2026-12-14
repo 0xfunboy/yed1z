@@ -107,8 +107,11 @@ test('owner changes Claude model in the same chat and can keep it selected acros
     const chainFollowup = 'approfondisci come funziona la chain usando la sua docs ufficiale';
     const chainOverview = {title:'Robinhood Chain', url:'https://docs.robinhood.com/chain/', excerpt:'Initial overview fixture.'};
     const chainConnection = {title:'Robinhood Chain: Connect', url:'https://docs.robinhood.com/chain/connecting/', excerpt:'New connection details from this lookup.'};
+    const releaseQuery = 'Godot Engine latest stable release 4.x download';
+    const releasePage = {title:'Godot downloads',url:'https://godotengine.org/download/',excerpt:'Verified release fixture.'};
     const observedPages:string[]=[];
     t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        if(String(input)===releasePage.url)return {url:releasePage.url,response:new Response(releasePage.excerpt,{headers:{'Content-Type':'text/plain'}})};
         assert.equal(String(input),chainOverview.url);observedPages.push(String(input));
         return {url:String(input),response:new Response(chainOverview.excerpt,{headers:{'Content-Type':'text/plain'}})};
     });
@@ -116,6 +119,7 @@ test('owner changes Claude model in the same chat and can keep it selected acros
     const f = await fixture(t, [{ ...seed(endpoint), tag: 'local', models: [{model:'m',label:'M'}, {model:'backup',label:'Explicit backup'}] }], async (query, _signal, expandDocumentation) => {
         searches.push(query);
         expandedSearches.push(expandDocumentation);
+        if(query===releaseQuery)return {provider:'DuckDuckGo',observedAt:new Date().toISOString(),query,sources:[{...releasePage,excerpt:'Index only.'}]};
         const source = /robinhood\s+chain/iu.test(query) ? (++chainSearches === 1 ? chainOverview : chainConnection)
             : {title:'Node.js documentation',url:'https://nodejs.org/api/',excerpt:'Native web context fixture'};
         return {provider:'Documentation', observedAt:new Date().toISOString(), query,
@@ -142,8 +146,11 @@ if (process.argv[2] === 'auth') {
         const query = context.at(-1)?.content;
         if (context.length !== 1 || context[0].role !== 'user' || !system ||
             input.includes('marker-local') || input.includes(${JSON.stringify(profile)}) ||
-            !['la documentazione di Node.js','la docs ufficiale di robinhood chain'].includes(query)) process.exit(9);
-        if (query === 'la documentazione di Node.js') {
+            !['la documentazione di Node.js','la docs ufficiale di robinhood chain',${JSON.stringify(releaseQuery)}].includes(query)) process.exit(9);
+        if (query === ${JSON.stringify(releaseQuery)}) {
+            console.log(JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',id:'s2',name:'WebSearch'}]}}));
+            console.log(JSON.stringify({type:'result',is_error:true,subtype:'success',num_turns:5,result:'PRIVATE_INCOMPLETE_SYNTHESIS',usage:{input_tokens:90,output_tokens:60}}));
+        } else if (query === 'la documentazione di Node.js') {
             if (process.argv[process.argv.indexOf('--model') + 1] !== 'claude-haiku-5-5') process.exit(10);
             console.log(JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',id:'s1',name:'WebSearch'}]}}));
             console.log(JSON.stringify({type:'user',message:{content:[{type:'tool_result',tool_use_id:'s1'}]},
@@ -216,6 +223,17 @@ if (process.argv[2] === 'auth') {
         } else {
             response = JSON.stringify(observed ? {answer:'Cartella creata.'} : {tool:'create_directory',arguments:{path:'claude-test'}});
         }
+    }
+    if (currentRequest === 'fixture-release-lookup') {
+        const results=context.filter(turn=>turn.role==='user' && turn.content.startsWith('{"workspaceResult":')).map(turn=>{
+            const result=JSON.parse(turn.content).workspaceResult;
+            return typeof result==='string'?JSON.parse(result):result;
+        });
+        if(input.includes('PRIVATE_INCOMPLETE_SYNTHESIS') || results[0] && results[0].provider!=='DuckDuckGo' ||
+            results[1] && results[1].excerpt!==${JSON.stringify(releasePage.excerpt)}) process.exit(14);
+        response=JSON.stringify(!results.length ? {tool:'search_web',arguments:{query:${JSON.stringify(releaseQuery)}}} :
+            results.length===1 ? {tool:'open_web_source',arguments:{source:1,evidenceId:results[0].evidenceId}} :
+            {answer:results[1].excerpt});
     }
     let structured_output;
     if (process.argv.includes('--json-schema')) {
@@ -326,6 +344,42 @@ if (process.argv[2] === 'auth') {
     await mkdir(workspace);
     f.app.config.targets.push({id:'fixture',kind:'local',nodeId:'fixture',workspaceRoot:workspace,commands:[]});
     assert.equal((await f.request(`/api/projects/${project.id}`, {targetId:'fixture',workspace:'.'}, 'PATCH')).status, 200);
+    await t.test('a failed native WebSearch with success subtype continues via one public index lookup and a verified page',async()=>{
+        const opus=discovered.models.find(model=>model.model==='opus')!;
+        const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:opus.id,text:'fixture-release-lookup',
+            routing:{strategy:'pinned',fallbackRouteIds:[]}});
+        assert.equal(accepted.status,202);
+        await f.app.orchestrator.idle(accepted.data.id);
+        const run=(await f.request('/api/runs/'+accepted.data.id)).data;
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(run.budget.callsUsed,4);
+        assert.equal(run.budget.outputTokensUsed,90);
+        assert.deepEqual(searches.filter(query=>query===releaseQuery),[releaseQuery]);
+        const events=f.app.store.replay(f.owner.user.id).filter(event=>event.runId===run.id);
+        assert.equal(events.filter(event=>event.type==='web.native_search_started').length,1);
+        assert.equal(events.filter(event=>event.type==='web.native_unavailable').length,1);
+        const proofs=f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id);
+        assert.ok(proofs.some(item=>item.title==='search_web' && item.ok && item.output.includes('DuckDuckGo')));
+        assert.ok(proofs.some(item=>item.title==='open_web_source' && item.ok && item.output.includes(releasePage.excerpt)));
+        assert.doesNotMatch(JSON.stringify([run,proofs,events]),/PRIVATE_INCOMPLETE_SYNTHESIS|nativeWebObservation/);
+    });
+    await t.test('cancelling an active native search never sends its query to another index',async()=>{
+        const before=searches.length;
+        const stop=(event:{type:string;runId:string})=>{
+            if(event.type==='web.native_search_started')f.app.orchestrator.control(f.owner.user,event.runId,'cancel');
+        };
+        f.app.store.events.on('event',stop);
+        try {
+            const accepted=await f.request(thread+'/messages',{mode:'chat',routeId:route.id,text:'fixture-release-lookup',
+                routing:{strategy:'pinned',fallbackRouteIds:[]}});
+            assert.equal(accepted.status,202);
+            await f.app.orchestrator.idle(accepted.data.id);
+            const run=(await f.request('/api/runs/'+accepted.data.id)).data;
+            assert.equal(run.status,'cancelled',run.error);
+            assert.equal(searches.length,before);
+            assert.equal(run.webResearch,undefined);
+        } finally {f.app.store.events.off('event',stop);}
+    });
     await t.test('Claude in direct chat reads files through the coordinator without obtaining write or command tools', async () => {
         await writeFile(path.join(workspace,'README.md'), readMarker + '\n');
         const accepted = await f.request(thread + '/messages', {

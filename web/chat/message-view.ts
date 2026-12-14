@@ -67,6 +67,11 @@ export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage
   return true;
 }
 
+export function recoverInComposer(code?:string): boolean {
+  return code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
+    !!code?.startsWith('WEB_SEARCH_') || !!code?.startsWith('TERMINAL_');
+}
+
 /** Presentation receives already-authorized actions. It cannot choose a project,
  * target or provider, and never interprets provider output as HTML. */
 export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTMLElement {
@@ -81,7 +86,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     ? localToolAnswer(message.text) : undefined;
   const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated
     && legacyToolAnswer.blocks.every(block => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
-  const answer = hadLegacyToolBlocks ? legacyToolAnswer.text
+  const failed = assistant && !ui.previousAttempt && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
+  // Some stored error replies carry the same diagnostic as the run. Present
+  // it once in the recovery panel and preserve any distinct partial answer.
+  const repeatedError = failed && message.status === 'error' && ui.run?.errorCode !== 'WORKSPACE_ACTION_PARTIAL' &&
+    message.text.trim() === ui.run?.error?.trim();
+  const answer = repeatedError ? '' : hadLegacyToolBlocks ? legacyToolAnswer.text
     : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : message.text;
   const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Sistema') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
@@ -146,7 +156,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
   const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
-  const failed = assistant && ui.run?.mode === 'chat' && ['failed', 'interrupted'].includes(ui.run.status);
   const searching = ui.run?.phase === 'Ricerca sul web' || recorded?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
@@ -238,13 +247,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
     const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
-    const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_');
+    const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_') || ui.run?.errorCode === 'WEB_SOURCE_NOT_OBSERVED';
     const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
     const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
     const notice = ui.el('div', 'chat-failure');
     const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
+      : ui.run?.errorCode === 'WORKSPACE_NOT_INSPECTED' ? (english ? 'Workspace inspection incomplete' : 'Consultazione della cartella incompleta')
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
     const description = partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
@@ -266,8 +276,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       next.append(link);
     }
     if (ui.recover && !partial) {
-      next.append(ui.button(ui.t(searchFailed || terminalFailed ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
-        ui.recover, {className:'button small',icon:searchFailed ? 'search' : terminalFailed ? 'terminal' : 'chip'}));
+      next.append(ui.button(ui.t(recoverInComposer(ui.run?.errorCode) ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
+        ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
     }
     if (next.childElementCount) notice.append(next);
     activity.append(notice);

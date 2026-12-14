@@ -50,3 +50,12 @@ test('review and mission protocol remain strict even when chat compatibility is 
     }
     assert.equal(workspaceTextReply('{"approved":true,"issues":[],"summary":"Verified."}',tools,true,true).malformed,false);
 });
+
+test('progress prose followed by a serialized action is neither an answer nor executable',()=>{
+    const call='{"tool":"read_file","arguments":{"path":"file.txt"},"publicUpdate":"Verifico il file."}';
+    const mixed=workspaceTextReply('Apro il file.\n\n'+call,tools,false,true);
+    assert.ok(mixed.malformed);
+    assert.deepEqual(mixed.calls,[]);
+    const code='Esempio\n```json\n'+call+'\n```';
+    assert.equal(workspaceTextReply(code,tools,false,true).text,code);
+});

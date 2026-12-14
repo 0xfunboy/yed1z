@@ -704,3 +704,55 @@ test('authorized capacity reselection after automatic diagnostics carries the re
     assert.equal(n,2);
     assert.equal(f.tools(run.id).filter(r=>r.title==='disk_usage').length,1);
 });
+
+test('chat accepts a verified single-file search for the named source without a redundant read',async t=>{
+    const f=await fixture(t,async req=>req.messages.some(m=>m.role==='tool')
+        ?response('Funzione osservata: cercaQui.')
+        :response('',[{id:'lookup',name:'search_files',arguments:JSON.stringify({query:'function',directory:'motore.ts'})}]));
+    await writeFile(path.join(f.workspace,'motore.ts'),'export function cercaQui() {}');
+    await writeFile(path.join(f.workspace,'altro.ts'),'export function esclusa() {}');
+    const run=await f.done(await f.send('Cerca function nel file motore.ts con search_files e dimmi il nome trovato.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.calls.length,2);
+    const [search]=f.tools(run.id);
+    assert.ok(search?.ok);
+    assert.match(search.output,/motore\.ts:1: export function cercaQui/);
+    assert.doesNotMatch(search.output,/esclusa/);
+});
+
+for (const scope of ['.', 'altro.ts', 'motore.ts']) test('search cannot replace a required document read in scope '+scope,async t=>{
+    const f=await fixture(t,async req=>req.messages.some(m=>m.role==='tool')
+        ?response('Risposta senza lettura.')
+        :response('',[{id:'lookup',name:'search_files',arguments:JSON.stringify({query:'function',directory:scope})}]));
+    for (const file of ['motore.ts','altro.ts']) await writeFile(path.join(f.workspace,file),'export function f() {}');
+    const run=await f.done(await f.send(scope==='motore.ts'?
+        'Leggi e analizza motore.ts e cerca function.':'Cerca function nel file motore.ts con search_files.'));
+    assert.ok(f.tools(run.id).some(r=>r.title==='search_files' && r.ok));
+    assert.equal(run.errorCode,'WORKSPACE_NOT_INSPECTED',run.error);
+});
+
+test('a later malformed proposal can be corrected after a new verified read without replaying it',async t=>{
+    let turn=0;
+    const f=await fixture(t,async ()=>{
+        turn++;
+        if(turn===2) return response(JSON.stringify({tool:'read_file',arguments:{path:'motore.ts'}}));
+        if(turn===4) return response(JSON.stringify({answer:'Ho verificato il file.'}));
+        return response('{"tool":"read_file","arguments":');
+    });
+    f.app.store.put('model',{...f.route,capabilities:['chat']});
+    await writeFile(path.join(f.workspace,'motore.ts'),'export function f() {}');
+    const run=await f.done(await f.send('Leggi motore.ts e spiega la funzione.'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.calls.length,4);
+    assert.equal(f.calls[2].timeoutMs,600_000);
+    assert.deepEqual(f.tools(run.id).map(r=>[r.title,r.ok]),[['read_file',true]]);
+});
+
+test('a sequence of malformed proposals without a receipt gets only one correction',async t=>{
+    const f=await fixture(t,async ()=>response('{"tool":"read_file","arguments":'));
+    f.app.store.put('model',{...f.route,capabilities:['chat']});
+    const run=await f.done(await f.send('Leggi motore.ts e spiega la funzione.'));
+    assert.equal(run.errorCode,'TOOL_FORMAT');
+    assert.equal(f.calls.length,2);
+    assert.equal(f.tools(run.id).length,0);
+});

@@ -54,6 +54,35 @@ async function approval(request: ExecutionRequest, kind: 'write' | 'command' | '
 function result(request: ExecutionRequest, startedAt: string, output: string, data?: unknown): ExecutionResult {
   return { ok: true, output, data, evidence: [{ kind: request.operation.kind, targetId: request.target.id, workspace: request.workspace ?? '.', startedAt, finishedAt: new Date().toISOString(), outputSha256: sha256(output) }] };
 }
+
+/** Match and seal only the requested lines, including when a legacy host supplies the text. */
+export async function searchText(request: ExecutionRequest, startedAt: string, query: string,
+    scope: string | Awaited<ReturnType<Workspace['list']>>, read: (file: string) => Promise<string>): Promise<ExecutionResult> {
+  const matches: string[] = [];
+  for (const file of typeof scope === 'string' ? [scope] : scope.files) {
+    request.signal.throwIfAborted();
+    let text: string;
+    try { text = await read(file); }
+    catch (error) {
+      request.signal.throwIfAborted();
+      // Directory scans skip unreadable entries. A failed explicit read is not a zero-match result.
+      if (typeof scope === 'string') throw error;
+      continue;
+    }
+    for (const [index,line] of text.split('\n').entries()) {
+      if (line.includes(query)) matches.push(`${file}:${index+1}: ${line.slice(0,600)}`);
+      if (matches.length >= 100) break;
+    }
+    if (matches.length >= 100) break;
+  }
+  request.signal.throwIfAborted();
+  await request.assertReadable?.();
+  const truncated = (typeof scope !== 'string' && scope.truncated) || matches.length >= 100;
+  const output = matches.join('\n') || 'No matches in the bounded scan.';
+  return result(request, startedAt, output + (truncated ? '\n[Search truncated]' : ''), {
+    matches:matches.length,bounded:true,truncated,...(typeof scope === 'string' && {searchedFile:scope})
+  });
+}
 function denied(): ExecutionResult { return { ok: false, denied: true, output: 'Action denied. Do not retry it through another tool or target.', evidence: [] }; }
 async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
   const git = await runProcess(['git', 'rev-parse', '--verify', 'HEAD'], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3000 })
@@ -187,17 +216,11 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
       return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path.sep));
     };
     if (excluded && (workbenchProtectedPath(root) || excluded(directory ?? '.'))) throw new Error('Protected workspace path.');
-    const listing = await workspace.list(directory, excluded), matches: string[] = [];
-    for (const file of listing.files) {
-      request.signal.throwIfAborted();
-      try { for (const [index,line] of (await workspace.read(file)).split('\n').entries()) { if (line.includes(op.query)) matches.push(`${file}:${index+1}: ${line.slice(0,600)}`); if (matches.length >= 100) break; } }
-      catch (error) { request.signal.throwIfAborted(); /* Binary/large/unavailable files excluded. */ }
-      if (matches.length >= 100) break;
-    }
-    await request.assertReadable?.();
-    const truncated = listing.truncated || matches.length >= 100;
-    const output = matches.join('\n') || 'No matches in the bounded scan.';
-    return result(request, startedAt, output + (truncated ? '\n[Search truncated]' : ''), {matches:matches.length,bounded:true,truncated});
+    // Keep an explicit file scoped to itself, even if siblings have the same name or content.
+    const scope = directory && directory !== '.' ? await lstat(await workspace.resolve(directory)) : undefined;
+    if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error('Search requires a directory or a regular text file.');
+    const singleFile = scope?.isFile() && directory ? path.posix.normalize(directory) : undefined;
+    return searchText(request, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded), file => workspace.read(file));
   }
   if (op.kind === 'create-directory') {
     let destination: string;

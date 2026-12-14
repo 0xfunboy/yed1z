@@ -450,3 +450,29 @@ test('a resumed chat follows the new task without overwriting earlier steps', as
     assert.equal(root.querySelector('[data-message-id="m2"] .progress-step')?.textContent,'Saved progress');
     assert.equal(root.querySelector('[data-message-id="again"] [data-live-progress] .progress-step')?.textContent,'Current attempt');
 });
+
+for (const native of [false,true]) test('inspection diagnostics appear once and recovery keeps the model in '+(native?'VS Code':'Web'),async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const run=runFixture('failed');
+    const diagnostic='Consultazione non riuscita. Documento non disponibile.';
+    Object.assign(run,{mode:'chat',error:diagnostic,errorCode:'WORKSPACE_NOT_INSPECTED'});
+    api.state.runs.push(run);
+    const [request,reply]=api.state.conversations[0]!.messages;
+    Object.assign(request!,{runId:run.id,text:'Controlla il file.'});
+    Object.assign(reply!,{runId:run.id,status:'error',text:diagnostic});
+    const {app,root}=await setup(t,api);
+    const article=()=>root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
+    assert.equal(article().textContent!.split(diagnostic).length,2);
+    assert.equal(article().querySelector('.message-body,.chat-message-copy'),null);
+    const recover=article().querySelector<HTMLButtonElement>('.chat-failure-actions button')!;
+    assert.equal(recover.textContent?.trim(),'Recupera domanda');
+    recover.click();
+    assert.equal(root.querySelector<HTMLTextAreaElement>('#message-input')!.value,request!.text);
+    assert.equal(root.querySelector('dialog'),null);
+    run.errorCode='WEB_SOURCE_NOT_OBSERVED';
+    reply!.text='Questa parte era già disponibile.';
+    await app.refresh();
+    assert.match(article().querySelector('.chat-failure')!.textContent!,/Ricerca web non riuscita/);
+    assert.equal(article().querySelector('.message-body')!.textContent,reply!.text);
+});

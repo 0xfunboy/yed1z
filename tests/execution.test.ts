@@ -192,7 +192,7 @@ test('protocol 2 transports a verified binary delivery larger than the default S
   assert.equal(data.sha256, sha256(bytes));
   assert.deepEqual(Buffer.from(data.content, 'base64'), bytes);
 });
-test('SSH filename lookup uses the selected runner directory and rechecks authorizations before returning entries', async t => {
+test('SSH filename and text searches stay scoped to the requested directory or file and recheck authorization', async t => {
   const f = await fixture(t);
   const marker = 'filename-observation.txt';
   await mkdir(path.join(f.root,'repo'));
@@ -209,6 +209,11 @@ test('SSH filename lookup uses the selected runner directory and rechecks author
   const result = await executeTool(call,request,true,true,false,true);
   assert.equal(result.ok,true,result.output);
   assert.deepEqual((result.data as {entries:{path:string}[]}).entries.map(entry=>entry.path),[path.join(f.root,'repo',marker)]);
+  await writeFile(path.join(f.root,'repo','sibling.txt'),'observed sibling');
+  const search = {name:'search_files',arguments:{query:'observed',directory:'repo/'+marker}};
+  const scoped = await executeTool(search,request,true,true,false,true);
+  assert.equal(scoped.output,'repo/'+marker+':1: observed');
+  assert.deepEqual(scoped.data,{matches:1,bounded:true,truncated:false,searchedFile:'repo/'+marker});
   let checks = 0;
   await assert.rejects(executeTool(call,{...request,assertReadable:()=>{
     if (++checks === 2) throw new Error('Access revoked before result delivery.');

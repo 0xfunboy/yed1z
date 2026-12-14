@@ -319,8 +319,39 @@ test('Claude exposes only WebSearch for isolated research and retains only match
     await writeFile(f.turnPath,JSON.stringify([tool, {...results('lookup','https://bad.example.org'),
         message:{content:[{type:'tool_result',tool_use_id:'lookup',is_error:true}]}},reply]));
     assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
+    const unusable=results('lookup','file:///private');
+    for (const content of [[],['No results.'],unusable.tool_use_result.results]) {
+        await writeFile(f.turnPath,JSON.stringify([tool,{...unusable,tool_use_result:{results:content}},reply]));
+        assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
+    }
     await writeFile(f.turnPath,JSON.stringify([reply]));
     assert.equal((await completeClaudeSubscription(search)).webResearch,undefined);
+});
+
+test('only incomplete WebSearch turns qualify for independent research, never access, quota or budget refusals',async t=>{
+    const f=await fixture(t);
+    const tool={type:'assistant',message:{content:[{type:'tool_use',id:'s',name:'WebSearch'}]}};
+    const failure={type:'result',is_error:true,subtype:'success',result:'UNTRUSTED_OUTPUT'};
+    const search={...f.request,webSearch:true as const};
+    for (const [result,recoverable] of [
+        [undefined,true],
+        [{...failure,subtype:'error_max_turns'},true],
+        [{...failure,subtype:'error_during_execution',api_error_status:503},true],
+        [{...failure,api_error_status:401},false],
+        [{...failure,apiErrorStatus:403},false],
+        [{...failure,api_error_status:'403'},false],
+        [{...failure,api_error_status:429},false],
+        [{...failure,subtype:'error_max_budget_usd'},false],
+        [{...failure,subtype:'new_unknown_status'},false],
+    ] as const) {
+        await writeFile(f.turnPath,JSON.stringify(result ? [tool,result] : [tool]));
+        await assert.rejects(completeClaudeSubscription(search),(error:Error & {providerCode?:string})=>{
+            assert.equal(error.providerCode==='NATIVE_WEB_INCOMPLETE',recoverable,JSON.stringify(result));
+            assert.doesNotMatch(error.message,/UNTRUSTED_OUTPUT/);
+            return true;
+        });
+    }
+    assert.deepEqual(f.output,[]);
 });
 
 test('Claude refresh can introduce a versioned route and dispatch it with a supported low effort', async t => {

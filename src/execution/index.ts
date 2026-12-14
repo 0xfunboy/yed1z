@@ -2,9 +2,9 @@ import path from 'node:path';
 import { isWorkspaceMutation } from './types.ts';
 import { requireInfrastructureOperation, type InfrastructureOperation, type InfrastructureRead } from './infrastructure-policy.ts';
 import { queryTypeScript } from './code-intelligence.ts';
-import { sha256 } from './workspace.ts';
+import { MAX_FILE_BYTES, relativePath, sha256 } from './workspace.ts';
 import { applyTextEdits } from './patch.ts';
-import { executeLocal } from './local.ts';
+import { executeLocal, searchText } from './local.ts';
 import { executeRemote } from './remote.ts';
 import { editorNativeAvailable } from './command-capability.ts';
 import { workbenchProtectedPath } from './workbench-fs.ts';
@@ -45,7 +45,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     {name:'list_files',description:editorRoot?'List one page of visible files and subdirectories in the selected workspace. Continue in the same directory with the returned cursor.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .'), ...(editorRoot && {cursor:string('Next page cursor returned by list_files for this directory')})})},
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
-  tools.push({name:'search_files',description:'Literal text search in a bounded workspace scan, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory')},['query'])});
+  tools.push({name:'search_files',description:'Search for literal text in a workspace directory or one text file, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory or exact relative file path. Defaults to the workspace root.')},['query'])});
   if(target.kind==='editor' ? editorRoot && target.editorFindFiles===true : true) tools.push({
     name:'find_files',description:'Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.',
     parameters:schema({query:{type:'string',minLength:2,maxLength:120,description:'Case-insensitive fragment of the file or directory name'},directory:string('Relative search directory; defaults to .')},['query'])
@@ -81,6 +81,36 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
   }
   return tools;
 }
+async function executeTextSearch(request: Omit<ExecutionRequest,'operation'>,
+    operation: Extract<Operation,{kind:'search'|'search-workbench-text'}>): Promise<ExecutionResult> {
+  const search = {...request,operation};
+  const startedAt = new Date().toISOString();
+  try { return await execute(search); }
+  catch (error) {
+    // Older SSH runners and editor hosts only scan directories. Recover only a failed
+    // scandir on an explicit path. Never try the parent or reinterpret a policy denial.
+    const file = operation.kind === 'search' ? operation.directory : operation.path;
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (request.target.kind === 'local' || !file || file === '.' || !operation.query || operation.query.length > 2000 ||
+        (code && code !== 'ENOTDIR' && code !== 'EDITOR_FILE') ||
+        !(error instanceof Error) || !error.message.startsWith('ENOTDIR: not a directory, scandir ')) throw error;
+    request.signal.throwIfAborted();
+    await request.assertReadable?.();
+    const relative = path.posix.normalize(relativePath(file));
+    return searchText(search, startedAt, operation.query, relative, async path => {
+      // The legacy text transport verifies the file on the same host. Its delivery
+      // body must never become model context, a tool receipt or part of the chat.
+      const observed = await execute({...request,operationId:undefined,operation:{kind:'read-output',path}});
+      const data = observed.data as {content?:unknown;sha256?:unknown;encoding?:unknown} | undefined;
+      if (!observed.ok || observed.denied || data?.encoding !== undefined || typeof data?.content !== 'string' ||
+          Buffer.byteLength(data.content) > MAX_FILE_BYTES || data.content.includes('\0') ||
+          Buffer.from(data.content).toString('utf8') !== data.content || sha256(data.content) !== data.sha256)
+        throw new Error('The host could not verify the requested text file for search.');
+      return data.content;
+    });
+  }
+}
+
 export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false,hostTools:ToolDefinition[]=[]):Promise<ExecutionResult>{
   const host=hostTools.find(tool=>tool.name===call.name);
   if(host) {
@@ -138,9 +168,8 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
     case 'find_files':operation={kind:'scan-workbench',query:str('query')!.trim(),path:str('directory',true)??'.'};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':
-      operation=editorRoot ? {kind:'search-workbench-text',query:str('query')!,path:str('directory',true)}
-        : {kind:'search',query:str('query')!,directory:str('directory',true)};
-      break;
+      return executeTextSearch(request, editorRoot ? {kind:'search-workbench-text',query:str('query')!,path:str('directory',true)}
+        : {kind:'search',query:str('query')!,directory:str('directory',true)});
     case 'create_directory':operation={kind:'create-directory',path:str('path')!};break;
     case 'write_file':operation={kind:'write',path:str('path')!,content:str('content')!,expectedSha256:str('expectedSha256',true)};break;
     case 'apply_patch': {

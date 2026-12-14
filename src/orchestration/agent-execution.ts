@@ -8,7 +8,7 @@ import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
 import { nativeUpdates, progressAwareStream, publicUpdateGuidance } from './public-updates.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
-import { assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
+import { workspacePaths, assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
 import { ActionValidationError } from '../action-validation.ts';
 import { appendProviderSummary, isPublicSummary, publicActionUpdate, toolExcerpt, visibleToolText, workspaceInvocation, type ProviderSummary } from '../shared/turn-trace.ts';
 import { proposedCommand, workspaceActionResult, workspaceObservation } from './workspace-tool-trace.ts';
@@ -51,7 +51,7 @@ import { defaultReasoningEffort } from '../shared/reasoning.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
 import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
-import { asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
+import { asksForFileSearch, asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
 import { workspaceObservationAnswer, workspaceReadAnswer } from './workspace-observation.ts';
 import type { WorkspaceFileObservation } from '../workbench-types.ts';
 import { requestsWorkspaceChange, simpleDirectoryRequest } from '../shared/intent.ts';
@@ -785,14 +785,19 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let reselections = 0;
         let firstInferenceRound = 0;
         let repairRound = -1;
+        let formatRepairs = 0;
+        let lastRepairReceipts = 0;
         let reviewDecisionRepaired = false;
         let reviewCoverageRepaired = workspaceTextReview && this.store.hasRunEvent(run,'review.coverage_retry',task.id);
         let invalidActionRounds = 0;
         const failedInspections = new Map<string,string>();
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
+        const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
         const expectedFiles = workspaceInspection ? namedWorkspacePaths(run.goal) : [];
         const filesRead = new Set<string>();
-        const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
+        const filesSearched = new Set<string>();
+        const {relative:relativePath} = workspacePaths(run);
+        const searchRequest = !lookup && expectedFiles.length > 0 && asksForFileSearch(run.goal);
         let lookupReadPath = lookup?.kind === 'read' && lookup.path.includes('/') ? lookup.path : undefined;
         let partialLookupSearch = false;
         let requestedReadRepair = false;
@@ -802,8 +807,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const receipt=this.store.get<Evidence>('evidence',id);return receipt ? [receipt] : [];
         }));
         const readMatches = (requested:string, observed:string) => {
-            const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-            const relative = base && path.posix.isAbsolute(requested) ? path.posix.relative(base,requested) : path.posix.normalize(requested);
+            const relative = relativePath(requested);
             if (relative === observed) return true;
             if (relative.includes('/')) return false;
             const matches = successfulReads.flatMap(read=>read.observation?.kind === 'find_files'
@@ -940,8 +944,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
                     const display = visibleAnswerStream(wire?.write ?? progress?.write ?? deliver, reasoningActivity);
+                    // After a tool result the chat has the longer task deadline. Keep
+                    // the isolated provider turn from expiring on the short text timer.
+                    const toolContinuation = isChat && workspaceTextTools && task.actions?.some(action=>action.status==='succeeded');
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
-                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: chatTimeoutMs,
+                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: toolContinuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs,
                         onProtocolObservation:observation=>{
                             protocolOutputTokens=observation.usage?.outputTokens;
                             this.emit(run,'inference.provider_protocol','Esito del protocollo del provider osservato',
@@ -1086,13 +1093,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 reply = {text:'', calls:sameLookup ? [call] : [{id:run.id+'_lookup_'+round,name,arguments:JSON.stringify(args)}], recovered:false, malformed:false};
             }
             if (reply.malformed) {
-                if (repairRound < 0 && tools.length && !partialOutput.trim() && !output.trim() && (!reply.text.trim() || canInspect) &&
+                // One correction per distinct observation. A later bad envelope
+                // must not erase the results of an earlier successful read.
+                const receipts = task.actions?.filter(action=>action.status==='succeeded' && action.evidenceId).length ?? 0;
+                const canRepair = repairRound < 0 || isChat && workspaceTextTools && !mutatingToolCompleted &&
+                    formatRepairs < 3 && receipts > lastRepairReceipts;
+                if (canRepair && tools.length && !partialOutput.trim() && !output.trim() && (!reply.text.trim() || canInspect) &&
                     (!mutatingToolCompleted || workspaceTextTools) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
                     repairRound = round + 1;
+                    formatRepairs++;
+                    lastRepairReceipts = receipts;
                     // A compatibility reply is never an executable call. Retry
                     // through the explicitly negotiated structured JSON bridge.
                     if (!workspaceTextTools && localToolProtocol(provider)) workspaceTextTools = true;
-                    messages.push({ role: 'system', content: workspaceTextTools ? 'The last response did not match the requested JSON protocol. Use the existing tool results. Do not repeat applied changes or executed commands. Return a single new allowed proposal, or the requested final object.'
+                    messages.push({ role: 'system', content: workspaceTextTools ? 'The last response did not match the requested JSON protocol. Use the existing tool results. Do not repeat applied changes or executed commands. Return exactly one JSON object with no prose or code fences. Use a single new allowed proposal, or the requested final object.'
                         : 'The last response used invalid tool markup. Use only a structured call to an offered tool with the declared arguments, or provide a final answer if no tool is needed.' });
                     this.emit(run, 'tool.format_retry', 'Il modello sta correggendo il formato della chiamata allo strumento.', { routeId: route.id }, task.id);
                     continue;
@@ -1204,12 +1218,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                 }
                 if (workspaceInspection || expectedFiles.length || failedInspections.size) {
-                    const missing = expectedFiles.filter(file=>![...filesRead].some(observed=>readMatches(file,observed)));
+                    const missing = expectedFiles.filter(file=>![...filesRead].some(observed=>readMatches(file,observed)) &&
+                        !(searchRequest && filesSearched.has(relativePath(file))));
                     const inspected=successfulReads.some(read=>!isInfrastructureTool(read.tool));
                     if (!requestedReadRepair && (missing.length || !inspected) && round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls) {
                         requestedReadRepair = true;
                         output = '';
-                        messages.push({role:'system',content:'The workspace question has no successful read for the requested source yet. Use an offered read tool. If only a filename was supplied, find_files locates its exact relative path. Multiple matches require a clarification. Missing sources: '+JSON.stringify(missing)+'. Never report invented content or a tool call as prose.'});
+                        if (searchRequest && missing.length && tools.some(t=>t.name==='search_files')) {
+                            messages.push({role:'system',content:'No exact-file search receipt for '+JSON.stringify(missing)+'. The coordinator can run search_files with the requested literal query and the exact filename as directory. Propose that tool now, then use its result before answering. Do not send workspace contents to web tools.'});
+                        } else messages.push({role:'system',content:'The workspace question has no successful read for the requested source yet. Use an offered read tool. If only a filename was supplied, find_files locates its exact relative path. Multiple matches require a clarification. Missing sources: '+JSON.stringify(missing)+'. Never report invented content or a tool call as prose.'});
                         continue;
                     }
                     assert(inspected && !failedInspections.size && !missing.length,409,'WORKSPACE_NOT_INSPECTED',
@@ -1390,9 +1407,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (resultTool.ok) {
                         failedInspections.delete(inspectionKey);
                         successfulReads.push({tool:call.name,args,observation});
+                        if (call.name === 'search_files' && typeof args?.directory === 'string') {
+                            const searched = (resultTool.data as {searchedFile?:unknown}|undefined)?.searchedFile;
+                            if (typeof searched === 'string' && searched === relativePath(args.directory)) filesSearched.add(searched);
+                        }
                         if (call.name==='read_file' && typeof args?.path==='string') {
-                            const base = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
-                            const observed = base && path.posix.isAbsolute(args.path) ? path.posix.relative(base,args.path) : path.posix.normalize(args.path);
+                            const observed = relativePath(args.path);
                             filesRead.add(observed);
                             for (const key of failedInspections.keys()) {
                                 const [failedTool,failedArgs] = JSON.parse(key);
@@ -1466,7 +1486,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
-        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
+        const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));

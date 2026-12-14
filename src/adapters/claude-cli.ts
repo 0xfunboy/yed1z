@@ -285,7 +285,8 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     // or error subtype is never success, even with residual structured data.
     const terminalSuccess = response.type === 'result' && response.is_error === false &&
         (response.subtype === undefined || subtype === 'success');
-    const apiStatus = integer(response.api_error_status ?? response.apiErrorStatus);
+    const rawApiStatus = response.api_error_status ?? response.apiErrorStatus;
+    const apiStatus = integer(rawApiStatus);
     const usage = record(response.usage);
     const inputTokens = integer(usage.input_tokens), outputTokens = integer(usage.output_tokens);
     const knownUsage = inputTokens === undefined || outputTokens === undefined ? undefined : {
@@ -307,6 +308,12 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
             (subscription && response.is_error === true && typeof response.result === 'string' &&
                 /(?:you(?:'ve| have) (?:hit|reached) (?:your|the) (?:usage )?limit|usage limit (?:reached|exceeded))/iu.test(response.result)))
             throw new AdapterError('Claude Code ha raggiunto un limite del provider.', 429, { ...quota, state: 'limited', source: 'official-runtime' });
+        // A WebSearch stream can end with is_error=true even on subtype
+        // "success". Never publish residual text or links from such a turn.
+        if (search && (rawApiStatus == null || apiStatus !== undefined && apiStatus >= 500 && apiStatus < 600) &&
+            (response.type !== 'result' || subtype === 'success' || subtype === 'error_max_turns' ||
+                subtype === 'error_during_execution' || response.subtype === undefined))
+            throw new AdapterError('Claude Code non ha completato la ricerca web.', response.type === 'result' ? 502 : undefined, quota, 'NATIVE_WEB_INCOMPLETE');
         if (request.outputSchema && subtype === 'error_max_turns')
             throw new AdapterError('Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta è stata eseguita.', 502, undefined, 'CLAUDE_MAX_TURNS');
         if (request.outputSchema && subtype === 'error_max_structured_output_retries')

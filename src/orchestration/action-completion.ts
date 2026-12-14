@@ -6,15 +6,20 @@ import { requestsWorkspaceChange, simpleDirectoryRequest } from '../shared/inten
 
 const writes = new Set(['write_file', 'apply_patch', 'create_directory']);
 
-/** Reconcile the requested outputs with observed effects, not the number of tool calls.
- * The last observation wins if an output was subsequently removed or reverted. */
-export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspaceCompletion>) {
+export function workspacePaths(run:Run) {
     const root = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
     const fsPath = root && /^[A-Z]:[\\/]/iu.test(root) ? path.win32 : path.posix;
     const relative = (name:string) => {
         const key = root && fsPath.isAbsolute(name) ? fsPath.relative(root,name) : fsPath.normalize(name);
         return fsPath === path.win32 ? key.replaceAll('\\','/') : key;
     };
+    return {relative,fsPath};
+}
+
+/** Reconcile the requested outputs with observed effects, not the number of tool calls.
+ * The last observation wins if an output was subsequently removed or reverted. */
+export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspaceCompletion>) {
+    const {relative,fsPath} = workspacePaths(run);
     const steps = splitRequestSteps(run.goal).filter(requestsWorkspaceChange);
     const requested = steps.length ? steps.join('\n') : run.goal;
     const names = new Set<string>(), folders = new Set<string>();

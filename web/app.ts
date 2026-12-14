@@ -57,7 +57,7 @@ import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workb
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
-import { missionActivity, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
+import { missionActivity, recoverInComposer, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
@@ -3422,7 +3422,7 @@ export class ControlRoom {
       this.selectedAttachments = this.draftAttachments(original.attachmentIds);
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
-      if (run?.errorCode?.startsWith('WEB_SEARCH_') || run?.errorCode?.startsWith('TERMINAL_')) input.focus();
+      if (recoverInComposer(run?.errorCode)) input.focus();
       else this.modelDialog();
     };
     if (input.value.trim() || this.selectedAttachments.length) {

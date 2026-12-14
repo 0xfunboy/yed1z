@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, link, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, link, readdir, symlink, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { executeTool, type ExecutionTarget } from '../src/execution/index.ts';
+import { execute, executeTool, type ExecutionTarget } from '../src/execution/index.ts';
 import { MAX_FILE_BYTES, sha256, Workspace } from '../src/execution/workspace.ts';
 
 async function fixture(t: test.TestContext) {
@@ -23,6 +23,43 @@ test('ordinary read_file and search_files cannot reveal an outside file through 
     const search = await executeTool({ name: 'search_files', arguments: { query: 'SYNTHETIC_OUTSIDE_MARKER' } }, f.request, true);
     assert.equal((search.data as { matches: number }).matches, 0);
     assert(!search.output.includes('SYNTHETIC_OUTSIDE_MARKER'));
+    await assert.rejects(executeTool({name:'search_files',arguments:{query:'MARKER',directory:'innocent.txt'}},f.request,true), /hard links/i);
+});
+
+test('search_files confines an explicit file to that file and retains literal matches, line numbers and bounds', async t => {
+    const f = await fixture(t);
+    await mkdir(path.join(f.workspaceRoot,'src'));
+    await writeFile(path.join(f.workspaceRoot,'src','engine.ts'),'// intro\nfunction a() {}\nfunction b() {}\n');
+    await writeFile(path.join(f.workspaceRoot,'src','other.ts'),'function sibling() {}');
+    await writeFile(path.join(f.workspaceRoot,'src','many'),'match\n'.repeat(101));
+    for (const editorRoot of [false,true]) {
+        const search = (directory: string, query: string) => executeTool({name:'search_files',arguments:{directory,query}},f.request,true,editorRoot);
+        const observed = await search('./src/engine.ts','function');
+        assert.equal(observed.output,'src/engine.ts:2: function a() {}\nsrc/engine.ts:3: function b() {}');
+        assert.deepEqual(observed.data,{matches:2,bounded:true,truncated:false,searchedFile:'src/engine.ts'});
+        assert.equal(observed.evidence[0]?.outputSha256,sha256(observed.output));
+        assert.deepEqual((await search('src/engine.ts','sibling')).data,{matches:0,bounded:true,truncated:false,searchedFile:'src/engine.ts'});
+        assert.deepEqual((await search('src','function')).data,{matches:3,bounded:true,truncated:false});
+        const bounded = await search('src/many','match');
+        assert.deepEqual(bounded.data,{matches:100,bounded:true,truncated:true,searchedFile:'src/many'});
+        assert.match(bounded.output,/src\/many:100: match\n\[Search truncated\]$/);
+    }
+});
+
+test('file-scoped search rejects unsafe or unreadable files instead of reporting a false zero', async t => {
+    const f = await fixture(t);
+    const search = (directory: string) => executeTool({name:'search_files',arguments:{directory,query:'marker'}},f.request,true);
+    await writeFile(path.join(f.root,'outside'),'marker');
+    await symlink(path.join(f.root,'outside'),path.join(f.workspaceRoot,'link.txt'));
+    await writeFile(path.join(f.workspaceRoot,'.env'),'marker');
+    await writeFile(path.join(f.workspaceRoot,'binary'),Buffer.from([0]));
+    await writeFile(path.join(f.workspaceRoot,'large'),Buffer.alloc(MAX_FILE_BYTES+1));
+    await assert.rejects(search('../outside'),/inside the configured workspace/);
+    await assert.rejects(search('link.txt'),/symlink/i);
+    await assert.rejects(search('.env'),/protected/);
+    await assert.rejects(search('binary'),/Binary/);
+    await assert.rejects(search('large'),/500 KB/);
+    await assert.rejects(search('missing'),{code:'ENOENT'});
 });
 
 test('editor model search uses its attached host and excludes private files and paths', async t => {
@@ -42,7 +79,48 @@ test('editor model search uses its attached host and excludes private files and 
         }}};
     const result = await executeTool({name:'search_files',arguments:{query:'marker'}},request,true,true);
     assert.equal(result.output,'source.ts:1: marker: public value');
+    const scoped = (directory: string) => executeTool({name:'search_files',arguments:{query:'marker',directory}},request,true,true);
+    assert.equal((await scoped('source.ts')).output,result.output);
+    await assert.rejects(scoped('.npmrc'), /private/);
     await assert.rejects(executeTool({name:'search_files',arguments:{query:'marker',directory:'../'}},request,true,true), /outside/);
+});
+
+test('a directory-only editor can supply a verified text file for search without exposing other lines or retrying denials', async t => {
+    const f = await fixture(t);
+    await writeFile(path.join(f.workspaceRoot,'source.ts'),'nonmatching private line\nfunction a()');
+    let denied = false, corrupt = false;
+    const operations: string[] = [];
+    const target: ExecutionTarget = {...f.request.target,kind:'editor',editorPath:f.workspaceRoot,editorExecute:async job => {
+        const op = job.operation;
+        operations.push(op.kind);
+        if (op.kind === 'search-workbench-text') {
+            assert.equal(op.path,'source.ts');
+            if (denied) throw Object.assign(new Error('ENOTDIR: not a directory, scandir blocked'),{code:'PROTECTED_PATH'});
+            // Reproduce the original runner failure at the filesystem boundary.
+            await readdir(path.join(f.workspaceRoot,op.path));
+            assert.fail('Expected a file');
+        }
+        assert.deepEqual(op,{kind:'read-output',path:'source.ts'});
+        const result = await execute({...job,target:f.request.target});
+        if (corrupt) (result.data as {sha256:string}).sha256 = 'invalid';
+        return result;
+    }};
+    const search = (assertReadable?:()=>void) => executeTool({name:'search_files',arguments:{query:'function',directory:'source.ts'}},
+        {...f.request,target,assertReadable},true,true);
+    const observed = await search();
+    assert.deepEqual(operations,['search-workbench-text','read-output']);
+    assert.equal(observed.output,'source.ts:2: function a()');
+    assert.deepEqual(observed.data,{matches:1,bounded:true,truncated:false,searchedFile:'source.ts'});
+    assert.equal(observed.evidence[0]?.kind,'search-workbench-text');
+    assert(!JSON.stringify(observed).includes('nonmatching'));
+    let checks = 0;
+    await assert.rejects(search(() => { if (++checks === 2) throw new Error('Access revoked'); }),/Access revoked/);
+    corrupt = true;
+    await assert.rejects(search(),/could not verify/);
+    denied = true;
+    operations.length = 0;
+    await assert.rejects(search(),{code:'PROTECTED_PATH'});
+    assert.deepEqual(operations,['search-workbench-text']);
 });
 
 test('text reads reject invalid UTF-8 instead of hashing replacement characters as source bytes', async t => {

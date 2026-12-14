@@ -101,7 +101,7 @@ I tool disponibili sono:
 | --- | --- |
 | `list_files` | Elenco limitato a 500 file e profondità limitata; esclude dipendenze, percorsi protetti e symlink. |
 | `read_file` | Testo fino a 500 KB, intervallo di righe e SHA-256 del contenuto completo. |
-| `search_files` | Ricerca letterale con massimo 100 risultati nella scansione limitata. |
+| `search_files` | Ricerca letterale nella cartella o nel singolo file di testo indicato in `directory`, con un massimo di 100 risultati. Un file esplicito limita la ricerca a quel file. |
 | `write_file` | Contenuto completo proposto, hash obbligatorio per file esistenti, controllo prima e dopo la decisione. |
 | `run_command` | Solo `recipeId` configurato; nessuna shell o argv scelti dal modello. |
 

@@ -6,7 +6,6 @@ import type { WebSource } from '../shared/web-research.ts';
 export function claudeWebSearch(onActivity?: () => void) {
     const calls = new Set<string>();
     const sources = new Map<string,WebSource>();
-    let completed = false;
     return {
         observe(event: Record<string,unknown>) {
             if (event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
@@ -23,7 +22,6 @@ export function claudeWebSearch(onActivity?: () => void) {
                     typeof block.tool_use_id !== 'string' || !calls.has(block.tool_use_id)) continue;
                 const output = record(event.tool_use_result);
                 if (output.detachedToolCall || !Array.isArray(output.results)) continue;
-                completed = true;
                 for (const group of output.results) {
                     const rows = record(group).content;
                     if (!Array.isArray(rows)) continue;
@@ -35,6 +33,8 @@ export function claudeWebSearch(onActivity?: () => void) {
                 }
             }
         },
-        receipt: (answer:string) => completed ? providerWebReceipt('Claude Code',sources.values(),answer) : undefined,
+        // Empty results and tool error prose can also arrive as a successful
+        // SDK message. Only a matched, public result can ground the summary.
+        receipt: (answer:string) => sources.size ? providerWebReceipt('Claude Code',sources.values(),answer) : undefined,
     };
 }

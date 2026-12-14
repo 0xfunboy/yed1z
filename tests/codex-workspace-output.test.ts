@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { codexWorkspaceReply, codexWorkspaceSchema, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
+import { prepareWorkspaceText, codexWorkspaceReply, codexWorkspaceSchema, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
 import { toolDefinitions } from '../src/execution/index.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
 
@@ -80,4 +80,31 @@ test('Codex reviewer retains the existing review contract and cannot propose a w
     assert.equal(codexWorkspaceReply(wrap({answer:'Approved.'}),readOnly,true),undefined);
     assert.equal(codexWorkspaceReply(wrap({review_json:'{}'}),readOnly,true),undefined);
     assert.equal(codexWorkspaceReply(wrap({tool:'write_file',arguments_json:'{"path":"x","content":"y"}'}),readOnly,true),undefined);
+});
+
+test('Codex workspace guidance uses one final envelope for proposals and receipts',()=>{
+    const wire=prepareWorkspaceText({connection:{id:'c',label:'Test',kind:'codex',accountId:'a'},
+        tools,messages:[{role:'user',content:'Inspect the project.'}]},false,true);
+    const system=wire.native?.systemInstructions ?? '';
+    assert.match(system,/Never send proposals in commentary/);
+    const example=system.match(/Propose a tool with exactly one JSON object: (.+?)\. Serialized/)?.[1];
+    assert.ok(example);
+    const response=JSON.parse(example).response;
+    assert.deepEqual(response.arguments,{key:'value'});
+    assert.doesNotMatch(system,/finish with \{"answer"/);
+});
+
+test('Codex search proposals preserve typed arguments and reject mixed or unoffered tools',()=>{
+    const search=tools.find(t=>t.name==='search_files')!;
+    const args={query:'"function" 東京',directory:'src/motore.ts'};
+    const raw={tool:search.name,arguments:args,publicUpdate:'Cerco la funzione.'};
+    const schema=codexWorkspaceSchema([search],false,true);
+    validateActionArguments({name:'proposal',parameters:schema},JSON.parse(wrap(raw)));
+    const decoded=codexWorkspaceReply(wrap(raw),[search],false)!;
+    assert.deepEqual(JSON.parse(decoded).arguments,args);
+    assert.deepEqual(validateActionArguments(search,JSON.parse(decoded).arguments),args);
+    for(const bad of [{...raw,arguments_json:'{}'},{...raw,arguments:{...args,extra:true}},
+        {...raw,tool:'search_web'},{...raw,arguments:{query:7}}])
+        assert.equal(codexWorkspaceReply(wrap(bad),[search],false),undefined);
+    assert.equal(codexWorkspaceReply(wrap(raw),[],false),undefined);
 });
