@@ -1,0 +1,112 @@
+{
+  "scope": "step-details",
+  "qualifiedAt": "2026-12-14T15:09:35.601Z",
+  "sourceRevision": "ce5fc298b4472115b4707424b5115ddca51b6617",
+  "sourceTree": "1b8f11112622d730dbbcfb1b4226590b2feec477",
+  "sourceTests": {
+    "tests": 1640,
+    "pass": 1640,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "4e1c10b19f42ed6402b217147aaf1e4856193506e2ff11cb40d650fe898927bc",
+  "declaredLimits": [
+    "Steps use only provider-designated public updates and observable tool facts. Private reasoning is excluded. Models without public updates use localized operation descriptions. Display limits and redaction remain in effect.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1884472,
+  "vsixSha256": "f5ef628fdc7a96097953ac5d53b0fd25a363c8129fc5c63c0f1fc5bee72af491",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "4e1c10b19f42ed6402b217147aaf1e4856193506e2ff11cb40d650fe898927bc",
+    "runtimeArtifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T15:09:34.447Z",
+    "modelCalls": 0,
+    "passed": 79,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "9f542331daf4e2619eb1fd0671790cd9502ee983dcd3229c59022c2024ae7ae8",
+      "style.css": "5b4b55b784cdfc0afb490f59c029224bcf7c5e78f3682d4d225c15b59191f1c5",
+      "index.html": "5f64478bd44533111b5c1faf487484d68ebfff1e6fcf2d82d72264f036b074e7"
+    },
+    "provenance": "Browser and editor checks used the build from the recorded source commit.",
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 7,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "sourceRevision": "ce5fc298b4472115b4707424b5115ddca51b6617",
+    "packageSha": "f5ef628fdc7a96097953ac5d53b0fd25a363c8129fc5c63c0f1fc5bee72af491",
+    "artifactDigest": "3feaf4971cb685285ef0a3192f3bf35148da7a2b6c35e911575596cc1f9c7efa",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "reloadWindow": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "modelCalls": 0,
+    "installedPayloadStarted": false,
+    "partialOnlyInOpenAction": true,
+    "publicNoteLength": 257,
+    "publicNoteParagraphs": 2
+  }
+}

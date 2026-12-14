@@ -128,11 +128,14 @@
   function visibleToolText(text) {
     return redactSensitiveText(text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
   }
+  var publicUpdateLimit = 2048;
   function publicActionUpdate(value) {
-    if (typeof value !== "string" || value.length > 240) return;
-    const text = value.trim();
-    if (!text || /[\p{Cc}\p{Cf}<>{}\x60]|https?:\/\/|\[redacted\]/iu.test(text) || visibleToolText(text) !== text) return;
-    return text;
+    if (typeof value !== "string" || value.length > publicUpdateLimit) return;
+    const text = value.replace(/\r\n/g, "\n").trim();
+    if (!text || visibleToolText(text) !== text || /https?:\/\/|\[redacted\]/iu.test(text)) return;
+    const lines = text.split(/\n+/u).map((line) => line.trim()).filter(Boolean);
+    if (lines.length > 8 || lines.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s/u.test(line))) return;
+    return lines.join("\n");
   }
   function toolExcerpt(text, partial = false, limit = 2048) {
     const clean = visibleToolText(text);
@@ -6921,7 +6924,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e i risultati disponibili, come le righe lette o il codice di uscita. Se manca un aggiornamento pubblico del modello, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps includes an explanation and available results such as the lines read or the exit code. If the model provides no public update, YED1Z describes the call. Private reasoning stays hidden."),
+        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e i risultati disponibili, come le righe lette o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps includes an explanation and available results such as the lines read or the exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
@@ -7015,7 +7018,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
       summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
       steps: [
-        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABOutput parziale\xBB indica un estratto. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CPartial output\u201D indicates an excerpt. Numbered columns show line positions before and after the edit."),
+        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABOutput parziale\xBB compare solo nella riga aperta quando vedi un estratto. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CPartial output\u201D appears only inside the expanded row when you see an excerpt. Numbered columns show line positions before and after the edit."),
         c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
         c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
         c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
@@ -13229,8 +13232,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     else if (terminal?.interruption === "cancelled") parts.push(en ? "Cancelled" : "Annullato");
     else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? "Exit code " : "Codice di uscita ") + terminal.exitCode);
     if (terminal?.nativeStopConfirmed === true) parts.push(en ? "Process stopped" : "Processo terminato");
-    if ((terminal ? terminal.outputTruncated : action.outputTruncated) === true)
-      parts.push(en ? "Partial output" : "Output parziale");
     if (parts.length) return parts.join(" \xB7 ");
     if (state === "uncertain") return en ? "Check before retrying" : "Verifica prima di riprovare";
   }
@@ -13295,12 +13296,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       start = end;
       const info = describeAction(action, live);
       const update = publicActionUpdate(action.publicUpdate);
-      const note = update && update !== previousUpdate && !linked.some((el) => el.textContent?.trim() === update) ? update : void 0;
+      const paragraphs = new Set(linked.map((el) => el.textContent?.trim()));
+      const notes = update && update !== previousUpdate ? update.split("\n").filter((line) => !paragraphs.has(line)) : [];
       previousUpdate = update;
       const explained = linked.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
       const content2 = [...linked];
-      if (note || !explained) content2.push(ui.el("p", "", note ?? actionExplanation(action, info, en)));
-      const group = item(linked.length ? "public" : note ? "update" : "explanation", content2);
+      for (const note of notes) content2.push(ui.el("p", "", note));
+      if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
+      const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
       const entry = ui.el("div", "progress-record");
       entry.append(actionPreview(ui, action, progress, ordinal, info));
       const outcome = actionOutcome(action, live, en, info);

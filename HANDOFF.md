@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Spiegazioni dei passaggi e output parziale**
+
+Il candidato `3feaf4971cb6` dai sorgenti `ce5fc298b447` ha superato 1.640 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-step-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Passaggi** le note pubbliche possono avere più paragrafi. Ogni azione conserva la propria spiegazione anche se il modello propone più chiamate insieme. Se manca una nota utilizzabile, YED1Z descrive l’operazione dai dati disponibili. «Output parziale» compare solo accanto all’estratto quando apri la singola azione.
+
 **14 dicembre 2026 · Diagnostica delle chat server**
 
 Il candidato `4e1c10b19f42` dai sorgenti `bfec10ac2a6b` ha superato 1.634 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-infra-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix) · [Configurazione e revoca](docs/INFRASTRUCTURE.md)
@@ -8,7 +14,7 @@ In chat privata la diagnostica usa il server selezionato anche dalla home SSH. L
 
 Il selettore salva la sottocartella e consente il ritorno alla radice. Dopo due proposte web con parametri errati YED1Z disattiva lo strumento per il turno. Una richiesta esplicita di lettura web richiede sempre una ricevuta valida.
 
-Il runtime `4e1c10b19f42` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Un solo runner SSH è stato aggiornato conservando server, cartella e journal. Verificate le letture RPC e disco su un server reale, senza chiamare un modello o modificare la chat. Nessun servizio di destinazione abilitato al riavvio. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Ricarica le finestre già aperte con `Developer: Reload Window`.
+Il runtime `4e1c10b19f42` era attivo sul coordinatore e verificato sugli indirizzi pubblici. Un solo runner SSH è stato aggiornato conservando server, cartella e journal. Verificate le letture RPC e disco su un server reale, senza chiamare un modello o modificare la chat. Nessun servizio di destinazione abilitato al riavvio. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Ricarica le finestre già aperte con `Developer: Reload Window`.
 
 **14 dicembre 2026 · Passaggi e risultati per tutti i modelli**
 

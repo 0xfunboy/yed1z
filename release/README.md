@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Spiegazioni dei passaggi e output parziale](evidence/yed1z-step-details-2026-12-14/validation.json) | Aggiornamenti pubblici per azione e avviso visibile solo nel dettaglio aperto, in Web e VS Code. |
 | [Diagnostica e manutenzione del server](evidence/yed1z-infra-2026-12-14/validation.json) | Chat private, letture autorizzate, riavvii con approvazione, scelta della cartella e gestione degli errori web. |
 | [Passaggi e risultati per tutti i modelli](evidence/yed1z-uniform-steps-2026-12-14/validation.json) | Una voce numerata per azione, commenti pubblici e risultati osservati in Web e VS Code. |
 | [Spiegazione di ogni azione](evidence/yed1z-action-explanations-2026-12-14/validation.json) | Frasi prima di ogni azione, aggiornamenti pubblici e descrizioni nella lingua della chat. |
