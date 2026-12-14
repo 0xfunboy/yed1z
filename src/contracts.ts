@@ -625,6 +625,8 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
+    /** A run which used private host capabilities cannot be delegated. */
+    infrastructurePrivate?: true;
     background?: { deadlineAt: string; restartPending?: boolean; retryAt?: string };
     planRevision?: number;
     taskCallReservations?: Record<string, number>;

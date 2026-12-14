@@ -257,6 +257,10 @@ function searchParagraphs(text: string): string[][] {
 export function webSearchRequest(text: string, selected?: boolean, history: WebSearchHistory = []): WebSearchRequest | undefined {
     const normalized = text.normalize('NFKC');
     if (selected === false || selected === undefined && noWeb.test(normalized.replace(/\s+/gu, ' '))) return;
+    // “Online” can describe the health of a private endpoint. It is not a request
+    // to send its name to a public search engine.
+    if (selected===undefined && /\brpc\b/iu.test(normalized) && /(?:\b(?:is|sia|e')|è)\s+online\b/iu.test(normalized) &&
+        !/\b(?:web|internet|cerca|search|google|bing|duckduckgo|https?|documentazione|documentation)\b/iu.test(normalized)) return;
     const paragraphs = searchParagraphs(normalized).map(lines => lines.join('\n'));
     for (const paragraph of paragraphs) {
         const request = lookupRequest(paragraph, history);

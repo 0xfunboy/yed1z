@@ -7,6 +7,7 @@ import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 import { serversByName } from './language.ts';
 import { groupRegisteredServers, serverNames } from '../src/shared/server-groups.ts';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { createTerminalController } from './workbench/terminal-view.ts';
 import type { RunEvent } from '../src/contracts.ts';
 
@@ -857,10 +858,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const open=button(entry.name,()=>{
           if(active){navigate('workspace');return;}
           if (serverMode()) {
-            const chat=currentConversationId;
-            if (!chat || !fileServer) return;
+            const chat=data?.conversations.find(item=>item.id===currentConversationId);
+            if (!chat || !fileServer || chat.projectId!==selectedProject.id) return;
+            const expectedWorkspace=data?.workbenchFeatures?.turnWorkspaceBinding ? conversationDestination(selectedProject,chat) : undefined;
             void openFolderPicker({serverId:fileServer.id,initialPath:entry.path,chatRoot:projectPath(),createForProjectId:selectedProject.id,
-              onSelect:async choice=>{ await api.request('PATCH','/api/conversations/'+encodeURIComponent(chat)+'/workspace-scope',{serverId:choice.serverId,path:choice.path}); await options.refresh(); }});
+              onSelect:async choice=>{
+                if (!valid(captured) || currentConversationId!==chat.id) throw new Error(t('La conversazione è cambiata.','The conversation has changed.'));
+                await api.request('PATCH','/api/conversations/'+encodeURIComponent(chat.id)+'/workspace-scope',{serverId:choice.serverId,path:choice.path,...(expectedWorkspace && {expectedWorkspace})});
+                await options.refresh();
+              }});
             return;
           }
           if(!list.servers.find(s=>s.id===select.value)?.canBind)return;
@@ -1127,6 +1133,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         archived ? {icon: 'refresh', label: t('Ripristina collegamento','Restore connection'),action:()=>{void restoreServer(server,row);}}
           : {icon: 'layers', group: 'danger', label: t('Archivia','Archive'),action:()=>archiveServer(server)},
       ];
+      if (!archived && server.canUpdateRunner && data?.user.role==='admin')
+        entries.splice(1,0,{icon:'refresh',label:t('Aggiorna runner','Update runner'),action:()=>provisionServer(server)});
       const menu = iconButton(t(`Opzioni di ${name}`,`Options for ${name}`),()=>contextMenu(menu,entries),'more');
       menu.setAttribute('aria-haspopup','menu'); actions.append(menu);
     }
@@ -1197,15 +1205,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function archiveServer(server: WorkbenchServer) { const { dialog: modal, body } = dialog(t('Archivia server', 'Archive server'), server.label); info(body, t('Il collegamento viene archiviato. I file sul server non vengono cancellati.', 'The connection is archived. Server files are not deleted.')); const captured = epoch; body.append(button(t('Conferma archiviazione', 'Confirm archive'), () => { void (async () => { try { await api.request('DELETE', `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version }); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured)) error(body, reason); } })(); })); }
   function provisionServer(server: WorkbenchServer) {
     const captured = epoch;
-    const { dialog: modal, body } = dialog(t('Prepara server SSH', 'Prepare SSH server'), t('Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.', 'The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder.'));
-    const rootPath = el('input'); rootPath.placeholder = t('Home dell’utente SSH (predefinita)', 'SSH user home (default)'); const field = el('label', t('Cartella autorizzata sul server', 'Authorized server folder'), 'wb-field'); field.append(rootPath); const preview = el('div'); body.append(el('strong', server.sshAlias), field);
+    const update=!!server.canUpdateRunner;
+    const { dialog: modal, body } = update ? dialog(t('Aggiorna runner','Update runner'),t('Verifica la macchina e le autorizzazioni prima di confermare. Il server, le cartelle e le chat restano associati.', 'Verify the machine and permissions before confirming. The server, folders and chats stay linked.')) : dialog(t('Prepara server SSH', 'Prepare SSH server'), t('Il coordinator usa il proprio alias SSH e verifica la macchina. Dopo la conferma installa il runner e registra una cartella autorizzata.', 'The coordinator uses its own SSH alias and verifies the machine. After confirmation it installs the runner and registers an authorized folder.'));
+    const rootPath = el('input'); rootPath.placeholder = t('Home dell’utente SSH (predefinita)', 'SSH user home (default)'); const field = el('label', t('Cartella autorizzata sul server', 'Authorized server folder'), 'wb-field'); field.append(rootPath); const preview = el('div'); body.append(el('strong', server.sshAlias)); if(!update) body.append(field);
     const check = button(t('Verifica e mostra anteprima', 'Verify and preview'), () => { void (async () => { check.disabled = true; preview.replaceChildren(); try {
       const proof = await api.request<ServerProvisionPreview>('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/provision/preview`, rootPath.value.trim() ? {rootPath:rootPath.value.trim()} : {});
       if (!valid(captured) || !modal.isConnected) return;
       for (const [name,value] of [[t('Alias SSH', 'SSH alias'),proof.sshAlias],[t('Cartella', 'Folder'),proof.rootPath],[t('Identità macchina', 'Machine identity'),proof.machineIdentity],['Node.js',proof.nodeVersion],[t('Journal persistente', 'Persistent journal'),proof.journalDirectory],['Runner SHA-256',proof.runnerDigest]]) { const row = el('div', undefined, 'wb-provision-fact'); row.append(el('strong',name),el('code',value)); preview.append(row); }
       info(preview, proof.reusesExistingJournal ? t('Il journal esistente verrà conservato.', 'The existing journal will be retained.') : t('Verrà creato un journal persistente fuori dai progetti.', 'A persistent journal will be created outside projects.'));
       for (const diagnostic of proof.diagnostics) info(preview,diagnostic);
-      const apply = button(t('Installa runner e registra server', 'Install runner and register server'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, {previewId:proof.id}); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { apply.disabled = false; } })(); }); apply.classList.add('primary'); preview.append(apply);
+      const apply = button(update ? t('Conferma aggiornamento','Confirm update') : t('Installa runner e registra server', 'Install runner and register server'), () => { void (async () => { apply.disabled = true; try { await api.request('POST', `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, {previewId:proof.id}); if (valid(captured)) { modal.close(); await refreshServerRegistry(); } } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { apply.disabled = false; } })(); }); apply.classList.add('primary'); preview.append(apply);
     } catch (reason) { if (valid(captured) && modal.isConnected) error(preview,reason); } finally { check.disabled = false; } })(); }); body.append(check,preview);
   }
   async function importCoordinatorAliases() {

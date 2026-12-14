@@ -1,3 +1,5 @@
+import { replaceRunGrants } from '../src/run-access.ts';
+import { createServer } from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -28,7 +30,7 @@ async function eventually(predicate: () => boolean) {
     }
 }
 
-async function fixture(t: test.TestContext, complete: (request: InferenceRequest) => Promise<InferenceResult>) {
+async function fixture(t: test.TestContext, complete: (request: InferenceRequest) => Promise<InferenceResult>, fallback=false) {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-harness-contract-'));
     const workspace = path.join(root, 'workspace');
     await mkdir(workspace);
@@ -42,6 +44,7 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
                 argv: [process.execPath, '-e', 'require("node:fs").appendFileSync("command-proof.txt", "once\\n")'] },
             { id: 'reserved', label: 'Reserved controller', controllerOnly: true, argv: [process.execPath, '-e', 'process.exit(99)'] }] }],
     };
+    if (fallback) config.providers.push({...config.providers[0],id:'secondary-provider',label:'Secondary'});
     const calls: InferenceRequest[] = [];
     const app = new Application({ directory: path.join(root, 'state'), config, complete: async request => {
         calls.push(request);
@@ -51,7 +54,7 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
     const owner = app.store.createUser('Harness operator', 'admin');
     const other = app.store.createUser('Other operator', 'admin');
     app.catalog.seed(owner.user);
-    const route = app.catalog.models(owner.user)[0] as ModelRoute;
+    const route = app.catalog.models(owner.user).find(model=>model.providerId==='contract-provider') as ModelRoute;
     assert.ok(route);
     const port = await app.listen();
     const api = async (endpoint: string, body?: unknown, token = owner.token, method?: string) => {
@@ -70,7 +73,8 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
         const accepted = await api(`/api/conversations/${conversation.id}/messages`, {
             text, routeId: route.id, mode: 'chat', expectedWorkspace: destination,
             permissions,
-            routing: { strategy: 'pinned', fallbackRouteIds: [], automaticFallback: false },
+            routing: fallback ? {strategy:'auto',fallbackRouteIds:app.catalog.models(owner.user).filter(m=>m.id!==route.id).map(m=>m.id)} :
+                { strategy: 'pinned', fallbackRouteIds: [], automaticFallback: false },
         });
         assert.equal(accepted.status, 202, JSON.stringify(accepted.data));
         return accepted.data as Run;
@@ -544,4 +548,104 @@ for(const approved of [false,true]) test(`independent output paths reflect both 
         assert.match(run.error!,/rifiutate per two\.txt/);
         await assert.rejects(readFile(path.join(f.workspace,'two.txt')),{code:'ENOENT'});
     }
+});
+
+test('private admin RPC chat inspects the actual host from its browsing root before answering with no process grant',async t=>{
+    const f=await fixture(t,async request=>{
+        const tools=request.tools?.map(item=>item.name) ?? [];
+        assert.ok(tools.includes('disk_usage') && tools.includes('process_list'));
+        assert.ok(!tools.includes('run_command') && !tools.includes('service_restart'));
+        return response('Controllo completato.');
+    });
+    Object.assign(f.app.config.targets[0],{workspaceSubdirectoriesOnly:true,infrastructure:{}});
+    const run=await f.done(await f.send('Come è la situazione RPC, in esecuzione su questo server ? sta funzionando ? c’è spazio libero ?'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.calls.length,1);
+    assert.ok(f.calls[0].messages.some(m=>m.role==='tool' && m.content?.includes('disk_usage')));
+    assert.equal(run.permissions.commands,false);
+    const evidence=f.tools(run.id).find(item=>item.title==='disk_usage');
+    assert.equal(evidence?.ok,true,evidence?.output);
+    assert.equal(evidence?.details?.requestedBy,'coordinator');
+    assert.equal(run.infrastructurePrivate,true);
+    assert.throws(()=>replaceRunGrants(f.app.store,f.owner.user,run.id,{expectedRevision:0,grants:[]}),{code:'INFRA_PRIVATE'});
+    assert.equal(run.tasks[0].actions?.[0].invocation,'disk_usage()');
+    assert.equal(f.app.store.all<Approval>('approval').length,0);
+});
+
+test('native diagnostics expose no arbitrary paths and recheck admin rights before publishing results',async t=>{
+    const f=await fixture(t,async request=>{
+        if (!request.messages.some(m=>m.role==='tool'))
+            return response('',[{id:'server1',name:'system_info',arguments:'{}'}]);
+        f.app.store.put('user',{...f.owner.user,role:'operator'});
+        return response('STALE-RESULT');
+    });
+    f.app.config.targets[0].infrastructure={};
+    const run=await f.done(await f.send('Controlla la memoria disponibile sul server.'));
+    assert.equal(run.status,'failed');
+    assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED',run.error);
+    assert.equal(run.tasks[0].actions?.[0]?.output,undefined);
+    assert.doesNotMatch(JSON.stringify(f.app.store.require<Conversation>('conversation',f.conversation.id)),/STALE-RESULT/);
+});
+
+for(const bridge of [false,true]) test('RPC and disk observations precede the first response at the server root via '+(bridge?'JSON':'native tools'),async t=>{
+    const calls:string[]=[];
+    const rpc=createServer(async (req,res)=>{
+        let body='';
+        for await(const chunk of req) body+=chunk;
+        const {id,method}=JSON.parse(body);
+        calls.push(method);
+        const result=method==='eth_syncing'?false:method==='eth_chainId'?'0x1237':method==='net_peerCount'?'0x2':id===2?'0x70':'0x71';
+        res.end(JSON.stringify({jsonrpc:'2.0',id,result}));
+    });
+    await new Promise<void>(resolve=>rpc.listen(0,'127.0.0.1',resolve));
+    t.after(()=>{rpc.close();});
+    const f=await fixture(t,async request=>{
+        const history=JSON.stringify(request.messages);
+        assert.match(history,/headSample/);
+        assert.match(history,/disk_usage/);
+        return response(bridge ? JSON.stringify({answer:'La catena avanza.'}) : 'La catena avanza.');
+    });
+    if(bridge) f.app.store.put('model',{...f.route,capabilities:['chat']});
+    const {port}=rpc.address() as {port:number};
+    Object.assign(f.app.config.targets[0],{workspaceSubdirectoriesOnly:true,infrastructure:{rpc:{nitro:{port,chainId:4663}}}});
+    const run=await f.done(await f.send('Come è la situazione RPC su questo server? C’è spazio libero?'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.calls.length,1);
+    assert.deepEqual(calls,['eth_chainId','eth_blockNumber','eth_syncing','net_peerCount','eth_blockNumber']);
+    assert.deepEqual(f.tools(run.id).filter(r=>r.ok).map(r=>r.title).sort(),['disk_usage','rpc_health']);
+    assert.equal(f.app.store.all<Approval>('approval').length,0);
+});
+
+test('private server permissions are rechecked before a follow-up action with no annotation',async t=>{
+    const f=await fixture(t,async ()=>{
+        f.app.store.put('user',{...f.owner.user,role:'operator'});
+        return response('',[{id:'follow-up',name:'list_files',arguments:'{}'}]);
+    });
+    f.app.config.targets[0].infrastructure={};
+    const run=await f.done(await f.send('Come è la situazione RPC e quanto spazio libero rimane?'));
+    assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED',run.error);
+    assert.deepEqual(f.tools(run.id).map(r=>r.title),['disk_usage']);
+});
+
+test('RPC health does not count as a successful workspace file inspection',async t=>{
+    const f=await fixture(t,async ()=>response('Ho verificato tutto.'));
+    f.app.config.targets[0].infrastructure={};
+    const run=await f.done(await f.send('Controlla i file del workspace e verifica lo stato RPC e lo spazio disco.'));
+    assert.ok(f.tools(run.id).some(r=>r.title==='disk_usage' && r.ok));
+    assert.equal(run.errorCode,'WORKSPACE_NOT_INSPECTED',run.error);
+});
+
+test('authorized capacity reselection after automatic diagnostics carries the result without repeating it',async t=>{
+    let n=0;
+    const f=await fixture(t,async request=>{
+        n++;
+        assert.ok(request.messages.some(m=>m.role==='tool' && m.content?.includes('availableBytes')));
+        if(n===1) throw Object.assign(new Error('quota'),{status:429});
+        return response('Spazio verificato.');
+    },true);
+    f.app.config.targets[0].infrastructure={};
+    const run=await f.done(await f.send('Come è la situazione RPC e lo spazio libero?'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(n,2);
+    assert.equal(f.tools(run.id).filter(r=>r.title==='disk_usage').length,1);
 });

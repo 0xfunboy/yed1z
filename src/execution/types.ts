@@ -1,4 +1,5 @@
 import type { RemoteGitOperation } from './remote-git-types.ts';
+import type { InfrastructureOperation, InfrastructurePolicy } from './infrastructure-policy.ts';
 import type { WorktreeOperation } from './worktree-operation.ts';
 import type { TerminalInspection } from '../shared/terminal-request.ts';
 export interface CommandRecipe {
@@ -58,6 +59,10 @@ export interface ExecutionTarget {
   runnerStateDirectory?: string;
   /** Bump on an operator-controlled coordinator cutover; stale runners are refused. */
   runnerGeneration?: number;
+  /** Operator-owned resource aliases. SSH requires an identical policy on the node. */
+  infrastructure?: InfrastructurePolicy;
+  /** Restrict a managed policy to the original server even if another record uses the same target. */
+  infrastructureServerId?: string;
   commands: CommandRecipe[];
   deployments?: DeploymentRecipe[];
 }
@@ -67,6 +72,7 @@ export interface WorkspaceRevision {
   artifactDigest?: string;
 }
 export type Operation =
+  | InfrastructureOperation
   | WorktreeOperation
   | RemoteGitOperation
   | { kind: 'browse-directory'; path?: string; cursor?: string; view?: 'explorer' }
@@ -104,6 +110,9 @@ export interface ExecutionApproval {
   digest: string;
 }
 export interface ExecutionEvidence {
+  infrastructure?: InfrastructureOperation;
+  /** A service restart may have taken effect even when systemctl returned an error. */
+  uncertain?: boolean;
   patch?: {text: string; truncated: boolean; path: string};
   terminal?: import('../shared/turn-trace.ts').TerminalReceipt;
   kind: string;
@@ -177,6 +186,10 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','create-directory','write','command','process','verify','deploy','git-sync','trash-workbench-entry',
+  return ['prepare','create-directory','write','command','process','verify','deploy','git-sync','trash-workbench-entry','restart-service',
     'worktree-prepare','worktree-promote','worktree-remove','worktree-candidate','worktree-prepare-writer','worktree-capture-writer','worktree-integrate-writer'].includes(kind);
 }
+export function isInfrastructureOperation(operation: Operation): operation is InfrastructureOperation {
+  return operation.kind === 'inspect-infrastructure' || operation.kind === 'restart-service';
+}
+export function validOperationId(value: unknown): value is string { return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/u.test(value); }

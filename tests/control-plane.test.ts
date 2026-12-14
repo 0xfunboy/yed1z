@@ -2988,6 +2988,44 @@ test('a chat at the registered home lists the server and reads a public file bes
   assert.equal(observed.length,2);
 });
 
+test('malformed optional web proposals do not displace verified server diagnostics',async t=>{
+  let step = 0;
+  const f = await fixture(t,{completion:async request=>{
+    ++step;
+    const tools = request.tools!.map(tool=>tool.name);
+    assert.ok(tools.includes('read_file') && tools.includes('search_web'));
+    assert.equal(tools.includes('open_web_source'),step<=2);
+    if(step===2) assert.match(request.messages.at(-1)!.content,/public HTTPS URL/);
+    if(step<=2) return {...result(''),toolCalls:[{id:'empty-'+step,name:'open_web_source',arguments:step===1 ? '{}' : '{'}]};
+    if(step===3) {
+      assert.match(request.messages.at(-1)!.content,/open_web_source.*unavailable/);
+      return {...result(''),toolCalls:[{id:'local',name:'read_file',arguments:'{"path":"health.log"}'}]};
+    }
+    assert.match(request.messages.at(-1)!.content,/service-healthy/);
+    return result('health.log riporta service-healthy. Nessuna pagina web letta.');
+  }});
+  await writeFile(path.join(f.workspace,'health.log'),'service-healthy');
+  const made = await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const send = async (text:string) => {
+    step=0;
+    const started = await f.api('/api/conversations/'+made.data.conversation.id+'/messages',{body:{text,mode:'chat',routeId:f.routes.coder.id}});
+    assert.equal(started.status,202,JSON.stringify(started.data));
+    await f.app.orchestrator.idle(started.data.id);
+    return f.app.store.require<Run>('run',started.data.id);
+  };
+  const run = await send('Verifica lo stato del servizio su questo server.');
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(step,4);
+  assert.equal(run.webResearch,undefined);
+  const receipts = f.app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id);
+  assert.equal(receipts.filter(item=>item.title==='open_web_source' && !item.ok && item.details?.actionRejected).length,2);
+  assert.ok(receipts.some(item=>item.title==='read_file' && item.ok && item.output.includes('service-healthy')));
+  assert.match(f.app.store.require<Conversation>('conversation',run.conversationId).messages.at(-1)!.text,/service-healthy/);
+  const required = await send('Verifica il servizio sul server e apri https://docs.example.org/status');
+  assert.equal(step,4,required.error);
+  assert.equal(required.errorCode,'WEB_SOURCE_NOT_OBSERVED',required.error);
+});
+
 test('a stale workspace shown to the user cannot admit, queue or rewrite a server turn', async t => {
   const f = await fixture(t);
   const serverId = 'configured:fixture-target';
@@ -3007,11 +3045,19 @@ test('a stale workspace shown to the user cannot admit, queue or rewrite a serve
   const admitted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:originalScope}});
   assert.equal(admitted.status,202);
   await f.app.orchestrator.idle(admitted.data.id);
-  const changed = await f.api(prefix+'/workspace-scope', {method:'PATCH', body:{serverId,path:path.join(f.workspace,'review')}});
+  const patch = (body:Record<string,unknown>) => f.api(prefix+'/workspace-scope',{method:'PATCH',token:null,headers,body});
+  const choose = {serverId,path:path.join(f.workspace,'review'),expectedWorkspace:originalScope};
+  const unknown = await patch({...choose,targetId:project.targetId});
+  assert.equal(unknown.status,400);
+  assert.equal(unknown.data.code,'WORKSPACE_INPUT');
+  const changed = await patch(choose);
   assert.equal(changed.status,200,JSON.stringify(changed.data));
-  const staleReset = await f.api(prefix+'/workspace-scope',{method:'PATCH',body:{path:null,expectedWorkspace:originalScope}});
-  assert.equal(staleReset.status,409);
-  assert.equal(staleReset.data.code,'WORKSPACE_CHANGED');
+  assert.equal(changed.data.serverScope.path,choose.path);
+  for (const body of [choose,{path:null,expectedWorkspace:originalScope}]) {
+    const stale = await patch(body);
+    assert.equal(stale.status,409);
+    assert.equal(stale.data.code,'WORKSPACE_CHANGED');
+  }
   const history = f.app.store.require<Conversation>('conversation', chat.id);
   const rewrite = {messageId:history.messages[0].id, expectedLastMessageId:history.messages.at(-1)!.id, expectedHistoryRevision:history.historyRevision ?? 0};
   for (const [endpoint,options] of [
@@ -3028,6 +3074,10 @@ test('a stale workspace shown to the user cannot admit, queue or rewrite a serve
   const accepted = await f.api(prefix+'/messages', {body:{text, routeId:f.routes.coder.id, expectedWorkspace:currentScope}});
   assert.equal(accepted.status,202);
   await f.app.orchestrator.idle(accepted.data.id);
+  const reset = await patch({path:null,expectedWorkspace:currentScope});
+  assert.equal(reset.status,200,JSON.stringify(reset.data));
+  assert.equal(conversationDestination(project,reset.data),originalScope);
+  assert.equal(f.app.store.require<Conversation>('conversation',chat.id).serverScope,undefined);
 });
 
 test('workspace capabilities follow grants and registered server scope, with inherited command recipes', async t => {

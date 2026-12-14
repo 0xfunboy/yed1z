@@ -17,6 +17,11 @@ const outcomes = new Map<string,[string,string]>([
 ]);
 
 const toolNames = new Map<string, [string,string]>([
+    ['system_info',['Sistema','System']], ['disk_usage',['Spazio su disco','Disk usage']],
+    ['process_list',['Processi','Processes']], ['network_status',['Interfacce di rete','Network interfaces']],
+    ['container_status',['Container','Containers']], ['service_status',['Stato servizio','Service status']],
+    ['service_logs',['Eventi servizio','Service events']], ['rpc_health',['Stato RPC','RPC status']],
+    ['infra_read_file',['File del server','Server file']], ['service_restart',['Riavvio servizio','Service restart']],
     ['read_file',['Lettura file','Reading file']], ['list_files',['Esplorazione cartella','Browsing folder']],
     ['find_files',['Ricerca file','Finding files']], ['search_files',['Ricerca nel codice','Searching code']],
     ['write_file',['Scrittura file','Writing file']], ['apply_patch',['Modifica del codice','Editing code']],

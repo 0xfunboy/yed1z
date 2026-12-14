@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRoute, NetworkLink, NodeConfig, Provider, ResourceGroup } from './contracts.ts';
 import type { ExecutionTarget } from './execution/types.ts';
+import { validateInfrastructurePolicy, type InfrastructurePolicy } from './execution/infrastructure-policy.ts';
 import { validateResidency, type ResidencyPolicy } from './residency.ts';
 import type { LoadProbe } from './load-types.ts';
 import { validateLoadProbe } from './inference-load.ts';
@@ -86,6 +87,8 @@ export interface Config {
     links: NetworkLink[];
     resourceGroups: ResourceGroup[];
     targets: ExecutionTarget[];
+    /** Opt-in policy for an existing managed SSH server, activated via a new verified preview. */
+    serverInfrastructure?: Record<string,{targetId:string;policy:InfrastructurePolicy}>;
     providers: SeedProvider[];
 }
 export const defaultConfig = (): Config => ({ bind: '127.0.0.1', port: 8081, secureCookies: false, demo: false, publicDashboard: true, telemetryIntervalMs: 10000, nodes: [
@@ -177,7 +180,17 @@ export function loadConfig(file: string): Config {
         g.capacity = integer(g.capacity, 1, 1, 64);
         assert(g.nodeIds.every(n => nodes.has(n)), 400, 'CONFIG', 'Nodo risorsa sconosciuto.');
     }
+    if (cfg.serverInfrastructure!==undefined) {
+        const policies=Object.entries(object(cfg.serverInfrastructure));
+        assert(policies.length<=200 && policies.every(([id])=>/^srv_[a-zA-Z0-9_-]{1,115}$/u.test(id)),400,'CONFIG','Server per diagnostica non valido.');
+        for(const entry of Object.values(cfg.serverInfrastructure)) {
+            assert(Object.keys(object(entry)).length===2 && typeof entry.targetId==='string' && /^ssh_[a-f0-9]{24}$/u.test(entry.targetId),400,'CONFIG','Target gestito non valido.');
+            validateInfrastructurePolicy(entry.policy);
+        }
+    }
     for (const t of cfg.targets) {
+        if (t.infrastructure!==undefined) validateInfrastructurePolicy(t.infrastructure);
+        if (t.infrastructureServerId!==undefined) str(t.infrastructureServerId,'Server per diagnostica',140);
         assert(['local', 'ssh'].includes(t.kind) && path.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, 'CONFIG', 'Target non valido.');
         assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, 'CONFIG', 'Ricette non valide.');
         unique(t.commands);

@@ -5,7 +5,8 @@ import { chmodSync, mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { sha256 } from './workspace.ts';
 import { workspaceResourcesOverlap, type WorkspaceResource } from '../resource-quarantine.ts';
-import type { ExecutionResult, ExecutionStepReceipt, ExecutionTarget, Operation } from './types.ts';
+import { validOperationId, type ExecutionResult, type ExecutionStepReceipt, type ExecutionTarget, type Operation } from './types.ts';
+import { infrastructurePolicyDigest, requireInfrastructureOperation } from './infrastructure-policy.ts';
 import { processIdentity, processStillRunning, processGroupStillRunning } from './process-identity.ts';
 
 export interface RunnerReceipt {
@@ -13,6 +14,8 @@ export interface RunnerReceipt {
   operationId: string;
   requestDigest: string;
   resource: WorkspaceResource;
+  /** Locks the same service across different aliases and workspaces on this node. */
+  serviceDigest?: string;
   generation: number;
   state: 'running' | 'succeeded' | 'failed' | 'denied' | 'uncertain' | 'reconciled';
   runnerPid: number;
@@ -26,7 +29,7 @@ export interface RunnerReceipt {
   error?: string;
   reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: true; actorId: string; decidedAt: string };
 }
-export function validOperationId(value: unknown): value is string { return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/u.test(value); }
+export { validOperationId };
 function error(code: string, message: string): Error { return Object.assign(new Error(message), { code, effectDispatched: false }); }
 
 /** One journal is shared by all one-shot runners on a node. BEGIN IMMEDIATE
@@ -58,6 +61,12 @@ export class RunnerJournal {
     const leaf = target.workspaceSubdirectoriesOnly && boundedWritePath(operation);
     const resource = leaf ? {...workspaceResource,path:path.resolve(workspaceResource.path,leaf)} : workspaceResource;
     const root=realpathSync(target.workspaceRoot);
+    if (operation?.kind === 'restart-service') {
+      requireInfrastructureOperation(operation, target.infrastructure);
+      // systemctl never runs from the workspace. Its journal still records
+      // the canonical workspace and may sit below the browsing root.
+      if (target.workspaceSubdirectoriesOnly === true && resource.path === root && root !== this.directory && !root.startsWith(this.directory + path.sep)) return;
+    }
     if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root.endsWith(path.sep) ? root : root + path.sep))) {
       throw error('WORKSPACE_SCOPE','Select a project subdirectory; the server browsing root is not an editable workspace.');
     }
@@ -85,22 +94,29 @@ export class RunnerJournal {
   admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
     if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
     this.assertWorkspaceScope(target,resource,operation);
-    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation) : operation, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
+    const service = operation.kind === 'restart-service' && target.infrastructure?.services?.[operation.resource];
+    const serviceDigest = service ? sha256(JSON.stringify([service.user === true, service.unit])) : undefined;
+    const intent = isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation)
+      : service ? [operation, infrastructurePolicyDigest(target.infrastructure)] : operation;
+    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
     return this.transaction(() => {
       this.fence(generation);
       const existing = this.get(operationId);
       if (existing) {
         if (existing.requestDigest !== requestDigest) throw error('RUNNER_ID_CONFLICT', 'Operation ID already names a different request or recipe.');
+        if (serviceDigest) throw error('REMOTE_UNCERTAIN', 'Service restart already submitted. Check the original receipt before continuing.');
         if (['succeeded', 'failed', 'denied'].includes(existing.state) && existing.result) return { receipt: existing, replay: true };
         throw error('REMOTE_UNCERTAIN', 'This operation has already been dispatched. Inspect its durable receipt; it will not be executed again.');
       }
       for (const row of this.db.prepare("SELECT operation_id,machine_id,workspace_path FROM receipts WHERE machine_id=? AND state IN ('running','uncertain')").all(resource.machineId) as { operation_id: string; machine_id: string; workspace_path: string }[]) {
-        if (workspaceResourcesOverlap(resource, { machineId: row.machine_id, path: row.workspace_path })) {
+        if (workspaceResourcesOverlap(resource, { machineId: row.machine_id, path: row.workspace_path }) ||
+            serviceDigest && this.get(row.operation_id)?.serviceDigest === serviceDigest) {
           throw error('RESOURCE_QUARANTINED', `Execution resource is reserved or uncertain (${row.operation_id}). Inspect and reconcile its receipt.`);
         }
       }
       const time = new Date().toISOString();
       const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      if (serviceDigest) receipt.serviceDigest = serviceDigest;
       this.put(receipt); return { receipt, replay: false };
     });
   }
@@ -131,7 +147,7 @@ export class RunnerJournal {
   finish(operationId: string, result?: ExecutionResult, failure?: unknown): RunnerReceipt {
     return this.transaction(() => {
       const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation to finish.');
-      receipt.state = failure || result?.evidence.some(item => item.cancelled || item.timedOut) || receipt.steps.some(step => step.state === 'uncertain') || receipt.processes?.some(item => processGroupStillRunning(item.pid)) ? 'uncertain' : result?.denied ? 'denied' : result?.ok ? 'succeeded' : 'failed';
+      receipt.state = failure || result?.evidence.some(item => item.cancelled || item.timedOut || item.uncertain) || receipt.steps.some(step => step.state === 'uncertain') || receipt.processes?.some(item => processGroupStillRunning(item.pid)) ? 'uncertain' : result?.denied ? 'denied' : result?.ok ? 'succeeded' : 'failed';
       receipt.result = result;
       receipt.error = failure instanceof Error ? failure.message.slice(0,2000) : failure ? String(failure).slice(0,2000) : undefined;
       receipt.finishedAt = receipt.updatedAt = new Date().toISOString();

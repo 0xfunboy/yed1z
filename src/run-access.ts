@@ -27,6 +27,9 @@ function access(store: Store, run: Run): RunAccess {
         revision: 0, grants: [], updatedAt: run.createdAt
     };
 }
+export function hasRunDelegates(store:Store,run:Run):boolean {
+    return access(store,run).grants.length>0;
+}
 
 /** A mission grant never grants a provider account, a project membership, a
  * private conversation or an execution permission. Read current authority on
@@ -40,6 +43,7 @@ export function canRunAccess(store: Store, actor: User, run: Run, capability: Ru
     if ((capability === 'approve' || capability === 'release' || (capability === 'steer' && run.mode === 'mission'))
         && !['operator', 'admin'].includes(user.role)) return false;
     if (run.ownerId === user.id) return true;
+    if (run.infrastructurePrivate) return false;
     if (project.ownerId !== user.id && !project.memberIds.includes(user.id)) return false;
     return access(store, run).grants.some(grant => grant.userId === user.id && grant.capabilities.includes(capability));
 }
@@ -57,7 +61,7 @@ export function accessibleRun(store: Store, user: User, runId: string, capabilit
 
 export function runAccessView(store: Store, user: User, runId: string): RunAccessView {
     const run = accessibleRun(store, user, runId), project = store.projectFor(user, run.projectId);
-    const canManage = run.ownerId === user.id && store.require<User>('user', user.id).role !== 'viewer';
+    const canManage = !run.infrastructurePrivate && run.ownerId === user.id && store.require<User>('user', user.id).role !== 'viewer';
     const members = new Set([project.ownerId, ...project.memberIds]);
     return {...access(store, run), canManage, capabilities: all.filter(cap => canRunAccess(store, user, run, cap)),
         candidates: canManage ? store.all<User>('user').filter(candidate => members.has(candidate.id) && candidate.id !== user.id)
@@ -70,6 +74,7 @@ export function replaceRunGrants(store: Store, user: User, runId: string, raw: R
     let previous: RunAccess | undefined, changed: RunAccess | undefined;
     store.transaction(() => {
         const run = accessibleRun(store, user, runId);
+        assert(!run.infrastructurePrivate,403,'INFRA_PRIVATE','Le ricevute della diagnostica del server restano private.');
         const actor = store.require<User>('user', user.id);
         assert(run.ownerId === actor.id && actor.role !== 'viewer', 403, 'RUN_OWNER', 'Le deleghe sono gestite dal titolare della missione.');
         assert(Object.keys(raw).every(field => ['grants', 'expectedRevision'].includes(field)), 400, 'GRANTS', 'Campi delle deleghe non validi.');

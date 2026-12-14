@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { isWorkspaceMutation } from './types.ts';
+import { requireInfrastructureOperation, type InfrastructureOperation, type InfrastructureRead } from './infrastructure-policy.ts';
 import { queryTypeScript } from './code-intelligence.ts';
 import { sha256 } from './workspace.ts';
 import { applyTextEdits } from './patch.ts';
@@ -21,6 +22,11 @@ export { canonicalWorkspaceResource, workspaceResourcesOverlap, assertWorkspaceN
 
 export async function execute(request:ExecutionRequest):Promise<ExecutionResult>{
   if(!request.target||!['local','ssh','editor'].includes(request.target.kind))throw new Error('Unknown configured execution target.');
+  if(request.operation.kind==='inspect-infrastructure' || request.operation.kind==='restart-service') {
+    if(request.target.kind==='editor') throw new Error('Host diagnostics require a registered server.');
+    if(request.operation.kind==='restart-service' && request.target.kind!=='ssh') throw new Error('Service maintenance requires a registered SSH runner.');
+    requireInfrastructureOperation(request.operation,request.target.infrastructure);
+  }
   if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
   if(request.target.kind==='editor') {
     if(!request.target.editorExecute) throw new Error('The editor session is not available.');
@@ -75,7 +81,19 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
   }
   return tools;
 }
-export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false):Promise<ExecutionResult>{
+export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false,hostTools:ToolDefinition[]=[]):Promise<ExecutionResult>{
+  const host=hostTools.find(tool=>tool.name===call.name);
+  if(host) {
+    const args=validateActionArguments(host,typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments);
+    const resource=typeof args.resource==='string'?args.resource:undefined;
+    const restart=host.name==='service_restart';
+    if(!request.assertReadable || (restart && (readOnly || !request.assertWritable || !resource || request.target.kind!=='ssh')))
+      throw new Error('Missing host authorization.');
+    const operation:InfrastructureOperation=restart ? {kind:'restart-service',resource:resource!}
+      : {kind:'inspect-infrastructure',tool:host.name as InfrastructureRead,...(resource && {resource})};
+    await request.assertReadable();
+    return execute({...request,operation});
+  }
   const definition=toolDefinitions(request.target,readOnly,editorRoot,allowRegisteredRecipes,serverFiles,allowCommandProposals).find(tool=>tool.name===call.name);
   if(!definition)throw new Error('Tool is unavailable in this task role.');
   const raw=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments;

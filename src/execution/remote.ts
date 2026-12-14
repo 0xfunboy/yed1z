@@ -1,4 +1,7 @@
-import { isWorkspaceMutation } from './types.ts';
+import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { infrastructureAgreement, restartApproval, validateInfrastructureResult } from './infrastructure.ts';
+import { requireInfrastructureOperation, type InfrastructureOperation } from './infrastructure-policy.ts';
 import { isRemoteGit } from './remote-git-types.ts';
 import { spawn } from 'node:child_process';
 import { MAX_OUTPUT_BYTES } from '../output-file.ts';
@@ -30,12 +33,21 @@ export function sshArguments(target: ExecutionTarget): string[] {
 export async function executeRemote(request: ExecutionRequest): Promise<ExecutionResult> {
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
   const gitOperation = isRemoteGit(request.operation.kind);
+  let infrastructure:InfrastructureOperation|undefined, infrastructureBinding:string|undefined;
+  if (isInfrastructureOperation(request.operation)) {
+    requireInfrastructureOperation(request.operation,request.target.infrastructure);
+    if (!validOperationId(operationId) || request.operation.kind === 'restart-service' && !request.operationId)
+      throw new Error('Service restart requires a durable operation ID.');
+    infrastructure = JSON.parse(JSON.stringify(request.operation));
+    infrastructureBinding = infrastructureAgreement(request.target);
+  }
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
   if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
   if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');
   if (request.operation.kind === 'scan-workbench' && request.operation.path) requiredCapabilities.push('workbench-scan-path-v1');
   if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
+  if (infrastructure) requiredCapabilities.push('infrastructure-v1');
   if ((request.operation.kind === 'write' || request.operation.kind === 'create-directory') && request.operation.boundedPath) requiredCapabilities.push('bounded-workbench-write-v1');
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
@@ -44,62 +56,90 @@ export async function executeRemote(request: ExecutionRequest): Promise<Executio
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
     const pending=new Set<string>();
+    let restartApproved:boolean|undefined;
     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND','WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED']);
-    const uncertain=(error:unknown)=>dispatched&&isWorkspaceMutation(request.operation.kind)&&!((error as {effectDispatched?:boolean;code?:string})?.effectDispatched===false&&safeCodes.has((error as {code:string}).code))?new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId):error;
+    if (infrastructure) safeCodes.add('INFRA_POLICY');
+    const uncertain=(error:unknown)=>{
+      const {effectDispatched,code} = (error ?? {}) as {effectDispatched?:boolean;code?:string};
+      const rejectedBeforeEffect = restartApproved !== true && effectDispatched === false && code && safeCodes.has(code);
+      return dispatched && isWorkspaceMutation(request.operation.kind) && !rejectedBeforeEffect
+        ? new RemoteExecutionUncertainError(error instanceof Error?error.message:'Remote execution outcome unknown.',operationId) : error;
+    };
     const stop=()=>{if(stopping)return;stopping=true;const pid=child.pid;if(pid&&process.platform!=='win32'){try{process.kill(-pid,'SIGTERM');}catch{}const timer=setTimeout(()=>{try{process.kill(-pid,'SIGKILL');}catch{}},500);timer.unref();}else child.kill('SIGKILL');};
     const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();stop();reject(uncertain(error));};
     const onAbort=()=>fail(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
-    const timer=setTimeout(()=>fail(new Error('Remote runner deadline exceeded. Inspect the workspace before retrying.')),1_800_000);
+    const timeoutMs = infrastructure?.kind === 'inspect-infrastructure' ? 45_000 : infrastructure ? 375_000 : 1_800_000;
+    const timer=setTimeout(()=>fail(new Error('Remote runner deadline exceeded. Inspect the workspace before retrying.')),timeoutMs);
     const helloTimer=setTimeout(()=>fail(new Error('Runner protocol 2 negotiation timed out. No operation was sent.')),15_000);
     const cleanup=()=>{clearTimeout(timer);clearTimeout(helloTimer);request.signal.removeEventListener('abort',onAbort);};
     const frame=async(line:string)=>{
       if(!line.trim()||settled)return;
       if(line.length>maxFrame)throw new Error('Remote protocol frame exceeds limit.');
-      const data:unknown=JSON.parse(line);if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid remote protocol frame.');
+      let data:unknown;
+      try { data=JSON.parse(line); } catch { throw new Error('Invalid remote protocol frame.'); }
+      if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid remote protocol frame.');
       const value=data as Record<string,unknown>;
       if(value.type==='hello'){
         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
+        if (infrastructure && value.infrastructureBinding !== infrastructureBinding) throw new Error('Infrastructure target or policy mismatch.');
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
         if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
         else await request.assertReadable?.();
         if(settled)return;
-        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:request.operation})+'\n');
+        if (infrastructure && infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed before dispatch.');
+        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation})+'\n');
       }else if(value.type==='approval'){
         if(!negotiated||!dispatched)throw new Error('Runner requested permission before protocol negotiation.');
         if(typeof value.id!=='string'||value.id.length>200||pending.has(value.id)||pending.size>8)throw new Error('Invalid remote approval correlation.');
         const approval=value.approval as ExecutionApproval;
         if(!approval||!['write','command','deployment'].includes(approval.kind)||typeof approval.detail!=='string'||approval.detail.length>1_200_000||approval.targetId!==request.target.id||approval.workspace!==(request.workspace??'.'))throw new Error('Invalid remote approval request.');
         if(request.operation.kind==='process' && (approval.kind!=='command' || approval.requiresExplicitApproval!==true))throw new Error('Proposed process requires an explicit command approval.');
+        if (infrastructure && (infrastructure.kind !== 'restart-service' || pending.size || restartApproved !== undefined ||
+            infrastructureAgreement(request.target) !== infrastructureBinding || !isDeepStrictEqual(approval,restartApproval(request,infrastructure))))
+          throw new Error('Invalid infrastructure approval.');
         pending.add(value.id);let allowed=false;
         try{
           allowed=await request.approve(approval)===true&&!request.signal.aborted;
           // Approval can wait while another run quarantines the workspace or
           // a source/permission is withdrawn. Revalidate at the effect boundary.
           if(allowed)await request.assertWritable?.();
+          if (infrastructure) {
+            if (infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed during approval.');
+            restartApproved = allowed;
+          }
           request.signal.throwIfAborted();
         }finally{pending.delete(value.id);}
         if(!settled)child.stdin.write(JSON.stringify({type:'approval',id:value.id,approved:allowed})+'\n');
       }else if(value.type==='event'){
+        if (infrastructure) throw new Error('Unexpected infrastructure event.');
         const event=value.event as {type:'execution';targetId:string;kind:string;message:string};
         if(event&&event.targetId===request.target.id&&typeof event.message==='string')request.onEvent?.(event);
       }else if(value.type==='result'){
         if(!negotiated||!dispatched||done)throw new Error('Unexpected or duplicate execution result.');
         const result=value.result as ExecutionResult;if(!result||typeof result.ok!=='boolean'||typeof result.output!=='string'||!Array.isArray(result.evidence))throw new Error('Invalid remote execution result.');
+        if (infrastructure) validateInfrastructureResult({...request,operationId},infrastructure,result,restartApproved);
         done=result;child.stdin.end();
-      }else if(value.type==='error')throw Object.assign(new Error(typeof value.error==='string'?value.error.slice(0,1000):'Remote execution failed.'),{code:typeof value.code==='string'?value.code:undefined,effectDispatched:value.effectDispatched===false?false:undefined});
+      }else if(value.type==='error'){
+        const code = typeof value.code==='string' && (!infrastructure || safeCodes.has(value.code)) ? value.code : undefined;
+        const message = infrastructure ? (code === 'INFRA_POLICY' ? 'Infrastructure target or policy mismatch.' : 'Remote infrastructure operation failed.')
+          : typeof value.error==='string' ? value.error.slice(0,1000) : 'Remote execution failed.';
+        throw Object.assign(new Error(message),{code,effectDispatched:value.effectDispatched===false?false:undefined});
+      }
       else throw new Error('Unexpected remote protocol message.');
     };
     child.stdout.on('data',(chunk:Buffer)=>{
       buffer+=chunk.toString('utf8');if(buffer.length>maxFrame){fail(new Error('Remote protocol frame exceeds limit.'));return;}
       let index:number;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);void frame(line).catch(fail);}
     });
-    child.stderr.on('data',(chunk:Buffer)=>{if (!gitOperation) stderr=(stderr+chunk.toString('utf8')).slice(-3000);});
+    child.stderr.on('data',(chunk:Buffer)=>{if (!gitOperation && !infrastructure) stderr=(stderr+chunk.toString('utf8')).slice(-3000);});
     child.stdin.on('error',()=>{});child.on('error',fail);
     child.on('close',code=>{if(settled)return;settled=true;cleanup();if(done&&code===0)resolve(done);else reject(uncertain(new Error(`SSH runner exited ${code ?? 'without status'}${stderr?': '+stderr:''}. Verify target state before retrying.`)));});
     request.signal.addEventListener('abort',onAbort,{once:true});
-    child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation})+'\n');
+    child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation,infrastructureBinding})+'\n');
     if(request.signal.aborted)onAbort();
   });
   if(!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
+  if (infrastructure?.kind === 'inspect-infrastructure' && infrastructureAgreement(request.target) !== infrastructureBinding)
+    throw new Error('Infrastructure policy changed during observation.');
   return result;
 }

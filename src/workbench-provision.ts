@@ -8,6 +8,7 @@ import type { NodeConfig, User } from './contracts.ts';
 import type { Store } from './store.ts';
 import { execute, quoteRemote, type ExecutionTarget } from './execution/index.ts';
 import { runProcess } from './execution/process.ts';
+import { infrastructurePolicyDigest } from './execution/infrastructure-policy.ts';
 import { machineFingerprint, workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import { SERVER_INSTALL_PROGRAM, SERVER_PROBE_PROGRAM } from './workbench-provision-programs.ts';
@@ -15,8 +16,8 @@ import type { ServerAttestation, ServerProvisionPreview, SshImportPreview, Workb
 import { AppError, assert, hash, id, now } from './util.ts';
 
 interface Probe {home:string;rootPath:string;nodePath:string;nodeVersion:string;hostname:string;machineIdentity:string;journals:string[];journalIdentities:Record<string,string>;}
-interface ProvisionRecord extends ServerProvisionPreview {ownerId:string;serverVersion:number;home:string;target:ExecutionTarget;node:NodeConfig;configDigest:string;configSnapshot:string;existingJournal:boolean;journalIdentity?:string;status:'preview'|'installing'|'installed'|'failed';}
-interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConfig;nodeCreated:boolean;runnerDigest:string;createdAt:string;}
+interface ProvisionRecord extends ServerProvisionPreview {ownerId:string;serverVersion:number;home:string;target:ExecutionTarget;node:NodeConfig;configDigest:string;configSnapshot:string;existingJournal:boolean;journalIdentity?:string;status:'preview'|'installing'|'installed'|'failed';refresh?:boolean;}
+interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConfig;nodeCreated:boolean;runnerDigest:string;createdAt:string;machineIdentity?:string;}
 export type ProvisionTransport=(alias:string,nodePath:string,program:string,input:unknown,signal:AbortSignal,sshPort?:number)=>Promise<unknown>;
 const recordKind='workbench-provision',targetKind='workbench-target';
 
@@ -76,15 +77,53 @@ export class WorkbenchProvisioner {
             try{const bytes=await readFile(candidate);assert(bytes.length<=16000000,413,'RUNNER_BUNDLE','Bundle runner troppo grande.');return bytes;}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
         }throw new AppError(409,'RUNNER_BUILD','Compila il gateway: dist/runner.mjs deve essere disponibile prima della preparazione.');
     }
-    private activate(record:DurableTarget):void {
+    canUpdate(server:Pick<WorkbenchServer,'id'|'targetId'>):boolean {
+        return !!server.targetId && this.config.serverInfrastructure?.[server.id]?.targetId===server.targetId &&
+            !!this.store.get<DurableTarget>(targetKind,'target:'+server.targetId);
+    }
+    private activationTarget(record:DurableTarget):ExecutionTarget {
+        const target=structuredClone(record.target);
+        const id=target.infrastructureServerId;
+        if(id) {
+            const current=this.config.serverInfrastructure?.[id];
+            // A saved installation is not itself a grant. Changes revoke first.
+            if(current?.targetId!==target.id || infrastructurePolicyDigest(current.policy)!==infrastructurePolicyDigest(target.infrastructure))
+                delete target.infrastructure;
+        }
+        return target;
+    }
+    private assertRefresh(record:ProvisionRecord,server:Pick<WorkbenchServer,'id'|'targetId'>):void {
+        if(!record.refresh) return;
+        const desired=this.config.serverInfrastructure?.[server.id];
+        const saved=this.store.get<DurableTarget>(targetKind,'target:'+record.target.id);
+        assert(saved && record.target.id===server.targetId && record.target.infrastructureServerId===server.id &&
+            desired?.targetId===server.targetId && infrastructurePolicyDigest(desired.policy)===infrastructurePolicyDigest(record.target.infrastructure) &&
+            JSON.stringify(this.activationTarget(saved))===JSON.stringify(this.config.targets.find(t=>t.id===server.targetId)),
+            409,'TOPOLOGY_CHANGED','Autorizzazioni o server cambiati. Ripeti la verifica.');
+        const busy=this.store.db.prepare(`SELECT 1 FROM entities WHERE kind='run'
+            AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled','interrupted','blocked')
+            AND json_extract(data,'$.spec.targetId')=? LIMIT 1`).get(server.targetId!);
+        assert(!busy,409,'RUNNER_BUSY','Attendi la conclusione delle attività sul server prima di aggiornare il runner.');
+    }
+    private activate(record:DurableTarget,refresh=false):void {
         const existing=this.config.targets.find(t=>t.id===record.target.id);
-        assert(!existing || hash(JSON.stringify(existing))===hash(JSON.stringify(record.target)),409,'TARGET_CONFLICT','Un target esistente usa una configurazione diversa.');
+        const target=this.activationTarget(record);
+        assert(!existing || refresh || hash(JSON.stringify(existing))===hash(JSON.stringify(target)),409,'TARGET_CONFLICT','Un target esistente usa una configurazione diversa.');
         assert(existing||this.config.targets.length<200,413,'TARGET_LIMIT','Limite di 200 target registrati raggiunto.');
-        if(!existing)this.config.targets.push(structuredClone(record.target));
+        if(!existing)this.config.targets.push(target);
+        else if(refresh)this.config.targets[this.config.targets.indexOf(existing)]=target;
         if(!this.config.nodes.some(n=>n.id===record.node.id))this.config.nodes.push(structuredClone(record.node));
     }
-    async preview(user:User,server:Pick<WorkbenchServer,'id'|'version'|'sshAlias'>,rootPath?:string,signal=AbortSignal.timeout(90000)):Promise<ServerProvisionPreview> {
+    async preview(user:User,server:Pick<WorkbenchServer,'id'|'version'|'sshAlias'|'targetId'>,rootPath?:string,signal=AbortSignal.timeout(90000)):Promise<ServerProvisionPreview> {
         this.admin(user);const aliases=await this.aliases(user),alias=server.sshAlias;
+        const refresh=this.canUpdate(server);
+        const previous=refresh ? this.config.targets.find(t=>t.id===server.targetId) : undefined;
+        if(refresh) {
+            assert(previous && previous.sshHost===alias && (!rootPath || rootPath===previous.workspaceRoot) &&
+                (!previous.infrastructureServerId || previous.infrastructureServerId===server.id),
+                409,'TARGET_CONFLICT','L’aggiornamento richiede lo stesso server e la stessa cartella.');
+            rootPath=previous.workspaceRoot;
+        }
         assert(alias&&aliases.aliases.some(a=>a.alias===alias),409,'SSH_ALIAS_NOT_CONFIGURED','Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l’accesso SSH; importare metadata dal PC non trasferisce credenziali.');
         const known=this.config.targets.find(t=>t.kind==='ssh'&&t.sshHost===alias),launcher=known?.remoteNode||'node';
         const bundle=await this.bundle(),probe=await this.transport(alias,launcher,SERVER_PROBE_PROGRAM,{rootPath,journalDirectories:this.config.targets.map(t=>t.runnerStateDirectory).filter(Boolean),knownNodePaths:this.config.targets.map(t=>t.remoteNode).filter(Boolean)},signal,known?.sshPort) as Probe;
@@ -108,12 +147,37 @@ export class WorkbenchProvisioner {
         const runnerDigest=hash(bundle),targetId='ssh_'+hash(JSON.stringify([alias,probe.machineIdentity,probe.rootPath,runnerDigest,journalDirectory,[...generations][0]||1,[...identities][0]||probe.machineIdentity])).slice(0,24),nodeId=matches[0]?.nodeId||'server_'+hash(probe.machineIdentity).slice(0,16),base=path.posix.join(probe.home,'.local/share/yed1z-runner');
         const target:ExecutionTarget={id:targetId,nodeId,kind:'ssh',workspaceRoot:probe.rootPath,workspaceSubdirectoriesOnly:true,sshHost:alias,remoteNode:probe.nodePath,
             remoteRunner:path.posix.join(base,'installs',runnerDigest,'runner.mjs'),resourceMachineId:[...identities][0]||probe.machineIdentity,runnerStateDirectory:journalDirectory,runnerGeneration:[...generations][0]||1,commands:[],...(known?.sshPort?{sshPort:known.sshPort}:{})};
+        if(previous) {
+            const saved=this.store.require<DurableTarget>(targetKind,'target:'+previous.id);
+            const pinned=saved.machineIdentity ?? this.store.all<ProvisionRecord>(recordKind)
+                .find(item=>item.status==='installed' && item.target.id===previous.id)?.machineIdentity ??
+                previous.resourceMachineId;
+            assert(pinned===probe.machineIdentity && matches.includes(previous) && previous.nodeId===target.nodeId && previous.resourceMachineId===target.resourceMachineId &&
+                previous.workspaceRoot===target.workspaceRoot && previous.sshPort===target.sshPort &&
+                previous.runnerGeneration===target.runnerGeneration && previous.runnerStateDirectory===target.runnerStateDirectory,
+                409,'TOPOLOGY_CHANGED','Il nodo, la root o il journal non coincidono con il server registrato.');
+            const policy=this.config.serverInfrastructure![server.id].policy;
+            infrastructurePolicyDigest(policy);
+            Object.assign(target,structuredClone(previous),{remoteRunner:target.remoteRunner,remoteNode:target.remoteNode,
+                infrastructure:structuredClone(policy),infrastructureServerId:server.id});
+            delete target.remoteConfig;
+        }
         const nodeTarget={...target,kind:'local' as const};delete nodeTarget.remoteNode;delete nodeTarget.remoteRunner;delete nodeTarget.sshHost;delete nodeTarget.sshPort;
         const configBytes=JSON.stringify({stateDirectory:journalDirectory,targets:[nodeTarget]})+'\n',configDigest=hash(configBytes);
-        target.remoteConfig=path.posix.join(base,'targets',targetId,configDigest+'.json');
+        target.remoteConfig=path.posix.join(base,'targets',target.id,configDigest+'.json');
         const record:ProvisionRecord={id:id('provision'),ownerId:user.id,serverId:server.id,serverVersion:server.version,sshAlias:alias,rootPath:probe.rootPath,nodeVersion:probe.nodeVersion,machineIdentity:probe.machineIdentity,
             nodeId,journalDirectory,runnerDigest,reusesExistingJournal:matches.length>0,expiresAt:new Date(Date.now()+300000).toISOString(),diagnostics:['Installazione del runner senza sudo; nessuna modifica alle configurazioni o alle ricevute esistenti.','Le ricette di comando si configurano separatamente; nessuna shell arbitraria viene abilitata.'],
             home:probe.home,target,node:this.config.nodes.find(n=>n.id===nodeId)||{id:nodeId,label:alias,kind:'server',host:alias,capabilities:['execution','ssh']},configDigest,configSnapshot:hash(JSON.stringify(this.config.targets)),existingJournal:probe.journals.includes(journalDirectory),journalIdentity:probe.journalIdentities?.[journalDirectory],status:'preview'};
+        if(refresh) {
+            record.refresh=true;
+            this.assertRefresh(record,server);
+            const policy=target.infrastructure!;
+            const services=Object.entries(policy.services??{});
+            record.diagnostics.push('Diagnostica amministratore attiva. RPC registrati '+Object.keys(policy.rpc??{}).length+
+                ', file pubblicati '+Object.keys(policy.files??{}).length+', utenti delegati '+Object.keys(policy.readers??{}).length+'.',
+                'Servizi riavviabili su richiesta esplicita · '+(services.filter(([,s])=>s.restart).map(([id,s])=>id+(s.automatic?' (Auto)':' (conferma)')).join(', ')||'nessuno')+'.',
+                'SHA-256 configurazione · '+configDigest);
+        }
         for(const old of this.store.all<ProvisionRecord>(recordKind).filter(p=>p.ownerId===user.id&&p.status==='preview'&&(p.serverId===server.id||Date.parse(p.expiresAt)<Date.now())))this.store.remove(recordKind,old.id);
         this.store.put(recordKind,record);return this.public(record);
     }
@@ -121,13 +185,17 @@ export class WorkbenchProvisioner {
     async install(user:User,server:Pick<WorkbenchServer,'id'|'version'|'targetId'>,previewId:string,signal=AbortSignal.timeout(90000),assertCurrent:()=>void=()=>{}):Promise<ExecutionTarget> {
         this.admin(user);const record=this.store.require<ProvisionRecord>(recordKind,previewId);
         assertCurrent();
-        if(record.status==='installed'&&record.ownerId===user.id&&record.serverId===server.id&&(server.targetId===record.target.id||server.version===record.serverVersion))return record.target;
+        if(record.status==='installed'&&record.ownerId===user.id&&record.serverId===server.id&&(server.targetId===record.target.id||server.version===record.serverVersion)){
+            const current=this.config.targets.find(t=>t.id===record.target.id);
+            assert(current && current.remoteConfig===record.target.remoteConfig && current.remoteRunner===record.target.remoteRunner,409,'TOPOLOGY_CHANGED','Installazione superata.');
+            return current;
+        }
         assert(record.ownerId===user.id&&record.serverId===server.id&&record.serverVersion===server.version&&Date.parse(record.expiresAt)>Date.now(),409,'PROVISION_EXPIRED','Anteprima scaduta o server modificato: ripeti la verifica.');
         assert(hash(JSON.stringify(this.config.targets))===record.configSnapshot,409,'TOPOLOGY_CHANGED','La topologia è cambiata dopo l’anteprima.');
         assert((await this.aliases(user)).aliases.some(a=>a.alias===record.sshAlias),409,'SSH_ALIAS_NOT_CONFIGURED','Alias SSH non più configurato.');
         const bundle=await this.bundle();assert(hash(bundle)===record.runnerDigest,409,'RUNNER_CHANGED','Il bundle runner è cambiato: ripeti l’anteprima.');
         const target={...record.target,kind:'local' as const};delete target.remoteNode;delete target.remoteRunner;delete target.remoteConfig;delete target.sshHost;delete target.sshPort;
-        this.admin(user);assertCurrent();record.status='installing';this.store.put(recordKind,record);
+        this.admin(user);assertCurrent();this.assertRefresh(record,server);record.status='installing';this.store.put(recordKind,record);
         try{
             const receipt=await this.transport(record.sshAlias,record.target.remoteNode!,SERVER_INSTALL_PROGRAM,{home:record.home,machineIdentity:record.machineIdentity,rootPath:record.rootPath,bundle:bundle.toString('base64'),runnerDigest:record.runnerDigest,runnerPath:record.target.remoteRunner,configPath:record.target.remoteConfig,configDigest:record.configDigest,journalDirectory:record.journalDirectory,target,existingJournal:record.existingJournal,journalIdentity:record.journalIdentity,reusesExistingJournal:record.reusesExistingJournal},signal,record.target.sshPort) as {runnerDigest:string;configDigest:string;machineIdentity:string};
             this.admin(user);assertCurrent();assert(receipt.runnerDigest===record.runnerDigest&&receipt.configDigest===record.configDigest&&receipt.machineIdentity===record.machineIdentity,502,'PROVISION_RECEIPT','La ricevuta di installazione non coincide con i byte approvati.');
@@ -135,11 +203,12 @@ export class WorkbenchProvisioner {
             assert(check.ok&&(check.data as ServerAttestation).machineIdentity===record.machineIdentity&&(check.data as ServerAttestation).path===record.rootPath,502,'RUNNER_ATTESTATION','Il nuovo runner non ha attestato macchina e root: il target non è attivato.');
             this.admin(user);assertCurrent();assert(hash(JSON.stringify(this.config.targets))===record.configSnapshot,409,'TOPOLOGY_CHANGED','La topologia è cambiata durante l’installazione. I file restano inattivi.');
             const previous=this.store.get<DurableTarget>(targetKind,'target:'+record.target.id);
-            const durable:DurableTarget={id:'target:'+record.target.id,schema:1,target:record.target,node:record.node,nodeCreated:previous?.nodeCreated??!this.config.nodes.some(node=>node.id===record.node.id),runnerDigest:record.runnerDigest,createdAt:now()};
+            const durable:DurableTarget={id:'target:'+record.target.id,schema:1,target:record.target,node:record.node,nodeCreated:previous?.nodeCreated??!this.config.nodes.some(node=>node.id===record.node.id),runnerDigest:record.runnerDigest,machineIdentity:record.machineIdentity,createdAt:now()};
             const existing=this.config.targets.find(t=>t.id===record.target.id);
             assert(existing||this.config.targets.length<200,413,'TARGET_LIMIT','Limite di 200 target registrati raggiunto.');
-            assert(!existing||hash(JSON.stringify(existing))===hash(JSON.stringify(record.target)),409,'TARGET_CONFLICT','Il target registrato ha una configurazione diversa.');
-            this.store.transaction(()=>{this.store.put(targetKind,durable);record.status='installed';this.store.put(recordKind,record);});this.activate(durable);return record.target;
+            this.assertRefresh(record,server);
+            assert(!existing||record.refresh||hash(JSON.stringify(existing))===hash(JSON.stringify(record.target)),409,'TARGET_CONFLICT','Il target registrato ha una configurazione diversa.');
+            this.store.transaction(()=>{this.store.put(targetKind,durable);record.status='installed';this.store.put(recordKind,record);});this.activate(durable,record.refresh);return record.target;
         }catch(error){record.status='failed';this.store.put(recordKind,record);throw error;}
     }
 }

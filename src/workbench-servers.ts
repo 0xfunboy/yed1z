@@ -139,6 +139,7 @@ export class WorkbenchServers {
         const showRootShare = user.role==='admin' && target && record.state!=='archived' &&
             (rootFileGrant || legacyRootProjects(projects ?? this.store.all<Project>('project'),target.id,this.root(record,target).workspace).length);
         return {...publicRecord,...(showRootShare ? {rootFilesShared:!!rootFileGrant} : {}),machineKey:key,...(target?.kind==='ssh' && {sshAlias:target.sshHost}),defaultPath,...(restricted && {rootAccess:'restricted'}),canManage:this.manageable(user,record),canBrowse:!!target && record.state!=='archived',canBind:!!target && record.state!=='archived' && this.usable(user,record),
+            ...(user.role==='admin' && target && this.provisioner.canUpdate(record) && {canUpdateRunner:true}),
             diagnostics:target || !record.targetId ? record.diagnostics : [...record.diagnostics,'Target non più configurato nel coordinator.']};
     }
     private verifiedMachineKeys(records: ServerRecord[]): ReadonlyMap<string,string | null> {

@@ -122,6 +122,12 @@ In **Account e connessioni** la sezione utenti precede i provider per operatori 
 - Dalla chat si può chiedere il percorso della cartella in uso, lo spazio libero o un comando configurato per quel workspace. Il coordinator verifica la destinazione ed esegue il comando con le approvazioni del turno. Il modello scelto riceve il risultato osservato e la chat mostra la ricevuta con output e codice di uscita quando disponibili. Un comando singolo può completarsi nella chat diretta.
 - La lettura delle fonti pubbliche distingue testo statico, PDF estratto e pagina resa con JavaScript. Ogni risultato conserva URL osservato, metodo, hash e intervallo restituito. Il browser usa un profilo effimero isolato e un trasporto che ammette soltanto richieste HTTPS pubbliche validate; non eredita sessioni, cookie, chiavi o file del workspace. Il rendering è disponibile solo quando il confine e i limiti di risorse sono verificabili. Un PDF senza testo, una pagina incompleta o una risorsa bloccata devono restare riconoscibili come tali.
 
+### Diagnostica e manutenzione del server
+
+- In chat privata l’accesso all’infrastruttura richiede un server autorizzato e una configurazione esplicita. Gli amministratori possono leggere le misure abilitate anche dalla radice di navigazione. Gli altri account richiedono una delega di lettura per strumento. I lettori restano esclusi. Le ricevute restano private e le deleghe del turno sono incompatibili con la diagnostica.
+- Il runner verifica le risorse registrate. Il modello può indicare gli alias ammessi dal coordinatore. La diagnostica non concede una shell sulla macchina e non modifica i limiti del workspace. Le osservazioni sul server e le letture dei file hanno ricevute distinte.
+- Il riavvio di una singola unità SSH richiede una richiesta esplicita dell’amministratore. L’approvazione automatica richiede sia la concessione del turno sia quella dell’unità. Un esito incerto resta da riconciliare. Vedi la [configurazione di infrastruttura](INFRASTRUCTURE.md).
+
 ## Agenti, contesto e consegna
 
 - Una missione in background usa il workspace configurato nel progetto, registra i criteri di completamento e ha una scadenza complessiva che sopravvive ai riavvii. Riprende da un checkpoint confermato entro il budget. Un esito incerto richiede riconciliazione prima della ripresa.

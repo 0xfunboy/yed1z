@@ -3,7 +3,8 @@ import { executeControlledCommand, commandSandboxAvailable, COMMAND_SANDBOX } fr
 import { writePatch } from './write-patch.ts';
 import { executeWorktreeOperation, isWorktreeOperation } from './worktree-operation.ts';
 import { terminalReceipt } from '../shared/turn-trace.ts';
-import { isWorkspaceMutation } from './types.ts';
+import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
+import { executeInfrastructure } from './infrastructure.ts';
 import { executeRemoteGit } from './remote-git.ts';
 import { isRemoteGit } from './remote-git-types.ts';
 import { directoryIdentity, executeWorkbenchRead, executeWorkbenchTrash, isWorkbenchRead, workbenchProtectedPath } from './workbench-fs.ts';
@@ -62,6 +63,9 @@ async function revision(workspace: Workspace): Promise<WorkspaceRevision> {
   return { digest, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
 export async function executeLocal(request: ExecutionRequest): Promise<ExecutionResult> {
+  // These operations have their own policy. A restart can affect one configured
+  // service, even at a browsing root, but never edits the workspace.
+  if (isInfrastructureOperation(request.operation)) return executeInfrastructure(request, request.operation);
   if(request.target.workspaceSubdirectoriesOnly===true) {
     const previous=request.assertWritable;
     request={...request,assertWritable:async()=>{await previous?.();await assertNarrowWorkspace(request.target,request.workspace,request.operation);}};

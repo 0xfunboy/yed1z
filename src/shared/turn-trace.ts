@@ -117,6 +117,9 @@ export function workspaceToolExcerpt(name: string, output: string, observation?:
 }
 
 const workspaceParameters: Record<string, string[]> = {
+    system_info: [], disk_usage: [], process_list: [], network_status: [], container_status: [],
+    service_status: ['resource'], service_logs: ['resource'], service_restart: ['resource'],
+    rpc_health: ['resource'], infra_read_file: ['resource'],
     // Keep team message bodies and task instructions in the authorized receipt.
     delegate_task: [], inspect_task: [], send_task_message: [], read_task_messages: [], cancel_task: [],
     search_web: ['query'],

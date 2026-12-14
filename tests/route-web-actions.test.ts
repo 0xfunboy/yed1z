@@ -591,3 +591,63 @@ test('empty web proposals never choose a page by default or extend the correctio
     assert.equal(calls,3);
     assert.equal(fetched,0);
 });
+
+test('a repeated page argument error disables only that tool across pause and resume, never completing required research',async t=>{
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async()=>{ fetched++;throw Error('must not fetch'); });
+    const f=await fixture(t,async request=>{
+        const n=f.calls.length;
+        if(n===2) assert.match(request.messages.at(-1)!.content,/source.*\[1\]/);
+        if(n<=2) return answer('','open_web_source',{},'empty-'+n);
+        if(n===3) {
+            assert.deepEqual(request.tools?.map(item=>item.name),['search_web']);
+            assert.ok(request.messages.some(m=>m.role==='system' && /open_web_source.*unavailable/.test(m.content)));
+            return answer('The page was read.');
+        }
+        assert.ok(request.tools?.some(item=>item.name==='open_web_source'));
+        return answer('New turn.');
+    });
+    let retries=0;
+    f.app.store.events.on('event',event=>{
+        if(event.type==='tool.arguments_retry' && ++retries===2) f.app.orchestrator.control(f.owner.user,event.runId,'pause');
+    });
+    const paused=await f.send('Cerca online first public reference');
+    assert.equal(paused.status,'paused',paused.error);
+    f.app.orchestrator.control(f.owner.user,paused.id,'resume');
+    await f.app.orchestrator.idle(paused.id);
+    const run=f.app.store.require<Run>('run',paused.id);
+    assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED',run.error);
+    assert.equal(f.calls.length,3);
+    assert.equal(fetched,0);
+    assert.equal(f.app.store.hasRunEvent(run,'task.web_completion_retry'),false);
+    assert.equal((await f.send()).status,'succeeded');
+});
+
+test('invalid search arguments reject the whole batch and suppress only search, preserving the authorized page reader',async t=>{
+    const url='https://docs.example.org/reference';
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        fetched++;
+        return {url:String(input),response:new Response('Public reference body.',{headers:{'Content-Type':'text/plain'}})};
+    });
+    const f=await fixture(t,async request=>{
+        const n=f.calls.length;
+        if(n<=2) {
+            const batch=answer('','open_web_source',{url},'valid-'+n);
+            batch.toolCalls.push({id:'invalid-'+n,name:'search_web',arguments:'{}'});
+            return batch;
+        }
+        assert.deepEqual(request.tools?.map(tool=>tool.name),['open_web_source']);
+        if(n===3) {
+            assert.equal(fetched,0);
+            assert.equal(request.messages.filter(m=>m.role==='tool' && JSON.parse(m.content).executed===false).length,4);
+            return answer('','open_web_source',{url},'read');
+        }
+        assert.match(request.messages.at(-1)!.content,/Public reference body/);
+        return answer('Read the reference page.');
+    });
+    const run=await f.send();
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(fetched,1);
+    assert.deepEqual(f.searches,[]);
+});

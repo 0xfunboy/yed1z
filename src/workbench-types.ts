@@ -11,6 +11,7 @@ export interface WorkbenchServer {
     rootFilesShared?: boolean;
     defaultPath?: string; rootPath?: string; state: 'pending' | 'configured' | 'verified' | 'unavailable' | 'archived';
     version: number; canManage: boolean; canBrowse: boolean; canBind: boolean;
+    canUpdateRunner?: boolean;
     diagnostics: string[]; observation?: ServerAttestation;
 }
 export interface WorkbenchServersView { servers: WorkbenchServer[]; canManage: boolean; sshSource: 'coordinator'; }

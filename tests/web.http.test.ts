@@ -65,6 +65,30 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
 
+test('the chat folder picker selects a real server subfolder and returns to the root over HTTP',async t=>{
+  const f=await realUi(t,'admin');
+  const base=f.app.config.targets[0]!.workspaceRoot,child=path.join(base,'review');
+  await mkdir(child);
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  const folder=()=>f.root.querySelector<HTMLButtonElement>('#chat-folder-scope')!;
+  await eventually(()=>folder().title===base,'Server root did not open');
+  folder().click();
+  f.button('Cambia cartella').click();
+  await eventually(()=>!!f.root.querySelector('.wb-file-tree .wb-tree-row'),'Server subfolder missing');
+  f.button('review',f.root.querySelector('.wb-file-tree')!).click();
+  await eventually(()=>f.root.querySelector<HTMLInputElement>('.wb-picker-path input')?.value===child,'Subfolder did not open');
+  f.button('Seleziona cartella').click();
+  await eventually(()=>folder().title===child,'Chat did not switch to the chosen folder');
+  folder().click();
+  f.button('Usa la radice del server').click();
+  await eventually(()=>folder().title===base,'Server root was not restored');
+  const changes=f.requests.filter(call=>call.method==='PATCH' && call.path.endsWith('/workspace-scope'));
+  assert.deepEqual(changes.map(call=>[call.status,call.body.path]),[[200,child],[200,null]]);
+  assert.ok(changes.every(call=>typeof call.body.expectedWorkspace==='string'));
+  assert.notEqual(changes[0].body.expectedWorkspace,changes[1].body.expectedWorkspace);
+});
+
 test('deleting a server chat keeps the server and folder but leaves its attachments out of the next conversation', async t => {
   const f = await realUi(t,'admin');
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();

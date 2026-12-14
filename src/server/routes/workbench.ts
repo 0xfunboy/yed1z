@@ -23,9 +23,9 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     const view = url.searchParams.get('view') === 'explorer' ? 'explorer' : undefined;
     if(parts[0]!=='api') return false;
     if (parts[1] === 'conversations' && parts.length === 4 && parts[3] === 'workspace-scope' && method === 'PATCH') {
-        const input = await body(req);
+        const { expectedWorkspace, ...input } = await body(req);
         const conversation = await context.serializeWorkspaceEdit(() => {
-            checkTurnDestination(context.workbench.store,user,parts[2],input.expectedWorkspace);
+            checkTurnDestination(context.workbench.store,user,parts[2],expectedWorkspace);
             return context.workbench.setConversationScope(user,parts[2],input,signal);
         });
         json(res,200,conversation);

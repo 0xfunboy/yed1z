@@ -95,6 +95,16 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         if (args.get('inspection') === 'directory') return ['Verifico la cartella di lavoro del terminale', 'verificare la cartella di lavoro del terminale', 'check the terminal’s working directory'];
     }
     switch (tool) {
+        case 'system_info': return ['Controllo le risorse del server','controllare le risorse del server','check the server resources'];
+        case 'disk_usage': return ['Misuro lo spazio disponibile sui dischi','misurare lo spazio disponibile sui dischi','check free space on the server drives'];
+        case 'process_list': return ['Controllo i processi sul server','controllare i processi sul server','check server processes'];
+        case 'network_status': return ['Controllo le interfacce di rete','controllare le interfacce di rete','check network interfaces'];
+        case 'container_status': return ['Controllo i container del server','controllare i container del server','check the server containers'];
+        case 'service_status': return ['Verifico lo stato del servizio','verificare lo stato del servizio','check the service status'];
+        case 'service_logs': return ['Riepilogo gli eventi del servizio','riepilogare gli eventi del servizio','summarize the service events'];
+        case 'rpc_health': return ['Verifico il nodo RPC e la sincronizzazione','verificare il nodo RPC e la sincronizzazione','check the RPC node and sync status'];
+        case 'infra_read_file': return ['Leggo il documento autorizzato sul server','leggere il documento autorizzato sul server','read the authorized server document'];
+        case 'service_restart': return ['Riavvio il servizio selezionato','riavviare il servizio selezionato','restart the selected service'];
         case 'read_file': {
             const range = start && end && end >= start ? (start === end ? 'la riga ' + start : 'le righe ' + start + '–' + end) : '';
             const lines = range ? (start === end ? 'line ' + start : 'lines ' + start + '–' + end) : '';

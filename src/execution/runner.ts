@@ -1,4 +1,6 @@
-import { isWorkspaceMutation } from './types.ts';
+import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
+import { infrastructureAgreement } from './infrastructure.ts';
+import { requireInfrastructureOperation } from './infrastructure-policy.ts';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -14,14 +16,31 @@ import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionResult } f
 export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   const configIndex = argv.indexOf('--config'), targetIndex = argv.indexOf('--target');
   if (configIndex < 0 || targetIndex < 0 || !argv[configIndex + 1] || !argv[targetIndex + 1]) throw new Error('Runner requires --config and --target.');
-  const raw = await readFile(argv[configIndex + 1], 'utf8'); if (Buffer.byteLength(raw) > 1_000_000) throw new Error('Node configuration exceeds limit.');
-  const config = JSON.parse(raw) as { targets?: ExecutionTarget[]; stateDirectory?: string };
+  const loadConfig = async () => {
+    const raw = await readFile(argv[configIndex + 1], 'utf8'); if (Buffer.byteLength(raw) > 1_000_000) throw new Error('Node configuration exceeds limit.');
+    return JSON.parse(raw) as { targets?: ExecutionTarget[]; stateDirectory?: string };
+  };
+  const config = await loadConfig();
   const configured = config.targets?.find(target => target.id === argv[targetIndex + 1]);
   if (!configured) throw new Error('Execution target not present in the node configuration.');
   const target: ExecutionTarget = { ...configured, kind: 'local',runnerStateDirectory:configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner') };
   const generation = configured.runnerGeneration ?? 1;
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('Invalid configured runner generation.');
   const controller = new AbortController(); let started = false, finished = false, negotiated = false;
+  let infrastructureBinding: string | undefined;
+  const assertBinding = (current:typeof config) => {
+    const matches = current.targets?.filter(item => item.id === target.id);
+    if (matches?.length !== 1 || (matches[0].runnerGeneration ?? 1) !== generation ||
+        matches[0].workspaceSubdirectoriesOnly !== configured.workspaceSubdirectoriesOnly ||
+        (matches[0].runnerStateDirectory ?? current.stateDirectory) !== (configured.runnerStateDirectory ?? config.stateDirectory) ||
+        matches[0].resourceMachineId !== configured.resourceMachineId || infrastructureAgreement(matches[0]) !== infrastructureBinding)
+      throw Object.assign(new Error('Infrastructure target or policy mismatch.'), {code:'INFRA_POLICY',effectDispatched:false});
+  };
+  const checkInfrastructure = async () => {
+    const current = await loadConfig().catch(() => { throw new Error('Infrastructure configuration unavailable.'); });
+    assertBinding(current);
+    getJournal().fence(generation);
+  };
   const pending = new Map<string, (allowed: boolean) => void>();
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const send = (frame: unknown) => process.stdout.write(JSON.stringify(frame) + '\n');
@@ -44,8 +63,15 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         if (frame.type === 'hello' && !negotiated && !started) {
           try {
             if (frame.protocol !== 2 || frame.generation !== generation) throw Object.assign(new Error('Runner protocol or configured controller generation differs. Upgrade both ends before dispatch.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false });
+            if (frame.infrastructureBinding !== undefined) {
+              if (typeof frame.infrastructureBinding !== 'string' ||
+                  Object.keys(frame).some(key=>!['type','protocol','generation','infrastructureBinding'].includes(key)))
+                throw new Error('Invalid infrastructure negotiation.');
+              infrastructureBinding = frame.infrastructureBinding;
+              assertBinding(config);
+            }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1'] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -53,7 +79,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         started = true;
         if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
         const operation = frame.operation as Operation, mutating = isWorkspaceMutation(operation.kind);
-        if ((!negotiated && (mutating || ['receipt', 'reconcile_receipt'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+        const infrastructure = isInfrastructureOperation(operation);
+        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
         }
         const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
@@ -64,6 +91,11 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         });
         const workspace = frame.workspace;
         void (async () => {
+          if (infrastructure) {
+            if (Object.keys(frame).some(key => !['type','protocol','operationId','workspace','operation'].includes(key)) || !validOperationId(frame.operationId))
+              throw Object.assign(new Error('Invalid infrastructure frame.'), {code:'RUNNER_REQUEST',effectDispatched:false});
+            requireInfrastructureOperation(operation,target.infrastructure);
+          }
           if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt') {
             const receipt = operation.kind === 'receipt' ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
             complete({ ok: Boolean(receipt), output: receipt ? `Operation ${receipt.operationId}: ${receipt.state}` : 'Operation receipt not found.', data: receipt ?? null, evidence: [] }); return;
@@ -78,8 +110,10 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               admitted = true;
             }
             const result = await executeLocal({ target, workspace, operation, operationId, signal: controller.signal, approve,
+              assertReadable: infrastructure ? checkInfrastructure : undefined,
               assertWritable: negotiated ? async () => {
-                getJournal().fence(generation);
+                if (infrastructure) await checkInfrastructure();
+                else getJournal().fence(generation);
                 const resource=await canonicalWorkspaceResource(target,workspace);
                 getJournal().assertWorkspaceScope(target,resource,operation);
                 if(admitted && operationId) {

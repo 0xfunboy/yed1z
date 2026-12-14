@@ -132,10 +132,41 @@ export function observedWebCompletion(store:Store,run:Run) {
     return {sourcesObserved,pageObserved,nativeSearchObserved};
 }
 
+function availableWebSources(research?:WebResearch):number[] {
+    return research?.sources.flatMap((source,index) => index<maximumObservedSources && canOpenWebSource(source.url) ? [index+1] : []) ?? [];
+}
+
+/** One correction per tool, scoped to the same turn (or the same mission task).
+ * A batch has one validation failure even when many calls were rejected. */
+export function webArgumentRecovery(receipts:readonly Evidence[]) {
+    const failures = new Map<string,number>();
+    for (const receipt of receipts) {
+        const count=receipt.details?.webArgumentFailures;
+        if (receipt.details?.actionRejected && (count===1 || count===2))
+            failures.set(receipt.title,Math.max(count,failures.get(receipt.title) ?? 0));
+    }
+    const suppressed=(name:string)=>failures.get(name)===2;
+    const reject=(name?:string)=>{
+        if (name!=='open_web_source' && name!=='search_web') return;
+        const count=failures.has(name) ? 2 : 1;
+        failures.set(name,count);
+        return {name,count};
+    };
+    const feedback=(name:string,current?:WebResearch,strict=false)=>{
+        if (suppressed(name)) return name+' is unavailable for the rest of this turn after repeated invalid arguments. Do not retry it. Continue independent work using only the remaining authorized tools. Report missing web evidence and base your answer only on successful observations.';
+        if (name==='search_web') return 'search_web rejected the arguments. If needed, send one JSON object with only query, a concise public search phrase. Never send private paths, credentials or workspace content.';
+        const indices=availableWebSources(current);
+        const url='the "url" field containing a public HTTPS URL';
+        const selector=indices.length ? 'the "source" field containing a number from '+JSON.stringify(indices)+(strict ? '' : ' or '+url) : url;
+        return 'open_web_source rejected the arguments. If a page read is required, send one JSON object with only '+selector+'. Never send credentials or private data. For server diagnostics use the offered server tools if available and report missing web evidence.';
+    };
+    return {failures,suppressed,reject,feedback};
+}
+
 export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[], repairEmptyCall=false): ToolDefinition[] {
     const snapshots=new Map(observations.filter(item=>item.evidenceId).map(item=>[item.evidenceId!,item]));
     const research=currentEvidenceId ? snapshots.get(currentEvidenceId) : undefined;
-    const available = research?.sources.flatMap((source,index) => canOpenWebSource(source.url) && index<maximumObservedSources ? [index+1] : []) ?? [];
+    const available = availableWebSources(research);
     // Some local templates ignore anyOf and repeatedly propose {}. On a
     // correction round, offer one strict selector bound to this turn. Never
     // execute an implicit first result or infer a URL from a failed call.
@@ -149,7 +180,7 @@ export function webSourceTool(currentEvidenceId: string | undefined,observations
             : {type:'object',properties:{url:{type:'string',minLength:1,maxLength:2000}},required:['url'],additionalProperties:false}
     }];
     const receiptBranches=[...snapshots].flatMap(([evidenceId,item])=>{
-        const source=item.sources.flatMap((value,index)=>canOpenWebSource(value.url) && index<maximumObservedSources ? [index+1] : []);
+        const source=availableWebSources(item);
         return source.length ? [{required:['source','evidenceId'],properties:{evidenceId:{const:evidenceId},source:{enum:source}},not:{required:['url']}}] : [];
     });
     return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Supports static pages, text PDF and isolated JavaScript rendering when available. render auto tries static extraction first; use javascript for content that requires rendering, or static to prohibit scripts. Returned links can be opened as URLs. Use query to locate a public topic or startLine to continue at readWindow.nextLine. The result is a bounded excerpt; inspect document and readWindow for the observed method and coverage. Never send credentials, private paths or workspace contents.',

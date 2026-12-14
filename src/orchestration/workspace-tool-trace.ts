@@ -66,5 +66,10 @@ export function workspaceActionResult(name: string, result: ExecutionResult): Pa
         return {terminal:receipt};
     }
     if (!result.ok) return toolExcerpt(result.output);
+    if (result.evidence[0]?.infrastructure && result.data && typeof result.data==='object') {
+        const data=result.data as {text?:unknown;truncated?:unknown};
+        const rendered=name==='infra_read_file' && typeof data.text==='string' ? data.text : JSON.stringify(data,null,2);
+        return toolExcerpt(rendered,data.truncated===true);
+    }
     return workspaceToolExcerpt(name, result.output, result.data) ?? {};
 }

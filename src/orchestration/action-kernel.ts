@@ -60,7 +60,7 @@ export function prepareActionBatch(calls: ToolCall[], tools: ToolDefinition[], s
         const args = validateActionArguments(definition, input);
         const serialized = canonical(args);
         const effect = ['write_file', 'apply_patch', 'create_directory'].includes(call.name) ? 'write'
-            : call.name === 'run_command' ? 'command' : undefined;
+            : call.name === 'run_command' || call.name === 'service_restart' ? 'command' : undefined;
         return {
             call: { ...call, arguments: serialized }, arguments: args, effect,
             digest: sha256(canonical([scope.serverId ?? null, scope.targetId ?? null, scope.workspace ?? '.', call.name, args])),
