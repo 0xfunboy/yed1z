@@ -552,5 +552,261 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "publicAssetReplay": {
+    "scope": "Isolated replay with the server bundle from the active release and public app.js, style.css and index.html downloaded after restart. Same results as the long-turn browser checks.",
+    "widths": [
+      1366,
+      360
+    ],
+    "secondTurnSucceeded": true,
+    "modelCalls": 0,
+    "externalRequestsDuringReplay": 0
+  },
+  "postDeploymentRecovery": {
+    "providerId": "strix-qwen",
+    "model": "qwen38-uncensored-gufo",
+    "effort": "medium",
+    "liveCalls": 2,
+    "plannedToolCalls": 20,
+    "chosenRead": "read_file",
+    "preflight": {
+      "aliasVerified": true,
+      "notDispatched": true
+    },
+    "results": {
+      "status": "succeeded",
+      "turnStatus": "complete",
+      "count": 21,
+      "succeeded": 20,
+      "failedSteps": [
+        20
+      ],
+      "receipts": 21,
+      "lastStepVerified": true,
+      "answerHasExactStamp": true,
+      "sameModel": true
+    },
+    "validation": {
+      "toolResults": 21,
+      "invalidPathObserved": true,
+      "lastHasStamp": true,
+      "onlyFinalResultHasStamp": true,
+      "canaryAbsent": true,
+      "aliasPreservedScope": true,
+      "parentNotRedirected": true
+    },
+    "postflight": true,
+    "scope": "Isolated HTTP coordinator using the deployed server bundle. Twenty scripted calls ended with a rejected parent lookup. The live resident model then selected a permitted file read from a read-only tool inventory and generated an answer with the unique value from that receipt. No real user data."
+  },
+  "postDeploymentChatContracts": {
+    "scope": "Isolated HTTP coordinator from the deployed build, temporary files, synthetic OpenAI-compatible adapter. Model names, capabilities, context windows and native or JSON proposal mode derived from enabled chat entries. No provider sessions, CLI calls or external network. This tests the coordinator contract only.",
+    "scenario": "Unavailable tool, rejected parent traversal, corrected search using the path alias. One successful search per turn and no side effects.",
+    "passed": 32,
+    "liveCalls": 0,
+    "groups": [
+      {
+        "group": "antigravity",
+        "transport": "json",
+        "passed": 8
+      },
+      {
+        "group": "claude-cli",
+        "transport": "json",
+        "passed": 4
+      },
+      {
+        "group": "cluster",
+        "transport": "native",
+        "passed": 2
+      },
+      {
+        "group": "codex",
+        "transport": "json",
+        "passed": 11
+      },
+      {
+        "group": "local",
+        "transport": "json",
+        "passed": 1
+      },
+      {
+        "group": "local",
+        "transport": "native",
+        "passed": 5
+      },
+      {
+        "group": "openai-compatible",
+        "transport": "json",
+        "passed": 1
+      }
+    ]
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "8dca209fc848f32af3cf20240c6ead8f7a6eb2c1",
+    "observedAt": "2026-12-14T22:09:22+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49404425991"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 152062664730,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 152062665258,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 152062665364,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T22:05:28+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "publicHealthDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "apiHealthDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "inferenceHealthDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "existingRemoteRunnerPointersChanged": true,
+    "refreshedSshTargets": 1,
+    "authorizedRestarts": 0,
+    "runnerSha256": "6c784f6ebd24ac783953fdd0cbf385807f482aa39c79bdfabe276523f635b0e8",
+    "runnerAttested": true,
+    "runnerUnavailable": [
+      {
+        "name": "container_status",
+        "reason": "docker_cli_missing"
+      }
+    ],
+    "runnerTopologyAndPolicyPreserved": true,
+    "otherTargetsUnchanged": true,
+    "runnerContainerAvailability": false,
+    "runnerContainerStatusReason": "docker_cli_missing",
+    "runnerRpcAndDiskVerified": true,
+    "lastVerifiedAt": "2026-12-14T22:09:21+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T22:05:28+00:00",
+    "vsixSha256": "574dd2135c87c01ad758dd1871d0971a16438e8953aa14beb71ee443852c0b1f",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/8dca209fc848f32af3cf20240c6ead8f7a6eb2c1/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "574dd2135c87c01ad758dd1871d0971a16438e8953aa14beb71ee443852c0b1f",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 29,
+    "observations": [
+      {
+        "phase": "initial",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 298,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 297,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      }
+    ],
+    "actions": 28,
+    "successfulActions": 27,
+    "failedStep": 20,
+    "subsequentSuccesses": 8,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
