@@ -6,6 +6,8 @@ Il candidato `3feaf4971cb6` dai sorgenti `ce5fc298b447` ha superato 1.640 test, 
 
 In **Passaggi** le note pubbliche possono avere più paragrafi. Ogni azione conserva la propria spiegazione anche se il modello propone più chiamate insieme. Se manca una nota utilizzabile, YED1Z descrive l’operazione dai dati disponibili. «Output parziale» compare solo accanto all’estratto quando apri la singola azione.
 
+Il runtime `3feaf4971cb6` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati in VS Code su Linux i paragrafi associati all’azione e l’avviso visibile solo nel dettaglio aperto, anche dopo la ricarica. Le finestre già aperte richiedono `Developer: Reload Window`.
+
 **14 dicembre 2026 · Diagnostica delle chat server**
 
 Il candidato `4e1c10b19f42` dai sorgenti `bfec10ac2a6b` ha superato 1.634 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-infra-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix) · [Configurazione e revoca](docs/INFRASTRUCTURE.md)
