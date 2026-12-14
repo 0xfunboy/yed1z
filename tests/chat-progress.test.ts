@@ -58,7 +58,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.equal(reply().querySelector('.message-body')?.textContent,answer.text);
     assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
     assert.equal(panel(),reply().querySelector('.message-tool-activity'));
-    assert.equal(panel().querySelector('.trace-summary > .progress-step + .progress-record + .progress-step')?.textContent,'Confronto i test.');
+    assert.equal(panel().querySelector('.trace-summary > .progress-item:has(.progress-record) + .progress-item > .progress-step')?.textContent,'Confronto i test.');
     const action = panel().querySelector<HTMLDetailsElement>('details.trace-tool')!;
     assert.equal(action.open,false);
     assert.equal(action.querySelector('.trace-tool-preview')?.textContent,'read_file(path="app.ts")');
@@ -77,7 +77,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     assert.equal(panel().hasAttribute('data-live-progress'),false);
     assert.equal(reply().querySelector('.message-body')!.previousElementSibling,panel().closest('.message-evidence'));
     assert.doesNotMatch(panel().textContent!,/1,23|token|Durata|Inizio|Contesto|Elaborazione/);
-    assert.deepEqual(Array.from(panel().querySelectorAll('ol.trace-summary > li.progress-step'), li=>li.textContent),
+    assert.deepEqual(Array.from(panel().querySelectorAll('ol.trace-summary > li > .progress-step'), li=>li.textContent),
         ['Ho verificato app.ts.', 'Confronto i test.']);
     assert.match(reply().querySelector('.measure-details')!.textContent!,/1,23 s/);
     panel().open = true;
@@ -152,6 +152,34 @@ for (const native of [false,true]) test('an open command follows live updates an
     assert.equal(command().querySelector('.trace-output')?.textContent,'All tests passed');
 });
 
+test('one numbered item binds each call to all public paragraphs, its own outcome and an independent output', async t => {
+    const api = new FixtureApi();
+    const reply = api.state.conversations[0]!.messages[1]!;
+    const intro = '## Preparazione\n\nLeggo la guida.\n\nVerifico le dipendenze.';
+    const text = intro + '\n\nControllo il progetto.';
+    reply.reasoningSummary = {source:'provider-public',text,truncated:false};
+    reply.actions = [
+        {title:'read_file · old',status:'succeeded',progressOffset:9999},
+        {title:'read_file · guida.md',status:'succeeded',progressOffset:intro.length,
+            observation:{firstLine:2,lastLine:8,totalLines:16},output:'guida'},
+        {title:'list_files',status:'succeeded',progressOffset:text.length,publicUpdate:'Cerco i moduli.',observation:{entries:0},output:''},
+        {title:'new_extension_tool',status:'failed',progressOffset:text.length,output:'Errore'},
+    ];
+    const {root}=await setup(t,api);
+    const list = root.querySelector('[data-message-id=m2] ol.trace-summary')!;
+    assert.equal(list.childElementCount,4);
+    const [old,read,dir,other] = Array.from(list.children);
+    assert.ok(old!.querySelector('.progress-explanation'));
+    assert.equal(read!.querySelectorAll('.progress-public > p').length,2);
+    assert.equal(read!.querySelector('.progress-outcome')?.textContent,'Righe 2–8 di 16');
+    assert.equal(dir!.querySelector('.progress-outcome')?.textContent,'0 voci');
+    assert.equal(dir!.querySelector('.progress-public p:last-child')?.textContent,'Cerco i moduli.');
+    assert.ok(other!.querySelector('.progress-explanation')?.textContent);
+    await openAction(read!.querySelector('details')!);
+    assert.equal(list.querySelectorAll('.trace-tool-body').length,1);
+    assert.equal(list.querySelector('.trace-output')?.textContent,'guida');
+});
+
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {
     const api = new FixtureApi();
     const answer = api.state.conversations[0]!.messages[1]!;
@@ -222,7 +250,7 @@ for (const native of [false,true]) test('every tool gets a localized explanation
         ]});
     const {root,app,setLanguage,flush}=await setup(t,api);
     const panel=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
-    const descriptions=()=>Array.from(panel().querySelectorAll('li.progress-explanation'),row=>row.textContent!);
+    const descriptions=()=>Array.from(panel().querySelectorAll('.progress-step.progress-explanation'),row=>row.textContent!);
     assert.equal(panel().open,true);
     assert.equal(panel().querySelectorAll('.progress-explanation + .progress-record').length,8);
     const steps=descriptions();
@@ -261,7 +289,7 @@ test('one public update never suppresses descriptions for subsequent, truncated 
     const list=root.querySelector('[data-message-id=m2] .trace-summary')!;
     assert.equal(list.querySelectorAll('.progress-step + .progress-record').length,4);
     assert.equal(list.querySelectorAll('.progress-explanation').length,3);
-    assert.equal(list.firstElementChild!.textContent,text);
+    assert.equal(list.firstElementChild!.querySelector('.progress-step')!.textContent,text);
     for (const [index,step] of list.querySelectorAll('.progress-explanation').entries())
         assert.ok(step.textContent!.includes('config'+(index+1)));
     assert.equal(list.textContent!.split(text).length,2);

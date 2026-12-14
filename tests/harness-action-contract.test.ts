@@ -183,6 +183,38 @@ test('proposed commands retain argument boundaries, redact complete values and a
     assert.equal(proposedCommand({recipeId:'missing'},[]),undefined);
 });
 
+test('native tool progress stays with the first observed call, distinct from private fields, history and the answer', async t => {
+    const note = 'Leggo le specifiche per verificare le dipendenze.';
+    const f = await fixture(t,async request => {
+        const results = request.messages.filter(message=>message.role === 'tool');
+        if (!results.length) {
+            assert.ok(request.messages.some(m=>m.content.includes('Progress: ')));
+            request.onReasoning?.('PRIVATE');
+            request.onText('Progress: ' + note);
+            return response('<think>PRIVATE</think>Progress: ' + note,[
+                {id:'one',name:'read_file',arguments:'{"path":"spec.md"}'},
+                {id:'two',name:'list_files',arguments:'{}'},
+            ]);
+        }
+        assert.ok(!JSON.stringify(request.messages).includes(note));
+        if (results.length === 2) {
+            request.onReasoningSummary?.({source:'provider-public',text:'Ora controllo il progetto.',truncated:false});
+            return response('UNLABELLED',[{id:'three',name:'find_files',arguments:'{"query":"spec"}'}]);
+        }
+        return {...response('Verifica conclusa.'),reasoningSummary:{source:'provider-public',text:'Confronto i risultati.',truncated:false}};
+    });
+    await writeFile(path.join(f.workspace,'spec.md'),'Documento');
+    const run = await f.done(await f.send('Verifica le dipendenze della cartella e i documenti disponibili.'));
+    assert.equal(run.status,'succeeded',run.error);
+    const persisted = await f.api('/api/conversations/' + f.conversation.id + '/window');
+    const message = persisted.data.messages.at(-1);
+    assert.deepEqual(message.actions.map((a:{publicUpdate?:string})=>a.publicUpdate),[note,undefined,undefined]);
+    assert.equal(message.actions[2].progressOffset,'Ora controllo il progetto.'.length);
+    assert.equal(message.reasoningSummary.text,'Ora controllo il progetto.\n\nConfronto i risultati.');
+    assert.equal(message.text,'Verifica conclusa.');
+    assert.doesNotMatch(JSON.stringify(message),/PRIVATE|UNLABELLED/);
+});
+
 test('chat records ordered, bounded display receipts without copying envelopes, hidden paths or credentials', async t => {
     const first = 'Cerco la cartella.';
     const second = 'Leggo il file.';
@@ -218,6 +250,10 @@ test('chat records ordered, bounded display receipts without copying envelopes, 
     ]);
     assert.equal(actions[0]!.output,'src/note.txt');
     assert.equal(actions[1]!.output,'src/note.txt');
+    assert.deepEqual(actions.map(action=>action.observation), [
+        // The authorized listing omitted the protected file, the targeted find was complete.
+        {entries:1,partial:true},{entries:1,partial:false},{firstLine:2,lastLine:3,totalLines:3},{matches:1,partial:false}
+    ]);
     assert.equal(actions[2]!.output?.length, 2048);
     assert.equal(actions[2]!.outputTruncated, true);
     assert.match(actions[3]!.output!, /src\/note\.txt:2:/);

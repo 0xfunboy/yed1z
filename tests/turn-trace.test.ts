@@ -3,12 +3,24 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { visibleAnswer, visibleAnswerStream } from '../src/orchestration/visible-answer.ts';
 import { writePatch } from '../src/execution/write-patch.ts';
-import { providerSummary, terminalReceipt } from '../src/shared/turn-trace.ts';
+import { appendProviderSummary, providerSummary, summaryLimit, terminalReceipt } from '../src/shared/turn-trace.ts';
 import { executionDetails, summaryDetails } from '../web/chat/turn-activity.ts';
 import { diffView } from '../web/chat/diff-view.ts';
 import { statusTone } from '../web/agents/status.ts';
 import type { ViewControls } from '../web/ui/controls.ts';
 import type { Evidence, Run } from '../src/contracts.ts';
+
+test('long public updates retain later rounds and never relabel an unrecognized source', () => {
+    const long = providerSummary('codex','a'.repeat(summaryLimit+10))!;
+    const second = providerSummary('provider-public','Controllo la build.')!;
+    const combined = appendProviderSummary(long,second);
+    assert.ok(combined.truncated && combined.text.endsWith(second.text));
+    assert.equal(appendProviderSummary(combined,second),combined);
+    const privateText = JSON.parse('{"text":"private","source":"private"}');
+    assert.deepEqual(appendProviderSummary(privateText,second),second);
+    assert.equal(providerSummary('provider-public','<think>private</think>'),undefined);
+    assert.doesNotMatch(providerSummary('provider-public','Chiave "token":"sensitive"')!.text,/sensitive/);
+});
 
 test('private tagged model output never reaches the streamed or completed harness answer', () => {
     const raw = ' <think>private thoughts</think>Answer';

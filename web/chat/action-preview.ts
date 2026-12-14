@@ -24,6 +24,9 @@ const toolNames = new Map<string, [string,string]>([
     ['web_search',['Ricerca sul web','Web search']], ['open_web_source',['Consultazione fonte web','Reading web source']],
     ['query_typescript',['Analisi TypeScript','TypeScript inspection']], ['create_directory',['Creazione cartella','Creating folder']],
     ['read_turn_evidence',['Verifica dei risultati','Checking results']],
+    ['delegate_task',['Delega','Delegation']], ['inspect_task',['Stato attività','Task status']],
+    ['send_task_message',['Invio messaggio','Sending message']], ['read_task_messages',['Messaggi della squadra','Team messages']],
+    ['cancel_task',['Annullamento attività','Task cancellation']], ['imageView',['Anteprima immagine','Image preview']],
 ]);
 
 function field(ui: Controls, row: HTMLElement, label: string, value: string, output: boolean) {

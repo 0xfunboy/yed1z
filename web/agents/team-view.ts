@@ -1,4 +1,5 @@
-import { executionDetails, summaryDetails, type TraceAccess } from '../chat/turn-activity.ts';
+import { executionDetails, modelActivity, type TraceAccess } from '../chat/turn-activity.ts';
+import { preserveStepOutputs } from '../chat/action-preview.ts';
 import type { Account, AgentTask, Bootstrap, ContextReport, ModelRoute, Project, Run, RunEvent } from '../../src/contracts.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
@@ -53,6 +54,7 @@ interface DetailOptions {
   textDialog(title: string, text: string): void;
   openArtifact?(id: string, diff: boolean): Promise<void>;
   readEvidence?: TraceAccess['readEvidence'];
+  copyText?(text: string): Promise<void>;
   discussion?(parent: HTMLElement, run: Run, task: AgentTask): void;
 }
 
@@ -109,6 +111,7 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
 export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, options: DetailOptions): void {
   const { run, historical } = options;
   const sameTask = target.dataset.detailTask === options.selectedTaskId;
+  const previous = sameTask ? target.querySelector<HTMLDetailsElement>('details.model-progress') : null;
   const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
   const routingOpened = !options.drawer && options.tab === 'routing' && (!sameTask || target.dataset.detailTab !== options.tab);
   const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
@@ -194,6 +197,22 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     button.dataset.taskTab = id; button.setAttribute('aria-pressed', String(tab === id)); tabs.append(button);
   }
   target.append(tabs);
+  if (!historical && tab === 'output' && run.errorCode !== 'WORKSPACE_READ_REVOKED') {
+    const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
+    const steps = modelActivity({...ui, readEvidence:options.readEvidence,copyText:options.copyText,
+      targetName:id => names.runTarget(run,id)}, {
+      runId:run.id,taskId:task.id,actions:task.actions,summary:task.reasoningSummary,
+      liveStatus:live ? (en ? 'In progress' : 'In corso') : undefined,
+    });
+    if (steps) {
+      steps.dataset.detailSection = 'progress';
+      if (previous && steps.tagName === 'DETAILS' && previous.hasAttribute('data-live-progress') === live) {
+        (steps as HTMLDetailsElement).open = previous.open;
+        preserveStepOutputs(previous,steps);
+      }
+      target.append(steps);
+    }
+  }
   if (tab === 'output') { const progress = historical ? undefined : options.progress; const content = ui.el('div', 'message-body'); content.style.paddingLeft = '0'; content.append(renderMarkdown(ui.document, task.output ?? task.error ?? progress?.text ?? (historical ? ui.t('Consultazione storica. Apri le evidenze registrate.') : ui.t('Il risultato sarà disponibile al termine dell’attività.')))); target.append(content); if (!task.output && progress?.incomplete) target.append(ui.el('p', 'fine-print', ui.t('Flusso ripreso dopo una disconnessione. Il risultato completo sarà disponibile al termine.'))); }
   else if (tab === 'events') {
     const events = options.events.filter(item => item.taskId === task.id && (!historical || item.id > 0 && item.id <= (options.journeyEventId ?? 0))).slice(-40);
@@ -217,10 +236,6 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     for (const receipt of run.integration?.filter(item => item.taskId === task.id) ?? []) target.append(ui.el('p', 'fine-print', `${receipt.state} · ${receipt.detail}`));
   }
 
-  if (!historical && tab === 'output') {
-    const summary = summaryDetails(task.reasoningSummary, ui);
-    if (summary) target.append(summary);
-  }
   if (!historical && ['events','changes'].includes(tab) && options.openArtifact && options.readEvidence) {
     const panel = executionDetails(run, {openArtifact:options.openArtifact,readEvidence:options.readEvidence,targetName:id => names.runTarget(run,id)}, ui, task);
     if (panel) target.append(panel);
@@ -236,7 +251,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   if (tab === 'evidence' && !evidence.length) target.append(ui.el('p', 'fine-print', en ? 'No evidence recorded for this task yet. A model response is not an executable check.' : 'Nessuna prova registrata per questa attività. La risposta del modello non è una verifica eseguibile.'));
   if (tab === 'evidence' && evidence.length) { target.append(ui.el('div', 'eyebrow', ui.t('EVIDENZE'))); for (const item of evidence) target.append(ui.button(`${item.ok ? '✓' : '!'} ${item.title}`, () => options.textDialog(item.title, item.output), { className: 'text-button' })); }
   for (const details of target.querySelectorAll<HTMLDetailsElement>('details[data-detail-section]')) {
-    if (expanded.includes(details.dataset.detailSection)) details.open = true;
+    if (details.dataset.detailSection !== 'progress' && expanded.includes(details.dataset.detailSection)) details.open = true;
     if (focusSection && details.dataset.detailSection === focusSection) details.querySelector('summary')?.focus({ preventScroll: true });
   }
   if (focusTab) [...tabs.querySelectorAll<HTMLButtonElement>('[data-task-tab]')].find(button => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });

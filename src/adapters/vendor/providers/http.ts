@@ -1,4 +1,3 @@
-import { providerSummary } from '../../../shared/turn-trace.ts';
 import { publicSummaries } from '../core/summary.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
@@ -537,8 +536,39 @@ function responseSummary(item: JsonObject): string {
   return array(item.summary).map(object).filter(part => part.type === 'summary_text' && typeof part.text === 'string')
     .map(part => part.text).join('\n\n');
 }
+function responseCommentary(item: JsonObject) {
+  return item.type === 'message' && item.phase === 'commentary';
+}
+/** Preserve the original output slot across deltas and snapshots. Some
+ * compatible endpoints omit already delivered items in the terminal array. */
+function responseProgress(request: CompletionRequest) {
+  const summaries = publicSummaries('openai-responses', request.onReasoningSummary);
+  const positions = new Map<string, number>();
+  const position = (id: unknown, index: number) => {
+    if (typeof id !== 'string' || !id || id.length > 512) return index;
+    if (!positions.has(id) && positions.size < 1024) positions.set(id, index);
+    return positions.get(id) ?? index;
+  };
+  return {
+    summaries,
+    slot(chunk: JsonObject) {
+      const index = count(chunk.output_index);
+      return index === undefined ? positions.get(string(chunk.item_id)) : position(chunk.item_id, index);
+    },
+    record(item: JsonObject, index: number, done: boolean) {
+      const key = String(position(item.id, index));
+      if (item.type === 'reasoning') {
+        request.onReasoningActivity?.();
+        if (done) summaries.item(key, responseSummary(item));
+      } else if (done && responseCommentary(item)) {
+        const parts = array(item.content).map(object).filter(part => part.type === 'output_text');
+        summaries.item(key, parts.map(part => string(part.text)).join('\n\n'));
+      }
+    },
+  };
+}
 function responseText(items: JsonObject[]): string {
-  return items.filter(item => item.type === 'message').map(item => array(item.content).map(part => {
+  return items.filter(item => item.type === 'message' && !responseCommentary(item)).map(item => array(item.content).map(part => {
     const content = object(part);
     return content.type === 'output_text' ? string(content.text) : content.type === 'refusal' ? string(content.refusal) : '';
   }).join('')).join('');
@@ -549,7 +579,7 @@ function emitRemainder(finalText: string, streamed: string, request: CompletionR
   const remainder = finalText.slice(streamed.length);
   if (remainder) request.onText(remainder);
 }
-function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, streamed = ''): CompletionResult {
+function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, streamed = '', progress = responseProgress(request)): CompletionResult {
   inlineError(value);
   if (value.status === 'failed' || value.status === 'cancelled') throw new HttpProviderError(string(object(value.error).message) || `The provider response ${string(value.status)}.`);
   const output = responseOutput(value);
@@ -559,43 +589,51 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
   if (!Array.isArray(value.output)) throw new HttpProviderError('The provider returned no Responses output array.');
   const finishReason = status === 'incomplete' ? string(object(value.incomplete_details).reason) || 'incomplete' : status || 'completed';
   const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status === 'incomplete' ? 'incomplete' : finishReason);
-  const reasoning = output.filter(item => item.type === 'reasoning');
-  if (reasoning.length) request.onReasoningActivity?.();
-  const summary = reasoning.map(responseSummary).filter(Boolean).join('\n\n');
+  const items = value.output;
+  progress.summaries.batch(() => {
+    for (const [index, raw] of items.entries()) progress.record(object(raw), index, true);
+  });
   emitRemainder(text, streamed, request);
-  return { text, toolCalls, finishReason, reasoningSummary: providerSummary('openai-responses', summary), usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
+  return { text, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
 }
 async function responsesStream(events: AsyncIterable<{ event?: string; data: string }>, request: CompletionRequest, url: URL): Promise<CompletionResult> {
   let text = '';
   const items = new Map<number, JsonObject>();
-  const summaries = publicSummaries('openai-responses', request.onReasoningSummary);
+  const progress = responseProgress(request);
+  const { summaries } = progress;
   for await (const event of events) {
     if (event.data.trim() === '[DONE]') break;
     const chunk = object(parseJson(event.data));
     inlineError(chunk);
     const type = string(chunk.type) || event.event;
     if (type === 'error') throw new HttpProviderError(string(chunk.message) || 'The Responses API reported a stream error.', { code: string(chunk.code) || undefined });
-    if (type === 'response.output_text.delta' || type === 'response.refusal.delta') {
+    if (type === 'response.output_text.delta' || type === 'response.output_text.done' || type === 'response.refusal.delta') {
+      const index = progress.slot(chunk);
+      if (index !== undefined && responseCommentary(items.get(index) ?? {})) {
+        const section = Number(chunk.content_index ?? 0);
+        if (type === 'response.output_text.delta') summaries.delta(String(index), section, string(chunk.delta));
+        if (type === 'response.output_text.done') summaries.section(String(index), section, string(chunk.text));
+        continue;
+      }
+      if (type === 'response.output_text.done') continue;
       const delta = string(chunk.delta);
       text = append(text, delta);
       if (delta) request.onText(delta);
     } else if (type === 'response.reasoning_text.delta' || type === 'response.reasoning_summary_part.added') {
       request.onReasoningActivity?.();
-    } else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_summary_text.done') {
+    } else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_summary_text.done' || type === 'response.reasoning_summary_part.done') {
       request.onReasoningActivity?.();
-      const id = String(chunk.output_index ?? chunk.item_id ?? 0);
+      const id = String(progress.slot(chunk) ?? chunk.item_id ?? 0);
       const section = Number(chunk.summary_index ?? 0);
       if (type === 'response.reasoning_summary_text.delta') summaries.delta(id, section, string(chunk.delta));
-      else summaries.section(id, section, string(chunk.text));
+      else if (type === 'response.reasoning_summary_text.done') summaries.section(id, section, string(chunk.text));
+      else if (object(chunk.part).type === 'summary_text') summaries.section(id, section, string(object(chunk.part).text));
     } else if (type === 'response.output_item.added' || type === 'response.output_item.done') {
       const index = count(chunk.output_index);
       if (index === undefined || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError('The Responses stream returned an invalid output index.');
       const item = object(chunk.item);
       items.set(index, item);
-      if (item.type === 'reasoning') {
-        request.onReasoningActivity?.();
-        if (type === 'response.output_item.done') summaries.item(String(index), responseSummary(item));
-      }
+      progress.record(item, index, type === 'response.output_item.done');
     } else if (type === 'response.function_call_arguments.delta') {
       const index = count(chunk.output_index);
       const item = index === undefined ? undefined : items.get(index);
@@ -610,10 +648,12 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       if (!response.status) response.status = type === 'response.completed' ? 'completed' : 'incomplete';
       // Official servers provide the complete snapshot. The collected items also
       // support compatible implementations that only send item.done snapshots.
-      if (!Array.isArray(response.output)) response.output = [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-      const result = responsesJson(response, request, url, text);
-      result.reasoningSummary ??= summaries.snapshot();
-      return result;
+      if (!Array.isArray(response.output)) {
+        const output: JsonObject[] = [];
+        for (const [index, item] of items) output[index] = item;
+        response.output = output;
+      }
+      return responsesJson(response, request, url, text, progress);
     } else if (type === 'response.failed') {
       const response = object(chunk.response);
       throw new HttpProviderError(string(object(response.error).message) || 'The Responses API failed to complete the request.');

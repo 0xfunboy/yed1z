@@ -1572,38 +1572,32 @@ fieldset.choice-panel {
 }
 .message-activity-panel > .model-progress:first-child { border-block-start: 0; }
 .model-progress > .message-operation-summary { margin: 0; background: transparent; padding-block-end: 0; }
-.trace-summary > .progress-step {
+.trace-summary > .progress-item {
   position: relative; counter-increment: step; padding-inline-start: 2.45em; min-block-size: 1.65em;
 }
 .trace-summary > li + li { margin: 0; }
-.progress-step::before {
+.progress-item::before {
   content: counter(step); position: absolute; inset-inline-start: 0; inset-block-start: 0;
   display: grid; place-items: center; inline-size: 2em; block-size: 2em; box-sizing: border-box;
-  font: 11px/1 var(--mono); color: var(--muted); border-radius: 50%; border: 1px solid var(--line);
+  font: 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--line);
 }
-.progress-step:not(:last-child) { padding-block-end: 14px; }
-.trace-summary > .progress-explanation { padding-block-end: 6px; }
-.progress-step:not(:last-child)::after {
+.progress-item:not(:last-child) { padding-block-end: 14px; }
+.progress-item:not(:last-child)::after {
   content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 22px 0; border-inline-start: 1px solid var(--line);
 }
-[data-live-progress] .progress-step:last-child::before { color: var(--accent); border-color: currentColor; }
+[data-live-progress] .progress-item:last-child::before { color: var(--accent); border-color: currentColor; }
 .trace-summary .progress-step > :is(p, ul, ol, blockquote, pre, h2, h3, h4, h5, h6) { font-size: inherit; margin: 0; }
-.trace-summary .progress-step > :is(h2,h3,h4,h5,h6,p) + * { margin-block-start: .25rem; }
+.trace-summary .progress-step > * + * { margin-block-start: .4rem; }
 .trace-summary :is(ul, ol) { padding-inline-start: 1.4rem; }
 .trace-summary pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.trace-summary > .progress-record { min-width: 0; }
-.progress-record:not(.progress-step) {
-  position: relative; padding-inline-start: 2.45em;
+.progress-record { min-width: 0; margin-block-start: 6px; }
+.progress-record > .progress-outcome {
+  display: flex; gap: 7px; align-items: baseline; margin: 4px 0 0; color: var(--muted);
+  font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums;
 }
-.progress-record:not(:last-child) { padding-block-end: 8px; }
-.progress-record:not(.progress-step)::after {
-  content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 0;
-  border-inline-start: 1px solid var(--line);
-}
-.progress-record:not(.progress-step):last-child::after { inset-block-end: auto; height: 18px; }
-.progress-record:not(.progress-step)::before {
-  content: ""; position: absolute; inset-inline-start: 11px; inset-block-start: 17px;
-  inline-size: calc(2.45em - 11px); border-block-start: 1px solid var(--line);
+.progress-outcome::before {
+  content: ""; inline-size: .6em; block-size: .6em; flex: none; margin-inline-start: .45em;
+  border-inline-start: 1px solid var(--line); border-block-end: 1px solid var(--line);
 }
 .trace-tool-body, .trace-tool .trace-command {
   display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 0; padding: 0;

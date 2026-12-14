@@ -1990,6 +1990,14 @@ try {
                 await closedActions(panel,1);
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 assert.match(await panel.locator('.progress-explanation').innerText(),/app\.ts/);
+                const note = 'Verifico dove viene avviata l’applicazione.';
+                task.actions[0]!.publicUpdate = note;
+                publish();
+                const annotated = panel.locator('ol.trace-summary > li.progress-item > .progress-update');
+                await annotated.waitFor();
+                assert.equal(await annotated.innerText(),note);
+                assert.equal(await panel.locator('.progress-step').count(),1);
+                assert.equal(await panel.locator('.progress-update + .progress-record .trace-tool-preview').innerText(),'read_file(path="src/app.ts")');
                 delete task.actions;
                 task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
                 publish();
@@ -2022,7 +2030,7 @@ try {
                 await layout(ui,'chat-progress-result-'+width);
                 await ui.goto('about:blank');
             }
-            return {widths:[1366,360],publicSummary:true,publicSteps:2,stepsWithoutSummary:true,measurementsSeparate:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
+            return {widths:[1366,360],publicSummary:true,publicSteps:2,stepsWithoutSummary:true,publicActionUpdate:true,measurementsSeparate:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
         } finally {
             await ui.close();
             application!.store.remove('run',runId);
@@ -2039,9 +2047,10 @@ try {
             assert.equal(probe.status,0);
             assert.equal(probe.stdout.trim(),process.version);
             const terminal = {command:'node --version',output:probe.stdout,exitCode:probe.status,outputTruncated:false};
-            const first = 'Cerco il file di avvio.', second = 'Controllo la versione di Node.js.';
+            const paragraphs = ['Cerco il file di avvio.', 'Parto dalla cartella dei sorgenti.'];
+            const first = paragraphs.join('\n\n'), second = 'Controllo la versione di Node.js.';
             const text = first + '\n\n' + second;
-            const list = {title:'list_files',invocation:'list_files(directory="src")',output:'src/app.ts\nsrc/config.ts'};
+            const list = {title:'list_files',invocation:'list_files(directory="src")',output:'src/app.ts\nsrc/config.ts',observation:{entries:2}};
             const find = {title:'find_files',invocation:'find_files(query="app", directory="src")',output:'src/app.ts'};
             const png = await ui.evaluate((version:string) => {
                 const canvas = document.createElement('canvas');
@@ -2111,15 +2120,23 @@ try {
                 assert.equal(await panel.locator('.trace-output:visible').count(),0);
                 await panel.locator(':scope > summary').press('Enter');
                 const actions = await closedActions(panel,3);
-                const items = panel.locator('.trace-summary > li');
+                const items = panel.locator('ol.trace-summary > li.progress-item');
+                assert.equal(await items.count(),3);
+                assert.equal(await items.locator(':scope > .progress-step + .progress-record > details.trace-tool').count(),3);
+                assert.deepEqual(await items.first().locator('.progress-public p').allTextContents(),paragraphs);
                 // Two actions share an offset. Only the one without a fresh public update needs an explanation.
-                const fallback = panel.locator('.trace-summary > .progress-explanation');
+                const fallback = items.locator(':scope > .progress-explanation');
                 assert.equal(await fallback.count(),1);
                 const explanation = await fallback.textContent();
                 assert.ok(explanation?.trim() && !explanation.includes('find_files'));
-                assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row =>
-                    row.querySelector('.trace-tool-preview')?.textContent ?? row.textContent)),
-                    [first,list.invocation,explanation,find.invocation,second,terminal.command]);
+                assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row => [
+                    row.querySelector('.progress-step')?.textContent, row.querySelector('.trace-tool-preview')?.textContent,
+                ])), [[paragraphs.join(''),list.invocation],[explanation,find.invocation],[second,terminal.command]]);
+                // Receipts remain visible alongside the relevant action, without opening its full output.
+                const outcomes = items.locator('.progress-record > details.trace-tool + .progress-outcome:visible');
+                assert.equal(await outcomes.count(),2);
+                assert.match(await items.first().locator('.progress-outcome').innerText(),/\b2 voci\b/);
+                assert.match(await items.last().locator('.progress-outcome').innerText(),/\b0\b/);
                 await panel.scrollIntoViewIfNeeded();
                 await layout(ui,'chat-output-'+width);
                 for (const [index,expected] of [list.output,find.output,terminal.output].entries()) {
@@ -2138,7 +2155,7 @@ try {
                 assert.match(await panel.locator('.trace-command-meta').innerText(),/exit 0/);
                 assert.equal(await reply.locator('.trace-command').count(),1);
                 assert.ok(await reply.evaluate((node:HTMLElement) => [node,...node.querySelectorAll<HTMLElement>(
-                    '.trace-summary,.trace-tool,.trace-shell,.trace-output,.message-image-preview')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+                    '.trace-summary,.progress-item,.progress-outcome,.trace-tool,.trace-shell,.trace-output,.message-image-preview')].every(el=>el.scrollWidth<=el.clientWidth+1)));
                 await panel.locator('.trace-command .trace-output').scrollIntoViewIfNeeded();
                 await layout(ui,'chat-command-'+width);
                 await ui.bringToFront();
@@ -2148,6 +2165,7 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,publicSteps:2,sharedOffsetExplanations:1,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
+                uniformSteps:{groupedParagraphs:paragraphs.length,terminalExit:terminal.exitCode,entries:list.observation.entries},
                 outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true,actionsInitiallyClosed:true,keyboardToggle:true};
         } finally {
             await context.clearPermissions();
@@ -2169,6 +2187,7 @@ try {
                     id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',
                     progressOffset:summarized ? progress(index+1).length : 0,
                     invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
+                    observation:index===selected && !running ? {firstLine:1,lastLine:2,totalLines:7} : undefined,
                 });
                 const chat:Conversation = {id:conversationId,projectId:project.id,ownerId:user.id,
                     title:'Controllo dei moduli',createdAt:now(),updatedAt:now(),messages:[
@@ -2194,9 +2213,15 @@ try {
                 const panel = reply.locator('.model-progress.message-tool-activity');
                 const rows = await closedActions(panel,count);
                 const checkExplanations = async (size:number) => {
-                    assert.equal(await panel.locator('.trace-summary > .progress-step').count(),size);
-                    assert.equal(await panel.locator('.trace-summary > .progress-explanation').count(),summarized ? 0 : size);
-                    const texts: string[] = await panel.locator('.progress-step + .progress-record').evaluateAll((records:HTMLElement[]) =>
+                    const items = panel.locator('ol.trace-summary > li.progress-item');
+                    assert.equal(await items.count(),size);
+                    assert.equal(await items.locator(':scope > .progress-step').count(),size);
+                    assert.equal(await items.locator(':scope > .progress-explanation').count(),summarized ? 0 : size);
+                    assert.equal(await items.locator(':scope > .progress-public').count(),summarized ? size : 0);
+                    const outcome = items.nth(selected).locator('.progress-record > .progress-outcome');
+                    if (size===count) assert.equal(await outcome.count(),0);
+                    else assert.match(await outcome.innerText(),/\b7\b/);
+                    const texts: string[] = await items.locator(':scope > .progress-step + .progress-record').evaluateAll((records:HTMLElement[]) =>
                         records.map(record => {
                             const step = record.previousElementSibling as HTMLElement;
                             return step.getBoundingClientRect().height && step.scrollWidth <= step.clientWidth + 1 ? step.innerText.trim() : '';
@@ -2273,7 +2298,7 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
-                explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,
+                explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:7,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
         } finally {

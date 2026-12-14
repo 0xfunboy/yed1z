@@ -3871,6 +3871,7 @@ export class ControlRoom {
         }
       },
       selectTab: tab => { this.taskTab = tab; this.renderTaskDetail(target, run, historical); },
+      copyText:this.copyChatText.bind(this),
       contextElement: this.contextElement.bind(this), modelDialog: this.modelDialog.bind(this), taskAction: this.taskAction.bind(this),
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       taskSteerDialog: this.taskSteerDialog.bind(this), textDialog: this.textDialog.bind(this), openArtifact: this.openArtifact.bind(this),

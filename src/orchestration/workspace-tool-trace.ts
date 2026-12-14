@@ -21,6 +21,35 @@ export function proposedCommand(args: Record<string, unknown>, recipes: CommandR
         cwd: visibleToolText(cwd).slice(0,1024)};
 }
 
+/** Count authorized results before shortening their display preview. Never parse
+ * stdout, paths or model text to infer a successful change or complete coverage. */
+export function workspaceObservation(name: string, result: ExecutionResult): ChatMessageAction['observation'] {
+    if (!result.ok || !result.data || typeof result.data !== 'object') return;
+    const data = result.data as Record<string, unknown>;
+    const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    const partial = !!(data.truncated || data.nextCursor || data.omitted || data.complete === false);
+    if (name === 'list_files' || name === 'find_files') {
+        const page = data.entries ?? data.files;
+        if (Array.isArray(page)) return {entries:page.length,partial};
+    }
+    if (name === 'search_files' || name === 'query_typescript') {
+        const matches = Array.isArray(data.matches) ? data.matches.length : data.matches;
+        if (count(matches)) return {matches,partial};
+    }
+    if (name === 'read_file') {
+        const {firstLine,lastLine,totalLines} = data;
+        if (count(firstLine) && firstLine > 0 && count(lastLine) && firstLine <= lastLine &&
+            count(totalLines) && totalLines >= lastLine && data.completeLines === true)
+            return {firstLine,lastLine,totalLines};
+    }
+    if (name === 'create_directory' && typeof data.created === 'boolean') return {directoryCreated:data.created};
+    if ((name === 'write_file' || name === 'apply_patch') && result.changedFiles?.length === 1 &&
+        typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.sha256) &&
+        (data.beforeSha256 === null || typeof data.beforeSha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.beforeSha256))) {
+        return {fileChange:data.beforeSha256 === null ? 'created' : data.beforeSha256 === data.sha256 ? 'unchanged' : 'modified'};
+    }
+}
+
 /** Use the post-authorization projection, never the serialized runner envelope.
  * Keep the original result intact for evidence and the model's tool response. */
 export function workspaceActionResult(name: string, result: ExecutionResult): Partial<ChatMessageAction> {

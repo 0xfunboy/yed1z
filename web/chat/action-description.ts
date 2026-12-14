@@ -142,6 +142,11 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         case 'run_command': return terminalGoal(action, label(args.get('executable'), true), label(args.get('recipeId')));
         case 'fileChange': return ['Applico le modifiche ai file', 'applicare le modifiche ai file', 'apply the file changes'];
         case 'imageView': return ['Esamino l’immagine', 'esaminare l’immagine', 'inspect the image'];
+        case 'delegate_task': return ['Assegno un’attività alla squadra', 'assegnare un’attività alla squadra', 'delegate a task to the team'];
+        case 'inspect_task': return ['Controllo lo stato dell’attività', 'controllare lo stato dell’attività', 'check the task status'];
+        case 'send_task_message': return ['Invio un messaggio alla squadra', 'inviare un messaggio alla squadra', 'send a message to the team'];
+        case 'read_task_messages': return ['Leggo gli aggiornamenti della squadra', 'leggere gli aggiornamenti della squadra', 'read the team updates'];
+        case 'cancel_task': return ['Chiedo di interrompere l’attività', 'chiedere di interrompere l’attività', 'request task cancellation'];
         case 'collabAgentToolCall': case 'collabToolCall':
             return ['Coordino il lavoro con gli altri agenti', 'coordinare il lavoro con gli altri agenti', 'coordinate with the other agents'];
         default: return action.kind === 'file'

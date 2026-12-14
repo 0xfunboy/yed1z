@@ -512,8 +512,10 @@ test('an ordinary server chat rechecks private grants before publishing an auton
       return {...result(''),toolCalls:[{id:'proof',name:'read_file',arguments:'{"path":"candidate/marker.txt"}'}]};
     began();
     await release;
+    const summary = {source:'provider-public' as const, text:'private summary after revocation',truncated:false};
+    request.onReasoningSummary?.(summary);
     request.onText('private payload after revocation');
-    return result('private payload after revocation');
+    return {...result('private payload after revocation'),reasoningSummary:summary};
   }});
   await mkdir(path.join(f.workspace,'candidate'));
   await writeFile(path.join(f.workspace,'candidate','marker.txt'),'original value');
@@ -531,6 +533,8 @@ test('an ordinary server chat rechecks private grants before publishing an auton
   assert.equal(run.status,'failed');
   assert.equal(run.errorCode,'WORKSPACE_READ_REVOKED');
   assert.equal(run.tasks[0]?.actions?.[0]?.output,undefined);
+  assert.equal(run.tasks[0]?.reasoningSummary,undefined);
+  assert.equal(run.tasks[0]?.actions?.[0]?.observation,undefined);
   assert.doesNotMatch(f.app.store.require<Conversation>('conversation',thread).messages.at(-1)!.text,/private payload|original value/u);
 });
 

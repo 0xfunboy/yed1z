@@ -353,6 +353,62 @@ test('Responses SSE streams only redacted public snapshots before text and keeps
   } finally { await app.close(); }
 });
 
+for (const stream of [false, true]) test('Responses ' + (stream ? 'SSE' : 'JSON') + ' keeps public commentary and summaries in output order, separate from the answer', async t => {
+  const first = {type:'reasoning', id:'reason-1', summary:[{type:'summary_text', text:'Check the tree.'}], content:[{type:'reasoning_text', text:'PRIVATE'}]};
+  const note = {type:'message', role:'assistant', id:'note', phase:'commentary', content:[{type:'output_text',text:'Checking status. sk-example000000001'}]};
+  const next = {type:'reasoning', id:'reason-2', summary:[{type:'summary_text', text:'Check tests.'}], encrypted_content:'PRIVATE'};
+  const answer = {type:'message', role:'assistant', id:'answer', phase:'final_answer', content:[{type:'output_text',text:'Done.'}]};
+  const app = await server(async (_req, res) => {
+    if (!stream) return json(res, {status:'completed',output:[first,note,next,answer]});
+    res.writeHead(200, {'content-type':'text/event-stream'});
+    const emit = (value: object) => res.write('data: ' + JSON.stringify(value) + '\n\n');
+    emit({type:'response.output_item.added', output_index:0, item:{...first,summary:[]}});
+    emit({type:'response.output_item.added', output_index:1, item:{...note,content:[]}});
+    emit({type:'response.output_text.delta', item_id:'note', content_index:0, delta:'Checking status. sk-exam'});
+    // Completing a different item must not reveal the split credential.
+    emit({type:'response.reasoning_summary_part.done', item_id:first.id, summary_index:0, part:{type:'reasoning_text',text:'PRIVATE'}});
+    emit({type:'response.reasoning_summary_part.done', item_id:first.id, summary_index:0, part:first.summary[0]});
+    emit({type:'response.output_text.delta', item_id:'note', output_index:1, content_index:0, delta:'ple000000001'});
+    emit({type:'response.output_text.done', item_id:'note', output_index:1, content_index:0, text:note.content[0].text});
+    emit({type:'response.output_item.done', output_index:1, item:note});
+    emit({type:'response.output_item.done', output_index:2, item:next});
+    emit({type:'response.output_text.delta', output_index:3, delta:'Done.'});
+    // The terminal snapshot omits the first summary and shifts the remaining indexes.
+    emit({type:'response.completed', response:{output:[note,next,answer]}});
+    res.end();
+  });
+  t.after(app.close);
+  const events: string[] = [], text: string[] = [];
+  const result = await complete({connection:conn(app.url + '/v1','openai-responses'),model:{id:'fixture'},
+    messages:[{role:'user',content:'hi'}], signal:signal(),
+    onReasoningSummary:s=>events.push(s.text), onText:delta=>text.push(delta)});
+  assert.deepEqual(text, ['Done.']);
+  assert.equal(result.text,'Done.');
+  const expected = 'Check the tree.\n\nChecking status. [redacted]\n\nCheck tests.';
+  assert.equal(result.reasoningSummary?.text,expected);
+  assert.equal(events.at(-1),expected);
+  assert.equal(new Set(events).size,events.length);
+  assert.doesNotMatch(events.join(' '),/PRIVATE|sk-exam/);
+  if (stream) assert.deepEqual(events.slice(0,2),['Checking status.','Check the tree.\n\nChecking status.']);
+  else assert.deepEqual(events,[expected]);
+  assert.deepEqual(result.providerMetadata?.items,stream ? [note,next,answer] : [first,note,next,answer]);
+});
+
+test('Responses marks omitted public sections as a partial update', async t => {
+  const app = await server(async (_req, res) => {
+    json(res, {status:'completed',output:[
+      ...Array.from({length:1025},(_,index)=>({type:'reasoning',summary:[{type:'summary_text',text:'Step ' + index}]})),
+      {type:'message',role:'assistant',content:[{type:'output_text',text:'Done.'}]},
+    ]});
+  });
+  t.after(app.close);
+  const result = await complete({connection:conn(app.url + '/v1','openai-responses'),model:{id:'fixture'},
+    messages:[{role:'user',content:'hi'}], signal:signal(), onText:()=>{}});
+  assert.equal(result.reasoningSummary?.truncated,true);
+  assert.match(result.reasoningSummary!.text,/Step 1023$/);
+  assert.equal(result.text,'Done.');
+});
+
 test('Responses native adapter retains structured context metadata for subsequent tool exchanges', async () => {
   const app = await server(async (req, res) => {
     assert.equal(req.url, '/v1/responses'); const payload = await body(req); assert.equal(payload.model, 'responses-fixture');

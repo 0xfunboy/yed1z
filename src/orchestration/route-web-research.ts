@@ -200,6 +200,7 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
         const output = JSON.stringify({...snapshot,sources:snapshot.sources.map((source,index)=>({source:index+1,...source}))});
         const proof = this.evidence(run,task,'tool','search_web',true,output,{action:action.provenance,webResearch:snapshot});
         activity.status = 'succeeded'; activity.evidenceId=proof.id;
+        activity.observation = {webSourceCount:snapshot.sources.length};
         run.webResearch = {...structuredClone(snapshot),evidenceId:proof.id};
         this.store.put('run',run);
         this.emit(run,'tool.completed',activity.title,{evidenceId:proof.id,status:activity.status,provider:research.provider},task.id);
@@ -281,6 +282,8 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         observed.observedAt = now();
         url = received.url;
         action.title = 'open_web_source · '+received.title;
+        const window = received.readWindow;
+        if (window) action.observation = {firstLine:window.startLine,lastLine:window.endLine,totalLines:window.totalLines,partial:window.truncated};
         output = JSON.stringify({source:number,...received});
         action.status = 'succeeded';
     } catch (error) {

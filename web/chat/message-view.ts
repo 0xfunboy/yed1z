@@ -369,6 +369,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   heading.append(ui.el('strong','',en ? 'Mission activity' : 'Attività della missione'), ui.el('span','',run.phase));
   section.append(heading);
   for (const task of run.tasks) {
+    if (run.errorCode === 'WORKSPACE_READ_REVOKED') break;
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
     const summary = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,

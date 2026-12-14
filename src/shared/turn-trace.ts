@@ -1,24 +1,34 @@
 /** Only populated from protocol fields explicitly marked as public summaries or commentary. */
 export interface ProviderSummary {
-    source: 'codex' | 'openai-responses';
+    /** New adapters can normalize an explicitly public channel to provider-public.
+     * The two original sources remain readable in existing conversations. */
+    source: 'provider-public' | 'codex' | 'openai-responses';
     text: string;
     truncated: boolean;
 }
 
 export const summaryLimit = 12_000;
+// Keep a separate budget for the whole turn. A long first response must
+// not prevent a later tool round from publishing its own update.
+const turnSummaryLimit = 8 * summaryLimit;
+export function isPublicSummary(value?: ProviderSummary): value is ProviderSummary {
+    return !!value && (value.source === 'provider-public' || value.source === 'codex' || value.source === 'openai-responses') &&
+        typeof value.text === 'string' && !!value.text.trim() && !/<\/?(?:think|thinking|reasoning|analysis)\b/iu.test(value.text);
+}
 export function providerSummary(source: ProviderSummary['source'], text: string): ProviderSummary | undefined {
     // Summaries are display-only. Apply the same redaction to live and final snapshots.
-    const visible = redactSensitiveText(text.slice(0, summaryLimit + 1)
-        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ''));
-    if (!visible.trim()) return;
-    return { source, text: visible.slice(0, summaryLimit), truncated: text.length > summaryLimit || visible.length > summaryLimit };
+    const visible = visibleToolText(text.slice(0, summaryLimit + 1));
+    const value = { source, text: visible.slice(0, summaryLimit), truncated: text.length > summaryLimit || visible.length > summaryLimit };
+    return isPublicSummary(value) ? value : undefined;
 }
 /** Each tool round can return its own provider-authored public summary. */
 export function appendProviderSummary(previous: ProviderSummary | undefined, next: ProviderSummary): ProviderSummary {
-    if (!previous || previous.source !== next.source) return next;
-    if (previous.truncated || previous.text === next.text) return previous;
+    if (!isPublicSummary(previous)) return next;
+    if (previous.text.length >= turnSummaryLimit) return previous.truncated ? previous : {...previous,truncated:true};
+    if (previous.text === next.text || previous.text.endsWith('\n\n' + next.text)) return previous;
     const text = previous.text + '\n\n' + next.text;
-    return { source: next.source, text: text.slice(0, summaryLimit), truncated: next.truncated || text.length > summaryLimit };
+    return { source: previous.source === next.source ? next.source : 'provider-public', text: text.slice(0, turnSummaryLimit),
+        truncated: previous.truncated || next.truncated || text.length > turnSummaryLimit };
 }
 
 export interface TerminalReceipt {
@@ -107,6 +117,8 @@ export function workspaceToolExcerpt(name: string, output: string, observation?:
 }
 
 const workspaceParameters: Record<string, string[]> = {
+    // Keep team message bodies and task instructions in the authorized receipt.
+    delegate_task: [], inspect_task: [], send_task_message: [], read_task_messages: [], cancel_task: [],
     search_web: ['query'],
     open_web_source: ['source','url','query','startLine','render'],
     list_files: ['directory'],

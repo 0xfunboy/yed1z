@@ -55,6 +55,7 @@ test('Codex reports public commentary before the action and keeps it out of the 
   assert.equal(updates[0]?.summary?.text, 'Checking files.');
   assert.equal(updates.at(-1)?.summary?.text, 'Checking files. [redacted]');
   assert.equal(result.reasoningSummary?.text, 'Checking files. [redacted]\n\nFound two changes.\n\nComparing changes.');
+  assert.equal(events.filter(event => event.summary?.text === result.reasoningSummary?.text).length, 1);
   assert.deepEqual(events.filter(event => event.summary).at(-1)?.summary, result.reasoningSummary);
   assert.deepEqual(events.filter(event => event.type === 'text').map(event => event.text), ['Done.']);
   assert.equal(result.text, 'Done.');

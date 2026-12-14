@@ -161,6 +161,8 @@ test('a mission researcher uses the common web action registry while reviewers r
     assert.deepEqual(task.actions?.map(item=>item.invocation),[
         'search_web(query="TypeScript compiler reference")', 'open_web_source(source=1, …)',
     ]);
+    assert.deepEqual(task.actions?.[0]?.observation,{webSourceCount:1});
+    assert.equal(task.actions?.[1]?.observation?.firstLine,1);
 });
 
 test('a selected mission writer can search and then write through the same bounded action loop',async t=>{

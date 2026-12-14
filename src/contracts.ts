@@ -349,6 +349,19 @@ export interface ChatMessageAction {
     progressOffset?: number;
     /** User-facing purpose attached to this one structured proposal. Display only. */
     publicUpdate?: string;
+    /** Bounded facts recorded by the coordinator. Never extracted from model prose. */
+    observation?: {
+        webSourceCount?: number;
+        firstLine?: number;
+        lastLine?: number;
+        totalLines?: number;
+        entries?: number;
+        matches?: number;
+        partial?: boolean;
+        alreadyApplied?: boolean;
+        fileChange?: 'created'|'modified'|'unchanged';
+        directoryCreated?: boolean;
+    };
     /** Display-only, bounded workspace tool call and result. A terminal receipt takes precedence. */
     invocation?: string;
     /** Requested argv for inspection only. Execution is attested separately by terminal. */

@@ -1,8 +1,9 @@
 import { actionPreview, terminalRow } from './action-preview.ts';
+import { actionOutcome } from './action-outcome.ts';
 import { actionExplanation, describeAction } from './action-description.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
-import { publicActionUpdate, type ProviderSummary } from '../../src/shared/turn-trace.ts';
+import { isPublicSummary, publicActionUpdate, type ProviderSummary } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
@@ -23,73 +24,91 @@ interface Progress {
     taskLabel?: string;
 }
 
-// Render first so nested lists, links and multi-paragraph code stay intact.
-// A heading introduces the next step rather than getting a number of its own.
-function publicSteps(ui: Controls, text: string, list: HTMLElement) {
+export const hasPublicProgress = isPublicSummary;
+
+function blocks(ui: Controls, text: string) {
+    return Array.from(renderMarkdown(ui.document, text).children)
+        .filter(block => !block.matches('hr') && block.textContent?.trim());
+}
+
+// Outside a tool round a single update can itself contain a list of steps.
+// Keep headings with the following paragraph and nested markup intact.
+function standalone(ui: Controls, text: string, append: (elements: Node[]) => void) {
     let heading: Element | undefined;
-    let hasDescription = false;
-    function append(block: Element) {
-        if (block.matches('p,li,blockquote') && block.textContent?.trim() && block.textContent !== block.querySelector(':scope > code')?.textContent)
-            hasDescription = true;
-        const step = ui.el('li','progress-step');
-        if (heading && heading !== block) step.append(heading);
+    function put(block: Element) {
+        const content = block.tagName === 'LI' ? Array.from(block.childNodes) : [block];
+        append(heading ? [heading,...content] : content);
         heading = undefined;
-        if (block.tagName === 'LI') step.append(...Array.from(block.childNodes));
-        else step.append(block);
-        list.append(step);
     }
-    for (const block of Array.from(renderMarkdown(ui.document, text).children)) {
-        if (block.matches('hr') || !block.textContent?.trim()) continue;
+    for (const block of blocks(ui,text)) {
         if (block.matches('h2,h3,h4,h5,h6') || (block.matches('p') && block.childNodes.length === 1 && block.firstElementChild?.matches('strong'))) {
-            if (heading) append(heading);
+            if (heading) append([heading]);
             heading = block;
         } else if (block.matches('ol,ul')) {
-            for (const item of Array.from(block.children)) append(item);
-        } else append(block);
+            for (const item of Array.from(block.children)) put(item);
+        } else put(block);
     }
-    if (heading) append(heading);
-    return hasDescription;
+    if (heading) append([heading]);
 }
 
-export function hasPublicProgress(summary?: ProviderSummary): summary is ProviderSummary {
-    return (summary?.source === 'codex' || summary?.source === 'openai-responses') && !!summary.text.trim();
-}
-
-/** The coordinator records where each action occurred in the public text.
- * Without that marker, retain recorded order after the updates rather than
- * guessing a relationship from the prose. */
+/** One numbered item per call, independent of how a model splits its public
+ * commentary into paragraphs. Only a recorded boundary can link prose to a
+ * particular tool. Unpositioned legacy calls retain their own explanation. */
 function stepList(ui: Controls, progress: Progress) {
     const list = ui.el('ol','trace-summary');
     const en = ui.document.documentElement.lang === 'en';
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : '';
-    let start = 0, actions = 0, previousUpdate: string | undefined;
-    for (const [ordinal,action] of (progress.actions ?? []).entries()) {
-        if (action.kind === 'status') continue;
-        const offset = action.progressOffset;
-        const linked = offset !== undefined && Number.isSafeInteger(offset) && offset >= start && offset <= text.length;
-        const end = linked ? offset : text.length;
-        const explained = end > start && publicSteps(ui, text.slice(start, end), list);
-        start = end;
-        const info = describeAction(action, !!progress.liveStatus);
-        const update = publicActionUpdate(action.publicUpdate);
-        // A summary may cover only one call in a batch. Do not assign an
-        // unpositioned historical update to an arbitrary action.
-        if (!linked || !explained) {
-            const note = update && update !== previousUpdate ? update : undefined;
-            const step = ui.el('li',note ? 'progress-step progress-update' : 'progress-step progress-explanation');
-            step.title = note ? (en ? 'Model update' : 'Aggiornamento del modello')
-                : (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z');
-            step.append(ui.el('p','',note ?? actionExplanation(action, info, en)));
-            list.append(step);
+    const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
+    const live = !!progress.liveStatus;
+    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
+        const group = ui.el('li','progress-item');
+        const step = ui.el('div','progress-step progress-' + source);
+        step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
+            : (en ? 'Model update' : 'Aggiornamento del modello');
+        step.setAttribute('role','group');
+        step.setAttribute('aria-label',step.title);
+        step.append(...content);
+        group.append(step);
+        list.append(group);
+        return group;
+    };
+    let start = 0, lastPosition = -1, previousUpdate: string | undefined;
+    const valid = (end?:number):end is number => end !== undefined && Number.isSafeInteger(end) &&
+        end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end-1]!));
+    for (const {action,ordinal} of calls) {
+        if (valid(action.progressOffset)) {
+            start = action.progressOffset;
+            lastPosition = ordinal;
         }
-        previousUpdate = update;
-        const entry = ui.el('li','progress-record');
-        entry.append(actionPreview(ui,action,progress,ordinal,info));
-        list.append(entry);
-        actions++;
     }
-    if (start < text.length) publicSteps(ui,text.slice(start),list);
-    return {list, updates: list.childElementCount - actions, actions};
+    start = 0;
+    const remaining = () => {
+        if (start < text.length) standalone(ui,text.slice(start),content=>item('public',content));
+        start = text.length;
+    };
+    for (const {action,ordinal} of calls) {
+        if (ordinal > lastPosition) remaining();
+        const offset = action.progressOffset;
+        const end = valid(offset) ? offset : start;
+        const linked = end > start ? blocks(ui,text.slice(start,end)) : [];
+        start = end;
+        const info = describeAction(action, live);
+        const update = publicActionUpdate(action.publicUpdate);
+        const note = update && update !== previousUpdate && !linked.some(el=>el.textContent?.trim() === update) ? update : undefined;
+        previousUpdate = update;
+        const explained = linked.some(block => block.matches('p,ol,ul,blockquote') &&
+            block.textContent !== block.querySelector(':scope > code')?.textContent);
+        const content = [...linked];
+        if (note || !explained) content.push(ui.el('p','',note ?? actionExplanation(action, info, en)));
+        const group = item(linked.length ? 'public' : note ? 'update' : 'explanation', content);
+        const entry = ui.el('div','progress-record');
+        entry.append(actionPreview(ui,action,progress,ordinal,info));
+        const outcome = actionOutcome(action,live,en,info);
+        if (outcome) entry.append(ui.el('small','progress-outcome',outcome));
+        group.append(entry);
+    }
+    remaining();
+    return {list, updates:list.childElementCount, actions:calls.length};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
