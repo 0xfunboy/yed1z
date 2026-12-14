@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T22:09:22+00:00",
-  "revision": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
-  "qualificationRevision": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
-  "sourceRevision": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
-  "sourceTree": "5fb7dc238e953d2b635b5dafa4f425761a9b2347",
+  "generatedAt": "2026-12-14T23:17:18.642Z",
+  "revision": "bc60dce90de68110d5145a0d470794650a6c7a93",
+  "qualificationRevision": "bc60dce90de68110d5145a0d470794650a6c7a93",
+  "sourceRevision": "bc60dce90de68110d5145a0d470794650a6c7a93",
+  "sourceTree": "e9b64cfd9b492460fc8e07ea7183a3514a749759",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+  "runtimeArtifactDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "574dd2135c87c01ad758dd1871d0971a16438e8953aa14beb71ee443852c0b1f",
-  "vsixBytes": 1888347,
+  "vsixSha256": "c1cd5a9fd00243f1512a12aae4ff1e316cfcb3e7e09fa81850e599a6ce0da024",
+  "vsixBytes": 1888522,
   "validation": {
     "tests": {
-      "tests": 1722,
-      "pass": 1722,
+      "tests": 1736,
+      "pass": 1736,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-capabilities-2026-12-14/validation.json"
+    "detail": "release/evidence/yed1z-timeouts-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
+    "head": "bc60dce90de68110d5145a0d470794650a6c7a93",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-capabilities-2026-12-14/validation.json"
+    "release/evidence/yed1z-timeouts-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-capabilities-2026-12-14",
-  "operationalIncrement": "Filter unavailable host checks, preserve authorized alternatives, stop repeated invalid lookups and require approval for recognized system installers on editor hosts.",
+  "evidenceDirectory": "release/evidence/yed1z-timeouts-2026-12-15",
+  "operationalIncrement": "Renew chat deadlines on model progress, reject late output, allow ten minutes of silence after tools, and recover one exhausted Claude structured response within budget.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-capabilities-2026-12-14/validation.json",
+  "verification": "release/evidence/yed1z-timeouts-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "08e8a604d368591d37c38e321a4a96eed4228781",
-    "runtimeArtifactDigest": "b6bc47d70b3e16814bdb67fa1076ccdfb333ce31964ac522c3940cbc895890b4",
-    "vsixSha256": "0661c4a7b547e0b42f8306207bfed56b99d0399df41695314e1a23454dd7b93d",
-    "evidence": "release/evidence/yed1z-long-reads-2026-12-14/validation.json"
+    "sourceRevision": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
+    "runtimeArtifactDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
+    "vsixSha256": "574dd2135c87c01ad758dd1871d0971a16438e8953aa14beb71ee443852c0b1f",
+    "evidence": "release/evidence/yed1z-capabilities-2026-12-14/validation.json"
   },
   "limits": [
+    "Streaming and stall scenarios used a virtual clock. Actual time to first output depends on the provider. Turn, command and team limits still apply.",
     "Long turns used scripted model proposals and synthetic files. The pre-deployment recovery trial used simulated replies throughout. No live cloud accounts were used.",
     "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
     "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
@@ -120,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
+    "sourceCommit": "bc60dce90de68110d5145a0d470794650a6c7a93",
     "status": "qualified",
-    "runtimeArtifactDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
-    "commit": "8dca209fc848f32af3cf20240c6ead8f7a6eb2c1"
+    "runtimeArtifactDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "8dca209fc848f32af3cf20240c6ead8f7a6eb2c1",
-    "observedAt": "2026-12-14T22:09:22+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49404425991"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "capabilities",
+  "qualificationScope": "chat-generation-inactivity",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

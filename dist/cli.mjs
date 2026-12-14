@@ -1288,6 +1288,32 @@ function claudeWebSearch(onActivity) {
   };
 }
 
+// src/adapters/activity-deadline.ts
+function activityDeadline(parent, timeoutMs, onProgress, label3 = "Inference") {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([parent, controller.signal]);
+  let timer;
+  function expire() {
+    controller.abort(new DOMException(label3 + " timed out.", "TimeoutError"));
+  }
+  function dispose() {
+    clearTimeout(timer);
+    timer = void 0;
+    signal.removeEventListener("abort", dispose);
+  }
+  if (!signal.aborted) {
+    timer = setTimeout(expire, timeoutMs);
+    signal.addEventListener("abort", dispose, { once: true });
+  }
+  function progress() {
+    if (!onProgress || timer === void 0 || signal.aborted) return;
+    clearTimeout(timer);
+    timer = setTimeout(expire, timeoutMs);
+    onProgress();
+  }
+  return { signal, progress, dispose };
+}
+
 // src/adapters/claude-prompt.ts
 function prepareClaudePrompt(messages, outputSchema, subscription) {
   const system = [
@@ -4568,10 +4594,11 @@ async function call(connection, auth2, args, signal, input, maxTokens, onLine) {
     return await new Promise((resolve, reject) => {
       let streamFailure;
       const processHandle = execFile3(connection.command ?? "claude", args, {
+        // stream-json includes a separate SDK envelope for every partial delta.
         cwd,
         signal,
         encoding: "utf8",
-        maxBuffer: 2 * 1024 * 1024,
+        maxBuffer: (onLine ? 8 : 2) * 1024 * 1024,
         killSignal: "SIGKILL",
         env: {
           PATH: "secret" in auth2 ? connection.env?.PATH ?? process.env.PATH : process.env.PATH,
@@ -4627,7 +4654,7 @@ function jsonResponse(stdout) {
     throw new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido.");
   }
 }
-function claudeSubscriptionTurn(stdout) {
+function claudeStreamTurn(stdout) {
   const observed = unknownQuota();
   const observedAt = Date.parse(observed.observedAt);
   const windows = /* @__PURE__ */ new Map();
@@ -4779,11 +4806,11 @@ async function completeClaude(request2, subscription) {
   const images = messages.flatMap((message) => message.contentParts?.flatMap((part) => part.type === "image_url" ? [part.image_url.url] : []) ?? []);
   if (!upstreamId || request2.tools?.length || !subscription && images.length)
     throw new AdapterError("La connessione Claude Code non supporta la combinazione di immagini e strumenti richiesta.");
-  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(request2.timeoutMs ?? 12e4)]);
+  const stream = subscription || !!request2.onProgress;
+  const usingSearch = subscription && request2.webSearch;
   const started = performance3.now();
-  const search = subscription && request2.webSearch ? claudeWebSearch(request2.onWebSearchActivity) : void 0;
   const preparedPrompt = prepareClaudePrompt(messages, request2.outputSchema, subscription);
-  const maxTurns = search ? 3 : request2.outputSchema ? 2 : 1;
+  const maxTurns = usingSearch ? 3 : request2.outputSchema ? 2 : 1;
   const outputTokensReserved = maxTurns > 1 ? model.maxOutputTokens ?? 4096 : model.maxOutputTokens;
   if (maxTurns > 1 && (!Number.isSafeInteger(outputTokensReserved) || outputTokensReserved < maxTurns * 128))
     throw new AdapterError("Budget insufficiente per il protocollo Claude: occorrono almeno " + maxTurns * 128 + " token riservati. Nessuna inferenza \xE8 stata avviata.", 409, void 0, "CLAUDE_PROTOCOL_BUDGET");
@@ -4791,11 +4818,11 @@ async function completeClaude(request2, subscription) {
   const args = [
     "--print",
     "--output-format",
-    subscription ? "stream-json" : "json",
+    stream ? "stream-json" : "json",
     "--no-session-persistence",
     "--no-chrome",
     "--tools",
-    search ? "WebSearch" : "",
+    usingSearch ? "WebSearch" : "",
     "--disallowedTools",
     "mcp__*",
     "--strict-mcp-config",
@@ -4810,12 +4837,11 @@ async function completeClaude(request2, subscription) {
     preparedPrompt.system
   ];
   if (preparedPrompt.outputSchema) args.push("--json-schema", JSON.stringify(preparedPrompt.outputSchema));
-  if (search) args.push("--allowedTools", "WebSearch");
+  if (usingSearch) args.push("--allowedTools", "WebSearch");
+  if (stream) args.push("--verbose", "--include-partial-messages");
   if (subscription) {
     if (request2.secret) throw new AdapterError("Il profilo personale Claude Code non accetta chiavi API.", 409);
     args.push(
-      "--verbose",
-      "--include-partial-messages",
       "--setting-sources",
       "",
       "--settings",
@@ -4825,7 +4851,6 @@ async function completeClaude(request2, subscription) {
     );
   } else args.unshift("--bare");
   if (model.reasoningEffort && (subscription || model.id !== "haiku")) args.push("--effort", model.reasoningEffort);
-  const authentication = subscription ? (await subscriptionProfile(connection, signal)).authentication : { secret: consoleKey(request2.secret) };
   let prompt = preparedPrompt.prompt;
   if (images.length) {
     args.push("--input-format", "stream-json");
@@ -4836,13 +4861,18 @@ async function completeClaude(request2, subscription) {
     });
     prompt = JSON.stringify({ type: "user", message: { role: "user", content: [...parts, { type: "text", text: prompt }] }, parent_tool_use_id: null }) + "\n";
   }
+  const deadline = activityDeadline(request2.signal, request2.timeoutMs ?? 12e4, request2.onProgress, "Claude Code");
+  const search = usingSearch ? claudeWebSearch(() => {
+    deadline.progress();
+    request2.onWebSearchActivity?.();
+  }) : void 0;
   let streamed = "";
   let firstTextAt;
   let reasoningObserved = false;
   const streamLine = (line) => {
     const event = jsonResponse(line);
     search?.observe(event);
-    if (event.type !== "stream_event" || event.parent_tool_use_id != null) return;
+    if (event.type !== "stream_event" || event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
     const inner = record(event.event);
     const block = record(inner.content_block);
     if (!reasoningObserved && inner.type === "content_block_start" && (block.type === "thinking" || block.type === "redacted_thinking")) {
@@ -4851,6 +4881,8 @@ async function completeClaude(request2, subscription) {
     }
     if (inner.type !== "content_block_delta") return;
     const delta = record(inner.delta);
+    const content = delta.type === "text_delta" ? delta.text : delta.type === "thinking_delta" ? delta.thinking : delta.type === "input_json_delta" ? delta.partial_json : void 0;
+    if (typeof content === "string" && content.length) deadline.progress();
     if (delta.type === "thinking_delta" && !reasoningObserved) {
       reasoningObserved = true;
       request2.onReasoningActivity?.();
@@ -4860,12 +4892,19 @@ async function completeClaude(request2, subscription) {
     streamed += delta.text;
     request2.onText(delta.text);
   };
-  const stdout = await call(connection, authentication, args, signal, prompt, outputTokensPerTurn, subscription ? streamLine : void 0);
-  const { response, quota } = subscription ? claudeSubscriptionTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
+  let stdout;
+  try {
+    const authentication = subscription ? (await subscriptionProfile(connection, deadline.signal)).authentication : { secret: consoleKey(request2.secret) };
+    stdout = await call(connection, authentication, args, deadline.signal, prompt, outputTokensPerTurn, stream ? streamLine : void 0);
+  } finally {
+    deadline.dispose();
+  }
+  const { response, quota } = stream ? claudeStreamTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
   const subtype = response.subtype === "success" || response.subtype === "error_max_turns" || response.subtype === "error_max_structured_output_retries" || response.subtype === "error_during_execution" || response.subtype === "error_max_budget_usd" ? response.subtype : "other";
   const terminalSuccess = response.type === "result" && response.is_error === false && (response.subtype === void 0 || subtype === "success");
   const rawApiStatus = response.api_error_status ?? response.apiErrorStatus;
   const apiStatus = integer(rawApiStatus);
+  const numTurns = integer(response.num_turns);
   const usage3 = record(response.usage);
   const inputTokens = integer(usage3.input_tokens), outputTokens = integer(usage3.output_tokens);
   const knownUsage = inputTokens === void 0 || outputTokens === void 0 ? void 0 : {
@@ -4877,7 +4916,7 @@ async function completeClaude(request2, subscription) {
     provider: "claude-cli",
     status: response.type !== "result" ? "missing-result" : terminalSuccess ? "success" : "error",
     subtype,
-    ...integer(response.num_turns) !== void 0 && { numTurns: integer(response.num_turns) },
+    ...numTurns !== void 0 && { numTurns },
     ...apiStatus !== void 0 && apiStatus >= 100 && apiStatus <= 599 && { apiStatus },
     structuredOutputPresent: response.structured_output !== void 0 && response.structured_output !== null,
     outputSchema: !!request2.outputSchema,
@@ -4896,8 +4935,10 @@ async function completeClaude(request2, subscription) {
       throw new AdapterError("Claude Code ha raggiunto il limite dei turni del protocollo prima del risultato strutturato. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_MAX_TURNS");
     if (request2.outputSchema && subtype === "error_max_structured_output_retries")
       throw new AdapterError("Claude Code ha esaurito i tentativi di validazione del risultato strutturato. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT_RETRIES");
+    if (request2.outputSchema && !search && response.type === "result" && response.is_error === true && subtype === "success" && response.structured_output == null && knownUsage && (rawApiStatus == null || apiStatus !== void 0 && apiStatus >= 200 && apiStatus < 300) && (knownUsage.outputTokens >= outputTokensReserved || numTurns !== void 0 && numTurns > maxTurns))
+      throw new AdapterError("Claude Code ha raggiunto il limite di generazione senza completare la proposta. Questo passaggio non ha eseguito operazioni.", 502, quota, "CLAUDE_STRUCTURED_OUTPUT_LIMIT");
     if (request2.outputSchema)
-      throw new AdapterError("Claude Code non ha prodotto un risultato strutturato entro i limiti del turno. Nessuna proposta \xE8 stata eseguita.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT");
+      throw new AdapterError("Claude Code non ha completato la risposta strutturata. Questo passaggio non ha eseguito operazioni.", 502, void 0, "CLAUDE_STRUCTURED_OUTPUT");
     throw new AdapterError("Claude Code non ha completato la risposta. Controlla l\u2019accesso e il modello nella CLI.");
   }
   let answer;
@@ -5060,9 +5101,20 @@ async function* lines(body, signal) {
   }
 }
 async function completeOllama(request2) {
+  const deadline = activityDeadline(request2.signal, request2.timeoutMs ?? 15 * 6e4, request2.onProgress, "Ollama request");
+  try {
+    return await streamOllama({ ...request2, signal: deadline.signal, onProgress: deadline.progress });
+  } catch (error) {
+    deadline.signal.throwIfAborted();
+    throw error;
+  } finally {
+    deadline.dispose();
+  }
+}
+async function streamOllama(request2) {
   const started = performance4.now();
   let first;
-  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(request2.timeoutMs ?? 15 * 6e4)]);
+  const { signal } = request2;
   const body = JSON.stringify({
     model: request2.model.id,
     messages: history(request2.messages),
@@ -5093,6 +5145,7 @@ async function completeOllama(request2) {
   const calls = [];
   let observed = false;
   for await (const line of lines(response.body, signal)) {
+    signal.throwIfAborted();
     let chunk;
     try {
       chunk = record(JSON.parse(line));
@@ -5101,7 +5154,9 @@ async function completeOllama(request2) {
     }
     if (chunk.error) throw new AdapterError("Ollama reported an inference error.");
     const message = record(chunk.message);
-    if (!observed && typeof message.thinking === "string" && message.thinking) {
+    const thinking = typeof message.thinking === "string" && message.thinking;
+    if (thinking || typeof message.content === "string" && message.content) request2.onProgress?.();
+    if (!observed && thinking) {
       observed = true;
       request2.onReasoningActivity?.();
     }
@@ -5117,6 +5172,7 @@ async function completeOllama(request2) {
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== "object" || Array.isArray(fn.arguments)) throw new AdapterError("Ollama returned an invalid tool call.");
       const args = JSON.stringify(fn.arguments);
       if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError("Ollama tool arguments exceed the size limit.");
+      request2.onProgress?.();
       calls.push({ id: `call_${randomUUID2().replaceAll("-", "")}`, name, arguments: args });
     }
     if (chunk.done === true) {
@@ -5312,7 +5368,10 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
         const width = buffer[end] === "\r" && buffer[end + 1] === "\n" ? 2 : 1;
         buffer = buffer.slice(end + width);
         const result2 = line(value2);
-        if (result2) yield result2;
+        if (result2) {
+          yield result2;
+          signal?.throwIfAborted();
+        }
       }
       if (finished) break;
     }
@@ -5369,7 +5428,7 @@ function claudeBody(request2, history2) {
   if (profile2.stop) body.stop_sequences = profile2.stop;
   return body;
 }
-async function claudeStream(events, onText, onReasoningActivity) {
+async function claudeStream(events, onText, onReasoningActivity, onProgress) {
   const blocks = /* @__PURE__ */ new Map();
   const inputs = /* @__PURE__ */ new Map();
   let response = {}, usage3 = {}, bytes = 0;
@@ -5384,11 +5443,13 @@ async function claudeStream(events, onText, onReasoningActivity) {
     } else if (value2.type === "content_block_start") {
       const block = object3(value2.content_block);
       if (block.type === "thinking" || block.type === "redacted_thinking") onReasoningActivity?.();
+      if (block.type === "tool_use" && text(block.name) || block.type === "text" && text(block.text)) onProgress?.();
       blocks.set(Number(value2.index), { ...block });
       if (block.type === "text" && text(block.text)) onText(text(block.text));
     } else if (value2.type === "content_block_delta") {
       const index = Number(value2.index), block = blocks.get(index), delta = object3(value2.delta);
       if (!block) throw new Error("Claude ha inviato un frammento senza blocco.");
+      if (delta.type === "text_delta" && text(delta.text) || delta.type === "thinking_delta" && text(delta.thinking) || delta.type === "input_json_delta" && text(delta.partial_json)) onProgress?.();
       if (delta.type === "text_delta") {
         block.text = text(block.text) + text(delta.text);
         if (text(delta.text)) onText(text(delta.text));
@@ -5467,12 +5528,11 @@ function createHttpCompleter(options = {}) {
   const timeoutMs = options.requestTimeoutMs ?? 15 * 60 * 1e3;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("requestTimeoutMs must be positive.");
   return {
-    async complete(request2) {
-      request2.signal.throwIfAborted();
-      const controller = new AbortController();
-      const timeout2 = setTimeout(() => controller.abort(new DOMException("Provider request timed out.", "TimeoutError")), timeoutMs);
-      timeout2.unref();
-      const signal = AbortSignal.any([request2.signal, controller.signal]);
+    async complete(input) {
+      input.signal.throwIfAborted();
+      const deadline = activityDeadline(input.signal, timeoutMs, input.onProgress, "Provider request");
+      const { signal } = deadline;
+      const request2 = { ...input, onProgress: deadline.progress };
       let details = {};
       try {
         const url2 = endpoint3(request2.profile);
@@ -5500,7 +5560,7 @@ function createHttpCompleter(options = {}) {
           const events = parseSse(response.body, signal);
           if (request2.profile.kind === "openai-compatible") result2 = await chatStream(events, request2);
           else if (request2.profile.kind === "openai-responses") result2 = await responsesStream(events, request2, url2);
-          else if (request2.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request2.onText, request2.onReasoningActivity), request2, url2, true);
+          else if (request2.profile.kind === "anthropic") result2 = claudeResult(await claudeStream(events, request2.onText, request2.onReasoningActivity, request2.onProgress), request2, url2, true);
           else result2 = await geminiStream(events, request2, url2);
         } else if (contentType.includes("json")) {
           const raw = await readBody(response, signal, MAX_BODY_BYTES);
@@ -5520,7 +5580,7 @@ function createHttpCompleter(options = {}) {
         return result2;
       } catch (error) {
         if (request2.signal.aborted) throw request2.signal.reason ?? new DOMException("Cancelled.", "AbortError");
-        if (controller.signal.aborted) throw new HttpProviderError("The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
+        if (signal.aborted) throw new HttpProviderError(input.onProgress ? "The model request timed out waiting for further activity." : "The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
         const known = error instanceof HttpProviderError ? error : void 0;
         const message = error instanceof Error ? error.message : "The model request failed.";
         throw new HttpProviderError(safeError2(message, request2), {
@@ -5528,7 +5588,7 @@ function createHttpCompleter(options = {}) {
           ...known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError2(known.code, request2).slice(0, 256) : void 0 } : {}
         });
       } finally {
-        clearTimeout(timeout2);
+        deadline.dispose();
       }
     }
   };
@@ -5916,12 +5976,14 @@ async function chatStream(events, request2) {
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
     const delta = object4(choice.delta);
     const reasoning = string(delta.reasoning_content);
-    if (reasoning || string(delta.reasoning) || string(delta.thinking)) request2.onReasoningActivity?.();
+    const thinking = reasoning || string(delta.reasoning) || string(delta.thinking);
+    if (thinking) request2.onReasoningActivity?.();
     if (reasoning) {
       reasoningContent = append(reasoningContent, reasoning);
       request2.onReasoning?.(reasoning);
     }
     const added = contentText(delta.content) || string(delta.refusal);
+    if (added || thinking) request2.onProgress?.();
     if (added) {
       text3 = append(text3, added);
       request2.onText(added);
@@ -5950,6 +6012,7 @@ async function chatStream(events, request2) {
           outgoing.function.arguments = args;
         }
       }
+      if (outgoing.id || outgoing.function?.name || outgoing.function?.arguments) request2.onProgress?.();
       calls.set(index, call3);
       request2.onToolDelta?.(outgoing);
     }
@@ -6063,6 +6126,7 @@ async function responsesStream(events, request2, url2) {
     const type = string(chunk.type) || event.event;
     if (type === "error") throw new HttpProviderError(string(chunk.message) || "The Responses API reported a stream error.", { code: string(chunk.code) || void 0 });
     if (type === "response.output_text.delta" || type === "response.output_text.done" || type === "response.refusal.delta") {
+      if (type !== "response.output_text.done" && string(chunk.delta)) request2.onProgress?.();
       const index = progress.slot(chunk);
       if (index !== void 0 && responseCommentary(items.get(index) ?? {})) {
         const section = Number(chunk.content_index ?? 0);
@@ -6075,9 +6139,11 @@ async function responsesStream(events, request2, url2) {
       text3 = append(text3, delta);
       if (delta) request2.onText(delta);
     } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_part.added") {
+      if (type === "response.reasoning_text.delta" && string(chunk.delta)) request2.onProgress?.();
       request2.onReasoningActivity?.();
     } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_summary_text.done" || type === "response.reasoning_summary_part.done") {
       request2.onReasoningActivity?.();
+      if (type === "response.reasoning_summary_text.delta" && string(chunk.delta)) request2.onProgress?.();
       const id2 = String(progress.slot(chunk) ?? chunk.item_id ?? 0);
       const section = Number(chunk.summary_index ?? 0);
       if (type === "response.reasoning_summary_text.delta") summaries.delta(id2, section, string(chunk.delta));
@@ -6087,6 +6153,7 @@ async function responsesStream(events, request2, url2) {
       const index = count4(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
       const item = object4(chunk.item);
+      if (!items.has(index) && item.type === "function_call" && string(item.name)) request2.onProgress?.();
       items.set(index, item);
       progress.record(item, index, type === "response.output_item.done");
     } else if (type === "response.function_call_arguments.delta") {
@@ -6094,6 +6161,7 @@ async function responsesStream(events, request2, url2) {
       const item = index === void 0 ? void 0 : items.get(index);
       if (!item || item.type !== "function_call") throw new HttpProviderError("The Responses stream sent function arguments before their call.");
       item.arguments = append(string(item.arguments), string(chunk.delta), MAX_ARGUMENT_CHARS);
+      if (string(chunk.delta)) request2.onProgress?.();
     } else if (type === "response.function_call_arguments.done") {
       const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
@@ -6137,6 +6205,7 @@ function geminiChunk(value2, state, request2) {
       if (!args || typeof args !== "object" || Array.isArray(args)) throw new HttpProviderError("Gemini returned non-object function arguments.");
       state.calls.push({ id: string(fn.id) || newCallId(), name: string(fn.name), arguments: JSON.stringify(args) });
     }
+    if (string(part.text) || string(fn.name)) request2.onProgress?.();
     if (typeof part.text === "string" && part.thought !== true) {
       state.text = append(state.text, part.text);
       if (part.text) request2.onText(part.text);
@@ -6219,6 +6288,7 @@ async function complete(request2) {
       outputSchema: request2.outputSchema,
       onReasoning: request2.onReasoning,
       onToolDelta: request2.onToolDelta,
+      onProgress: request2.onProgress,
       onReasoningActivity,
       onReasoningSummary: request2.onReasoningSummary,
       onText: (text3) => {
@@ -6516,13 +6586,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 async function bounded(operation, signal, timeoutMs, label3, failure) {
-  if (signal.aborted) throw cancelled();
+  const interruption = () => signal.reason?.name === "TimeoutError" ? signal.reason : cancelled();
+  if (signal.aborted) throw interruption();
   let abort;
   let timer;
   const guard2 = new Promise((_, reject) => {
-    abort = () => reject(cancelled());
+    abort = () => reject(interruption());
     signal.addEventListener("abort", abort, { once: true });
-    timer = setTimeout(() => reject(new Error(`${label3} timed out.`)), timeoutMs);
+    if (timeoutMs !== void 0) timer = setTimeout(() => reject(new Error(`${label3} timed out.`)), timeoutMs);
   });
   try {
     return await Promise.race(failure ? [operation, guard2, failure] : [operation, guard2]);
@@ -6588,7 +6659,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
         pending.cleanup();
         reject(cancelled());
       };
-      const timer = setTimeout(() => {
+      const timer = options.timeoutMs === null ? void 0 : setTimeout(() => {
         const pending = this.pending.get(id2);
         if (!pending) return;
         this.pending.delete(id2);

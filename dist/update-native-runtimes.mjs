@@ -266,7 +266,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
         pending.cleanup();
         reject(cancelled());
       };
-      const timer = setTimeout(() => {
+      const timer = options.timeoutMs === null ? void 0 : setTimeout(() => {
         const pending = this.pending.get(id);
         if (!pending) return;
         this.pending.delete(id);
