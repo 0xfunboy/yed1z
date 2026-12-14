@@ -1,0 +1,488 @@
+{
+  "scope": "uniform-steps",
+  "qualifiedAt": "2026-12-14T09:45:17+00:00",
+  "sourceRevision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
+  "sourceTree": "9b90d43c264f4aa8f33c39c9ee8c6f9af9f5d641",
+  "sourceTests": {
+    "tests": 1594,
+    "pass": 1594,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+  "declaredLimits": [
+    "The additional PC guard is opt-in. Explicit protected folders and isolation requirements also enable it. Recognition of destructive commands is best effort. Native processes retain local user rights. Isolated execution may be required in VS Code machine settings. User-entered terminal input is separate.",
+    "The three previously disconnected Antigravity profiles remain untouched and disabled per product invariants.",
+    "Terminal labels show the starting directory. A shell cd can change the working directory.",
+    "Explicit file names, counts and paths are checked against receipts. Free-form business requirements still need human review.",
+    "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
+    "Remote targets keep their existing registrations, runner deployments, journals and permissions. A writable subdirectory is required where the home is registered for navigation.",
+    "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded.",
+    "Only explicit public updates and bounded summaries are supported. New adapters can map their public channel to provider-public. All tools have a localized description when updates are absent. No private thoughts. Model responses simulated.",
+    "Legacy actions display only captured fields. Large results are bounded and marked. Chat previews use authorized raster attachments or validated embedded assistant images. External links are never auto-fetched.",
+    "Historical calls may lack selectors or argv. The UI distinguishes proposed commands from execution receipts and does not synthesize missing commands. Output appears as soon as reported by the provider or runner.",
+    "Unscoped files uploaded by older clients remain available to their owner. Automatic context and the picker require a message reference for those files. Files explicitly uploaded to Knowledge are project documents for that owner.",
+    "Reasoning settings reflect each installed model and engine. Seven live local chat models called a test function. Each of the seven local chat routes searched the web and retrieved a public page in a diagnostic conversation. This does not guarantee every site or every tool call. The desktop check ran on Linux."
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1874695,
+  "vsixSha256": "190118e559e0500fdcde7f9013710fa18dff7124ceb49d1299926fe0640403e1",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Real headless Chromium; real Application HTTP API + temporary SQLite; entirely local fictional users and data",
+    "modelCalls": 0,
+    "passed": 79,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "b5354308dca5ff24a0c57bb65791219f2847a3eecf207a1b26c615ccfb530aaa",
+      "style.css": "5b4b55b784cdfc0afb490f59c029224bcf7c5e78f3682d4d225c15b59191f1c5",
+      "index.html": "646b6ffd7bdcd18ac831204541fd5665991eca2975fa279a68bbb38c7cdfdd86"
+    },
+    "outputAndImage": {
+      "widths": [
+        1366,
+        360
+      ],
+      "publicSteps": 2,
+      "sharedOffsetExplanations": 1,
+      "orderedActions": [
+        "list_files",
+        "find_files",
+        "node --version"
+      ],
+      "terminalExitCode": 0,
+      "uniformSteps": {
+        "groupedParagraphs": 2,
+        "terminalExit": 0,
+        "entries": 2
+      },
+      "outputCopied": true,
+      "inlineImage": true,
+      "enlargedImage": true,
+      "originalDownload": true,
+      "actionsInitiallyClosed": true,
+      "keyboardToggle": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 7,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "attachmentIsolation": {
+      "widths": [
+        1440,
+        320,
+        297
+      ],
+      "keyboardDismissal": true,
+      "exactScopes": true,
+      "persistentProjectAndLocation": true,
+      "iconOnly": true,
+      "iconContrastInBothThemes": true,
+      "draftSettingsAfterLastDeletion": true,
+      "attachmentClearedAfterDeletion": true,
+      "hiddenAfterDeletion": true,
+      "projectDocumentRetained": true
+    },
+    "reviewedProgressWidths": [
+      1366,
+      360
+    ],
+    "stepsWithoutSummary": true,
+    "publicSteps": 2,
+    "measurementsSeparate": true,
+    "localQwen4": {
+      "model": "qwen4-35b-a3b-uncensored-gpu",
+      "levels": [
+        "none",
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "persistedAfterReload": true,
+      "widths": [
+        1366,
+        360
+      ]
+    },
+    "directlyAccessibleFiles": 19,
+    "chatApprovals": {
+      "widths": [
+        1366,
+        360
+      ],
+      "escapeCancels": true,
+      "inlineActions": true,
+      "otherChatManual": true,
+      "automaticAfterReload": true,
+      "manualAfterReload": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 2,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "naturalLiveHeight": true,
+    "selectedActionClosedOnCompletion": true,
+    "chatBoundAttachment": true,
+    "deletedAttachmentIsolated": true,
+    "actionInitiallyClosed": true,
+    "actionKeyboardToggle": true,
+    "actionSurvivesUpdate": true,
+    "activityBeforeAnswer": true,
+    "terminalBetweenUpdates": true,
+    "outputCopied": true,
+    "liveTerminalOutput": true,
+    "reopenedTerminalOutput": true,
+    "reloadedTerminalOutput": true,
+    "inlineImage": true,
+    "enlargedImage": true,
+    "reloadedImage": true,
+    "imageDownloadButton": true,
+    "imageDownloadVerified": true,
+    "noHorizontalOverflow": true,
+    "liveHeights": [
+      {
+        "size": 24,
+        "list": 3863,
+        "content": 3863,
+        "viewport": 447
+      },
+      {
+        "size": 25,
+        "list": 4016,
+        "content": 4016,
+        "viewport": 447
+      }
+    ],
+    "terminalExitCode": 0,
+    "imageDownloadChannel": "Authenticated fixture HTTP download, native save dialog not exercised",
+    "imageStates": [
+      {
+        "reloaded": false,
+        "width": 298,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 245,
+          "height": 153.125
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 272,
+          "height": 408
+        }
+      },
+      {
+        "reloaded": true,
+        "width": 297,
+        "inline": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 244,
+          "height": 152.5
+        },
+        "enlarged": {
+          "naturalWidth": 320,
+          "naturalHeight": 480,
+          "width": 271,
+          "height": 406.5
+        }
+      }
+    ],
+    "scope": "VS Code Linux in an isolated profile",
+    "confirmedAutomatic": true,
+    "automaticAfterReload": true,
+    "revertedManual": true,
+    "independentNewChat": true,
+    "actionExplanations": {
+      "live": 2,
+      "narrowSidebar": true,
+      "collapsedAtEnd": true,
+      "reopened": 2,
+      "linkedProviderSteps": 2,
+      "additionalDescriptions": 23,
+      "reloaded": 2
+    },
+    "uniformSteps": {
+      "readTotalLines": 7,
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 1,
+      "afterReload": true
+    }
+  },
+  "regressionTests": [
+    "editor command protection permits explicit cleanup only in the project and checks every operand",
+    "editor command protection rejects destructive and ambiguous operations across native shells",
+    "editor command protection keeps ordinary PowerShell queries, builds and file receipts available",
+    "PC guard is optional for build scripts with variable output paths and still requires an approved command",
+    "PC guard denies writing or trashing protected data and parents while allowing sibling writes and reads",
+    "PC guard refuses a previously approved job when the protected folders change",
+    "PC guard rejects destructive shell requests before approval and permits ordinary local commands",
+    "editor protection checks Windows drive roots, relocated system folders, aliases and profile data",
+    "editor protection matches Linux path components and macOS volume aliases and Unicode",
+    "invalid protected folder settings fail closed as a whole",
+    "editor protection checks real paths, future targets, aliases and parent moves without blocking siblings",
+    "private project entries and their containing directories survive cleanup alongside regular build outputs",
+    "editor native consent uses only machine settings to opt into the additional PC guard",
+    "editor native consent respects the PC guard before prompts and rechecks after acceptance",
+    "registered server chat confirms automatic writes without requesting local execution",
+    "Windows chat keeps confirmed automation after a direct request until Manual is selected",
+    "Windows chat keeps confirmed automation after a queued request until Manual is selected",
+    "Windows chat keeps confirmed automation after a rewrite request until Manual is selected",
+    "Windows chat keeps confirmed automation after a terminal request until Manual is selected",
+    "Windows chat stays manual on unconfirmed automation: cancel",
+    "Windows chat stays manual on unconfirmed automation: close",
+    "Windows chat stays manual on unconfirmed automation: change folder",
+    "Windows chat restores only the same user, device and directory after reopening",
+    "a custom turn pauses native automation without replacing the confirmed chat preference",
+    "automatic approval stays with one chat and a pending decision remains actionable",
+    "automatic native commands bind to one editor turn and the next request asks again",
+    "queued native commands keep their own automatic grant and editing a request restores manual approval",
+    "command permissions alone never skip manual editor approval",
+    "invalid automatic turn IDs and unnegotiated editor grants are rejected",
+    "automatic native timeout retains editor confirmation and does not replay a failed command",
+    "linked desktop chat preserves the selected mode and authenticated session with manual default approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with manual default approvals: Crea il file approved.txt con il contenuto concordato.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Crea il file approved.txt con il contenuto concordato.",
+    "no native automation for folder in a desktop chat",
+    "no native automation for unselected in a desktop chat",
+    "no native automation for trash in a desktop chat",
+    "no native automation for custom in a desktop chat",
+    "editor native consent in manual mode prompts for every command in the same folder and after reconnection",
+    "editor native consent automatic mode binds to one submitted turn, clears on completion and never trusts a webview proof",
+    "editor native consent on This PC pins queued automatic jobs to the chosen folder, first run and session",
+    "confirmed native timeout keeps the partial receipt, suppresses replay and admits the next chat turn",
+    "legacy native timeout without stop confirmation still requires manual reconciliation",
+    "a stopped native shell reports partial output and writes that happened before the timeout",
+    "loss of the group check cannot be mistaken for a confirmed stop",
+    "editor native consent heartbeat keeps the session alive without authorizing a process receipt",
+    "editor native consent heartbeat never extends the decision deadline or blocks the next poll",
+    "editor native confirmation starts a separate execution deadline and rejects stale consent pulses",
+    "editor native confirmation requires a terminal receipt for the approved operation",
+    "editor native consent expiry and cancellation release polling and late choices never authorize another command",
+    "interrupted chat requires explicit reconciliation and closure without replay in Web",
+    "interrupted chat requires explicit reconciliation and closure without replay in VS Code",
+    "existing follow-ups remain editable and paused until the interrupted chat is closed",
+    "a failed command with a final result leaves the composer ready for a new direct message",
+    "native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP",
+    "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+    "editor native command never dispatches when a new poll loses the shell during approval",
+    "editor confirmation after reading a native prompt refreshes only the matching unexpired session",
+    "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+    "native approval denial, missing operation, changed destination and revocation perform no writes",
+    "native editor process enforces timeouts and cancels an active command tree",
+    "editor shell preview and receipt retain script lines and Unicode",
+    "a later correction takes priority over an explicit checkpoint when older turns fill the local window",
+    "a large optional upload leaves room for selected code and images in their original order",
+    "a local chat keeps the long deadline and repairs empty page calls with one required selector",
+    "empty web proposals never choose a page by default or extend the correction budget",
+    "a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt",
+    "cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates",
+    "an aborted node preflight has not issued a switch and cannot strand a resource awaiting a missing receipt",
+    "one lifecycle reconciliation checks the matching durable node receipt before clearing the coordinator",
+    "the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race",
+    "a refused stop has no effect, a dispatched stop observes idle even after a disconnect",
+    "Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses",
+    "local reasoning is scoped to the deployed provider and model with no duplicated Maya levels",
+    "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+    "local connection checks keep room for the tool response and isolate activation failures from capability evidence",
+    "mission workspace changes appear before the answer, persist across updates and load only their own diff",
+    "bootstrap projects one fresh catalog for health, team and both availability views of the current user",
+    "history resolves a full page of personal model preferences once, skipping empty and pinned pages",
+    "only connected accounts receive fresh telemetry and routing projections, including public streams",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "streamed text preserves the active turn and completed paragraphs until metadata or status changes",
+    "every tool gets a localized explanation without model commentary in Web",
+    "every tool gets a localized explanation without model commentary in VS Code",
+    "one public update never suppresses descriptions for subsequent, truncated or unpositioned actions",
+    "structured public notes are displayed once, with a specific description for repeated and unsafe notes",
+    "action descriptions treat selectors as bounded literal text and ignore missing or private arguments",
+    "Claude structured output preserves arguments and ignores unvalidated narrative and streamed text",
+    "configured JSON proposals preserve exact whitespace, CRLF and Unicode through JSON, approval and disk",
+    "configured JSON proposals preserve exact whitespace, CRLF and Unicode through SSE, approval and disk",
+    "public action updates stay outside tool arguments and never relax proposal decoding",
+    "workspace outcomes use the observed file, not the requested range or the shortened display copy",
+    "workspace outcomes retain partial coverage without retaining result bodies, cursors or invalid claims",
+    "action outcomes distinguish partial scans from shortened display excerpts and requested ranges",
+    "action outcomes separate changed, unchanged and previously applied effects",
+    "terminal outcomes use interruption and exit metadata, never claims inside the command or its output",
+    "legacy, malformed and missing action data cannot fabricate an observation",
+    "Responses JSON keeps public commentary and summaries in output order, separate from the answer",
+    "Responses SSE keeps public commentary and summaries in output order, separate from the answer",
+    "Responses marks omitted public sections as a partial update",
+    "one numbered item binds each call to all public paragraphs, its own outcome and an independent output",
+    "an ordinary server chat rechecks private grants before publishing an autonomous read",
+    "native tool progress stays with the first observed call, distinct from private fields, history and the answer",
+    "long public updates retain later rounds and never relabel an unrecognized source"
+  ],
+  "providerCoverage": "Simulated RPC, local fixtures and recorded activity. No live model calls in browser or desktop checks.",
+  "remoteRunnerBundleUnchanged": true,
+  "remoteRunnerDeploymentChanged": false,
+  "editorNative": {
+    "host": "Linux",
+    "directProcess": true,
+    "httpRoundTrip": true,
+    "inference": "fixture",
+    "consent": "VS Code API fixture",
+    "windowsRouting": "simulated host",
+    "windowsPowerShell": "separate Windows CI job",
+    "chatApprovals": {
+      "host": "Simulated Windows, compiled VS Code webview in Chromium",
+      "widths": [
+        1366,
+        360
+      ],
+      "automaticMessagesAfterReload": 2,
+      "manualAfterRevocationAndReload": true,
+      "folderShownBeforeConfirmation": true
+    }
+  },
+  "actionUpdates": {
+    "mode": "One numbered item per call, grouped public updates, localized intents and typed outcomes",
+    "scope": "Simulated model replies with a real coordinator, loopback HTTP JSON and SSE, real filesystem checks, and Web and VS Code presentation. No live model calls."
+  }
+}

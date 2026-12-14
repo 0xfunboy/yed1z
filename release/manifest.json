@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T09:23:38+00:00",
-  "revision": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
-  "qualificationRevision": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
-  "sourceRevision": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
-  "sourceTree": "4c4041ff2684eb7aaf256c5d4a265aa59a6b251d",
+  "generatedAt": "2026-12-14T09:45:17+00:00",
+  "revision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
+  "qualificationRevision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
+  "sourceRevision": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
+  "sourceTree": "9b90d43c264f4aa8f33c39c9ee8c6f9af9f5d641",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+  "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "00936130663a49015c3ef5c43c06c0ba1d9166b0b7cfa15c2b4fa193d38ea548",
-  "vsixBytes": 1872907,
+  "vsixSha256": "190118e559e0500fdcde7f9013710fa18dff7124ceb49d1299926fe0640403e1",
+  "vsixBytes": 1874695,
   "validation": {
     "tests": {
-      "tests": 1582,
-      "pass": 1582,
+      "tests": 1594,
+      "pass": 1594,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-action-explanations-2026-12-14/validation.json"
+    "detail": "release/evidence/yed1z-uniform-steps-2026-12-14/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "5b502b61476088935899c4d2a0bfece12c387720bfc8a9feea76d3ce2d7d5a9d",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
+    "head": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-action-explanations-2026-12-14/validation.json"
+    "release/evidence/yed1z-uniform-steps-2026-12-14/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-action-explanations-2026-12-14",
-  "operationalIncrement": "Describe every visible action with public updates or a localized explanation of its request, live and on replay.",
+  "evidenceDirectory": "release/evidence/yed1z-uniform-steps-2026-12-14",
+  "operationalIncrement": "Group public model updates, action details and observed results per step across providers and clients.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-action-explanations-2026-12-14/validation.json",
+  "verification": "release/evidence/yed1z-uniform-steps-2026-12-14/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "80bc0ec27a246f093641ec92a6249309ea8362b2",
-    "runtimeArtifactDigest": "5b502b61476088935899c4d2a0bfece12c387720bfc8a9feea76d3ce2d7d5a9d",
-    "vsixSha256": "ee17dc479b969da9bbb11d1890abbf4c44711803e98eb582ad0c1ac5b84b7431",
-    "evidence": "release/evidence/yed1z-chat-speed-2026-12-13/validation.json"
+    "sourceRevision": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
+    "runtimeArtifactDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
+    "vsixSha256": "00936130663a49015c3ef5c43c06c0ba1d9166b0b7cfa15c2b4fa193d38ea548",
+    "evidence": "release/evidence/yed1z-action-explanations-2026-12-14/validation.json"
   },
   "limits": [
     "The additional PC guard is opt-in. Explicit protected folders and isolation requirements also enable it. Recognition of destructive commands is best effort. Native processes retain local user rights. Isolated execution may be required in VS Code machine settings. User-entered terminal input is separate.",
@@ -79,7 +79,7 @@
     "Claude Sonnet 5.5 interrupted a live native WebSearch. The Claude check in the completed sequence uses Haiku 5.5. No automatic retry of the interrupted turn.",
     "Remote targets keep their existing registrations, runner deployments, journals and permissions. A writable subdirectory is required where the home is registered for navigation.",
     "Protected names, symbolic links and special files support path copy only. Private folders without a grant and internal runner state stay hidden. Name search remains bounded.",
-    "Codex and OpenAI Responses can supply public summaries. Structured proposals may include a short public update. Missing updates use localized descriptions of visible actions. No internal reasoning. Provider tests use fixtures.",
+    "Only explicit public updates and bounded summaries are supported. New adapters can map their public channel to provider-public. All tools have a localized description when updates are absent. No private thoughts. Model responses simulated.",
     "Legacy actions display only captured fields. Large results are bounded and marked. Chat previews use authorized raster attachments or validated embedded assistant images. External links are never auto-fetched.",
     "Historical calls may lack selectors or argv. The UI distinguishes proposed commands from execution receipts and does not synthesize missing commands. Output appears as soon as reported by the provider or runner.",
     "Unscoped files uploaded by older clients remain available to their owner. Automatic context and the picker require a message reference for those files. Files explicitly uploaded to Knowledge are project documents for that owner.",
@@ -129,17 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "6f42c40b52c84a26f4423e3657a1365d115b6ef4",
+    "sourceCommit": "32d2811ef46124b5985e3b70332c84b3b3dd71a5",
     "status": "qualified",
-    "runtimeArtifactDigest": "0b2447ee5e16be1e1555864f911fdfef36bbf0b0fa662f4190c435519edfc464",
-    "commit": "5611e797e9580fa46c1433f93efbc8564df466b9"
+    "runtimeArtifactDigest": "f33334fdf0a18f18682120a3f59ce7e1985f5b0dc583e9c61b3280f4a9bfc756"
   },
   "ci": {
-    "status": "success",
-    "verifiedCommit": "5611e797e9580fa46c1433f93efbc8564df466b9",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49252678980"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "action-explanations",
+  "qualificationScope": "uniform-steps",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

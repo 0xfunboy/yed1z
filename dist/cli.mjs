@@ -5123,10 +5123,13 @@ async function completeOllama(request) {
 
 // src/shared/turn-trace.ts
 var summaryLimit = 12e3;
+function isPublicSummary(value2) {
+  return !!value2 && (value2.source === "provider-public" || value2.source === "codex" || value2.source === "openai-responses") && typeof value2.text === "string" && !!value2.text.trim() && !/<\/?(?:think|thinking|reasoning|analysis)\b/iu.test(value2.text);
+}
 function providerSummary(source, text3) {
-  const visible = redactSensitiveText(text3.slice(0, summaryLimit + 1).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ""));
-  if (!visible.trim()) return;
-  return { source, text: visible.slice(0, summaryLimit), truncated: text3.length > summaryLimit || visible.length > summaryLimit };
+  const visible = visibleToolText(text3.slice(0, summaryLimit + 1));
+  const value2 = { source, text: visible.slice(0, summaryLimit), truncated: text3.length > summaryLimit || visible.length > summaryLimit };
+  return isPublicSummary(value2) ? value2 : void 0;
 }
 function redactSensitiveText(value2) {
   return value2.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
@@ -5142,51 +5145,83 @@ function terminalReceipt(command, cwd, output2, truncated, exitCode) {
     exitCode
   };
 }
+function visibleToolText(text3) {
+  return redactSensitiveText(text3.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
+}
 
 // src/adapters/vendor/core/summary.ts
+function preview(part) {
+  if (part.complete) return part.text;
+  let end = part.text.length;
+  while (end && !/\s/u.test(part.text[end - 1])) end--;
+  return part.text.slice(0, end).trimEnd();
+}
 function publicSummaries(source, publish) {
   const items = /* @__PURE__ */ new Map();
+  const maxItems = source === "openai-responses" ? 1024 : 128;
+  let batching = false;
+  let batchChanged = false;
+  let omitted = false;
   let size = 0;
   let lastUpdate = -Infinity;
-  const snapshot = () => {
-    const sections = [...items.values()].flatMap((parts) => [...parts].sort(([a], [b]) => a - b).map(([, text3]) => text3));
-    return providerSummary(source, sections.join("\n\n"));
+  let published;
+  const snapshot = (live = false) => {
+    const ordered = [...items];
+    if (source === "openai-responses" && ordered.every(([id2]) => Number.isSafeInteger(Number(id2)))) {
+      ordered.sort(([a], [b]) => Number(a) - Number(b));
+    }
+    const sections = ordered.flatMap(([, parts]) => [...parts].sort(([a], [b]) => a - b).map(([, part]) => live ? preview(part) : part.text));
+    const result2 = providerSummary(source, sections.filter(Boolean).join("\n\n"));
+    if (result2 && omitted) result2.truncated = true;
+    return result2;
   };
   const update = (complete2) => {
     if (!publish || !complete2 && performance.now() - lastUpdate < 350) return;
     lastUpdate = performance.now();
-    const value2 = snapshot();
+    const value2 = snapshot(true);
     if (!value2) return;
-    if (!complete2) {
-      let end = value2.text.length;
-      while (end && !/\s/u.test(value2.text[end - 1])) end--;
-      value2.text = value2.text.slice(0, end).trimEnd();
-    }
-    if (!value2.text) return;
+    if (!value2.text || published?.text === value2.text && published.truncated === value2.truncated) return;
+    published = value2;
     publish(value2);
   };
   const set = (id2, index, text3, replace) => {
-    if (!text3 || !Number.isSafeInteger(index) || index < 0 || index >= 128) return;
+    if (!text3 || !Number.isSafeInteger(index) || index < 0) return;
+    if (index >= 128 || !items.has(id2) && items.size >= maxItems) {
+      omitted = true;
+      return;
+    }
     const parts = items.get(id2) ?? /* @__PURE__ */ new Map();
-    if (!items.has(id2) && items.size >= 128) return;
-    const previous = parts.get(index) ?? "";
+    const previous = parts.get(index)?.text ?? "";
     const room = summaryLimit + 1 - size + (replace ? previous.length : 0);
     if (room <= 0) return;
     const next = (replace ? "" : previous) + text3.slice(0, room);
     size += next.length - previous.length;
-    parts.set(index, next);
+    parts.set(index, { text: next, complete: replace });
     items.set(id2, parts);
-    update(replace);
+    if (batching) batchChanged = true;
+    else update(replace);
   };
   return {
     snapshot,
+    // Publish a terminal array as a single correction instead of issuing a
+    // coordinator checkpoint for every item in one JSON response.
+    batch(collect2) {
+      batching = true;
+      batchChanged = false;
+      try {
+        collect2();
+      } finally {
+        batching = false;
+      }
+      if (batchChanged) update(true);
+    },
     delta: (id2, index, text3) => set(id2, index, text3, false),
     section: (id2, index, text3) => set(id2, index, text3, true),
     item(id2, text3) {
       if (!text3.trim()) return;
       const previous = items.get(id2);
       if (previous) {
-        for (const part of previous.values()) size -= part.length;
+        for (const part of previous.values()) size -= part.text.length;
         previous.clear();
       }
       set(id2, 0, text3, true);
@@ -5935,8 +5970,37 @@ function responseOutput(value2) {
 function responseSummary(item) {
   return array(item.summary).map(object3).filter((part) => part.type === "summary_text" && typeof part.text === "string").map((part) => part.text).join("\n\n");
 }
+function responseCommentary(item) {
+  return item.type === "message" && item.phase === "commentary";
+}
+function responseProgress(request) {
+  const summaries = publicSummaries("openai-responses", request.onReasoningSummary);
+  const positions = /* @__PURE__ */ new Map();
+  const position = (id2, index) => {
+    if (typeof id2 !== "string" || !id2 || id2.length > 512) return index;
+    if (!positions.has(id2) && positions.size < 1024) positions.set(id2, index);
+    return positions.get(id2) ?? index;
+  };
+  return {
+    summaries,
+    slot(chunk) {
+      const index = count4(chunk.output_index);
+      return index === void 0 ? positions.get(string(chunk.item_id)) : position(chunk.item_id, index);
+    },
+    record(item, index, done) {
+      const key2 = String(position(item.id, index));
+      if (item.type === "reasoning") {
+        request.onReasoningActivity?.();
+        if (done) summaries.item(key2, responseSummary(item));
+      } else if (done && responseCommentary(item)) {
+        const parts = array(item.content).map(object3).filter((part) => part.type === "output_text");
+        summaries.item(key2, parts.map((part) => string(part.text)).join("\n\n"));
+      }
+    }
+  };
+}
 function responseText(items) {
-  return items.filter((item) => item.type === "message").map((item) => array(item.content).map((part) => {
+  return items.filter((item) => item.type === "message" && !responseCommentary(item)).map((item) => array(item.content).map((part) => {
     const content = object3(part);
     return content.type === "output_text" ? string(content.text) : content.type === "refusal" ? string(content.refusal) : "";
   }).join("")).join("");
@@ -5947,7 +6011,7 @@ function emitRemainder(finalText, streamed, request) {
   const remainder = finalText.slice(streamed.length);
   if (remainder) request.onText(remainder);
 }
-function responsesJson(value2, request, url2, streamed = "") {
+function responsesJson(value2, request, url2, streamed = "", progress = responseProgress(request)) {
   inlineError(value2);
   if (value2.status === "failed" || value2.status === "cancelled") throw new HttpProviderError(string(object3(value2.error).message) || `The provider response ${string(value2.status)}.`);
   const output2 = responseOutput(value2);
@@ -5957,43 +6021,51 @@ function responsesJson(value2, request, url2, streamed = "") {
   if (!Array.isArray(value2.output)) throw new HttpProviderError("The provider returned no Responses output array.");
   const finishReason = status2 === "incomplete" ? string(object3(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
   const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
-  const reasoning = output2.filter((item) => item.type === "reasoning");
-  if (reasoning.length) request.onReasoningActivity?.();
-  const summary = reasoning.map(responseSummary).filter(Boolean).join("\n\n");
+  const items = value2.output;
+  progress.summaries.batch(() => {
+    for (const [index, raw] of items.entries()) progress.record(object3(raw), index, true);
+  });
   emitRemainder(text3, streamed, request);
-  return { text: text3, toolCalls, finishReason, reasoningSummary: providerSummary("openai-responses", summary), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
+  return { text: text3, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value2.usage), providerMetadata: metadata(request, url2, output2) };
 }
 async function responsesStream(events, request, url2) {
   let text3 = "";
   const items = /* @__PURE__ */ new Map();
-  const summaries = publicSummaries("openai-responses", request.onReasoningSummary);
+  const progress = responseProgress(request);
+  const { summaries } = progress;
   for await (const event of events) {
     if (event.data.trim() === "[DONE]") break;
     const chunk = object3(parseJson(event.data));
     inlineError(chunk);
     const type = string(chunk.type) || event.event;
     if (type === "error") throw new HttpProviderError(string(chunk.message) || "The Responses API reported a stream error.", { code: string(chunk.code) || void 0 });
-    if (type === "response.output_text.delta" || type === "response.refusal.delta") {
+    if (type === "response.output_text.delta" || type === "response.output_text.done" || type === "response.refusal.delta") {
+      const index = progress.slot(chunk);
+      if (index !== void 0 && responseCommentary(items.get(index) ?? {})) {
+        const section = Number(chunk.content_index ?? 0);
+        if (type === "response.output_text.delta") summaries.delta(String(index), section, string(chunk.delta));
+        if (type === "response.output_text.done") summaries.section(String(index), section, string(chunk.text));
+        continue;
+      }
+      if (type === "response.output_text.done") continue;
       const delta = string(chunk.delta);
       text3 = append(text3, delta);
       if (delta) request.onText(delta);
     } else if (type === "response.reasoning_text.delta" || type === "response.reasoning_summary_part.added") {
       request.onReasoningActivity?.();
-    } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_summary_text.done") {
+    } else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_summary_text.done" || type === "response.reasoning_summary_part.done") {
       request.onReasoningActivity?.();
-      const id2 = String(chunk.output_index ?? chunk.item_id ?? 0);
+      const id2 = String(progress.slot(chunk) ?? chunk.item_id ?? 0);
       const section = Number(chunk.summary_index ?? 0);
       if (type === "response.reasoning_summary_text.delta") summaries.delta(id2, section, string(chunk.delta));
-      else summaries.section(id2, section, string(chunk.text));
+      else if (type === "response.reasoning_summary_text.done") summaries.section(id2, section, string(chunk.text));
+      else if (object3(chunk.part).type === "summary_text") summaries.section(id2, section, string(object3(chunk.part).text));
     } else if (type === "response.output_item.added" || type === "response.output_item.done") {
       const index = count4(chunk.output_index);
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
       const item = object3(chunk.item);
       items.set(index, item);
-      if (item.type === "reasoning") {
-        request.onReasoningActivity?.();
-        if (type === "response.output_item.done") summaries.item(String(index), responseSummary(item));
-      }
+      progress.record(item, index, type === "response.output_item.done");
     } else if (type === "response.function_call_arguments.delta") {
       const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
@@ -6006,10 +6078,12 @@ async function responsesStream(events, request, url2) {
     } else if (type === "response.completed" || type === "response.incomplete") {
       const response = object3(chunk.response);
       if (!response.status) response.status = type === "response.completed" ? "completed" : "incomplete";
-      if (!Array.isArray(response.output)) response.output = [...items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-      const result2 = responsesJson(response, request, url2, text3);
-      result2.reasoningSummary ??= summaries.snapshot();
-      return result2;
+      if (!Array.isArray(response.output)) {
+        const output2 = [];
+        for (const [index, item] of items) output2[index] = item;
+        response.output = output2;
+      }
+      return responsesJson(response, request, url2, text3, progress);
     } else if (type === "response.failed") {
       const response = object3(chunk.response);
       throw new HttpProviderError(string(object3(response.error).message) || "The Responses API failed to complete the request.");
@@ -8051,12 +8125,12 @@ async function workspaceDigest(workspace, files, options = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content = createHash4("sha256");
-        const preview2 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
+        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
           for await (const chunk of stream) {
             content.update(chunk);
-            preview2?.push(chunk);
+            preview3?.push(chunk);
           }
         }
         const after = await lstat4(absolute);
@@ -8065,7 +8139,7 @@ async function workspaceDigest(workspace, files, options = {}) {
         }
         const digest2 = content.digest("hex");
         files?.set(relative, digest2);
-        if (preview2) options.rememberText?.(relative, Buffer.concat(preview2));
+        if (preview3) options.rememberText?.(relative, Buffer.concat(preview3));
         manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest2]));
       } finally {
         await file.close();
@@ -10003,14 +10077,14 @@ Directory: ${command.cwd ?? "."}`)) return denied();
     if (op.kind === "command" && (op.captureOutputs || op.observeChanges)) {
       const previous = previousTextSnapshot();
       const snapshot = async (before2 = false) => {
-        const preview2 = before2 ? previous : void 0;
+        const preview3 = before2 ? previous : void 0;
         const files = /* @__PURE__ */ new Map();
         if (op.captureOutputs) {
-          await workspaceDigest(workspace, files, preview2);
+          await workspaceDigest(workspace, files, preview3);
         } else {
           const bounded2 = new Workspace(root, AbortSignal.any([request.signal, AbortSignal.timeout(1e3)]));
           try {
-            await workspaceDigest(bounded2, files, { ...preview2, exclude: workbenchProtectedPath });
+            await workspaceDigest(bounded2, files, { ...preview3, exclude: workbenchProtectedPath });
           } catch {
             request.signal.throwIfAborted();
             return;

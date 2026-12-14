@@ -119,6 +119,9 @@
   }
 
   // src/shared/turn-trace.ts
+  function isPublicSummary(value) {
+    return !!value && (value.source === "provider-public" || value.source === "codex" || value.source === "openai-responses") && typeof value.text === "string" && !!value.text.trim() && !/<\/?(?:think|thinking|reasoning|analysis)\b/iu.test(value.text);
+  }
   function redactSensitiveText(value) {
     return value.replace(/\bBearer\s+[^\s"']+/gi, "Bearer [redacted]").replace(/((?:api[_-]?key|access[_-]?token|password|secret|--token)\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]").replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}/g, "[redacted]");
   }
@@ -162,6 +165,12 @@
     return toolExcerpt(output, partial || partialRead, limit);
   }
   var workspaceParameters = {
+    // Keep team message bodies and task instructions in the authorized receipt.
+    delegate_task: [],
+    inspect_task: [],
+    send_task_message: [],
+    read_task_messages: [],
+    cancel_task: [],
     search_web: ["query"],
     open_web_source: ["source", "url", "query", "startLine", "render"],
     list_files: ["directory"],
@@ -380,6 +389,16 @@
         return ["Applico le modifiche ai file", "applicare le modifiche ai file", "apply the file changes"];
       case "imageView":
         return ["Esamino l\u2019immagine", "esaminare l\u2019immagine", "inspect the image"];
+      case "delegate_task":
+        return ["Assegno un\u2019attivit\xE0 alla squadra", "assegnare un\u2019attivit\xE0 alla squadra", "delegate a task to the team"];
+      case "inspect_task":
+        return ["Controllo lo stato dell\u2019attivit\xE0", "controllare lo stato dell\u2019attivit\xE0", "check the task status"];
+      case "send_task_message":
+        return ["Invio un messaggio alla squadra", "inviare un messaggio alla squadra", "send a message to the team"];
+      case "read_task_messages":
+        return ["Leggo gli aggiornamenti della squadra", "leggere gli aggiornamenti della squadra", "read the team updates"];
+      case "cancel_task":
+        return ["Chiedo di interrompere l\u2019attivit\xE0", "chiedere di interrompere l\u2019attivit\xE0", "request task cancellation"];
       case "collabAgentToolCall":
       case "collabToolCall":
         return ["Coordino il lavoro con gli altri agenti", "coordinare il lavoro con gli altri agenti", "coordinate with the other agents"];
@@ -436,7 +455,13 @@
     ["open_web_source", ["Consultazione fonte web", "Reading web source"]],
     ["query_typescript", ["Analisi TypeScript", "TypeScript inspection"]],
     ["create_directory", ["Creazione cartella", "Creating folder"]],
-    ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]]
+    ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]],
+    ["delegate_task", ["Delega", "Delegation"]],
+    ["inspect_task", ["Stato attivit\xE0", "Task status"]],
+    ["send_task_message", ["Invio messaggio", "Sending message"]],
+    ["read_task_messages", ["Messaggi della squadra", "Team messages"]],
+    ["cancel_task", ["Annullamento attivit\xE0", "Task cancellation"]],
+    ["imageView", ["Anteprima immagine", "Image preview"]]
   ]);
   function field(ui, row, label2, value, output) {
     const text = visibleToolText(value);
@@ -683,10 +708,10 @@
       anchor = start;
       first = Math.min(start, end);
       last = Math.max(start, end);
-      const count = last - first + 1;
-      quote.hidden = count > 80;
+      const count2 = last - first + 1;
+      quote.hidden = count2 > 80;
       quote.disabled = busy || quote.hidden;
-      description.textContent = count > 80 ? en ? "Select up to 80 lines" : "Seleziona fino a 80 righe" : (en ? "Selected lines \xB7 " : "Righe selezionate \xB7 ") + count;
+      description.textContent = count2 > 80 ? en ? "Select up to 80 lines" : "Seleziona fino a 80 righe" : (en ? "Selected lines \xB7 " : "Righe selezionate \xB7 ") + count2;
       for (const row of viewport.querySelectorAll("[data-diff-index]")) {
         const selected = Number(row.dataset.diffIndex) >= first && Number(row.dataset.diffIndex) <= last;
         row.classList.toggle("diff-selected", selected);
@@ -6839,7 +6864,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB trovi una frase prima di ogni azione. Se manca un aggiornamento pubblico del modello, YED1Z descrive la chiamata, per esempio indicando il file e le righe richieste.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Steps shows a sentence before each action. If the model provides no public update, YED1Z describes the call, for example by naming the file and requested lines."),
+        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e i risultati disponibili, come le righe lette o il codice di uscita. Se manca un aggiornamento pubblico del modello, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps includes an explanation and available results such as the lines read or the exit code. If the model provides no public update, YED1Z describes the call. Private reasoning stays hidden."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
@@ -7359,8 +7384,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         filter.type = "search";
         filter.placeholder = t("Cerca metodo, percorso o funzione", "Find a method, endpoint or feature");
         filter.setAttribute("aria-label", filter.placeholder);
-        const count = el("p", "guide-status");
-        count.setAttribute("role", "status");
+        const count2 = el("p", "guide-status");
+        count2.setAttribute("role", "status");
         const scope = el("label", "guide-ref-scope"), showNew = el("input");
         showNew.type = "checkbox";
         scope.append(showNew, doc.createTextNode(t("Includi le funzioni della RC2", "Include RC2 features")));
@@ -7380,14 +7405,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             row.append(el("code", "", method), el("p", "", (info.rc2 ? "RC2 \xB7 " : "") + info.description));
             rows.append(row);
           }
-          count.textContent = t(`${total} endpoint documentati`, `${total} documented endpoints`);
+          count2.textContent = t(`${total} endpoint documentati`, `${total} documented endpoints`);
         }
         filter.addEventListener("input", list);
         showNew.addEventListener("change", list);
         list();
         detail.append(filter);
         if (rc1 && reference.some(([, info]) => info.rc2)) detail.append(scope);
-        detail.append(count, rows);
+        detail.append(count2, rows);
       });
       root.append(detail);
     }
@@ -8258,13 +8283,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return text;
   }
-  function fit(text, count, length) {
+  function fit(text, count2, length) {
     let words = singleLine(text).split(" ");
-    if (words.length > count) words = words.filter((word) => !article.test(word));
-    if (words.length > count && /^[A-Z]{2,}$/u.test(words[count - 1]) && /^[A-Z]/u.test(words[count]) && connector.test(words[count - 2])) {
-      words.splice(count - 2, 1);
+    if (words.length > count2) words = words.filter((word) => !article.test(word));
+    if (words.length > count2 && /^[A-Z]{2,}$/u.test(words[count2 - 1]) && /^[A-Z]/u.test(words[count2]) && connector.test(words[count2 - 2])) {
+      words.splice(count2 - 2, 1);
     }
-    words = words.slice(0, count);
+    words = words.slice(0, count2);
     while (words.length > 1 && (words.join(" ").length > length || connector.test(words.at(-1)))) words.pop();
     const label2 = words.join(" ").replace(/[,.!?;:]+$/u, "");
     if (label2.length <= length) return label2;
@@ -8568,17 +8593,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const legend = doc.createElement("legend");
         const title = doc.createElement("span");
         title.textContent = role === "coder" ? say("Sviluppatore", "Developer") : say("Ricercatore", "Researcher");
-        const count = doc.createElement("output");
-        count.setAttribute("aria-label", say("Modelli selezionati", "Selected models") + " \xB7 " + title.textContent);
-        count.setAttribute("aria-live", "polite");
-        legend.append(title, count);
+        const count2 = doc.createElement("output");
+        count2.setAttribute("aria-label", say("Modelli selezionati", "Selected models") + " \xB7 " + title.textContent);
+        count2.setAttribute("aria-live", "polite");
+        legend.append(title, count2);
         const list = doc.createElement("div");
         list.className = "task-model-pool-list";
         field2.append(legend, list);
         const ids = selected[role], represented = /* @__PURE__ */ new Set();
         const choices = choicesFor(role);
         const sync = () => {
-          count.textContent = ids.size + " / 16";
+          count2.textContent = ids.size + " / 16";
           for (const input of list.querySelectorAll("input")) input.disabled = !input.checked && (ids.size >= 16 || input.dataset.withdrawn === "true");
         };
         const add = (title2, id, aliases, withdrawn = false) => {
@@ -8656,10 +8681,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     search.type = "search";
     search.placeholder = say("Cerca per nome", "Search by name");
     search.setAttribute("aria-label", search.placeholder);
-    const count = el("output");
-    count.setAttribute("aria-label", say("Selezionati", "Selected"));
+    const count2 = el("output");
+    count2.setAttribute("aria-label", say("Selezionati", "Selected"));
     const update = () => {
-      count.textContent = selected.size + " / " + candidates.length;
+      count2.textContent = selected.size + " / " + candidates.length;
       changed([...selected]);
     };
     const draw = () => {
@@ -8691,7 +8716,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const actions = el("div", "project-people-actions");
     actions.append(all, clear);
     if (candidates.length) {
-      legend.append(count);
+      legend.append(count2);
       root.append(search, actions);
     }
     root.append(list);
@@ -9464,8 +9489,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.cursorY--;
       }
     }
-    scrollUp(count) {
-      const n = Math.min(count, this.scrollBottom - this.scrollTop + 1);
+    scrollUp(count2) {
+      const n = Math.min(count2, this.scrollBottom - this.scrollTop + 1);
       for (let i = 0; i < n; i++) {
         const removed = this.lines.splice(this.scrollTop, 1)[0];
         if (!this.altActive && this.scrollTop === 0) {
@@ -9475,8 +9500,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.lines.splice(this.scrollBottom, 0, makeRow(this.cols, this.style));
       }
     }
-    scrollDown(count) {
-      const n = Math.min(count, this.scrollBottom - this.scrollTop + 1);
+    scrollDown(count2) {
+      const n = Math.min(count2, this.scrollBottom - this.scrollTop + 1);
       for (let i = 0; i < n; i++) {
         this.lines.splice(this.scrollBottom, 1);
         this.lines.splice(this.scrollTop, 0, makeRow(this.cols, this.style));
@@ -9592,36 +9617,36 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           break;
         }
         case "X": {
-          const count = Math.min(this.cols - this.cursorX, p0());
+          const count2 = Math.min(this.cols - this.cursorX, p0());
           const row = this.lines[this.cursorY];
-          for (let i = 0; i < count; i++) row[this.cursorX + i] = emptyCell(this.style);
+          for (let i = 0; i < count2; i++) row[this.cursorX + i] = emptyCell(this.style);
           break;
         }
         case "P": {
-          const count = Math.min(this.cols - this.cursorX, p0());
+          const count2 = Math.min(this.cols - this.cursorX, p0());
           const row = this.lines[this.cursorY];
-          row.splice(this.cursorX, count);
+          row.splice(this.cursorX, count2);
           while (row.length < this.cols) row.push(emptyCell(this.style));
           break;
         }
         case "@": {
-          const count = Math.min(this.cols - this.cursorX, p0());
+          const count2 = Math.min(this.cols - this.cursorX, p0());
           const row = this.lines[this.cursorY];
-          row.splice(this.cursorX, 0, ...Array.from({ length: count }, () => emptyCell(this.style)));
+          row.splice(this.cursorX, 0, ...Array.from({ length: count2 }, () => emptyCell(this.style)));
           row.length = this.cols;
           break;
         }
         case "L": {
-          const count = Math.min(this.scrollBottom - this.cursorY + 1, p0());
-          for (let i = 0; i < count; i++) {
+          const count2 = Math.min(this.scrollBottom - this.cursorY + 1, p0());
+          for (let i = 0; i < count2; i++) {
             this.lines.splice(this.scrollBottom, 1);
             this.lines.splice(this.cursorY, 0, makeRow(this.cols, this.style));
           }
           break;
         }
         case "M": {
-          const count = Math.min(this.scrollBottom - this.cursorY + 1, p0());
-          for (let i = 0; i < count; i++) {
+          const count2 = Math.min(this.scrollBottom - this.cursorY + 1, p0());
+          for (let i = 0; i < count2; i++) {
             this.lines.splice(this.cursorY, 1);
             this.lines.splice(this.scrollBottom, 0, makeRow(this.cols, this.style));
           }
@@ -11501,7 +11526,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               if (entry.kind === "file") openFile(entry);
               else {
                 const segments = relativePath(entry.path, result2.rootPath).split("/");
-                for (let count = 1; count <= segments.length; count++) expandedFolders.add(segments.slice(0, count).join("/"));
+                for (let count2 = 1; count2 <= segments.length; count2++) expandedFolders.add(segments.slice(0, count2).join("/"));
                 search.value = "";
                 search.dispatchEvent(new win.Event("input"));
               }
@@ -13106,75 +13131,131 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
-  // web/chat/turn-activity.ts
-  function publicSteps(ui, text, list) {
-    let heading;
-    let hasDescription = false;
-    function append(block) {
-      if (block.matches("p,li,blockquote") && block.textContent?.trim() && block.textContent !== block.querySelector(":scope > code")?.textContent)
-        hasDescription = true;
-      const step = ui.el("li", "progress-step");
-      if (heading && heading !== block) step.append(heading);
-      heading = void 0;
-      if (block.tagName === "LI") step.append(...Array.from(block.childNodes));
-      else step.append(block);
-      list.append(step);
+  // web/chat/action-outcome.ts
+  function count(value) {
+    return value !== void 0 && Number.isSafeInteger(value) && value >= 0;
+  }
+  function observedResult(observation, en) {
+    const { alreadyApplied, firstLine, lastLine, totalLines, webSourceCount, matches, entries, fileChange, directoryCreated } = observation;
+    if (alreadyApplied === true) return en ? "Already applied" : "Gi\xE0 applicata";
+    if (fileChange === "created") return en ? "File created" : "File creato";
+    if (fileChange === "modified") return en ? "File modified" : "File modificato";
+    if (fileChange === "unchanged") return en ? "File unchanged" : "File invariato";
+    if (directoryCreated === true) return en ? "Folder created" : "Cartella creata";
+    if (directoryCreated === false) return en ? "Folder already existed" : "Cartella gi\xE0 presente";
+    if (count(firstLine) && firstLine > 0 && count(lastLine) && firstLine <= lastLine && (totalLines === void 0 || count(totalLines) && totalLines >= lastLine)) {
+      const range = firstLine === lastLine ? (en ? "Line " : "Riga ") + firstLine : (en ? "Lines " : "Righe ") + firstLine + "\u2013" + lastLine;
+      return totalLines === void 0 ? range : range + (en ? " of " : " di ") + totalLines;
     }
-    for (const block of Array.from(renderMarkdown(ui.document, text).children)) {
-      if (block.matches("hr") || !block.textContent?.trim()) continue;
+    if (count(webSourceCount)) return webSourceCount + (webSourceCount === 1 ? en ? " source" : " fonte" : en ? " sources" : " fonti");
+    if (count(matches)) return matches + (matches === 1 ? en ? " match" : " corrispondenza" : en ? " matches" : " corrispondenze");
+    if (count(entries)) return entries + (entries === 1 ? en ? " entry" : " voce" : en ? " entries" : " voci");
+  }
+  function actionOutcome(action, live, en, info = describeAction(action, live)) {
+    const { state, waiting } = info;
+    if (action.kind === "status" || waiting) return;
+    const { terminal, observation } = action;
+    if (state === "denied" && !terminal) return en ? "Not executed" : "Operazione non eseguita";
+    if (state === "succeeded" && observation && !terminal?.interruption) {
+      const result2 = observedResult(observation, en);
+      if (result2) return observation.partial === true ? result2 + (en ? " \xB7 partial" : " \xB7 parziale") : result2;
+    }
+    const parts = [];
+    if (terminal?.interruption === "timeout") parts.push(en ? "Timed out" : "Tempo scaduto");
+    else if (terminal?.interruption === "cancelled") parts.push(en ? "Cancelled" : "Annullato");
+    else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? "Exit code " : "Codice di uscita ") + terminal.exitCode);
+    if (terminal?.nativeStopConfirmed === true) parts.push(en ? "Process stopped" : "Processo terminato");
+    if ((terminal ? terminal.outputTruncated : action.outputTruncated) === true)
+      parts.push(en ? "Partial output" : "Output parziale");
+    if (parts.length) return parts.join(" \xB7 ");
+    if (state === "uncertain") return en ? "Check before retrying" : "Verifica prima di riprovare";
+  }
+
+  // web/chat/turn-activity.ts
+  var hasPublicProgress = isPublicSummary;
+  function blocks(ui, text) {
+    return Array.from(renderMarkdown(ui.document, text).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
+  }
+  function standalone(ui, text, append) {
+    let heading;
+    function put(block) {
+      const content2 = block.tagName === "LI" ? Array.from(block.childNodes) : [block];
+      append(heading ? [heading, ...content2] : content2);
+      heading = void 0;
+    }
+    for (const block of blocks(ui, text)) {
       if (block.matches("h2,h3,h4,h5,h6") || block.matches("p") && block.childNodes.length === 1 && block.firstElementChild?.matches("strong")) {
-        if (heading) append(heading);
+        if (heading) append([heading]);
         heading = block;
       } else if (block.matches("ol,ul")) {
-        for (const item of Array.from(block.children)) append(item);
-      } else append(block);
+        for (const item of Array.from(block.children)) put(item);
+      } else put(block);
     }
-    if (heading) append(heading);
-    return hasDescription;
-  }
-  function hasPublicProgress(summary) {
-    return (summary?.source === "codex" || summary?.source === "openai-responses") && !!summary.text.trim();
+    if (heading) append([heading]);
   }
   function stepList(ui, progress) {
     const list = ui.el("ol", "trace-summary");
     const en = ui.document.documentElement.lang === "en";
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : "";
-    let start = 0, actions = 0, previousUpdate;
-    for (const [ordinal, action] of (progress.actions ?? []).entries()) {
-      if (action.kind === "status") continue;
-      const offset = action.progressOffset;
-      const linked = offset !== void 0 && Number.isSafeInteger(offset) && offset >= start && offset <= text.length;
-      const end = linked ? offset : text.length;
-      const explained = end > start && publicSteps(ui, text.slice(start, end), list);
-      start = end;
-      const info = describeAction(action, !!progress.liveStatus);
-      const update = publicActionUpdate(action.publicUpdate);
-      if (!linked || !explained) {
-        const note = update && update !== previousUpdate ? update : void 0;
-        const step = ui.el("li", note ? "progress-step progress-update" : "progress-step progress-explanation");
-        step.title = note ? en ? "Model update" : "Aggiornamento del modello" : en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z";
-        step.append(ui.el("p", "", note ?? actionExplanation(action, info, en)));
-        list.append(step);
+    const calls = (progress.actions ?? []).map((action, ordinal) => ({ action, ordinal })).filter(({ action }) => action.kind !== "status");
+    const live = !!progress.liveStatus;
+    const item = (source, content2) => {
+      const group = ui.el("li", "progress-item");
+      const step = ui.el("div", "progress-step progress-" + source);
+      step.title = source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
+      step.setAttribute("role", "group");
+      step.setAttribute("aria-label", step.title);
+      step.append(...content2);
+      group.append(step);
+      list.append(group);
+      return group;
+    };
+    let start = 0, lastPosition = -1, previousUpdate;
+    const valid = (end) => end !== void 0 && Number.isSafeInteger(end) && end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end - 1]));
+    for (const { action, ordinal } of calls) {
+      if (valid(action.progressOffset)) {
+        start = action.progressOffset;
+        lastPosition = ordinal;
       }
-      previousUpdate = update;
-      const entry = ui.el("li", "progress-record");
-      entry.append(actionPreview(ui, action, progress, ordinal, info));
-      list.append(entry);
-      actions++;
     }
-    if (start < text.length) publicSteps(ui, text.slice(start), list);
-    return { list, updates: list.childElementCount - actions, actions };
+    start = 0;
+    const remaining = () => {
+      if (start < text.length) standalone(ui, text.slice(start), (content2) => item("public", content2));
+      start = text.length;
+    };
+    for (const { action, ordinal } of calls) {
+      if (ordinal > lastPosition) remaining();
+      const offset = action.progressOffset;
+      const end = valid(offset) ? offset : start;
+      const linked = end > start ? blocks(ui, text.slice(start, end)) : [];
+      start = end;
+      const info = describeAction(action, live);
+      const update = publicActionUpdate(action.publicUpdate);
+      const note = update && update !== previousUpdate && !linked.some((el) => el.textContent?.trim() === update) ? update : void 0;
+      previousUpdate = update;
+      const explained = linked.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
+      const content2 = [...linked];
+      if (note || !explained) content2.push(ui.el("p", "", note ?? actionExplanation(action, info, en)));
+      const group = item(linked.length ? "public" : note ? "update" : "explanation", content2);
+      const entry = ui.el("div", "progress-record");
+      entry.append(actionPreview(ui, action, progress, ordinal, info));
+      const outcome = actionOutcome(action, live, en, info);
+      if (outcome) entry.append(ui.el("small", "progress-outcome", outcome));
+      group.append(entry);
+    }
+    remaining();
+    return { list, updates: list.childElementCount, actions: calls.length };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
     const en = ui.document.documentElement.lang === "en";
-    const { list, updates: count, actions } = stepList(ui, progress);
-    if (!count && !liveStatus) return;
+    const { list, updates: count2, actions } = stepList(ui, progress);
+    if (!count2 && !liveStatus) return;
     const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
     const label2 = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
-    if (count) label2.append(" ", ui.el("span", "progress-count", String(count)));
-    if (actions && count !== actions) {
+    if (count2) label2.append(" ", ui.el("span", "progress-count", String(count2)));
+    if (actions && count2 !== actions) {
       const unit = en ? actions === 1 ? "action" : "actions" : actions === 1 ? "azione" : "azioni";
       label2.append(ui.el("span", "progress-count", "\xB7 " + actions + " " + unit));
     }
@@ -13184,7 +13265,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       status.setAttribute("role", "status");
       row.append(status);
     }
-    if (!count) {
+    if (!count2) {
       const pending = ui.el("div", "model-progress progress-pending");
       pending.dataset.liveProgress = "";
       pending.append(row);
@@ -13203,9 +13284,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
-  }
-  function summaryDetails(summary, ui) {
-    return modelActivity(ui, { summary });
   }
   var states = {
     dispatched: ["Inviata", "Dispatched"],
@@ -13469,7 +13547,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let tail = "", block = "";
     let inline = 0, backticks = 0, escaped = false;
     let truncated = false;
-    const blocks = [];
+    const blocks2 = [];
     function prose(part) {
       for (const character of part) {
         if (character === "`" && !escaped) {
@@ -13496,7 +13574,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else truncated = true;
           chunk = chunk.slice(used);
           if (end < 0) continue;
-          if (!truncated && blocks.length < maxBlocks) blocks.push(block.slice(0, -closing.length));
+          if (!truncated && blocks2.length < maxBlocks) blocks2.push(block.slice(0, -closing.length));
           else truncated = true;
           tail = block = "";
           mode = "prefix";
@@ -13558,7 +13636,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (mode === "tool" || !fence && !inline && prefix.trimStart().startsWith("<tool") && opening.startsWith(prefix.trimStart())) truncated = true;
       else if (prefix) deliver(prefix);
       prefix = "";
-      return { blocks, truncated };
+      return { blocks: blocks2, truncated };
     }
     return { write, finish };
   }
@@ -13883,6 +13961,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     heading.append(ui.el("strong", "", en ? "Mission activity" : "Attivit\xE0 della missione"), ui.el("span", "", run.phase));
     section.append(heading);
     for (const task of run.tasks) {
+      if (run.errorCode === "WORKSPACE_READ_REVOKED") break;
       const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
       const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
       const summary = modelActivity(ui, {
@@ -14430,6 +14509,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderAgentDetail(target, ui, options) {
     const { run, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
+    const previous = sameTask ? target.querySelector("details.model-progress") : null;
     const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
     const routingOpened = !options.drawer && options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
     const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
@@ -14534,6 +14614,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       tabs.append(button);
     }
     target.append(tabs);
+    if (!historical && tab === "output" && run.errorCode !== "WORKSPACE_READ_REVOKED") {
+      const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
+      const steps = modelActivity({
+        ...ui,
+        readEvidence: options.readEvidence,
+        copyText: options.copyText,
+        targetName: (id) => names.runTarget(run, id)
+      }, {
+        runId: run.id,
+        taskId: task.id,
+        actions: task.actions,
+        summary: task.reasoningSummary,
+        liveStatus: live ? en ? "In progress" : "In corso" : void 0
+      });
+      if (steps) {
+        steps.dataset.detailSection = "progress";
+        if (previous && steps.tagName === "DETAILS" && previous.hasAttribute("data-live-progress") === live) {
+          steps.open = previous.open;
+          preserveStepOutputs(previous, steps);
+        }
+        target.append(steps);
+      }
+    }
     if (tab === "output") {
       const progress = historical ? void 0 : options.progress;
       const content2 = ui.el("div", "message-body");
@@ -14569,10 +14672,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (!options.drawer) target.append(ui.el("p", "fine-print", en ? "No recorded diff is available yet." : "Non \xE8 ancora disponibile un diff registrato."));
       for (const receipt of run.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
     }
-    if (!historical && tab === "output") {
-      const summary = summaryDetails(task.reasoningSummary, ui);
-      if (summary) target.append(summary);
-    }
     if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
       const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names.runTarget(run, id) }, ui, task);
       if (panel) target.append(panel);
@@ -14595,7 +14694,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const item of evidence) target.append(ui.button(`${item.ok ? "\u2713" : "!"} ${item.title}`, () => options.textDialog(item.title, item.output), { className: "text-button" }));
     }
     for (const details of target.querySelectorAll("details[data-detail-section]")) {
-      if (expanded.includes(details.dataset.detailSection)) details.open = true;
+      if (details.dataset.detailSection !== "progress" && expanded.includes(details.dataset.detailSection)) details.open = true;
       if (focusSection && details.dataset.detailSection === focusSection) details.querySelector("summary")?.focus({ preventScroll: true });
     }
     if (focusTab) [...tabs.querySelectorAll("[data-task-tab]")].find((button) => button.dataset.taskTab === focusTab)?.focus({ preventScroll: true });
@@ -17277,10 +17376,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const nav = this.q(`#folder-options [data-view="${view}"]`);
         nav.querySelector(".dot-badge")?.remove();
         if (this.serverConversationMode()) continue;
-        const count = this.pendingToolItems(view);
-        if (count) {
-          const badge = this.el("span", "dot-badge", String(count));
-          badge.setAttribute("aria-label", this.t`${count} elementi in attesa`);
+        const count2 = this.pendingToolItems(view);
+        if (count2) {
+          const badge = this.el("span", "dot-badge", String(count2));
+          badge.setAttribute("aria-label", this.t`${count2} elementi in attesa`);
           nav.append(badge);
         }
       }
@@ -17812,8 +17911,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             dialog.close();
             this.openHome();
           }, { icon: "layers" });
-          const count = view.projectIds.length;
-          const folders = count === 1 ? this.t("1 cartella") : this.t`${count} cartelle`;
+          const count2 = view.projectIds.length;
+          const folders = count2 === 1 ? this.t("1 cartella") : this.t`${count2} cartelle`;
           open.append(this.el("small", "fine-print", folders));
           const edit = this.button("", () => this.editPersonalView(changed, view), {
             className: "icon-button",
@@ -18163,9 +18262,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const help = field2.querySelector(".fine-print");
       help.setAttribute("aria-live", "polite");
       const update = () => {
-        const value = input.value.trim(), count = titleWordCount(value);
+        const value = input.value.trim(), count2 = titleWordCount(value);
         input.setAttribute("aria-invalid", String(!!value && !validConversationTitle(value)));
-        help.textContent = this.english ? count + "/" + MAX_TITLE_WORDS + " words \xB7 up to " + MAX_TITLE_LENGTH + " characters" : count + "/" + MAX_TITLE_WORDS + " parole \xB7 massimo " + MAX_TITLE_LENGTH + " caratteri";
+        help.textContent = this.english ? count2 + "/" + MAX_TITLE_WORDS + " words \xB7 up to " + MAX_TITLE_LENGTH + " characters" : count2 + "/" + MAX_TITLE_WORDS + " parole \xB7 massimo " + MAX_TITLE_LENGTH + " caratteri";
         refresh();
       };
       input.addEventListener("input", update);
@@ -18362,10 +18461,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (view === "agents" && !this.operator) continue;
             const button = this.button(this.t(label2), () => openAction(`[data-chat-tool="${view}"]`, (origin) => this.goToView(view, origin)), { icon });
             button.dataset.chatTool = view;
-            const count = this.pendingToolItems(view);
-            if (count) {
-              const badge = this.el("span", "dot-badge", String(count));
-              badge.setAttribute("aria-label", this.t`${count} elementi in attesa`);
+            const count2 = this.pendingToolItems(view);
+            if (count2) {
+              const badge = this.el("span", "dot-badge", String(count2));
+              badge.setAttribute("aria-label", this.t`${count2} elementi in attesa`);
               button.append(badge);
             }
             shortcuts.append(button);
@@ -19435,6 +19534,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.taskTab = tab;
           this.renderTaskDetail(target, run, historical);
         },
+        copyText: this.copyChatText.bind(this),
         contextElement: this.contextElement.bind(this),
         modelDialog: this.modelDialog.bind(this),
         taskAction: this.taskAction.bind(this),
@@ -20600,16 +20700,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const form = el("form"), text = el("textarea");
       text.rows = 6;
       text.value = message.text;
-      const error = el("p", "form-error"), count = el("small", "fine-print");
+      const error = el("p", "form-error"), count2 = el("small", "fine-print");
       error.hidden = true;
       let requestId = teamRequestId(this.win);
       const submit = el("button", "button primary", say("Pubblica nota", "Post note"));
       submit.type = "submit";
       const actions = el("div", "dialog-actions share-note-actions");
-      actions.append(count, submit);
+      actions.append(count2, submit);
       const check = () => {
         const size = text.value.trim().length;
-        count.textContent = size + " / 8000";
+        count2.textContent = size + " / 8000";
         submit.disabled = !size || size > 8e3;
       };
       text.addEventListener("input", () => {
@@ -22179,7 +22279,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
       const teamCloud = this.cloudCatalogueWithoutAccess(words).filter((group) => !familyId || familyId === group.id);
       const claudeHandoff = !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
-      const visibleCount = identities.size + teamCloud.reduce((count, group) => count + group.models.length, 0);
+      const visibleCount = identities.size + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
       const summary = this.el("div", "catalog-summary", visibleCount === 1 ? this.t("1 modello") : this.t`${visibleCount} modelli`);
       summary.setAttribute("role", "status");
       page.append(summary);
@@ -22308,8 +22408,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const labels2 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
           const names = missing.map((tier) => labels2[tier]).join(", ");
           const reported = new Set(data.models.filter((route) => accountIds.has(route.accountId) && route.discoveryStatus === "present").map((route) => route.model));
-          const count = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
-          const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count} Fasce mancanti: ${names}.`);
+          const count2 = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
+          const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count2} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count2} Fasce mancanti: ${names}.`);
           line.dataset.antigravityCoverage = String(tiers.size);
           line.append(this.button(this.english ? "View accounts" : "Vedi account", () => {
             this.accountSearch = "Antigravity";
@@ -24496,7 +24596,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
         });
         const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
-        const modelCount = choices.length + teamCloud.reduce((count, group) => count + group.models.length, 0);
+        const modelCount = choices.length + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
         if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
@@ -25871,10 +25971,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
       const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
       const key = `${scope.projectId}/${scope.conversationId || "new"}`;
-      const count = () => selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0;
+      const count2 = () => selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0;
       if (scope.attach && selected()) this.saveDraft();
       try {
-        if (scope.attach && count() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+        if (scope.attach && count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
         const destination = scope.attach ? { conversationId: scope.conversationId || "new" } : { attachmentScope: "project" };
         const artifact = await this.api.request("POST", "/api/artifacts", {
           projectId: scope.projectId,
@@ -25889,7 +25989,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
         const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
         if (scope.attach && exists) {
-          if (count() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+          if (count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           if (selected()) {
             if (!this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
             this.saveDraft();

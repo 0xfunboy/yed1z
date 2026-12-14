@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Passaggi e risultati per tutti i modelli](evidence/yed1z-uniform-steps-2026-12-14/validation.json) | Una voce numerata per azione, commenti pubblici e risultati osservati in Web e VS Code. |
 | [Spiegazione di ogni azione](evidence/yed1z-action-explanations-2026-12-14/validation.json) | Frasi prima di ogni azione, aggiornamenti pubblici e descrizioni nella lingua della chat. |
 | [Reattività della chat e filtro PC facoltativo](evidence/yed1z-chat-speed-2026-12-13/validation.json) | Filtro locale facoltativo e aggiornamenti mirati durante la scrittura e la risposta. |
 | [Approvazioni per conversazione](evidence/yed1z-chat-approval-2026-12-13/validation.json) | Conferma iniziale per chat, persistenza dopo il riavvio e ritorno a Manuale. |
