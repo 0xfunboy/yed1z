@@ -109,9 +109,9 @@ export class DraftSync {
   /** Consume only the draft actually sent. A newer local edit or remote CAS
    * conflict survives, even if the user navigated while the request ran. */
   async consume(key: string, sent: DraftContent): Promise<void> {
-    await this.pending.get(key);
-    if (this.unavailable(key) || this.conflicts.has(key)) return;
-    await this.load(key);
+    // Clear the matching local draft immediately when its revision is known.
+    // save() waits for any older write and rechecks conflicts before writing.
+    if (!this.revisions.has(key)) await this.load(key);
     if (this.unavailable(key) || this.conflicts.has(key)) return;
     const current = this.values.get(key);
     if (!current || !same(current, sent)) return;

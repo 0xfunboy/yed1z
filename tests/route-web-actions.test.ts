@@ -462,8 +462,10 @@ test('a run ID is rejected before fetching and only a new proposal with the obse
         const run=f.app.store.all<Run>('run').find(item=>item.status==='executing')!;
         const results=request.messages.filter(message=>message.role==='tool').map(message=>JSON.parse(message.content));
         const valid={source:envelope.sources[0].source,evidenceId:envelope.evidenceId};
-        assert.deepEqual(validateActionArguments(read,valid),valid);
-        assert.throws(()=>validateActionArguments(read,{...valid,evidenceId:run.id}),{code:'ACTION_ARGUMENTS_INVALID'});
+        if(results.length<2){
+            assert.deepEqual(validateActionArguments(read,valid),valid);
+            assert.throws(()=>validateActionArguments(read,{...valid,evidenceId:run.id}),{code:'ACTION_ARGUMENTS_INVALID'});
+        }
         if(!results.length)return answer('','open_web_source',{...valid,evidenceId:run.id},'wrong-receipt');
         if(results.length===1){assert.equal(fetched,0);assert.equal(results[0].code,'ACTION_ARGUMENTS_INVALID');return answer('','open_web_source',valid,'correct-receipt');}
         assert.equal(results[1].retrieval,'page');assert.match(results[1].excerpt,/Observed reference body/);return answer('The page was read through its recorded receipt.');
@@ -600,7 +602,7 @@ test('a local chat keeps the long deadline and repairs empty page calls with one
             assert.throws(()=>validateActionArguments(tool,{source:99}));
             return answer('','open_web_source',{source:1},'repaired');
         }
-        assert.ok(tool.parameters.anyOf);
+        assert.deepEqual(tool.parameters.required,['url']);
         assert.equal(results[1].retrieval,'page');
         return answer('Verified page for the local test.');
     });
@@ -677,4 +679,66 @@ test('invalid search arguments reject the whole batch and suppress only search, 
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(fetched,1);
     assert.deepEqual(f.searches,[]);
+});
+
+test('a local reader selects another original ordinal after a failed page, without an empty batch or automatic fetch',async t=>{
+    const sources=Array.from({length:5},(_,i)=>({url:'https://docs.example.org/page/'+(i+1),title:'Guide '+(i+1),excerpt:'Only an index result'}));
+    sources[2].url='http://127.0.0.1/private';
+    const requests:string[]=[];
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        const url=String(input);requests.push(url);
+        return {url,response:new Response(url===sources[3].url ? 'Not found' : 'Observed replacement document.',{
+            status:url===sources[3].url?404:200,headers:{'Content-Type':'text/plain'}})};
+    });
+    const f=await fixture(t,async request=>{
+        const results=request.messages.filter(item=>item.role==='tool').map(item=>JSON.parse(item.content));
+        if(!results.length)return answer('','search_web',{query:'release guide'},'search');
+        const tool=request.tools!.find(item=>item.name==='open_web_source')!;
+        if(results.length<=2){
+            const available=results.length===1 ? [1,2,4,5] : [1,2,5];
+            assert.equal(request.model.parallelToolCalls,false);
+            assert.deepEqual(tool.parameters.required,['source']);
+            assert.equal(tool.parameters.anyOf,undefined);
+            assert.deepEqual((tool.parameters.properties as {source:{enum:number[]}}).source.enum,available);
+            assert.throws(()=>validateActionArguments(tool,{}));
+            if(results.length===1){assert.deepEqual(requests,[]);return answer('','open_web_source',{source:4},'first');}
+            assert.deepEqual(requests,[sources[3].url]);
+            assert.equal(results[1].code,'WEB_SOURCE_UNAVAILABLE');
+            assert.deepEqual(results[1].availableSources,available);
+            return answer('','open_web_source',{source:5},'alternate');
+        }
+        assert.equal(results[2].retrieval,'page');
+        assert.equal(results[2].source,5);
+        assert.match(results[2].excerpt,/Observed replacement/);
+        return answer('Verified the replacement document.');
+    },undefined,sources);
+    const run=await f.send();
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.budget.callsUsed,4);
+    assert.deepEqual(requests,[sources[3].url,sources[4].url]);
+    assert.deepEqual(run.tasks[0].actions?.map(action=>action.status),['succeeded','failed','succeeded']);
+    assert.equal(run.webResearch?.sources[3].retrieval,undefined);
+    assert.equal(run.webResearch?.sources[4].retrieval,'page');
+});
+
+test('exhausted local page correction stops a required read before unrelated inference or batch effects',async t=>{
+    const sources=[1,2,3].map(i=>({url:'https://docs.example.org/page/'+i,title:'Guide '+i,excerpt:'Index'}));
+    let fetched=0;
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        fetched++;return {url:String(input),response:new Response('Not found',{status:404})};
+    });
+    const f=await fixture(t,async request=>{
+        const n=f.calls.length;
+        if(n===1)return answer('','open_web_source',{source:2},'unavailable');
+        if(n===3)assert.deepEqual(request.tools!.find(item=>item.name==='open_web_source')?.parameters.required,['source']);
+        const batch=answer('');
+        batch.toolCalls=[{id:'valid'+n,name:'open_web_source',arguments:'{"source":1}'},
+            {id:'invalid'+n,name:'open_web_source',arguments:'{}'}];
+        return batch;
+    },undefined,sources);
+    const run=await f.send('Cerca online first public reference');
+    assert.equal(run.errorCode,'WEB_SOURCE_NOT_OBSERVED',run.error);
+    assert.equal(fetched,1);
+    assert.equal(f.calls.length,3);
+    assert.equal(observedWebCompletion(f.app.store,run).pageObserved,false);
 });

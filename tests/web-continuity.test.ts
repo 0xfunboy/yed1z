@@ -287,6 +287,100 @@ class WindowApi extends FixtureApi {
   }
 }
 
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} loads an accepted turn and unlocks Stop independently of a slow draft save`, async t => {
+  const post = deferred(), draft = deferred(), index = deferred();
+  t.after(() => { post.resolve(); draft.resolve(); index.resolve(); });
+  class SlowDraft extends WindowApi {
+    submitted = 0;
+    saving = false;
+    indexing = false;
+    reading = false;
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (path.includes('/drafts/')) {
+        if (method === 'PUT') { this.saving = true; await draft.promise; }
+        return {text:'', attachmentIds:[], routeId:'qwen', revision: method === 'PUT' ? 1 : 0} as T;
+      }
+      if (path.endsWith('/messages')) {
+        this.submitted++;
+        await post.promise;
+        const run = {...runFixture(),mode:'chat' as const};
+        this.state.runs.push(run);
+        this.state.conversations[0]!.messages.push(
+          {id:'sent',role:'user',text:body.text,runId:run.id,createdAt:now},
+          {id:'pending',role:'assistant',text:'',status:'streaming',runId:run.id,createdAt:now});
+        return run as T;
+      }
+      if (this.submitted && path.startsWith('/api/bootstrap?')) { this.indexing = true; await index.promise; }
+      if (path.endsWith('/c1/window')) this.reading = true;
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new SlowDraft(); api.native = native;
+  const {root, dom} = await setup(t, api);
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Controlla il progetto';
+  input.dispatchEvent(new dom.window.Event('input'));
+  const send = () => root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  send(); send();
+  assert.equal(api.submitted, 1);
+  assert.ok(root.querySelector('#send[aria-busy=true]:disabled'));
+  assert.equal(input.value, 'Controlla il progetto');
+  post.resolve();
+  await until(() => api.indexing && api.saving && api.reading, 'Index, visible page and draft must start in parallel');
+  assert.equal(input.value, '');
+  assert.equal(root.querySelector('[data-message-id=sent]'), null, 'Wait for authorized index');
+  input.value = 'Seguito'; input.dispatchEvent(new dom.window.Event('input'));
+  index.resolve();
+  await until(() => !!root.querySelector('[data-message-id=pending]'), 'Visible turn blocked by draft save');
+  assert.ok(root.querySelector('#stop:enabled:not([hidden])'));
+  assert.equal(root.querySelector('#send[aria-busy]'), null);
+  draft.resolve(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(input.value, 'Seguito');
+  assert.equal(api.submitted, 1);
+});
+
+test('a send during an older bootstrap gets a fresh index and rejects a superseded parallel page', async t => {
+  const older = deferred();
+  t.after(older.resolve);
+  class RacingWindow extends WindowApi {
+    delayOnce = false;
+    prefetched = false;
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (this.delayOnce && path.startsWith('/api/bootstrap?')) {
+        this.delayOnce = false;
+        const snapshot = await super.request<T>(method, path, body);
+        await older.promise;
+        return snapshot;
+      }
+      if (path.endsWith('/messages')) {
+        this.state.conversations[0]!.messages.push({id:'fresh', role:'user', text:body.text, createdAt:now});
+      }
+      if (path.endsWith('/c1/window')) {
+        this.prefetched = true;
+        const page = await super.request<Conversation>(method, path, body);
+        page.historyRevision = 777;
+        page.messages.at(-1)!.text = 'Unrelated revision';
+        return page as T;
+      }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new RacingWindow();
+  const {root, dom, app} = await setup(t, api);
+  api.delayOnce = true;
+  const refreshing = app.refresh();
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Il turno confermato';
+  input.dispatchEvent(new dom.window.Event('input'));
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await until(() => !input.value, 'Send must be acknowledged independently of the old refresh');
+  older.resolve(); await refreshing;
+  await until(() => !!root.querySelector('[data-message-id=fresh]'), 'Lost the accepted turn behind a stale snapshot');
+  assert.equal(api.prefetched, true);
+  assert.match(root.querySelector('[data-message-id=fresh]')!.textContent!, /Il turno confermato/);
+  assert.doesNotMatch(root.textContent!, /Unrelated revision/);
+});
+
 test('branch selection can page back to the first message and keeps the selected anchor when loading earlier turns', async t => {
   const api = new WindowApi();
   api.state.conversations[0]!.messages.at(-1)!.status = 'streaming';

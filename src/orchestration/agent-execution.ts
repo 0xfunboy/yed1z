@@ -1,7 +1,7 @@
 import { hostToolInstructions, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
 import {evidenceHandoff, historicalEvidenceTool, readTurnEvidence, validateDiffAttachment} from '../turn-evidence.ts';
-import { hasNativeWeb, observedWebCompletion, openTurnSource, searchWithRoute, webArgumentRecovery, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
+import { availableWebSources, hasNativeWeb, singlePageSelector, observedWebCompletion, openTurnSource, searchWithRoute, webArgumentRecovery, webSourceTool, searchWebTool, searchTurnWeb, turnWebSourceSnapshots } from './route-web-research.ts';
 import { infrastructureReads } from '../execution/infrastructure-policy.ts';
 import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
@@ -27,7 +27,7 @@ import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
 import { ConnectionHealth } from '../connection-health.ts';
 import { resultMetrics } from '../catalog.ts';
 import { runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
-import type { InferenceRequest, InferenceResult, Message, QuotaObservation } from '../adapters/types.ts';
+import type { InferenceRequest, InferenceResult, Message, QuotaObservation, ToolDefinition } from '../adapters/types.ts';
 import { workspaceTerminalRequest } from '../shared/terminal-request.ts';
 import { agentCommandRecipes, editorNativeAvailable, executeTool, toolDefinitions, getCommandCapability } from '../execution/index.ts';
 import type { ExecutionResult } from '../execution/types.ts';
@@ -401,26 +401,28 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const requestedCommand = terminalIntent?.kind==='recipe' ? terminalIntent.command : undefined;
         const controlledCommandProposals = () => !toolReadOnly && ['admin','operator'].includes(this.store.require<User>('user',user.id).role);
         let repairEmptyWebCall = false;
+        const unavailablePages = new Set<string>();
         const hostTools = () => serverReadTools ? infrastructureTools(this.store,run,target,!toolReadOnly) : [];
         const assertHostTool = (name:string) => {
             if (!isInfrastructureTool(name)) return;
             assert(hostTools().some(tool=>tool.name===name) && run.spec?.definitionDigest===this.definitionDigest(project),
                 403,'WORKSPACE_READ_REVOKED','Autorizzazione, visibilità o configurazione del server cambiata.');
         };
-        const scopedTools = () => {
+        const scopedTools = (snapshots?:ReturnType<typeof turnWebSourceSnapshots>) => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && (!isChat || canInspect || workspaceActions)
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals())
                     .filter(tool => !(browsingRoot && tool.name==='run_command') && (!role || role.tools.includes(tool.name))) : [];
             if (!role) workspace.push(...hostTools());
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
-                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,turnWebSourceSnapshots(this.store,run),repairEmptyWebCall)]
+                ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,
+                    snapshots ?? turnWebSourceSnapshots(this.store,run),repairEmptyWebCall,unavailablePages)]
                     .filter(tool=>!webRecovery.suppressed(tool.name) && (!role || role.tools.includes(tool.name))) : [];
             const history = workspaceTextReview && run.mode==='mission' ? [reviewEvidenceTool] : handoff ? [historicalEvidenceTool] : [];
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
-        const effectiveTools = () => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools() : [];
+        const effectiveTools = (snapshots?:ReturnType<typeof turnWebSourceSnapshots>) => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools(snapshots) : [];
         const actionScope = (transport: ActionScope['transport']): ActionScope => ({
             runId:run.id, taskId:task.id, attemptId:task.attempts?.at(-1)?.id, ownerId:user.id,
             routeId:route.id, providerId:provider.id, accountId:account.id,
@@ -905,8 +907,19 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             signal.throwIfAborted();
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
-            const tools = synthesisOnly ? [] : effectiveTools();
-            const offeredWebSnapshot=turnWebSourceSnapshots(this.store,run).find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
+            const snapshots = webAllowed ? turnWebSourceSnapshots(this.store,run) : [];
+            const registry = synthesisOnly ? [] : effectiveTools(snapshots);
+            const offeredWebSnapshot=snapshots.find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
+            const localReader = localToolProtocol(provider) && registry.some(tool=>tool.name==='open_web_source');
+            const nativeReader = localReader && !workspaceTextTools;
+            // Keep the exact, turn-bound registry for validation (including
+            // older receipts). Local decoders only need one simple
+            // selector to open the first result, then URLs for deeper reads.
+            const pageChoices = localReader && offeredWebSnapshot && !/https?:\/\//iu.test(run.goal) &&
+                !offeredWebSnapshot.sources.some(source=>source.retrieval==='page')
+                ? availableWebSources(offeredWebSnapshot,unavailablePages) : [];
+            const tools: ToolDefinition[] = localReader && !repairEmptyWebCall
+                ? registry.map(tool=>tool.name==='open_web_source' ? singlePageSelector(pageChoices,nativeReader,snapshots,unavailablePages) : tool) : registry;
             if (round === 0 && workspaceTools.length && !tools.length) {
                 this.emit(run, 'capability.text_only', 'Questo passaggio utilizza il contesto testuale: la route non dichiara supporto tool.', { routeId: route.id }, task.id);
             }
@@ -964,7 +977,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     // After a tool result the chat has the longer task deadline. Keep
                     // the isolated provider turn from expiring on the short text timer.
                     const toolContinuation = isChat && workspaceTextTools && task.actions?.some(action=>action.status==='succeeded');
-                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route) },
+                    const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route),
+                        ...(nativeReader && (pageChoices.length>0 || repairEmptyWebCall) && provider.kind==='openai-compatible' && {parallelToolCalls:false}) },
                         secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, timeoutMs: toolContinuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs,
                         onProtocolObservation:observation=>{
                             protocolOutputTokens=observation.usage?.outputTokens;
@@ -1143,7 +1157,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let preparedActions: PreparedAction[];
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
-                preparedActions = prepareActionBatch(reply.calls, tools, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
+                preparedActions = prepareActionBatch(reply.calls, registry, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
             } catch (error) {
                 const code = error instanceof ActionValidationError || error instanceof AppError ? error.code : undefined;
                 const webFailure = code==='ACTION_ARGUMENTS_INVALID' ? webRecovery.reject(error instanceof ActionValidationError
@@ -1170,15 +1184,19 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (code === 'ACTION_ARGUMENTS_INVALID' && trySynthesis(round,receipts)) continue;
                     throw error;
                 }
-                repairEmptyWebCall = localToolProtocol(provider) && reply.calls.every(call => {
+                repairEmptyWebCall = localReader && webFailure?.name==='open_web_source' && reply.calls.some(call => {
                     const args = canonicalToolArguments(call.arguments);
                     return call.name === 'open_web_source' && args && Object.keys(args).length === 0;
                 });
-                if (webFailure) messages.push({role:'system',content:webRecovery.feedback(webFailure.name,offeredWebSnapshot,repairEmptyWebCall)});
+                if (webFailure) messages.push({role:'system',content:webRecovery.feedback(webFailure.name,offeredWebSnapshot,repairEmptyWebCall,unavailablePages)});
                 invalidActionRounds++;
                 this.emit(run,'tool.arguments_retry',webFailure?.count===2
                     ? 'Dopo due proposte non valide, '+webFailure.name+' non è più disponibile per questo turno.'
                     : 'Argomenti rifiutati prima dell’esecuzione. Il modello corregge la proposta.',{round},task.id);
+                // Once the only reader has been suppressed, another long local
+                // inference cannot turn a failed document into a verified read.
+                if (localReader && unavailablePages.size && webRecovery.suppressed('open_web_source') && needsWebPage())
+                    assertWebObservation();
                 continue;
             }
             repairEmptyWebCall = false;
@@ -1232,9 +1250,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     round+1<maximumRounds && run.budget.callsUsed<run.budget.maxModelCalls) {
                     webCompletionRepaired=true;
                     output='';
-                    const sources=turnWebSourceSnapshots(this.store,run).map(item=>({evidenceId:item.evidenceId,
-                        sources:item.sources.map((_source,index)=>index+1)}));
-                    messages.push({role:'system',content:'WEB PAGE READ NOT OBSERVED. Public index results discover candidate sources; they do not complete web research. This turn requires a page-read receipt before its final answer. A search snippet, prose or a proposed call is not a read. Use open_web_source with a public URL or a source and its exact observed evidenceId. Never substitute a run ID. Current source receipts: '+JSON.stringify(sources)});
+                    const sources=snapshots.map(item=>({evidenceId:item.evidenceId,
+                        sources:availableWebSources(item,unavailablePages)})).filter(item=>item.sources.length);
+                    messages.push({role:'system',content:'WEB PAGE READ NOT OBSERVED. Public index results discover candidate sources; they do not complete web research. This turn requires a page-read receipt before its final answer. A search snippet, prose or a proposed call is not a read. Use open_web_source with the offered selector. For the current list use only its original source number if offered. Use a public URL when url is required. Never substitute a run ID. Current source receipts: '+JSON.stringify(sources)});
                     this.emit(run,'task.web_completion_retry','Nessuna pagina letta: il modello deve consultare una fonte verificabile.',{},task.id);
                     continue;
                 }
@@ -1299,7 +1317,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const content = await openTurnSource.call(this, run, task, call.arguments, signal,preparedAction.provenance,()=>{
                         assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di consultazione web revocato.');
-                    },{current:offeredWebSnapshot}, publicUpdate);
+                    },{current:offeredWebSnapshot,unavailable:localReader ? unavailablePages : undefined}, publicUpdate);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }

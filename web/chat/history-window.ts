@@ -52,13 +52,24 @@ export class MessageHistory {
   forget(id: string): void { this.previous.delete(id); this.failures.delete(id); }
   clear(): void { this.generation++; this.previous.clear(); this.failures.clear(); this.pending.clear(); }
 
-  async read(chat: Conversation): Promise<Conversation | undefined> {
+  async read(chat: Conversation, latest?: Promise<Conversation | undefined>): Promise<Conversation | undefined> {
     if (!chat.messageWindow?.before) return this.context.current(chat.id);
     const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
     const key = `${generation}/${chat.id}/${revision}/${before}`;
     const pending = this.pending.get(key); if (pending) return pending;
-    const work = this.api.request<Conversation>('GET', `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then(page => {
+    const readCursor = () => this.api.request<Conversation>('GET', `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`);
+    const request = latest ? latest.then(page => {
       if (generation !== this.generation) return;
+      // Admission, a rewrite or a second window can advance the transcript
+      // between the two reads. Never combine different snapshots.
+      if (page?.id === chat.id && page.ownerId === chat.ownerId && page.projectId === chat.projectId &&
+          page.updatedAt === chat.updatedAt && (page.historyRevision ?? 0) === revision &&
+          page.messageWindow?.total === before) return page;
+      return readCursor();
+    }) : readCursor();
+    const work = request.then(page => {
+      if (generation !== this.generation) return;
+      if (!page) throw new Error(this.context.invalid());
       const current = this.context.current(chat.id);
       if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
       if ((current.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current;

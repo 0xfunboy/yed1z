@@ -1224,7 +1224,14 @@ export class ControlRoom {
 
 
   private threadLimit=24;
-  private async refreshThreads():Promise<void>{await this.loading; if(!this.disposed) await this.refresh();}
+  private async refreshThreads(acceptedThread?: string): Promise<void> {
+    const epoch = this.identityEpoch;
+    if (this.loading) await this.loading;
+    if (this.disposed || epoch !== this.identityEpoch) return;
+    // The fresh snapshot also covers events that arrived before admission.
+    if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
+    await this.refresh(false, undefined, acceptedThread);
+  }
   private get bootstrapPath(): string {
     if (!this.api.windowedHistory) return '/api/bootstrap';
     const params=new URLSearchParams({threads:'index',limit:String(this.threadLimit)});
@@ -1232,13 +1239,18 @@ export class ControlRoom {
     if (selected && /^[a-zA-Z0-9_-]{1,200}$/.test(selected)) params.set('selected',selected);
     return '/api/bootstrap?'+params;
   }
-  async refresh(initial = false, loginUserId?: string): Promise<void> {
+  async refresh(initial = false, loginUserId?: string, acceptedThread?: string): Promise<void> {
     if (this.disposed) return;
     if (this.loading) return this.loading;
     const epoch = this.identityEpoch;
     const appearanceRevision = this.appearanceRevision;
     this.loading = (async () => {
       try {
+        // A newly accepted turn changes the last page. Fetch it alongside the
+        // index, but only adopt it after checking the new authorized snapshot.
+        const latest = this.api.windowedHistory && acceptedThread && acceptedThread === this.conversationId
+          ? this.api.request<Conversation>('GET', '/api/conversations/' + encodeURIComponent(acceptedThread) + '/window').catch(() => undefined)
+          : undefined;
         const data = await this.api.request<Bootstrap>('GET', this.bootstrapPath);
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (loginUserId && data.user.id !== loginUserId) throw new Error('La sessione non corrisponde alla chiave inserita. Accedi di nuovo.');
@@ -1363,7 +1375,9 @@ export class ControlRoom {
         if (removedSelection && !lostToolChat && !lostSelection) this.restoreAfterRemoval(removedSelection);
         else this.chooseConversation();
         const selectedChat=this.conversation;
-        if(selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(()=>{});
+        if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) {
+          await this.readPage(selectedChat, selectedChat.id === acceptedThread ? latest : undefined).catch(() => {});
+        }
         if(this.disposed || epoch!==this.identityEpoch)return;
         if (!this.choosingHome && (previousUser !== data.user.id || (previousDraft !== this.routingKey && !removedSelection))) this.restoreDraft();
         if (this.selectedAttachments.length && !this.sending) {
@@ -2978,8 +2992,8 @@ export class ControlRoom {
     restoreFocus();
   }
 
-  private async readPage(chat: Conversation): Promise<void> {
-    const current = await this.messageHistory.read(chat);
+  private async readPage(chat: Conversation, latest?: Promise<Conversation | undefined>): Promise<void> {
+    const current = await this.messageHistory.read(chat, latest);
     if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
   }
   private async expandChat(chat: Conversation): Promise<void> {
@@ -3569,7 +3583,13 @@ export class ControlRoom {
     const service = intent.kind === 'service';
     const sendButton = this.q<HTMLButtonElement>('#send');
     const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
-    const title = enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
+    const title = this.sending ? (this.english ? 'Sending…' : 'Invio in corso…')
+      : enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
+    if (sendButton.hasAttribute('aria-busy') !== this.sending) {
+      if (this.sending) sendButton.setAttribute('aria-busy', 'true');
+      else sendButton.removeAttribute('aria-busy');
+      sendButton.replaceChildren(this.icon(this.sending ? 'refresh' : 'up'));
+    }
     if (sendButton.title !== title) {
       sendButton.title = title;
       sendButton.setAttribute('aria-label', title);
@@ -8859,7 +8879,9 @@ export class ControlRoom {
       if (!originalThread && thread && sentDraft.reasoningEffort !== undefined) {
         this.drafts.set(projectId+'/'+thread, { ...sentDraft, text: '', attachmentIds: [] });
       }
-      await this.draftSync?.consume(draftKey, sentDraft);
+      // Delivery is confirmed. A slow draft write must not delay the first
+      // visible reply or leave Stop disabled. DraftSync serializes per key.
+      void this.draftSync?.consume(draftKey, sentDraft);
       submission?.clear();
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (viewing()) {
@@ -8868,7 +8890,7 @@ export class ControlRoom {
         if (steer) this.toast(this.t('Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare.'));
         this.savePosition();
       }
-      await this.refresh();
+      await this.refreshThreads(run && viewing() ? thread : undefined);
     } catch (error) {
       if (epoch === this.identityEpoch) {
         if (error instanceof ApiError && error.code === 'WORKSPACE_CHANGED') await this.refresh();

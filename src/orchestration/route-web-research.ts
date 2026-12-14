@@ -143,8 +143,8 @@ export function observedWebCompletion(store:Store,run:Run) {
     return {sourcesObserved,pageObserved,nativeSearchObserved};
 }
 
-function availableWebSources(research?:WebResearch):number[] {
-    return research?.sources.flatMap((source,index) => index<maximumObservedSources && canOpenWebSource(source.url) ? [index+1] : []) ?? [];
+export function availableWebSources(research?:WebResearch, unavailable?:ReadonlySet<string>):number[] {
+    return research?.sources.flatMap((source,index) => index<maximumObservedSources && !unavailable?.has(source.url) && canOpenWebSource(source.url) ? [index+1] : []) ?? [];
 }
 
 /** One correction per tool, scoped to the same turn (or the same mission task).
@@ -163,10 +163,10 @@ export function webArgumentRecovery(receipts:readonly Evidence[]) {
         failures.set(name,count);
         return {name,count};
     };
-    const feedback=(name:string,current?:WebResearch,strict=false)=>{
+    const feedback=(name:string,current?:WebResearch,strict=false,unavailable?:ReadonlySet<string>)=>{
         if (suppressed(name)) return name+' is unavailable for the rest of this turn after repeated invalid arguments. Do not retry it. Continue independent work using only the remaining authorized tools. Report missing web evidence and base your answer only on successful observations.';
         if (name==='search_web') return 'search_web rejected the arguments. If needed, send one JSON object with only query, a concise public search phrase. Never send private paths, credentials or workspace content.';
-        const indices=availableWebSources(current);
+        const indices=availableWebSources(current,unavailable);
         const url='the "url" field containing a public HTTPS URL';
         const selector=indices.length ? 'the "source" field containing a number from '+JSON.stringify(indices)+(strict ? '' : ' or '+url) : url;
         return 'open_web_source rejected the arguments. If a page read is required, send one JSON object with only '+selector+'. Never send credentials or private data. For server diagnostics use the offered server tools if available and report missing web evidence.';
@@ -174,27 +174,20 @@ export function webArgumentRecovery(receipts:readonly Evidence[]) {
     return {failures,suppressed,reject,feedback};
 }
 
-export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[], repairEmptyCall=false): ToolDefinition[] {
+export function webSourceTool(currentEvidenceId: string | undefined,observations:readonly WebResearch[]=[], repairEmptyCall=false,
+    unavailable?:ReadonlySet<string>): ToolDefinition[] {
     const snapshots=new Map(observations.filter(item=>item.evidenceId).map(item=>[item.evidenceId!,item]));
     const research=currentEvidenceId ? snapshots.get(currentEvidenceId) : undefined;
-    const available = availableWebSources(research);
+    const available = availableWebSources(research,unavailable);
     // Some local templates ignore anyOf and repeatedly propose {}. On a
     // correction round, offer one strict selector bound to this turn. Never
     // execute an implicit first result or infer a URL from a failed call.
-    if (repairEmptyCall) return [{
-        name: 'open_web_source',
-        description: available.length
-            ? 'Choose one relevant source from the current search. Send only its numeric source index. Never send an empty object.'
-            : 'Provide one complete public HTTPS URL to read. Never send private data or credentials.',
-        parameters: available.length
-            ? {type:'object',properties:{source:{type:'integer',enum:available}},required:['source'],additionalProperties:false}
-            : {type:'object',properties:{url:{type:'string',minLength:1,maxLength:2000}},required:['url'],additionalProperties:false}
-    }];
+    if (repairEmptyCall) return [singlePageSelector(available)];
     const receiptBranches=[...snapshots].flatMap(([evidenceId,item])=>{
-        const source=availableWebSources(item);
+        const source=availableWebSources(item,unavailable);
         return source.length ? [{required:['source','evidenceId'],properties:{evidenceId:{const:evidenceId},source:{enum:source}},not:{required:['url']}}] : [];
     });
-    return [{ name:'open_web_source', description:'Read a public HTTPS document using its URL, or a numbered source with its evidenceId. Supports static pages, text PDF and isolated JavaScript rendering when available. render auto tries static extraction first; use javascript for content that requires rendering, or static to prohibit scripts. Returned links can be opened as URLs. Use query to locate a public topic or startLine to continue at readWindow.nextLine. The result is a bounded excerpt; inspect document and readWindow for the observed method and coverage. Never send credentials, private paths or workspace contents.',
+    return [{ name:'open_web_source', description:'Read one public HTTPS document. For the current results send just the numeric source. For an older list include its exact evidenceId. For a direct public link send url instead. Supports static pages, text PDF and isolated JavaScript rendering when available. render auto tries static extraction first; use javascript for content that requires rendering, or static to prohibit scripts. Returned links can be opened as URLs. Use query to locate a public topic or startLine to continue at readWindow.nextLine. The result is a bounded excerpt; inspect document and readWindow for the observed method and coverage. Never send credentials, private paths or workspace contents.',
         parameters:{type:'object',properties:{
             source:{type:'integer',minimum:1,maximum:maximumObservedSources}, evidenceId:{type:'string',minLength:1,maxLength:120},
             url:{type:'string',minLength:1,maxLength:2000}, query:{type:'string',minLength:2,maxLength:webSearchQueryLimit},
@@ -204,6 +197,35 @@ export function webSourceTool(currentEvidenceId: string | undefined,observations
             ...(available.length ? [{required:['source'],properties:{source:{enum:available}},not:{anyOf:[{required:['url']},{required:['evidenceId']}]}}] : []),
             {required:['url'],not:{anyOf:[{required:['source']},{required:['evidenceId']}]}}
         ]} }];
+}
+
+// Some local templates discard anyOf, making an empty object look valid.
+// Keep a single required selector on the native wire. A full URL also
+// supports links from a previous page and further windows of a document.
+export function singlePageSelector(choices: number[], native = false, snapshots:readonly WebResearch[]=[], unavailable?:ReadonlySet<string>): ToolDefinition {
+    if (choices.length) {
+        // Keep older numbered lists addressable without an anyOf grammar on
+        // native engines. The registry checks each exact ID + ordinal pair.
+        const receipts = native ? snapshots.filter(item=>item.evidenceId && availableWebSources(item,unavailable).length) : [];
+        const indices = new Set(choices);
+        for (const item of receipts) for (const index of availableWebSources(item,unavailable)) indices.add(index);
+        return {
+            name:'open_web_source',
+            description:'Choose one relevant source from the current search. Send only its numeric source index. Never send an empty object.' +
+                (receipts.length ? ' Include the exact evidenceId only when referring to an older list.' : ''),
+            parameters:{type:'object',properties:{source:{type:'integer',enum:[...indices]},
+                ...(receipts.length && {evidenceId:{type:'string',enum:receipts.map(item=>item.evidenceId)}})},
+                required:['source'],additionalProperties:false}
+        };
+    }
+    return {
+        name:'open_web_source',
+        description:'Read one public HTTPS document. Send its full public url. Never send credentials, private paths or workspace contents.',
+        parameters:{type:'object',properties:{url:{type:'string',minLength:1,maxLength:2000},...(native && {
+            query:{type:'string',minLength:2,maxLength:webSearchQueryLimit},
+            startLine:{type:'integer',minimum:1,maximum:262144}, render:{type:'string',enum:['auto','static','javascript']}
+        })},required:['url'],additionalProperties:false}
+    };
 }
 
 export const searchWebTool: ToolDefinition = {
@@ -265,7 +287,7 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
 }
 
 export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void,
-    binding?:{current:WebResearch|undefined}, publicUpdate?:string) {
+    binding?:{current:WebResearch|undefined;unavailable?:Set<string>}, publicUpdate?:string) {
     const parsed = canonicalToolArguments(args);
     const direct = typeof parsed?.url === 'string';
     // Source-only compatibility binds to the list offered to this model call,
@@ -333,7 +355,19 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
         output = JSON.stringify({source:number,...received});
         action.status = 'succeeded';
     } catch (error) {
-        output = JSON.stringify({ok:false,source:typeof number==='number' ? number : undefined,error:safeError(error),code:(error as {code?:string})?.code});
+        // A failed download is not an argument error. Keep its receipt, then
+        // let the model choose a different, still-authorized page. Never
+        // substitute a URL or turn a search snippet into a page observation.
+        let alternatives:number[]|undefined;
+        if (binding?.unavailable && requestedUrl && error instanceof AppError &&
+            ['WEB_SOURCE_UNAVAILABLE','WEB_SOURCE_PDF'].includes(error.code)) {
+            binding.unavailable.add(requestedUrl);
+            alternatives=availableWebSources(binding.current,binding.unavailable);
+        }
+        output = JSON.stringify({ok:false,source:typeof number==='number' ? number : undefined,error:safeError(error),code:(error as {code?:string})?.code,
+            ...(alternatives && {availableSources:alternatives,next:alternatives.length
+                ? 'Select one other relevant current result by its numeric source alone, or refine the search. Do not retry this page.'
+                : 'No other current result is available. Refine the public search or provide another public HTTPS URL.'})});
         action.status = signal.aborted ? 'cancelled' : 'failed';
         observed = undefined;
         if (!(error instanceof AppError) || !/^WEB_(SOURCE|SEARCH|BROWSER)_/.test(error.code)) failure=error;

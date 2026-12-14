@@ -13,7 +13,7 @@ import { publicDocumentTransport } from '../src/public-web-fetch.ts';
 test('a selected local model binds numbered public sources to the current turn', async t => {
     const root = await mkdtemp(path.join(tmpdir(), 'yed1z-local-web-'));
     t.after(() => rm(root,{recursive:true,force:true}));
-    const inputs: {model:string;tools?:{function:{name:string;parameters:{anyOf?:({properties?:{source:{enum:number[]}}})[];properties:{source:{maximum:number}}}}}[];messages:{role:string;content:string;tool_call_id?:string}[]}[] = [];
+    const inputs: {model:string;parallel_tool_calls?:boolean;tools?:{function:{name:string;parameters:{anyOf?:unknown;required?:string[];properties:{source?:{enum:number[]}}}}}[];messages:{role:string;content:string;tool_call_id?:string}[]}[] = [];
     const marker = 'public-readme-proof-4317';
     const readme = 'https://api.github.com/repos/example/public-repo/readme';
     const repository = 'https://github.com/example/public-repo';
@@ -26,7 +26,7 @@ test('a selected local model binds numbered public sources to the current turn',
         const request: typeof inputs[number] = JSON.parse(body);
         inputs.push(request);
         const evidence = request.messages.findLast(message => message.role === 'tool');
-        const requestSource = !evidence && request.tools?.some(tool => tool.function.name === 'open_web_source' && tool.function.parameters.anyOf?.some(branch=>branch.properties?.source.enum?.includes(1)));
+        const requestSource = !evidence && request.tools?.some(tool => tool.function.name === 'open_web_source' && tool.function.parameters.properties.source?.enum.includes(1));
         const message = requestSource ? {role:'assistant',content:null,tool_calls:[{id:'call_read_source',type:'function',
             function:{name:'open_web_source',arguments:JSON.stringify({source:invalid ? 2 : 1})}}]} :
             {role:'assistant',content:evidence?.content.includes(marker) ? 'Read '+marker : 'Hello'};
@@ -81,7 +81,11 @@ test('a selected local model binds numbered public sources to the current turn',
     assert.deepEqual(inputs.map(request => request.model),['reader','reader']);
     assert.deepEqual(inputs[0].tools?.map(tool=>tool.function.name),['search_web','open_web_source']);
     const sourceTool=inputs[0].tools.find(tool=>tool.function.name==='open_web_source')!;
-    assert.deepEqual(sourceTool.function.parameters.anyOf?.[1]?.properties?.source.enum,[1]);
+    assert.equal(inputs[0].parallel_tool_calls,false);
+    assert.deepEqual(sourceTool.function.parameters.required,['source']);
+    assert.equal(sourceTool.function.parameters.anyOf,undefined);
+    assert.deepEqual(sourceTool.function.parameters.properties.source?.enum,[1]);
+    assert.deepEqual(inputs[1].tools?.find(tool=>tool.function.name==='open_web_source')?.function.parameters.required,['url']);
     const toolOutput = JSON.parse(inputs[1].messages.find(message=>message.tool_call_id==='call_read_source')!.content);
     assert.equal(toolOutput.source,1);
     assert.equal(toolOutput.url,repository+'#readme');
