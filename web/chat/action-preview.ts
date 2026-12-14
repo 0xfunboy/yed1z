@@ -2,6 +2,7 @@ import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
 import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { describeAction } from './action-description.ts';
+import { actionOutcome } from './action-outcome.ts';
 
 type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
     copyText?(text: string): Promise<void>;
@@ -34,6 +35,15 @@ const toolNames = new Map<string, [string,string]>([
     ['cancel_task',['Annullamento attività','Task cancellation']], ['imageView',['Anteprima immagine','Image preview']],
 ]);
 
+function outcomeBox(ui: Controls, value: string, command = false) {
+    const en = ui.document.documentElement.lang === 'en';
+    const box = ui.el('div','trace-result');
+    const label = command ? (en ? 'Execution' : 'Esecuzione') : (en ? 'Result' : 'Risultato');
+    box.append(ui.el('span','trace-result-label',label),
+        ui.el('span',command ? 'progress-outcome trace-command-meta' : 'progress-outcome',displayText(value)));
+    return box;
+}
+
 function field(ui: Controls, row: HTMLElement, label: string, value: string, output: boolean) {
     const text = displayText(value);
     const bar = ui.el('div','trace-field');
@@ -65,7 +75,7 @@ export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: stri
     const metadata = [source,receipt.cwd,interrupted,
         receipt.nativeStopConfirmed && (en ? 'Process stopped' : 'Processo terminato'),
         typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
-    if (metadata) row.append(ui.el('small', 'trace-command-meta', displayText(metadata)));
+    if (metadata) row.append(outcomeBox(ui,metadata,true));
     field(ui, row, en ? 'Command' : 'Comando', receipt.command, false);
     result(ui, row, receipt.output, receipt.outputTruncated, waiting);
     return row;
@@ -157,17 +167,20 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         if (card.childElementCount > 1) return;
         const body = ui.el('div','trace-tool-body');
         card.append(body);
+        const outcome = actionOutcome(action,!!scope.liveStatus,en,info);
         const render = (terminal?: TerminalReceipt, output?: string, truncated = false, proof?: Evidence, source = '') => {
             body.replaceChildren();
+            // Terminal receipts already include the exit status and interruption in their metadata.
+            if (!listing && terminal?.command) {
+                setPreview(terminal.command);
+                body.append(terminalRow(terminal,ui,source,waiting));
+                return;
+            }
+            if (outcome) body.append(outcomeBox(ui,outcome));
             if (listing && terminal) {
                 if (terminal.cwd) body.append(ui.el('small','trace-command-meta',displayText(terminal.cwd)));
                 field(ui,body,en ? 'Call' : 'Chiamata',listing,false);
                 result(ui,body,terminal.output,terminal.outputTruncated,waiting);
-                return;
-            }
-            if (terminal?.command) {
-                setPreview(terminal.command);
-                body.append(terminalRow(terminal,ui,source,waiting));
                 return;
             }
             if (action.proposedCommand) {
@@ -184,8 +197,9 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
             if (output !== undefined) result(ui,body,output,truncated,waiting);
             else if (action.detail && action.detail !== action.title) {
                 field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
-            } else if (state === 'denied') body.append(ui.el('small','fine-print',en ? 'Not executed' : 'Operazione non eseguita'));
-            else if (proof || !(action.evidenceId && scope.runId && ui.readEvidence)) result(ui,body,undefined,false,waiting);
+            } else if (state !== 'denied' && (proof || !(action.evidenceId && scope.runId && ui.readEvidence))) {
+                result(ui,body,undefined,false,waiting);
+            }
         };
         render(action.terminal, action.output, action.outputTruncated);
         const {runId,taskId} = scope, read = ui.readEvidence, id = action.evidenceId;

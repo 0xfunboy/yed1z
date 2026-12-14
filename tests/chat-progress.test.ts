@@ -171,13 +171,20 @@ test('one numbered item binds each call to all public paragraphs, its own outcom
     const [old,read,dir,other] = Array.from(list.children);
     assert.ok(old!.querySelector('.progress-explanation'));
     assert.equal(read!.querySelectorAll('.progress-public > p').length,2);
-    assert.equal(read!.querySelector('.progress-outcome')?.textContent,'Righe 2–8 di 16');
-    assert.equal(dir!.querySelector('.progress-outcome')?.textContent,'0 voci');
+    assert.equal(list.querySelector('.progress-outcome'),null);
     assert.equal(dir!.querySelector('.progress-public p:last-child')?.textContent,'Cerco i moduli.');
     assert.ok(other!.querySelector('.progress-explanation')?.textContent);
     await openAction(read!.querySelector('details')!);
     assert.equal(list.querySelectorAll('.trace-tool-body').length,1);
     assert.equal(list.querySelector('.trace-output')?.textContent,'guida');
+    const fact = 'details.trace-tool[open] .trace-tool-body .trace-result .progress-outcome';
+    assert.equal(read!.querySelector(fact)?.textContent,'Righe 2–8 di 16');
+    assert.equal(dir!.querySelector('.progress-outcome'),null);
+    read!.querySelector('summary')!.click();
+    await openAction(dir!.querySelector('details')!);
+    assert.equal(list.querySelectorAll(fact).length,1);
+    assert.equal(dir!.querySelector(fact)?.textContent,'0 voci');
+    assert.equal(list.querySelector('.progress-record > .progress-outcome'),null);
 });
 
 test('a shortened file preview labels only the disclosed output in live and historical steps', async t => {
@@ -258,7 +265,8 @@ test('observed steps use outcomes and safe labels across local, native and archi
     assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
     assert.equal(panel.textContent!.match(/Output parziale/g)?.length,1);
     assert.equal(actions[1]!.querySelector('.trace-command .fine-print')?.textContent,'Output parziale');
-    assert.match(panel.textContent!,/Operazione non eseguita/);
+    assert.equal(actions[1]!.querySelectorAll('.progress-outcome').length,1);
+    assert.equal(actions[2]!.textContent!.match(/Operazione non eseguita/g)?.length,1);
     assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
 });
 
@@ -381,7 +389,7 @@ test('legacy paths display without runner metadata, preserve empty output and hi
     const task = run.tasks[0]!;
     run.tasks = [task];
     task.actions = [
-        {title:'find_files · defi',evidenceId:'found',kind:'tool',status:'succeeded'},
+        {title:'find_files · defi',evidenceId:'found',kind:'tool',status:'succeeded',observation:{matches:1,partial:true}},
         {title:'list_files · src',kind:'tool',status:'succeeded',output:''},
     ];
     task.reasoningSummary = {source:'codex',text:'Cerco i file.',truncated:false};
@@ -409,6 +417,8 @@ test('legacy paths display without runner metadata, preserve empty output and hi
     assert.equal(actions[0]!.querySelector('.trace-shell')?.textContent,preview.textContent);
     assert.equal(actions[0]!.querySelector('.trace-command-label')?.textContent,'Chiamata parziale');
     assert.equal(panel.querySelector('.trace-output')?.textContent,'src/defi/');
+    assert.equal(actions[0]!.querySelectorAll('.trace-result').length,1);
+    assert.equal(actions[0]!.querySelector('.trace-result .progress-outcome')?.textContent,'1 corrispondenza · parziale');
     assert.match(panel.textContent!,/Nessun output/);
     assert.doesNotMatch(panel.textContent!,/internal123|node12/);
     run.status = 'failed';

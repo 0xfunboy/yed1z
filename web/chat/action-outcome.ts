@@ -24,7 +24,7 @@ function observedResult(observation: NonNullable<ChatMessageAction['observation'
     if (count(entries)) return entries + (entries === 1 ? (en ? ' entry' : ' voce') : (en ? ' entries' : ' voci'));
 }
 
-/** Compact facts for a collapsed step. Never derive counts, successful tests
+/** Verified facts for the expanded action. Never derive counts, successful tests
  * or file changes from a proposal, arbitrary output text or a partial preview. */
 export function actionOutcome(action: ChatMessageAction, live: boolean, en: boolean,
     info = describeAction(action, live)): string | undefined {

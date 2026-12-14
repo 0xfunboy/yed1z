@@ -1,5 +1,4 @@
 import { actionPreview, terminalRow } from './action-preview.ts';
-import { actionOutcome } from './action-outcome.ts';
 import { actionExplanation, describeAction } from './action-description.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
@@ -107,8 +106,6 @@ function stepList(ui: Controls, progress: Progress) {
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
         const entry = ui.el('div','progress-record');
         entry.append(actionPreview(ui,action,progress,ordinal,info));
-        const outcome = actionOutcome(action,live,en,info);
-        if (outcome) entry.append(ui.el('small','progress-outcome',outcome));
         group.append(entry);
     }
     remaining();

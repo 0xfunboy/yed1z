@@ -296,7 +296,7 @@ async function closedActions(panel:any, expected:number) {
     const actions = panel.locator('details.trace-tool');
     await actions.nth(expected-1).locator('summary.trace-tool-header').waitFor();
     assert.equal(await actions.count(),expected);
-    assert.equal(await panel.locator('details.trace-tool[open], .trace-tool-body').count(),0);
+    assert.equal(await panel.locator('details.trace-tool[open], .trace-tool-body, .progress-outcome').count(),0);
     const headers = panel.locator('details.trace-tool > summary.trace-tool-header');
     assert.equal(await headers.count(),expected);
     assert.ok(await headers.evaluateAll((elements:HTMLElement[]) => elements.every(header => {
@@ -2054,7 +2054,8 @@ try {
             const paragraphs = ['Cerco il file di avvio.', 'Parto dalla cartella dei sorgenti.'];
             const first = paragraphs.join('\n\n'), second = 'Controllo la versione di Node.js.';
             const text = first + '\n\n' + second;
-            const list = {title:'list_files',invocation:'list_files(directory="src")',output:'src/app.ts\nsrc/config.ts',observation:{entries:2}};
+            const files = ['src/app.ts','src/config.ts',...Array.from({length:36},(_,i)=>'src/modulo-'+i+'.ts')];
+            const list = {title:'list_files',invocation:'list_files(directory="src")',output:files.join('\n'),observation:{entries:files.length,partial:true}};
             const find = {title:'find_files',invocation:'find_files(query="app", directory="src")',output:'src/app.ts'};
             const png = await ui.evaluate((version:string) => {
                 const canvas = document.createElement('canvas');
@@ -2136,11 +2137,6 @@ try {
                 assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row => [
                     row.querySelector('.progress-step')?.textContent, row.querySelector('.trace-tool-preview')?.textContent,
                 ])), [[paragraphs.join(''),list.invocation],[explanation,find.invocation],[second,terminal.command]]);
-                // Receipts remain visible alongside the relevant action, without opening its full output.
-                const outcomes = items.locator('.progress-record > details.trace-tool + .progress-outcome:visible');
-                assert.equal(await outcomes.count(),2);
-                assert.match(await items.first().locator('.progress-outcome').innerText(),/\b2 voci\b/);
-                assert.match(await items.last().locator('.progress-outcome').innerText(),/\b0\b/);
                 await panel.scrollIntoViewIfNeeded();
                 await layout(ui,'chat-output-'+width);
                 for (const [index,expected] of [list.output,find.output,terminal.output].entries()) {
@@ -2151,9 +2147,16 @@ try {
                     assert.equal(await action.locator('.trace-output').textContent(),expected);
                     assert.equal(await action.locator('.trace-shell').textContent(),await heading.locator('.trace-tool-preview').textContent());
                     assert.equal(await panel.locator('details.trace-tool[open]').count(),1);
+                    if (index===0) {
+                        assert.equal(await items.locator('.progress-outcome:visible').count(),1);
+                        const box = action.locator('.trace-tool-body .progress-outcome:visible');
+                        assert.match(await box.innerText(),/38 voci · parziale/);
+                        await box.scrollIntoViewIfNeeded();
+                        await layout(ui,'chat-list-outcome-'+width);
+                    }
                     if (index!==2) {
                         await heading.press('Enter');
-                        assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                        assert.equal(await panel.locator('.trace-output:visible,.progress-outcome:visible').count(),0);
                     }
                 }
                 assert.match(await panel.locator('.trace-command-meta').innerText(),/exit 0/);
@@ -2169,7 +2172,7 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,publicSteps:2,sharedOffsetExplanations:1,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
-                uniformSteps:{groupedParagraphs:paragraphs.length,terminalExit:terminal.exitCode,entries:list.observation.entries},
+                uniformSteps:{groupedParagraphs:paragraphs.length,terminalExit:terminal.exitCode,entries:list.observation.entries,partialListOnlyInOpenAction:true},
                 outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true,actionsInitiallyClosed:true,keyboardToggle:true};
         } finally {
             await context.clearPermissions();
@@ -2192,7 +2195,7 @@ try {
                     progressOffset:summarized ? progress(index+1).length : 0,
                     invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
                     outputTruncated:index===count,
-                    observation:index===selected && !running ? {firstLine:1,lastLine:2,totalLines:7} : undefined,
+                    observation:index===selected && !running ? {firstLine:1,lastLine:89,totalLines:89} : undefined,
                 });
                 const chat:Conversation = {id:conversationId,projectId:project.id,ownerId:user.id,
                     title:'Controllo dei moduli',createdAt:now(),updatedAt:now(),messages:[
@@ -2233,9 +2236,8 @@ try {
                     assert.equal(await items.locator(':scope > .progress-step').count(),size);
                     assert.equal(await items.locator(':scope > .progress-explanation').count(),summarized ? 0 : size);
                     assert.equal(await items.locator(':scope > .progress-public').count(),summarized ? size : 0);
-                    const outcome = items.nth(selected).locator('.progress-record > .progress-outcome');
-                    if (size===count) assert.equal(await outcome.count(),0);
-                    else assert.match(await outcome.innerText(),/\b7\b/);
+                    assert.equal(await items.locator('.progress-record > .progress-outcome').count(),0);
+                    if (size===count) assert.equal(await items.locator('.progress-outcome').count(),0);
                     const texts: string[] = await items.locator(':scope > .progress-step + .progress-record').evaluateAll((records:HTMLElement[]) =>
                         records.map(record => {
                             const step = record.previousElementSibling as HTMLElement;
@@ -2269,6 +2271,10 @@ try {
                     assert.equal(await panel.locator('.trace-tool-body').count(),1);
                     assert.equal(await target.locator('.trace-shell').textContent(),actions[selected].invocation);
                     assert.equal(await target.locator('.trace-output').textContent(),actions[selected].output);
+                    assert.equal(await panel.locator('.progress-outcome:visible').count(),1);
+                    const box = target.locator('.trace-tool-body .progress-outcome:visible');
+                    assert.ok((await box.innerText()).includes(language==='en' ? 'Lines 1–89 of 89' : 'Righe 1–89 di 89'));
+                    assert.ok(await box.evaluate((node:HTMLElement)=>node.scrollWidth<=node.clientWidth+1));
                 };
                 await header.scrollIntoViewIfNeeded();
                 await header.press('Enter');
@@ -2310,7 +2316,7 @@ try {
                 await target.scrollIntoViewIfNeeded();
                 await layout(ui,screenshot+'-'+width);
                 await header.press('Enter');
-                assert.equal(await panel.locator('.trace-output:visible').count(),0);
+                assert.equal(await panel.locator('.trace-output:visible,.progress-outcome:visible').count(),0);
                 await checkPartial(false);
                 const partialHeader = rows.nth(count).locator('summary.trace-tool-header');
                 await partialHeader.press('Enter');
@@ -2321,8 +2327,8 @@ try {
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
-                partialOutputOnlyInOpenAction:['it','en'],
-                explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:7,
+                partialOutputOnlyInOpenAction:['it','en'],outcomeOnlyInOpenAction:['it','en'],
+                explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:89,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
         } finally {
