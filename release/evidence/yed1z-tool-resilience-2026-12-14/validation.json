@@ -118,5 +118,469 @@
     "partialOnlyInOpenAction": true,
     "publicNoteLength": 257,
     "publicNoteParagraphs": 2
+  },
+  "ci": {
+    "status": "success",
+    "commit": "fc000e11dfac1fc19d21fbe49394ebb7cb154060",
+    "observedAt": "2026-12-14T16:44:26+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49335951016"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 151817698562,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 151817698792,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 151817699292,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T16:32:35+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "publicHealthDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "apiHealthDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "inferenceHealthDigest": "f2c3e9164a6a53530bab5596aa151f2fa123ec9ec859362d12a9174f25380f68",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T16:44:26+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T16:32:36+00:00",
+    "vsixSha256": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "toolChecksDuringDevelopment": {
+    "localNodesAfterRelease": {
+      "observedAt": "2026-12-14T16:38:24.882Z",
+      "healthy": 2,
+      "uncertain": 0,
+      "quarantined": 0
+    },
+    "scope": "Development integration checks on isolated synthetic workspaces using live selected routes. One completed observation per successful route across iterations. No production chat was replayed. Some observations predate final changes, including three CUDA checks. No long-session stress claim.",
+    "criteria": "Single-file literal search for a random function in a TypeScript file, web search on Godot with page retrieval, marker in the final reply. The two GLM probes used small prompts, one allowed tool per step, the GitHub README and condensed evidence.",
+    "catalogueMatch": {
+      "enabledChat": 30,
+      "enabledEmbedding": 1,
+      "comparedToActiveCatalogue": true
+    },
+    "cloud": [
+      {
+        "provider": "antigravity",
+        "model": "claude-opus-5-5",
+        "startedAt": "2026-12-14T16:17:26.503Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "claude-sonnet-5-5",
+        "startedAt": "2026-12-14T16:21:59.312Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-carbon",
+        "startedAt": "2026-12-14T16:34:33.790Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "startedAt": "2026-12-14T16:16:57.438Z",
+        "web": "Antigravity",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-4-neon",
+        "startedAt": "2026-12-14T16:33:49.601Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator",
+        "startedAt": "2026-12-14T16:39:54.651Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator-argon",
+        "startedAt": "2026-12-14T16:35:23.563Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "antigravity",
+        "model": "gemini-pro-orchestrator-neon",
+        "startedAt": "2026-12-14T16:37:28.456Z",
+        "web": "Antigravity",
+        "opened": 2,
+        "complete": true
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-fable-5-2[1m]",
+        "startedAt": "2026-12-14T16:30:10.340Z",
+        "complete": false,
+        "reason": "provider limit"
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-haiku-5-5",
+        "startedAt": "2026-12-14T16:17:31.792Z",
+        "web": "Claude Code",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-opus-5-5",
+        "startedAt": "2026-12-14T16:16:57.497Z",
+        "web": "DuckDuckGo",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "claude-cli",
+        "model": "claude-sonnet-5-5",
+        "startedAt": "2026-12-14T16:17:55.480Z",
+        "web": "DuckDuckGo",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-luna",
+        "startedAt": "2026-12-14T16:29:33.966Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-sol",
+        "startedAt": "2026-12-14T16:27:57.322Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-5.6-terra",
+        "startedAt": "2026-12-14T16:28:28.140Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-astra",
+        "startedAt": "2026-12-14T16:26:49.275Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-luna",
+        "startedAt": "2026-12-14T16:31:02.667Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6-sol",
+        "startedAt": "2026-12-14T16:31:33.496Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "startedAt": "2026-12-14T16:25:38.065Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.1-terra",
+        "startedAt": "2026-12-14T16:27:22.707Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-astra",
+        "startedAt": "2026-12-14T16:32:04.708Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "startedAt": "2026-12-14T16:26:12.985Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.3-astra",
+        "startedAt": "2026-12-14T16:30:23.174Z",
+        "web": "Codex",
+        "opened": 1,
+        "complete": true
+      }
+    ],
+    "local": [
+      {
+        "runtime": "cuda",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "observedAt": "2026-12-14T16:16:49.555Z",
+        "intermediateSourcesDetected": true,
+        "web": "DuckDuckGo",
+        "compact": false,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      },
+      {
+        "runtime": "strix",
+        "model": "qwen38-uncensored-gufo",
+        "observedAt": "2026-12-14T16:27:45.488Z",
+        "intermediateSourcesDetected": false,
+        "web": "DuckDuckGo",
+        "compact": false,
+        "opened": 1,
+        "rejectedActions": 2,
+        "complete": true
+      },
+      {
+        "runtime": "strix",
+        "model": "deepseek-v4.1-flash",
+        "observedAt": "2026-12-14T16:26:34.163Z",
+        "intermediateSourcesDetected": false,
+        "web": "DuckDuckGo",
+        "compact": false,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "glm-5.3-flash-abliterated",
+        "observedAt": "2026-12-14T16:27:20.698Z",
+        "intermediateSourcesDetected": false,
+        "web": "GitHub",
+        "compact": true,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "glm-5.3-flash",
+        "observedAt": "2026-12-14T16:26:52.778Z",
+        "intermediateSourcesDetected": false,
+        "web": "GitHub",
+        "compact": true,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "deepseek-v4.1-flash",
+        "observedAt": "2026-12-14T16:18:51.862Z",
+        "intermediateSourcesDetected": true,
+        "web": "DuckDuckGo",
+        "compact": false,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      },
+      {
+        "runtime": "cuda",
+        "model": "qwen3.8-flash-next-iq3_s",
+        "observedAt": "2026-12-14T16:19:37.809Z",
+        "intermediateSourcesDetected": true,
+        "web": "DuckDuckGo",
+        "compact": false,
+        "opened": 1,
+        "rejectedActions": 0,
+        "complete": true
+      }
+    ],
+    "embedding": {
+      "model": "paraphrase-multilingual-MiniLM-L12-v2",
+      "observations": 2,
+      "dimensions": [
+        384,
+        384
+      ],
+      "finite": true,
+      "nonzero": true,
+      "distinct": true,
+      "observedAt": "2026-12-14T16:13:25.698Z"
+    },
+    "operations": "Unexpected GPU host restart during a GLM test, cause unknown. Only the interrupted synthetic operation was reconciled. Fresh short checks passed. Both local runtimes available with no pending, uncertain or quarantined work at postflight.",
+    "ssh": {
+      "realReadOnlyCheck": true,
+      "legacySingleFileFallback": true
+    }
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/fc000e11dfac1fc19d21fbe49394ebb7cb154060/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "425d420ccc44c35e2dade93026367219768301a22937c88ede7731fe45715562",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "phase": "complete",
+    "livePublicSteps": 2,
+    "reopenedSteps": 2,
+    "reloadedSteps": 2,
+    "assetsMatchInstalledVSIX": true,
+    "stepStates": [
+      {
+        "phase": "start",
+        "live": true,
+        "stepCount": 0,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "first",
+        "live": true,
+        "open": true,
+        "stepCount": 1,
+        "visibleSteps": 1,
+        "accessibleSteps": 1,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 1,
+        "panelWidth": 298
+      },
+      {
+        "phase": "live",
+        "live": true,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 0,
+        "statusCount": 1,
+        "listItemCount": 2,
+        "panelWidth": 298
+      },
+      {
+        "phase": "complete",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 298
+      },
+      {
+        "phase": "reopened",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 298
+      },
+      {
+        "phase": "afterReload",
+        "live": false,
+        "open": false,
+        "stepCount": 2,
+        "visibleSteps": 0,
+        "accessibleSteps": 0,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 0,
+        "panelWidth": 297
+      },
+      {
+        "phase": "reloaded",
+        "live": false,
+        "open": true,
+        "stepCount": 2,
+        "visibleSteps": 2,
+        "accessibleSteps": 2,
+        "additionalDescriptions": 23,
+        "statusCount": 0,
+        "listItemCount": 25,
+        "panelWidth": 297
+      }
+    ],
+    "modelCalls": 0,
+    "realDesktopWebview": true,
+    "liveModelProgress": true,
+    "collapsedOnCompletion": true,
+    "separateAnswer": true,
+    "metricsOutsideProgress": true,
+    "privateTextHidden": true,
+    "stepsFitSidebar": true,
+    "reloadWindow": true,
+    "installedPayloadStarted": true,
+    "automaticAfterReload": true,
+    "partialOnlyInOpenAction": true,
+    "publicNoteLength": 257,
+    "publicNoteParagraphs": 2
   }
 }

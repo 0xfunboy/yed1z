@@ -6,6 +6,10 @@ Il candidato `f2c3e9164a6a` dai sorgenti `d8012278885f` ha superato 1657 test, 7
 
 La ricerca nel codice accetta anche un file singolo e non estende la scansione alle cartelle vicine. In caso di interruzione recuperabile della ricerca nativa, il coordinatore può consultare un indice pubblico per la stessa query autorizzata. I comandi già eseguiti restano registrati. La correzione di proposte malformate richiede risultati verificati per poter continuare e non esegue testo libero.
 
+Il runtime `f2c3e9164a6a` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+Prove con file sintetici e modelli reali durante lo sviluppo. Hanno completato ricerca nel file, ricerca web e lettura di una pagina 22 configurazioni cloud su 23 e 7 locali su 7. Claude Fable ha restituito un limite del provider. Verificato anche MiniLM per gli embedding. Alcune prove precedono le modifiche finali. Dopo un riavvio inatteso del nodo GPU durante una prova GLM, la sola richiesta di test interrotta è stata riconciliata. Le due varianti GLM hanno superato prove brevi. La causa del riavvio resta da accertare.
+
 **14 dicembre 2026 · Spiegazioni dei passaggi e output parziale**
 
 Il candidato `3feaf4971cb6` dai sorgenti `ce5fc298b447` ha superato 1.640 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-step-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
