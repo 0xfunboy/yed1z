@@ -1,12 +1,20 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Continuità dei turni e output registrato**
+
+Il candidato `188a47d5bdf6` dai sorgenti `bca0fac820dd` ha superato 1677 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-continuity-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Se il modello sbaglia il formato, ogni nuova lettura riuscita permette una correzione entro il budget del turno. Se l’errore si ripete, nelle chat di consultazione YED1Z può chiedere una risposta conclusiva con i risultati verificati, a strumenti disattivati. **Recupera domanda** ripristina la bozza senza inviarla.
+
+In **Passaggi** apri la singola azione. **Mostra output registrato** compare solo se la ricevuta accessibile contiene altro testo. Quando è visibile l’intero risultato, l’avviso **Output parziale** scompare.
+
 **14 dicembre 2026 · Risultati nel dettaglio delle azioni**
 
 Il candidato `b36785de828a` dai sorgenti `b766d8b2f3d5` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-action-details-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In **Passaggi** apri una singola azione per vedere il riquadro **Risultato** con il numero di voci, le righe lette o le corrispondenze. Per i comandi trovi i dati del terminale nel riquadro **Esecuzione**. Quando richiudi la riga restano visibili la spiegazione, l’anteprima e lo stato.
 
-Il runtime `b36785de828a` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `b36785de828a` era attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 **14 dicembre 2026 · Ricerca nei file e sul web**
 

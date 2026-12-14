@@ -593,19 +593,54 @@
     result(ui, row, receipt.output, receipt.outputTruncated, waiting);
     return row;
   }
-  function recordedOutput(name, proof) {
+  function recordedOutput(name, proof, infrastructure) {
     const raw = proof.output ?? "";
-    if (["search_web", "web_search", "open_web_source"].includes(name) && raw.trimStart().startsWith("{")) {
+    const limit = 64e3;
+    if (infrastructure && proof.ok) {
+      try {
+        const data = JSON.parse(raw);
+        const text = name === "infra_read_file" ? data.text : JSON.stringify(data, null, 2);
+        if (typeof text === "string") return workspaceToolExcerpt(name, text, data, limit);
+      } catch {
+      }
+      return;
+    }
+    if (["search_web", "web_search", "webSearch", "open_web_source"].includes(name) && raw.trimStart().startsWith("{")) {
       try {
         const data = JSON.parse(raw);
         const sources = Array.isArray(data.sources) ? data.sources : [data];
         const lines = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
-        if (lines.length) return workspaceToolExcerpt(name, lines.join("\n"), void 0, 32768);
+        return workspaceToolExcerpt(name, lines.join("\n"), void 0, limit);
       } catch {
         return;
       }
     }
-    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, 32768);
+    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, limit);
+  }
+  function recordedPreview(action, name, proof) {
+    const records = Array.isArray(proof.details?.execution) ? proof.details.execution : [];
+    const storedPartial = proof.details?.storedOutputTruncated === true || typeof proof.details?.originalOutputCharacters === "number" && proof.details.originalOutputCharacters > (proof.output?.length ?? 0);
+    const commands = records.filter((record) => record?.terminal?.command);
+    if (commands.length) {
+      const [record] = commands;
+      if (commands.length !== 1 || !record?.terminal) return;
+      const terminal = record.terminal;
+      if (action.terminal && visibleToolText(action.terminal.command) !== visibleToolText(terminal.command)) return;
+      let output = terminal.output === void 0 ? void 0 : visibleToolText(terminal.output);
+      let outputTruncated = terminal.outputTruncated;
+      if (proof.title === "run_command" && output && proof.output && !storedPartial) {
+        const stdout = visibleToolText(proof.output);
+        if (stdout.length > output.length && stdout.endsWith(output)) {
+          output = stdout;
+          outputTruncated = record.truncated !== false;
+        }
+      }
+      outputTruncated ||= !!(terminal.interruption || record.timedOut || record.cancelled || record.truncated || storedPartial);
+      return { terminal: { ...terminal, ...action.terminal, output, outputTruncated }, targetId: record.targetId, output, outputTruncated };
+    }
+    if (action.terminal) return;
+    const excerpt = recordedOutput(name, proof, !!records[0]?.infrastructure);
+    if (excerpt) return { ...excerpt, outputTruncated: excerpt.outputTruncated || storedPartial };
   }
   var disclosures = /* @__PURE__ */ new WeakMap();
   function preserveStepOutputs(previous, next) {
@@ -665,7 +700,7 @@
       const body = ui.el("div", "trace-tool-body");
       card.append(body);
       const outcome = actionOutcome(action, !!scope.liveStatus, en, info);
-      const render = (terminal, output, truncated = false, proof, source = "") => {
+      const render = (terminal, output, truncated = false, historical, source = "") => {
         body.replaceChildren();
         if (!listing && terminal?.command) {
           setPreview(terminal.command);
@@ -684,7 +719,7 @@
           if (cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(cwd)));
           field(ui, body, proposed, command, false);
         } else {
-          const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title, proof) : prior);
+          const call = action.invocation || (historical ?? prior);
           const label2 = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
           setPreview(call || action.title);
           field(ui, body, label2, call || action.title, false);
@@ -692,7 +727,7 @@
         if (output !== void 0) result(ui, body, output, truncated, waiting);
         else if (action.detail && action.detail !== action.title) {
           field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
-        } else if (state !== "denied" && (proof || !(action.evidenceId && scope.runId && ui.readEvidence))) {
+        } else if (state !== "denied" && (historical !== void 0 || !(action.evidenceId && scope.runId && ui.readEvidence))) {
           result(ui, body, void 0, false, waiting);
         }
       };
@@ -703,34 +738,40 @@
       const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
       if (existing !== void 0 && (!partial || action.terminal?.interruption)) return;
       const fetch = async () => {
-        if (retry.hidden) return;
-        retry.hidden = true;
-        const notice = ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026");
-        body.append(notice);
+        const notice = existing === void 0 ? ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026") : void 0;
+        if (notice) body.append(notice);
         try {
           const proof = await read(id);
           if (proof.id !== id || proof.runId !== runId || taskId !== void 0 && taskId !== proof.taskId) throw new Error();
-          const record = Array.isArray(proof.details?.execution) && proof.details.execution.find((item) => item?.terminal?.command);
-          if (record && (!action.terminal || (record.terminal.output?.length ?? 0) > (existing?.length ?? 0))) {
-            render(record.terminal, void 0, false, proof, ui.targetName?.(record.targetId) ?? "");
-          } else if (!action.terminal) {
-            const excerpt = recordedOutput(name, proof);
-            if (excerpt && (existing === void 0 || excerpt.output.length > existing.length)) {
-              render(void 0, excerpt.output, excerpt.outputTruncated || !!proof.details?.storedOutputTruncated, proof);
-            } else render(void 0, existing, !!partial, proof);
-          } else {
-            notice.remove();
-            retry.remove();
-          }
+          const next = recordedPreview(action, name, proof);
+          if (action.terminal && !next?.terminal) return;
+          const historical = historicalWorkspaceInvocation(action.title, proof) ?? "";
+          const terminal = next?.terminal;
+          const source = next?.targetId ? ui.targetName?.(next.targetId) : void 0;
+          const show = () => render(terminal, next?.output, next?.outputTruncated, historical, source);
+          if (existing === void 0) return show();
+          const visible = visibleToolText(existing);
+          const longer = next?.output;
+          if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal || !(terminal ? longer.endsWith(visible) : longer.startsWith(visible))) return;
+          const expand = ui.button(en ? "Show recorded output" : "Mostra output registrato", () => {
+            const focused = ui.document.activeElement === expand;
+            show();
+            if (focused) (body.querySelector(".trace-copy-output") ?? header).focus({ preventScroll: true });
+          }, { className: "trace-load button small subtle" });
+          body.append(expand);
         } catch {
-          notice.remove();
-          retry.textContent = en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova";
-          retry.hidden = false;
+          if (existing === void 0) {
+            const retry = ui.button(en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova", () => {
+              retry.remove();
+              return fetch();
+            }, { className: "trace-load button small subtle" });
+            body.append(retry);
+          }
+        } finally {
+          notice?.remove();
         }
       };
-      const retry = ui.button(en ? "Load recorded output" : "Carica output registrato", fetch, { className: "trace-load button small subtle" });
-      body.append(retry);
-      if (existing === void 0) void fetch();
+      void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
     disclosures.set(card, { key, signature: JSON.stringify([en, waiting, action]), mount });
@@ -2213,6 +2254,7 @@
     "Il modello \xE8 temporaneamente saturo": "The model is temporarily at capacity",
     "Puoi attendere qualche minuto o scegliere un altro modello.": "Wait a few minutes or choose another model.",
     "La risposta si \xE8 interrotta": "The response was interrupted",
+    "Il modello non ha restituito una risposta nel formato richiesto. Le azioni gi\xE0 registrate restano consultabili nei passaggi.": "The model did not return the required response format. You can still review the recorded actions in Steps.",
     "Puoi recuperare la domanda e riprovare.": "You can recover the question and try again.",
     "Scegli modello e recupera domanda": "Choose a model and recover the question",
     "Recupera domanda": "Recover question",
@@ -7069,7 +7111,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
       summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
       steps: [
-        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABOutput parziale\xBB compare solo nella riga aperta quando vedi un estratto. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CPartial output\u201D appears only inside the expanded row when you see an excerpt. Numbered columns show line positions before and after the edit."),
+        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABMostra output registrato\xBB compare solo se la ricevuta contiene altro testo. \xABOutput parziale\xBB scompare quando vedi il risultato completo. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CShow recorded output\u201D appears only if the receipt contains more text. \u201CPartial output\u201D disappears when you see the full result. Numbered columns show line positions before and after the edit."),
         c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
         c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
         c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
@@ -13749,7 +13791,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return true;
   }
   function recoverInComposer(code) {
-    return code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
+    return code === "TOOL_FORMAT" || code === "ACTION_ARGUMENTS_INVALID" || code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
   }
   function renderMessage(message, ui) {
     const request = message.role === "user";
@@ -13923,9 +13965,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const queueTimeout = ui.run?.errorCode === "QUEUE_TIMEOUT";
       const searchFailed = ui.run?.errorCode?.startsWith("WEB_SEARCH_") || ui.run?.errorCode === "WEB_SOURCE_NOT_OBSERVED";
       const terminalFailed = ui.run?.errorCode?.startsWith("TERMINAL_");
+      const formatFailed = ui.run?.errorCode === "TOOL_FORMAT" || ui.run?.errorCode === "ACTION_ARGUMENTS_INVALID";
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const notice = ui.el("div", "chat-failure");
-      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
@@ -13942,7 +13985,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         next.append(ui.button(
           ui.t(recoverInComposer(ui.run?.errorCode) ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
-          { className: "button small", icon: terminalFailed ? "terminal" : recoverInComposer(ui.run?.errorCode) ? "search" : "chip" }
+          { className: "button small", icon: terminalFailed ? "terminal" : formatFailed ? "edit" : recoverInComposer(ui.run?.errorCode) ? "search" : "chip" }
         ));
       }
       if (next.childElementCount) notice.append(next);
