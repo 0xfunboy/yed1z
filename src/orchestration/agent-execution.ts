@@ -1081,7 +1081,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!initialCalls.length) this.emit(run,'inference.protocol_observed','Formato della risposta del modello osservato',{
                 transport:workspaceTextTools ? 'json-proposals' : 'native-tools',
                 format:reply.malformed ? 'malformed' : 'valid',proposalCount:reply.calls.length,
-                ...(reply.malformed && {formatIssue:formatIssue ?? 'invalid_envelope'}), synthesisOnly,
+                ...(reply.malformed && {formatIssue:formatIssue ?? 'invalid_envelope'}), ...(synthesisOnly ? {synthesisOnly:true} : {}),
                 finalAnswerOnly:!reply.malformed && !reply.calls.length && !!reply.text.trim(),
             },task.id);
             // Keep presentation separate from authorization, tool arguments and model history.
