@@ -106,10 +106,13 @@ test('a selected local model binds numbered public sources to the current turn',
     assert.equal(searches.length,1);
     invalid = true;
     const denied = await send('Cerca su GitHub public-repo');
-    assert.equal(denied.status,'interrupted',denied.error);
+    // A rejected source was never opened. This is a known failure, with no pending side effect.
+    assert.equal(denied.status,'failed',denied.error);
     assert.match(denied.error??'',/ricevuta di lettura riuscita/);
     assert.ok(denied.tasks[0].actions?.some(action=>action.status==='failed'));
     assert.ok(app.store.all<Evidence>('evidence').some(proof=>proof.runId===denied.id && !proof.ok && proof.details?.actionRejected));
+    const next = await send('Salutami ancora.');
+    assert.equal(next.status,'succeeded',next.error);
     assert.equal(foreignRequests,0);
     assert.deepEqual(readmeCalls,[readme]);
 });
