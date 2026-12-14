@@ -56,6 +56,15 @@ export function visibleToolText(text: string) {
         .replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, '$1[redacted]'));
 }
 
+/** Only the explicit public field of a tool proposal is eligible. Ignore
+ * malformed descriptions without requesting or repeating the operation. */
+export function publicActionUpdate(value: unknown): string | undefined {
+    if (typeof value !== 'string' || value.length > 240) return;
+    const text = value.trim();
+    if (!text || /[\p{Cc}\p{Cf}<>{}\x60]|https?:\/\/|\[redacted\]/iu.test(text) || visibleToolText(text) !== text) return;
+    return text;
+}
+
 export function toolExcerpt(text: string, partial = false, limit = 2048) {
     const clean = visibleToolText(text);
     return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };

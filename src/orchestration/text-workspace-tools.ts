@@ -8,6 +8,7 @@ import { parseReviewShape } from './structured-output.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { visibleAnswerStream } from './visible-answer.ts';
 import { validateActionArguments } from '../action-validation.ts';
+import { publicActionUpdate } from '../shared/turn-trace.ts';
 
 export type WorkspaceResponsePurpose = {kind:'answer'} | {kind:'review'} | {
     kind:'plan'; maxTasks:number; roles:readonly {id:string;modelKeys:readonly string[]}[];
@@ -37,7 +38,10 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], purpos
         object({...reviewFields,approved:{type:'boolean',enum:[true]},issues:{...findings,maxItems:0}},['approved','issues','summary']),
         object({...reviewFields,approved:{type:'boolean',enum:[false]}},['approved','issues','summary'])]
         : [object({answer:{type:'string',minLength:1}})];
-    return {type:'object',anyOf:[...tools.map(tool=>object({tool:{type:'string',enum:[tool.name]},arguments:tool.parameters})),...finals]};
+    const note = purpose.kind === 'answer' ? {publicUpdate:{type:'string'}} : {};
+    return {type:'object',anyOf:[...tools.map(tool=>object({
+        tool:{type:'string',enum:[tool.name]}, arguments:tool.parameters, ...note
+    },['tool','arguments'])),...finals]};
 }
 
 /** Codex requires every object property to be required. Arguments stay a JSON
@@ -104,6 +108,9 @@ export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'
             : workspaceTools ? 'Use the YED1Z workspace through proposals in your final text. Your CLI filesystem and its tools are unrelated to this workspace.'
                 : 'Use the offered YED1Z research, history and team tools through structured proposals when needed. This turn has no workspace file tools. Your CLI filesystem is unrelated to the conversation.',
         'Propose a tool with exactly one JSON object: {"tool":"tool_name","arguments":{}}. Serialized tool calls in prose are not actions.',
+        ...(purpose.kind === 'answer' && connection.kind !== 'codex' && tools?.length ? [
+            'For each proposal include a top-level publicUpdate string beside tool and arguments. In one short, plain sentence in the user’s language, say what you will check or change next and why it helps their request. Be specific. Omit internal reasoning, secrets, code, output, and claims of success. Never put publicUpdate in arguments or the final answer.'
+        ] : []),
         purpose.kind==='plan' ? 'This is the mission planning phase. Return the plan JSON object directly: {"tasks":[{"id":"short_id","title":"brief title","role":"offered_role_id","instruction":"bounded worker assignment","dependsOn":[]}]}. Use only the offered roles and optional modelKey values in the final schema. Assign the user objective to workers; do not carry out their work or replace the plan with a completion report. Read tools are optional, only when needed to inform the plan. A plan does not require the workers\' write, command or web receipts.'
             : review ? 'When the review is complete, return the requested review JSON object directly, with approved, issues and summary. issues contains only concrete blocking defects: approved:true requires issues:[]. Put nonblocking observations in optional notes. A fresh coordinator read is an independent observation; do not claim you personally recomputed its hash. Never classify uncertainty away: if a required fact remains unverified, return approved:false with the concrete missing evidence.'
             : allowFinalText && !schemaOutput ? 'When done, provide your final answer as ordinary text or {"answer":"your final answer"}. Ordinary conversation needs no tool call.'
@@ -188,7 +195,7 @@ export async function completeWorkspaceText(
     };
 }
 
-export function workspaceTextReply(raw: string, tools: ToolDefinition[], purposeInput: PurposeInput, allowFinalText = false): {text:string; calls:ToolCall[]; recovered:boolean; malformed:boolean} {
+export function workspaceTextReply(raw: string, tools: ToolDefinition[], purposeInput: PurposeInput, allowFinalText = false): {text:string; calls:ToolCall[]; recovered:boolean; malformed:boolean; publicUpdate?:string} {
     const purpose=purposeOf(purposeInput),review=purpose.kind==='review';
     const invalid = {text:'', calls:[], recovered:true, malformed:true};
     const text = raw.trim();
@@ -199,7 +206,7 @@ export function workspaceTextReply(raw: string, tools: ToolDefinition[], purpose
         // Final prose is output, never a recovered action. The strict bridge
         // still rejects action markup and partially serialized proposals.
         const body = fenced?.[1] ?? text;
-        const partialProposal = /^\s*\{/u.test(body) && (/"(?:tool|toolCalls|workspaceProposals|answer)"\s*:/u.test(body) ||
+        const partialProposal = /^\s*\{/u.test(body) && (/"(?:tool|toolCalls|workspaceProposals|answer|publicUpdate)"\s*:/u.test(body) ||
             /"name"\s*:/u.test(body) && /"arguments"\s*:/u.test(body)) ||
             /^\s*<(?:function|parameter)=/u.test(text);
         if (allowFinalText && purpose.kind==='answer' && text && !partialProposal && !localToolReply(text,[],tools).malformed)
@@ -207,7 +214,7 @@ export function workspaceTextReply(raw: string, tools: ToolDefinition[], purpose
         return invalid;
     }
     const protocolShape = (value:unknown):boolean => !!value && typeof value==='object' &&
-        (Array.isArray(value) ? value.some(protocolShape) : ['tool','toolCalls','workspaceProposals','answer'].some(key=>Object.hasOwn(value,key)) ||
+        (Array.isArray(value) ? value.some(protocolShape) : ['tool','toolCalls','workspaceProposals','answer','publicUpdate'].some(key=>Object.hasOwn(value,key)) ||
             Object.hasOwn(value,'name') && Object.hasOwn(value,'arguments'));
     if (allowFinalText && purpose.kind==='answer' && !protocolShape(value))
         return {text,calls:[],recovered:false,malformed:false};
@@ -227,7 +234,10 @@ export function workspaceTextReply(raw: string, tools: ToolDefinition[], purpose
         catch { return invalid; }
         return {text:assessment, calls:[], recovered:true, malformed:false};
     }
-    if (keys.length !== 2 || typeof reply.tool !== 'string' || !tools.some(tool => tool.name === reply.tool) ||
+    const annotated = purpose.kind === 'answer' && Object.hasOwn(reply,'publicUpdate') && typeof reply.publicUpdate === 'string';
+    if (keys.length !== (annotated ? 3 : 2) || typeof reply.tool !== 'string' || !tools.some(tool => tool.name === reply.tool) ||
         !reply.arguments || typeof reply.arguments !== 'object' || Array.isArray(reply.arguments)) return invalid;
-    return {text:'', calls:[{id:randomUUID(), name:reply.tool, arguments:JSON.stringify(reply.arguments)}], recovered:true, malformed:false};
+    const publicUpdate = annotated && publicActionUpdate(reply.publicUpdate);
+    return {text:'', calls:[{id:randomUUID(), name:reply.tool, arguments:JSON.stringify(reply.arguments)}], recovered:true, malformed:false,
+        ...(publicUpdate && {publicUpdate})};
 }

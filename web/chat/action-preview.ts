@@ -1,6 +1,7 @@
 import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
 import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
+import { describeAction } from './action-description.ts';
 
 type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
     copyText?(text: string): Promise<void>;
@@ -123,22 +124,15 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
 
 /** Never synthesize a shell command from a tool name. On older turns the
  * actual command may only be available in the selected execution receipt. */
-export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number): HTMLDetailsElement {
+export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number,
+    info = describeAction(action, !!scope.liveStatus)): HTMLDetailsElement {
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
     const card = ui.el('details','trace-tool');
     const header = ui.el('summary','trace-tool-header');
-    const name = action.title.replace(/^yed1z_/, '').split(' · ',1)[0]!;
-    const listing = action.invocation?.startsWith('browse-directory(') ? action.invocation : undefined;
-    const command = action.terminal || action.proposedCommand || action.kind === 'command';
-    const tool = listing ? 'list_files' : command ? 'run_command'
-        : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
+    const { name, listing, tool, waiting, state, prior } = info;
     const title = toolNames.get(tool)?.[index] ?? (action.kind === 'file'
         ? (en ? 'File operation' : 'Operazione su file') : (en ? 'Tool' : 'Strumento'));
-    const status = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
-    const active = !!status && ['pending','dispatched','running','awaiting_approval'].includes(status);
-    const waiting = active && !!scope.liveStatus;
-    const state = active && !waiting ? 'uncertain' : status ?? '';
     const preview = ui.el('code','trace-tool-preview');
     preview.dir = 'ltr';
     const caption = ui.el('strong','trace-tool-title',title);
@@ -147,7 +141,6 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         caption.textContent = proposal ? proposed : title;
         preview.title = preview.textContent = displayText(value);
     };
-    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
     setPreview(listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
         !action.terminal && !!action.proposedCommand);
     header.append(caption,preview,ui.pill(state, outcomes.get(state)?.[index] ?? (en ? 'Recorded' : 'Osservato')));

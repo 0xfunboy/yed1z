@@ -524,7 +524,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(!missing.length,409,'REVIEW_SOURCE_REQUIRED',
                 'Revisione incompleta. Leggi i file modificati o i relativi diff completi: '+missing.slice(0,8).map(item=>item.path).join(', '));
         };
-        const historicalReceipt = (args:Record<string,unknown>, action?:PreparedAction['provenance']) => {
+        const historicalReceipt = (args:Record<string,unknown>, action?:PreparedAction['provenance'], publicUpdate?:string) => {
             const thread = this.store.own<Conversation>(user,'conversation',conversation.id);
             try {
                 const receipt = workspaceTextReview && run.mode==='mission'
@@ -534,13 +534,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const title = 'title' in receipt ? 'Ricevuta · '+receipt.title : 'Indice ricevute della revisione';
                 const proof = this.evidence(run,task,'tool',title,true,output,
                     {action,...('id' in receipt ? {sourceEvidenceId:receipt.id} : {reviewEvidenceIndex:true})});
-                (task.actions ??= []).push({id:id('act'),kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id,progressOffset:task.reasoningSummary?.text.length ?? 0});
+                (task.actions ??= []).push({id:id('act'),kind:'tool',title:proof.title,status:'succeeded',evidenceId:proof.id,publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0});
                 return {ok:true,output};
             } catch (error) {
                 if (!(error instanceof AppError) || error.code!=='TURN_EVIDENCE') throw error;
                 const output = JSON.stringify({error:error.code,message:error.message});
                 const proof = this.evidence(run,task,'tool','read_turn_evidence',false,output,{action});
-                (task.actions ??= []).push({id:id('act'),kind:'tool',title:'read_turn_evidence',status:'failed',evidenceId:proof.id,progressOffset:task.reasoningSummary?.text.length ?? 0});
+                (task.actions ??= []).push({id:id('act'),kind:'tool',title:'read_turn_evidence',status:'failed',evidenceId:proof.id,publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0});
                 return {ok:false,output};
             }
         };
@@ -992,6 +992,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 format:reply.malformed ? 'malformed' : 'valid',proposalCount:reply.calls.length,
                 finalAnswerOnly:!reply.malformed && !reply.calls.length && !!reply.text.trim(),
             },task.id);
+            // Keep presentation separate from authorization, tool arguments and model history.
+            // If the coordinator substitutes a lookup it receives a different call ID.
+            const note = 'publicUpdate' in reply && typeof reply.publicUpdate === 'string' && reply.calls.length === 1
+                ? {callId:reply.calls[0]!.id, text:reply.publicUpdate} : undefined;
             // A standalone lookup has one unambiguous operation. Use the runner's answer
             // even if the provider returns only prose or proposes an unrelated operation.
             let coordinatorLookup = false;
@@ -1145,6 +1149,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             task.actions = task.actions ?? [];
             for (const preparedAction of preparedActions) {
                 const {call, arguments:args} = preparedAction;
+                const publicUpdate = note?.callId === call.id ? note.text : undefined;
                 signal.throwIfAborted();
                 // A role may shrink while the already-dispatched response is in flight.
                 // Preserve that response, but do not execute effects outside its new limit.
@@ -1153,7 +1158,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (selectedWriter) checkAssignment(route.id);
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
                 if (call.name === historicalEvidenceTool.name) {
-                    const content = historicalReceipt(args,preparedAction.provenance).output;
+                    const content = historicalReceipt(args,preparedAction.provenance,publicUpdate).output;
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1161,7 +1166,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const content = await searchTurnWeb.call(this,run,task,preparedAction,signal,()=>selectRoute(route.id,false),()=>{
                         assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di ricerca web revocato.');
-                    });
+                    }, publicUpdate);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1169,7 +1174,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const content = await openTurnSource.call(this, run, task, call.arguments, signal,preparedAction.provenance,()=>{
                         assertRoundAuthorized(round); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di consultazione web revocato.');
-                    },{current:offeredWebSnapshot});
+                    },{current:offeredWebSnapshot}, publicUpdate);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1205,7 +1210,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!) : undefined;
                 const action: ChatMessageAction = { id:operation?.id ?? id('act'), title:label,
                     kind:call.name === 'run_command' ? 'command' : 'tool', status:operation ? 'dispatched' : 'running',
-                    progressOffset:task.reasoningSummary?.text.length ?? 0, invocation:workspaceInvocation(call.name,args) };
+                    publicUpdate, progressOffset:task.reasoningSummary?.text.length ?? 0, invocation:workspaceInvocation(call.name,args) };
                 if (isChat && operation?.kind === 'command' && controlledCommandProposals())
                     action.proposedCommand = proposedCommand(args, agentCommandRecipes(target));
                 task.actions.push(action);
@@ -1327,6 +1332,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // The authorized evidence stays in its own store. Do not retain a
             // display copy on a task whose reads could not be published.
             for (const action of task.actions ?? []) {
+                delete action.publicUpdate;
                 if (!action.invocation || action.kind !== 'tool') continue;
                 delete action.invocation;
                 delete action.output;

@@ -170,14 +170,14 @@ export const searchWebTool: ToolDefinition = {
     parameters:{type:'object',properties:{query:{type:'string',minLength:2,maxLength:webSearchQueryLimit}},required:['query'],additionalProperties:false}
 };
 
-export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, action:PreparedAction, signal:AbortSignal, select:()=>Promise<RouteReservation>, authorize?:()=>void) {
+export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, action:PreparedAction, signal:AbortSignal, select:()=>Promise<RouteReservation>, authorize?:()=>void, publicUpdate?:string) {
     this.assertExecutionAuthority(run);
     const query = typeof action.arguments.query === 'string' ? publicToolResearchQuery(action.arguments.query) : undefined;
     const observations = this.store.evidenceForRun(run,'web');
     const previous = observations.filter(item=>item.title==='search_web');
     const represented = new Set(previous.map(item=>(item.details?.webResearch as WebResearch|undefined)?.evidenceId));
     const eagerSearches = observations.filter(item=>item.title==='Ricerca sul web' && !represented.has(item.id)).length;
-    const activity: ChatMessageAction = {id:id('act'),kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
+    const activity: ChatMessageAction = {id:id('act'),kind:'tool',title:query ? 'search_web · '+query : 'search_web',status:'running',publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0};
     if (query) activity.invocation = workspaceInvocation('search_web',{query});
     (task.actions ??= []).push(activity);
     this.store.put('run',run);
@@ -218,7 +218,7 @@ export async function searchTurnWeb(this:Orchestrator, run:Run, task:AgentTask, 
 }
 
 export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask, args:string, signal:AbortSignal, provenance?:ActionScope & {callId:string}, authorize?:()=>void,
-    binding?:{current:WebResearch|undefined}) {
+    binding?:{current:WebResearch|undefined}, publicUpdate?:string) {
     const parsed = canonicalToolArguments(args);
     const direct = typeof parsed?.url === 'string';
     // Source-only compatibility binds to the list offered to this model call,
@@ -232,7 +232,7 @@ export async function openTurnSource(this:Orchestrator, run:Run, task:AgentTask,
     const research = archived;
     let number = parsed?.source;
     this.assertExecutionAuthority(run);
-    const action: ChatMessageAction = {id:id('act'),kind:'tool',title:'open_web_source',status:'running',progressOffset:task.reasoningSummary?.text.length ?? 0};
+    const action: ChatMessageAction = {id:id('act'),kind:'tool',title:'open_web_source',status:'running',publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0};
     (task.actions ??= []).push(action);
     let output: string, url: string|undefined, requestedUrl: string|undefined, readQuery:string|undefined, failure: unknown, observed:WebResearch|undefined;
     try {

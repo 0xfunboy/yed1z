@@ -151,7 +151,7 @@ test('Claude sends only coordinator system roles through the real system channel
 test('Claude structured output preserves arguments and ignores unvalidated narrative and streamed text', async t => {
     const f = await fixture(t);
     const content = '  exact 東京\r\nlast line\n';
-    const proposal = {tool:'write_file',arguments:{path:'report.txt',content}};
+    const proposal = {tool:'write_file',arguments:{path:'report.txt',content},publicUpdate:'Preparo il report per raccogliere i risultati dei test.'};
     const outputSchema = workspaceProposalSchema([{name:'write_file',description:'Propose a bounded write',parameters:{
         type:'object',properties:{path:{type:'string'},content:{type:'string'}},required:['path','content'],additionalProperties:false,
     }}],false);

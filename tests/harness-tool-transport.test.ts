@@ -20,6 +20,7 @@ async function eventually(predicate:()=>boolean) {
 
 for(const streaming of [false,true]) test(`configured JSON proposals preserve exact whitespace, CRLF and Unicode through ${streaming?'SSE':'JSON'}, approval and disk`,async t=>{
     const expected='  leading space\r\nUnicode 東京 🧪\n\n';
+    const publicUpdate='Preparo il file di prova per verificare la codifica e i ritorni a capo.';
     const calls:Record<string,any>[]=[];
     const engine=createServer(async(req,res)=>{
         if(req.url==='/v1/models') {
@@ -38,7 +39,7 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
         assert.equal(request.response_format?.json_schema?.strict,true);
         const schema=request.response_format.json_schema.schema;
         const observed=request.messages.some((message:{content:string})=>message.content.includes('"workspaceResult"'));
-        const value=observed ? {answer:'File verificato.'} : {tool:'write_file',arguments:{path:'exact.txt',content:expected}};
+        const value=observed ? {answer:'File verificato.'} : {tool:'write_file',arguments:{path:'exact.txt',content:expected},publicUpdate};
         validateActionArguments({name:'structured-response',parameters:schema},value);
         const content=JSON.stringify(value);
         if(!streaming){
@@ -80,12 +81,18 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     const pending=()=>app.store.all<Approval>('approval').find(item=>item.runId===started.data.id&&item.status==='pending');
     await eventually(()=>!!pending()||app.store.require<Run>('run',started.data.id).status==='failed');
     assert.ok(pending(),app.store.require<Run>('run',started.data.id).error);
+    assert.equal(app.store.require<Run>('run',started.data.id).tasks[0].actions?.[0].publicUpdate,publicUpdate);
+    assert.ok(!JSON.stringify(pending()).includes(publicUpdate));
     assert.ok(pending()!.detail.endsWith('+++ After\n'+expected));
     await assert.rejects(readFile(path.join(workspace,'exact.txt')),{code:'ENOENT'});
     assert.equal((await api('/api/approvals/'+pending()!.id,{approved:true})).status,200);
     await app.orchestrator.idle(started.data.id);
     const run=app.store.require<Run>('run',started.data.id);
     assert.equal(run.status,'succeeded',run.error);
+    const saved=app.store.require<import('../src/contracts.ts').Conversation>('conversation',opened.data.conversation.id).messages.at(-1)!;
+    assert.equal(saved.actions?.[0].publicUpdate, publicUpdate);
+    assert.equal(saved.text,'File verificato.');
+    assert.ok(!JSON.stringify(calls).includes(publicUpdate),'Public descriptions stay out of subsequent model prompts.');
     assert.deepEqual(await readFile(path.join(workspace,'exact.txt')),Buffer.from(expected));
     assert.equal(run.tasks[0].routeId,route.id);
     assert.equal(run.budget.callsUsed,2);

@@ -347,6 +347,8 @@ export interface ChatMessageAction {
     kind?: 'command' | 'tool' | 'file' | 'status';
     /** UTF-16 length of the public summary at the first observation of this action. */
     progressOffset?: number;
+    /** User-facing purpose attached to this one structured proposal. Display only. */
+    publicUpdate?: string;
     /** Display-only, bounded workspace tool call and result. A terminal receipt takes precedence. */
     invocation?: string;
     /** Requested argv for inspection only. Execution is attested separately by terminal. */

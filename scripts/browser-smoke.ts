@@ -1986,9 +1986,10 @@ try {
                 assert.equal(await panel.locator('.trace-summary,summary').count(),0);
                 task.actions = [{title:'read_file',kind:'tool',status:'succeeded',invocation:'read_file(path="src/app.ts")'}];
                 publish();
-                await panel.locator('.progress-step .trace-tool-preview').filter({hasText:'src/app.ts'}).waitFor();
+                await panel.locator('.progress-record .trace-tool-preview').filter({hasText:'src/app.ts'}).waitFor();
                 await closedActions(panel,1);
                 assert.equal(await panel.locator('.progress-step').count(),1);
+                assert.match(await panel.locator('.progress-explanation').innerText(),/app\.ts/);
                 delete task.actions;
                 task.reasoningSummary = {source:'openai-responses',text:'Controllo il file **`src/app.ts`**.',truncated:false};
                 publish();
@@ -2111,10 +2112,14 @@ try {
                 await panel.locator(':scope > summary').press('Enter');
                 const actions = await closedActions(panel,3);
                 const items = panel.locator('.trace-summary > li');
-                await items.nth(4).waitFor();
+                // Two actions share an offset. Only the one without a fresh public update needs an explanation.
+                const fallback = panel.locator('.trace-summary > .progress-explanation');
+                assert.equal(await fallback.count(),1);
+                const explanation = await fallback.textContent();
+                assert.ok(explanation?.trim() && !explanation.includes('find_files'));
                 assert.deepEqual(await items.evaluateAll((rows:HTMLElement[]) => rows.map(row =>
                     row.querySelector('.trace-tool-preview')?.textContent ?? row.textContent)),
-                    [first,list.invocation,find.invocation,second,terminal.command]);
+                    [first,list.invocation,explanation,find.invocation,second,terminal.command]);
                 await panel.scrollIntoViewIfNeeded();
                 await layout(ui,'chat-output-'+width);
                 for (const [index,expected] of [list.output,find.output,terminal.output].entries()) {
@@ -2142,7 +2147,7 @@ try {
                 await ui.waitForFunction(async (value:string) => await navigator.clipboard.readText() === value,terminal.output);
                 await ui.goto('about:blank');
             }
-            return {widths,publicSteps:2,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
+            return {widths,publicSteps:2,sharedOffsetExplanations:1,orderedActions:[list.title,find.title,terminal.command],terminalExitCode:terminal.exitCode,
                 outputCopied:true,inlineImage:true,enlargedImage:true,originalDownload:true,actionsInitiallyClosed:true,keyboardToggle:true};
         } finally {
             await context.clearPermissions();
@@ -2157,19 +2162,21 @@ try {
         const widths = [1366,360], count = 24, selected = 15;
         const updates = Array.from({length:count+1},(_,index)=>'Leggo il modulo '+index+' del progetto.');
         const progress = (size:number) => updates.slice(0,size).join('\n\n');
-        const action = (index:number, running=false) => ({
-            id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',progressOffset:progress(index+1).length,
-            invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
-        });
         try {
-            for (const width of widths) {
+            for (const summarized of [true,false]) for (const width of widths) {
+                const screenshot = summarized ? 'chat-disclosures' : 'chat-explanations';
+                const action = (index:number, running=false) => ({
+                    id:'read-'+index,kind:'tool' as const,title:'read_file',status:running?'running':'succeeded',
+                    progressOffset:summarized ? progress(index+1).length : 0,
+                    invocation:'read_file(path="src/modulo-'+index+'.ts")',output:running?undefined:'export const modulo = '+index+';',
+                });
                 const chat:Conversation = {id:conversationId,projectId:project.id,ownerId:user.id,
                     title:'Controllo dei moduli',createdAt:now(),updatedAt:now(),messages:[
                         {id:'qa-disclosure-request',role:'user',text:'Controlla i moduli del progetto.',createdAt:now(),runId},
                         {id:'qa-disclosure-answer',role:'assistant',routeId:route.id,text:'',source:'model',
                             createdAt:now(),runId,status:'streaming'}]};
                 const actions = Array.from({length:count},(_,index)=>action(index,index===selected));
-                const summary = {source:'codex' as const,text:progress(count),truncated:false};
+                const summary = summarized ? {source:'codex' as const,text:progress(count),truncated:false} : undefined;
                 const run:Run = {...application!.store.require<Run>('run','qa-run-000'),id:runId,conversationId,
                     sourceMessageId:'qa-disclosure-request',status:'executing',phase:'Lettura file',createdAt:now(),updatedAt:now(),
                     tasks:[{id:taskId,runId,label:'Chat',role:'primary',status:'running',startedAt:now(),instruction:'Leggi',
@@ -2186,9 +2193,25 @@ try {
                 const reply = ui.locator('[data-message-id="qa-disclosure-answer"]');
                 const panel = reply.locator('.model-progress.message-tool-activity');
                 const rows = await closedActions(panel,count);
+                const checkExplanations = async (size:number) => {
+                    assert.equal(await panel.locator('.trace-summary > .progress-step').count(),size);
+                    assert.equal(await panel.locator('.trace-summary > .progress-explanation').count(),summarized ? 0 : size);
+                    const texts: string[] = await panel.locator('.progress-step + .progress-record').evaluateAll((records:HTMLElement[]) =>
+                        records.map(record => {
+                            const step = record.previousElementSibling as HTMLElement;
+                            return step.getBoundingClientRect().height && step.scrollWidth <= step.clientWidth + 1 ? step.innerText.trim() : '';
+                        }));
+                    assert.equal(texts.length,size);
+                    if (summarized) assert.deepEqual(texts,updates.slice(0,size));
+                    else for (const [index,text] of texts.entries()) {
+                        assert.ok(text.includes('modulo-'+index+'.ts'), 'The explanation must name the file of the following action');
+                        assert.ok(text.includes(' ') && text.length <= 180 && !text.includes('read_file(') && !text.includes('export const'),
+                            'Each action needs a short sentence separate from its invocation and output');
+                    }
+                };
                 const liveHeight = async (size:number) => {
                     await settled(ui);
-                    assert.equal(await panel.locator('.trace-summary > .progress-step').count(),size);
+                    await checkExplanations(size);
                     const height = await panel.locator('.trace-summary').evaluate((list:HTMLElement) => {
                         const transcript = list.closest('#messages')!;
                         return {list:list.clientHeight,content:list.scrollHeight,viewport:transcript.clientHeight};
@@ -2215,13 +2238,13 @@ try {
                 assert.ok(expandedHeight>initialHeight);
                 actions[selected] = action(selected);
                 actions.push(action(count));
-                summary.text = progress(count+1);
+                if (summary) summary.text = progress(count+1);
                 publish();
                 await rows.nth(count).waitFor();
                 await verifySelected();
                 assert.ok(await liveHeight(count+1)>expandedHeight);
                 assert.ok(await header.evaluate((node:HTMLElement)=>node.ownerDocument.activeElement===node));
-                await layout(ui,'chat-disclosures-live-'+width);
+                await layout(ui,screenshot+'-live-'+width);
                 run.status = run.tasks[0].status = 'succeeded';
                 Object.assign(chat.messages[1],{status:'complete',text:'Tutti i moduli sono leggibili.',actions,reasoningSummary:summary});
                 publish();
@@ -2230,7 +2253,7 @@ try {
                 assert.equal(await panel.getAttribute('open'),null);
                 assert.equal(await panel.locator('details.trace-tool[open], .trace-tool-body').count(),0);
                 assert.ok(await panel.locator('.trace-summary').isHidden());
-                await layout(ui,'chat-disclosures-finished-'+width);
+                await layout(ui,screenshot+'-finished-'+width);
                 assert.ok(await reply.evaluate((node:HTMLElement) => {
                     const viewport = node.closest('#messages')!.getBoundingClientRect();
                     const answer = node.querySelector('.message-content')!.getBoundingClientRect();
@@ -2240,15 +2263,17 @@ try {
                     <= node.querySelector('.message-content')!.getBoundingClientRect().top+1));
                 await panel.locator(':scope > summary').press('Enter');
                 await closedActions(panel,count+1);
+                await checkExplanations(count+1);
                 await header.press('Enter');
                 await verifySelected();
                 await target.scrollIntoViewIfNeeded();
-                await layout(ui,'chat-disclosures-'+width);
+                await layout(ui,screenshot+'-'+width);
                 await header.press('Enter');
                 assert.equal(await panel.locator('.trace-output:visible').count(),0);
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
+                explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};
         } finally {

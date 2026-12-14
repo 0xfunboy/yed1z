@@ -5,6 +5,25 @@ import type { ToolDefinition } from '../src/adapters/types.ts';
 
 const tools:ToolDefinition[]=[{name:'read_file',description:'Read verified source',parameters:{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}}];
 
+test('public action updates stay outside tool arguments and never relax proposal decoding',()=>{
+    const call={tool:'read_file',arguments:{path:'main.ts'}};
+    const decode=(publicUpdate:unknown)=>workspaceTextReply(JSON.stringify({...call,publicUpdate}),tools,false,true);
+    const reply=decode('Controllo il punto di ingresso per capire dove collegare il menu.');
+    assert.ok(reply.publicUpdate?.startsWith('Controllo'));
+    assert.equal(reply.text,'');
+    assert.deepEqual(JSON.parse(reply.calls[0].arguments),call.arguments);
+    for (const bad of ['<think>private</think>', 'a'.repeat(241),'Bearer SECRET','password=secret','x\n## Title','']) {
+        const clean=decode(bad);
+        assert.equal(clean.publicUpdate,undefined);
+        assert.equal(clean.calls.length,1);
+    }
+    for(const invalid of [{...call,publicUpdate:{}},{...call,publicUpdate:'Check',other:true},{publicUpdate:'Check'},{answer:'done',publicUpdate:'Check'}]){
+        const blocked=workspaceTextReply(JSON.stringify(invalid),tools,false,true);
+        assert.ok(blocked.malformed);assert.deepEqual(blocked.calls,[]);
+    }
+    assert.ok(workspaceTextReply(JSON.stringify({...call,publicUpdate:'Check'}),tools,true).malformed);
+});
+
 test('ordinary final prose, code and JSON data remain output with zero actions in chat',()=>{
     for (const text of ['A normal answer.','[1,2,3]','"a JSON string"','true','null','42','{"value":"data"}',
         '{ console.log("ordinary code"); }','```javascript\n{ console.log("ordinary code"); }\n```']) {

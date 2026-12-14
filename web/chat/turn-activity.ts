@@ -1,7 +1,8 @@
 import { actionPreview, terminalRow } from './action-preview.ts';
+import { actionExplanation, describeAction } from './action-description.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
-import type { ProviderSummary } from '../../src/shared/turn-trace.ts';
+import { publicActionUpdate, type ProviderSummary } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
@@ -26,7 +27,10 @@ interface Progress {
 // A heading introduces the next step rather than getting a number of its own.
 function publicSteps(ui: Controls, text: string, list: HTMLElement) {
     let heading: Element | undefined;
+    let hasDescription = false;
     function append(block: Element) {
+        if (block.matches('p,li,blockquote') && block.textContent?.trim() && block.textContent !== block.querySelector(':scope > code')?.textContent)
+            hasDescription = true;
         const step = ui.el('li','progress-step');
         if (heading && heading !== block) step.append(heading);
         heading = undefined;
@@ -44,6 +48,7 @@ function publicSteps(ui: Controls, text: string, list: HTMLElement) {
         } else append(block);
     }
     if (heading) append(heading);
+    return hasDescription;
 }
 
 export function hasPublicProgress(summary?: ProviderSummary): summary is ProviderSummary {
@@ -55,36 +60,48 @@ export function hasPublicProgress(summary?: ProviderSummary): summary is Provide
  * guessing a relationship from the prose. */
 function stepList(ui: Controls, progress: Progress) {
     const list = ui.el('ol','trace-summary');
+    const en = ui.document.documentElement.lang === 'en';
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : '';
-    let start = 0;
+    let start = 0, actions = 0, previousUpdate: string | undefined;
     for (const [ordinal,action] of (progress.actions ?? []).entries()) {
         if (action.kind === 'status') continue;
         const offset = action.progressOffset;
-        const end = offset !== undefined && Number.isSafeInteger(offset) && offset >= start && offset <= text.length
-            ? offset : text.length;
-        if (end > start) publicSteps(ui, text.slice(start, end), list);
+        const linked = offset !== undefined && Number.isSafeInteger(offset) && offset >= start && offset <= text.length;
+        const end = linked ? offset : text.length;
+        const explained = end > start && publicSteps(ui, text.slice(start, end), list);
         start = end;
+        const info = describeAction(action, !!progress.liveStatus);
+        const update = publicActionUpdate(action.publicUpdate);
+        // A summary may cover only one call in a batch. Do not assign an
+        // unpositioned historical update to an arbitrary action.
+        if (!linked || !explained) {
+            const note = update && update !== previousUpdate ? update : undefined;
+            const step = ui.el('li',note ? 'progress-step progress-update' : 'progress-step progress-explanation');
+            step.title = note ? (en ? 'Model update' : 'Aggiornamento del modello')
+                : (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z');
+            step.append(ui.el('p','',note ?? actionExplanation(action, info, en)));
+            list.append(step);
+        }
+        previousUpdate = update;
         const entry = ui.el('li','progress-record');
-        entry.append(actionPreview(ui,action,progress,ordinal));
+        entry.append(actionPreview(ui,action,progress,ordinal,info));
         list.append(entry);
+        actions++;
     }
     if (start < text.length) publicSteps(ui,text.slice(start),list);
-    const updates = list.querySelectorAll(':scope > .progress-step').length;
-    if (!updates) for (const entry of list.children) entry.classList.add('progress-step');
-    return {list, updates, actions: list.childElementCount - updates};
+    return {list, updates: list.childElementCount - actions, actions};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
     const {summary, liveStatus, taskLabel} = progress;
     const en = ui.document.documentElement.lang === 'en';
-    const {list, updates, actions} = stepList(ui,progress);
-    const count = updates || list.childElementCount;
+    const {list, updates: count, actions} = stepList(ui,progress);
     if (!count && !liveStatus) return;
     const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
     const label = ui.el('span','model-progress-title', taskLabel ? title + ' · ' + taskLabel : title);
     if (count) label.append(' ', ui.el('span','progress-count',String(count)));
-    if (updates && actions) {
+    if (actions && count !== actions) {
         const unit = en ? (actions === 1 ? 'action' : 'actions') : (actions === 1 ? 'azione' : 'azioni');
         label.append(ui.el('span','progress-count','· ' + actions + ' ' + unit));
     }
@@ -101,7 +118,7 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
         return pending;
     }
     const panel = ui.el('details', 'turn-trace model-progress');
-    panel.dataset.traceKey = updates ? 'summary-' : 'processing';
+    panel.dataset.traceKey = hasPublicProgress(summary) ? 'summary-' : 'processing';
     const heading = ui.el('summary');
     heading.append(row);
     list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
@@ -111,7 +128,7 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
         panel.open = true;
         panel.dataset.liveProgress = '';
     }
-    if (updates && summary?.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
+    if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
 export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLElement | undefined {

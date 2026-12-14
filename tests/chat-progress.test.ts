@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
+import { workspaceInvocation } from '../src/shared/turn-trace.ts';
 
 // Output is mounted by the native toggle event, which can run after a fixed
 // sleep on a busy CI worker. Wait for the specific card that was opened.
@@ -181,8 +182,13 @@ test('observed steps use outcomes and safe labels across local, native and archi
     const {root} = await setup(t,api);
     const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .model-progress')!;
     assert.equal(panel.open,false);
-    assert.deepEqual(Array.from(panel.querySelectorAll('.progress-step .pill'),s=>s.textContent),
+    assert.deepEqual(Array.from(panel.querySelectorAll('.progress-record .pill'),s=>s.textContent),
         ['Completato','Errore','Rifiutato','Esito incerto']);
+    const descriptions = Array.from(panel.querySelectorAll('.progress-explanation'),row=>row.textContent!);
+    assert.equal(descriptions.length,4);
+    assert.match(descriptions[0],/Leggo «app\.ts»/);
+    assert.match(descriptions[2],/richiesta di scrivere «index\.ts» è stata rifiutata/);
+    assert.match(descriptions[3],/obiettivo era cercare «config»/);
     panel.querySelector('summary')!.click();
     const actions = panel.querySelectorAll<HTMLDetailsElement>('details.trace-tool');
     assert.equal(actions.length,4);
@@ -196,6 +202,105 @@ test('observed steps use outcomes and safe labels across local, native and archi
     assert.match(panel.textContent!,/Output parziale/);
     assert.match(panel.textContent!,/Operazione non eseguita/);
     assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);
+});
+
+for (const native of [false,true]) test('every tool gets a localized explanation without model commentary in ' + (native ? 'VS Code' : 'Web'), async t => {
+    const api = new FixtureApi();
+    api.native = native;
+    const reply = api.state.conversations[0]!.messages[1]!;
+    const file = 'docs/guida, startLine=99, "test".md';
+    const read = (startLine:number) => ({title:'read_file',kind:'tool' as const,status:'succeeded',progressOffset:0,
+        invocation:workspaceInvocation('read_file',{path:file,startLine,endLine:startLine+9})});
+    Object.assign(reply, {status:'streaming', text:'', thinking:'PRIVATE',reasoningSummary:{source:'private',text:'PRIVATE'},
+        actions:[read(1),read(11),
+            {title:'run_command',kind:'command',status:'awaiting_approval',proposedCommand:{command:'npm test',cwd:'/work'}},
+            {title:'run_command',kind:'command',status:'running',proposedCommand:{command:'"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command Write-Host RAW_SCRIPT'}},
+            {title:'write_file',kind:'tool',status:'dispatched',invocation:workspaceInvocation('write_file',{path:'src/main.ts',content:'PRIVATE'})},
+            {title:'search_files',status:'running',invocation:workspaceInvocation('search_files',{query:'init',directory:'src'})},
+            {title:'open_web_source',status:'running',invocation:workspaceInvocation('open_web_source',{url:'https://example.org/doc?q=RAW_QUERY'})},
+            {title:'custom',kind:'tool',status:'running',output:'PRIVATE',detail:'PRIVATE'},
+        ]});
+    const {root,app,setLanguage,flush}=await setup(t,api);
+    const panel=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
+    const descriptions=()=>Array.from(panel().querySelectorAll('li.progress-explanation'),row=>row.textContent!);
+    assert.equal(panel().open,true);
+    assert.equal(panel().querySelectorAll('.progress-explanation + .progress-record').length,8);
+    const steps=descriptions();
+    assert.match(steps[0],/Leggo le righe 1–10 di «guida, startLine=99, "test".md»/);
+    assert.match(steps[1],/11–20/);
+    assert.match(steps[2],/Attendo conferma per avviare i test/);
+    assert.match(steps[3],/Mi preparo a eseguire il comando con PowerShell/);
+    assert.match(steps[4],/scrivere «main\.ts»/);
+    assert.match(steps[5],/Cerco «init» nel codice di «src»/);
+    assert.match(steps[6],/example\.org/);
+    assert.doesNotMatch(steps.join(' '),/RAW_|PRIVATE|read_file\(|run_command/);
+    assert.doesNotMatch(panel().textContent!,/PRIVATE/);
+    assert.equal(panel().querySelector('.trace-tool-body'),null);
+    setLanguage('en'); await flush();
+    assert.match(descriptions()[0],/read lines 1–10/);
+    assert.match(descriptions()[2],/approval to run the project tests/);
+    reply.status='complete';
+    reply.text='Final answer';
+    await app.refresh();
+    assert.equal(panel().open,false);
+    assert.equal(descriptions().length,8);
+    assert.match(descriptions()[3],/goal was to/);
+    assert.equal(root.querySelector('[data-message-id=m2] .message-body')!.textContent,'Final answer');
+    assert.equal(api.calls.some(call=>call.path.startsWith('/api/evidence/')),false);
+});
+
+test('one public update never suppresses descriptions for subsequent, truncated or unpositioned actions', async t=>{
+    const api = new FixtureApi();
+    const reply = api.state.conversations[0]!.messages[1]!;
+    const text='Cerco le configurazioni 🔎.';
+    reply.reasoningSummary={text,source:'openai-responses',truncated:true};
+    reply.actions=[text.length,text.length,999,undefined].map((progressOffset,index)=>({
+        title:'find_files · config'+index,progressOffset,status:'succeeded'
+    }));
+    const {root}=await setup(t,api);
+    const list=root.querySelector('[data-message-id=m2] .trace-summary')!;
+    assert.equal(list.querySelectorAll('.progress-step + .progress-record').length,4);
+    assert.equal(list.querySelectorAll('.progress-explanation').length,3);
+    assert.equal(list.firstElementChild!.textContent,text);
+    for (const [index,step] of list.querySelectorAll('.progress-explanation').entries())
+        assert.ok(step.textContent!.includes('config'+(index+1)));
+    assert.equal(list.textContent!.split(text).length,2);
+});
+
+test('structured public notes are displayed once, with a specific description for repeated and unsafe notes',async t=>{
+    const api=new FixtureApi();
+    const reply=api.state.conversations[0]!.messages[1]!;
+    const note='Verifico il punto di ingresso per collegare il menu.';
+    reply.actions=[note,note,'<think>PRIVATE</think>','Bearer PRIVATE'].map((publicUpdate,i)=>({
+        title:'read_file · file'+i+'.ts',status:'succeeded',publicUpdate
+    }));
+    const {root}=await setup(t,api);
+    const steps=Array.from(root.querySelectorAll('[data-message-id=m2] .progress-step'),s=>s.textContent);
+    assert.deepEqual(steps,[note,'Leggo «file1.ts».','Leggo «file2.ts».','Leggo «file3.ts».']);
+    assert.doesNotMatch(root.textContent!,/PRIVATE/);
+});
+
+test('action descriptions treat selectors as bounded literal text and ignore missing or private arguments', async t=>{
+    const api = new FixtureApi();
+    const reply = api.state.conversations[0]!.messages[1]!;
+    reply.actions=[
+        {title:'read_file',invocation:workspaceInvocation('read_file',{path:'<img onerror=alert(1)> **test**.ts'})},
+        {title:'find_files',invocation:workspaceInvocation('find_files',{query:'Bearer SECRET_VALUE',directory:'docs'})},
+        {title:'search_web',invocation:workspaceInvocation('search_web',{query:'a'.repeat(1500)})},
+        {title:'Cartella',kind:'command',invocation:workspaceInvocation('browse-directory',{path:'.'})},
+        {title:'Spazio',kind:'command',invocation:workspaceInvocation('inspect-terminal',{inspection:'disk-space'})},
+        {title:'Trash',kind:'file',invocation:workspaceInvocation('trash-workbench-entry',{path:'temp.txt'})},
+    ];
+    const {root}=await setup(t,api);
+    const list=root.querySelector('[data-message-id=m2] .trace-summary')!;
+    assert.equal(list.querySelector('img,script,.progress-explanation strong'),null);
+    const labels=Array.from(list.querySelectorAll('.progress-explanation'),s=>s.textContent!);
+    assert.equal(labels.length,6);
+    assert.match(labels[0],/<img onerror=alert\(1\)> \*\*test\*\*\.ts/);
+    assert.doesNotMatch(labels.join(' '),/SECRET_VALUE|a{100}/);
+    assert.match(labels[3],/cartella di lavoro/);
+    assert.match(labels[4],/spazio libero/);
+    assert.match(labels[5],/temp.txt.*cestino/);
 });
 
 test('legacy paths display without runner metadata, preserve empty output and hide revoked actions', async t => {
