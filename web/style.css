@@ -730,12 +730,12 @@ summary:focus-visible {
   overflow-wrap: anywhere;
   color: #c8d7dd;
 }
-/* Responses and public progress summaries share the same Markdown hierarchy. */
-:is(.message-body, .trace-summary) p {
+/* Responses, progress and web results share the same Markdown hierarchy. */
+:is(.message-body, .trace-summary, .web-result-text) p {
   margin-block: 0 .72em;
   white-space: pre-wrap;
 }
-:is(.message-body, .trace-summary) :is(h2, h3, h4, h5, h6) {
+:is(.message-body, .trace-summary, .web-result-text) :is(h2, h3, h4, h5, h6) {
   font-size: 1.03em;
   line-height: 1.4;
   font-weight: 650;
@@ -743,33 +743,33 @@ summary:focus-visible {
   text-wrap: pretty;
   color: var(--text);
 }
-:is(.message-body, .trace-summary) h2 { font-size: 1.22em; }
-:is(.message-body, .trace-summary) h3 { font-size: 1.12em; }
-:is(.message-body, .trace-summary) strong { font-weight: 650; }
-:is(.message-body, .trace-summary) a {
+:is(.message-body, .trace-summary, .web-result-text) h2 { font-size: 1.22em; }
+:is(.message-body, .trace-summary, .web-result-text) h3 { font-size: 1.12em; }
+:is(.message-body, .trace-summary, .web-result-text) strong { font-weight: 650; }
+:is(.message-body, .trace-summary, .web-result-text) a {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: .17em;
 }
-:is(.message-body, .trace-summary) a:hover { text-decoration-thickness: 2px; }
-:is(.message-body, .trace-summary) hr {
+:is(.message-body, .trace-summary, .web-result-text) a:hover { text-decoration-thickness: 2px; }
+:is(.message-body, .trace-summary, .web-result-text) hr {
   border: 0;
   border-block-start: 1px solid var(--message-section-border, var(--line));
   margin-block: .9em;
 }
-:is(.message-body, .trace-summary) hr + :is(h2, h3, h4, h5, h6) { margin-block-start: 0; }
-:is(.message-body, .trace-summary) :is(ul, ol) {
+:is(.message-body, .trace-summary, .web-result-text) hr + :is(h2, h3, h4, h5, h6) { margin-block-start: 0; }
+:is(.message-body, .trace-summary, .web-result-text) :is(ul, ol) {
   margin-block: .55em .75em;
   padding-inline-start: 1.6em;
 }
-:is(.message-body, .trace-summary) li + li { margin-block-start: .2em; }
-:is(.message-body, .trace-summary) li > :is(ul, ol) { margin-block: .2em .4em; }
-:is(.message-body, .trace-summary) li::marker { color: var(--muted); }
-:is(.message-body, .trace-summary) > :first-child,
-:is(.message-body, .trace-summary) :is(li, blockquote) > :first-child { margin-block-start: 0; }
-:is(.message-body, .trace-summary) > :last-child,
-:is(.message-body, .trace-summary) :is(li, blockquote) > :last-child { margin-block-end: 0; }
-:is(.message-body, .trace-summary) code {
+:is(.message-body, .trace-summary, .web-result-text) li + li { margin-block-start: .2em; }
+:is(.message-body, .trace-summary, .web-result-text) li > :is(ul, ol) { margin-block: .2em .4em; }
+:is(.message-body, .trace-summary, .web-result-text) li::marker { color: var(--muted); }
+:is(.message-body, .trace-summary, .web-result-text) > :first-child,
+:is(.message-body, .trace-summary, .web-result-text) :is(li, blockquote) > :first-child { margin-block-start: 0; }
+:is(.message-body, .trace-summary, .web-result-text) > :last-child,
+:is(.message-body, .trace-summary, .web-result-text) :is(li, blockquote) > :last-child { margin-block-end: 0; }
+:is(.message-body, .trace-summary, .web-result-text) code {
   font: .9em/1.45 var(--mono);
   font-weight: inherit;
   color: var(--text);
@@ -777,11 +777,12 @@ summary:focus-visible {
   padding: .08em .3em;
   box-decoration-break: clone;
 }
-:is(.message-body, .trace-summary) a code {
+:is(.message-body, .trace-summary, .web-result-text) a code {
   color: inherit;
 }
 .message-body pre,
 .trace-summary pre,
+.web-result-text pre,
 .tool-code {
   font-family: var(--mono);
   font-size: 10px;
@@ -794,12 +795,12 @@ summary:focus-visible {
   white-space: pre-wrap;
   word-break: break-word;
 }
-:is(.message-body, .trace-summary) pre code {
+:is(.message-body, .trace-summary, .web-result-text) pre code {
   padding: 0;
   background: transparent;
   font: inherit;
 }
-:is(.message-body, .trace-summary) blockquote {
+:is(.message-body, .trace-summary, .web-result-text) blockquote {
   border-inline-start: 2px solid var(--muted);
   margin: .75em 0;
   padding-inline-start: .85em;
@@ -2679,7 +2680,7 @@ textarea,
 .message.assistant .message-body {
   padding-top: 10px;
 }
-:is(.message-body, .trace-summary) pre {
+:is(.message-body, .trace-summary, .web-result-text) pre {
   background: #070b12;
   border: 1px solid var(--line);
   border-left: 2px solid #c084fc70;
@@ -4005,7 +4006,7 @@ textarea,
   background: var(--surface-red);
   border-color: #bc7d8d;
 }
-:root[data-theme=light] :is(.message-body pre, .trace-summary pre, .task-output, .connect-command, .meter) {
+:root[data-theme=light] :is(.message-body pre, .trace-summary pre, .web-result-text pre, .task-output, .connect-command, .meter) {
   background: var(--soft);
   color: var(--text);
 }

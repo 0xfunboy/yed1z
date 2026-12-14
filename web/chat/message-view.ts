@@ -8,7 +8,7 @@ import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { renderMarkdown } from '../markdown.ts';
+import { renderMarkdown, renderWebMarkdown } from '../markdown.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../src/shared/provider-status.ts';
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
@@ -180,18 +180,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
-  if (canCopy) {
-    for (const pre of body.querySelectorAll('pre')) {
-      const code = pre.querySelector('code');
-      if (!code) continue;
-      const frame = ui.el('div', 'message-code');
-      const tools = ui.el('div', 'message-code-tools');
-      if (code.dataset.language) tools.append(ui.el('span', '', code.dataset.language));
-      tools.append(ui.button(english ? 'Copy code' : 'Copia codice', () => ui.copyText(code.textContent ?? ''), {className: 'button small subtle', icon: 'copy'}));
-      pre.replaceWith(frame);
-      frame.append(tools, pre);
-    }
-  }
+  if (canCopy) addCodeCopy(body,ui);
   if (progress) activity.append(progress);
   if (assistant) {
     const observed = message.webResearch;
@@ -398,9 +387,31 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   return section;
 }
 
-function webSourceDetails(research: WebResearch | undefined, ui: Pick<MessageViewContext,'el'|'t'|'time'>): HTMLElement | undefined {
+type ContentControls = Pick<MessageViewContext,'document'|'el'|'button'|'copyText'>;
+
+function addCodeCopy(body: HTMLElement, ui: ContentControls) {
+  const english = ui.document.documentElement.lang === 'en';
+  for (const pre of body.querySelectorAll('pre')) {
+    const code = pre.querySelector('code');
+    if (!code) continue;
+    const frame = ui.el('div', 'message-code');
+    const tools = ui.el('div', 'message-code-tools');
+    if (code.dataset.language) tools.append(ui.el('span', '', code.dataset.language));
+    tools.append(ui.button(english ? 'Copy code' : 'Copia codice', () => ui.copyText(code.textContent ?? ''), {className: 'button small subtle', icon: 'copy'}));
+    pre.replaceWith(frame);
+    frame.append(tools, pre);
+  }
+}
+
+function webSourceDetails(research: WebResearch | undefined, ui: ContentControls & Pick<MessageViewContext,'t'|'time'>): HTMLElement | undefined {
   if (!research) return;
-  const list = ui.el('ol');
+  const textBlock = (text: string, className = '') => {
+    const block = ui.el('div', ('web-result-text ' + className).trim());
+    block.append(renderWebMarkdown(ui.document, text));
+    addCodeCopy(block,ui);
+    return block;
+  };
+  const list = ui.el('ol','web-source-list');
   for (const source of research.sources) {
     const url = publicWebUrl(source.url);
     if (!url) continue;
@@ -409,11 +420,11 @@ function webSourceDetails(research: WebResearch | undefined, ui: Pick<MessageVie
     const method = source.document?.method === 'pdf' ? 'PDF' : source.document?.method === 'javascript' ? 'JavaScript' : undefined;
     const origin = source.retrieval === 'page' ? url.hostname + ' · ' + ui.t('Pagina consultata') + (method ? ' · '+method : '')
       + (source.document?.settled === false ? ' · '+ui.t('Pagina ancora in caricamento') : '') : url.hostname;
-    item.append(link, ui.el('small', '', origin));
-    if (source.excerpt) item.append(ui.el('p','web-source-excerpt',source.excerpt));
+    item.append(link, ui.el('small', 'web-source-origin', origin));
+    if (source.excerpt?.trim()) item.append(textBlock(source.excerpt,'web-source-excerpt'));
     list.append(item);
   }
-  if (!list.childElementCount && !isNativeWebProvider(research.provider)) return;
+  if (!list.childElementCount && !isNativeWebProvider(research.provider) && !research.summary?.trim()) return;
   const panel = ui.el('details', 'turn-trace message-web-sources');
   panel.dataset.traceKey = 'web-sources';
   const summary = ui.el('summary', '', list.childElementCount
@@ -423,16 +434,19 @@ function webSourceDetails(research: WebResearch | undefined, ui: Pick<MessageVie
   const observed = ui.el('time', '', ui.time(research.observedAt));
   observed.dateTime = research.observedAt;
   const metadata = ui.el('div', 'web-source-heading');
-  metadata.append(observed);
   if (research.query) metadata.append(ui.el('span', 'web-source-query', research.query));
+  metadata.append(observed);
   panel.append(metadata);
   if (research.summary?.trim()) {
     const report = ui.el('div','web-provider-summary');
-    report.append(ui.el('strong','',ui.t('Sintesi della ricerca del provider')), ui.el('p','',research.summary));
+    report.append(ui.el('div','web-results-label',ui.t('Sintesi della ricerca del provider')), textBlock(research.summary));
     panel.append(report);
   }
-  if (list.childElementCount) panel.append(list);
-  else panel.append(ui.el('p','web-source-excerpt',ui.t('Il provider ha completato la ricerca senza restituire collegamenti.')));
+  if (list.childElementCount) {
+    list.setAttribute('aria-label',ui.t('Fonti web'));
+    if (research.summary?.trim()) panel.append(ui.el('div','web-results-label',ui.t('Fonti web')));
+    panel.append(list);
+  } else panel.append(ui.el('p','web-source-excerpt',ui.t('Il provider ha completato la ricerca senza restituire collegamenti.')));
   return panel;
 }
 

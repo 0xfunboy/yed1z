@@ -427,7 +427,7 @@ body:has(.control-room-interface) { padding: 0; }
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-height: 26px; margin: 0; padding: 2px 6px; font-size: 11px; line-height: 1.25;
 }
-:root[data-theme] .message-body .message-code pre {
+:root[data-theme] :is(.message-body, .web-result-text) .message-code pre {
   max-width: 100%; margin: 0; padding: 8px 10px; overflow-x: auto; border: 0;
 }
 .message-table-scroll { width: fit-content; max-width: 100%; overflow-x: auto; margin-block: .75em; }
@@ -441,15 +441,6 @@ body:has(.control-room-interface) { padding: 0; }
 .message-table-scroll [data-align="center"] { text-align: center; }
 .message-table-scroll [data-align="right"] { text-align: right; }
 :root[data-theme] .control-room-shell .activity-compact { margin: 0; min-height: 34px; padding: 5px 9px; }
-.web-source-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
-.web-provider-summary { margin-block: .5em; overflow-wrap: anywhere; }
-.web-provider-summary p { margin-block: .25em; white-space: pre-wrap; }
-.web-source-provider { display: inline-block; margin-inline-start: .55rem; font-weight: 400; color: var(--muted); }
-.web-source-query { flex-basis: 100%; color: var(--text); overflow-wrap: anywhere; }
-.message-web-sources ol { display: grid; gap: 4px; padding-inline-start: 18px; }
-.message-web-sources a { color: var(--accent); overflow-wrap: anywhere; }
-.message-web-sources small { display: inline-block; margin-inline-start: 6px; color: var(--muted); overflow-wrap: anywhere; }
-
 /* Composer controls keep their reading order at every panel width. */
 :root[data-theme] .control-room-shell .composer-wrap {
   --composer-input-min: 58px;
@@ -1670,7 +1661,41 @@ fieldset.choice-panel {
 .turn-file-diff, .turn-files > .turn-file-line { border-block-start: 1px solid var(--line); }
 .turn-file-diff > summary { cursor: pointer; overflow-wrap: anywhere; }
 .turn-file-diff > summary > .turn-file-line { display: inline-flex; max-width: calc(100% - 1.5em); vertical-align: middle; }
-.web-source-excerpt { margin: .25em 0; color: var(--muted); line-height: 1.45; }
+/* Search provenance stays separate from Markdown supplied by a provider. */
+.message-web-sources {
+  --source-gutter: var(--message-section-gutter, .75rem);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.web-source-provider { margin-inline-start: .55rem; font-weight: 400; color: var(--muted); }
+.message-web-sources > .web-source-heading {
+  display: flex; align-items: baseline; gap: .75rem;
+  margin: 0; padding: 8px var(--source-gutter);
+  border-block: 1px solid var(--line); background: var(--bg);
+  color: var(--muted); font-size: 12px; line-height: 1.5;
+}
+.web-source-query { flex: 1; min-width: 0; color: var(--text); }
+.web-source-heading time { flex: none; font-variant-numeric: tabular-nums; }
+.message-web-sources > .web-provider-summary {
+  margin: 0; padding: 12px var(--source-gutter); border-block-end: 1px solid var(--line);
+}
+.web-results-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.web-provider-summary > .web-results-label { margin-block-end: .6rem; }
+.web-result-text { min-width: 0; font-size: 14px; line-height: 1.68; color: var(--text); }
+.web-result-text .message-table-scroll,
+.web-result-text .message-table-scroll table { width: 100%; }
+.web-result-text .message-table-scroll :is(th, td) { overflow-wrap: anywhere; }
+/* Bring short field names onto one line even next to long URLs in the sidebar. */
+.web-result-text .message-table-scroll tr > :first-child:nth-last-child(2) { min-width: 7.5em; }
+.message-web-sources > .web-results-label { margin: 12px var(--source-gutter) 0; }
+.message-web-sources > .web-source-list {
+  margin: 0; padding: 0 var(--source-gutter) 0 calc(var(--source-gutter) + 1.65rem);
+}
+.web-source-list > li { padding-block: .6rem; line-height: 1.5; }
+.web-source-list > li + li { border-block-start: 1px solid var(--line); }
+.web-source-list > li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.web-source-list > li > a { color: var(--accent); font-weight: 600; text-underline-offset: .17em; }
+.web-source-origin { display: block; color: var(--muted); font-size: 12px; }
+.web-source-excerpt { margin-block-start: .25em; font-size: 13px; line-height: 1.55; color: var(--muted); }
 
 .trace-diff-quote { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.4rem; }
 .trace-diff .trace-line > span button { color:inherit; font:inherit; padding:0; border:0; background:transparent; cursor:pointer; }

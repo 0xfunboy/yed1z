@@ -1,15 +1,26 @@
 import { preserveStepOutputs } from './chat/action-preview.ts';
 import { preserveMessageImages } from './chat/image-preview.ts';
+import { publicWebUrl } from '../src/shared/web-source.ts';
 import { Lexer, Tokenizer, type MarkedToken, type Token, type Tokens } from 'marked';
 
 type InlineImage = (href: string, alt: string) => HTMLElement | undefined;
+type RenderMode = {web: true} | {web: false; inlineImage?: InlineImage};
+
+export function renderMarkdown(document: Document, text: string, inlineImage?: InlineImage): DocumentFragment {
+  return renderBlocks(document, text, {web:false, inlineImage});
+}
+
+/** Source text cannot attach images or turn a private destination into an active link. */
+export function renderWebMarkdown(document: Document, text: string): DocumentFragment {
+  return renderBlocks(document, text, {web:true});
+}
 
 /** Use Marked only for tokenization. No provider or user text is parsed as HTML. */
-export function renderMarkdown(document: Document, text: string, inlineImage?: InlineImage): DocumentFragment {
+function renderBlocks(document: Document, text: string, mode: RenderMode): DocumentFragment {
   const fragment = document.createDocumentFragment();
   try {
     const tokens = Lexer.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
-    appendTokens(document, fragment, tokens, inlineImage);
+    appendTokens(document, fragment, tokens, mode);
   } catch (error) {
     // Deeply nested markup must not stop the rest of the conversation from rendering.
     if (!(error instanceof RangeError)) throw error;
@@ -20,7 +31,7 @@ export function renderMarkdown(document: Document, text: string, inlineImage?: I
   return fragment;
 }
 
-function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[], inlineImage?: InlineImage): void {
+function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[], mode: RenderMode): void {
   for (const token of tokens as MarkedToken[]) {
     switch (token.type) {
       case 'space':
@@ -36,14 +47,14 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         const tag = token.type === 'heading' ? 'h' + Math.min(6, token.depth + 1)
           : token.type === 'paragraph' ? 'p' : token.type === 'list_item' ? 'li' : token.type;
         const element = document.createElement(tag);
-        appendTokens(document, element, token.tokens, inlineImage);
+        appendTokens(document, element, token.tokens, mode);
         parent.append(element);
         break;
       }
       case 'list': {
         const list = document.createElement(token.ordered ? 'ol' : 'ul');
         if (token.ordered && token.start !== 1) list.setAttribute('start', String(token.start));
-        appendTokens(document, list, token.items, inlineImage);
+        appendTokens(document, list, token.items, mode);
         parent.append(list);
         break;
       }
@@ -70,31 +81,35 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         break;
       }
       case 'image': {
-        const image = inlineImage?.(token.href, token.text);
+        if (mode.web) {
+          parent.append(token.text);
+          break;
+        }
+        const image = mode.inlineImage?.(token.href, token.text);
         // Keep unknown URLs inert. Never dump a rejected binary payload into the transcript.
         parent.append(image ?? (/^data:/i.test(token.href) ? token.text || (document.documentElement.lang === 'en' ? 'Image unavailable' : 'Immagine non disponibile') : token.raw));
         break;
       }
       case 'link': {
-        const url = URL.parse(token.href);
+        const url = mode.web ? publicWebUrl(token.href) : URL.parse(token.href);
         if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-          parent.append(token.raw);
+          parent.append(mode.web ? token.text : token.raw);
           break;
         }
         const anchor = document.createElement('a');
         anchor.href = url.href;
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
-        appendTokens(document, anchor, token.tokens);
+        appendTokens(document, anchor, token.tokens, {web:mode.web});
         parent.append(anchor);
         break;
       }
       case 'table':
-        parent.append(renderTable(document, token, inlineImage));
+        parent.append(renderTable(document, token, mode));
         break;
       case 'text':
       case 'escape':
-        if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens, inlineImage);
+        if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens, mode);
         else parent.append(token.text);
         break;
       default:
@@ -114,14 +129,14 @@ function codeText(token: Tokens.Code): string {
   return token.raw.slice(opening[0].length, end);
 }
 
-function renderTable(document: Document, token: Tokens.Table, inlineImage?: InlineImage): HTMLElement {
+function renderTable(document: Document, token: Tokens.Table, mode: RenderMode): HTMLElement {
   const table = document.createElement('table');
   const appendRow = (row: HTMLTableRowElement, values: Tokens.TableCell[]) => {
     for (const value of values) {
       const cell = document.createElement(value.header ? 'th' : 'td');
       if (value.header) cell.scope = 'col';
       if (value.align) cell.dataset.align = value.align;
-      appendTokens(document, cell, value.tokens, inlineImage);
+      appendTokens(document, cell, value.tokens, mode);
       row.append(cell);
     }
   };

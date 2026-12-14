@@ -144,6 +144,44 @@ test('native web search distinguishes a provider summary, cited pages and search
   assert.match(panel().textContent!,/provider completed the search without returning links/i);
 });
 
+test('native and coordinator web results share formatted summaries and excerpts without promoting links to observed pages', async t => {
+  const api = new FixtureApi();
+  const answer = api.state.conversations[0]!.messages[1]!;
+  const summary = [
+    '## Network overview', '', 'A **public** service.', '', '### Settings', '',
+    '| Name | Value |', '|---|---|', '| Chain ID | `4663` |',
+    '| Docs | [Official](https://docs.example.org/start) |',
+    '| Local | [Private](http://127.0.0.1/) |', '',
+    '- **Status** online', '- [Admin](command:doSomething)', '',
+    '> [Internal](https://dev.internal/) ![Logo](https://example.org/logo.png)',
+    '', '~~~ts', 'const id = 4663;', '~~~',
+  ].join('\n');
+  const excerpt = 'See **section 2** of [the manual](https://manual.example.org/). [Private](https://user:pass@example.org/)';
+  const {root,app} = await setup(t,api);
+  for (const provider of ['Codex','Claude Code','Antigravity','DuckDuckGo','Brave','Bing','GitHub','Documentation'] as const) {
+    answer.webResearch = {provider, observedAt:now, query:'network settings', summary,
+      sources:[{title:'Reference', url:'https://example.org/guide', retrieval:'page', excerpt}]};
+    await app.refresh();
+    const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .message-web-sources')!;
+    const report = panel.querySelector('.web-provider-summary')!;
+    assert.equal(report.querySelector('h3')?.textContent,'Network overview',provider);
+    assert.equal(report.querySelector('h4')?.textContent,'Settings');
+    assert.equal(report.querySelector('p strong')?.textContent,'public');
+    assert.equal(report.querySelector('table td code')?.textContent,'4663');
+    assert.equal(report.querySelector('ul li strong')?.textContent,'Status');
+    assert.equal(report.querySelector('pre code')?.textContent,'const id = 4663;');
+    assert.equal(panel.querySelector('.web-source-excerpt strong')?.textContent,'section 2');
+    assert.match(panel.querySelector('summary')!.textContent!,/Risultati della ricerca web · 1/);
+    assert.equal(panel.querySelectorAll('ol > li').length,1);
+    assert.equal(panel.querySelector('img,iframe,script,svg[onload],object'),null);
+    const links = [...panel.querySelectorAll('a')];
+    assert.deepEqual(links.map(a=>a.href),['https://docs.example.org/start','https://example.org/guide','https://manual.example.org/']);
+    assert.ok(links.every(a=>a.target==='_blank' && a.rel==='noopener noreferrer'));
+    assert.doesNotMatch(panel.textContent!,/user:pass|command:doSomething|\*\*|\|---/);
+    assert.equal(answer.webResearch.summary,summary);
+  }
+});
+
 test('mission workspace changes appear before the answer, persist across updates and load only their own diff', async t => {
   const api = new FixtureApi();
   const run = runFixture('executing');

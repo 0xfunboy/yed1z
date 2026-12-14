@@ -1954,6 +1954,61 @@ try {
             application!.store.remove('conversation',chat.id);
         }
     });
+    await check('formatted-web-results-in-chat', async () => {
+        const ui = await context.newPage(); observe(ui,'web-results');
+        const query = 'Configurazione della rete di prova';
+        const url = 'https://docs.example.org/network';
+        const summary = [
+            '## Rete di prova', '', 'Il servizio è **disponibile**.', '',
+            '| Parametro | Valore |', '|---|---|', '| ID | `4663` |',
+            '| Endpoint | `https://gateway.example.org/long-path-for-mobile/endpoint` |',
+            '| Guida | [Documentazione]('+url+') |', '',
+            '- Consulta i parametri della rete.',
+            '- Controlla lo stato del [servizio interno](http://127.0.0.1/admin).',
+        ].join('\n');
+        const chat = application!.store.put<Conversation>('conversation',{
+            id:'qa-web-chat',projectId:project.id,ownerId:user.id,title:query,createdAt:now(),updatedAt:now(),
+            messages:[{id:'qa-web-request',role:'user',text:query,createdAt:now()},
+                {id:'qa-web-reply',role:'assistant',routeId:route.id,status:'complete',source:'model',
+                    text:'Ho consultato la documentazione della rete.',createdAt:now(),
+                    webResearch:{provider:'Codex',query,observedAt:now(),summary,sources:[
+                        {title:'Parametri della rete',url,retrieval:'page',excerpt:'La rete usa il **protocollo HTTPS**. [Intranet](http://provider.local/private)'},
+                    ]}}],
+        });
+        const widths = [1366,360];
+        try {
+            for (const width of widths) {
+                await ui.setViewportSize({width,height:1100});
+                await ui.goto(`${origin}/control#view=control&project=${project.id}&conversation=${chat.id}`);
+                const panel = ui.locator('[data-message-id="qa-web-reply"] .message-web-sources');
+                const toggle = panel.locator(':scope > summary');
+                await toggle.waitFor();
+                assert.equal(await panel.getAttribute('open'),null);
+                await toggle.press('Enter');
+                const report = panel.locator('.web-provider-summary');
+                await report.getByRole('heading',{name:'Rete di prova'}).waitFor();
+                assert.equal(await report.locator('strong').filter({hasText:'disponibile'}).count(),1);
+                assert.deepEqual(await report.locator('th').allTextContents(),['Parametro','Valore']);
+                assert.equal(await report.locator('tbody tr').count(),3);
+                assert.equal(await report.locator('td code').first().innerText(),'4663');
+                assert.equal(await report.locator('ul > li').count(),2);
+                assert.equal(await report.getByRole('link',{name:'Documentazione'}).getAttribute('href'),url);
+                assert.equal(await panel.locator('.web-source-excerpt strong').innerText(),'protocollo HTTPS');
+                assert.equal(await panel.locator('a:not([href="'+url+'"])').count(),0);
+                await report.locator('table').evaluate((node:HTMLElement)=>node.scrollIntoView({block:'center'}));
+                await layout(ui,'chat-web-results-'+width);
+                for (const block of [panel,report,panel.locator('.web-source-excerpt')])
+                    assert.ok(await block.evaluate((node:HTMLElement)=>node.scrollWidth<=node.clientWidth+1));
+                await toggle.press('Enter');
+                assert.ok(await report.isHidden());
+                await ui.goto('about:blank');
+            }
+            return {widths,formattedSummary:true,formattedExcerpt:true,privateLinksInert:true};
+        } finally {
+            await ui.close();
+            application!.store.remove('conversation',chat.id);
+        }
+    });
     await check('live-model-progress-and-readable-markdown', async () => {
         const runId = 'progress-run', taskId = 'progress-task', conversationId = 'progress-chat';
         const chat: Conversation = {id:conversationId, projectId:project.id, ownerId:user.id,
