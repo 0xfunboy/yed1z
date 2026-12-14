@@ -6657,9 +6657,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     /** Consume only the draft actually sent. A newer local edit or remote CAS
      * conflict survives, even if the user navigated while the request ran. */
     async consume(key, sent) {
-      await this.pending.get(key);
-      if (this.unavailable(key) || this.conflicts.has(key)) return;
-      await this.load(key);
+      if (!this.revisions.has(key)) await this.load(key);
       if (this.unavailable(key) || this.conflicts.has(key)) return;
       const current = this.values.get(key);
       if (!current || !same(current, sent)) return;
@@ -14249,14 +14247,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.failures.clear();
       this.pending.clear();
     }
-    async read(chat) {
+    async read(chat, latest) {
       if (!chat.messageWindow?.before) return this.context.current(chat.id);
       const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
       const key = `${generation}/${chat.id}/${revision}/${before}`;
       const pending = this.pending.get(key);
       if (pending) return pending;
-      const work = this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`).then((page) => {
+      const readCursor = () => this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`);
+      const request = latest ? latest.then((page) => {
         if (generation !== this.generation) return;
+        if (page?.id === chat.id && page.ownerId === chat.ownerId && page.projectId === chat.projectId && page.updatedAt === chat.updatedAt && (page.historyRevision ?? 0) === revision && page.messageWindow?.total === before) return page;
+        return readCursor();
+      }) : readCursor();
+      const work = request.then((page) => {
+        if (generation !== this.generation) return;
+        if (!page) throw new Error(this.context.invalid());
         const current = this.context.current(chat.id);
         if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
         if ((current.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current;
@@ -16703,9 +16708,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return wrapper;
     }
     threadLimit = 24;
-    async refreshThreads() {
-      await this.loading;
-      if (!this.disposed) await this.refresh();
+    async refreshThreads(acceptedThread) {
+      const epoch = this.identityEpoch;
+      if (this.loading) await this.loading;
+      if (this.disposed || epoch !== this.identityEpoch) return;
+      if (this.refreshTimer) {
+        clearTimeout(this.refreshTimer);
+        this.refreshTimer = void 0;
+      }
+      await this.refresh(false, void 0, acceptedThread);
     }
     get bootstrapPath() {
       if (!this.api.windowedHistory) return "/api/bootstrap";
@@ -16714,13 +16725,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (selected && /^[a-zA-Z0-9_-]{1,200}$/.test(selected)) params.set("selected", selected);
       return "/api/bootstrap?" + params;
     }
-    async refresh(initial = false, loginUserId) {
+    async refresh(initial = false, loginUserId, acceptedThread) {
       if (this.disposed) return;
       if (this.loading) return this.loading;
       const epoch = this.identityEpoch;
       const appearanceRevision = this.appearanceRevision;
       this.loading = (async () => {
         try {
+          const latest = this.api.windowedHistory && acceptedThread && acceptedThread === this.conversationId ? this.api.request("GET", "/api/conversations/" + encodeURIComponent(acceptedThread) + "/window").catch(() => void 0) : void 0;
           const data = await this.api.request("GET", this.bootstrapPath);
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (loginUserId && data.user.id !== loginUserId) throw new Error("La sessione non corrisponde alla chiave inserita. Accedi di nuovo.");
@@ -16866,8 +16878,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (removedSelection && !lostToolChat && !lostSelection) this.restoreAfterRemoval(removedSelection);
           else this.chooseConversation();
           const selectedChat = this.conversation;
-          if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) await this.readPage(selectedChat).catch(() => {
-          });
+          if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) {
+            await this.readPage(selectedChat, selectedChat.id === acceptedThread ? latest : void 0).catch(() => {
+            });
+          }
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (!this.choosingHome && (previousUser !== data.user.id || previousDraft !== this.routingKey && !removedSelection)) this.restoreDraft();
           if (this.selectedAttachments.length && !this.sending) {
@@ -18687,8 +18701,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(groups2);
       restoreFocus();
     }
-    async readPage(chat) {
-      const current = await this.messageHistory.read(chat);
+    async readPage(chat, latest) {
+      const current = await this.messageHistory.read(chat, latest);
       if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
     }
     async expandChat(chat) {
@@ -19349,7 +19363,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const service = intent.kind === "service";
       const sendButton = this.q("#send");
       const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
-      const title = enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
+      const title = this.sending ? this.english ? "Sending\u2026" : "Invio in corso\u2026" : enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
+      if (sendButton.hasAttribute("aria-busy") !== this.sending) {
+        if (this.sending) sendButton.setAttribute("aria-busy", "true");
+        else sendButton.removeAttribute("aria-busy");
+        sendButton.replaceChildren(this.icon(this.sending ? "refresh" : "up"));
+      }
       if (sendButton.title !== title) {
         sendButton.title = title;
         sendButton.setAttribute("aria-label", title);
@@ -25737,7 +25756,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!originalThread && thread && sentDraft.reasoningEffort !== void 0) {
           this.drafts.set(projectId + "/" + thread, { ...sentDraft, text: "", attachmentIds: [] });
         }
-        await this.draftSync?.consume(draftKey, sentDraft);
+        void this.draftSync?.consume(draftKey, sentDraft);
         submission?.clear();
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
@@ -25750,7 +25769,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (steer) this.toast(this.t("Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare."));
           this.savePosition();
         }
-        await this.refresh();
+        await this.refreshThreads(run && viewing() ? thread : void 0);
       } catch (error) {
         if (epoch === this.identityEpoch) {
           if (error instanceof ApiError && error.code === "WORKSPACE_CHANGED") await this.refresh();

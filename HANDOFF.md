@@ -1,12 +1,20 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Fonti web locali e invio dei messaggi**
+
+Il candidato `227fbb3d7dd4` dai sorgenti `22e4e5f064e5` ha superato 1683 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-web-speed-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+I modelli locali ricevono un selettore obbligatorio per leggere le fonti pubbliche. Se la pagina è indisponibile, il modello può scegliere un altro risultato mantenendo i numeri originali. Una ricerca senza lettura resta distinta da una pagina verificata.
+
+Dopo l’invio, la chat aggiorna insieme indice e messaggi senza attendere la sincronizzazione della bozza. Una risposta fuori revisione viene scartata. Per i tempi della prova in Chromium con ritardo di rete simulato e per i casi con Qwen reale su pagine di prova, vedi il verbale.
+
 **14 dicembre 2026 · Formattazione dei risultati web**
 
 Il candidato `c6a959fba93b` dai sorgenti `e1ec68cbe622` ha superato 1678 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-web-results-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In **Risultati della ricerca web**, la sintesi e gli estratti mostrano titoli, tabelle, elenchi, grassetto e codice copiabile. La lista separa le fonti della ricerca dai link citati nel testo. **Pagina consultata** richiede una lettura osservata. Lo stesso formato si applica alle conversazioni salvate e alle missioni, nel browser e in VS Code.
 
-Il runtime `c6a959fba93b` è attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `c6a959fba93b` era attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nessuna chiamata ai modelli.
 

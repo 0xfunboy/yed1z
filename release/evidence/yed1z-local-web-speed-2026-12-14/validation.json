@@ -1,0 +1,898 @@
+{
+  "scope": "local-web-speed",
+  "qualifiedAt": "2026-12-14T20:32:15.914Z",
+  "sourceRevision": "22e4e5f064e5da5743a0dd1ac53c6325378c5309",
+  "sourceTree": "768bcc1b162f5471d27627e63d78f4212fc7b308",
+  "sourceTests": {
+    "tests": 1683,
+    "pass": 1683,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+  "declaredLimits": [
+    "Two resident local models were tested on synthetic public results and test pages. A transient or blocked page remains a failed read. Timings are observations, not a latency guarantee.",
+    "Chromium checks used local fixtures. The desktop check exercised a Linux VS Code webview with simulated replies. These checks do not certify every model, website or desktop platform.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "chatSubmission": {
+    "scope": "Chromium loopback with simulated API latency. Submit to visible turn and enabled Stop. Excludes inference.",
+    "chromium": "160.0.8195.19",
+    "apiDelayMs": 150,
+    "fixture": true,
+    "samples": [
+      {
+        "name": "previous",
+        "sha": "1b69e58052204662d296eabbe77ffe92bcd1e2533b51aef730d473df10944e5c",
+        "results": [
+          {
+            "duration": 627,
+            "busy": false,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 628,
+            "busy": false,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 624,
+            "busy": false,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 626,
+            "busy": false,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 634,
+            "busy": false,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 627
+      },
+      {
+        "name": "current",
+        "sha": "aa26e6991c3086b72f46c27ce9dac5f9ca1298e01a8f3e8a5c098b98255637cf",
+        "results": [
+          {
+            "duration": 318,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 319,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 319,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 327,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 321,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 319
+      }
+    ],
+    "modelCalls": 0,
+    "externalRequests": 0
+  },
+  "residentModelChecks": {
+    "scope": "Isolated harness with synthetic search results and HTTPS documents. Real resident local inference via the coordinator Chat Completions endpoint with a test-only preflight before each model call. No cloud requests. One sample per scenario, modelTransportMs sums all model call durations, ignoring preflights. Not a benchmark.",
+    "observations": [
+      {
+        "phase": "baseline",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "scenario": "fourth",
+        "observedAt": "2026-12-14T20:21:23.362Z",
+        "sourceDigest": {
+          "src/orchestration/agent-execution.ts": "78c80f78bfaa567c545a116d85a979a33b840319e1b5cd254bc21a2f7d30a28a",
+          "src/orchestration/route-web-research.ts": "29d6ba60bb9223fbefd9b728d22266ad96b9350cc68731e4b178ae3aeefc58d4",
+          "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b",
+          "src/context.ts": "dfccb790ca9d384a23fa7183a2e9dfc8338492166db8ccaf821798066abb0656"
+        },
+        "status": "succeeded",
+        "ackMs": 80,
+        "totalMs": 14814,
+        "externalPreflightMs": 3392,
+        "modelTransportMs": 11294,
+        "firstActivityMs": 1415,
+        "inputs": 7319,
+        "outputs": 238,
+        "calls": 3,
+        "emptyNativeProposals": 5,
+        "requested": [
+          4
+        ],
+        "success": true,
+        "marker": true,
+        "sourceUrl": true,
+        "successfulOpenReceipt": true,
+        "failedActions": 5,
+        "noSwitchDuringPreflight": true
+      },
+      {
+        "phase": "candidate",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "scenario": "fourth",
+        "observedAt": "2026-12-14T20:23:31.200Z",
+        "sourceDigest": {
+          "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+          "src/orchestration/agent-execution.ts": "f324d6f894ed8a0e603ebf522ae09e44865ef4bbf882665e558cd776a4fa66e8",
+          "src/orchestration/route-web-research.ts": "2240007bf262261cc40aa3c412052d382cf81986bdd2c702303af5b4ca47a75e",
+          "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+        },
+        "status": "succeeded",
+        "ackMs": 75,
+        "totalMs": 5429,
+        "externalPreflightMs": 923,
+        "modelTransportMs": 4404,
+        "firstActivityMs": 747,
+        "inputs": 4021,
+        "outputs": 88,
+        "calls": 2,
+        "emptyNativeProposals": 0,
+        "requested": [
+          4
+        ],
+        "success": true,
+        "marker": true,
+        "sourceUrl": true,
+        "successfulOpenReceipt": true,
+        "failedActions": 0,
+        "noSwitchDuringPreflight": true
+      },
+      {
+        "phase": "candidate",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "scenario": "404-on-fourth-then-second",
+        "observedAt": "2026-12-14T20:23:46.054Z",
+        "sourceDigest": {
+          "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+          "src/orchestration/agent-execution.ts": "f324d6f894ed8a0e603ebf522ae09e44865ef4bbf882665e558cd776a4fa66e8",
+          "src/orchestration/route-web-research.ts": "2240007bf262261cc40aa3c412052d382cf81986bdd2c702303af5b4ca47a75e",
+          "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+        },
+        "status": "succeeded",
+        "ackMs": 75,
+        "totalMs": 11383,
+        "externalPreflightMs": 2644,
+        "modelTransportMs": 8619,
+        "firstActivityMs": 764,
+        "inputs": 6048,
+        "outputs": 182,
+        "calls": 3,
+        "emptyNativeProposals": 0,
+        "requested": [
+          4,
+          2
+        ],
+        "success": true,
+        "marker": true,
+        "sourceUrl": true,
+        "successfulOpenReceipt": true,
+        "failedActions": 1,
+        "noSwitchDuringPreflight": true
+      },
+      {
+        "phase": "candidate",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "effort": "low",
+        "transport": "json-proposals",
+        "scenario": "fourth",
+        "observedAt": "2026-12-14T20:23:53.569Z",
+        "sourceDigest": {
+          "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+          "src/orchestration/agent-execution.ts": "f324d6f894ed8a0e603ebf522ae09e44865ef4bbf882665e558cd776a4fa66e8",
+          "src/orchestration/route-web-research.ts": "2240007bf262261cc40aa3c412052d382cf81986bdd2c702303af5b4ca47a75e",
+          "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+        },
+        "status": "succeeded",
+        "ackMs": 76,
+        "totalMs": 4031,
+        "externalPreflightMs": 1769,
+        "modelTransportMs": 2153,
+        "firstActivityMs": 621,
+        "inputs": 3525,
+        "outputs": 148,
+        "calls": 2,
+        "requested": [
+          4
+        ],
+        "success": true,
+        "marker": true,
+        "sourceUrl": true,
+        "successfulOpenReceipt": true,
+        "failedActions": 0,
+        "noSwitchDuringPreflight": true
+      },
+      {
+        "phase": "candidate",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "effort": "low",
+        "transport": "json-proposals",
+        "scenario": "404-on-fourth-then-second",
+        "observedAt": "2026-12-14T20:24:01.578Z",
+        "sourceDigest": {
+          "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+          "src/orchestration/agent-execution.ts": "f324d6f894ed8a0e603ebf522ae09e44865ef4bbf882665e558cd776a4fa66e8",
+          "src/orchestration/route-web-research.ts": "2240007bf262261cc40aa3c412052d382cf81986bdd2c702303af5b4ca47a75e",
+          "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+        },
+        "status": "succeeded",
+        "ackMs": 58,
+        "totalMs": 4542,
+        "externalPreflightMs": 1880,
+        "modelTransportMs": 2551,
+        "firstActivityMs": 588,
+        "inputs": 5453,
+        "outputs": 162,
+        "calls": 3,
+        "requested": [
+          4,
+          2
+        ],
+        "success": true,
+        "marker": true,
+        "sourceUrl": true,
+        "successfulOpenReceipt": true,
+        "failedActions": 1,
+        "noSwitchDuringPreflight": true
+      }
+    ],
+    "stage": "During development, before final typing and the optional reference to an earlier search. No model switch or live browser search."
+  },
+  "finalLocalModelChecks": {
+    "scope": "Latest isolated candidate retest after restoring the optional evidenceId. Simulated search and pages. Real local resident Qwen Gufo via the shared gateway for three turns. Synthetic adapters for a further 14 technical scenarios, two per local chat profile.",
+    "sourceDigest": {
+      "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+      "src/orchestration/agent-execution.ts": "fd4fde88bb62c67d4e1ff3c4ffa3a285bec3b929c398e5e35d20ca0c71a6f5bf",
+      "src/orchestration/route-web-research.ts": "563a374a6d1f8becc472f5582d1f28254f52b509cf5615c5e99d13ec2e25a893",
+      "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+    },
+    "simulated": [
+      {
+        "provider": "cuda-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "effort": "low",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash",
+        "effort": "low",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "cuda-glm:alt",
+        "model": "glm-5.3-flash-abliterated",
+        "effort": "low",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "cuda-qwen",
+        "model": "qwen3.8-flash-next-iq3_s",
+        "effort": "low",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "effort": "low",
+        "transport": "json-proposals",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "strix-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "effort": "low",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      },
+      {
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "tests": [
+          "404-on-fourth-then-second",
+          "fourth"
+        ]
+      }
+    ],
+    "resident": [
+      {
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "observedAt": "2026-12-14T20:26:59.305Z",
+        "sourceIndex": 4,
+        "proposals": [
+          {
+            "name": "search_web",
+            "keys": [
+              "query"
+            ]
+          },
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source",
+              "evidenceId"
+            ]
+          }
+        ],
+        "ok": true,
+        "verifiedMarker": true,
+        "verifiedUrl": true,
+        "ackMs": 67,
+        "totalMs": 12580,
+        "externalPreflightMs": 4398,
+        "modelTransportMs": 8055,
+        "scenario": "model-initiated-fourth"
+      },
+      {
+        "scenario": "prefetched-404-on-fourth-then-second",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "observedAt": "2026-12-14T20:27:27.999Z",
+        "sourceIndex": [
+          4,
+          2
+        ],
+        "proposals": [
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          },
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          }
+        ],
+        "ok": true,
+        "verifiedMarker": true,
+        "verifiedUrl": true,
+        "ackMs": 59,
+        "totalMs": 11493,
+        "externalPreflightMs": 2590,
+        "modelTransportMs": 8795
+      },
+      {
+        "scenario": "prefetched-fourth",
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "effort": "medium",
+        "transport": "tools",
+        "observedAt": "2026-12-14T20:27:13.154Z",
+        "sourceIndex": [
+          4
+        ],
+        "proposals": [
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          }
+        ],
+        "ok": true,
+        "verifiedMarker": true,
+        "verifiedUrl": true,
+        "ackMs": 76,
+        "totalMs": 6291,
+        "externalPreflightMs": 944,
+        "modelTransportMs": 5240
+      }
+    ]
+  },
+  "finalGpuModelChecks": {
+    "scope": "Isolated Qwen4 GPU Chat Completions through local shared admission. Synthetic search results and page transports.",
+    "revision": "22e4e5f064e5da5743a0dd1ac53c6325378c5309",
+    "sourceDigest": {
+      "src/context.ts": "1a5c3c3d6eb58fc3e904e790e7ad32be2a4318ea8205bfb1f1cf413329cc2f3a",
+      "src/orchestration/agent-execution.ts": "fd4fde88bb62c67d4e1ff3c4ffa3a285bec3b929c398e5e35d20ca0c71a6f5bf",
+      "src/orchestration/route-web-research.ts": "563a374a6d1f8becc472f5582d1f28254f52b509cf5615c5e99d13ec2e25a893",
+      "src/action-validation.ts": "c060f6da5d491dba48adafb99e085931e9473b30e3ee158a75784d504a0a7c6b"
+    },
+    "resident": [
+      {
+        "scenario": "prefetched-404-on-fourth-then-second",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "effort": "low",
+        "transport": "json-proposals",
+        "observedAt": "2026-12-14T20:31:22.109Z",
+        "sourceIndex": [
+          4,
+          2
+        ],
+        "proposals": [
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          },
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          }
+        ],
+        "ok": true,
+        "verifiedMarker": true,
+        "verifiedUrl": true,
+        "ackMs": 58,
+        "totalMs": 4936,
+        "externalPreflightMs": 1878,
+        "modelTransportMs": 2947
+      },
+      {
+        "scenario": "prefetched-fourth",
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "effort": "low",
+        "transport": "json-proposals",
+        "observedAt": "2026-12-14T20:31:13.718Z",
+        "sourceIndex": [
+          4
+        ],
+        "proposals": [
+          {
+            "name": "open_web_source",
+            "keys": [
+              "source"
+            ]
+          }
+        ],
+        "ok": true,
+        "verifiedMarker": true,
+        "verifiedUrl": true,
+        "ackMs": 62,
+        "totalMs": 3109,
+        "externalPreflightMs": 1022,
+        "modelTransportMs": 1992
+      }
+    ]
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1886626,
+  "vsixSha256": "28956853f9945b9de163ed9209c796918f81ab4315a97c767c8861bf31fbd0d0",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "c6a959fba93bddef3b9695b003b79ed3b2eb5809b81de26b87b60204c221e9b1",
+    "runtimeArtifactDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "a local reader selects another original ordinal after a failed page, without an empty batch or automatic fetch",
+    "exhausted local page correction stops a required read before unrelated inference or batch effects",
+    "a selected local model binds numbered public sources to the current turn",
+    "a run ID is rejected before fetching and only a new proposal with the observed receipt can read",
+    "Web loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "VS Code loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "a send during an older bootstrap gets a fresh index and rejects a superseded parallel page",
+    "native web search distinguishes a provider summary, cited pages and searches without links",
+    "native and coordinator web results share formatted summaries and excerpts without promoting links to observed pages",
+    "nested formatting keeps HTML, images and unsafe destinations inert",
+    "reading a table with the keyboard survives new rows and completion in the same reply",
+    "chat tables preserve inline markup, aligned headers, escaped pipes and adjacent blocks",
+    "Web copies completed Markdown and individual code blocks byte for byte",
+    "VS Code copies completed Markdown and individual code blocks byte for byte",
+    "a verified web page survives repeated malformed proposals without another fetch",
+    "chat API bridges bounded YED1Z proposals only to a qualified pinned endpoint",
+    "final-only instructions and schemas offer a single answer and reject new calls across transports",
+    "cloud chat can repair four malformed responses separated by fresh reads without replay",
+    "local chat can repair four malformed responses separated by fresh reads without replay",
+    "cloud chat rejects a further proposal during answer-only recovery without dispatching it",
+    "local chat after two consecutive format errors uses the five verified results for an answer only",
+    "local native rejected arguments cannot replenish the retry budget",
+    "Codex requests typed read arguments only, including pagination, host aliases, and exact line windows",
+    "a format failure recovers the draft without switching models or replaying the turn",
+    "only additional authorized output can be expanded in Web",
+    "only additional authorized output can be expanded in VS Code",
+    "one numbered item binds each call to all public paragraphs, its own outcome and an independent output",
+    "legacy paths display without runner metadata, preserve empty output and hide revoked actions",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in Web",
+    "model activity follows the current turn, keeps manual disclosure and folds on completion in VS Code",
+    "a shortened file preview labels only the disclosed output in live and historical steps",
+    "long structured explanations stay grouped by call with no repeated public summary paragraph",
+    "Codex forwards public proposal updates without mixing them with the action or the final answer",
+    "a native batch saves a separate public update per action and keeps all updates out of the next prompt",
+    "public notes never drift across ambiguous, duplicated, sensitive or substituted native calls",
+    "split public progress prefixes stay out of the streamed answer only on tool rounds"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-14T20:32:06.106Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "aa26e6991c3086b72f46c27ce9dac5f9ca1298e01a8f3e8a5c098b98255637cf",
+      "style.css": "b47c7210aea2958b83a9e52fe9c161bc0d4884792170d48902bfe006c148cf0e",
+      "index.html": "2eb5d36c97135b3534f4e552250663e24071c1b34caf3d24b0ae7de17f927045"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "28956853f9945b9de163ed9209c796918f81ab4315a97c767c8861bf31fbd0d0",
+    "artifactDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
