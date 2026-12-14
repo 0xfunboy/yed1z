@@ -6,6 +6,8 @@ Il candidato `b36785de828a` dai sorgenti `b766d8b2f3d5` ha superato 1657 test, 7
 
 In **Passaggi** apri una singola azione per vedere il riquadro **Risultato** con il numero di voci, le righe lette o le corrispondenze. Per i comandi trovi i dati del terminale nel riquadro **Esecuzione**. Quando richiudi la riga restano visibili la spiegazione, l’anteprima e lo stato.
 
+Il runtime `b36785de828a` è attivo sul coordinatore e verificato sugli indirizzi pubblici. Verificati il VSIX scaricato e il caricamento del pacchetto installato in VS Code su Linux. Le finestre già aperte richiedono `Developer: Reload Window`.
+
 **14 dicembre 2026 · Ricerca nei file e sul web**
 
 Il candidato `f2c3e9164a6a` dai sorgenti `d8012278885f` ha superato 1657 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-resilience-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
