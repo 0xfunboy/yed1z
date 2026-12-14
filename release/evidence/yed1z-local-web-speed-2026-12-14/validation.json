@@ -894,5 +894,146 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "8fe6665c0fc2377965488b3d46977a90153f2062",
+    "observedAt": "2026-12-14T20:37:03+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49386013663"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 151997139857,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 151997140300,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 151997140410,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T20:34:54+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "publicHealthDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "apiHealthDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "inferenceHealthDigest": "227fbb3d7dd411f784570e5ceef494fcdba8963218fcc9d01262bec3221faefa",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T20:37:03+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T20:34:54+00:00",
+    "vsixSha256": "28956853f9945b9de163ed9209c796918f81ab4315a97c767c8861bf31fbd0d0",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/8fe6665c0fc2377965488b3d46977a90153f2062/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "28956853f9945b9de163ed9209c796918f81ab4315a97c767c8861bf31fbd0d0",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "publicAssetRendering": {
+    "scope": "Isolated fixture replay with assets downloaded from the public site. No live conversations or inference.",
+    "assetsMatchInstalledExtension": true,
+    "sha256": {
+      "app.js": "aa26e6991c3086b72f46c27ce9dac5f9ca1298e01a8f3e8a5c098b98255637cf",
+      "style.css": "b47c7210aea2958b83a9e52fe9c161bc0d4884792170d48902bfe006c148cf0e",
+      "index.html": "2eb5d36c97135b3534f4e552250663e24071c1b34caf3d24b0ae7de17f927045"
+    },
+    "chromium": "160.0.8195.19",
+    "cases": [
+      {
+        "viewport": 1366,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      },
+      {
+        "viewport": 360,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      }
+    ]
   }
 }

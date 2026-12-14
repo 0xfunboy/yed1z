@@ -8,6 +8,10 @@ I modelli locali ricevono un selettore obbligatorio per leggere le fonti pubblic
 
 Dopo l’invio, la chat aggiorna insieme indice e messaggi senza attendere la sincronizzazione della bozza. Una risposta fuori revisione viene scartata. Per i tempi della prova in Chromium con ritardo di rete simulato e per i casi con Qwen reale su pagine di prova, vedi il verbale.
 
+Il runtime `227fbb3d7dd4` è attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Il collaudo desktop usa dati di prova. Le chiamate di inferenza locali sono documentate separatamente.
+
 **14 dicembre 2026 · Formattazione dei risultati web**
 
 Il candidato `c6a959fba93b` dai sorgenti `e1ec68cbe622` ha superato 1678 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-web-results-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
