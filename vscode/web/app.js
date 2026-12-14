@@ -125,6 +125,12 @@
   function visibleToolText(text) {
     return redactSensitiveText(text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[redacted]").replace(/((?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]"));
   }
+  function publicActionUpdate(value) {
+    if (typeof value !== "string" || value.length > 240) return;
+    const text = value.trim();
+    if (!text || /[\p{Cc}\p{Cf}<>{}\x60]|https?:\/\/|\[redacted\]/iu.test(text) || visibleToolText(text) !== text) return;
+    return text;
+  }
   function toolExcerpt(text, partial = false, limit = 2048) {
     const clean = visibleToolText(text);
     return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };
@@ -230,6 +236,180 @@
     return workspaceInvocation(tool, args, true);
   }
 
+  // web/chat/action-description.ts
+  function describeAction(action, live) {
+    const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
+    const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
+    const command = action.terminal || action.proposedCommand || action.kind === "command";
+    const tool = listing ? "list_files" : command ? "run_command" : name === "Ricevuta" || name === "Indice ricevute della revisione" ? "read_turn_evidence" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
+    const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
+    const waiting = active && live;
+    const state = active && !waiting ? "uncertain" : status ?? "";
+    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
+    return { name, listing, tool, waiting, state, prior };
+  }
+  function selectors(call) {
+    const values = /* @__PURE__ */ new Map();
+    const prefix = call?.match(/^[\w-]+\(/)?.[0];
+    if (!call || !prefix || call.length > 1024) return values;
+    const field2 = /([a-zA-Z]+)=("(?:[^"\\]|\\.)*"|\d+)(?:, |\))/y;
+    field2.lastIndex = prefix.length;
+    let match;
+    while (match = field2.exec(call)) {
+      try {
+        values.set(match[1], JSON.parse(match[2]));
+      } catch {
+        break;
+      }
+    }
+    return values;
+  }
+  function label(value, path = false) {
+    if (typeof value !== "string") return "";
+    const text = visibleToolText(value).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+    const subject2 = path ? text.split(/[\\/]/).filter(Boolean).at(-1) : text;
+    if (!subject2 || subject2 === "." || subject2 === "[redacted]") return "";
+    const chars = Array.from(subject2);
+    if (chars.length <= 64) return subject2;
+    return chars.slice(0, 40).join("") + "\u2026" + (path ? chars.slice(-20).join("") : "");
+  }
+  function terminalGoal(action, executable, recipe) {
+    const command = action.terminal?.command ?? action.proposedCommand?.command ?? "";
+    switch (command.trim()) {
+      case "git status":
+      case "git status --short":
+      case "git status -sb":
+        return ["Controllo lo stato del repository Git", "controllare lo stato del repository Git", "check the Git working tree"];
+      case "git diff":
+      case "git diff --stat":
+        return ["Confronto le modifiche locali con Git", "confrontare le modifiche locali con Git", "inspect the local changes with Git"];
+      case "npm test":
+      case "npm run test":
+      case "pnpm test":
+      case "yarn test":
+      case "node --test":
+      case "pytest":
+        return ["Avvio i test del progetto", "avviare i test del progetto", "run the project tests"];
+      case "npm run build":
+      case "pnpm build":
+      case "pnpm run build":
+      case "yarn build":
+        return ["Avvio la build del progetto", "avviare la build del progetto", "build the project"];
+    }
+    const first = /^(?:"([^"]+)"|(\S+))/.exec(command.trim());
+    const program = executable || label(first?.[1] ?? first?.[2], true);
+    const shell = /^(?:powershell|pwsh)(?:\.exe)?$/i.test(program) ? "PowerShell" : /^(?:bash|zsh|sh|cmd|node|python3?|git|npm|pnpm|yarn)(?:\.exe)?$/i.test(program) ? program : "";
+    const it2 = recipe ? " il comando configurato \xAB" + recipe + "\xBB" : shell ? " il comando con " + shell : " il comando nel terminale";
+    const en = recipe ? " the configured command \u201C" + recipe + "\u201D" : shell ? " the command with " + shell : " the terminal command";
+    return ["Eseguo" + it2, "eseguire" + it2, "run" + en];
+  }
+  function actionGoal(action, { tool, prior, listing }) {
+    const args = selectors(prior);
+    const file = label(args.get("path"), true);
+    const dir = listing ? file : label(args.get("directory"), true);
+    const query = label(args.get("query"));
+    const line = (key) => {
+      const n = args.get(key);
+      return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : void 0;
+    };
+    const start = line("startLine"), end = line("endLine");
+    const itFile = file ? "\xAB" + file + "\xBB" : "il file";
+    const enFile = file ? "\u201C" + file + "\u201D" : "the file";
+    const itFolder = dir ? " nella cartella \xAB" + dir + "\xBB" : "";
+    const enFolder = dir ? " in the \u201C" + dir + "\u201D folder" : "";
+    if (prior?.startsWith("trash-workbench-entry(")) {
+      const it2 = file ? "\xAB" + file + "\xBB" : "l\u2019elemento selezionato";
+      const en = file ? "\u201C" + file + "\u201D" : "the selected item";
+      return ["Sposto " + it2 + " nel cestino", "spostare " + it2 + " nel cestino", "move " + en + " to the trash"];
+    }
+    if (prior?.startsWith("inspect-terminal(")) {
+      if (args.get("inspection") === "disk-space") return ["Verifico lo spazio libero sul disco", "verificare lo spazio libero sul disco", "check available disk space"];
+      if (args.get("inspection") === "directory") return ["Verifico la cartella di lavoro del terminale", "verificare la cartella di lavoro del terminale", "check the terminal\u2019s working directory"];
+    }
+    switch (tool) {
+      case "read_file": {
+        const range = start && end && end >= start ? start === end ? "la riga " + start : "le righe " + start + "\u2013" + end : "";
+        const lines = range ? start === end ? "line " + start : "lines " + start + "\u2013" + end : "";
+        const it2 = range ? range + (file ? " di " + itFile : " del file") : itFile + (start ? " dalla riga " + start : end ? " fino alla riga " + end : "");
+        const en = lines ? lines + " of " + enFile : enFile + (start ? " from line " + start : end ? " through line " + end : "");
+        return ["Leggo " + it2, "leggere " + it2, "read " + en];
+      }
+      case "list_files": {
+        const it2 = dir ? "della cartella \xAB" + dir + "\xBB" : "della cartella di lavoro";
+        const en = dir ? "the \u201C" + dir + "\u201D folder" : "the working folder";
+        return ["Esamino il contenuto " + it2, "esaminare il contenuto " + it2, "inspect the contents of " + en];
+      }
+      case "find_files":
+      case "search_files": {
+        const names = tool === "find_files";
+        const it2 = names ? (query ? "file e cartelle con \xAB" + query + "\xBB nel nome" : "file e cartelle per nome") + itFolder : (query ? "\xAB" + query + "\xBB" : "le corrispondenze") + " nel codice" + (dir ? " di \xAB" + dir + "\xBB" : "");
+        const en = (names ? "file names" : "the code") + (query ? " for \u201C" + query + "\u201D" : "") + enFolder;
+        return ["Cerco " + it2, "cercare " + it2, "search " + en];
+      }
+      case "write_file":
+        return ["Scrivo " + itFile, "scrivere " + itFile, "write " + enFile];
+      case "apply_patch":
+        return ["Modifico " + itFile, "modificare " + itFile, "edit " + enFile];
+      case "create_directory": {
+        const it2 = file ? "la cartella \xAB" + file + "\xBB" : "una nuova cartella";
+        return ["Creo " + it2, "creare " + it2, "create " + (file ? "the \u201C" + file + "\u201D folder" : "a new folder")];
+      }
+      case "query_typescript":
+        return ["Analizzo " + itFile + " con TypeScript", "analizzare " + itFile + " con TypeScript", "inspect " + enFile + " with TypeScript"];
+      case "web_search": {
+        const it2 = query ? "\xAB" + query + "\xBB sul web" : "fonti sul web";
+        return ["Cerco " + it2, "cercare " + it2, "search the web" + (query ? " for \u201C" + query + "\u201D" : "")];
+      }
+      case "open_web_source": {
+        const source = line("source");
+        const url = args.get("url");
+        if (typeof url === "string" && URL.canParse(url)) {
+          const { protocol, hostname } = new URL(url);
+          if (protocol === "https:" && hostname && hostname.length <= 64 && visibleToolText(hostname) === hostname)
+            return ["Consulto la pagina su " + hostname, "consultare la pagina su " + hostname, "read the page on " + hostname];
+        }
+        const it2 = source ? "la fonte web numero " + source : "la pagina web selezionata";
+        return ["Consulto " + it2, "consultare " + it2, "read " + (source ? "web source " + source : "the selected web page")];
+      }
+      case "read_turn_evidence":
+        return ["Ricontrollo il risultato di un\u2019azione precedente", "ricontrollare il risultato di un\u2019azione precedente", "review a previous action\u2019s result"];
+      case "run_command":
+        return terminalGoal(action, label(args.get("executable"), true), label(args.get("recipeId")));
+      case "fileChange":
+        return ["Applico le modifiche ai file", "applicare le modifiche ai file", "apply the file changes"];
+      case "imageView":
+        return ["Esamino l\u2019immagine", "esaminare l\u2019immagine", "inspect the image"];
+      case "collabAgentToolCall":
+      case "collabToolCall":
+        return ["Coordino il lavoro con gli altri agenti", "coordinare il lavoro con gli altri agenti", "coordinate with the other agents"];
+      default:
+        return action.kind === "file" ? ["Eseguo l\u2019operazione sul file", "eseguire l\u2019operazione sul file", "perform the file operation"] : ["Uso lo strumento indicato qui sotto", "usare lo strumento indicato qui sotto", "use the tool shown below"];
+    }
+  }
+  function actionExplanation(action, info, en) {
+    const [present, infinitive, english] = actionGoal(action, info);
+    const state = action.proposedCommand && !action.terminal && info.waiting && info.state !== "awaiting_approval" ? "proposed" : info.state;
+    switch (state) {
+      case "awaiting_approval":
+        return (en ? "I need approval to " + english : "Attendo conferma per " + infinitive) + ".";
+      case "proposed":
+      case "pending":
+      case "dispatched":
+        return (en ? "I plan to " + english : "Mi preparo a " + infinitive) + ".";
+      case "denied":
+        return (en ? "The request to " + english + " was denied" : "La richiesta di " + infinitive + " \xE8 stata rifiutata") + ".";
+      case "failed":
+      case "cancelled":
+      case "uncertain":
+      case "reconciled":
+      case "":
+        return (en ? "The goal was to " + english : "L\u2019obiettivo era " + infinitive) + ".";
+      default:
+        return (en ? "I\u2019ll " + english : present) + ".";
+    }
+  }
+
   // web/chat/action-preview.ts
   var outcomes = /* @__PURE__ */ new Map([
     ["dispatched", ["Inviato", "Dispatched"]],
@@ -258,12 +438,12 @@
     ["create_directory", ["Creazione cartella", "Creating folder"]],
     ["read_turn_evidence", ["Verifica dei risultati", "Checking results"]]
   ]);
-  function field(ui, row, label, value, output) {
+  function field(ui, row, label2, value, output) {
     const text = visibleToolText(value);
     const bar = ui.el("div", "trace-field");
-    bar.append(ui.el("span", "trace-command-label", label));
+    bar.append(ui.el("span", "trace-command-label", label2));
     if (ui.copyText) {
-      const title = (ui.document.documentElement.lang === "en" ? "Copy " : "Copia ") + label.toLowerCase();
+      const title = (ui.document.documentElement.lang === "en" ? "Copy " : "Copia ") + label2.toLowerCase();
       bar.append(ui.button("", () => ui.copyText(text), {
         icon: "copy",
         title,
@@ -343,20 +523,13 @@
     }
     return focus;
   }
-  function actionPreview(ui, action, scope, ordinal) {
+  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus)) {
     const en = ui.document.documentElement.lang === "en";
     const index = en ? 1 : 0;
     const card = ui.el("details", "trace-tool");
     const header = ui.el("summary", "trace-tool-header");
-    const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
-    const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
-    const command = action.terminal || action.proposedCommand || action.kind === "command";
-    const tool = listing ? "list_files" : command ? "run_command" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const { name, listing, tool, waiting, state, prior } = info;
     const title = toolNames.get(tool)?.[index] ?? (action.kind === "file" ? en ? "File operation" : "Operazione su file" : en ? "Tool" : "Strumento");
-    const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
-    const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
-    const waiting = active && !!scope.liveStatus;
-    const state = active && !waiting ? "uncertain" : status ?? "";
     const preview = ui.el("code", "trace-tool-preview");
     preview.dir = "ltr";
     const caption = ui.el("strong", "trace-tool-title", title);
@@ -365,7 +538,6 @@
       caption.textContent = proposal ? proposed : title;
       preview.title = preview.textContent = visibleToolText(value);
     };
-    const prior = action.invocation || historicalWorkspaceInvocation(action.title);
     setPreview(
       listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
       !action.terminal && !!action.proposedCommand
@@ -390,14 +562,14 @@
           return;
         }
         if (action.proposedCommand) {
-          const { command: command2, cwd } = action.proposedCommand;
+          const { command, cwd } = action.proposedCommand;
           if (cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(cwd)));
-          field(ui, body, proposed, command2, false);
+          field(ui, body, proposed, command, false);
         } else {
           const call = action.invocation || (proof ? historicalWorkspaceInvocation(action.title, proof) : prior);
-          const label = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
+          const label2 = action.invocation ? en ? "Call" : "Chiamata" : call ? en ? "Partial call" : "Chiamata parziale" : en ? "Recorded label" : "Descrizione registrata";
           setPreview(call || action.title);
-          field(ui, body, label, call || action.title, false);
+          field(ui, body, label2, call || action.title, false);
         }
         if (output !== void 0) result(ui, body, output, truncated, waiting);
         else if (action.detail && action.detail !== action.title) {
@@ -4740,13 +4912,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const button = create("button", `activity-node ${node.state}`);
       button.type = "button";
       button.dataset.activityNode = node.id;
-      const label = create("span", "activity-node-label", node.label);
-      label.prepend(create("span", "activity-index", node.index));
+      const label2 = create("span", "activity-node-label", node.label);
+      label2.prepend(create("span", "activity-index", node.index));
       const symbol = create("span", "activity-glyph");
       symbol.append(createIcon(document2, node.glyph));
       const copy = create("span", "activity-copy");
       copy.append(create("strong", "", node.value), create("small", "", node.detail));
-      button.append(label, symbol, copy);
+      button.append(label2, symbol, copy);
       button.addEventListener("click", () => options.onSelect(node.id));
       flow.append(button);
     }
@@ -4942,10 +5114,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const instances = inferenceNodeIds(route ?? provider, provider, data.resourceGroups).map((id) => placements.get(id));
       return instances.every((host) => !!host) ? instances : [];
     };
-    function displayLabel(label, provider, route) {
+    function displayLabel(label2, provider, route) {
       const instances = hosts(provider, route);
-      if (!instances.length) return label;
-      return label.split(" \xB7 ").map((field2) => {
+      if (!instances.length) return label2;
+      return label2.split(" \xB7 ").map((field2) => {
         const current = field2.toLowerCase();
         const matches = instances.flatMap((host) => host.aliases.flatMap((alias) => {
           const key = alias.toLowerCase();
@@ -4959,8 +5131,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function connectionDetail(display, provider, route) {
       const instances = hosts(provider, route);
       if (!instances.some((host) => host.canonical)) return;
-      const label = instances.map((host) => host.label).join(" + ");
-      return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label}${device} \xB7 `)) ? void 0 : label;
+      const label2 = instances.map((host) => host.label).join(" + ");
+      return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label2}${device} \xB7 `)) ? void 0 : label2;
     }
     return { hosts, displayLabel, connectionDetail };
   }
@@ -4978,11 +5150,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (cuda) return cuda.label;
     return provider.label;
   }
-  function sectionModelLabel(label, section) {
+  function sectionModelLabel(label2, section) {
     const suffixes = [section.title, ...section.aliases ?? []].map((name) => " \xB7 " + name.trim().toLowerCase());
-    const trimmed = label.trimEnd();
+    const trimmed = label2.trimEnd();
     const suffix = suffixes.sort((a, b) => b.length - a.length).find((name) => trimmed.toLowerCase().endsWith(name));
-    return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label;
+    return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label2;
   }
   function modelDirectory(data, english) {
     const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
@@ -5061,12 +5233,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const ids = deployments.get(deploymentKey(sectionFor(route), route));
       const details = [];
       if (ids && ids.size > 1) {
-        const label = servers.displayLabel(provider.label, provider, route);
+        const label2 = servers.displayLabel(provider.label, provider, route);
         const ambiguous = [...ids].some((id) => {
           const other = providers.get(id);
-          return id !== provider.id && other && servers.displayLabel(other.label, other) === label;
+          return id !== provider.id && other && servers.displayLabel(other.label, other) === label2;
         });
-        details.push(ambiguous ? label + " (" + provider.id + ")" : label);
+        details.push(ambiguous ? label2 + " (" + provider.id + ")" : label2);
       }
       if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
       return details.join(" \xB7 ") || void 0;
@@ -5086,9 +5258,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
       return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
     }
-    function modelLabel(route, label) {
+    function modelLabel(route, label2) {
       const provider = providers.get(route.providerId);
-      return provider ? servers.displayLabel(label, provider, route) : label;
+      return provider ? servers.displayLabel(label2, provider, route) : label2;
     }
     return { sectionFor, group, connectionDetail, modelLabel };
   }
@@ -5151,9 +5323,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       node.placeholder = placeholder;
       return node;
     };
-    const field2 = (label, control, help) => {
+    const field2 = (label2, control, help) => {
       const wrapper = element("label", "form-field");
-      wrapper.append(element("span", "field-label", label), control);
+      wrapper.append(element("span", "field-label", label2), control);
       if (help) wrapper.append(element("span", "fine-print", help));
       return wrapper;
     };
@@ -5306,8 +5478,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tile.classList.toggle("selected", active);
         tile.setAttribute("aria-pressed", String(active));
       }
-      const label = existing ? connectionLabel(existing) : preset?.label ?? t("Scegli un servizio");
-      selected.replaceChildren(element("strong", "", repairing ? `${label} \xB7 ${repairing.label}` : label), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
+      const label2 = existing ? connectionLabel(existing) : preset?.label ?? t("Scegli un servizio");
+      selected.replaceChildren(element("strong", "", repairing ? `${label2} \xB7 ${repairing.label}` : label2), element("p", "", kind === "codex" ? t("Usa il login ufficiale. Non servono URL o API key.") : kind === "antigravity" ? t("Verifichiamo la CLI e il profilo sul coordinator. Se serve il login, qui troverai il comando ufficiale.") : repairing ? t("Puoi verificare la chiave salvata o inserirne una nuova per questo account.") : t("Il coordinator verifica la connessione e legge il catalogo.")));
       const accessNote = providerAccessNotice(document2, { kind: kind === "antigravity" ? "antigravity" : kind === "codex" ? "codex" : "openai-compatible" }, repairing, data.includedUsageOnly);
       if (native && data.teamCloudSubscriptions) selected.append(element("p", "fine-print", english ? "After sign-in, the team can use this account in direct chat." : "Dopo l\u2019accesso, il team potr\xE0 usare questo account in chat diretta."));
       else if (accessNote) selected.append(element("p", "fine-print", english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso"));
@@ -6667,7 +6839,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. \xABPassaggi\xBB mostra gli aggiornamenti pubblici e le azioni osservate.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Steps shows public updates and observed actions."),
+        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB trovi una frase prima di ogni azione. Se manca un aggiornamento pubblico del modello, YED1Z descrive la chiamata, per esempio indicando il file e le righe richieste.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Steps shows a sentence before each action. If the model provides no public update, YED1Z describes the call, for example by naming the file and requested lines."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
@@ -7005,8 +7177,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (text) node.textContent = text;
       return node;
     }
-    function button(label, style, click) {
-      const result2 = el("button", style, label);
+    function button(label2, style, click) {
+      const result2 = el("button", style, label2);
       result2.type = "button";
       result2.addEventListener("click", click);
       return result2;
@@ -7133,12 +7305,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const explanation = el("p", "guide-mark-text");
         explanation.setAttribute("aria-live", "polite");
         const points = callouts[active.image];
-        points.forEach(([x2, y2, label], index3) => {
+        points.forEach(([x2, y2, label2], index3) => {
           const mark = button(String(index3 + 1), "guide-mark", () => {
             for (const peer of guideMarks.querySelectorAll("button")) peer.setAttribute("aria-pressed", String(peer === mark));
-            explanation.textContent = `${index3 + 1}. ${label[lang]}`;
+            explanation.textContent = `${index3 + 1}. ${label2[lang]}`;
           });
-          mark.setAttribute("aria-label", `${index3 + 1}. ${label[lang]}`);
+          mark.setAttribute("aria-label", `${index3 + 1}. ${label2[lang]}`);
           mark.setAttribute("aria-pressed", String(index3 === 0));
           mark.style.left = x2 + "%";
           mark.style.top = y2 + "%";
@@ -7264,15 +7436,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (text) node.textContent = text;
       return node;
     }
-    function button(label, action) {
-      const btn = el("button", "button small", label);
+    function button(label2, action) {
+      const btn = el("button", "button small", label2);
       btn.type = "button";
       btn.addEventListener("click", action);
       return btn;
     }
-    function field2(label, control) {
+    function field2(label2, control) {
       const item = el("label", "field");
-      item.append(el("span", "field-label", label), control);
+      item.append(el("span", "field-label", label2), control);
       return item;
     }
     function input(type, value, min, max) {
@@ -7311,8 +7483,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!provider) return [];
         const latest = saved.get(route.id);
         if (latest && latest.revision > (route.accountRouting?.revision ?? 0)) route = { ...route, accountRouting: latest };
-        const label = modelPresentation(route, provider).label;
-        return [{ route, provider, key: providerModelIdentity(route, provider, data.resourceGroups), label }];
+        const label2 = modelPresentation(route, provider).label;
+        return [{ route, provider, key: providerModelIdentity(route, provider, data.resourceGroups), label: label2 }];
       });
     }
     function edit(route, account, provider, card) {
@@ -7476,8 +7648,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const group = el("optgroup");
       group.label = [section.title, section.detail].filter(Boolean).join(" \xB7 ");
       for (const item of items) {
-        const label = [directory.modelLabel(item.route, sectionModelLabel(item.label, section)), directory.connectionDetail(item.route)].filter(Boolean).join(" \xB7 ");
-        const option = el("option", "", label);
+        const label2 = [directory.modelLabel(item.route, sectionModelLabel(item.label, section)), directory.connectionDetail(item.route)].filter(Boolean).join(" \xB7 ");
+        const option = el("option", "", label2);
         option.value = item.key;
         group.append(option);
       }
@@ -7505,12 +7677,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const group = doc.createElement("div");
     group.className = "git-actions";
     for (const [button, symbol] of actions) {
-      const label = doc.createElement("span");
-      label.className = "sr-only";
-      label.textContent = button.textContent;
+      const label2 = doc.createElement("span");
+      label2.className = "sr-only";
+      label2.textContent = button.textContent;
       button.title = button.textContent;
       button.className = "icon-button";
-      button.replaceChildren(createIcon(doc, symbol), label);
+      button.replaceChildren(createIcon(doc, symbol), label2);
       group.append(button);
     }
     header.append(heading, group);
@@ -7539,8 +7711,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project?.id ?? "") + "/git";
     const post = (action, body = {}) => api.request("POST", path + "/" + action, chat ? { ...body, expectedWorkspace: options.expectedWorkspace } : body);
     let state, observation;
-    function button(label, click) {
-      const node = el("button", label, "button subtle");
+    function button(label2, click) {
+      const node = el("button", label2, "button subtle");
       node.type = "button";
       node.addEventListener("click", async () => {
         if (node.disabled) return;
@@ -7556,13 +7728,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       return node;
     }
-    function field2(label, type = "text", value = "") {
+    function field2(label2, type = "text", value = "") {
       const wrap = el("label");
       const input = el("input");
       input.type = type;
       input.value = value;
       if (type === "password") input.autocomplete = "new-password";
-      wrap.append(el("span", label), input);
+      wrap.append(el("span", label2), input);
       return { wrap, input };
     }
     const message = (text) => el("p", text, "git-note");
@@ -7578,14 +7750,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         options.onOpenServers ? [[button(t("Apri server", "Open servers"), options.onOpenServers), "arrow"]] : []
       );
       const list = el("dl", void 0, "git-details");
-      function metric(label2, value, cls) {
+      function metric(label3, value, cls) {
         const box = el("div"), valueNode = el("dd", value, cls);
         valueNode.title = value;
-        box.append(el("dt", label2), valueNode);
+        box.append(el("dt", label3), valueNode);
         list.append(box);
       }
-      const label = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project.targetId : void 0);
-      metric("Server", label ?? t("Non configurato", "Not configured"));
+      const label2 = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project.targetId : void 0);
+      metric("Server", label2 ?? t("Non configurato", "Not configured"));
       if (chat) metric(t("Cartella della chat", "Chat folder"), options.chatPath || "\u2014", "git-path");
       else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? "." : t("Non configurata", "Not configured")), "git-path");
       if (target?.kind === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
@@ -7613,7 +7785,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function profileForm(profile) {
       const details = el("details");
       details.append(el("summary", profile ? t("Modifica o rimuovi il profilo", "Edit or remove profile") : t("Aggiungi un account Git", "Add Git account")));
-      const form = el("form", void 0, "git-profile-form"), label = field2(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field2(t("Username Git", "Git username"), "text", profile?.username), password = field2(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale", "Personal access token"), "password");
+      const form = el("form", void 0, "git-profile-form"), label2 = field2(t("Nome del profilo", "Profile name"), "text", profile?.label), username = field2(t("Username Git", "Git username"), "text", profile?.username), password = field2(profile?.hasCredential ? t("Sostituisci il token", "Replace token") : t("Token personale", "Personal access token"), "password");
       password.wrap.className = "git-profile-token";
       const credential = el("select"), credentialLabel = el("label");
       const modes = profile ? [["keep", t("Conserva la credenziale attuale", "Keep current credential")], ["replace", t("Imposta un nuovo token", "Set a new token")], ["remove", t("Rimuovi il token salvato", "Remove saved token")]] : [["replace", t("Usa un token personale", "Use a personal access token")], ["public", t("Senza token \xB7 repository pubblici", "No token \xB7 public repositories")]];
@@ -7645,7 +7817,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const host = el("label");
       host.append(el("span", t("Servizio Git", "Git service")), origin);
-      label.input.required = true;
+      label2.input.required = true;
       username.input.required = true;
       const actions = el("div", void 0, "git-profile-actions");
       const save = el("button", t("Salva profilo", "Save profile"), "button primary");
@@ -7664,7 +7836,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             profile ? "PATCH" : "POST",
             profile ? "/api/git-profiles/" + profile.id : "/api/git-profiles",
             {
-              label: label.input.value,
+              label: label2.input.value,
               username: username.input.value,
               origin: origin.value,
               ...credential.value === "remove" ? { token: "" } : credential.value === "replace" ? api.native ? { requestSecret: true } : { token } : {}
@@ -7680,7 +7852,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           save.disabled = false;
         }
       });
-      form.append(label.wrap, host, username.wrap, credentialLabel, ...!api.native ? [password.wrap] : [], nativeHint, actions);
+      form.append(label2.wrap, host, username.wrap, credentialLabel, ...!api.native ? [password.wrap] : [], nativeHint, actions);
       details.append(form);
       if (profile) {
         const removalButton = (title, action) => {
@@ -7751,9 +7923,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }), "refresh"]);
       const heading = repositoryHeading(toolbar);
       const list = el("dl", void 0, "git-details");
-      function metric(label, value) {
+      function metric(label2, value) {
         const box = el("div");
-        box.append(el("dt", label), el("dd", value || "\u2014"));
+        box.append(el("dt", label2), el("dd", value || "\u2014"));
         list.append(box);
       }
       if (c2.state === "repository") {
@@ -7911,11 +8083,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     check.type = "checkbox";
     check.checked = !!project?.releaseProfile;
     root.append(field2(t("Condividi la distinta verificata con i membri del progetto", "Share the verified manifest with project members"), check));
-    const body = doc.createElement("div"), label = doc.createElement("input"), critical = doc.createElement("textarea"), rows = doc.createElement("div");
-    label.maxLength = 100;
-    label.value = project?.releaseProfile?.label ?? project?.name ?? "";
+    const body = doc.createElement("div"), label2 = doc.createElement("input"), critical = doc.createElement("textarea"), rows = doc.createElement("div");
+    label2.maxLength = 100;
+    label2.value = project?.releaseProfile?.label ?? project?.name ?? "";
     critical.value = project?.releaseProfile?.reviewPaths.join("\n") ?? "";
-    body.append(field2(t("Nome della versione candidata", "Release candidate name"), label), field2(t("File critici da leggere, uno per riga", "Critical files to read, one per line"), critical), rows);
+    body.append(field2(t("Nome della versione candidata", "Release candidate name"), label2), field2(t("File critici da leggere, uno per riga", "Critical files to read, one per line"), critical), rows);
     const button = (text, act) => {
       const b = doc.createElement("button");
       b.type = "button";
@@ -7967,7 +8139,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.hidden = !check.checked;
     };
     return { root, value: () => check.checked ? {
-      label: label.value.trim(),
+      label: label2.value.trim(),
       reviewPaths: critical.value.split("\n").map((p) => p.trim()).filter(Boolean),
       modules: [...rows.querySelectorAll("fieldset")].map((row) => {
         const [name, path] = row.querySelectorAll("input");
@@ -7983,8 +8155,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       node.textContent = text;
       return node;
     };
-    const button = (label, act) => {
-      const b = el("button", label);
+    const button = (label2, act) => {
+      const b = el("button", label2);
       b.className = "button small subtle";
       b.type = "button";
       b.onclick = act;
@@ -8094,10 +8266,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     words = words.slice(0, count);
     while (words.length > 1 && (words.join(" ").length > length || connector.test(words.at(-1)))) words.pop();
-    const label = words.join(" ").replace(/[,.!?;:]+$/u, "");
-    if (label.length <= length) return label;
+    const label2 = words.join(" ").replace(/[,.!?;:]+$/u, "");
+    if (label2.length <= length) return label2;
     let prefix = "";
-    for (const { segment } of new Intl.Segmenter().segment(label)) {
+    for (const { segment } of new Intl.Segmenter().segment(label2)) {
       if (prefix.length + segment.length >= length) break;
       prefix += segment;
     }
@@ -8117,10 +8289,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }).replace(/[`*]/gu, "").replace(/(?:^|\s)(?:[A-Za-z]:|\.{1,2}|~)?[/\\](?:[^\s/\\]*[/\\])*([^\s/\\]+)/gu, " $1").trim();
       if (!plain) continue;
       fallback ||= plain;
-      const label = fit(subject(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
-      if (label) {
-        const capitalized = label.replace(/^\p{Ll}(?=\p{Ll}+(?:\s|$))/u, (c2) => c2.toUpperCase());
-        return capitalized.length <= MAX_TITLE_LENGTH ? capitalized : label;
+      const label2 = fit(subject(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
+      if (label2) {
+        const capitalized = label2.replace(/^\p{Ll}(?=\p{Ll}+(?:\s|$))/u, (c2) => c2.toUpperCase());
+        return capitalized.length <= MAX_TITLE_LENGTH ? capitalized : label2;
       }
     }
     const symbol = /\b(?:function|class|def|interface|const|let|fn)\s+([\p{L}_$][\p{L}\p{N}_$]*)/u.exec(sample)?.[1];
@@ -8203,8 +8375,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           item.machine.remove();
           item.machine = void 0;
         }
-        const label = [infoLabel, title, machine].filter(Boolean).join(" \xB7 ");
-        if (item.info.getAttribute("aria-label") !== label) item.info.setAttribute("aria-label", label);
+        const label2 = [infoLabel, title, machine].filter(Boolean).join(" \xB7 ");
+        if (item.info.getAttribute("aria-label") !== label2) item.info.setAttribute("aria-label", label2);
         item.open.classList.toggle("active", c2.id === selectedId);
         if (c2.id === selectedId) item.open.setAttribute("aria-current", "true");
         else item.open.removeAttribute("aria-current");
@@ -8305,7 +8477,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const model = pool.find((r) => r.id === preferredId) ?? pool[0];
       const { label: modelLabel, tier, tags } = modelPresentation(model, providers.get(model.providerId));
       const personal = accounts.get(model.accountId)?.accessPolicy?.permissions.rotate === false;
-      const label = personal ? modelLabel + " \xB7 " + accounts.get(model.accountId).label : modelLabel;
+      const label2 = personal ? modelLabel + " \xB7 " + accounts.get(model.accountId).label : modelLabel;
       const counted = /* @__PURE__ */ new Set();
       let observedAvailable = 0, manualAvailable = 0, unreported = 0, queue = 0;
       for (const route of enabled) {
@@ -8324,7 +8496,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return {
         key,
         model,
-        label,
+        label: label2,
         tier,
         tags,
         ids: members.map((r) => r.id),
@@ -8415,18 +8587,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           input.value = id;
           input.checked = aliases.some((alias) => ids.has(alias));
           if (withdrawn) input.dataset.withdrawn = "true";
-          const label = doc.createElement("label");
-          label.className = "check-row";
+          const label2 = doc.createElement("label");
+          label2.className = "check-row";
           const name = doc.createElement("span");
           name.textContent = title2;
-          label.append(input, name);
+          label2.append(input, name);
           input.addEventListener("change", () => {
             dirty.add(role);
             for (const alias of aliases) ids.delete(alias);
             if (input.checked) ids.add(id);
             sync();
           });
-          return label;
+          return label2;
         };
         appendModelOptions(list, directory, choices, (choice) => choice.model, (choice, labelFor) => {
           for (const id of choice.ids) represented.add(id);
@@ -8899,13 +9071,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!notes.items.length) discussion.append(el("p", "fine-print", say("Ancora nessuna nota condivisa.", "No shared notes yet.")));
       discussion.append(list);
       if (!this.actions.viewer) {
-        const form = el("form", "project-note-editor"), label = el("label", "", say("Nota visibile al team", "Note visible to the team")), input = el("textarea", "input");
+        const form = el("form", "project-note-editor"), label2 = el("label", "", say("Nota visibile al team", "Note visible to the team")), input = el("textarea", "input");
         input.maxLength = 8e3;
         input.readOnly = this.updatingNote;
         input.required = true;
         input.rows = 2;
         input.value = this.noteDraft;
-        label.append(input);
+        label2.append(input);
         const submit = el("button", "button small primary", say("Pubblica nota", "Post note"));
         submit.type = "submit";
         submit.disabled = !this.noteDraft.trim() || this.updatingNote;
@@ -8935,7 +9107,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (this.active && this.selected === selected) await this.loadDetail();
           });
         });
-        form.append(label, submit);
+        form.append(label2, submit);
         discussion.append(form);
       }
       const activity = el("section", "project-run-list"), rows = el("div", "project-run-rows");
@@ -8951,10 +9123,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }, "project-run-choice");
         b.dataset.projectRun = run.id;
         if (!mine) b.setAttribute("aria-expanded", String(this.showingRun === run.id));
-        const label = run.mode === "mission" ? say("Missione", "Mission") : "Chat";
+        const label2 = run.mode === "mission" ? say("Missione", "Mission") : "Chat";
         const timestamp = el("time", "fine-print", this.actions.date(run.createdAt));
         timestamp.dateTime = run.createdAt;
-        b.append(el("strong", "", label), el("span", "pill", this.actions.labels[run.status] ?? run.status), timestamp);
+        b.append(el("strong", "", label2), el("span", "pill", this.actions.labels[run.status] ?? run.status), timestamp);
         row.append(b);
         if (!mine && this.showingRun === run.id) {
           const facts = el("div", "project-run-facts");
@@ -9698,13 +9870,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (text !== void 0) node.textContent = text;
       return node;
     };
-    const button = (label, action, iconName, className = "wb-button") => {
+    const button = (label2, action, iconName, className = "wb-button") => {
       const node = el("button", className);
       node.type = "button";
-      node.title = label;
-      node.setAttribute("aria-label", label);
+      node.title = label2;
+      node.setAttribute("aria-label", label2);
       if (iconName) node.append(createIcon(doc, iconName));
-      node.append(el("span", void 0, label));
+      node.append(el("span", void 0, label2));
       node.addEventListener("click", action);
       return node;
     };
@@ -9760,7 +9932,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return cwd === activeServerPath || cwd.startsWith(root);
     };
     const contextSessions = () => [...sessions.values()].filter(({ session }) => inContext(session.serverId, session.cwd));
-    const displayName = (id, label) => serverName?.(id) ?? label;
+    const displayName = (id, label2) => serverName?.(id) ?? label2;
     const sessionLabels = (available) => available.map(({ session, closing: closing2 }) => [
       session.id,
       displayName(session.serverId, session.serverLabel),
@@ -9872,7 +10044,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ["\u2193", "\x1B[B", "Freccia gi\xF9", "Down arrow"],
       ["\u2190", "\x1B[D", "Freccia sinistra", "Left arrow"],
       ["\u2192", "\x1B[C", "Freccia destra", "Right arrow"]
-    ].map(([label, seq, it2, en]) => {
+    ].map(([label2, seq, it2, en]) => {
       const key = button(t(it2, en), () => {
         const current = activeEntry();
         if (!current || !writable(current)) return;
@@ -9880,8 +10052,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         sendInput(current.session.id, current.emulator.appCursorKeys ? seq.replace("[", "O") : seq);
         ime.focus({ preventScroll: true });
       }, void 0, "wb-button wb-term-key");
-      key.dataset.terminalControl = label;
-      key.replaceChildren(el("kbd", void 0, label));
+      key.dataset.terminalControl = label2;
+      key.replaceChildren(el("kbd", void 0, label2));
       quickKeys.append(key);
       return { key, it: it2, en };
     });
@@ -10027,8 +10199,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         serverInfo.append(el("span", "wb-terminal-kind", t("Nessun server selezionato", "No server selected")));
       }
       const actions = el("div", "wb-terminal-actions");
-      const toolbarButton = (id, label, action, icon, className = "") => {
-        const control = button(label, action, icon, "wb-button wb-icon-button" + className);
+      const toolbarButton = (id, label2, action, icon, className = "") => {
+        const control = button(label2, action, icon, "wb-button wb-icon-button" + className);
         control.dataset.terminalControl = id;
         return control;
       };
@@ -10460,18 +10632,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return element;
     };
     const svg = (name) => createIcon(doc, name);
-    const button = (label, action, icon) => {
+    const button = (label2, action, icon) => {
       const node = el("button", void 0, "wb-button");
       node.type = "button";
-      node.title = label;
-      node.setAttribute("aria-label", label);
+      node.title = label2;
+      node.setAttribute("aria-label", label2);
       if (icon) node.append(svg(icon));
-      node.append(el("span", label));
+      node.append(el("span", label2));
       node.addEventListener("click", action);
       return node;
     };
-    const iconButton = (label, action, icon) => {
-      const node = button(label, action, icon);
+    const iconButton = (label2, action, icon) => {
+      const node = button(label2, action, icon);
       node.classList.add("wb-icon-button");
       return node;
     };
@@ -10677,10 +10849,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const form = el("form", void 0, "wb-folder-create");
       const name = el("input");
-      const label = el("label", file ? t("Nome del file", "File name") : t("Nome della nuova cartella", "New folder name"), "wb-field");
+      const label2 = el("label", file ? t("Nome del file", "File name") : t("Nome della nuova cartella", "New folder name"), "wb-field");
       name.required = true;
       name.maxLength = 120;
-      label.append(name);
+      label2.append(name);
       const submit = el("button", file ? t("Crea file", "Create file") : t("Crea cartella", "Create folder"), "wb-button primary");
       submit.type = "submit";
       const cancel = button(t("Annulla", "Cancel"), () => modal.close());
@@ -10688,7 +10860,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       actionsRow.append(cancel, submit);
       const problems = el("div");
       problems.setAttribute("role", "alert");
-      form.append(label, actionsRow, problems);
+      form.append(label2, actionsRow, problems);
       body.append(form);
       name.focus();
       form.addEventListener("submit", (event) => {
@@ -10799,8 +10971,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       brand.append(mark, el("span", "YED1Z", "wb-product-name"));
       menu.replaceChildren(brand);
       const user = data?.user;
-      const appendMenu = (label, entries) => {
-        const details = el("details", void 0, "wb-menu"), summary = el("summary", label), list = el("div", void 0, "wb-menu-items");
+      const appendMenu = (label2, entries) => {
+        const details = el("details", void 0, "wb-menu"), summary = el("summary", label2), list = el("div", void 0, "wb-menu-items");
         summary.setAttribute("aria-haspopup", "menu");
         list.setAttribute("role", "menu");
         for (const [text, action, icon] of entries) {
@@ -10892,10 +11064,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (focused && !destination.inert) sidebarToggle.focus({ preventScroll: true });
       }
       const expanded = String(open);
-      const label = open ? t("Nascondi barra laterale", "Hide sidebar") : t("Mostra barra laterale", "Show sidebar");
-      sidebarToggle.setAttribute("aria-label", label);
+      const label2 = open ? t("Nascondi barra laterale", "Hide sidebar") : t("Mostra barra laterale", "Show sidebar");
+      sidebarToggle.setAttribute("aria-label", label2);
       sidebarToggle.disabled = serverRequired();
-      sidebarToggle.title = sidebarToggle.disabled ? selectServerLabel() : label;
+      sidebarToggle.title = sidebarToggle.disabled ? selectServerLabel() : label2;
       if (sidebarToggle.getAttribute("aria-expanded") === expanded) return;
       sidebarToggle.setAttribute("aria-expanded", expanded);
       const icon = svg("left");
@@ -11820,9 +11992,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     function serverForm(server) {
       const { dialog: modal, body } = dialog(server ? t("Modifica server", "Edit server") : t("Registra server", "Register server"), t("Associa un runner autorizzato. Chiavi private e comandi SSH non vengono accettati da questo modulo.", "Bind an authorized runner. Private keys and SSH commands are not accepted in this form."));
-      const form = el("form"), label = el("input"), target = el("select"), path = el("input");
-      label.value = server?.label ?? "";
-      label.required = true;
+      const form = el("form"), label2 = el("input"), target = el("select"), path = el("input");
+      label2.value = server?.label ?? "";
+      label2.required = true;
       path.value = server?.rootPath ?? "";
       path.placeholder = t("Radice registrata del runner", "Registered runner root");
       const placeholder = el("option", t("Seleziona runner autorizzato", "Select authorized runner"));
@@ -11839,7 +12011,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       target.required = data?.user.role === "admin";
       target.disabled = data?.user.role !== "admin";
       path.readOnly = data?.user.role !== "admin";
-      for (const [name, field2] of [[t("Nome", "Name"), label], [t("Runner di esecuzione", "Execution runner"), target], [t("Cartella iniziale", "Initial folder"), path]]) {
+      for (const [name, field2] of [[t("Nome", "Name"), label2], [t("Runner di esecuzione", "Execution runner"), target], [t("Cartella iniziale", "Initial folder"), path]]) {
         const wrap = el("label", name, "wb-field");
         wrap.append(field2);
         form.append(wrap);
@@ -11853,7 +12025,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         event.preventDefault();
         submit.disabled = true;
         try {
-          await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
+          await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label2.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
           if (!valid(captured)) return;
           modal.close();
           await refreshServerRegistry();
@@ -11875,8 +12047,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const selected = new Map([...server.memberIds.map((id) => [id, "read"]), ...(server.developerIds ?? []).map((id) => [id, "develop"])]);
         for (const user of result2.users.filter((item) => item.id !== server.ownerId && item.id !== data?.user.id)) {
           const row = el("label", void 0, "wb-share-user"), select = el("select");
-          for (const [value, label] of [["none", t("Nessun accesso", "No access")], ["read", t("Leggere file", "Read files")], ...["admin", "operator"].includes(user.role) ? [["develop", serverMode() ? t("Lavorare sul server", "Work on the server") : t("Leggere e usare nei progetti", "Read and use in projects")]] : []]) {
-            const option = el("option", label);
+          for (const [value, label2] of [["none", t("Nessun accesso", "No access")], ["read", t("Leggere file", "Read files")], ...["admin", "operator"].includes(user.role) ? [["develop", serverMode() ? t("Lavorare sul server", "Work on the server") : t("Leggere e usare nei progetti", "Read and use in projects")]] : []]) {
+            const option = el("option", label2);
             option.value = value;
             select.append(option);
           }
@@ -12186,10 +12358,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           const current = () => valid(captured) && modal.isConnected && modal.open && sequence2 === request;
           const form = el("form", void 0, "wb-folder-create"), name = el("input");
-          const label = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
+          const label2 = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
           name.required = true;
           name.maxLength = 120;
-          label.append(name);
+          label2.append(name);
           const submit = el("button", t("Crea cartella", "Create folder"), "wb-button primary");
           submit.type = "submit";
           const actions = el("div", void 0, "wb-actions");
@@ -12200,7 +12372,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const problems = el("div");
           problems.setAttribute("role", "alert");
           actions.append(cancel, submit);
-          form.append(label, actions, problems);
+          form.append(label2, actions, problems);
           feedback.replaceChildren(form);
           name.focus();
           form.addEventListener("submit", (event) => {
@@ -12329,8 +12501,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
-              const label = directoryNames.registration(server.id) ?? server.label;
-              info(feedback, t(`Connesso via SSH \xB7 ${label}`, `Connected via SSH \xB7 ${label}`));
+              const label2 = directoryNames.registration(server.id) ?? server.label;
+              info(feedback, t(`Connesso via SSH \xB7 ${label2}`, `Connected via SSH \xB7 ${label2}`));
             }
             if (result2.serverId && result2.serverId !== server.id) throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
             listing = { ...result2, serverId: server.id, entries: append && listing ? [...listing.entries, ...result2.entries] : result2.entries };
@@ -12846,8 +13018,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const panel = el("section", void 0, "native-workspace"), feedback = el("p", "", "fine-print");
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    const action = (label, run, disabled = false) => {
-      const button = el("button", label, "button subtle");
+    const action = (label2, run, disabled = false) => {
+      const button = el("button", label2, "button subtle");
       button.type = "button";
       button.disabled = disabled;
       button.addEventListener("click", async () => {
@@ -12867,10 +13039,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     panel.append(el("h2", options.editorScoped ? t("Cartella dell\u2019editor", "Editor folder") : t("Cartella di lavoro ed editor", "Working folder and editor")));
     if (!options.editorScoped) panel.append(el("p", t("File, Git e connessioni remote si gestiscono in VS Code.", "Manage files, Git and remote connections in VS Code."), "fine-print"));
     const facts = el("dl", void 0, "git-details");
-    const fact = (label, value) => {
+    const fact = (label2, value) => {
       const row = el("div"), valueNode = el("dd", value);
       valueNode.title = value;
-      row.append(el("dt", label), valueNode);
+      row.append(el("dt", label2), valueNode);
       facts.append(row);
     };
     const execution = options.execution, target = execution?.target;
@@ -12899,12 +13071,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const ide = el("div", void 0, "native-workspace-actions");
     ide.append(el("h3", t("Nella finestra VS Code corrente", "In the current VS Code window")));
     const surfaceButtons = /* @__PURE__ */ new Map();
-    for (const [surface, label] of [
+    for (const [surface, label2] of [
       ["explorer", t("Apri Explorer di VS Code", "Open VS Code Explorer")],
       ["sourceControl", t("Apri Source Control di VS Code", "Open VS Code Source Control")],
       ["remoteExplorer", t("Apri Remote Explorer di VS Code", "Open VS Code Remote Explorer")]
     ]) {
-      const button = action(label, () => api.openIdeSurface?.(surface), !api.openIdeSurface);
+      const button = action(label2, () => api.openIdeSurface?.(surface), !api.openIdeSurface);
       surfaceButtons.set(surface, button);
       ide.append(button);
     }
@@ -12928,8 +13100,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const portal = el("div", void 0, "native-workspace-actions");
     portal.append(el("h3", t("Gestione nel gateway", "Gateway management")));
     portal.append(el("p", t("Il portale gestisce server autorizzati e sincronizzazioni Git dei progetti remoti. I profili Git del gateway restano separati dalle credenziali Git di VS Code.", "The portal manages authorized servers and Git synchronization for remote projects. Gateway Git profiles remain separate from VS Code Git credentials."), "fine-print"));
-    for (const [view, label] of [["servers", t("Gestisci server nel portale", "Manage servers in the portal")], ["workspace", t("Gestisci Git remoto nel portale", "Manage remote Git in the portal")]])
-      portal.append(action(label, () => api.openControlRoom?.({ view, projectId: options.project?.id }), !api.openControlRoom || view === "workspace" && !options.project));
+    for (const [view, label2] of [["servers", t("Gestisci server nel portale", "Manage servers in the portal")], ["workspace", t("Gestisci Git remoto nel portale", "Manage remote Git in the portal")]])
+      portal.append(action(label2, () => api.openControlRoom?.({ view, projectId: options.project?.id }), !api.openControlRoom || view === "workspace" && !options.project));
     panel.append(portal, feedback);
     return panel;
   }
@@ -12937,7 +13109,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/chat/turn-activity.ts
   function publicSteps(ui, text, list) {
     let heading;
+    let hasDescription = false;
     function append(block) {
+      if (block.matches("p,li,blockquote") && block.textContent?.trim() && block.textContent !== block.querySelector(":scope > code")?.textContent)
+        hasDescription = true;
       const step = ui.el("li", "progress-step");
       if (heading && heading !== block) step.append(heading);
       heading = void 0;
@@ -12955,44 +13130,55 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } else append(block);
     }
     if (heading) append(heading);
+    return hasDescription;
   }
   function hasPublicProgress(summary) {
     return (summary?.source === "codex" || summary?.source === "openai-responses") && !!summary.text.trim();
   }
   function stepList(ui, progress) {
     const list = ui.el("ol", "trace-summary");
+    const en = ui.document.documentElement.lang === "en";
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : "";
-    let start = 0;
+    let start = 0, actions = 0, previousUpdate;
     for (const [ordinal, action] of (progress.actions ?? []).entries()) {
       if (action.kind === "status") continue;
       const offset = action.progressOffset;
-      const end = offset !== void 0 && Number.isSafeInteger(offset) && offset >= start && offset <= text.length ? offset : text.length;
-      if (end > start) publicSteps(ui, text.slice(start, end), list);
+      const linked = offset !== void 0 && Number.isSafeInteger(offset) && offset >= start && offset <= text.length;
+      const end = linked ? offset : text.length;
+      const explained = end > start && publicSteps(ui, text.slice(start, end), list);
       start = end;
+      const info = describeAction(action, !!progress.liveStatus);
+      const update = publicActionUpdate(action.publicUpdate);
+      if (!linked || !explained) {
+        const note = update && update !== previousUpdate ? update : void 0;
+        const step = ui.el("li", note ? "progress-step progress-update" : "progress-step progress-explanation");
+        step.title = note ? en ? "Model update" : "Aggiornamento del modello" : en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z";
+        step.append(ui.el("p", "", note ?? actionExplanation(action, info, en)));
+        list.append(step);
+      }
+      previousUpdate = update;
       const entry = ui.el("li", "progress-record");
-      entry.append(actionPreview(ui, action, progress, ordinal));
+      entry.append(actionPreview(ui, action, progress, ordinal, info));
       list.append(entry);
+      actions++;
     }
     if (start < text.length) publicSteps(ui, text.slice(start), list);
-    const updates = list.querySelectorAll(":scope > .progress-step").length;
-    if (!updates) for (const entry of list.children) entry.classList.add("progress-step");
-    return { list, updates, actions: list.childElementCount - updates };
+    return { list, updates: list.childElementCount - actions, actions };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
     const en = ui.document.documentElement.lang === "en";
-    const { list, updates, actions } = stepList(ui, progress);
-    const count = updates || list.childElementCount;
+    const { list, updates: count, actions } = stepList(ui, progress);
     if (!count && !liveStatus) return;
     const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
-    const label = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
-    if (count) label.append(" ", ui.el("span", "progress-count", String(count)));
-    if (updates && actions) {
+    const label2 = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
+    if (count) label2.append(" ", ui.el("span", "progress-count", String(count)));
+    if (actions && count !== actions) {
       const unit = en ? actions === 1 ? "action" : "actions" : actions === 1 ? "azione" : "azioni";
-      label.append(ui.el("span", "progress-count", "\xB7 " + actions + " " + unit));
+      label2.append(ui.el("span", "progress-count", "\xB7 " + actions + " " + unit));
     }
-    row.append(label);
+    row.append(label2);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state", liveStatus);
       status.setAttribute("role", "status");
@@ -13005,7 +13191,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return pending;
     }
     const panel = ui.el("details", "turn-trace model-progress");
-    panel.dataset.traceKey = updates ? "summary-" : "processing";
+    panel.dataset.traceKey = hasPublicProgress(summary) ? "summary-" : "processing";
     const heading = ui.el("summary");
     heading.append(row);
     list.setAttribute("aria-label", en ? "Updates and actions" : "Aggiornamenti e azioni");
@@ -13015,7 +13201,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       panel.open = true;
       panel.dataset.liveProgress = "";
     }
-    if (updates && summary?.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
+    if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
   }
   function summaryDetails(summary, ui) {
@@ -13058,11 +13244,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function operationRow(run, operation, access, ui) {
     const en = ui.document.documentElement.lang === "en", row = ui.el("details", "trace-operation");
     row.dataset.traceKey = operation.id;
-    const label = ui.el("summary");
+    const label2 = ui.el("summary");
     const heading = ui.el("span", "trace-operation-heading");
     heading.append(ui.el("span", "trace-operation-title", operation.label), ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
-    label.append(heading);
-    row.append(label, ui.el("small", "trace-operation-meta", [
+    label2.append(heading);
+    row.append(label2, ui.el("small", "trace-operation-meta", [
       run.tasks.find((task) => task.id === operation.taskId)?.label,
       operation.resource?.path,
       ui.time(operation.startedAt)
@@ -13415,10 +13601,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== "streaming" && message.text.includes("<tool_call>") ? localToolAnswer(message.text) : void 0;
     const hadLegacyToolBlocks = !!legacyToolAnswer?.blocks.length && !legacyToolAnswer.truncated && legacyToolAnswer.blocks.every((block) => /^<function=[a-zA-Z0-9_]+>[\s\S]*<\/function>$/u.test(block.trim()));
     const answer = hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : message.text;
-    const label = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
+    const label2 = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article2 = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article2.dataset.messageId = message.id;
-    article2.setAttribute("aria-label", label);
+    article2.setAttribute("aria-label", label2);
     const header = ui.el("header", "message-header");
     const meta = ui.el("div", "message-meta");
     const identity = ui.el("div", "message-identity record-fields");
@@ -13429,8 +13615,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const timestamp = ui.el("time", "timestamp", ui.time(message.createdAt));
     timestamp.dateTime = message.createdAt;
     if (request && message.authorLabel) {
-      identity.append(ui.el("strong", "message-author", message.authorLabel), ui.el("span", "message-role", label));
-    } else identity.append(ui.el("strong", "", label));
+      identity.append(ui.el("strong", "message-author", message.authorLabel), ui.el("span", "message-role", label2));
+    } else identity.append(ui.el("strong", "", label2));
     const headerActions = ui.el("div", "message-header-actions");
     headerActions.append(timestamp);
     meta.append(avatar, identity, headerActions);
@@ -13760,9 +13946,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderMetrics(metrics, ui) {
     const panel = ui.el("div", "measure-details");
     const values = ui.el("div", "measure-values");
-    const add = (label, amount, suffix, digits = 1) => {
+    const add = (label2, amount, suffix, digits = 1) => {
       if (amount === void 0 || !Number.isFinite(amount)) return;
-      const chip = ui.el("span", "stat-chip", `${label} `);
+      const chip = ui.el("span", "stat-chip", `${label2} `);
       chip.append(ui.el("b", "", ui.value(amount, suffix, digits)));
       values.append(chip);
     };
@@ -14052,8 +14238,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.search.setAttribute("aria-label", en ? "Search tasks" : "Cerca attivit\xE0");
       this.status = ui.el("select");
       this.status.setAttribute("aria-label", en ? "Task status" : "Stato delle attivit\xE0");
-      for (const [value, label] of [["all", en ? "All states" : "Tutti gli stati"], ["active", en ? "Working" : "Al lavoro"], ["queued", en ? "Queued" : "In coda"], ["attention", en ? "Needs attention" : "Da controllare"], ["complete", en ? "Finished" : "Concluse"]]) {
-        const option = ui.el("option", "", label);
+      for (const [value, label2] of [["all", en ? "All states" : "Tutti gli stati"], ["active", en ? "Working" : "Al lavoro"], ["queued", en ? "Queued" : "In coda"], ["attention", en ? "Needs attention" : "Da controllare"], ["complete", en ? "Finished" : "Concluse"]]) {
+        const option = ui.el("option", "", label2);
         option.value = value;
         this.status.append(option);
       }
@@ -14275,7 +14461,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? (run.spec?.editorWorkspace?.windowRoot ? void 0 : options.project?.serverId);
     const serverLabel = serverId && names.registration(serverId) || names.runTarget(run) || targetConfig && (names.target(targetConfig.id) ?? targetConfig.label);
     const workspace = task.worktree?.workspace ?? run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace ?? options.project?.workspace ?? ".");
-    for (const [label, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label), ui.el("dd", "", text));
+    for (const [label2, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label2), ui.el("dd", "", text));
     if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
     const taskWorktree = task.worktree ?? run.worktree;
     if (taskWorktree) {
@@ -14709,13 +14895,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const budget = ui.el("dl", "team-limit-summary");
       budget.setAttribute("aria-label", t("Limiti della missione", "Mission limits"));
-      for (const [label, value] of [
+      for (const [label2, value] of [
         [t("Attivit\xE0 per missione", "Tasks per mission"), profile.limits.maxTasks],
         [t("Attivit\xE0 in parallelo", "Parallel tasks"), profile.limits.maxParallel],
         [t("Chiamate al modello", "Model calls"), profile.limits.maxModelCalls]
       ]) {
         const item = ui.el("div");
-        item.append(ui.el("dt", "", label), ui.el("dd", "", String(value)));
+        item.append(ui.el("dt", "", label2), ui.el("dd", "", String(value)));
         budget.append(item);
       }
       root.append(grid, budget);
@@ -14727,9 +14913,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       dialog.dataset.teamProject = project.id;
       const form = ui.el("form"), roles = ui.el("div", "role-editor-list");
       const readers = [];
-      const field2 = (label, control) => {
+      const field2 = (label2, control) => {
         const node = ui.el("label", "form-field");
-        node.append(ui.el("span", "field-label", label), control);
+        node.append(ui.el("span", "field-label", label2), control);
         return node;
       };
       function addRole(initial) {
@@ -14747,8 +14933,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         instructions.maxLength = 8e3;
         instructions.value = initial?.instructions ?? "";
         const authority = ui.el("select");
-        for (const [value, label] of [["read", t("Leggere e ricercare", "Read and research")], ["write", t("Modificare il codice", "Write code")], ["review", t("Revisionare", "Review")]]) {
-          const option = ui.el("option", "", label);
+        for (const [value, label2] of [["read", t("Leggere e ricercare", "Read and research")], ["write", t("Modificare il codice", "Write code")], ["review", t("Revisionare", "Review")]]) {
+          const option = ui.el("option", "", label2);
           option.value = value;
           authority.append(option);
         }
@@ -14762,14 +14948,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const checkbox = ui.el("input");
             checkbox.type = "checkbox";
             checkbox.checked = selected.has(model.id);
-            const label = ui.el("label", "fallback-choice");
+            const label2 = ui.el("label", "fallback-choice");
             const detail = [labelFor(model.label), options.accountLabel(model.accountId)].filter(Boolean).join(" \xB7 ");
-            label.append(checkbox, ui.el("span", "", detail));
+            label2.append(checkbox, ui.el("span", "", detail));
             checkbox.addEventListener("change", () => {
               if (checkbox.checked) selected.add(model.id);
               else selected.delete(model.id);
             });
-            return label;
+            return label2;
           });
           for (const id2 of selected) {
             if (available.some((model2) => model2.id === id2)) continue;
@@ -14778,12 +14964,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const checkbox = ui.el("input");
             checkbox.type = "checkbox";
             checkbox.checked = true;
-            const label = ui.el("label", "fallback-choice");
-            label.dataset.unavailableModel = id2;
+            const label2 = ui.el("label", "fallback-choice");
+            label2.dataset.unavailableModel = id2;
             const copy = ui.el("span"), detail = ui.el("small", "fine-print", reason + " " + t("Deseleziona per rimuovere questa scelta prima di salvare.", "Uncheck to remove this choice before saving."));
             copy.append(ui.el("strong", "", model?.label ?? t("Modello non accessibile", "Unavailable model")), ui.el("br"), detail);
-            label.append(checkbox, copy);
-            models.append(label);
+            label2.append(checkbox, copy);
+            models.append(label2);
             checkbox.addEventListener("change", () => {
               if (!checkbox.checked) {
                 selected.delete(id2);
@@ -14806,9 +14992,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const checkbox = ui.el("input");
             checkbox.type = "checkbox";
             checkbox.checked = selectedTools.has(tool);
-            const label = ui.el("label", "fallback-choice");
-            label.append(checkbox, ui.el("span", "", tool));
-            tools.append(label);
+            const label2 = ui.el("label", "fallback-choice");
+            label2.append(checkbox, ui.el("span", "", tool));
+            tools.append(label2);
             checkbox.addEventListener("change", () => {
               if (checkbox.checked) selectedTools.add(tool);
               else selectedTools.delete(tool);
@@ -14848,7 +15034,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const fields = ui.el("div", "team-limit-fields");
       limits.append(fields);
       const values = /* @__PURE__ */ new Map();
-      for (const [key, label, min, max, divisor] of [
+      for (const [key, label2, min, max, divisor] of [
         ["maxTasks", t("Task logici per missione", "Logical tasks per mission"), 1, 128, 1],
         ["maxParallel", t("Task attivi al massimo", "Maximum active tasks"), 1, 16, 1],
         ["maxWriterParallel", t("Writer isolati al massimo", "Maximum isolated writers"), 1, 16, 1],
@@ -14867,7 +15053,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         input.dataset.divisor = String(divisor);
         input.dataset.teamLimit = key;
         values.set(key, input);
-        fields.append(field2(label, input));
+        fields.append(field2(label2, input));
       }
       limits.append(ui.el("p", "fine-print", t("128 indica attivit\xE0 logiche, non 128 inferenze contemporanee. I writer paralleli richiedono checkout isolati e integrazione verificata. Il budget deve coprire almeno task + 2 chiamate e 128 token per task.", "128 means logical tasks, not 128 concurrent inferences. Parallel writers require isolated checkouts and verified integration. Budget must cover at least tasks + 2 calls and 128 tokens per task.")));
       const error = ui.el("p", "form-error");
@@ -14929,13 +15115,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           section.append(ui.el("legend", "", candidate.name + " \xB7 " + ui.roleLabels[candidate.role]));
           const checks = /* @__PURE__ */ new Map();
           for (const cap of ["view", "steer", "approve", "release"]) {
-            const label = ui.el("label", "check-row"), input = ui.el("input");
+            const label2 = ui.el("label", "check-row"), input = ui.el("input");
             input.type = "checkbox";
             input.checked = access.grants.some((grant) => grant.userId === candidate.id && grant.capabilities.includes(cap));
             input.disabled = cap !== "view" && (candidate.role === "viewer" || (cap !== "steer" || run.mode === "mission") && !["admin", "operator"].includes(candidate.role));
             checks.set(cap, input);
-            label.append(input, ui.el("span", "", copy[cap]));
-            section.append(label);
+            label2.append(input, ui.el("span", "", copy[cap]));
+            section.append(label2);
             input.addEventListener("change", () => {
               if (cap !== "view" && input.checked) checks.get("view").checked = true;
               if (cap === "view" && !input.checked) {
@@ -15384,22 +15570,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     inferenceBadge(origin, compact = false) {
       const badge = this.el("span", "inference-origin" + (compact ? " inference-origin-compact" : ""));
       badge.dataset.inferenceOrigin = origin;
-      const label = origin === "local" ? this.t("Locale") : origin === "cloud" ? "Cloud" : "Endpoint";
+      const label2 = origin === "local" ? this.t("Locale") : origin === "cloud" ? "Cloud" : "Endpoint";
       badge.title = origin === "local" ? this.t("Inferenza su risorse locali") : origin === "cloud" ? this.t("Inferenza su un provider cloud") : this.t("Origine dell\u2019inferenza non dichiarata");
       badge.append(
         this.icon(origin === "local" ? "chip" : origin === "cloud" ? "cloud" : "plug"),
-        this.el("span", compact ? "sr-only" : "", label)
+        this.el("span", compact ? "sr-only" : "", label2)
       );
       return badge;
     }
-    button(label, action, options = {}) {
-      const button = this.el("button", options.className ?? "button", label);
+    button(label2, action, options = {}) {
+      const button = this.el("button", options.className ?? "button", label2);
       button.type = "button";
       if (options.icon) button.prepend(this.icon(options.icon));
       if (options.disabled) button.disabled = true;
       if (options.title) {
         button.title = options.title;
-        if (!label) button.setAttribute("aria-label", options.title);
+        if (!label2) button.setAttribute("aria-label", options.title);
       }
       button.addEventListener("click", () => {
         void this.perform(button, action);
@@ -15409,10 +15595,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     pill(status, text) {
       return this.el("span", `pill ${statusTone(status)}`, text ?? this.labels[status] ?? status);
     }
-    field(label, input, note) {
+    field(label2, input, note) {
       const field2 = this.el("div", "form-field");
       input.id ||= `field-${Math.random().toString(36).slice(2)}`;
-      const labelNode = this.el("label", "", label);
+      const labelNode = this.el("label", "", label2);
       labelNode.htmlFor = input.id;
       field2.append(labelNode, input);
       if (note) {
@@ -16014,7 +16200,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     setLanguage(language) {
       this.document.documentElement.lang = language;
-      const translateLabels = (entries) => Object.fromEntries(Object.entries(entries).map(([key, label]) => [key, this.t(label)]));
+      const translateLabels = (entries) => Object.fromEntries(Object.entries(entries).map(([key, label2]) => [key, this.t(label2)]));
       this.labels = translateLabels(labels);
       this.roleLabels = translateLabels(roleLabels);
       this.updateShellLanguage();
@@ -16190,7 +16376,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const radio = this.input("radio", entry.value);
           radio.name = name;
           radio.checked = entry.value === selected;
-          const label = this.el("label", "routing-choice");
+          const label2 = this.el("label", "routing-choice");
           const copy = this.el("span", "routing-choice-copy");
           copy.append(this.el("strong", "", entry.label));
           if (entry.help) {
@@ -16200,8 +16386,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             copy.append(help2);
           }
           radio.setAttribute("aria-label", entry.label);
-          label.append(radio, copy);
-          choices2.append(label);
+          label2.append(radio, copy);
+          choices2.append(label2);
         }
         fieldset.append(this.el("legend", "", title), choices2);
         return { fieldset, value: () => fieldset.querySelector("input:checked")?.value ?? selected };
@@ -16235,9 +16421,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const checkbox = this.input("checkbox");
           checkbox.value = route.id;
           checkbox.checked = initial.fallbackRouteIds.includes(route.id);
-          const label = this.el("label", "fallback-choice");
-          label.append(checkbox, this.el("span", "", [labelFor(route.label), this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ")));
-          return label;
+          const label2 = this.el("label", "fallback-choice");
+          label2.append(checkbox, this.el("span", "", [labelFor(route.label), this.account(route.accountId)?.label].filter(Boolean).join(" \xB7 ")));
+          return label2;
         });
       }
       const selectedIds = new Set(initial.fallbackRouteIds.filter((id) => routes.some((route) => route.id === id)));
@@ -17184,22 +17370,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const info = this.q("#working-folder-info");
       if (this.serverConversationMode() && !isGuest) {
         const entries = this.serverEntries(), active = this.activeServerEntry(entries);
-        const label2 = active?.label ?? this.t("Scegli un server");
+        const label3 = active?.label ?? this.t("Scegli un server");
         trigger.dataset.serverId = active?.id ?? "";
         delete trigger.dataset.projectId;
         trigger.disabled = !entries.some((entry) => entry.canOpen);
-        trigger.setAttribute("aria-label", active ? this.t("Cambia server") + " \xB7 " + label2 : label2);
-        trigger.replaceChildren(this.el("span", "truncate", label2), this.icon("down"));
+        trigger.setAttribute("aria-label", active ? this.t("Cambia server") + " \xB7 " + label3 : label3);
+        trigger.replaceChildren(this.el("span", "truncate", label3), this.icon("down"));
         info.hidden = true;
         return;
       }
       const project = this.project;
       const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
-      const label = this.t(isGuest ? "Modalit\xE0 ospite" : !hasChoices && this.canWrite ? "Nuovo progetto" : "Scegli un server");
+      const label2 = this.t(isGuest ? "Modalit\xE0 ospite" : !hasChoices && this.canWrite ? "Nuovo progetto" : "Scegli un server");
       trigger.dataset.projectId = project?.id ?? "";
       trigger.disabled = !hasChoices && !this.canWrite;
-      trigger.setAttribute("aria-label", project ? `${this.t("Progetto attivo")} \xB7 ${project.name}` : label);
-      trigger.replaceChildren(this.el("span", "truncate", project?.name ?? label), this.icon(hasChoices ? "down" : "plus"));
+      trigger.setAttribute("aria-label", project ? `${this.t("Progetto attivo")} \xB7 ${project.name}` : label2);
+      trigger.replaceChildren(this.el("span", "truncate", project?.name ?? label2), this.icon(hasChoices ? "down" : "plus"));
       info.hidden = !project;
       if (project) info.setAttribute("aria-label", this.workingFolderInfoLabel(project));
       else info.removeAttribute("aria-label");
@@ -17355,13 +17541,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!preferred.canBind) identity.append(this.el("span", "fine-print", preferred.status));
         header.append(this.icon(preferred.id === "desktop" ? "remote" : "server"), identity);
         if (preferred.canBind && this.canWrite) {
-          const label = this.t("Nuovo progetto") + " \xB7 " + machine.label;
+          const label2 = this.t("Nuovo progetto") + " \xB7 " + machine.label;
           const add = this.button(this.t("Nuovo progetto"), () => {
             if (surface === "picker") this.closeWorkingFolderPicker();
             this.createServerProject(preferred.id);
-          }, { className: "button subtle server-group-create", icon: "plus", title: label });
+          }, { className: "button subtle server-group-create", icon: "plus", title: label2 });
           add.dataset.createOnServer = preferred.id;
-          add.setAttribute("aria-label", label);
+          add.setAttribute("aria-label", label2);
           header.append(add);
         }
         group.setAttribute("aria-labelledby", heading.id);
@@ -17533,8 +17719,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const target = this.q("#connection-state");
       const interrupted = this.data && !this.data.demo && this.connected === false;
       target.hidden = !interrupted;
-      const label = interrupted ? this.t("Riconnessione\u2026") : "";
-      if (target.textContent !== label) target.textContent = label;
+      const label2 = interrupted ? this.t("Riconnessione\u2026") : "";
+      if (target.textContent !== label2) target.textContent = label2;
     }
     recordTelemetry() {
       for (const sample of this.data?.telemetry ?? []) {
@@ -17666,10 +17852,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const option = this.input("checkbox", project.id);
         option.checked = initial.has(project.id);
         option.setAttribute("aria-label", project.name);
-        const label = this.el("label");
-        label.append(option, this.el("span", "truncate", project.name));
+        const label2 = this.el("label");
+        label2.append(option, this.el("span", "truncate", project.name));
         const row = this.el("div", "record-row");
-        row.append(label, this.workingFolderInfo(project));
+        row.append(label2, this.workingFolderInfo(project));
         folders.append(row);
       }
       const error = this.el("p", "form-error");
@@ -17970,9 +18156,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     belongsToWork(item) {
       return item.projectId === this.projectId && (!this.serverConversationMode() || !!this.conversationId && item.conversationId === this.conversationId);
     }
-    conversationTitleField(input, label, refresh) {
+    conversationTitleField(input, label2, refresh) {
       input.maxLength = MAX_TITLE_LENGTH;
-      const field2 = this.field(label, input, " ");
+      const field2 = this.field(label2, input, " ");
       field2.classList.add("conversation-title-field");
       const help = field2.querySelector(".fine-print");
       help.setAttribute("aria-live", "polite");
@@ -18053,16 +18239,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.q("#chat-options").focus();
         action(origin);
       };
-      const childButton = (id, label, icon, open) => {
-        const child = this.button(label, () => openAction("#" + id, open), { icon });
+      const childButton = (id, label2, icon, open) => {
+        const child = this.button(label2, () => openAction("#" + id, open), { icon });
         child.id = id;
         return child;
       };
       const mission = this.el("div", "history-command-list");
       if (this.canConfigureNextMission) {
         const background = this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
-        const label = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t("Autonomia e limiti");
-        mission.append(childButton("mission-settings", label, "sliders", (origin) => this.autonomyDialog(origin)));
+        const label2 = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t("Autonomia e limiti");
+        mission.append(childButton("mission-settings", label2, "sliders", (origin) => this.autonomyDialog(origin)));
       }
       if (!conversation) {
         mission.prepend(childButton("chat-choose-model", this.t("Scegli un modello"), "chip", (origin) => this.chooseModel(origin)));
@@ -18153,13 +18339,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const shortcuts = this.el("div", "history-command-list");
       const tools = this.el("div", "history-command-list");
       if (this.data?.workbenchFeatures?.conversationVisibility) {
-        const label = this.conversationVisibilityLabel(conversation);
+        const label2 = this.conversationVisibilityLabel(conversation);
         const visibility = childButton("conversation-visibility", "", conversation.visibility === "project" ? "people" : "eyeOff", (origin) => {
           const chat = latest();
           if (chat) this.visibilityDialog(chat, origin);
         });
         const fields = this.el("span", "record-fields");
-        fields.append(this.el("span", "", this.t("Visibilit\xE0")), this.el("span", "", label));
+        fields.append(this.el("span", "", this.t("Visibilit\xE0")), this.el("span", "", label2));
         visibility.append(fields);
         actions.append(visibility);
       }
@@ -18172,9 +18358,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           scope.id = title.id + "-location";
           identity.append(scope);
           dialog.setAttribute("aria-describedby", title.id + " " + scope.id);
-          for (const { view, label, icon } of sharedFolderTools) {
+          for (const { view, label: label2, icon } of sharedFolderTools) {
             if (view === "agents" && !this.operator) continue;
-            const button = this.button(this.t(label), () => openAction(`[data-chat-tool="${view}"]`, (origin) => this.goToView(view, origin)), { icon });
+            const button = this.button(this.t(label2), () => openAction(`[data-chat-tool="${view}"]`, (origin) => this.goToView(view, origin)), { icon });
             button.dataset.chatTool = view;
             const count = this.pendingToolItems(view);
             if (count) {
@@ -18847,8 +19033,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const signature = JSON.stringify([levels, defaultEffort, route.reasoningEffortFormat, this.english]);
       if (select.dataset.options !== signature) {
         wrapper.querySelector("label").textContent = this.english ? "Reasoning" : "Ragionamento";
-        const option = (level, label) => {
-          const element = this.el("option", "", label);
+        const option = (level, label2) => {
+          const element = this.el("option", "", label2);
           element.value = level;
           return element;
         };
@@ -18872,7 +19058,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
       const stopped = this.stoppedChat;
       renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
-        button: (label, action) => this.button(label, action, { className: "button small subtle", disabled: !this.canWrite }),
+        button: (label2, action) => this.button(label2, action, { className: "button small subtle", disabled: !this.canWrite }),
         edit: async (id) => {
           const url = path + "/" + encodeURIComponent(id);
           const item = await this.api.request("GET", url);
@@ -19336,8 +19522,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
       if (!spec || !directory) return;
       const serverId = spec.serverScope?.serverId ?? spec.serverId;
-      const label = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : this.serverLabels.runTarget(run) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId;
-      return label ? displayWorkspacePart(label) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
+      const label2 = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : this.serverLabels.runTarget(run) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId;
+      return label2 ? displayWorkspacePart(label2) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
     }
     approvalElement(approval, inline = false) {
       const card = this.el("div", inline ? "approval-card inline-approval" : "approval-card");
@@ -19846,15 +20032,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const folder = this.editorHostFolder();
         const path = folder?.path ?? (!this.host?.folders ? this.host?.activeFolder : void 0);
         if (!path) return { kind: "missing", text: this.t("Nessuna cartella aperta in VS Code") };
-        const label2 = this.t(this.host?.remoteName || folder?.scheme === "vscode-remote" ? "Editor remoto" : "Editor locale");
+        const label3 = this.t(this.host?.remoteName || folder?.scheme === "vscode-remote" ? "Editor remoto" : "Editor locale");
         const host = this.host?.machine ?? this.host?.host;
-        return { kind: "editor", text: host ? `${label2} \xB7 ${host}` : label2, path, machine: host };
+        return { kind: "editor", text: host ? `${label3} \xB7 ${host}` : label3, path, machine: host };
       }
       if (location.kind === "editor") return { kind: "missing", text: this.t`Apri in VS Code · ${location.server}`, path: location.path, machine: location.server };
       if (!location.kind) return { kind: "missing", text: location.server };
       if (location.configured === false) return { kind: "missing", text: this.t`Cartella non disponibile · ${location.server}`, machine: location.server };
-      const label = location.kind === "ssh" ? this.english ? "SSH server" : "Server SSH" : this.t("Locale sul coordinator");
-      return { kind: location.kind, text: `${label} \xB7 ${location.server}`, path: location.path, machine: location.server };
+      const label2 = location.kind === "ssh" ? this.english ? "SSH server" : "Server SSH" : this.t("Locale sul coordinator");
+      return { kind: location.kind, text: `${label2} \xB7 ${location.server}`, path: location.path, machine: location.server };
     }
     chatWorkspace() {
       if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(this.view)) return;
@@ -20137,7 +20323,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         }
       };
-      const action = (label, operationName, icon) => this.button(label, () => operation(operationName), { icon, className: "button" });
+      const action = (label2, operationName, icon) => this.button(label2, () => operation(operationName), { icon, className: "button" });
       const actions = this.el("div", "row actions");
       const choose = action(this.english ? "Browse this PC" : "Sfoglia questo PC", "choose", "folder");
       const create = action(this.english ? "New folder on this PC" : "Nuova cartella sul PC", "create", "folderPlus");
@@ -20614,19 +20800,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
       const previous = this.settingsPanel?.element;
       const groups2 = this.el("div", "settings-groups");
-      const add = (id, label, icon, ...controls) => {
+      const add = (id, label2, icon, ...controls) => {
         const group = this.el("details", "settings-group");
         group.id = "settings-" + id;
         group.open = previous?.querySelector("#" + group.id)?.open ?? false;
         const summary = this.el("summary");
-        summary.append(this.icon(icon), this.document.createTextNode(this.t(label)));
+        summary.append(this.icon(icon), this.document.createTextNode(this.t(label2)));
         const body = this.el("div", "settings-actions");
         body.append(...controls);
         group.append(summary, body);
         groups2.append(group);
       };
-      const jump = (view, label, icon) => {
-        const action = this.button(this.t(label), () => this.goToView(view), { icon });
+      const jump = (view, label2, icon) => {
+        const action = this.button(this.t(label2), () => this.goToView(view), { icon });
         action.dataset.view = view;
         return action;
       };
@@ -20711,21 +20897,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter((run) => [run.goal, ...run.tasks.map((task) => task.label), ...this.data.artifacts.filter((item) => item.runId === run.id).map((item) => item.name)].join(" ").toLocaleLowerCase().includes(query));
         if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
         const section = this.el("section", `journey-thread${conversation.branch ? " branch" : ""}`);
-        const label = shortConversationTitle(conversation.title);
-        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "git" : "conversations", title: label });
-        title.append(this.el("span", "journey-thread-title", label));
+        const label2 = shortConversationTitle(conversation.title);
+        const title = this.button("", () => this.selectConversation(conversation), { className: "text-button thread-title", icon: conversation.branch ? "git" : "conversations", title: label2 });
+        title.append(this.el("span", "journey-thread-title", label2));
         section.append(title);
         if (conversation.branch) {
           const parent = conversations.find((item) => item.id === conversation.branch?.conversationId);
           if (parent) section.append(this.el("small", "", this.t`Ramo da ${shortConversationTitle(parent.title)}`));
         }
         for (const run of matchingRuns) {
-          const label2 = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
+          const label3 = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
           const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run" });
           control.id = `journey-run-${run.id}`;
-          control.setAttribute("aria-label", `${label2} \xB7 ${shortConversationTitle(conversation.title)} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
+          control.setAttribute("aria-label", `${label3} \xB7 ${shortConversationTitle(conversation.title)} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
           if (activeRun?.id === run.id) control.setAttribute("aria-current", "true");
-          control.append(this.el("span", "journey-run-title", label2), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
+          control.append(this.el("span", "journey-run-title", label3), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
           section.append(control);
         }
         index.append(section);
@@ -20804,8 +20990,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         percent = ratio > 0 && ratio < 1 ? "<1%" : "\u2248" + this.formatNumber(ratio) + "%";
         title.push((this.english ? "Last input" : "Ultimo input") + " \xB7 " + (this.inferenceModelLabel(this.route(task?.routeId)) ?? task?.routeId) + " \xB7 " + percent);
       }
-      const label = this.q("#context-meter-label");
-      label.textContent = this.english ? "Context" : "Contesto";
+      const label2 = this.q("#context-meter-label");
+      label2.textContent = this.english ? "Context" : "Contesto";
       this.q("#context-meter-value").textContent = [value, percent].filter(Boolean).join(" \xB7 ");
       meter.title = title.join(" \xB7 ");
     }
@@ -21248,14 +21434,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const available = !!parent || !!this.data?.chatArchive?.ids.includes(branch.conversationId);
       const index = chat.messages.findIndex((message) => message.id === branch.messageId);
       const number = branch.messageNumber ?? (index >= 0 ? (chat.messageWindow?.before ?? 0) + index + 1 : void 0);
-      const label = parent ? this.t`Origine del ramo · ${shortConversationTitle(parent.title)}` : this.t("Conversazione di origine");
+      const label2 = parent ? this.t`Origine del ramo · ${shortConversationTitle(parent.title)}` : this.t("Conversazione di origine");
       const point = number ? this.t` · messaggio ${number}` : "";
-      const text = available ? label + point : this.t("Conversazione di origine non disponibile");
+      const text = available ? label2 + point : this.t("Conversazione di origine non disponibile");
       const previous = slot.firstElementChild;
       if (previous?.dataset.childId === chat.id && previous.textContent === text && previous.tagName === "BUTTON" === available) return;
       const origin = available ? this.button("", () => this.openBranchOrigin(chat.id, branch), { className: "text-button branch-origin", icon: "git", title: text }) : this.el("span", "branch-origin fine-print", text);
       if (available) {
-        origin.append(this.el("span", "branch-parent-label", label));
+        origin.append(this.el("span", "branch-parent-label", label2));
         if (point) origin.append(this.el("span", "branch-anchor-label", point));
       }
       origin.dataset.childId = chat.id;
@@ -21421,10 +21607,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       page.append(body);
       return body;
     }
-    projectDisclosure(id, label) {
+    projectDisclosure(id, label2) {
       const details = this.el("details", "project-disclosure");
       details.dataset.projectDisclosure = id;
-      const summary = this.el("summary", "", label);
+      const summary = this.el("summary", "", label2);
       summary.id = "project-disclosure-" + id;
       details.append(summary);
       return details;
@@ -21467,16 +21653,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const metrics = this.clusterMetrics(telemetry, false);
         if (metrics.childElementCount) card.append(metrics);
         else card.append(this.el("p", "node-empty", this.english ? "No measurements available" : "Nessuna misura disponibile"));
-        const label = this.english ? "Node details" : "Dettagli nodo";
-        const open = this.el("button", "button subtle node-open", label);
+        const label2 = this.english ? "Node details" : "Dettagli nodo";
+        const open = this.el("button", "button subtle node-open", label2);
         open.type = "button";
         open.id = "cluster-open-" + node.id;
         open.prepend(this.icon("activity"));
         open.setAttribute("aria-haspopup", "dialog");
-        open.setAttribute("aria-label", label + " \xB7 " + node.label);
+        open.setAttribute("aria-label", label2 + " \xB7 " + node.label);
         open.addEventListener("click", () => {
           open.focus({ preventScroll: true });
-          const { dialog } = this.modal(label + " \xB7 " + node.label, "", "cluster-node-dialog");
+          const { dialog } = this.modal(label2 + " \xB7 " + node.label, "", "cluster-node-dialog");
           dialog.dataset.nodeId = node.id;
           this.renderNodeDialog(dialog, node, telemetry);
         });
@@ -21617,9 +21803,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         [this.english ? "Disk" : "Disco", telemetry?.diskUsedBytes, telemetry?.diskTotalBytes]
       ]) {
         if (used === void 0 && total === void 0) continue;
-        const row = this.el("div", "quota-meter"), label = this.el("div", "meter-label");
-        label.append(this.el("span", "", name), this.el("span", "mono", `${this.bytes(used)} / ${this.bytes(total)}`));
-        row.append(label, this.progress(used === void 0 || !total ? void 0 : used / total * 100));
+        const row = this.el("div", "quota-meter"), label2 = this.el("div", "meter-label");
+        label2.append(this.el("span", "", name), this.el("span", "mono", `${this.bytes(used)} / ${this.bytes(total)}`));
+        row.append(label2, this.progress(used === void 0 || !total ? void 0 : used / total * 100));
         memory.append(row);
       }
       const interfaces = telemetry?.details?.network;
@@ -21885,10 +22071,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     modelSectionHeading(section, catalog = false) {
       const header = this.el("summary", catalog ? "catalog-heading" : "model-choice-group-heading");
-      const label = this.el("div", "model-section-label record-fields");
-      label.append(this.el(catalog ? "h2" : "h3", "", section.title));
-      if (section.detail) label.append(this.el("span", "model-group-nodes", section.detail));
-      header.append(label);
+      const label2 = this.el("div", "model-section-label record-fields");
+      label2.append(this.el(catalog ? "h2" : "h3", "", section.title));
+      if (section.detail) label2.append(this.el("span", "model-group-nodes", section.detail));
+      header.append(label2);
       return header;
     }
     codexSubscriptionDialog(model, origin) {
@@ -21909,10 +22095,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return (this.data?.teamCloudCatalogue ?? []).flatMap((entry) => {
         const personal = new Set(this.data.providers.filter((provider) => provider.kind === kinds[entry.provider] && this.data.accounts.some((account) => account.providerId === provider.id)).map((provider) => provider.id));
         const known = new Set(this.data.models.filter((model) => personal.has(model.providerId) && !model.archived).map((model) => model.label));
-        const label = names[entry.provider];
-        const models = entry.models.filter((model) => !known.has(model) && words.every((word) => (label + " " + model).toLocaleLowerCase().includes(word)));
-        if (!models.length && (personal.size || words.length && !words.every((word) => label.toLocaleLowerCase().includes(word)))) return [];
-        return [{ id: "team-cloud:" + entry.provider, label, models, provider: entry.provider }];
+        const label2 = names[entry.provider];
+        const models = entry.models.filter((model) => !known.has(model) && words.every((word) => (label2 + " " + model).toLocaleLowerCase().includes(word)));
+        if (!models.length && (personal.size || words.length && !words.every((word) => label2.toLocaleLowerCase().includes(word)))) return [];
+        return [{ id: "team-cloud:" + entry.provider, label: label2, models, provider: entry.provider }];
       });
     }
     cloudCatalogueStatus() {
@@ -22068,8 +22254,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const members of modelsById.values()) {
           const multiple = members.length > 1;
           if (multiple) {
-            const label = modelPresentation(members[0], providers.get(members[0].providerId)).label;
-            const name = this.el("h3", "catalog-shared-model", directory.modelLabel(members[0], sectionModelLabel(label, group)));
+            const label2 = modelPresentation(members[0], providers.get(members[0].providerId)).label;
+            const name = this.el("h3", "catalog-shared-model", directory.modelLabel(members[0], sectionModelLabel(label2, group)));
             name.title = members[0].model;
             section.append(name);
           }
@@ -22167,7 +22353,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       guidance.type = "checkbox";
       guidance.checked = guided;
       if (this.data.workbenchFeatures.teamModelGuidance) {
-        const label = this.el("label", "check-row task-model-guidance");
+        const label2 = this.el("label", "check-row task-model-guidance");
         const copy = this.el("span", "routing-choice-copy");
         const title = this.el("strong", "", this.english ? "Use team workload preferences" : "Usa le preferenze di lavoro del team");
         const hint = this.el("small", "", this.english ? "The plan favors local models for research, balanced models for coding and the most capable ones for complex decisions. Permissions and available quotas still apply." : "Il piano privilegia i modelli locali per la ricerca, quelli bilanciati per il codice e i pi\xF9 capaci per le decisioni complesse. Restano valide le autorizzazioni e le quote disponibili.");
@@ -22175,8 +22361,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         guidance.setAttribute("aria-label", title.textContent);
         guidance.setAttribute("aria-describedby", hint.id);
         copy.append(title, hint);
-        label.append(guidance, copy);
-        form.append(label);
+        label2.append(guidance, copy);
+        form.append(label2);
       }
       const controls = this.el("div", "project-heading-actions task-pool-actions");
       controls.append(save);
@@ -22339,8 +22525,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const disclosure = this.projectDisclosure("mission-" + run.id, this.english ? `Tasks \xB7 ${run.tasks.length}` : `Attivit\xE0 \xB7 ${run.tasks.length}`);
           const tasks = this.el("div", "agent-task-list");
           for (const task of run.tasks.slice(0, 12)) {
-            const label = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
-            const action = this.button(label, () => {
+            const label2 = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
+            const action = this.button(label2, () => {
               this.openRun(run, "control");
               if (this.conversationId !== run.conversationId) return;
               this.taskId = task.id;
@@ -22426,20 +22612,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const servers = inferenceServers(this.data, this.document.documentElement.lang);
       for (const { provider, accounts: providerAccounts } of connectionInventory(this.data)) {
-        const label = servers.displayLabel(connectionLabel(provider), provider);
-        const location = servers.connectionDetail(label, provider);
+        const label2 = servers.displayLabel(connectionLabel(provider), provider);
+        const location = servers.connectionDetail(label2, provider);
         const origin = inferenceOrigin(provider);
-        const providerSearch = [label, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+        const providerSearch = [label2, location, provider.label, provider.kind, provider.tag, provider.baseUrl, origin, origin === "local" ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
         const accounts = providerSearch.includes(query) ? providerAccounts : providerAccounts.filter((account) => [account.label, this.labels[account.status], this.data.user.id === account.ownerId ? this.t("personale") : "", account.shared ? this.t("condiviso") : "", ...this.data.models.filter((model) => model.accountId === account.id).flatMap((route) => [route.label, route.model, ...route.capabilities])].join(" ").toLocaleLowerCase().includes(query));
         if (query && !accounts.length && !providerSearch.includes(query)) continue;
         const card = this.el("article", "card connection-card"), heading = this.el("div", "row");
-        const logo = this.el("div", "provider-logo", initials(label));
+        const logo = this.el("div", "provider-logo", initials(label2));
         logo.setAttribute("aria-hidden", "true");
         const source = this.el("p", "provider-kind");
         source.append(this.inferenceBadge(origin));
         if (location) source.append(this.el("span", "", location));
         if (provider.kind !== "claude-cli") source.append(this.el("span", "", provider.kind));
-        heading.append(logo, this.el("h3", "grow", label), this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
+        heading.append(logo, this.el("h3", "grow", label2), this.pill(provider.enabled ? "ready" : "unknown", provider.enabled ? this.t("Configurato") : this.t("Disabilitato")));
         card.append(heading, source);
         for (const account of accounts) {
           const owned = account.ownerId === this.data.user.id;
@@ -22530,11 +22716,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!accounts.length) card.append(this.el("p", "fine-print", this.t("Nessun account collegato.")));
         const actions2 = this.el("footer", "card-actions provider-actions");
         actions2.setAttribute("role", "group");
-        actions2.setAttribute("aria-label", label);
+        actions2.setAttribute("aria-label", label2);
         if (!provider.claudeSubscription) actions2.append(this.button(this.t("Aggiungi account"), () => this.connectionDialog(provider), {
           className: "button small subtle",
           icon: "plus",
-          title: this.t("Aggiungi account") + " \xB7 " + label,
+          title: this.t("Aggiungi account") + " \xB7 " + label2,
           disabled: !this.canWrite || ["codex", "antigravity"].includes(provider.kind) && !this.operator
         }));
         const remove = this.removeProviderAction(provider);
@@ -22546,19 +22732,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       page.append(grid, this.info(this.t("Le quote sono quelle osservate dal provider, con la data dell\u2019ultimo aggiornamento. Una quota sconosciuta non significa illimitata. Il cambio account conserva la conversazione e non ripete automaticamente azioni gi\xE0 eseguite.")));
     }
     inferenceConnectionName(provider) {
-      const label = connectionLabel(provider);
-      return this.data && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider) : label;
+      const label2 = connectionLabel(provider);
+      return this.data && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label2, provider) : label2;
     }
-    inferenceModelLabel(route, label = route?.label) {
+    inferenceModelLabel(route, label2 = route?.label) {
       const provider = this.provider(route?.providerId);
-      return this.data && label && provider && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label, provider, route) : label;
+      return this.data && label2 && provider && inferenceOrigin(provider) === "local" ? inferenceServers(this.data, this.document.documentElement.lang).displayLabel(label2, provider, route) : label2;
     }
     removeProviderAction(provider) {
       if (!this.data?.removableProviderIds?.includes(provider.id) || !this.operator) return;
-      const label = this.english ? "Remove provider" : "Rimuovi provider";
+      const label2 = this.english ? "Remove provider" : "Rimuovi provider";
       const name = this.inferenceConnectionName(provider);
-      const title = `${label} \xB7 ${name}`;
-      return this.button(label, () => {
+      const title = `${label2} \xB7 ${name}`;
+      return this.button(label2, () => {
         const epoch = this.identityEpoch;
         this.confirm(this.english ? `Remove ${name}?` : `Rimuovere ${name}?`, this.english ? "This connection and its accounts will leave the catalogue for everyone who uses them. Conversations, missions and evidence stay available." : "La connessione e i suoi account usciranno dal catalogo di chi li usa. Conversazioni, missioni e prove resteranno disponibili.", async () => {
           if (epoch !== this.identityEpoch) return;
@@ -22796,15 +22982,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const options = access.eligible.map((user) => {
         const check = this.input("checkbox");
         check.checked = selected.has(user.id);
-        const label = `${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`;
+        const label2 = `${user.name} \xB7 ${this.roleLabels[user.role] ?? user.role}`;
         const row = this.el("label", "check-row");
-        row.append(check, this.el("span", "", label));
+        row.append(check, this.el("span", "", label2));
         list.append(row);
         check.addEventListener("change", () => {
           if (check.checked) selected.add(user.id);
           else selected.delete(user.id);
         });
-        return { row, label };
+        return { row, label: label2 };
       });
       search.addEventListener("input", () => {
         const query = search.value.trim().toLocaleLowerCase();
@@ -22882,12 +23068,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const observedAt = window2.observedAt ?? quota.observedAt;
         const expired = window2.resetAt && Date.parse(window2.resetAt) <= Date.now();
         const remaining = expired || window2.usedPercent === void 0 ? void 0 : Math.max(0, 100 - window2.usedPercent);
-        const label = this.el("div", "meter-label");
-        label.append(
+        const label2 = this.el("div", "meter-label");
+        label2.append(
           this.el("span", "", quotaWindowLabel(window2, this.english ? "en" : "it")),
           this.el("span", "mono", remaining === void 0 ? this.t("Quota ignota") : this.t`${this.value(remaining, "%")} disponibile`)
         );
-        element.append(label, this.progress(remaining));
+        element.append(label2, this.progress(remaining));
         if (window2.resetAt) {
           const reset = this.el("p", "fine-print", `Reset ${this.dateTime(window2.resetAt)}`);
           reset.title = this.t`Osservata ${this.relativeTime(observedAt)}`;
@@ -22988,10 +23174,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     recordDetails(title, description, fields, note) {
       const { dialog, body } = this.modal(title, description, "record-details-dialog");
       const list = this.el("dl", "record-details-list");
-      for (const [label, value, className] of fields) {
+      for (const [label2, value, className] of fields) {
         const detail = this.el("dd", className);
         detail.append(value);
-        list.append(this.el("dt", "", label), detail);
+        list.append(this.el("dt", "", label2), detail);
       }
       body.append(list);
       if (note) body.append(this.el("p", "record-details-note", note));
@@ -23350,8 +23536,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const error = this.el("p", "form-error");
       error.hidden = true;
       const actions = this.el("div", "desktop-folder-actions");
-      const addAction = (action, label) => {
-        const button = this.button(label, () => this.formAction(button, error, async () => {
+      const addAction = (action, label2) => {
+        const button = this.button(label2, () => this.formAction(button, error, async () => {
           actions.inert = true;
           try {
             const choice = await this.api.chooseDesktopWorkspace(action);
@@ -23634,12 +23820,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
-      for (const [role, label] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
+      for (const [role, label2] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
         const candidates = this.data.models.filter((item) => role === "embedding" ? item.enabled && item.capabilities.includes("embedding") : this.usableRoute(item, role === "coder", false));
         const choices = this.groupedOptions(candidates, project?.routes[role]);
         const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project?.routes[role] ?? "");
         roleInputs[role] = input;
-        roles.append(this.field(label, input));
+        roles.append(this.field(label2, input));
       }
       const teamModels = this.el("div", "project-create-team-models");
       teamModels.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
@@ -23708,13 +23894,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const targetConfig = this.data.targets.find((item) => item.id === target.value);
         if (targetConfig && !targetConfig.commands.length) recipes.append(this.info(this.t("Nessuna ricetta di verifica configurata su questo server.")));
         for (const recipe of targetConfig?.commands ?? []) {
-          const label = this.el("label", "row fine-print");
+          const label2 = this.el("label", "row fine-print");
           const checkbox = this.input("checkbox");
           checkbox.value = recipe.id;
           checkbox.checked = target.value === project?.targetId && project.verifyRecipeIds.includes(recipe.id);
           checkbox.disabled = !this.operator;
-          label.append(checkbox, this.document.createTextNode(recipe.label));
-          recipes.append(label);
+          label2.append(checkbox, this.document.createTextNode(recipe.label));
+          recipes.append(label2);
         }
         deployments.replaceChildren();
         const none = this.el("option", "", this.t("Nessun rilascio configurato"));
@@ -23935,11 +24121,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         navigation.setAttribute("role", "tablist");
         navigation.setAttribute("aria-label", this.t("Opzioni modello"));
         const id = dialog.querySelector("h2").id;
-        for (const [index, [label, icon, pane]] of [
+        for (const [index, [label2, icon, pane]] of [
           [this.t("Modelli"), "chip", catalogue],
           [this.t("Se il modello \xE8 occupato"), "sliders", policyPane]
         ].entries()) {
-          const tab = this.button(label, () => showPane(index), { icon });
+          const tab = this.button(label2, () => showPane(index), { icon });
           tab.id = `${id}-tab-${index}`;
           pane.id = `${id}-pane-${index}`;
           pane.setAttribute("role", "tabpanel");
@@ -23968,8 +24154,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const filters = this.el("div", "model-origin-filter");
         filters.setAttribute("role", "group");
         filters.setAttribute("aria-label", this.t("Origine del modello"));
-        for (const [value, label, icon] of [["", this.t("Tutti"), void 0], ["cloud", "Cloud", "cloud"], ["local", this.t("Locale"), "chip"]]) {
-          const filter = this.button(label, () => {
+        for (const [value, label2, icon] of [["", this.t("Tutti"), void 0], ["cloud", "Cloud", "cloud"], ["local", this.t("Locale"), "chip"]]) {
+          const filter = this.button(label2, () => {
             originFilter = value;
             for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === filter));
             list.scrollTop = 0;
@@ -23998,14 +24184,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
       const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
       if (!task && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
-        const label = this.el("label", "default-checkbox-label");
+        const label2 = this.el("label", "default-checkbox-label");
         const copy = this.el("span", "routing-choice-copy");
         copy.append(
           this.el("strong", "", this.t(this.serverConversationMode() ? "Usa come predefinito per le mie chat su questo server" : "Usa come predefinito per il progetto")),
           this.el("small", "", this.serverConversationMode() ? this.activeServerEntry()?.label : this.project.name)
         );
-        label.append(copy, defaultCheck);
-        footer.append(label);
+        label2.append(copy, defaultCheck);
+        footer.append(label2);
       }
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -24133,9 +24319,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         return compatibilityReason(model);
       };
-      const chooseAccess = (label, choices, ownerButton) => {
+      const chooseAccess = (label2, choices, ownerButton) => {
         const opened = this.modal(
-          this.english ? `Access to ${label}` : `Accesso a ${label}`,
+          this.english ? `Access to ${label2}` : `Accesso a ${label2}`,
           this.english ? "Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation." : "Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.",
           "model-access-dialog"
         );
@@ -24398,7 +24584,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               const route = this.route(id);
               return route && directory.connectionDetail(route);
             }));
-            for (const label of provenance) if (label) facts.push(label);
+            for (const label2 of provenance) if (label2) facts.push(label2);
             const windows = new Set(choice.ids.map((id) => this.route(id)?.contextWindow));
             if (windows.size === 1 && model.contextWindow) facts.push(this.windowDescription(model) + " \xB7 " + this.formatNumber(model.contextWindow));
             const profile = this.data.teamModels?.[model.id];
@@ -24613,8 +24799,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (dialog.isConnected && dialog.open) indicator.textContent = messages2[result2] ?? messages2.unknown;
           });
         }
-        const start = (remoteControl, label) => {
-          const button = this.button(label, () => this.formAction(button, error, async () => {
+        const start = (remoteControl, label2) => {
+          const button = this.button(label2, () => this.formAction(button, error, async () => {
             if (await this.api.openClaudeSubscription(chosen()?.id, remoteControl)) dialog.close();
           }), { className: remoteControl ? "button subtle" : "button primary", icon: "terminal" });
           return button;
@@ -24681,8 +24867,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         body.append(this.el("p", "", english ? "Run this command in your personal SSH session to open a separate Codex session." : "Esegui il comando nella tua sessione SSH personale per aprire una sessione Codex separata."));
         if (workspace?.directory) {
           const target = workspace.target;
-          const label = target && (this.serverLabels.target(target.id) ?? target.label);
-          body.append(this.el("p", "fine-print", [label, workspace.directory].filter(Boolean).join(" \xB7 ")));
+          const label2 = target && (this.serverLabels.target(target.id) ?? target.label);
+          body.append(this.el("p", "fine-print", [label2, workspace.directory].filter(Boolean).join(" \xB7 ")));
         }
         body.append(this.el("code", "provider-url", command));
         const copy = this.button(english ? "Copy command" : "Copia comando", () => this.formAction(copy, error, async () => {
@@ -24767,8 +24953,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       } else if (this.canWrite && ((model.effectiveCapabilities ?? model.capabilities).includes("chat") || !model.capabilities.length && (!model.capabilitySource || model.capabilitySource === "unknown"))) {
         const probes = this.el("div", "model-probe-actions");
-        for (const [tools, label2] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {
-          const button = this.button(label2, async () => {
+        for (const [tools, label3] of [[false, this.t("Prova risposta")], [true, this.t("Prova chiamata tool")]]) {
+          const button = this.button(label3, async () => {
             const value = await this.api.request("POST", `/api/models/${encodeURIComponent(model.id)}/verify`, { tools });
             drawHealth(value);
             await this.refresh();
@@ -24790,12 +24976,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const form = this.el("form");
       const details = this.el("details", "advanced model-routing");
       details.append(this.el("summary", "", this.t("Impostazioni e stime di routing")));
-      const label = this.input("text", model.label);
+      const label2 = this.input("text", model.label);
       const context = this.input("number", model.contextWindowSource ? "" : model.contextWindow?.toString() ?? "", model.contextWindow?.toString() ?? this.t("Non dichiarato"));
       context.min = "4096";
       context.max = "2000000";
       const fields = this.el("div", "form-grid");
-      fields.append(this.field(this.t("Nome visibile"), label), this.field(this.t("Finestra di contesto, token"), context));
+      fields.append(this.field(this.t("Nome visibile"), label2), this.field(this.t("Finestra di contesto, token"), context));
       const capabilities = this.el("fieldset", "model-capabilities");
       capabilities.append(this.el("legend", "", this.t("Capacit\xE0 del modello")));
       const choices = this.el("div", "resource-checkboxes");
@@ -24882,7 +25068,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...speed.value ? { tokensPerSecond: Number(speed.value) } : {}, ...load.value ? { loadMs: Number(load.value) * 1e3 } : {}, ...quality.value ? { qualityTier: Number(quality.value) } : {} } : null;
           const unchanged = candidate && estimate && ["currency", "inputPerMillion", "outputPerMillion", "tokensPerSecond", "loadMs", "qualityTier"].every((key) => candidate[key] === estimate[key]);
           const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: "operator", observedAt: (/* @__PURE__ */ new Date()).toISOString() } : null;
-          await this.api.request("PATCH", modelEndpoint, { label: label.value.trim(), ...context.value ? { contextWindow: Number(context.value) } : {}, capabilities: declared, routingEstimate });
+          await this.api.request("PATCH", modelEndpoint, { label: label2.value.trim(), ...context.value ? { contextWindow: Number(context.value) } : {}, capabilities: declared, routingEstimate });
           dialog.close();
           await this.refresh();
         });
@@ -24993,12 +25179,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const actions = this.el("fieldset", "autonomy-actions");
       actions.append(this.el("legend", "", this.t("Azioni con approvazione automatica")));
-      for (const [id, label] of [["write", this.t("Modifiche ai file del workspace")], ["commands", this.t("Ricette di comando configurate")], ["deploy", this.t("Rilascio dopo le verifiche")]]) {
+      for (const [id, label2] of [["write", this.t("Modifiche ai file del workspace")], ["commands", this.t("Ricette di comando configurate")], ["deploy", this.t("Rilascio dopo le verifiche")]]) {
         const row = this.el("label", "check-row");
         const input = this.input("checkbox");
         input.checked = permissions[id];
         checks[id] = input;
-        row.append(input, this.document.createTextNode(label));
+        row.append(input, this.document.createTextNode(label2));
         actions.append(row);
       }
       form.append(actions);
@@ -25013,9 +25199,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       parallel.required = true;
       parallel.dataset.missionParallel = "";
       if (teamLimits) {
-        const label = this.el("label", "check-row");
-        label.append(inherit, this.document.createTextNode(this.english ? `Use default parallelism (${inheritedParallel})` : `Usa il parallelismo predefinito (${inheritedParallel})`));
-        form.append(label);
+        const label2 = this.el("label", "check-row");
+        label2.append(inherit, this.document.createTextNode(this.english ? `Use default parallelism (${inheritedParallel})` : `Usa il parallelismo predefinito (${inheritedParallel})`));
+        form.append(label2);
         const update = () => {
           parallel.disabled = inherit.checked;
           if (inherit.checked) parallel.value = String(inheritedParallel);
@@ -25604,11 +25790,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.api.attachSelection?.(id);
       }, { className: "button full", icon: "code", disabled: full }));
       const formats = this.el("dl", "attachment-formats");
-      for (const [label, limit] of [
+      for (const [label2, limit] of [
         [this.t("Testo e Markdown"), "1 MiB"],
         [this.t("PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)"), "5 MiB"]
       ]) {
-        formats.append(this.el("dt", "", label), this.el("dd", "", limit));
+        formats.append(this.el("dt", "", label2), this.el("dd", "", limit));
       }
       body.append(actions, formats);
       if (!scope.attach) return;
@@ -26063,12 +26249,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         body.append(fallback);
       }
     }
-    loginActionLink(label, value, hosts, useNative = true) {
+    loginActionLink(label2, value, hosts, useNative = true) {
       if (typeof value !== "string") return;
       const url = URL.parse(value);
       if (!url || url.protocol !== "https:" || url.port || url.username || url.password || !hosts.includes(url.hostname)) return;
-      if (useNative && this.api.native && this.api.openAuth) return this.button(label, () => this.api.openAuth?.(url.href), { className: "button primary full" });
-      const link = this.el("a", "button primary full", label);
+      if (useNative && this.api.native && this.api.openAuth) return this.button(label2, () => this.api.openAuth?.(url.href), { className: "button primary full" });
+      const link = this.el("a", "button primary full", label2);
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -26087,11 +26273,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (!available) result2.append(this.el("p", "", this.english ? "Send a message when you are ready to check whether the selected model can respond." : "Quando sei pronto, invia un messaggio per controllare se il modello selezionato risponde."));
       body.append(result2);
       if (required) {
-        const label = this.english ? "Open Google verification" : "Apri verifica Google";
+        const label2 = this.english ? "Open Google verification" : "Apri verifica Google";
         const url = typeof data.accountVerificationUri === "string" && URL.parse(data.accountVerificationUri);
         const target = url && URL.parse(url.searchParams.get("continue") ?? "");
         const official = url && url.origin === "https://accounts.google.com" && url.pathname === "/v3/signin/continue" && !url.hash && target && target.origin === "https://developers.google.com" && !target.username && !target.password && !["client_id", "code", "redirect_uri", "response_type", "state"].some((key) => url.searchParams.has(key));
-        const link = official ? this.loginActionLink(label, url.href, ["accounts.google.com"]) : void 0;
+        const link = official ? this.loginActionLink(label2, url.href, ["accounts.google.com"]) : void 0;
         if (link) body.append(link);
         else {
           const fallback = this.loginActionLink(
@@ -26142,7 +26328,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       code.maxLength = 4096;
       code.required = true;
       code.autocomplete = "off";
-      const label = antigravity ? this.english ? "Google authorization code" : "Codice di autorizzazione Google" : this.t("Risposta di autorizzazione");
+      const label2 = antigravity ? this.english ? "Google authorization code" : "Codice di autorizzazione Google" : this.t("Risposta di autorizzazione");
       if (antigravity) {
         const helpText = this.api.native ? this.english ? "Copy the code shown by Google, then paste it in the VS Code prompt." : "Copia il codice mostrato da Google, poi incollalo nella richiesta di VS Code." : this.english ? "Copy the code shown by Google and paste it into this field." : "Copia il codice mostrato da Google e incollalo in questo campo.";
         const help = this.el("p", "fine-print", helpText);
@@ -26150,7 +26336,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         form.append(help);
         code.setAttribute("aria-describedby", help.id);
       }
-      if (!this.api.native) form.append(this.field(label, code));
+      if (!this.api.native) form.append(this.field(label2, code));
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");

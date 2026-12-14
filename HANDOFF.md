@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**14 dicembre 2026 · Spiegazione di ogni azione**
+
+Il candidato `0b2447ee5e16` dai sorgenti `6f42c40b52c8` ha superato 1582 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-action-explanations-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In **Passaggi** ogni azione visibile ha una frase anche se il modello invia solo la chiamata. Il protocollo delle proposte supporta un aggiornamento pubblico separato dai parametri. Se manca, YED1Z descrive la richiesta dai dati visibili, anche nello storico. Lo stato e la ricevuta restano separati. Installa il VSIX sul PC e ricarica la finestra.
+
 **13 dicembre 2026 · Reattività della chat e filtro PC facoltativo**
 
 Il candidato `5b502b614760` dai sorgenti `80bc0ec27a24` ha superato 1576 test, 79 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-speed-2026-12-13/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Installa il VSIX sul PC e ricarica la finestra. Il filtro aggiuntivo dei comandi locali è disattivato di default. Puoi riattivarlo con `yed1z.enableFolderGuard`. Le cartelle protette e la richiesta di isolamento già impostate restano valide. In Automatica i comandi nativi possono usare la rete e i permessi del tuo utente fuori dalla cartella. Per rivedere ogni comando scegli Manuale.
 
-Il runtime `5b502b614760` è attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Conferma iniziale e persistenza verificate nel pannello Linux. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
+Il runtime `5b502b614760` era attivo sul servizio locale e verificato sugli indirizzi pubblici. Estensione installata sul server e ricaricata in una finestra isolata di VS Code su Linux. Verifiche su Windows, macOS e Linux in CI. Conferma iniziale e persistenza verificate nel pannello Linux. Comandi nativi e autorizzazioni per singolo invio verificati con API di VS Code simulate. Ricarica le finestre già aperte.
 
 **13 dicembre 2026 · Approvazioni per conversazione**
 

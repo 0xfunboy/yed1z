@@ -7268,6 +7268,7 @@ fieldset.choice-panel {
   font: 11px/1 var(--mono); color: var(--muted); border-radius: 50%; border: 1px solid var(--line);
 }
 .progress-step:not(:last-child) { padding-block-end: 14px; }
+.trace-summary > .progress-explanation { padding-block-end: 6px; }
 .progress-step:not(:last-child)::after {
   content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 22px 0; border-inline-start: 1px solid var(--line);
 }
