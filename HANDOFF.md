@@ -8,6 +8,10 @@ Nelle chat server il testo ordinario può apparire mentre il modello lo genera. 
 
 Nella prova Chromium con rete simulata, il tempo mediano dall’invio al primo testo è sceso da 1529 a 321 ms. In una prova separata sul modello Gufo, il primo testo di una risposta di 90 parole è arrivato 3,41 secondi prima della conferma finale. Il verbale distingue i tempi del client e quelli delle prove sui due modelli locali residenti.
 
+Il runtime `a8c7d78bc239` è attivo sul coordinatore. Con i file scaricati dal sito pubblico sono stati riprodotti in Chromium i risultati di esempio a 1366 e 360 px. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Il collaudo desktop usa dati di prova. Le chiamate di inferenza locali sono documentate separatamente.
+
 **14 dicembre 2026 · Fonti web locali e invio dei messaggi**
 
 Il candidato `227fbb3d7dd4` dai sorgenti `22e4e5f064e5` ha superato 1683 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-web-speed-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

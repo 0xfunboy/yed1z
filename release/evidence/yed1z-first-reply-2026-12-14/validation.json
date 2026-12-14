@@ -765,5 +765,241 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "fe52690155813a05dd6aa8c2606ed09c5b84bac0",
+    "observedAt": "2026-12-14T20:56:08+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49390065445"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 152011536776,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 152011537334,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 152011537461,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-14T20:52:57+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "publicHealthDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "apiHealthDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "inferenceHealthDigest": "a8c7d78bc239756b6eb2d5d2016fea7439e4775afa4ba4a39b12231e58f238d2",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "existingRemoteRunnerPointersChanged": false,
+    "idlePtysClosedByRestart": 0,
+    "lastVerifiedAt": "2026-12-14T20:56:08+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-14T20:52:58+00:00",
+    "vsixSha256": "6268250f68c0d54553b23be1f28464811e8bb9b407b49fd060f700784c237790",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/fe52690155813a05dd6aa8c2606ed09c5b84bac0/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "6268250f68c0d54553b23be1f28464811e8bb9b407b49fd060f700784c237790",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "publicAssetRendering": {
+    "scope": "Isolated fixture replay with assets downloaded from the public site. No live conversations or inference.",
+    "assetsMatchInstalledExtension": true,
+    "sha256": {
+      "app.js": "1a3dae1fcc8a4afda27a63ed8b031f13298c42ed365fc138f34e685dff16a9f6",
+      "style.css": "b47c7210aea2958b83a9e52fe9c161bc0d4884792170d48902bfe006c148cf0e",
+      "index.html": "dc233ab31de07f48e0557f4067782b869a907dcebd3fb724f00dc4f04f51cf83"
+    },
+    "chromium": "160.0.8195.19",
+    "cases": [
+      {
+        "viewport": 1366,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      },
+      {
+        "viewport": 360,
+        "headings": 2,
+        "tableRows": 10,
+        "inlineCode": 7,
+        "links": 5,
+        "listItems": 4,
+        "sources": 8,
+        "emphasis": true,
+        "rawMarkupVisible": false,
+        "horizontalOverflow": false,
+        "screenshotMatchedCandidate": true
+      }
+    ]
+  },
+  "firstReplyPublicAssetReplay": {
+    "chromium": "160.0.8195.19",
+    "apiDelayMs": 150,
+    "fixture": true,
+    "samples": [
+      {
+        "name": "previous",
+        "sha": "aa26e6991c3086b72f46c27ce9dac5f9ca1298e01a8f3e8a5c098b98255637cf",
+        "results": [
+          {
+            "duration": 1530,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 1525,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 1533,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 1529,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 1530,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 1530
+      },
+      {
+        "name": "current",
+        "sha": "1a3dae1fcc8a4afda27a63ed8b031f13298c42ed365fc138f34e685dff16a9f6",
+        "results": [
+          {
+            "duration": 323,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 330,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 322,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          },
+          {
+            "duration": 322,
+            "busy": true,
+            "width": 360,
+            "posts": 1
+          },
+          {
+            "duration": 321,
+            "busy": true,
+            "width": 1366,
+            "posts": 1
+          }
+        ],
+        "median": 322
+      }
+    ],
+    "modelCalls": 0,
+    "externalRequests": 0,
+    "scope": "Chromium with public JS, HTML and CSS and simulated delivery of one early text event. Synthetic API latency of 150 ms per request. Median of five submissions per version. Excludes real inference."
+  },
+  "firstReplyDesktopReplay": {
+    "editor": "1.146.0",
+    "scope": "Isolated VS Code Linux webview with the published VSIX and one simulated reply. Two preview events followed by a single committed message. Excludes real inference.",
+    "elapsedMs": {
+      "firstFromSubmit": 284,
+      "firstFromEmission": 103,
+      "secondFromEmission": 102,
+      "firstBeforeFinish": 4699,
+      "finalFromSubmit": 5071
+    }
   }
 }
