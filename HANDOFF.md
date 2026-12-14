@@ -8,6 +8,10 @@ Dopo una chiamata a uno strumento la chat attende fino a dieci minuti senza nuov
 
 Con orologio simulato, dopo 39 letture, quattro flussi attivi hanno concluso una generazione di 18 minuti. Le quattro prove con soli messaggi di connessione dopo il primo contenuto si sono fermate dopo dieci minuti di inattività. Le prove dei provider cloud usano risposte simulate.
 
+Il runtime `a8d3ebd1fb53` è attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nel test con 28 azioni, la risposta e il dettaglio del passo 20 restano disponibili anche dopo il ricaricamento. Il collaudo desktop usa dati di prova. In una prova separata con il server aggiornato e dati sintetici, Gufo ha chiesto una lettura valida dopo la ricerca respinta al passo 20 e ha riportato il codice di controllo del file. Con una simulazione separata sono passati i 32 casi ricavati dalle configurazioni di chat abilitate, con 8 configurazioni locali o distribuite e 24 cloud. La prova verifica il coordinatore con proposte native e JSON.
+
 **14 dicembre 2026 · Strumenti e prerequisiti della macchina**
 
 Il candidato `c2673e503589` dai sorgenti `1f322ee88703` ha superato 1722 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-capabilities-2026-12-14/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
