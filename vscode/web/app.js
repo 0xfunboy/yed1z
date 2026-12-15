@@ -41,6 +41,7 @@
     if (run.mode !== "chat" || run.spec?.terminal?.kind === "trash") return false;
     if (run.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
     if (run.status === "paused" || run.status === "interrupted") return true;
+    if (run.status === "failed" && run.errorCode === "CONTEXT") return !!run.tasks.at(-1)?.evidenceIds?.length;
     return run.status === "failed" && ["TOOL_LIMIT", "BUDGET", "MODEL_STREAM_INCOMPLETE", "MODEL_IDLE_TIMEOUT", "OUTPUT_LIMIT", "INFERENCE_INTERRUPTED"].includes(run.errorCode ?? "");
   }
   function chatResumeNeedsBudget(run) {
@@ -6881,7 +6882,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
         c("Nel picker apri Se il modello \xE8 occupato: scegli account fisso, stesso modello con account automatici oppure alternative autorizzate. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "In the picker open When the model is busy: choose a fixed account, the same model with automatic accounts, or authorized alternatives. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
         c("Ogni nuovo contenuto del modello rinnova l\u2019attesa. Dopo un\u2019azione, la chat tollera fino a dieci minuti di inattivit\xE0. I limiti del team e dei singoli comandi restano validi. Se il turno si interrompe, controlla i passaggi prima di riprendere il lavoro rimasto.", "New model output renews the wait. After an action, chat allows up to ten minutes of inactivity. Team and command limits still apply. If the turn stops, check the steps before resuming the remaining work."),
-        c("Con modelli locali e cloud la chat pu\xF2 superare 128 cicli di strumenti entro il budget della squadra. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, chat can go beyond 128 tool rounds within the team budget. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
+        c("Con modelli locali e cloud ogni turno ha fino a 7 giorni, 32.768 chiamate e 67.108.864 token di uscita complessivi. Usa /status per vedere i limiti del progetto. Le chat esistenti li adottano al prossimo invio o alla ripresa manuale. Restano valide le quote del provider e le scadenze delle singole operazioni. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, each turn allows up to 7 days, 32,768 calls and 67,108,864 total output tokens. Use /status to check project limits. Existing chats pick them up on the next message or manual resume. Provider quotas and individual operation timeouts still apply. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
         c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
         c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Se un\u2019operazione \xE8 incerta, prima usa \xABVerifica esito\xBB. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. If an operation is uncertain, use \u201CVerify outcome\u201D first. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
         c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
@@ -15036,6 +15037,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const error = el("div", "status-error");
     error.setAttribute("role", "alert");
     const list = el("div", "status-list");
+    if (context.limits) {
+      const { maxDurationMs, maxModelCalls, maxOutputTokens } = context.limits;
+      const [unit, ms] = [["day", 864e5], ["hour", 36e5], ["minute", 6e4]].find(([, size]) => maxDurationMs % size === 0) ?? ["second", 1e3];
+      const duration = new Intl.NumberFormat(context.language, { style: "unit", unit, unitDisplay: "long" }).format(maxDurationMs / ms);
+      const limits = el("section", "status-chat-limits");
+      limits.append(el("h3", "", t("Limiti per turno di chat", "Limits per chat turn")));
+      const rows = el("dl");
+      for (const [label2, value] of [
+        [t("Durata massima", "Maximum duration"), duration],
+        [t("Chiamate al modello", "Model calls"), fmt.format(maxModelCalls)],
+        [t("Token in uscita totali", "Total output tokens"), fmt.format(maxOutputTokens)]
+      ]) {
+        const row = el("div");
+        row.append(el("dt", "", label2), el("dd", "", value));
+        rows.append(row);
+      }
+      limits.append(rows, note(t(
+        "Le quote dei provider si applicano anche entro questi limiti.",
+        "Provider quotas also apply within these limits."
+      )));
+      body.append(limits);
+    }
     body.append(error, list);
     let snapshot;
     let filter = "all";
@@ -16120,6 +16143,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       form.append(roles, ui.button(t("Aggiungi ruolo", "Add role"), () => addRole(), { className: "button subtle full", icon: "plus" }));
       const limits = ui.el("details", "advanced team-limits");
       limits.append(ui.el("summary", "", t("Dimensione della squadra e budget", "Team size and budget")));
+      limits.append(ui.el("p", "", t(
+        "Con un profilo personalizzato, i limiti di durata, chiamate e token valgono anche per i turni di chat del progetto.",
+        "With a custom profile, duration, call and token limits also apply to chat turns in this project."
+      )));
       const fields = ui.el("div", "team-limit-fields");
       limits.append(fields);
       const values = /* @__PURE__ */ new Map();
@@ -17603,6 +17630,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.requireLogin();
             return;
           }
+          const openIds = data.history?.runs.openIds?.slice(0, 12) ?? [];
+          for (let i = 0; i < openIds.length; i += 3) {
+            const batch = await Promise.all(openIds.slice(i, i + 3).map(async (id) => {
+              const run = await this.api.request("GET", "/api/runs/" + encodeURIComponent(id)).catch(() => void 0);
+              return run?.id === id ? run : void 0;
+            }));
+            if (this.disposed || epoch !== this.identityEpoch) return;
+            for (const run of batch) if (run) data.runs.push(run);
+          }
           const previousUser = this.data?.user.id;
           const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
           const incomingIds = new Set(data.chatArchive?.ids ?? data.conversations.map((c2) => c2.id));
@@ -17627,7 +17663,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
           data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map((run) => [run.id, run])).values()];
           data.evidence = [...new Map([...this.historicEvidence.values(), ...data.evidence].map((evidence) => [evidence.id, evidence])).values()];
-          if (this.historyCursor === void 0) this.historyCursor = data.history?.runs.nextCursor;
+          if (this.historyCursor === void 0 || this.data?.history?.runs.nextCursor !== data.history?.runs.nextCursor)
+            this.historyCursor = data.history?.runs.nextCursor;
           const previousRuns = previousUser === data.user.id ? this.data?.runs : void 0;
           for (const summary of data.conversations) {
             const previous = previousThreads.find((chat) => chat.id === summary.id);
@@ -20233,6 +20270,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           showChatStatus(dialog, body, this.api, {
             language: this.english ? "en" : "it",
             conversationId: this.conversationId,
+            limits: this.project?.chatLimits,
             modelId: this.openChat?.routeId || this.routeId,
             chatTitle: (id) => this.data?.conversations.find((c2) => c2.id === id && c2.ownerId === this.data?.user.id)?.title,
             current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite
@@ -22209,13 +22247,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async loadHistory() {
       if (!this.historyCursor || this.historyLoading) return;
       this.historyLoading = true;
-      const epoch = this.identityEpoch;
+      const epoch = this.identityEpoch, cursor = this.historyCursor;
       try {
-        const page = await this.api.request("GET", `/api/runs?limit=200&cursor=${encodeURIComponent(this.historyCursor)}`);
+        const page = await this.api.request("GET", `/api/runs?limit=200&cursor=${encodeURIComponent(cursor)}`);
         if (!this.data || epoch !== this.identityEpoch) return;
         for (const run of page.items) this.historicRuns.set(run.id, run);
         this.data.runs = [...new Map([...this.data.runs, ...page.items].map((run) => [run.id, run])).values()];
-        this.historyCursor = page.nextCursor;
+        if (this.historyCursor === cursor) this.historyCursor = page.nextCursor;
       } catch (error) {
         if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
       } finally {

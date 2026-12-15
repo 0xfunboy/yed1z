@@ -8560,6 +8560,19 @@ code.chat-folder-path {
   color: var(--text); background: var(--room-selection); box-shadow: inset 0 -2px var(--accent);
 }
 .chat-status-dialog .dialog-body { container: status-pane / inline-size; }
+.status-chat-limits {
+  display: grid; gap: var(--room-gap); padding: 10px var(--room-group-gap);
+  border: 1px solid var(--room-divider); background: var(--panel); overflow-wrap: anywhere;
+}
+.status-chat-limits h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.status-chat-limits dl { display: grid; margin: 0; gap: 6px; font-size: 13px; }
+.status-chat-limits dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--room-gap); }
+.status-chat-limits dd { margin: 0; color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+@container status-pane (min-width: 500px) {
+  .status-chat-limits dl { grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--room-group-gap); }
+  .status-chat-limits dl > div { display: grid; align-content: space-between; }
+  .status-chat-limits dl > div + div { border-inline-start: 1px solid var(--room-divider); padding-inline-start: var(--room-group-gap); }
+}
 .status-list, .status-error { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .status-list { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--room-group-gap); }
 .status-error { color: var(--red); }

@@ -14557,6 +14557,24 @@ function confirmedEditorStop(entries3, targetId, workspace, operationId) {
 }
 
 // src/run-presentation.ts
+function presentChatActions(actions) {
+  const inlineFrom = actions.length - 128;
+  if (inlineFrom <= 0) return actions;
+  return actions.map((action, index) => {
+    if (index >= inlineFrom || !action.evidenceId || action.status !== "succeeded" || !action.invocation) return action;
+    if (action.terminal) {
+      if (!action.terminal.output || action.terminal.interruption || !action.invocation.startsWith("run_command(")) return action;
+      const terminal = { ...action.terminal };
+      delete terminal.output;
+      return { ...action, terminal };
+    }
+    if (!action.output || !/^(?:read_file|search_files|list_files|find_files)\(/.test(action.invocation)) return action;
+    const projected = { ...action };
+    delete projected.output;
+    delete projected.outputTruncated;
+    return projected;
+  });
+}
 function contextPresentation(store, user, run2, report) {
   const personal = run2.ownerId === user.id;
   let exactAvailable = personal;
@@ -14593,12 +14611,14 @@ function presentRun(store, user, run2) {
     delete task.thinking;
     delete task.chatResume;
     delete task.contextDependencies;
+    if (run2.mode === "chat" && task.actions) task.actions = presentChatActions(task.actions);
     if (task.context) task.context = contextPresentation(store, user, run2, task.context).report;
   }
   return projected;
 }
 
 // src/store.ts
+var openRunStatus = "json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')";
 var Store = class {
   conversationServerIds = () => [];
   db;
@@ -14747,7 +14767,7 @@ var Store = class {
   conversationHasOpenRuns(conversation) {
     return !!this.db.prepare(`SELECT 1 FROM entities
             WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
-              AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+              AND (${openRunStatus}
                    OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                               WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
             LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
@@ -14930,13 +14950,27 @@ var Store = class {
       filters.push(`(${created} < ? OR (${created} = ? AND e.id < ?))`);
       values.push(cursor[6], cursor[6], cursor[7]);
     }
-    const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(" AND ")} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
-    const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
-    const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString("base64url") : null;
-    return { items: visible.map((row) => {
-      const value2 = JSON.parse(String(row.data));
-      return kind === "run" ? this.hydrateRun(value2) : value2;
-    }), nextCursor, total, hasMore };
+    const pageBytes = (kind === "run" ? 6 : 2) * 1024 * 1024;
+    const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(" AND ")} ORDER BY ${created} DESC,e.id DESC LIMIT ?`);
+    const items = [];
+    let bytes = 0, last, nextCursor = null;
+    for (const row of rows.iterate(...values, limit + 1)) {
+      const data = String(row.data);
+      bytes += Buffer.byteLength(data);
+      if (last && (items.length >= limit || bytes > pageBytes)) {
+        nextCursor = Buffer.from(JSON.stringify([...scope, ...last])).toString("base64url");
+        break;
+      }
+      const value2 = JSON.parse(data);
+      items.push(kind === "run" ? this.hydrateRun(value2) : value2);
+      last = [String(row.created), String(row.id)];
+    }
+    const page = { items, nextCursor, total, hasMore: nextCursor !== null };
+    if (kind !== "run" || !nextCursor || !last || options.bootstrapSelection === void 0) return page;
+    const openIds = this.db.prepare(`SELECT e.id FROM entities e WHERE ${filters.join(" AND ")}
+            AND ${openRunStatus} AND (${created},e.id) < (?,?)
+            ORDER BY json_extract(e.data,'$.conversationId')=? DESC,e.updated DESC,e.id DESC LIMIT 12`).all(...values, ...last, options.bootstrapSelection).map((row) => String(row.id));
+    return openIds.length ? { ...page, openIds } : page;
   }
   latestCheckpoint(conversationId) {
     const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);

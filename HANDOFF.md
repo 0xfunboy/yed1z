@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Turni di chat fino a sette giorni**
+
+Il candidato `4eb6085cdac1` dai sorgenti `92afc1e0158d` ha superato 1823 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-long-chat-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Ogni nuovo turno delle chat esistenti e delle nuove chat dispone per impostazione predefinita di sette giorni, 32.768 chiamate al modello e 67.108.864 token di output complessivi. Il comando `/status` mostra i limiti della chat. Restano validi i limiti personalizzati della squadra e i budget separati delle missioni.
+
+Per un turno interrotto con i vecchi limiti scegli «Riprendi turno». I consumi, i passaggi e le ricevute restano nel turno. Le attività ferme attendono una scelta esplicita. Le quote dei provider e i controlli sulle operazioni senza progressi possono concludere il turno prima di raggiungere i limiti.
+
 **15 dicembre 2026 · Ripresa del turno interrotto**
 
 Il candidato `35f9fd7a512e` dai sorgenti `491dd4597383` ha superato 1811 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-resume-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Se si interrompe l’ultimo turno, «Riprendi turno» continua il lavoro nello s
 
 La ripresa ricostruisce il contesto dai risultati salvati. Lo stato interno del modello non è recuperabile. Prima di procedere occorre verificare le operazioni con esito incerto. Se il budget è esaurito, la scelta esplicita di riprendere autorizza un nuovo margine entro i limiti del team e conserva i consumi già registrati.
 
-Il runtime `35f9fd7a512e` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `35f9fd7a512e` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In VS Code su Linux la prova ha interrotto il provider dopo 128 azioni. La ripresa ha aggiunto due azioni nello stesso messaggio, con 130 ricevute distinte e una sola risposta finale anche dopo il ricaricamento. In Chromium a 1366 e 360 pixel sono stati verificati ripresa, chiusura, doppio clic, richiesta obsoleta e ripresa dopo il limite di strumenti con una sola scrittura. Le prove usano dati e risposte simulate.
 

@@ -6376,7 +6376,7 @@ var CommandView = class {
     const token = entered || previous;
     if (!token) return;
     try {
-      const response = await new GatewayClient(endpoint2, token).request("GET", "/api/bootstrap", void 0, AbortSignal.timeout(15e3));
+      const response = await new GatewayClient(endpoint2, token).request("GET", "/api/bootstrap?threads=index&limit=1", void 0, AbortSignal.timeout(15e3));
       if (!response.ok) throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);
       await boundedJson(response);
       this.editorSessions.dispose();
