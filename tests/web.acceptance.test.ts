@@ -286,11 +286,15 @@ test('picker separates account rotation from model fallback and repairs an empty
   click('#model-picker');
   click('.model-picker-tabs [aria-controls$="-pane-1"]');
   const editor=root.querySelector<HTMLElement>('dialog section.routing-editor')!;
-  assert.equal(editor.querySelector<HTMLInputElement>('.routing-strategy input:checked')!.value,'same-model');
+  assert.deepEqual(Array.from(editor.querySelectorAll<HTMLInputElement>('.routing-strategy input'),
+    choice => [choice.value,choice.getAttribute('aria-label'),choice.checked]),[
+    ['pinned','Attendi il modello',true],['same-model','Account diverso',false],['auto','Alternativa autorizzata',false],
+  ]);
   assert.equal(editor.querySelector<HTMLFieldSetElement>('.routing-optimization')!.disabled,true);
-  editor.querySelector<HTMLInputElement>('.routing-strategy input[value="pinned"]')!.click();
-  buttonText('Applica alla chat').click();
   assert.match(root.querySelector('#model-label')!.textContent!,/Cluster condiviso/);
+  editor.querySelector<HTMLInputElement>('.routing-strategy input[value="same-model"]')!.click();
+  buttonText('Applica alla chat').click();
+  assert.doesNotMatch(root.querySelector('#model-label')!.textContent!,/Cluster condiviso/);
   api.state.models=[];await app.refresh();
   click('#model-picker');buttonText('Collega un account').click();
   assert.ok(root.querySelector('.connection-dialog'));
@@ -529,10 +533,12 @@ test('member crea un progetto senza campi esecutivi riservati e usa chat senza m
   assert.equal(dialog.getAttribute('aria-label'), 'Nuovo progetto');
   assert.equal(dialog.querySelector('.dialog-header > p'), null);
   assert.equal(dialog.querySelector<HTMLDetailsElement>('.project-create-settings')?.open, false);
+  assert.equal(dialog.querySelector<HTMLInputElement>('.routing-strategy input:checked')?.value,'pinned');
   assert.equal(dialog.querySelector<HTMLSelectElement>('.project-create-basics select')?.value, 'private');
   dialog.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const payload = api.calls.find(item => item.path === '/api/projects')!.body;
   assert.equal(payload.visibility, 'private');
+  assert.equal(payload.routing,undefined,'An untouched project must not enable account rotation or override team defaults');
   for (const key of ['targetId', 'workspace', 'verifyRecipeIds', 'deploymentRecipeId', 'memberIds']) assert.equal(key in payload, false, key);
 });
 
@@ -797,7 +803,7 @@ test('Auto risponde ai saluti senza modello e senza sospendere la missione apert
   assert.equal(api.calls.some(call => call.path.endsWith('/steer')), false); assert.equal(api.calls.some(call => call.path.endsWith('/pause')), false);
 });
 
-test('il picker mostra occupazione reale e mantiene il modello scelto sotto rotazione account', async t => {
+test('il picker mostra occupazione reale e attende il modello e account selezionati per impostazione predefinita', async t => {
   const api = new FixtureApi(); api.state.routeAvailability = [
     { routeId: 'qwen', status: 'busy', activeCount: 1, queueCount: 2, resourceGroupIds: ['dual'], busyResourceIds: ['dual'], busyResourceLabels: ['Dual Strix'], reason: 'Dual Strix occupato da una richiesta.', observedAt: now, source: 'coordinator' },
     { routeId: 'remote', status: 'available', activeCount: 0, queueCount: 0, resourceGroupIds: [], busyResourceIds: [], busyResourceLabels: [], reason: 'Slot libero nel coordinator.', observedAt: now, source: 'coordinator' }
@@ -809,7 +815,7 @@ test('il picker mostra occupazione reale e mantiene il modello scelto sotto rota
   (dialog.querySelector('[data-route-id="qwen"]') as HTMLButtonElement).click(); await flush();
   const input = root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value = 'Spiegami come funziona il contesto.'; input.dispatchEvent(new dom.window.Event('input')); root.querySelector('form#composer')!.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   const request = api.calls.find(call => call.path.endsWith('/messages'))!;
-  assert.deepEqual(request.body.routing,{strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]});
+  assert.deepEqual(request.body.routing,{strategy:'pinned',fallbackRouteIds:[]});
 });
 
 test('il flusso HUD distingue attesa e attività, gli impulsi arrivano dagli eventi e possono essere disattivati', async t => {

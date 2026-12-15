@@ -346,7 +346,10 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
   f.click('#wb-activitybar [data-activity="git"]'); await f.flush();
   assert.deepEqual(scans,[{userId:api.state.user.id,path,choiceId:'choice'}]);
-  assert.ok(f.root.querySelector('#page-view .desktop-git-details'));
+  const panel=f.root.querySelector('#page-view .workspace-git[data-git-home="desktop"]')!;
+  assert.equal(panel.querySelector('.workspace-execution .git-path')?.textContent,path);
+  assert.match(panel.querySelector('.workspace-execution')!.textContent!,/PC-WORK/);
+  assert.match(panel.querySelector('.desktop-git-details')!.textContent!,/stable/);
   assert.ok(f.root.querySelector('#wb-context-panel .wb-repository'));
   assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations','/api/conversations/editor'].includes(call.path)),false);
   f.click('#wb-activitybar [data-activity="conversations"]');

@@ -34,12 +34,18 @@ export const ATTACHMENT_ACCEPT = [
     ...new Set(Object.values(ATTACHMENT_BINARY_MIME)),
 ].join(',');
 
-/** Only a bounded, canonical raster payload can be displayed or saved from Markdown. */
-export function rasterBytes(content: string, mime: string, limit = MAX_BINARY_ATTACHMENT_BYTES): number | undefined {
+export function canonicalBase64Bytes(content: string, limit: number): number | undefined {
     if (!content || content.length > Math.ceil(limit / 3) * 4 || content.length % 4 ||
         !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return;
     const bytes = content.length / 4 * 3 - (content.endsWith('==') ? 2 : content.endsWith('=') ? 1 : 0);
     if (bytes > limit || btoa(atob(content.slice(-4))) !== content.slice(-4)) return;
+    return bytes;
+}
+
+/** Only a bounded, canonical raster payload can be displayed or saved from Markdown. */
+export function rasterBytes(content: string, mime: string, limit = MAX_BINARY_ATTACHMENT_BYTES): number | undefined {
+    const bytes = canonicalBase64Bytes(content, limit);
+    if (!bytes) return;
     const header = atob(content.slice(0, 24));
     switch (mime) {
         case 'image/png':

@@ -1,15 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, symlink, lstat, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, symlink, link, lstat, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { desktopFiles } from '../vscode/src/desktop-files.ts';
+import { desktopFiles, desktopImage } from '../vscode/src/desktop-files.ts';
 
 async function localFolder(t: test.TestContext) {
     const root = await realpath(await mkdtemp(join(tmpdir(),'yed1z-desktop-')));
     t.after(() => rm(root,{recursive:true,force:true}));
     return root;
 }
+
+test('local Explorer reads a selected raster only, without following links or exposing protected data', async t => {
+    const root = await localFolder(t);
+    const content = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+    const bytes = Buffer.from(content,'base64');
+    const original = join(root,'logo.gif');
+    await writeFile(original,bytes);
+    const image = await desktopImage(root,'logo.gif');
+    assert.equal(image.imageMime,'image/gif');
+    assert.equal(image.content,content);
+    assert.equal(image.bytes,bytes.length);
+    await symlink(original,join(root,'link.gif'));
+    await writeFile(join(root,'spoof.png'),bytes);
+    await writeFile(join(root,'raw.svg'),'<svg/>');
+    for (const name of ['../logo.gif','.ssh/logo.gif','link.gif','spoof.png','raw.svg','logo.gif:alt.gif'])
+        await assert.rejects(desktopImage(root,name));
+    await link(original,join(root,'hard.gif'));
+    await assert.rejects(desktopImage(root,'hard.gif'));
+});
 
 test('local Explorer lists, searches and creates entries only in the selected directory without overwriting', async t => {
     const root = await localFolder(t);

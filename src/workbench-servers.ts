@@ -10,6 +10,10 @@ import type { ServerRootFileGrant } from './project-workspaces.ts';
 import { workspaceEffects, assertWorkspaceNotQuarantined } from './resource-quarantine.ts';
 import { assertNarrowWorkspace } from './execution/workspace-scope.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
+import { decodeOutput } from './output-file.ts';
+import { explorerImageMime } from './shared/explorer-image.ts';
+import { workspaceImage } from './workbench-image.ts';
+import type { WorkbenchEntryIdentity } from './workbench-types.ts';
 import { previewSshImport } from './workbench-server-import.ts';
 import { WorkbenchProvisioner } from './workbench-provision.ts';
 import { projectExecutionContext } from './project-execution-context.ts';
@@ -315,6 +319,8 @@ export class WorkbenchServers {
         try { result=await execute({target,workspace,operation,signal:signal || AbortSignal.timeout(30000),approve:async()=>false,assertReadable:readable}); }
         catch (error) {
             readable();
+            if (operation.kind === 'read-output' && error instanceof Error && error.message.includes('Expected a regular file'))
+                throw new AppError(413,'IMAGE_LIMIT','Scegli un’immagine fino a 8 MiB senza collegamenti fisici.');
             if (error instanceof AppError || target.kind !== 'ssh') throw error;
             if (operation.kind === 'scan-workbench' && error instanceof Error && error.message.includes('Runner capabilities')) {
                 throw new AppError(409,'RUNNER_SCAN_REQUIRED','Aggiorna il runner per cercare file e repository su questo server.');
@@ -694,11 +700,26 @@ export class WorkbenchServers {
             return folder ? await this.verify(actor,serverId,destination,signal) : await this.file(actor,serverId,destination,signal);
         } finally { unlock(); }
     }
+    private async previewFile(target: ExecutionTarget, workspace: string, requested: string, readable: () => void, signal?: AbortSignal): Promise<WorkspaceFile> {
+        if (!explorerImageMime(requested))
+            return this.run(target,workspace,{kind:'inspect-file',path:requested},readable,signal);
+        // The raw transport checks links and size. First apply the runner's additional
+        // Explorer exclusions (including its journal) to the exact same path.
+        const entry = await this.run<WorkbenchEntryIdentity>(target,workspace,{kind:'inspect-workbench-entry',path:requested},readable,signal);
+        assert(entry?.kind === 'file' && entry.name === path.posix.basename(requested) && !entry.restriction,
+            409,'FILE_CHANGED','Il file è cambiato. Aggiorna la cartella.');
+        const raw = await this.run<{encoding?: string; content?: string; sha256?: string}>(target,workspace,
+            {kind:'read-output',path:requested,raw:true},readable,signal);
+        assert(raw?.encoding === 'base64' && typeof raw.content === 'string',409,'FILE_CHANGED','Il file non è più disponibile.');
+        const file = workspaceImage(entry.path,decodeOutput(raw.content,'base64'));
+        assert(file.sha256 === raw.sha256,409,'FILE_CHANGED','Immagine incompleta. Aggiorna la cartella.');
+        return file;
+    }
     async file(user:User,serverId:string,proposed:string,signal?:AbortSignal):Promise<WorkspaceFile> {
         const record=this.record(user,serverId),target=this.target(record),scope=this.root(record,target);
         const requested=relative(scope.absolute,proposed);
         assert(!workbenchProtectedPath(requested),403,'PROTECTED_PATH','Cartella o file riservato: non esposto nell’explorer.');
-        return this.run(target,scope.workspace,{kind:'inspect-file',path:requested},()=>{
+        return this.previewFile(target,scope.workspace,requested,()=>{
             const current=this.record(user,serverId); assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
             this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested),false,current);
         },signal);
@@ -706,6 +727,17 @@ export class WorkbenchServers {
     // The runner cursor may contain a private directory name. Hand the UI a
     // short-lived, opaque handle instead and re-authorize every page.
     private readonly repositoryPages = new Map<string,{scope:string;next:string;expires:number}>();
+    /** A Git inspection can traverse the entire checkout, unlike listing a single directory. */
+    gitDestination(user:User,serverId:string,version:number,requested:string) {
+        const actor = this.actor(user);
+        operator(actor);
+        const record = this.record(actor,serverId), target = this.target(record), scope = this.root(record,target);
+        assert(record.version === version,409,'SERVER_CHANGED','Accesso al server cambiato.');
+        const directory = path.posix.resolve(scope.absolute,relative(scope.absolute,requested));
+        assert(!workbenchProtectedPath(directory),403,'PROTECTED_PATH','Seleziona una cartella visibile.');
+        this.assertVisibleFolder(actor,target,directory,true,record);
+        return {target,workspace:relative(record.observation?.rootPath ?? target.workspaceRoot,directory)};
+    }
     async repositories(user:User,serverId:string,signal:AbortSignal,root?:string,cursor?:string):Promise<WorkbenchScan> {
         const record = this.record(user,serverId), target = this.target(record), scope = this.root(record,target);
         const directory = path.posix.resolve(scope.absolute,relative(scope.absolute,root ?? scope.absolute));
@@ -786,7 +818,8 @@ export class WorkbenchServers {
         const requested=relativePath||'.';
         assert(!file||!workbenchProtectedPath(requested),403,'PROTECTED_PATH','Cartella o file riservato: non esposto nell’explorer.');
         const check=()=>{const current=this.store.projectFor(this.actor(user),projectId);this.assertProjectFiles(user,current);assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');};
-        return this.run(target,project.workspace||'.',file?{kind:'inspect-file',path:requested}:{kind:'browse-directory',path:relativePath,cursor,view},check,signal);
+        if (file) return this.previewFile(target,project.workspace||'.',requested,check,signal);
+        return this.run(target,project.workspace||'.',{kind:'browse-directory',path:relativePath,cursor,view},check,signal);
     }
     async attestEditorProject(user: User, project: Project, editor: WorkspaceEditorProposal, signal: AbortSignal): Promise<ServerAttestation> {
         const target = this.config.targets.find(item => item.id === project.targetId);

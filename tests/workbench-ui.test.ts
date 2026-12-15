@@ -182,6 +182,56 @@ test('workbench browses absolute directory responses using relative project API 
   f.button('Chat',f.root.querySelector('#wb-document-tabs')!).click(); assert.equal(input.value,'unsent draft');
   f.button('src').click(); await tick(); assert.equal(f.calls.at(-1)?.path,'/api/projects/p1/files?path=src&view=explorer');
 });
+const previewContent = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+const previewImage = {imageMime:'image/gif',content:previewContent,bytes:Buffer.from(previewContent,'base64').length,sha256:'a'.repeat(64)};
+test('Explorer opens images on request, supports fit and actual size, and never shows base64 or unverified MIME', async t => {
+  const entry = {name:'logo.gif',path:'/home/dev/app/logo.gif',kind:'file'};
+  const file = {...previewImage,path:entry.path};
+  const f = setup(t,(_method,path) => path.includes('/file?') ? file : {...listing,entries:[entry]});
+  await tick();
+  assert.equal(f.calls.some(call=>call.path.includes('/file?')),false);
+  assert.ok(f.button('logo.gif').querySelector('[data-icon="image"]'));
+  f.button('logo.gif').click(); await tick();
+  const image = f.root.querySelector<HTMLImageElement>('#wb-file-editor .wb-image-preview img')!;
+  assert.equal(image.alt,entry.name);
+  assert.equal(image.src,'data:image/gif;base64,'+previewContent);
+  const figure = image.closest('figure')!;
+  assert.equal(figure.dataset.zoom,'fit');
+  f.button('100%',figure).click();
+  assert.equal(figure.dataset.zoom,'actual');
+  assert.equal(f.button('Adatta',figure).getAttribute('aria-pressed'),'false');
+  image.dispatchEvent(new f.dom.window.Event('error'));
+  assert.match(figure.textContent!,/danneggiato/);
+  file.imageMime = 'image/svg+xml';
+  f.button('logo.gif',f.root.querySelector('#wb-context-panel')!).click(); await tick();
+  assert.equal(f.root.querySelector('#wb-file-editor img'),null);
+  assert.equal(f.root.textContent?.includes(previewContent),false);
+});
+
+test('desktop Explorer previews local Windows images before opening a chat, without a gateway file request', async t => {
+  const f = setup(t, undefined, true);
+  const folder = 'C:\\Users\\Cooper\\Source';
+  const calls: string[] = [];
+  Object.assign(f.api, {
+    native:true, openDesktopTerminal: async () => {}, openDesktopRoot:async () => {},
+    desktopFiles:async () => ({rootPath:folder,path:folder,omitted:0,
+      entries:[{kind:'file',name:'logo.gif',path:folder+'\\logo.gif'}]}),
+    desktopImage:async (_target:unknown,path:string) => {
+      calls.push(path);
+      return {...previewImage,path};
+    },
+  });
+  f.state.workbenchFeatures!.serverConversations = true;
+  f.root.querySelector('#shell')!.setAttribute('data-awaiting-chat','');
+  f.view.update(f.state,undefined,'control',undefined,undefined,folder,'selection');
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  await tick();
+  f.button('logo.gif').click(); await tick();
+  assert.deepEqual(calls,['logo.gif']);
+  assert.deepEqual(f.calls,[]);
+  assert.equal(f.dom.window.document.querySelector('dialog[open] .wb-image-preview img')?.alt,'logo.gif');
+});
+
 test('workbench file context menu copies absolute or relative path and supports keyboard tree navigation',async t=>{
   const f=setup(t,()=>listing);await tick(); const row=f.button('src');
   row.focus();row.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));assert.equal(f.dom.window.document.activeElement?.textContent,'README.md');

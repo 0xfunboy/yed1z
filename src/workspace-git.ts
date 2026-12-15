@@ -38,6 +38,28 @@ function ambiguousTarget(target: ExecutionTarget, config:Config) {
             (!identity.interfacesObserved && !other.resourceMachineId);
     });
 }
+const gitOrigins = (config:Config) => [...new Set(['https://github.com','https://gitlab.com',...(config.gitOrigins ?? [])])];
+async function inspectCheckout(config:Config, target:ExecutionTarget|undefined, workspace:string|undefined, signal:AbortSignal):Promise<GitCheckout> {
+    if (!target || target.kind==='editor') return {state:'unavailable',reason:'workspace-required'};
+    if (target.kind === 'local') {
+        if (ambiguousTarget(target,config)) return {state:'unavailable',reason:'ambiguous-target'};
+        try { return await inspect(await workspaceRoot(target.workspaceRoot,workspace),gitOrigins(config),signal); }
+        catch { return {state:'unavailable',reason:'workspace-unreadable'}; }
+    }
+    try { return (await inspectRemoteGit(target,workspace,gitOrigins(config),signal)).checkout; }
+    catch (error) { return {state:'unavailable',reason:(error as {code?:string}).code ?? 'ssh-unreachable'}; }
+}
+
+/** Server home has no project authority, profile selection or sync history. */
+export async function inspectServerGit(servers:WorkbenchServers, user:User, serverId:string, version:number, directory:string, signal:AbortSignal):Promise<WorkspaceGitState> {
+    const authorize = () => servers.gitDestination(user,serverId,version,directory);
+    const {target,workspace} = authorize();
+    const checkout = await inspectCheckout(servers.config,target,workspace,signal);
+    const current = authorize();
+    assert(current.target === target && current.workspace === workspace,409,'SERVER_CHANGED','Accesso al server cambiato.');
+    return {checkout,canSync:false,profiles:[],origins:[],operations:[]};
+}
+
 export class WorkspaceGit {
     readonly store: Store;
     readonly config: Config;
@@ -47,7 +69,7 @@ export class WorkspaceGit {
         this.servers = servers;
         this.store = store; this.config = config; this.assertWritable = assertWritable;
     }
-    get origins() { return [...new Set(['https://github.com','https://gitlab.com',...(this.config.gitOrigins ?? [])])]; }
+    get origins() { return gitOrigins(this.config); }
     private profiles(user: User) { return this.store.all<GitProfile>('git-profile').filter(p => p.ownerId === user.id); }
     private profile(user: User, key: string) {
         const value = this.store.get<GitProfile>('git-profile',key);
@@ -91,16 +113,8 @@ export class WorkspaceGit {
         if (project.serverId) (this.servers ?? new WorkbenchServers(this.store,this.config)).assertProjectFiles(user,project);
         const target = this.config.targets.find(t => t.id === project.targetId);
         const canSync = trusted(user);
-        let checkout: GitCheckout = {state:'unavailable',reason:target?.kind === 'ssh' ? 'ssh-target' : 'workspace-required'};
-        if (target?.kind === 'local' && canSync && ambiguousTarget(target,this.config)) {
-            checkout = {state:'unavailable',reason:'ambiguous-target'};
-        } else if (target?.kind === 'local' && canSync) {
-            try { checkout = await inspect(await workspaceRoot(target.workspaceRoot,project.workspace), this.origins,signal); }
-            catch { checkout = {state:'unavailable',reason:'workspace-unreadable'}; }
-        } else if (target?.kind === 'ssh' && canSync) {
-            try { checkout = (await inspectRemoteGit(target,project.workspace,this.origins,signal)).checkout; }
-            catch (error) { checkout = {state:'unavailable',reason:(error as {code?:string}).code ?? 'ssh-unreachable'}; }
-        } else if (!canSync) checkout = {state:'unavailable',reason:'operator-required'};
+        const checkout: GitCheckout = canSync ? await inspectCheckout(this.config,target,project.workspace,signal)
+            : {state:'unavailable',reason:'operator-required'};
         return {origins:this.origins, profiles:canSync ? this.profiles(user) : [], selectedProfileId:this.selected(user,project), checkout, canSync,
             operations:this.store.all<GitSyncReceipt>('git-operation').filter(op=>op.projectId===project.id && op.ownerId===user.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,15)
                 .map(({id,action,branch,status,createdAt,expected})=>({id,action,branch,status,createdAt,expected}))};

@@ -12,7 +12,7 @@ import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-
 import { EditorSessions } from './editor-session.ts';
 import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
-import { desktopFiles } from './desktop-files.ts';
+import { desktopFiles, desktopImage } from './desktop-files.ts';
 import { desktopGit } from './desktop-git.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
@@ -203,11 +203,14 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client,message.target);
           const target = message.target as {userId:string; choiceId?:string};
-          data = message.type === 'desktopGit'
-            ? await desktopGit(vscode,root,message.action,message.repositoryId,()=>this.view===view &&
-              this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId),
-              message.action === 'scan' ? message.cursor : message.relativePath)
-            : await desktopFiles(root,message.action,message.relativePath,message.cursor);
+          const current = () => this.view===view && this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId);
+          if (message.type === 'desktopGit') {
+            data = await desktopGit(vscode,root,message.action,message.repositoryId,current,
+              message.action === 'scan' ? message.cursor : message.relativePath);
+          } else if (message.action === 'image') {
+            data = await desktopImage(root,message.relativePath);
+            if (!current()) throw new Error('La cartella è cambiata. Aggiorna la vista.');
+          } else data = await desktopFiles(root,message.action,message.relativePath,message.cursor);
         }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {

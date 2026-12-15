@@ -314,6 +314,15 @@ export class Application {
         });
     }
 
+    private async attestGitRoot(actor:User, project:Project, signal:AbortSignal) {
+        const {serverId,targetId,serverDirectory,workspace = '.'} = project;
+        if (!serverId) return;
+        assert(targetId && serverDirectory,409,'WORKSPACE_CHANGED','Verifica la cartella iniziale del server.');
+        await this.workbench.attestConversationScope(actor,project,{
+            ...serverDirectory,serverId,targetId,workspace,projectWorkspace:workspace
+        },signal);
+    }
+
     private async conversationGit(user: User, chatId: string, action: string, input: Record<string, unknown>, signal: AbortSignal) {
         assert(['state','profile','sync'].includes(action),404,'NOT_FOUND','Operazione Git non disponibile.');
         const { expectedWorkspace, ...request } = input;
@@ -331,14 +340,8 @@ export class Application {
         if (action === 'state' && !['operator','admin'].includes(actor.role))
             return {checkout:{state:'unavailable',reason:'operator-required'},canSync:false,profiles:[],origins:[],operations:[]};
         operator(actor);
-        const {serverId,targetId,serverDirectory,workspace = '.'} = project;
         if (scope) await this.workbench.attestConversationScope(actor,project,scope,signal);
-        else if (serverId) {
-            assert(targetId && serverDirectory,409,'WORKSPACE_CHANGED','Verifica la cartella iniziale del server.');
-            await this.workbench.attestConversationScope(actor,project,{
-                ...serverDirectory,serverId,targetId,workspace,projectWorkspace:workspace
-            },signal);
-        }
+        else await this.attestGitRoot(actor,project,signal);
         const check = () => operator(current().actor);
         check();
         const git = new WorkspaceGit(this.store,this.config,async selected => {
@@ -832,6 +835,12 @@ export class Application {
                 if (method === 'DELETE' && segments.length === 3) { git.removeProfile(user, key); json(res, 200, {ok:true}); return; }
             } else {
                 const project = this.store.projectFor(user,key);
+                // Git home must verify a persisted server root just as a chat does.
+                if (project.serverConversationHome) {
+                    operator(user);
+                    await this.attestGitRoot(user,project,signal);
+                    operator(this.store.require<User>('user',user.id));
+                }
                 if (method === 'GET' && segments.length === 4) { json(res, 200, await git.state(user,project,signal)); return; }
                 if (method === 'POST' && segments.length === 5 && segments[4] === 'profile') {
                     git.select(user,project,str((await body(req)).profileId,'Profilo Git',200,true)); json(res, 200, {ok:true}); return;

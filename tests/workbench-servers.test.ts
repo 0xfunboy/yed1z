@@ -252,6 +252,38 @@ test('HTTP explorer exposes real directories, protects secrets and symlinks, sep
     assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
 });
 
+test('Explorer serves validated images with identical project and server access checks', async t => {
+    const f = await fixture(t);
+    const content = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
+    const bytes = Buffer.from(content,'base64');
+    const image = path.join(f.root,'repo','image.PNG');
+    const server = '/api/workbench/servers/configured%3Alocal/file?path=';
+    await writeFile(image,bytes);
+    assert.equal((await f.api(f.viewer.token,server+encodeURIComponent(image))).status,404);
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const result = await f.api(f.viewer.token,server+encodeURIComponent(image));
+    assert.equal(result.status,200);
+    assert.equal(result.data.imageMime,'image/png');
+    assert.equal(result.data.content,content);
+    assert.equal(result.data.bytes,bytes.length);
+    const project = f.project();
+    project.targetId = 'local';
+    project.workspace = 'repo';
+    f.store.put('project',project);
+    const read = '/api/projects/'+project.id+'/file?path=image.PNG';
+    assert.deepEqual(await f.api(f.viewer.token,read),result);
+    assert.equal((await f.api(f.other.token,read)).status,404);
+    await symlink(image,path.join(f.root,'link.png'));
+    assert.notEqual((await f.api(f.viewer.token,server+encodeURIComponent(path.join(f.root,'link.png')))).status,200);
+    f.config.targets[0]!.runnerStateDirectory = path.dirname(image);
+    assert.equal((await f.api(f.viewer.token,read)).status,403);
+    delete f.config.targets[0]!.runnerStateDirectory;
+    await writeFile(image,'<svg onload="bad()"/>');
+    assert.equal((await f.api(f.viewer.token,read)).status,415);
+    await writeFile(image,Buffer.alloc(8*1024*1024+1));
+    assert.equal((await f.api(f.viewer.token,read)).status,413);
+});
+
 test('Explorer lists restricted names and searches without opening children, resolving links or exposing the journal', async t=>{
     const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
     const view=server+'/tree?view=explorer';
@@ -293,6 +325,23 @@ test('Explorer lists restricted names and searches without opening children, res
         assert.deepEqual(found.entries,result.entries.filter(row=>row.name==='.env'));
         assert.deepEqual((await f.api<WorkbenchScan>(f.owner.token,files+'/find?q=.env')).data.entries,[]);
     } finally { await new Promise<void>(resolve=>socket.close(()=>resolve())); }
+});
+
+test('Git home checks registration, role, root and private subtrees before inspecting a folder',async t=>{
+    const f=await fixture(t);
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const git=(path:string,version=2,token=f.owner.token)=>f.api(token,'/api/workbench/servers/configured%3Alocal/git?'+new URLSearchParams({path,version:String(version)}));
+    const empty=path.join(f.root,'empty');
+    assert.deepEqual((await git(empty)).data,{checkout:{state:'empty'},canSync:false,profiles:[],origins:[],operations:[]});
+    assert.equal((await git(empty,1)).status,409);
+    assert.equal((await git(empty,2,f.viewer.token)).status,403);
+    assert.equal((await git(empty,2,f.other.token)).status,404);
+    assert.equal((await git(f.directory)).status,403);
+    assert.equal((await git(path.join(f.root,'.ssh'))).status,403);
+    f.store.put('project',{...f.project(f.other.user),targetId:'local',workspace:'repo',visibility:'private'});
+    assert.equal((await git(path.join(f.root,'repo'))).status,404);
+    assert.equal((await git(f.root)).status,409);
+    assert.equal((await git(empty)).status,200);
 });
 
 test('repository discovery and name search use real paths; trash needs authorization and the current file identity', async t=>{

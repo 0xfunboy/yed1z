@@ -2,12 +2,19 @@
  * becomes usable. Only the current selection may dismiss the indicator. */
 export class ServerPreparation {
   readonly indicator: HTMLElement;
+  private readonly surface: HTMLElement;
+  private readonly label: HTMLElement;
   private active?: { key:string; server:string; ready:Promise<void>; end:()=>void };
-  constructor(doc:Document) {
+  constructor(surface:HTMLElement) {
+    this.surface=surface;
+    const doc=surface.ownerDocument;
     this.indicator=doc.createElement('div');
     this.indicator.id='workbench-loading';
     this.indicator.className='boot workbench-loading';
     this.indicator.setAttribute('role','status');
+    this.indicator.setAttribute('aria-atomic','true');
+    this.label=doc.createElement('span');
+    this.indicator.append(this.label);
     this.indicator.hidden=true;
   }
 
@@ -17,20 +24,26 @@ export class ServerPreparation {
     this.active?.end();
     this.active=undefined;
     this.indicator.hidden=true;
-    this.indicator.textContent='';
+    this.label.textContent='';
   }
 
   start(server:string, key:string, label:string, startup:boolean, load:()=>Promise<unknown>[]) {
     if (this.active?.key===key) return;
     const show=!startup && (this.active?.server!==server || !this.indicator.hidden);
     this.reset();
-    this.indicator.textContent=label;
+    this.label.textContent=label;
     this.indicator.hidden=!show;
+    // Keep layout measurable for the incoming panes, but block interaction
+    // with the previous server. The initial boot screen owns its own lock.
+    if (show) this.surface.inert=true;
     let resolve!: () => void;
     const promise=new Promise<void>(done=>{ resolve=done; });
     const end=()=>{
       clearTimeout(timer);
-      if (this.active?.ready===promise) this.indicator.hidden=true;
+      if (this.active?.ready===promise && !this.indicator.hidden) {
+        this.indicator.hidden=true;
+        if (!this.surface.hidden) this.surface.inert=false;
+      }
       resolve();
     };
     const timer=setTimeout(end,6000);
@@ -40,5 +53,12 @@ export class ServerPreparation {
     void Promise.resolve().then(()=>{
       if (this.active?.ready===promise) return Promise.allSettled(load());
     }).then(end,end);
+    if (show) void promise.then(()=>{
+      if (this.active?.ready!==promise || this.surface.hidden || this.surface.inert) return;
+      const doc=this.surface.ownerDocument;
+      if (doc.activeElement!==doc.body || doc.querySelector('dialog[open]')) return;
+      const title=this.surface.querySelector<HTMLElement>('#native-start-title');
+      (title?.getClientRects().length ? title : this.surface.querySelector<HTMLElement>('#page-title'))?.focus({preventScroll:true});
+    });
   }
 }

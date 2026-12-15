@@ -8,7 +8,7 @@ import { workspaceHeading } from './ui/workspace-heading.ts';
 
 export type DesktopGitView = ReturnType<typeof desktopGitView>;
 
-/** A single scan and selection for the sidebar and the Git card, scoped to one chat.
+/** A single scan and selection for the sidebar and the Git card, scoped to the current desktop folder or chat.
  * Selecting a repository for inspection never moves the conversation. */
 export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTerminalTarget,
     language: Language, showDetails: () => void) {
@@ -129,7 +129,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         }
     }
     const empty = t('Nessun repository trovato nella cartella selezionata.','No repositories found in the selected folder.');
-    const unavailable = t('Git locale non disponibile. Riapri la chat su Questo PC.','Local Git unavailable. Reopen this chat on this computer.');
+    const unavailable = t('Git locale non disponibile. Riseleziona la cartella su Questo PC.','Local Git unavailable. Select the folder again on this computer.');
     const partial = t('Alcune cartelle sono cambiate o non sono leggibili.','Some folders changed or could not be read.');
     let active=true, updatedAt=0;
     async function load() {

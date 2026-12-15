@@ -38,7 +38,8 @@ const offlineFixture = (url: string) => {
     const request = new URL(url), pathname = decodeURIComponent(request.pathname);
     return [offlineFixturePath, '/api/workbench/servers/configured:qa-ssh/repositories'].includes(pathname)
         || pathname === '/api/workbench/servers/configured:qa-ssh/tree' &&
-           request.searchParams.get('path') === '/projects' && request.searchParams.get('view') === 'explorer';
+           request.searchParams.get('path') === '/projects' && request.searchParams.get('view') === 'explorer'
+        || pathname === '/api/workbench/servers/configured:qa-ssh/git' && request.searchParams.get('path') === '/projects';
 };
 const layouts: unknown[] = [];
 const startedAt = now();
@@ -464,6 +465,7 @@ try {
     const serverRoot = path.join(directory,'machine');
     await mkdir(path.join(serverRoot,'documents'), {recursive:true});
     await writeFile(path.join(serverRoot,'documents','guide.txt'),'Selected server file');
+    await writeFile(path.join(serverRoot,'logo.png'),await readFile(path.join(buildRoot,'dist/web/logo.png')));
     await mkdir(path.join(serverRoot,'.ssh'));
     const currentServer = new Application({directory:path.join(directory,'server-state'),staticDir:path.join(buildRoot,'dist/web'),
         config:{...defaultConfig(), port:0, nodes:[], providers:[], targets:[{kind:'local',id:'studio',nodeId:'studio',
@@ -484,10 +486,43 @@ try {
                 assert.ok(await profile.locator('#user-action').evaluate((button: HTMLElement) => button === document.activeElement));
                 await layout(ui, `server-profile-${width}`);
                 await ui.keyboard.press('Escape');
-                await server.click();
+                let releaseTree!:()=>void;
+                const gate = new Promise<void>(resolve=>{ releaseTree=resolve; });
+                await ui.route('**/api/workbench/servers/*/tree?*',async (route:any)=>{
+                    await gate;
+                    await route.continue();
+                },{times:1});
+                const loader = ui.locator('#workbench-loading');
+                try {
+                    await server.click();
+                    await loader.waitFor({state:'visible', timeout:3000});
+                    const covered = await loader.evaluate((node:HTMLElement)=>{
+                        const box=node.getBoundingClientRect(), style=getComputedStyle(node);
+                        const surface=document.querySelector<HTMLElement>('.control-room-interface')!;
+                        const rows = style.gridTemplateRows.split(' ').map(value=>parseFloat(value));
+                        return box.top===0 && box.left===0 && box.width===innerWidth && box.height===innerHeight &&
+                            rows.length===3 && rows[1]>0 && Math.abs(rows[0]-rows[2])<1 &&
+                            style.justifyItems==='center' && !style.backgroundColor.startsWith('rgba') &&
+                            surface.inert && getComputedStyle(surface).visibility==='hidden' && node.scrollWidth<=node.clientWidth;
+                    });
+                    assert.ok(covered, 'Server switch must hide the UI and centre the spinner in the viewport');
+                    await layout(ui,`server-loading-${width}`);
+                } finally { releaseTree(); }
+                await loader.waitFor({state:'hidden',timeout:8500});
                 assert.equal(await ui.getByRole('button',{name:'Nuovo progetto',exact:true}).count(),0);
-                if (width <= 720) await ui.locator('#wb-toggle-sidebar').click();
-                await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="explorer"]').click();
+                const activity = async (id:string)=>{
+                    if (width <= 720 && !await ui.locator('#navigation-sidebar').isVisible()) await ui.locator('#wb-toggle-sidebar').click();
+                    await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="'+id+'"]').click();
+                };
+                const before = currentServer.store.all('conversation').length;
+                await activity('git');
+                if (width<=720 && await ui.locator('#navigation-sidebar').isVisible()) await ui.keyboard.press('Escape');
+                const gitHome = ui.locator('#page-view .workspace-git[data-git-home]');
+                await gitHome.locator('.git-overview .workspace-execution').waitFor();
+                await gitHome.locator('.git-overview .git-repository').waitFor();
+                assert.ok((await gitHome.innerText()).includes(serverRoot));
+                await layout(ui,`git-before-chat-${width}`);
+                await activity('explorer');
                 const explorerToolbar = ui.locator('.wb-explorer-toolbar');
                 const groups = await explorerToolbar.evaluate((toolbar: HTMLElement) => {
                     const path = toolbar.querySelector<HTMLElement>('.wb-explorer-path')!;
@@ -557,10 +592,23 @@ try {
                     await ui.locator('.wb-tree-row').filter({hasText:'guide.txt'}).click();
                     await ui.getByRole('dialog').getByText('Selected server file').waitFor();
                     await ui.keyboard.press('Escape');
+                    await ui.locator('.wb-folder-breadcrumbs button').first().click();
                 }
                 await ui.locator('#page-view .wb-folder-view').waitFor();
                 assert.equal(await ui.locator('#native-start').isVisible(),false);
-                await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="conversations"]').click();
+                if (width<=720 && await ui.locator('#navigation-sidebar').isVisible()) await ui.keyboard.press('Escape');
+                await ui.locator('.wb-folder-tile').filter({hasText:'logo.png'}).click();
+                const image = ui.locator('.wb-image-preview img');
+                await image.waitFor();
+                await image.evaluate((img:HTMLImageElement)=>img.decode());
+                assert.ok(await image.evaluate((img:HTMLImageElement)=>img.naturalWidth>0 && img.naturalHeight>0 && img.getBoundingClientRect().right<=innerWidth+1));
+                await ui.locator('[data-image-zoom="actual"]').click();
+                await ui.locator('[data-image-zoom="fit"]').click();
+                await layout(ui,`image-before-chat-${width}`);
+                await ui.keyboard.press('Escape');
+                await image.waitFor({state:'hidden'});
+                assert.equal(currentServer.store.all('conversation').length,before);
+                await activity('conversations');
                 if (width <= 720) await ui.keyboard.press('Escape');
                 const creation=ui.waitForResponse((response:any)=>response.url().endsWith('/conversations') && response.request().method()==='POST');
                 await ui.locator('#home-new-conversation').click();
@@ -722,6 +770,7 @@ try {
                     deliveryToastVerified = true;
                 }
                 return {width,server:payload.project.serverId,directConversation:true,treeBeforeChat:width>720,deliveryToastVerified,
+                    coveredSpinner:true,gitBeforeChat:true,imagePreviewBeforeChat:true,
                     explorerFullHeightMenu:true,folderScopeVerified:true,protectedNamesVisible:true,protectedMenuCopyOnly:true,
                     conversationTools:shared, settingsBackRestoresFocus:true, hiddenOutsideChat:true, restoredAfterReload:true, categoryDividers:groupLayout.divided};
             } finally { await ctx.close(); }
@@ -2694,7 +2743,11 @@ try {
             const routing=dialog.locator('section.routing-editor');
             assert.ok(await routing.getByRole('group',{name:'Comportamento'}).isVisible());
             assert.equal(await routing.locator('details, select').count(),0);
-            await routing.getByRole('radio',{name:'Modello e account fissi',exact:true}).check();
+            const modes = routing.locator('.routing-strategy input[type=radio]');
+            assert.deepEqual(await modes.evaluateAll((choices:HTMLInputElement[])=>choices.map(input=>input.value)),['pinned','same-model','auto']);
+            if (width===1366) assert.ok(await modes.first().isChecked());
+            await routing.getByRole('radio',{name:'Account diverso',exact:true}).check();
+            await routing.getByRole('radio',{name:'Attendi il modello',exact:true}).check();
             assert.equal(await routing.locator('.routing-alternatives').isVisible(),false);
             await routing.getByRole('radio',{name:'Alternativa autorizzata',exact:true}).check();
             await routing.getByRole('radio',{name:'Costo stimato minore',exact:true}).check();

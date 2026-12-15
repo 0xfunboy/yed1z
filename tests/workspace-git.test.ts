@@ -62,8 +62,15 @@ test('conversation Git checks the bound checkout and never applies subfolder act
     assert.equal(top.status,200,JSON.stringify(top.data));
     assert.equal(top.data.checkout.branch,'top');
     assert.equal(top.data.selectedProfileId,account.data.id);
+    const rootState=()=>fetch(address+'/api/projects/'+initial.project.id+'/git',{headers:{Authorization:'Bearer '+admin.token}});
+    const repository=await rootState();
+    assert.equal(repository.status,200);
+    assert.equal((await repository.json() as WorkspaceGitState).selectedProfileId,account.data.id);
     await rename(nested,nested+'-old');await mkdir(nested);
     assert.equal((await post(sub.endpoint+'state',{expectedWorkspace})).status,409);
+    await rename(home,home+'-old');await mkdir(home);
+    assert.equal((await rootState()).status,409);
+    assert.equal((await post('/api/projects/'+initial.project.id+'/git/profile',{profileId:''})).status,409);
 });
 
 test('two private Git profiles clone, fast-forward and explicitly push via authenticated smart HTTP; receipts fence workspace mutations',async t=>{

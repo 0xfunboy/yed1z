@@ -39,11 +39,13 @@ test('server change warms both histories, Explorer, Git and PTY once and ignores
   api.gates.set('beta',b.promise);
   const f = await setup(t,api,undefined,'#view=home');
   const loading = f.root.querySelector<HTMLElement>('#workbench-loading')!;
+  const surface = f.root.querySelector<HTMLElement>('.control-room-interface')!;
   assert.ok(loading.hidden);
   assert.ok(!api.calls.some(call=>call.path.endsWith('/terminals')));
   f.click('#native-start [data-start-server="alpha"]');
   await f.flush();
   assert.equal(loading.hidden,false);
+  assert.ok(surface.inert);
   for (const suffix of ['scope=mine','scope=team','/tree?','/repositories','/terminals']) {
     assert.equal(api.calls.filter(c=>c.path.includes('/servers/alpha/') && c.path.includes(suffix)).length,1,suffix);
   }
@@ -55,9 +57,11 @@ test('server change warms both histories, Explorer, Git and PTY once and ignores
   await f.flush();
   assert.match(loading.textContent!,/BETA/);
   assert.equal(loading.hidden,false);
+  assert.ok(surface.inert);
   b.resolve();
   await f.flush();
   assert.ok(loading.hidden);
+  assert.equal(surface.inert,false);
   f.click('[data-activity="explorer"]');
   await f.flush();
   assert.match(f.root.textContent!,/beta\.txt/);

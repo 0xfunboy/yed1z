@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Project, User } from '../../contracts.ts';
 import type { WorkbenchServers } from '../../workbench-servers.ts';
 import type { WorkbenchTerminals } from '../../workbench-terminal.ts';
+import { inspectServerGit } from '../../workspace-git.ts';
 import { editorProposal } from '../../workbench-servers.ts';
 import { previewSshImport } from '../../workbench-server-import.ts';
 import { assert, str } from '../../util.ts';
@@ -117,6 +118,12 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         if(parts[4]==='tree' && method==='GET') {json(res,200,await context.workbench.tree(user,serverId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,signal,view));return true;}
         if(parts[4]==='folders' && method==='POST') {const input=await body(req);json(res,201,await context.serializeWorkspaceEdit(()=>context.workbench.createFolder(user,serverId,input,signal)));return true;}
         if(parts[4]==='file' && method==='POST') {const input=await body(req);json(res,201,await context.serializeWorkspaceEdit(()=>context.workbench.createFile(user,serverId,input,signal)));return true;}
+        if(parts[4]==='git' && method==='GET') {
+            const version = url.searchParams.get('version');
+            assert(version && /^\d{1,15}$/.test(version),400,'SERVER_VERSION','Indica la versione del server.');
+            json(res,200,await inspectServerGit(context.workbench,user,serverId,Number(version),str(url.searchParams.get('path'),'Cartella',4096),signal));
+            return true;
+        }
         if(parts[4]==='repositories' && method==='GET') {
             const root = url.searchParams.get('root'), cursor = url.searchParams.get('cursor');
             json(res,200,await context.workbench.repositories(user,serverId,signal,

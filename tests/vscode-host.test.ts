@@ -296,6 +296,17 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(delivery.folder?.workspace,'Mio lavoro');
   assert.ok(delivery.folder?.directoryIdentity);
   const fromChoice={choiceId:choice.id},fromChat={conversationId:'first'};
+  const logo = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  await writeFile(path.join(work,'photo.gif'),Buffer.from(logo,'base64'));
+  const image = (target:Record<string,unknown>)=>h.send({type:'desktopFiles',id:String(++index),action:'image',
+    target:{userId:'ada',path:work,...target},relativePath:'photo.gif'});
+  for (const target of [fromChoice,fromChat]) {
+    const preview = await image(target);
+    assert.equal(preview.ok,true);
+    assert.equal((preview.data as {content:string}).content,logo);
+  }
+  assert.equal((await image({...fromChat,path:home})).ok,false);
+  assert.equal((await image({...fromChoice,userId:'other'})).ok,false);
   const git=(target:Record<string,unknown>)=>h.send({type:'desktopGit',id:String(++index),action:'scan',
     target:{userId:'ada',path:work,...target},path:home});
   await mkdir(path.join(work,'nested','.git'),{recursive:true});
@@ -317,6 +328,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   }
   role='viewer';
   assert.equal((await terminal(fromChat)).ok,false);
+  assert.equal((await image(fromChat)).ok,false);
   assert.equal((await git(fromChat)).ok,false);
   role='operator';
   assert.equal((await open(work)).ok,true);

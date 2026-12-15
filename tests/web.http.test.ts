@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -80,7 +81,7 @@ test('activity rail follows the selected server and conversation through Explore
   let chat:string|null = null;
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
   activate('explorer','explorer','#page-view .wb-folder-view');
-  activate('git','workspace','#page-view #wb-git-empty');
+  activate('git','workspace','#page-view .workspace-git[data-git-home]');
   activate('conversations','home','#home-new-conversation');
   f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
   await eventually(()=>f.dom.window.location.hash.includes('conversation='),'Server conversation did not open');
@@ -97,6 +98,37 @@ test('activity rail follows the selected server and conversation through Explore
   assert.ok(f.root.querySelector('#page-view .wb-folder-view'));
   activate('conversations','control','#control-view #message-input');
   assert.equal(f.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,'Bozza da conservare');
+});
+
+test('Git home inspects the server and selected checkout in place without creating a chat or project',async t=>{
+  const f=await realUi(t,'admin');
+  const root=f.app.config.targets[0]!.workspaceRoot, repo=path.join(root,'demo checkout');
+  await mkdir(repo);
+  const git=(...args:string[])=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid',...args],{
+    cwd:repo,env:{...process.env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}
+  });
+  git('init','--initial-branch=home-preview');
+  git('commit','--allow-empty','-m','initial');
+  const projects=f.app.store.all<Project>('project'), chats=f.app.store.all<Conversation>('conversation');
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="git"]')!.click();
+  const panel='#page-view .workspace-git[data-git-home="local"]';
+  assert.equal(f.root.querySelector(panel+' .workspace-execution .git-path')?.textContent,root);
+  const selected=()=>f.root.querySelector(panel+' .git-repository .git-path')?.textContent;
+  await eventually(()=>selected()===root && !!f.root.querySelector('.wb-repository button'),'Server and repository list missing');
+  f.root.querySelector<HTMLButtonElement>('.wb-repository button')!.click();
+  await eventually(()=>selected()===repo,'Selected repository status missing');
+  assert.match(f.root.querySelector(panel+' .git-repository')!.textContent!,/home-preview/);
+  assert.equal(f.root.querySelector('.wb-repository button')?.getAttribute('aria-pressed'),'true');
+  assert.equal(f.root.querySelector(panel+' .git-accounts'),null);
+  await f.client.refresh();
+  assert.equal(selected(),repo);
+  f.root.querySelector<HTMLButtonElement>(panel+' .git-repository button[title="Torna alla cartella iniziale"]')!.click();
+  await eventually(()=>selected()===root,'The root Git panel was not restored');
+  assert.equal(f.root.querySelector('.wb-repository button')?.getAttribute('aria-pressed'),'false');
+  assert.equal(f.root.querySelector('dialog[open]'),null);
+  assert.deepEqual(f.app.store.all<Project>('project'),projects);
+  assert.deepEqual(f.app.store.all<Conversation>('conversation'),chats);
 });
 
 test('the chat folder picker selects a real server subfolder and returns to the root over HTTP',async t=>{

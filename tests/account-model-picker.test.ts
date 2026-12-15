@@ -32,6 +32,41 @@ function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
 
+for (const native of [false, true]) test(`explicit model waits on its account unless rotation was selected in ${native ? 'VS Code' : 'Web'}`, async t => {
+  for (const [choice,initial,selection,maxWaitMs] of [
+    ['default',       'pinned',     'pinned',     undefined],
+    ['saved-project', 'same-model', 'same-model', 15000],
+    ['saved-chat',    'same-model', 'same-model', undefined],
+    ['change',        'pinned',     'same-model', null],
+    ['reset',         'auto',       'pinned',     0],
+  ] as const) {
+    const api = new FixtureApi();
+    api.native = native;
+    if (choice === 'saved-chat') api.state.conversations[0]!.accountSelection = 'same-model';
+    if (choice === 'saved-project') api.state.projects[0]!.routing = {strategy:'auto', accountSelection:'same-model', fallbackRouteIds:[], maxWaitMs:15000};
+    if (choice === 'reset') api.state.projects[0]!.routing = {strategy:'auto', intentRouting:true, fallbackRouteIds:['qwen'], maxWaitMs:0};
+    const {root,click,dom,flush} = await setup(t,api);
+    click('#model-picker');
+    click('.model-picker-tabs [aria-controls$="-pane-1"]');
+    const selected = root.querySelector<HTMLInputElement>('.routing-strategy input:checked')!;
+    assert.equal(selected.value, initial, choice);
+    if (selection !== initial) click(`.routing-strategy input[value="${selection}"]`);
+    click('.model-picker-tabs [aria-controls$="-pane-0"]');
+    click('[data-route-id="remote"]'); await flush();
+    const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value = 'Spiegami il contesto.'; input.dispatchEvent(new dom.window.Event('input'));
+    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true})); await flush();
+    const {routeId,routing} = api.calls.find(call=>call.path.endsWith('/messages'))!.body;
+    const pin = selection === 'pinned';
+    assert.equal(routeId,'remote');
+    assert.equal(routing.strategy,pin ? 'pinned' : 'auto');
+    assert.equal(routing.accountSelection,pin ? undefined : 'same-model');
+    assert.deepEqual(routing.fallbackRouteIds,[]);
+    assert.notEqual(routing.intentRouting,true);
+    assert.equal(routing.maxWaitMs,maxWaitMs,choice);
+  }
+});
+
 test('a format failure recovers the draft without switching models or replaying the turn', async t => {
   const api = new FixtureApi();
   const run = {...runFixture('failed'),mode:'chat' as const,errorCode:'TOOL_FORMAT'};
@@ -391,7 +426,7 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
   assert.equal(mode.querySelector<HTMLOptionElement>('[value=auto]')!.disabled,false);
   ui.click('#model-picker');
-  assert.equal(ui.root.querySelector<HTMLInputElement>('dialog[open] .routing-strategy input:checked')!.value,'same-model');
+  assert.equal(ui.root.querySelector<HTMLInputElement>('dialog[open] .routing-strategy input:checked')!.value,'pinned');
   ui.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   ui.click('[data-view="connections"]');
   assert.equal(ui.root.querySelector('a[href="https://chatgpt.com/settings/usage"]')?.textContent,'Utilizzo e crediti Codex');

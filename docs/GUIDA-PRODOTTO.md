@@ -34,7 +34,9 @@ Per esempio, **Qwen4 35B A3B · RTX 3090** genera la risposta su **Server-Prod-G
 
 Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condiviso, la cartella iniziale e i repository Git. Se puoi usare il terminale, YED1Z riprende la sessione nella stessa cartella o ne apre una senza inviare comandi. Puoi cominciare a lavorare mentre termina la scansione dei server più grandi.
 
-In **Esplora file** apri una cartella dalla griglia centrale o dall’albero laterale. Usa il percorso in alto per risalire di più livelli. Seleziona un file per aprirlo e chiudi la scheda per ritrovare la cartella.
+In **Esplora file** apri una cartella dalla griglia centrale o dall’albero laterale. Usa il percorso in alto per risalire di più livelli. Seleziona un file per aprirlo e chiudi la scheda per ritrovare la cartella. Per PNG, APNG, JPEG, GIF, WebP, BMP, ICO e AVIF fino a 8 MiB puoi scegliere **Adatta** o **100%**. La compatibilità dipende dal formato supportato dal browser. I file SVG si aprono come testo.
+
+Apri **Git** appena hai scelto un server o **Questo PC**. La vista mostra la cartella iniziale e i repository disponibili anche senza una conversazione. Scegli un repository dalla barra laterale per vedere i dettagli. Le operazioni disponibili dipendono dai permessi sulla cartella e dal collegamento a VS Code.
 
 Sul server parti dalla radice autorizzata. Apri **Cartella della chat → Cambia cartella**, entra nella sottocartella e premi **Seleziona cartella**. Per tornare alla directory iniziale scegli **Usa la radice del server**. La scelta vale solo per questa conversazione. Se nel frattempo la destinazione è cambiata, ricarica la chat e verifica il percorso prima di ripetere la scelta.
 
@@ -85,7 +87,7 @@ In **Account e connessioni** si collegano e si verificano le fonti. Ogni profilo
 | <a id="login-claude"></a>Claude Code | Il profilo della CLI deve essere associato all’identità autorizzata. Sul relativo host, `claude auth status` permette di controllare l’accesso. L’installazione del team richiede Utilizzo extra disattivato. |
 | Motore locale | Controlla macchina di inferenza, modello esposto e capacità disponibile. Il server dei file è quello indicato nella testata della chat. |
 
-Nel composer scegli un modello o lascia **Modello automatico**. Con **Se il modello è occupato** decidi le alternative ammesse. Il cambio vale per i turni successivi. La risposta indica il modello che ha effettivamente lavorato. Se la quota è esaurita o la risorsa locale è occupata, valgono le regole della conversazione, dell’account e del team. Quando manca una rotta idonea il lavoro può restare in attesa. La cronologia resta sul coordinatore. [Routing nel manuale](https://yed1z.ai/control#view=manual&topic=routing)
+Nel composer scegli un modello o lascia **Modello automatico**. In **Se il modello è occupato** la scelta iniziale per un modello specifico è **Attendi il modello** sullo stesso account entro il tempo previsto. **Account diverso** consente un altro account dello stesso provider. **Alternativa autorizzata** permette di scegliere altri modelli. Se hai già configurato una preferenza, viene mantenuta. Il cambio vale per i turni successivi. La risposta indica il modello che ha effettivamente lavorato. Se la quota è esaurita o la risorsa locale è occupata, valgono le regole della conversazione, dell’account e del team. Quando manca una rotta idonea il lavoro può restare in attesa. La cronologia resta sul coordinatore. [Routing nel manuale](https://yed1z.ai/control#view=manual&topic=routing)
 
 Per scegliere **Qwen4 35B A3B · RTX 3090**, cerca **Server-Prod-GPU** tra i modelli locali. Con **Modello automatico**, il team usa Qwen4 come base per la chat e lo preferisce per pianificare le missioni. Una scelta esplicita ha la precedenza. Se un altro modello sta usando la RTX 3090, la richiesta a Qwen4 può restare in coda. [Configurazione e coda di Qwen4](PROFILI-TEAM.md#predefinito-delle-conversazioni)
 

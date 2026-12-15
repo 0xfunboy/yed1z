@@ -5,6 +5,8 @@ import path from 'node:path';
 import { validFolderName } from '../../src/shared/folder-name.ts';
 import { executeWorkbenchRead, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { Workspace } from '../../src/execution/workspace.ts';
+import { explorerImageMime } from '../../src/shared/explorer-image.ts';
+import { workspaceImage } from '../../src/workbench-image.ts';
 import type { DirectoryListing, WorkbenchScan } from '../../src/workbench-types.ts';
 
 export function portablePath(value: string) {
@@ -21,6 +23,18 @@ export async function assertDesktopRoot(root: string) {
         if (fromProfile === '..' || fromProfile.startsWith('..\\') || path.isAbsolute(fromProfile))
             throw new Error('Seleziona una cartella nel tuo profilo di Windows.');
     }
+}
+
+/** Local previews stay between the authorized extension host and its webview. */
+export async function desktopImage(root: string, relativePath: unknown) {
+    if (typeof relativePath !== 'string' || !portablePath(relativePath) || !explorerImageMime(relativePath))
+        throw new Error('Percorso immagine non consentito per questa cartella.');
+    await assertDesktopRoot(root);
+    const workspace = new Workspace(root,AbortSignal.timeout(15_000));
+    const bytes = await workspace.readOutput(relativePath).catch(() => {
+        throw new Error('Immagine non leggibile. Scegli un file fino a 8 MiB senza collegamenti.');
+    });
+    return workspaceImage(relativePath,bytes);
 }
 
 /** The extension has already verified the operator and the native folder selection or chat.

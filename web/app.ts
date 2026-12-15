@@ -207,7 +207,7 @@ export class ControlRoom {
   private catalogQuery = '';
   private catalogFamily = '';
   private serversPage?: { key: string; element: HTMLElement };
-  private workspacePanel?: { key: string; element: HTMLElement; desktopGit?: DesktopGitView; ready?:Promise<unknown> };
+  private workspacePanel?: { key: string; home?: {scope:string; directory?:string}; element: HTMLElement; desktopGit?: DesktopGitView; ready?:Promise<unknown> };
   private editorPanel?: { key: string; element: HTMLDetailsElement };
   private settingsPanel?: { key: string; element: HTMLElement };
   private manualKey = '';
@@ -283,7 +283,7 @@ export class ControlRoom {
     this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
     for (const select of this.interface.querySelectorAll('select')) prepareSelectLabel(select);
     this.beginStartup();
-    this.preparation = new ServerPreparation(this.document);
+    this.preparation = new ServerPreparation(this.interface);
     this.disposers.push(()=>{this.preparation.reset();this.workspacePanel?.desktopGit?.dispose();});
     root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
@@ -303,6 +303,14 @@ export class ControlRoom {
     this.installIcons(); this.bind();
     this.workbench = mountWorkbench(root, api, {
       gitAccount: () => this.gitIdentity.button('sidebar'),
+      homeRepository: (id,path) => {
+        if (!this.choosingHome || this.homeServerId !== id) return;
+        if (path && this.view === 'workspace') {
+          this.prepareWorkspace(this.q('#page-view'),path);
+          if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
+        }
+        return this.workspacePanel?.home?.directory;
+      },
       navigate: view => {
         if (views.includes(view as View)) this.goToView(view as View);
         return this.view === view;
@@ -1000,8 +1008,12 @@ export class ControlRoom {
   }
   private projectModelRouting(): RoutingDraft {
     const configured = this.project?.routing;
-    if (configured && (configured.strategy === 'pinned' || configured.fallbackRouteIds.length)) return configured;
-    return {...configured,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
+    if (configured && (configured.strategy === 'pinned' || configured.fallbackRouteIds.length ||
+        configured.accountSelection === 'same-model' && !configured.intentRouting)) return configured;
+    // A concrete choice waits for its account. Team auto-selection is applied
+    // separately in turnSettings and must not enable rotation for manual picks.
+    const {accountSelection: _, intentRouting: __, ...limits} = configured ?? {};
+    return {...limits,strategy:'pinned',fallbackRouteIds:[]};
   }
   private get automaticModel(): boolean {
     if (!this.data?.teamModels || this.shortcutProvider) return false;
@@ -1222,9 +1234,9 @@ export class ControlRoom {
       return {fieldset, value: () => (fieldset.querySelector<HTMLInputElement>('input:checked')?.value ?? selected) as T};
     };
     const strategy = radioGroup(behaviorLabel, 'routing-strategy', [
-      {value:'same-model', label:this.t('Stesso modello'), help:this.t('Cerca un altro account nello stesso provider.')},
+      {value:'pinned', label:this.t('Attendi il modello'), help:this.t('Attendi che il modello si liberi sullo stesso account.')},
+      {value:'same-model', label:this.t('Account diverso'), help:this.t('Usa lo stesso modello con un altro account autorizzato del provider.')},
       {value:'auto', label:this.t('Alternativa autorizzata'), help:this.t('Usa un modello dall’elenco che autorizzi.')},
-      {value:'pinned', label:this.t('Modello e account fissi'), help:this.t('Attendi la disponibilità della scelta corrente.')},
     ], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
     const optimization = radioGroup(this.t('Fra le rotte libere'), 'routing-optimization', [
       {value:'ordered', label:this.t('Ordine delle alternative')},
@@ -1266,7 +1278,14 @@ export class ControlRoom {
       syncAlternatives();
       if (!wait.validity.valid || !quality.validity.valid) return;
       const behavior = strategy.value();
-      onChange({ ...initial, optimization: optimization.value(), minimumQualityTier: quality.value ? quality.valueAsNumber : null, strategy: behavior === 'pinned' ? 'pinned' : 'auto', accountSelection: behavior === 'same-model' ? 'same-model' : undefined, fallbackRouteIds: behavior === 'same-model' ? [] : [...selectedIds], maxWaitMs: wait.value === '' ? null : Math.round(wait.valueAsNumber * 1000) });
+      onChange({
+        ...initial, optimization: optimization.value(), minimumQualityTier: quality.value ? quality.valueAsNumber : null,
+        strategy: behavior === 'pinned' ? 'pinned' : 'auto',
+        ...(behavior === 'pinned' && initial.intentRouting ? {intentRouting:false} : {}),
+        accountSelection: behavior === 'same-model' ? 'same-model' : undefined,
+        fallbackRouteIds: behavior === 'auto' ? [...selectedIds] : [],
+        maxWaitMs: wait.value === '' ? null : Math.round(wait.valueAsNumber * 1000)
+      });
     };
     wrapper.addEventListener('change', update);
     quality.addEventListener('input', update); wait.addEventListener('input', update);
@@ -5155,26 +5174,56 @@ export class ControlRoom {
     body.append(form);text.focus();
   }
 
-  private prepareWorkspace(page?:HTMLElement): void {
+  private prepareWorkspace(page?:HTMLElement, repository?:string): void {
     if (!this.data) return;
     const language = this.document.documentElement.lang === 'en' ? 'en' : 'it';
     if (this.choosingHome && this.homeServerId) {
-      const choice = this.homeServerId === 'desktop' ? this.desktopChoice : undefined;
-      const key = JSON.stringify(['home',this.identityEpoch,this.homeServerId,choice,this.operator,language]);
+      const id = this.homeServerId, userId = this.data.user.id;
+      const choice = id === 'desktop' ? this.desktopChoice : undefined;
+      const server = this.data.registeredServers?.find(item => item.id === id && item.canBrowse && item.state !== 'archived');
+      const serverLabel = this.serverEntry(id)?.label;
+      const restricted = restrictedServerPath(server);
+      const root = restricted ? undefined : choice?.path ?? server?.defaultPath ?? server?.rootPath;
+      const scope = JSON.stringify([this.identityEpoch,userId,id,choice,this.workbench.preparationKey,root,this.data.user.role]);
+      const directory = repository ?? (this.workspacePanel?.home?.scope === scope ? this.workspacePanel.home.directory : undefined) ?? root;
+      // A repository picked in Git is a preview, never a request to create or rebind a chat.
+      const matches = !root || !this.operator ? [] : this.data.projects.filter(p => p.ownerId === userId && (choice
+        ? !p.targetId && !p.serverId && this.historyDevice && p.editorFolder?.deviceRoot && p.editorFolder.device === this.historyDevice && p.editorFolder.path === root
+        : server?.canBind && p.serverId === id && p.targetId === server.targetId && p.serverDirectory && p.serverDirectory.path === directory &&
+            (!server.observation || p.serverDirectory.machineIdentity === server.observation.machineIdentity)));
+      const project = matches.length === 1 ? matches[0] : undefined;
+      const execution = project && this.data.executionContexts?.find(item => item.projectId === project.id);
+      const candidatesEnabled = this.data.workbenchFeatures?.releaseCandidates;
+      const key = JSON.stringify(['home',scope,directory,language,serverLabel,project?.id,project?.workspace,project?.releaseProfile,execution,candidatesEnabled]);
       if (this.workspacePanel?.key !== key) {
         this.workspacePanel?.desktopGit?.dispose();
-        const desktopGit = choice && this.operator && this.api.desktopRepositories
-          ? desktopGitView(this.document,this.api,{userId:this.data.user.id,path:choice.path,choiceId:choice.id},language,()=>{
+        const desktopGit = choice && this.operator && this.api.native && this.api.desktopRepositories
+          ? desktopGitView(this.document,this.api,{userId,path:choice.path,choiceId:choice.id},language,()=>{
               if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
             }) : undefined;
-        const element = this.el('section',desktopGit ? 'workspace-git' : 'wb-activity-empty');
-        if (desktopGit) element.append(desktopGit.status);
-        else {
-          element.id = 'wb-git-empty';
-          element.append(this.icon('git'),this.el('p','',this.english ?
-            'Select a repository in the sidebar.' : 'Scegli un repository dalla barra laterale.'));
-        }
-        this.workspacePanel = {key,element,desktopGit,ready:desktopGit?.ready};
+        const notice = restricted ? this.t(restrictedRootMessage)
+          : !this.operator ? (this.english ? 'Git status requires an operator account.' : 'Per consultare lo stato Git serve il ruolo operatore.')
+          : !root && !choice ? (this.english ? 'Choose an accessible folder.' : 'Scegli una cartella accessibile.') : undefined;
+        const inspection = !notice && !project && server && directory
+          ? '/api/workbench/servers/'+encodeURIComponent(id)+'/git?'+new URLSearchParams({path:directory,version:String(server.version)})
+          : undefined;
+        const element = workspaceGitPanel(this.document,this.api,{
+          home:{kind:id==='desktop' ? 'desktop' : server?.kind ?? 'local',root,directory,inspection,notice,
+            onRoot:server && root && directory !== root ? () => {
+              if (this.view === 'workspace' && this.choosingHome && this.homeServerId === id && this.workspacePanel?.home?.scope === scope)
+                this.prepareWorkspace(this.q('#page-view'),root);
+            } : undefined},
+          project,execution,language,serverLabel,desktopGit,
+          gitAccount:this.gitIdentity.button('panel'),
+          onOpenServers:server ? () => this.setView('servers') : undefined,
+          onBrowseRepositories:() => this.workbench.openRepositories()
+        });
+        const candidates = project && candidatesEnabled
+          ? releaseCandidatesPanel(this.document,this.api,project,this.english,false) : undefined;
+        if (candidates) element.append(candidates);
+        const ready = Promise.allSettled([element.ready,desktopGit?.ready,candidates?.ready]);
+        this.workspacePanel = {key,home:{scope,directory},element,desktopGit,ready};
+        if (server && directory) this.workbench.syncRepositorySelection(directory);
       }
       if (page && page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
       return;
@@ -6421,9 +6470,8 @@ export class ControlRoom {
     const project = this.project;
     if (!project || !this.canConfigureTeam()) return;
     const epoch = this.identityEpoch;
-    // Keep explicit project-wide fallback rules when changing an individual role.
-    const routing = project.routing?.strategy === 'pinned' || project.routing?.fallbackRouteIds.length ? project.routing : {...project.routing,strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
-    await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id), {routes:{[role]:routeId},routing});
+    // A role assignment must not turn on account rotation for every chat.
+    await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id), {routes:{[role]:routeId}});
     if (epoch !== this.identityEpoch || project.id !== this.projectId) return;
     this.roleEdits.delete(project.id + ':' + role);
     await this.refresh();
@@ -7824,8 +7872,9 @@ export class ControlRoom {
     teamModels.append(this.el('div', 'field-label', this.t('Squadra e modelli specializzati')), roles);
     if (project) settings.append(...teamModels.childNodes);
     else settings.append(teamModels);
-    let routing: RoutingDraft = { ...(project?.routing ?? { strategy: 'auto', accountSelection:'same-model', fallbackRouteIds: [] }), fallbackRouteIds: [...(project?.routing?.fallbackRouteIds ?? [])] };
-    settings.append(this.routingEditor(routing, value => { routing = value; }));
+    // Leave inherited team defaults dynamic until the user edits this policy.
+    let routing: RoutingDraft | undefined;
+    settings.append(this.routingEditor(project?.routing ?? {strategy:'pinned',fallbackRouteIds:[]}, value => { routing = value; }));
     const server = this.el('details', 'advanced');
     server.append(this.el('summary', '', this.t('Server e cartella')));
     server.open = focus === 'execution';
@@ -7931,7 +7980,7 @@ export class ControlRoom {
       };
       guard();
       const routes: Project['routes'] = { primary: primary.value }; for (const [role, input] of Object.entries(roleInputs)) routes[role as keyof Project['routes']] = input.value;
-      const value: Record<string, unknown> = { name: name.value.trim(), description: description.value.trim(), routes, routing };
+      const value: Record<string, unknown> = { name: name.value.trim(), description: description.value.trim(), routes, ...(routing ? {routing} : {}) };
       const releaseProfile=releaseEditor?.value(); if(releaseProfile!==undefined)value.releaseProfile=releaseProfile;
       const poolChange = pool?.changes(); if (poolChange) value.taskModelPool = poolChange;
       if (this.operator) { value.targetId = target.value; value.workspace = workspace.value.trim(); value.verifyRecipeIds = Array.from(recipes.querySelectorAll<HTMLInputElement>('input:checked')).map(item => item.value); value.deploymentRecipeId = deployments.value; if (project?.workspaceIsolation !== undefined || isolation.value !== 'shared') value.workspaceIsolation = isolation.value; }
@@ -9282,8 +9331,8 @@ export class ControlRoom {
       const model = this.route(draft.routeId);
       const info = [!draft.routeId || draft.routing?.intentRouting ? this.t('Modello automatico') : this.inferenceModelLabel(model) || draft.routeId];
       if (draft.reasoningEffort) info.push(this.t('Ragionamento') + ' · ' + this.reasoningLabel(draft.reasoningEffort,model));
-      if (draft.routing) info.push(draft.routing.strategy === 'pinned' ? this.t('Modello e account fissi') :
-        draft.routing.accountSelection === 'same-model' ? this.t('Stesso modello') : this.t('Alternativa autorizzata'));
+      if (draft.routing) info.push(draft.routing.strategy === 'pinned' ? this.t('Attendi il modello') :
+        draft.routing.accountSelection === 'same-model' ? this.t('Account diverso') : this.t('Alternativa autorizzata'));
       card.append(this.el('strong','',title),this.el('p','fine-print',info.join(' · ')));
       if (local.text || remote.text) {
         const preview = this.el('textarea');
