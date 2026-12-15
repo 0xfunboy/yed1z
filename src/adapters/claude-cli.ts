@@ -52,6 +52,10 @@ async function call(connection: AdapterConnection, auth: { secret: string } | { 
                     reject(new AdapterError('L’output della CLI Claude Code ha superato le dimensioni previste.'));
                     return;
                 }
+                if (error?.signal || error?.killed) {
+                    reject(new AdapterError('Il processo Claude Code è stato interrotto. Nessuna proposta accettata.', 502, undefined, 'CLAUDE_PROCESS_INTERRUPTED'));
+                    return;
+                }
                 resolve(stdout);
             });
             if (onLine && processHandle.stdout) {
@@ -76,6 +80,10 @@ function jsonResponse(stdout: string): Record<string, unknown> {
     catch { throw new AdapterError('La CLI ufficiale Claude Code non ha restituito un risultato JSON valido.'); }
 }
 
+function currentTurnEvent(event: Record<string, unknown>) {
+    return event.parent_tool_use_id == null && event.agent_id == null && !event.isReplay;
+}
+
 function claudeStreamTurn(stdout: string): { response: Record<string, unknown>; quota: QuotaObservation } {
     const observed = unknownQuota();
     const observedAt = Date.parse(observed.observedAt);
@@ -87,7 +95,12 @@ function claudeStreamTurn(stdout: string): { response: Record<string, unknown>; 
     for (const line of stdout.split('\n')) {
         if (!line.trim()) continue;
         const event = jsonResponse(line);
-        if (event.type === 'result') response = event;
+        if (!currentTurnEvent(event)) continue;
+        if (event.type === 'result') {
+            if (response.type === 'result')
+                throw new AdapterError('Claude Code ha restituito più esiti per questa richiesta. Nessuna proposta accettata.', 502, undefined, 'CLAUDE_AMBIGUOUS_RESULT');
+            response = event;
+        }
         if (event.type === 'assistant' && event.error === 'authentication_failed') authenticationFailed = true;
         if (event.type !== 'rate_limit_event') continue;
         const details = record(event.rate_limit_info);
@@ -256,15 +269,18 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     const deadline = activityDeadline(request.signal, request.timeoutMs ?? 120_000, request.onProgress, 'Claude Code');
     const search = usingSearch ? claudeWebSearch(() => {
         deadline.progress();
-        request.onWebSearchActivity?.();
+        if (!deadline.signal.aborted) request.onWebSearchActivity?.();
     }) : undefined;
     let streamed = '';
     let firstTextAt: number | undefined;
     let reasoningObserved = false;
+    let finished = false;
     const streamLine = (line: string) => {
         const event = jsonResponse(line);
+        if (finished || !currentTurnEvent(event)) return;
+        if (event.type === 'result') { finished = true; return; }
         search?.observe(event);
-        if (event.type !== 'stream_event' || event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
+        if (event.type !== 'stream_event') return;
         const inner = record(event.event);
         const block = record(inner.content_block);
         if (!reasoningObserved && inner.type === 'content_block_start' && (block.type === 'thinking' || block.type === 'redacted_thinking')) {
@@ -278,6 +294,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         const content = delta.type === 'text_delta' ? delta.text : delta.type === 'thinking_delta' ? delta.thinking
             : delta.type === 'input_json_delta' ? delta.partial_json : undefined;
         if (typeof content === 'string' && content.length) deadline.progress();
+        if (deadline.signal.aborted) return;
         if (delta.type === 'thinking_delta' && !reasoningObserved) {
             reasoningObserved = true;
             request.onReasoningActivity?.();
@@ -293,6 +310,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
     try {
         const authentication = subscription ? (await subscriptionProfile(connection, deadline.signal)).authentication : {secret:consoleKey(request.secret)};
         stdout = await call(connection, authentication, args, deadline.signal, prompt, outputTokensPerTurn, stream ? streamLine : undefined);
+        deadline.signal.throwIfAborted();
     } finally { deadline.dispose(); }
     const { response, quota } = stream ? claudeStreamTurn(stdout) : { response: jsonResponse(stdout), quota: unknownQuota() };
     const subtype = response.subtype === 'success' || response.subtype === 'error_max_turns' ||
@@ -319,6 +337,7 @@ async function completeClaude(request: InferenceRequest, subscription: boolean):
         outputSchema:!!request.outputSchema,maxTurns,
         ...(outputTokensPerTurn !== undefined && {outputTokensPerTurn,outputTokensReserved}),
         ...(knownUsage && {usage:knownUsage})});
+    request.signal.throwIfAborted();
     if (!terminalSuccess || !request.outputSchema && (typeof response.result !== 'string' || !response.result.trim())) {
         if (subscription && (response.api_error_status === 401 || response.apiErrorStatus === 401))
             throw new AdapterError('Claude Code richiede un nuovo accesso dal profilo ufficiale.', 401);

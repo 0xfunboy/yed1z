@@ -1741,3 +1741,28 @@ test('balanced team projects live roles into existing and new conversations with
     f.app.store.put('model',{...planner,enabled:false});
     assert.equal((await bootstrap()).projects[0].teamDefaults,undefined);
 });
+
+for (const failure of ['idle','truncated','output limit'] as const) {
+    test('chat accepts a new message after '+failure+' without replaying a partial proposal', async t => {
+        let calls = 0;
+        const f = await fixture(t, {complete:async request => {
+            if (++calls > 1) return answer('Nuova risposta completa.');
+            request.onToolDelta?.({index:0, id:'never-dispatch', function:{name:'write_file',arguments:'{"path":"incomplete.txt"'}});
+            if (failure === 'output limit') return {...answer(''),finishReason:'length'};
+            throw new AdapterError('Stream failed', 200, undefined, failure === 'idle' ? 'timeout' : 'incomplete_stream');
+        }});
+        const thread = await f.conversation();
+        const sent = await f.send(thread,{text:'Descrivi il formato CSV.',mode:'chat',
+            routing:{strategy:'auto',fallbackRouteIds:[f.routes['alternate-provider'].id]}});
+        const failed = await f.done(sent.data);
+        assert.equal(failed.status,'failed',failed.error);
+        assert.equal(failed.errorCode, failure === 'idle' ? 'MODEL_IDLE_TIMEOUT' : failure === 'truncated' ? 'MODEL_STREAM_INCOMPLETE' : 'OUTPUT_LIMIT');
+        assert.equal(failed.operations?.length ?? 0,0);
+        assert.equal(calls,1);
+        assert.doesNotMatch(JSON.stringify(f.app.store.require<Conversation>('conversation',thread.id)),/never-dispatch|incomplete\.txt/);
+        const next = await f.send(thread,{text:'Descrivi il formato JSON.',mode:'chat'});
+        assert.equal(next.status,202);
+        assert.equal((await f.done(next.data)).status,'succeeded');
+        assert.equal(calls,2);
+    });
+}

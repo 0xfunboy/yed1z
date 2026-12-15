@@ -96,3 +96,34 @@ input.on('line', line => {
     assert.match(result.text, /Verification Required can be an example label\./u);
     assert.equal(events.join(''), result.text);
 });
+
+test('Antigravity fences buffered updates and permissions at prompt completion or inactivity',async t=>{
+    const cwd=await mkdtemp(path.join(tmpdir(),'yed1z-agy-boundary-'));
+    t.after(()=>rm(cwd,{recursive:true,force:true}));
+    t.mock.timers.enable({apis:['setTimeout']});
+    const script=`
+const input=require('node:readline').createInterface({input:process.stdin});
+const frame=value=>JSON.stringify({jsonrpc:'2.0',...value})+'\\n';
+const update=text=>frame({method:'session/update',params:{sessionId:'s',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text}}}});
+input.on('line',line=>{
+    const {id,method}=JSON.parse(line);
+    if(method==='initialize')process.stdout.write(frame({id,result:{protocolVersion:1}}));
+    if(method==='session/new')process.stdout.write(frame({id,result:{sessionId:'s'}}));
+    if(method==='session/prompt')process.stdout.write(
+        update('first')+frame({id,result:{stopReason:'end_turn'}})+update('LATE')+
+        frame({id:'stale',method:'session/request_permission',params:{sessionId:'s',options:[{kind:'allow_once',optionId:'one'}]}}));
+});`;
+    const chunks:string[]=[];
+    let approvals=0;
+    const run=(advance:number)=>new AntigravityBackend({turnTimeoutMs:100}).run({
+        cwd,prompt:'Explain',readOnly:false,signal:AbortSignal.timeout(3000),
+        profile:{id:'agy',name:'fixture',kind:'antigravity',model:'current',command:process.execPath,args:['-e',script]},
+        onProgress:()=>t.mock.timers.tick(advance),approve:async()=>{approvals++;return false;},
+        onEvent:event=>{if(event.type==='text' && event.text)chunks.push(event.text);}
+    });
+    await assert.rejects(run(100),{name:'TimeoutError'});
+    assert.deepEqual(chunks,[]);
+    assert.equal((await run(10)).text,'first');
+    assert.deepEqual(chunks,['first']);
+    assert.equal(approvals,0);
+});

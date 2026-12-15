@@ -133,6 +133,8 @@ Su Windows, **Programma** può indicare PowerShell in `System32`. **Cartella di 
 
 Durante un lavoro lungo, ogni nuovo contenuto del modello rinnova l’attesa. Dopo un’azione, YED1Z aspetta fino a dieci minuti senza nuovi contenuti. Restano validi i limiti del team. Se la risposta si interrompe, apri **Passaggi**, verifica cosa è stato eseguito e chiedi di proseguire dal primo punto rimasto in sospeso.
 
+Se il modello si ferma durante una lettura o mentre prepara una proposta, la chat rimane disponibile per un nuovo messaggio quando non ci sono operazioni da verificare. **Recupera domanda** copia la richiesta nella bozza. Puoi controllarla e modificarla prima di inviarla. Se un comando o una scrittura sono già partiti, verifica prima le ricevute e lo stato dei file.
+
 Se scade il tempo del comando e l’estensione conferma l’arresto, il modello riceve l’output parziale. Le modifiche già effettuate possono restare sul disco. Se la connessione si interrompe e l’esito resta incerto, apri **Verifica esito**. Controlla sulla macchina indicata che il processo sia terminato e verifica i file prima di registrare l’esito. Usa **Chiudi turno** per scrivere di nuovo. Riprendi la coda solo dopo aver controllato i messaggi in attesa.
 
 YED1Z rileva PowerShell 7 o Windows PowerShell, zsh su macOS e Bash su Linux. Su Linux usa il runner isolato quando disponibile. Se manca lo strumento, ricarica la finestra, controlla il profilo e la cartella di **Questo PC**, poi chiedi «Quali strumenti hai?». La scelta del provider non sposta l’esecuzione. Il browser da solo non dà accesso alla shell del PC.

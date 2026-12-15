@@ -1,4 +1,8 @@
 {
+  "Il flusso del modello si è chiuso prima del segnale di fine. Nessuna azione è stata avviata dalla risposta incompleta.": "The model stream closed before the end marker. No action was started from the incomplete response.",
+  "Il modello ha raggiunto il limite di generazione. La risposta è incompleta.": "The model reached its output limit. The response is incomplete.",
+  "Attesa interrotta dopo 10 minuti senza nuovi contenuti dal modello. Le operazioni già registrate restano consultabili nei passaggi.": "The model sent no new content for 10 minutes. You can still review the recorded actions in Steps.",
+  "Attesa interrotta dopo 90 secondi senza nuovi contenuti dal modello. Le operazioni già registrate restano consultabili nei passaggi.": "The model sent no new content for 90 seconds. You can still review the recorded actions in Steps.",
   "Radice": "Server root",
   "Sottocartella": "Subfolder",
   "Cambia cartella": "Change folder",

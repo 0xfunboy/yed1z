@@ -116,7 +116,7 @@ export class CodexBackend implements ExternalBackend {
     const observedToolPhases = new Set<string>();
     const workspaceTools = request.workspaceTools;
     const toolNames = new Map(workspaceTools?.definitions.map(tool => [`yed1z_${tool.name}`, tool]) ?? []);
-    let workspaceCalls = 0;
+    const workspaceCalls = new Set<string>();
 
     const append = (id: string, text: string, delta = false) => {
       if (!text || finished) return;
@@ -304,13 +304,19 @@ export class CodexBackend implements ExternalBackend {
           await bounded(turnReady.promise, signal, this.options.requestTimeoutMs, 'Codex turn acknowledgement');
           if (params.threadId !== threadId || params.turnId !== turnId || finished) return reply(false, 'Workspace tool request is outside the active turn.');
           const tool = toolNames.get(string(params.tool));
-          if (!tool || workspaceCalls >= 64) return reply(false, 'Workspace tool is unavailable or its call limit was reached.');
+          const callId = string(params.callId);
+          if (!callId.trim() || callId.length > 512 || workspaceCalls.has(callId))
+            return reply(false, 'Workspace tool call ID is missing, invalid or already used in this turn.');
+          if (!tool || workspaceCalls.size >= 64) return reply(false, 'Workspace tool is unavailable or its call limit was reached.');
           if (!params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments))
             return reply(false, 'Workspace tool arguments must be a JSON object.');
-          workspaceCalls++;
+          // Bind the model call independently of its RPC envelope, before
+          // awaiting execution. A duplicate request can already be in flight.
+          workspaceCalls.add(callId);
           deadline.progress();
           signal.throwIfAborted();
           const result = await workspaceTools.execute(tool.name, record(params.arguments), signal);
+          if (finished || signal.aborted) return reply(false, 'Turn closed. Check the recorded operation before continuing.');
           deadline.progress();
           return reply(result.ok, result.output);
         }
@@ -341,7 +347,7 @@ export class CodexBackend implements ExternalBackend {
         });
         // Never persist an exec-policy amendment or a session-wide allow rule.
         const available = Array.isArray(params.availableDecisions) ? params.availableDecisions : undefined;
-        return { decision: signal.aborted ? 'cancel' : approved && (!available || available.includes('accept')) ? 'accept' : 'decline' };
+        return { decision: signal.aborted || finished ? 'cancel' : approved && (!available || available.includes('accept')) ? 'accept' : 'decline' };
       },
     });
 

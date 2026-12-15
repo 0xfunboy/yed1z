@@ -351,3 +351,13 @@ test('a queued account operation can cancel promptly without bypassing the activ
     active.abort(); await assert.rejects(running, /cancel|abort/i); assert.equal((await third).authenticated, true);
   } finally { active.abort(); await a.close(); }
 });
+
+test('cancelling Codex during startup leaves no orphaned RPC rejection', async t => {
+  const a=await account(); t.after(a.close);
+  const controller=new AbortController();
+  await assert.rejects(runNativeAgent({
+    connection:a.connection,model:{id:'fixture'},cwd:a.home,prompt:'Inspect',readOnly:true,signal:controller.signal,
+    approve:async()=>false,onEvent: event=>{if(event.type==='status')controller.abort();}
+  }),{name:'AbortError'});
+  await new Promise<void>(resolve=>setImmediate(resolve));
+});

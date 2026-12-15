@@ -723,3 +723,20 @@ test('activation response cannot change selection after project or identity chan
     assert.equal(api.calls.some(call=>call.path.startsWith('/api/projects/')&&call.method==='PATCH'),false);
   });
 });
+
+for (const native of [false,true]) test('incomplete model replies offer editable recovery without replay in '+(native?'VS Code':'Web'), async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const run = {...runFixture('failed'),mode:'chat' as const,errorCode:'MODEL_STREAM_INCOMPLETE'};
+  api.state.runs = [run];
+  const [request, reply] = api.state.conversations[0]!.messages;
+  Object.assign(request!,{runId:run.id});
+  Object.assign(reply!,{runId:run.id,status:'error',text:''});
+  const ui = await setup(t, api);
+  const notice = ui.root.querySelector<HTMLElement>('.chat-failure')!;
+  assert.match(notice.textContent!, /Risposta incompleta del modello/);
+  ui.buttonText('Recupera domanda',notice).click();
+  assert.equal(ui.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,request!.text);
+  assert.equal(ui.root.querySelector('dialog[open]'),null);
+  assert.equal(api.calls.some(c=>c.method==='POST' && c.path.endsWith('/messages')),false);
+});

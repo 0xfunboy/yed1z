@@ -94,7 +94,12 @@ export async function bounded<T>(
   failure?: Promise<never>,
 ): Promise<T> {
   const interruption = () => signal.reason?.name === 'TimeoutError' ? signal.reason : cancelled();
-  if (signal.aborted) throw interruption();
+  if (signal.aborted) {
+    // The operation has already begun and its startup callback may have
+    // cancelled the signal before Promise.race could observe its rejection.
+    void operation.catch(() => undefined);
+    throw interruption();
+  }
   let abort!: () => void;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const guard = new Promise<never>((_, reject) => {
@@ -187,7 +192,7 @@ export class JsonRpcProcess {
     });
   }
 
-  request<T = unknown>(method: string, params: unknown = {}, options: { timeoutMs?: number | null; signal?: AbortSignal } = {}): Promise<T> {
+  request<T = unknown>(method: string, params: unknown = {}, options: { timeoutMs?: number | null; signal?: AbortSignal; onSettled?: () => void } = {}): Promise<T> {
     if (this.terminalError) return Promise.reject(this.terminalError);
     if (options.signal?.aborted) return Promise.reject(cancelled());
     const id = this.nextId++;
@@ -211,6 +216,9 @@ export class JsonRpcProcess {
       const cleanup = () => {
         clearTimeout(timer);
         options.signal?.removeEventListener('abort', abort);
+        // Close per-request event admission before decoding the next frame.
+        // Awaiting the response alone would leave the rest of this read in scope.
+        options.onSettled?.();
       };
       this.pending.set(id, { method, resolve, reject, cleanup });
       options.signal?.addEventListener('abort', abort, { once: true });

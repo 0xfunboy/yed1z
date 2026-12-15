@@ -328,6 +328,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 writerTextTools || canUseNative && (canInspect || workspaceActions || isChat && webAllowed);
             const previousPhase = run.phase;
             try {
+                // Native lookup and the public index are part of the tool turn.
+                // Neither should consume the next inference's short startup guard.
+                if (isChat) this.active.get(run.id)?.extendChatDeadline?.(true);
                 await this.researchWeb(run, signal, canUseNative ? () => searchWithRoute.call(this, selected, run, task, signal) : undefined);
             } catch (error) {
                 signal.throwIfAborted();
@@ -980,7 +983,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ? {text:'',toolCalls:initialCalls} : undefined;
             let startedHttp = false;
             let protocolUsage: InferenceResult['usage'];
-            const continuation = isChat && (structuredLimitRepaired || !!task.actions?.length);
+            const continuation = isChat && (structuredLimitRepaired || !!task.actions?.length || !!run.webResearch?.evidenceId);
             const idleMs = continuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs;
             let fallbackRouteIds: string[] = [];
             const base = Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, task.context!.reservedOutputTokens, isChat ? CHAT_OUTPUT_LIMIT : Number.MAX_SAFE_INTEGER);
@@ -1110,6 +1113,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.emit(run,'inference.structured_limit_repair','Preparo un passaggio più breve conservando le operazioni già confermate.',{round,routeId:route.id},task.id);
                     continue;
                 }
+                if (startedHttp && isChat && !signal.aborted && error instanceof AdapterError && error.providerCode==='incomplete_stream') {
+                    throw new AppError(502, 'MODEL_STREAM_INCOMPLETE', 'Il flusso del modello si è chiuso prima del segnale di fine. Nessuna azione è stata avviata dalla risposta incompleta.');
+                }
                 if (startedHttp && isChat && !signal.aborted &&
                     (error instanceof DOMException && error.name==='TimeoutError' ||
                         error instanceof AdapterError && error.providerCode==='timeout')) {
@@ -1189,7 +1195,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     completeUsage = false;
                 run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
                 if (result.finishReason && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(result.finishReason))
-                    throw new AppError(409, 'OUTPUT_LIMIT', 'Output troncato dal limite del modello; nessuna falsa dichiarazione di completamento.');
+                    throw new AppError(409, 'OUTPUT_LIMIT', 'Il modello ha raggiunto il limite di generazione. La risposta è incompleta.');
             } else if (approved) {
                 this.emit(run,'approval.resumed','Ripresa della proposta registrata',{approvalId:approved.approval.id},task.id);
             }
@@ -1299,7 +1305,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if ((code === 'ACTION_ARGUMENTS_INVALID' || unavailableCall) && trySynthesis(round,receipts)) continue;
                     throw error;
                 }
-                repairEmptyWebCall = localReader && webFailure?.name==='open_web_source' && reply.calls.some(call => {
+                repairEmptyWebCall = webFailure?.name==='open_web_source' && reply.calls.some(call => {
                     const args = canonicalToolArguments(call.arguments);
                     return call.name === 'open_web_source' && args && Object.keys(args).length === 0;
                 });
@@ -1684,9 +1690,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             error = new AppError(409,'MISSION_MODEL_WAIT',quotaWait.has(code) ? 'In attesa di quota del modello.' : 'In attesa che si liberi il modello.');
             code = 'MISSION_MODEL_WAIT';
         }
+        // Streamed text and argument deltas do not execute tools. Once a
+        // proposal fails before dispatch, a read-only chat can accept the
+        // user's next message. Keep the existing review gate after effects.
+        const failedBeforeDispatch = run.mode==='chat' && !run.operations?.length && !mutatingToolCompleted &&
+            ['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT_LIMIT'].includes(code);
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
-        if (!signal.aborted && !parked && !reportedToolError && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+        if (!signal.aborted && !parked && !reportedToolError && !failedBeforeDispatch && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
         }
         task.status = parked || signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';

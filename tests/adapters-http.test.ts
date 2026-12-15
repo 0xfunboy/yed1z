@@ -625,3 +625,138 @@ test('unknown interface state and invalid counters remain absent, including lega
   assert.equal(result.network?.[0].up, undefined); assert.equal(result.network?.[0].rxBytes, undefined); assert.equal(result.network?.[0].txBytes, undefined); assert.deepEqual(result.network?.[0].addresses, ['10.55.0.1/24']);
   assert.equal(normalizeTelemetry({ network: [{ name: 'eth0', rxBytes: 100 }] }, { id: 'legacy' }).network, undefined);
 });
+
+const lookupBlock = {type:'tool_use',id:'read',name:'lookup',input:{}};
+const incompleteFrames: Array<[AdapterConnection['kind'],string,object[]]> = [
+  ['anthropic','unclosed input block',[
+    {type:'content_block_start',index:0,content_block:lookupBlock},
+    {type:'content_block_delta',index:0,delta:{type:'input_json_delta',partial_json:'{"path":'}},
+    {type:'message_delta',delta:{stop_reason:'tool_use'}},{type:'message_stop'}
+  ]],
+  ['anthropic','tool call at output limit',[
+    {type:'content_block_start',index:0,content_block:lookupBlock},{type:'content_block_stop',index:0},
+    {type:'message_delta',delta:{stop_reason:'max_tokens'}},{type:'message_stop'}
+  ]],
+  ['ollama','tool call at output limit',[
+    {message:{tool_calls:[{function:{name:'lookup',arguments:{path:'one'}}}]}},
+    {done:true,done_reason:'length'}
+  ]],
+  ['openai-responses','unfinished call before an empty terminal snapshot',[
+    {type:'response.output_item.added',output_index:0,item:{type:'function_call',name:'lookup',call_id:'read',arguments:''}},
+    {type:'response.completed',response:{status:'completed'}}
+  ]],
+  ['openai-responses','partial answer with no reason',[
+    {type:'response.incomplete',response:{status:'incomplete',output:[{type:'message',content:[{type:'output_text',text:'half'}]}]}}
+  ]],
+  ['openai-responses','incomplete function inside a completed envelope',[
+    {type:'response.completed',response:{status:'completed',output:[{type:'function_call',status:'incomplete',name:'lookup',call_id:'read',arguments:'{}'}]}}
+  ]],
+  ['openai-responses','a terminal call missing its arguments',[
+    {type:'response.completed',response:{status:'completed',output:[{type:'function_call',name:'lookup',call_id:'read'}]}}
+  ]],
+  ['openai-responses','contradictory incomplete terminal marker',[
+    {type:'response.incomplete',response:{status:'completed',output:[{type:'function_call',name:'lookup',call_id:'read',arguments:'{}'}]}}
+  ]],
+  ['openai-compatible','failed generation containing a tool call',[
+    {choices:[{delta:{tool_calls:[{index:0,function:{name:'lookup',arguments:'{}'}}]},finish_reason:'error'}]}
+  ]],
+  ['gemini','unsolicited second candidate containing a call',[
+    {candidates:[{index:1,content:{parts:[{functionCall:{name:'lookup',args:{}}}]},finishReason:'STOP'}]}
+  ]]
+];
+for (const [kind,label,frames] of incompleteFrames) test(kind+' rejects '+label+' and accepts the next independent request',async t=>{
+  let count=0;
+  const app=await server(async (req,res)=>{
+    await body(req);
+    const valid:object[]=kind==='anthropic' ? [
+      {type:'content_block_start',index:0,content_block:lookupBlock},
+      {type:'content_block_delta',index:0,delta:{type:'input_json_delta',partial_json:'{"path":"ok"}'}},
+      {type:'content_block_stop',index:0},{type:'message_delta',delta:{stop_reason:'tool_use'}},{type:'message_stop'}
+    ] : kind==='ollama' ? [{message:{tool_calls:[{function:{name:'lookup',arguments:{path:'ok'}}}]},done:true,done_reason:'stop'}]
+      : kind==='openai-responses' ? [
+        {type:'response.output_item.done',output_index:0,item:{type:'function_call',name:'lookup',call_id:'read',arguments:'{"path":"ok"}'}},
+        {type:'response.completed',response:{status:'completed'}}
+      ] : kind==='gemini' ? [{candidates:[{index:0,content:{parts:[{functionCall:{name:'lookup',args:{path:'ok'}}}]},finishReason:'STOP'}]}]
+        : [{choices:[{delta:{tool_calls:[{index:0,function:{name:'lookup',arguments:'{"path":"ok"}'}}]},finish_reason:'tool_calls'}]}];
+    res.writeHead(200,{'content-type':kind==='ollama'?'application/x-ndjson':'text/event-stream'});
+    for (const frame of (++count===1 ? frames : valid))
+      res.write(kind==='ollama' ? JSON.stringify(frame)+'\n' : 'data: '+JSON.stringify(frame)+'\n\n');
+    res.end();
+  });
+  t.after(app.close);
+  const call=()=>complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
+    messages:[{role:'user',content:'hi'}],tools:[{name:'lookup',description:'Read a value',parameters:{type:'object'}}],
+    signal:signal(),onProgress:()=>{},onText:()=>{}});
+  await assert.rejects(call(),AdapterError);
+  assert.equal(count,1);
+  const result=await call();
+  assert.equal(count,2);
+  assert.deepEqual(result.toolCalls.map(item=>[item.name,JSON.parse(item.arguments)]),[['lookup',{path:'ok'}]]);
+});
+
+for(const kind of ['openai-compatible','gemini','ollama'] as const) test(kind+' cancels within a mixed frame before publishing further content',async t=>{
+  const app=await server(async (req,res)=>{
+    await body(req);
+    const frame=kind==='openai-compatible' ? {choices:[{delta:{content:'late',reasoning_content:'private'},finish_reason:'stop'}]}
+      : kind==='gemini' ? {candidates:[{content:{parts:[{text:'private',thought:true},{text:'late'}]},finishReason:'STOP'}]}
+      : {message:{thinking:'private',content:'late'},done:true};
+    res.writeHead(200,{'content-type':kind==='ollama'?'application/x-ndjson':'text/event-stream'});
+    res.end(kind==='ollama' ? JSON.stringify(frame)+'\n' : 'data: '+JSON.stringify(frame)+'\n\n');
+  });
+  t.after(app.close);
+  const controller=new AbortController(), received:string[]=[];
+  await assert.rejects(complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
+    messages:[{role:'user',content:'hi'}],signal:controller.signal,onProgress:()=>{},
+    onReasoningActivity:()=>controller.abort(new Error('stop')),onText:text=>received.push(text)}),/stop/);
+  assert.deepEqual(received,[]);
+});
+
+const unfinishedText: Array<[AdapterConnection['kind'], object]> = [
+  ['openai-compatible', {choices:[{delta:{content:'half'}}]}],
+  ['openai-responses', {type:'response.output_text.delta',delta:'half'}],
+  ['gemini', {candidates:[{index:0,content:{parts:[{text:'half'}]}}]}],
+  ['anthropic', {type:'content_block_start',index:0,content_block:{type:'text',text:'half'}}],
+  ['ollama', {message:{content:'half'},done:false}],
+];
+for (const [kind, frame] of unfinishedText) test(kind+' identifies a missing terminal marker and preserves quota errors', async t => {
+  let count = 0;
+  const app = await server(async (req,res) => {
+    await body(req);
+    if (++count === 2) {
+      res.writeHead(429, {'content-type':'application/json'});
+      res.end(JSON.stringify({error:{code:'rate_limit_exceeded'}}));
+      return;
+    }
+    res.writeHead(200, {'content-type':kind === 'ollama' ? 'application/x-ndjson' : 'text/event-stream'});
+    res.end(kind === 'ollama' ? JSON.stringify(frame)+'\n' : 'data: '+JSON.stringify(frame)+'\n\n');
+  });
+  t.after(app.close);
+  const text: string[] = [];
+  const call = () => complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
+    messages:[{role:'user',content:'hi'}], signal:signal(), onProgress:()=>{}, onText:delta => text.push(delta)});
+  await assert.rejects(call(), error => error instanceof AdapterError && error.providerCode === 'incomplete_stream');
+  assert.deepEqual(text,['half']);
+  await assert.rejects(call(), error => error instanceof AdapterError && error.status === 429 && error.providerCode !== 'incomplete_stream');
+  assert.equal(count,2);
+});
+
+for (const [kind,frame] of unfinishedText) test(kind+' reports a dropped socket after a partial answer without retrying', async t => {
+  let calls = 0;
+  let drop: () => void;
+  const app = await server(async (req,res) => {
+    await body(req);
+    calls++;
+    drop = () => res.destroy();
+    res.writeHead(200, {'content-type':kind==='ollama'?'application/x-ndjson':'text/event-stream'});
+    res.write(kind==='ollama'?JSON.stringify(frame)+'\n':'data: '+JSON.stringify(frame)+'\n\n');
+  });
+  t.after(app.close);
+  const text:string[] = [];
+  await assert.rejects(complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
+    messages:[{role:'user',content:'hi'}], signal:signal(), onProgress:()=>{}, onText:delta => {
+      text.push(delta);
+      drop();
+    }}), error => error instanceof AdapterError && error.providerCode==='incomplete_stream');
+  assert.deepEqual(text,['half']);
+  assert.equal(calls,1);
+});

@@ -67,8 +67,13 @@ export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage
   return true;
 }
 
+function incompleteGeneration(code?:string): boolean {
+  return code === 'MODEL_IDLE_TIMEOUT' || code === 'MODEL_STREAM_INCOMPLETE' || code === 'OUTPUT_LIMIT';
+}
+
 export function recoverInComposer(code?:string): boolean {
-  return code === 'TOOL_FORMAT' || code === 'ACTION_ARGUMENTS_INVALID' || code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
+  return incompleteGeneration(code) ||
+    code === 'TOOL_FORMAT' || code === 'ACTION_ARGUMENTS_INVALID' || code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
     !!code?.startsWith('WEB_SEARCH_') || !!code?.startsWith('TERMINAL_');
 }
 
@@ -243,6 +248,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const notice = ui.el('div', 'chat-failure');
     const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
+      : ui.run?.errorCode === 'MODEL_STREAM_INCOMPLETE' ? (english ? 'Incomplete model response' : 'Risposta incompleta del modello')
+      : ui.run?.errorCode === 'MODEL_IDLE_TIMEOUT' ? (english ? 'Model stopped responding' : 'Il modello ha smesso di rispondere')
+      : ui.run?.errorCode === 'OUTPUT_LIMIT' ? (english ? 'Output limit reached' : 'Limite di generazione raggiunto')
       : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
       : ui.run?.errorCode === 'WORKSPACE_NOT_INSPECTED' ? (english ? 'Workspace inspection incomplete' : 'Consultazione della cartella incompleta')
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
@@ -268,7 +276,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     if (ui.recover && !partial) {
       next.append(ui.button(ui.t(recoverInComposer(ui.run?.errorCode) ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
-        ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : formatFailed ? 'edit' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
+        ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : formatFailed || incompleteGeneration(ui.run?.errorCode) ? 'edit' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
     }
     if (next.childElementCount) notice.append(next);
     activity.append(notice);

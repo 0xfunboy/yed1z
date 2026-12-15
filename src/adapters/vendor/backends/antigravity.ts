@@ -40,8 +40,6 @@ export class AntigravityBackend implements ExternalBackend {
     if (request.readOnly) throw Object.assign(new Error('Antigravity read-only is unavailable: this adapter cannot enforce a verified filesystem boundary. Use an authorized writer task or another read-only capable runtime.'), { code: 'READ_ONLY_UNSUPPORTED' });
     const web = request.webSearch && request.webQuery ? new AntigravityWebLookup(request.webQuery) : undefined;
     const controller = new AbortController();
-    const signal = AbortSignal.any([request.signal, controller.signal]);
-    const scopedRequest = { ...request, signal };
     let sessionId = '';
     let prompting = false;
     let finished = false;
@@ -73,6 +71,7 @@ export class AntigravityBackend implements ExternalBackend {
             textBytes += Buffer.byteLength(content.text);
             if (textBytes > 8 * 1024 * 1024) throw new Error('Antigravity response exceeded the 8 MiB limit.');
             if (content.text) deadline.progress();
+            if (signal.aborted) return;
             text += content.text;
             if (emittedTextLength || !verificationBanner.startsWith(normalizeBanner(text))) emitText();
           }
@@ -80,6 +79,7 @@ export class AntigravityBackend implements ExternalBackend {
           const content = record(update.content);
           if (content.type === 'text' && typeof content.text === 'string' && content.text) {
             deadline.progress();
+            if (signal.aborted) return;
             if (thinkingStart === undefined) {
               thinkingStart = performance.now();
               request.onEvent({ type: 'reasoning' });
@@ -102,6 +102,7 @@ export class AntigravityBackend implements ExternalBackend {
           };
           if (id && (previous || actions.size < 256)) {
             if (!previous || previous.status !== action.status) deadline.progress();
+            if (signal.aborted) return;
             actions.set(id, action);
           }
           request.onEvent({ type: 'tool', name: title, detail: action.detail, actionId: id, action });
@@ -125,13 +126,15 @@ export class AntigravityBackend implements ExternalBackend {
           title: 'Antigravity requests permission', kind: permissionKind(tool.kind),
           detail: preview({ kind: tool.kind, title: tool.title, locations: tool.locations, input: tool.rawInput, content: tool.content }),
         });
-        if (signal.aborted) return cancelledOutcome;
+        if (signal.aborted || !prompting) return cancelledOutcome;
         const choice = approved ? allow : reject;
         return choice ? { outcome: { outcome: 'selected', optionId: choice.optionId } } : cancelledOutcome;
       },
     });
 
-    const deadline = activityDeadline(signal, this.options.turnTimeoutMs, request.onProgress, 'Antigravity turn');
+    const deadline = activityDeadline(AbortSignal.any([request.signal, controller.signal]), this.options.turnTimeoutMs, request.onProgress, 'Antigravity turn');
+    const signal = deadline.signal;
+    const scopedRequest = { ...request, signal };
     const run = async (): Promise<ExternalResult> => {
       request.onEvent({ type: 'status', text: 'Connecting to the official Antigravity runtime…' });
       const initialized = record(await rpc.request('initialize', {
@@ -170,8 +173,9 @@ export class AntigravityBackend implements ExternalBackend {
       // Keep this request alive during cancellation so the agent can acknowledge it.
       promptResponse = rpc.request('session/prompt', {
         sessionId, prompt: [{ type: 'text', text: request.prompt }],
-      }, { timeoutMs: null }); // The outer deadline also covers session/prompt.
+      }, { timeoutMs: null, onSettled: () => { prompting = false; } });
       const response = record(await promptResponse);
+      signal.throwIfAborted();
       finished = true;
       if (response.stopReason === 'cancelled') throw cancelled();
       if (normalizeBanner(text) === verificationBanner) {

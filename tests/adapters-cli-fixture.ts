@@ -22,7 +22,7 @@ const textFeatures = [
 let readOnly = true;
 async function handle(message: Data): Promise<void> {
   if (!message.method) {
-    if (['wrong-thread', 'wrong-namespace', 'unknown-tool', 'string-arguments', 'array-arguments', 'null-arguments'].includes(message.id)) {
+    if (['wrong-thread', 'wrong-namespace', 'unknown-tool', 'string-arguments', 'array-arguments', 'null-arguments', 'duplicate', 'missing-id'].includes(message.id)) {
       if (message.result?.success !== false) process.exit(13);
       return;
     }
@@ -213,6 +213,8 @@ async function handle(message: Data): Promise<void> {
       call('array-arguments', { arguments: [] });
       call('null-arguments', { arguments: null });
       call('workspace-read', {});
+      call('duplicate', {callId:'workspace-read',arguments:{path:'second.js'}});
+      call('missing-id', {callId:''});
       return;
     }
     notify('item/reasoning/textDelta', { delta: 'PRIVATE_INTERNAL_REASONING' });

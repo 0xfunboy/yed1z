@@ -5,7 +5,7 @@ import type {
   Profile, ProviderMetadata, ToolCall, Usage,
 } from '../core/types.ts';
 import { activityDeadline } from '../../activity-deadline.ts';
-import { parseSse } from './sse.ts';
+import { IncompleteStreamError, parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
 import { observedLimits, type ObservedLimits } from './limits.ts';
 import { claudeBody, claudeResult, claudeStream } from './claude.ts';
@@ -51,7 +51,20 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
       const { signal } = deadline;
       // Only parsed generation deltas count. Keep-alives and usage frames
       // must not keep an otherwise stalled request alive.
-      const request = { ...input, onProgress: deadline.progress };
+      // A single frame can contain reasoning, text and tools. A callback can
+      // cancel the turn synchronously, including between parts of that frame.
+      function guard<T extends unknown[]>(notify: (...args: T) => void) {
+        return (...args: T) => {
+          signal.throwIfAborted();
+          notify(...args);
+          signal.throwIfAborted();
+        };
+      }
+      const request = { ...input, onProgress: guard(deadline.progress), onText: guard(input.onText),
+        onReasoning: input.onReasoning && guard(input.onReasoning),
+        onReasoningActivity: input.onReasoningActivity && guard(input.onReasoningActivity),
+        onReasoningSummary: input.onReasoningSummary && guard(input.onReasoningSummary),
+        onToolDelta: input.onToolDelta && guard(input.onToolDelta) };
       let details: ErrorDetails = {};
       try {
         const url = endpoint(request.profile);
@@ -99,6 +112,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
       } catch (error) {
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException('Cancelled.', 'AbortError');
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? 'The model request timed out waiting for further activity.' : 'The model request timed out. Check the server or reduce the context.', { ...details, code: 'timeout' });
+        if (error instanceof IncompleteStreamError) throw new HttpProviderError(safeError(error.message, request), { ...details, code: 'incomplete_stream' });
         const known = error instanceof HttpProviderError ? error : undefined;
         const message = error instanceof Error ? error.message : 'The model request failed.';
         throw new HttpProviderError(safeError(message, request), {
@@ -386,6 +400,9 @@ function chatArguments(value: unknown): string | undefined {
 }
 
 function checkedCalls(calls: ToolCall[], finishReason?: string): ToolCall[] {
+  if (['error', 'failed', 'cancelled', 'canceled', 'aborted', 'timeout'].includes(finishReason ?? '')) {
+    throw new HttpProviderError('The provider failed to complete the response.');
+  }
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError('The provider returned too many tool calls in one turn.');
   if (calls.length && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS', 'incomplete'].includes(finishReason ?? '')) throw new HttpProviderError('The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.');
   const ids = new Set<string>();
@@ -500,7 +517,7 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
       request.onToolDelta?.(outgoing);
     }
   }
-  if (!done && !finishReason) throw new HttpProviderError('The provider stream ended before a completion marker. Retry the request.');
+  if (!done && !finishReason) throw new IncompleteStreamError('The provider stream ended before a completion marker. Retry the request.');
   if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.');
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
   const toolCalls = checkedCalls(ordered.map(([, call]) => call), finishReason);
@@ -593,7 +610,18 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
   if (status && status !== 'completed' && status !== 'incomplete') throw new HttpProviderError(`The provider returned a nonterminal response (${status}).`);
   if (!Array.isArray(value.output)) throw new HttpProviderError('The provider returned no Responses output array.');
   const finishReason = status === 'incomplete' ? string(object(value.incomplete_details).reason) || 'incomplete' : status || 'completed';
-  const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status === 'incomplete' ? 'incomplete' : finishReason);
+  if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.', { code: 'content_filter' });
+  if (status === 'incomplete' && !['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS'].includes(finishReason)) {
+    throw new HttpProviderError('The provider returned an incomplete response.');
+  }
+  if (status !== 'incomplete' && output.some(item => item.status && item.status !== 'completed')) {
+    throw new HttpProviderError('The Responses API returned an unfinished output item.');
+  }
+  const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => {
+    const args = chatArguments(item.arguments);
+    if (!args?.trim()) throw new HttpProviderError('The Responses API returned a function call without arguments.');
+    return { id: string(item.call_id), name: string(item.name), arguments: args };
+  }), status === 'incomplete' ? 'incomplete' : finishReason);
   const items = value.output;
   progress.summaries.batch(() => {
     for (const [index, raw] of items.entries()) progress.record(object(raw), index, true);
@@ -604,6 +632,7 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
 async function responsesStream(events: AsyncIterable<{ event?: string; data: string }>, request: CompletionRequest, url: URL): Promise<CompletionResult> {
   let text = '';
   const items = new Map<number, JsonObject>();
+  const pendingCalls = new Set<number>();
   const progress = responseProgress(request);
   const { summaries } = progress;
   for await (const event of events) {
@@ -641,6 +670,8 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       if (index === undefined || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError('The Responses stream returned an invalid output index.');
       const item = object(chunk.item);
       if (!items.has(index) && item.type === 'function_call' && string(item.name)) request.onProgress?.();
+      if (item.type === 'function_call' && type === 'response.output_item.added') pendingCalls.add(index);
+      else pendingCalls.delete(index);
       items.set(index, item);
       progress.record(item, index, type === 'response.output_item.done');
     } else if (type === 'response.function_call_arguments.delta') {
@@ -652,13 +683,20 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
     } else if (type === 'response.function_call_arguments.done') {
       const index = count(chunk.output_index);
       const item = index === undefined ? undefined : items.get(index);
-      if (item && typeof chunk.arguments === 'string') item.arguments = chunk.arguments;
+      if (index !== undefined && item?.type === 'function_call' && typeof chunk.arguments === 'string') {
+        item.arguments = chunk.arguments;
+        pendingCalls.delete(index);
+      }
     } else if (type === 'response.completed' || type === 'response.incomplete') {
       const response = object(chunk.response);
-      if (!response.status) response.status = type === 'response.completed' ? 'completed' : 'incomplete';
+      inlineError(response);
+      const status = type === 'response.completed' ? 'completed' : 'incomplete';
+      if (response.status && response.status !== status) throw new HttpProviderError('The Responses stream returned inconsistent completion markers.');
+      response.status = status;
       // Official servers provide the complete snapshot. The collected items also
       // support compatible implementations that only send item.done snapshots.
       if (!Array.isArray(response.output)) {
+        if (pendingCalls.size) throw new HttpProviderError('The Responses stream ended with unfinished function arguments.');
         const output: JsonObject[] = [];
         for (const [index, item] of items) output[index] = item;
         response.output = output;
@@ -666,10 +704,11 @@ async function responsesStream(events: AsyncIterable<{ event?: string; data: str
       return responsesJson(response, request, url, text, progress);
     } else if (type === 'response.failed') {
       const response = object(chunk.response);
-      throw new HttpProviderError(string(object(response.error).message) || 'The Responses API failed to complete the request.');
+      inlineError(response);
+      throw new HttpProviderError('The Responses API failed to complete the request.');
     }
   }
-  throw new HttpProviderError('The Responses stream ended before a terminal response. Retry the request.');
+  throw new IncompleteStreamError('The Responses stream ended before a terminal response. Retry the request.');
 }
 
 interface GeminiState { text: string; parts: JsonObject[]; calls: ToolCall[]; metadataBytes: number; usage?: Usage; finishReason?: string; }
@@ -679,7 +718,7 @@ function geminiChunk(value: JsonObject, state: GeminiState, request: CompletionR
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
   state.usage = geminiUsage(value.usageMetadata) ?? state.usage;
   const candidates = array(value.candidates).map(object);
-  const candidate = candidates.find(item => item.index === 0) ?? candidates[0];
+  const candidate = candidates.find(item => item.index === 0) ?? (candidates.length === 1 && candidates[0].index === undefined ? candidates[0] : undefined);
   if (!candidate) return;
   const finishReason = string(candidate.finishReason);
   if (finishReason) state.finishReason = finishReason;
@@ -704,8 +743,9 @@ function geminiChunk(value: JsonObject, state: GeminiState, request: CompletionR
     if (state.parts.length > 100_000) throw new HttpProviderError('Gemini returned too many content parts.');
   }
 }
-function finishGemini(state: GeminiState, request: CompletionRequest, url: URL): CompletionResult {
-  if (!state.finishReason) throw new HttpProviderError('The Gemini response ended before a finish reason. Retry the request.');
+function finishGemini(state: GeminiState, request: CompletionRequest, url: URL, streamed = false): CompletionResult {
+  if (!state.finishReason) throw new HttpProviderError('The Gemini response ended before a finish reason. Retry the request.',
+    streamed ? { code: 'incomplete_stream' } : {});
   if (!['STOP', 'MAX_TOKENS'].includes(state.finishReason)) throw new HttpProviderError(`Gemini stopped the response (${state.finishReason}).`);
   if (Buffer.byteLength(JSON.stringify(state.parts)) > MAX_BODY_BYTES) throw new HttpProviderError('Gemini response metadata exceeds the size limit.');
   return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata(request, url, state.parts) };
@@ -721,5 +761,5 @@ async function geminiStream(events: AsyncIterable<{ data: string }>, request: Co
     if (event.data.trim() === '[DONE]') break;
     geminiChunk(object(parseJson(event.data)), state, request);
   }
-  return finishGemini(state, request, url);
+  return finishGemini(state, request, url, true);
 }

@@ -583,7 +583,7 @@ test('web completion repair uses only coordinator receipt IDs and indices as sys
     assert.doesNotMatch(instruction.content,/https?:\/\//);
 });
 
-test('a local chat keeps the long deadline and repairs empty page calls with one required selector', async t => {
+for (const tag of ['local','cloud'] as const) test('a '+tag+' chat keeps the long deadline and repairs empty page calls with one required selector', async t => {
     let fetched=0;
     t.mock.method(publicDocumentTransport,'fetch',async(input)=>{
         fetched++;
@@ -602,10 +602,13 @@ test('a local chat keeps the long deadline and repairs empty page calls with one
             assert.throws(()=>validateActionArguments(tool,{source:99}));
             return answer('','open_web_source',{source:1},'repaired');
         }
-        assert.deepEqual(tool.parameters.required,['url']);
+        if (tag==='local') assert.deepEqual(tool.parameters.required,['url']);
+        else assert.ok(tool.parameters.anyOf, 'Restore the full cloud selector after the correction');
         assert.equal(results[1].retrieval,'page');
         return answer('Verified page for the local test.');
     });
+    const provider=f.app.store.require<Provider>('provider',f.route.providerId);
+    f.app.store.put('provider',{...provider,tag});
     const run=await f.send('Cerca online first public reference');
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(fetched,1);

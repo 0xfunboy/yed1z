@@ -43,7 +43,12 @@ async function* lines(body: ReadableStream<Uint8Array>, signal: AbortSignal): As
   const reader = body.getReader(), decoder = new TextDecoder(); let pending = '', total = 0, ended = false;
   try {
     while (true) {
-      signal.throwIfAborted(); const chunk = await reader.read();
+      signal.throwIfAborted();
+      const chunk = await reader.read().catch(() => {
+        signal.throwIfAborted();
+        throw new AdapterError('The Ollama connection closed during streaming.', undefined, undefined, 'incomplete_stream');
+      });
+      signal.throwIfAborted();
       if (chunk.done) { ended = true; pending += decoder.decode(); break; }
       total += chunk.value.length; if (total > 32 * 1024 * 1024) throw new AdapterError('Ollama stream exceeds the 32 MiB limit.');
       pending += decoder.decode(chunk.value, { stream: true });
@@ -91,9 +96,11 @@ async function streamOllama(request: InferenceRequest): Promise<InferenceResult>
     // Thinking content is intentionally not exposed or persisted as a transcript.
     const thinking = typeof message.thinking === 'string' && message.thinking;
     if (thinking || typeof message.content === 'string' && message.content) request.onProgress?.();
+    signal.throwIfAborted();
     if (!observed && thinking) {
       observed = true;
       request.onReasoningActivity?.();
+      signal.throwIfAborted();
     }
     if (typeof message.content === 'string' && message.content) { first ??= performance.now(); text += message.content; if (text.length > 4 * 1024 * 1024) throw new AdapterError('Ollama output exceeds the size limit.'); request.onText(message.content); }
     for (const raw of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
@@ -101,12 +108,18 @@ async function streamOllama(request: InferenceRequest): Promise<InferenceResult>
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || !fn.arguments || typeof fn.arguments !== 'object' || Array.isArray(fn.arguments)) throw new AdapterError('Ollama returned an invalid tool call.');
       const args = JSON.stringify(fn.arguments); if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError('Ollama tool arguments exceed the size limit.');
       request.onProgress?.();
+      signal.throwIfAborted();
       calls.push({ id: `call_${randomUUID().replaceAll('-', '')}`, name, arguments: args });
     }
     if (chunk.done === true) { terminal = chunk; break; }
   }
-  if (!terminal) throw new AdapterError('Ollama stream ended before its completion marker.');
+  if (!terminal) throw new AdapterError('Ollama stream ended before its completion marker.', response.status, quota, 'incomplete_stream');
   signal.throwIfAborted();
+  const finishReason = typeof terminal.done_reason === 'string' ? terminal.done_reason : 'stop';
+  if (['error', 'failed', 'cancelled', 'canceled', 'timeout', 'aborted', 'incomplete'].includes(finishReason)
+      || (calls.length && !['stop', 'tool_calls'].includes(finishReason))) {
+    throw new AdapterError('Ollama did not complete the response. No partial tool call will be executed.');
+  }
   const metrics = baseMetrics(started, first, request.model);
   const inputTokens = integer(terminal.prompt_eval_count), outputTokens = integer(terminal.eval_count), cachedInputTokens = integer(terminal.prompt_eval_cached_count);
   const usage = inputTokens !== undefined && outputTokens !== undefined ? { inputTokens, outputTokens, ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}) } : undefined;
@@ -117,5 +130,5 @@ async function streamOllama(request: InferenceRequest): Promise<InferenceResult>
   // If cache count is absent, no prefill rate is inferred from an ambiguous denominator.
   if (prefill && inputTokens !== undefined && cachedInputTokens !== undefined) metrics.prefillTokensPerSecond = Math.max(0, inputTokens - cachedInputTokens) / (prefill / 1e9);
   if (decode && outputTokens !== undefined) { metrics.decodeTokensPerSecond = outputTokens / (decode / 1e9); metrics.sources.decode = 'engine'; }
-  return { text, toolCalls: calls, usage, metrics, quota, finishReason: typeof terminal.done_reason === 'string' ? terminal.done_reason : 'stop' };
+  return { text, toolCalls: calls, usage, metrics, quota, finishReason };
 }

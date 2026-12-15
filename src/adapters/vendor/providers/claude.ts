@@ -1,4 +1,5 @@
 import type { CompletionRequest, CompletionResult, Message } from '../core/types.ts';
+import { IncompleteStreamError } from './sse.ts';
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
@@ -45,6 +46,7 @@ export function claudeBody(request: CompletionRequest, history: Message[]): Json
 export async function claudeStream(events: AsyncIterable<{ data: string }>, onText: (delta: string) => void, onReasoningActivity?: () => void, onProgress?: () => void): Promise<Json> {
     const blocks = new Map<number, Json>();
     const inputs = new Map<number, string>();
+    const open = new Set<number>();
     let response: Json = {}, usage: Json = {}, bytes = 0;
     for await (const event of events) {
         bytes += Buffer.byteLength(event.data);
@@ -55,14 +57,16 @@ export async function claudeStream(events: AsyncIterable<{ data: string }>, onTe
             response = object(value.message);
             usage = object(response.usage);
         } else if (value.type === 'content_block_start') {
-            const block = object(value.content_block);
+            const block = object(value.content_block), index = Number(value.index);
+            if (!Number.isSafeInteger(index) || index < 0 || blocks.has(index)) throw new Error('Claude ha inviato un indice di blocco non valido.');
+            open.add(index);
             if (block.type === 'thinking' || block.type === 'redacted_thinking') onReasoningActivity?.();
             if (block.type === 'tool_use' && text(block.name) || block.type === 'text' && text(block.text)) onProgress?.();
-            blocks.set(Number(value.index), { ...block });
+            blocks.set(index, { ...block });
             if (block.type === 'text' && text(block.text)) onText(text(block.text));
         } else if (value.type === 'content_block_delta') {
             const index = Number(value.index), block = blocks.get(index), delta = object(value.delta);
-            if (!block) throw new Error('Claude ha inviato un frammento senza blocco.');
+            if (!block || !open.has(index)) throw new Error('Claude ha inviato un frammento senza blocco.');
             if (delta.type === 'text_delta' && text(delta.text) || delta.type === 'thinking_delta' && text(delta.thinking) ||
                 delta.type === 'input_json_delta' && text(delta.partial_json)) onProgress?.();
             if (delta.type === 'text_delta') {
@@ -74,15 +78,17 @@ export async function claudeStream(events: AsyncIterable<{ data: string }>, onTe
             if (delta.type === 'input_json_delta') inputs.set(index, (inputs.get(index) ?? '') + text(delta.partial_json));
         } else if (value.type === 'content_block_stop') {
             const index = Number(value.index), input = inputs.get(index), block = blocks.get(index);
+            if (!open.delete(index)) throw new Error('Claude ha chiuso un blocco non aperto.');
             if (block && input !== undefined) block.input = JSON.parse(input);
         } else if (value.type === 'message_delta') {
             response = { ...response, ...object(value.delta) };
             usage = { ...usage, ...object(value.usage) };
         } else if (value.type === 'message_stop') {
+            if (open.size) throw new Error('Claude ha terminato la risposta con blocchi incompleti.');
             return { ...response, usage, content: [...blocks.entries()].sort(([a],[b]) => a - b).map(([, block]) => block) };
         }
     }
-    throw new Error('Claude ha chiuso lo stream senza confermare la fine della risposta.');
+    throw new IncompleteStreamError('Claude ha chiuso lo stream senza confermare la fine della risposta.');
 }
 
 export function claudeResult(value: unknown, request: CompletionRequest, url: URL, streamed = false): CompletionResult {
@@ -96,6 +102,8 @@ export function claudeResult(value: unknown, request: CompletionRequest, url: UR
             throw new Error('Claude ha restituito una chiamata incompleta.');
         return { id: text(block.id), name: text(block.name), arguments: JSON.stringify(block.input) };
     });
+    if ((result.stop_reason === 'tool_use') !== Boolean(toolCalls.length) || new Set(toolCalls.map(call => call.id)).size !== toolCalls.length)
+        throw new Error('Claude ha restituito chiamate incomplete o duplicate.');
     if (answer && !streamed) request.onText(answer);
     const cached = count(usage.cache_read_input_tokens);
     return {

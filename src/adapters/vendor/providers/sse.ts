@@ -1,6 +1,9 @@
 /** Small, dependency-free SSE decoder. It never assumes a fetch chunk is a line. */
 export interface SseEvent { event?: string; id?: string; data: string; }
 
+/** Transport loss or EOF without the protocol's terminal event. */
+export class IncompleteStreamError extends Error {}
+
 export async function* parseSse(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
@@ -43,7 +46,10 @@ export async function* parseSse(
   try {
     while (true) {
       signal?.throwIfAborted();
-      const chunk = await reader.read();
+      const chunk = await reader.read().catch(() => {
+        signal?.throwIfAborted();
+        throw new IncompleteStreamError('The provider connection closed during streaming.');
+      });
       signal?.throwIfAborted();
       if (chunk.done) { buffer += decoder.decode(); finished = true; }
       else {

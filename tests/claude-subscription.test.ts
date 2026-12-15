@@ -37,7 +37,10 @@ if (args[0] === 'auth') {
             paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_')),
             outputTokenCap:process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS,prompt }) + '\\n');
         for (const event of JSON.parse(readFileSync(join(profile, 'turn.json'), 'utf8'))) {
-            if (event.type === 'fixture_formatter_continuation') {
+            if (event.type === 'fixture_terminate') {
+                process.kill(process.pid,'SIGTERM');
+                await new Promise(resolve=>setTimeout(resolve,100));
+            } else if (event.type === 'fixture_formatter_continuation') {
                 if (Number(args[args.indexOf('--max-turns')+1]) < 2) {
                     console.log(JSON.stringify({type:'result',is_error:true,subtype:'error_max_turns',num_turns:2}));
                     process.exit(0);
@@ -506,4 +509,37 @@ test('a changed, API or unpinned Claude identity is rejected before receiving co
     }
     await assert.rejects(readFile(f.logPath, 'utf8'), { code: 'ENOENT' });
     assert.deepEqual(f.output, []);
+});
+
+test('Claude ignores replayed and nested terminal results, and rejects conflicting root proposals',async t=>{
+    const f=await fixture(t);
+    const request={...f.request,outputSchema:workspaceProposalSchema([],false)};
+    const active={...reply,structured_output:{response:{answer:'accepted'}}};
+    const stale={...reply,structured_output:{response:{answer:'stale'}}};
+    await writeFile(f.turnPath,JSON.stringify([active,{...stale,isReplay:true},{...stale,parent_tool_use_id:'agent'},{...stale,agent_id:'child'}]));
+    assert.deepEqual(JSON.parse((await completeClaudeSubscription(request)).text),{answer:'accepted'});
+    await writeFile(f.turnPath,JSON.stringify([active,stale]));
+    await assert.rejects(completeClaudeSubscription(request));
+    assert.deepEqual(f.output,[JSON.stringify({answer:'accepted'})]);
+});
+
+test('Claude stops partial text delivery at the cancellation boundary',async t=>{
+    const f=await fixture(t);
+    const controller=new AbortController();
+    await writeFile(f.turnPath,JSON.stringify([
+        {type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'native '}}},reply
+    ]));
+    await assert.rejects(completeClaudeSubscription({...f.request,signal:controller.signal,onProgress:()=>controller.abort()}),{name:'AbortError'});
+    assert.deepEqual(f.output,[]);
+});
+
+test('Claude rejects residual structured data when the CLI is terminated by a signal',async t=>{
+    const f=await fixture(t);
+    await writeFile(f.turnPath,JSON.stringify([
+        {...reply,structured_output:{response:{answer:'stale'}}},
+        {type:'fixture_terminate'}
+    ]));
+    await assert.rejects(completeClaudeSubscription({...f.request,outputSchema:workspaceProposalSchema([],false)}),
+        {providerCode:'CLAUDE_PROCESS_INTERRUPTED'});
+    assert.deepEqual(f.output,[]);
 });
