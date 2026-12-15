@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T14:27:49.408Z",
+  "generatedAt": "2026-12-15T14:34:25+00:00",
   "revision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
   "qualificationRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
   "sourceRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -127,10 +127,14 @@
   "artifactPublication": {
     "sourceCommit": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
     "status": "qualified",
-    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41"
+    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
+    "commit": "040b5a010c2e07f49228fd5ee6596a5d0928a408"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "040b5a010c2e07f49228fd5ee6596a5d0928a408",
+    "observedAt": "2026-12-15T14:34:25+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49563196518"
   },
   "qualificationScope": "claude-and-antigravity-usage-in-chat-status",
   "historicalOperationalConfiguration": {

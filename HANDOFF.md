@@ -6,6 +6,10 @@ Il candidato `01ff3cfde3fc` dai sorgenti `7e06fbae9084` ha superato 1838 test, 8
 
 Scrivi `/status` per vedere le quote degli account accessibili. Il pannello mostra la percentuale residua per ciascuna finestra osservata e la data di rinnovo quando fornita. Le finestre di Antigravity sono distinte per gruppo di modelli.
 
+Il runtime `01ff3cfde3fc` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In Chromium a 1366 e 360 pixel e in VS Code su Linux, le prove con dati simulati hanno verificato due finestre di Claude Code e quattro di Antigravity anche dopo il ricaricamento. I filtri separano cloud e modelli locali. Le prove hanno mantenuto esclusi gli account rimossi. In una prova separata con i profili autorizzati, Chromium ha mostrato le sei finestre restituite dalle CLI e le barre della quota residua hanno coinciso con i valori dell’API a entrambe le larghezze.
+
 **15 dicembre 2026 · Ripresa dopo risposte non valide, Esplora file e Git**
 
 Il candidato `2a094ce90d95` dai sorgenti `dbcc24e14eb1` ha superato 1833 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-recovery-nav-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
