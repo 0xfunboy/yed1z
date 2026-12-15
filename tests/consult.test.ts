@@ -83,6 +83,17 @@ test('isolated pinned consultation returns visible answer and hashed file receip
     assert.doesNotMatch(record.output,/private notes/);
 });
 
+test('consultations recheck the effective reasoning format even when absent from the stored route',async t=>{
+    const {app,ctx,route,calls}=await fixture(t);
+    const model=app.catalog.config.providers.find(p=>p.id===route.providerId)!.models!.find(m=>m.model===route.model)!;
+    Object.assign(model,{supportedReasoningEfforts:['medium'],reasoningEffortFormat:'template'});
+    assert.equal(app.store.require<ModelRoute>('model',route.id).reasoningEffortFormat,undefined);
+    const result=await consult(ctx,'ask_model',{...ask,reasoning:'medium'});
+    assert.equal(result.status,'succeeded',JSON.stringify(result));
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].model.templateReasoningEffort,'medium');
+});
+
 test('busy route does not redirect, ambiguous model lists sources, independent fan-out has an aggregate receipt',async t=>{
     const {app,ctx,route,calls,proof}=await fixture(t);
     const leases=[];

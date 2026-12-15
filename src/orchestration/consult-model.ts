@@ -84,8 +84,9 @@ export async function consultModel(ctx:ConsultContext,selected:SelectedModel,inp
         input.recheck();
         const current=store.require<ModelRoute>('model',route.id);
         const provider=store.require<Provider>('provider',current.providerId);
-        requireConsult(binding(current,provider)===selected.binding,'Il modello è cambiato durante l’attesa.');
+        // Compare the same effective route as the picker, including engine defaults.
         const actual=catalog.withObservedCapabilities(current);
+        requireConsult(binding(actual,provider)===selected.binding,'Il modello è cambiato durante l’attesa.');
         const capabilities=actual.effectiveCapabilities ?? actual.capabilities;
         requireConsult(capabilities.includes(embedding ? 'embedding' : 'chat') &&
             (!selected.req.imageAttachments || capabilities.includes('vision')) &&
