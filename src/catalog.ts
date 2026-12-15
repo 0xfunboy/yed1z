@@ -4,7 +4,8 @@ import { workspaceEffects } from './resource-quarantine.ts';
 import path from 'node:path';
 import { antigravitySuggestedLabel, bindAntigravityProfile, privateRuntimeDirectory } from './adapters/antigravity-profile.ts';
 import { antigravityGroupedQuota, type AntigravityUsageCheck } from './adapters/antigravity-usage.ts';
-import { isClaudeConsoleKey } from './adapters/claude-cli.ts';
+import { inspectClaudeSubscriptionUsage, isClaudeConsoleKey } from './adapters/claude-cli.ts';
+import { observedWindows, statusUsage, windowKey, type UsageAttempt } from './subscription-usage.ts';
 import { claudeDefaultWindow, CodexModelWindows } from './adapters/model-windows.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
@@ -55,7 +56,7 @@ export class Catalog {
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
     private readonly inspectingAccounts = new Set<string>();
-    private readonly antigravityUsageAttempts = new Map<string, { at: number }>();
+    private readonly usageAttempts = new Map<string, UsageAttempt>();
     readonly shutdown?: AbortSignal;
     constructor(store: Store, config: Config, scheduler: Scheduler, shutdown?: AbortSignal) {
         this.shutdown = shutdown;
@@ -529,22 +530,12 @@ export class Catalog {
         if (retry !== undefined && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 86_400_000)
             q.cooldownUntil = new Date(observedAt + retry).toISOString();
         if (previous?.windows?.length || observation.buckets?.length) {
-            const reported = (observation.buckets ?? []).flatMap(bucket => bucket.windows.map(window => ({
-                label: `${bucket.label} · ${window.name}`,
-                bucketId: bucket.id,
-                windowName: window.name,
-                windowMinutes: window.windowMinutes,
-                observedAt: q.observedAt,
-                usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
-                ...(planWindows ? { scope: 'codex-included' as const } : {}),
-                ...(window.resetsAt && window.resetsAt < 8_640_000_000_000 ? { resetAt: new Date(window.resetsAt * 1000).toISOString() } : {}),
-            })));
-            const key = (window: NonNullable<Quota['windows']>[number]) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
+            const reported = observedWindows(observation,q.observedAt,planWindows);
             const windows = new Map((previous?.windows ?? []).filter(window => !window.resetAt || Date.parse(window.resetAt) > at)
-                .map(window => [key(window), { ...window, observedAt: window.observedAt ?? previous!.observedAt }]));
+                .map(window => [windowKey(window), { ...window, observedAt: window.observedAt ?? previous!.observedAt }]));
             for (const window of reported) {
-                const old = windows.get(key(window));
-                if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(key(window), window);
+                const old = windows.get(windowKey(window));
+                if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(windowKey(window), window);
             }
             if (windows.size) q.windows = [...windows.values()].slice(0, 256);
         }
@@ -604,16 +595,70 @@ export class Catalog {
 
     catalogBusy(accountId: string): boolean { return this.inspectingAccounts.has(accountId); }
 
+    usageForStatus(account: Account, provider: Provider, at: number) {
+        const attempt = this.usageAttempts.get(account.id);
+        if (!attempt && this.canSampleUsage(provider,account) && account.status==='ready' && !account.accessIssue && provider.enabled)
+            return {quota:account.quota,usageCheck:'pending' as const};
+        return statusUsage(account,provider,attempt,at);
+    }
+
+    private canSampleUsage(provider: Provider, account: Account) {
+        return provider.kind==='antigravity' && this.config.isolatedAntigravityText === true && account.nativeProfile === 'isolated'
+            && effectiveAccessPolicy(provider,account).permissions.interactive
+            || provider.kind==='claude-cli' && provider.claudeSubscription===true && account.status!=='unknown';
+    }
+
+    private beginUsage(account: Account): UsageAttempt {
+        const last = this.usageAttempts.get(account.id);
+        const attempt: UsageAttempt = { at:Date.now(), providerId:account.providerId, ownerId:account.ownerId, state:'pending',
+            sample:last?.ownerId===account.ownerId && last.providerId===account.providerId ? last.sample : undefined };
+        this.usageAttempts.set(account.id,attempt);
+        return attempt;
+    }
+
+    private async observeClaudeUsage(provider: Provider, account: Account, signal: AbortSignal) {
+        const attempt = this.beginUsage(account);
+        try {
+            const sample = await inspectClaudeSubscriptionUsage(this.connection(provider,account),signal);
+            signal.throwIfAborted();
+            const current = this.store.get<Account>('account',account.id);
+            const source = this.store.get<Provider>('provider',provider.id);
+            const owner = current && this.store.get<User>('user',current.ownerId);
+            if (this.usageAttempts.get(account.id)!==attempt) return;
+            if (!source?.enabled || !source.claudeSubscription || !current || current.providerId!==provider.id ||
+                current.ownerId!==account.ownerId || current.accessIssue || !owner || owner.role==='viewer' ||
+                !this.canUseAccount(owner,current,false) || this.subscriptionDispatchDenial(source,current)) {
+                this.usageAttempts.delete(account.id);
+                return;
+            }
+            if (sample?.buckets?.length) {
+                attempt.sample = { source:'provider', observationSource:'official-runtime', observedAt:sample.observedAt,
+                    windows:observedWindows(sample,sample.observedAt) };
+                attempt.state = 'observed';
+            }
+        } catch (error) {
+            signal.throwIfAborted();
+            if ((error as {status?:number})?.status===401) {
+                delete attempt.sample;
+                attempt.state='sign-in-required';
+            }
+        } finally {
+            if (attempt.state==='pending') attempt.state='unavailable';
+        }
+    }
+
     async observeAntigravityUsage(provider: Provider, account: Account, signal: AbortSignal): Promise<AntigravityUsageCheck> {
-        const attempt = { at: Date.now() };
-        this.antigravityUsageAttempts.set(account.id, attempt);
+        const attempt = this.beginUsage(account);
         const order = this.credits.sampling();
-        const check = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
+        const check: AntigravityUsageCheck = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
             .catch(() => ({state: 'unknown' as const}));
+        attempt.state = check.state==='quota-observed' ? 'observed' : check.state==='verification-required'
+            ? 'verification-required' : check.reason ?? 'unavailable';
         signal.throwIfAborted();
         const current = this.store.get<Account>('account', account.id);
         const owner = current && this.store.get<User>('user', current.ownerId);
-        if (this.antigravityUsageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== 'isolated' ||
+        if (this.usageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== 'isolated' ||
+            current.ownerId!==account.ownerId || current.providerId!==provider.id ||
             !this.store.get<Provider>('provider', provider.id)?.enabled || !owner || !['admin', 'operator'].includes(owner.role) ||
             !this.canUseAccount(owner, current)) return { state: 'unknown' };
         if (check.state === 'quota-observed') this.quota(current, check.quota, order);
@@ -625,12 +670,13 @@ export class Catalog {
         const at = Date.now();
         const dueSince = (value: string | undefined, interval: number) => !value || !Number.isFinite(Date.parse(value)) || at - Date.parse(value) >= interval;
         const eligible = this.store.all<Account>('account').flatMap(account => {
-            const kind = this.store.get<Provider>('provider', account.providerId)?.kind;
+            const provider = this.store.get<Provider>('provider', account.providerId);
+            const kind = provider?.kind;
             const native = kind === 'codex' || kind === 'antigravity';
             const connected = account.status === 'ready' || account.status === 'cooldown' || !native && account.status === 'unknown';
             if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
-            const quotaAt = this.antigravityUsageAttempts.get(account.id)?.at ?? 0;
-            const usageDue = kind === 'antigravity' && this.config.isolatedAntigravityText === true && account.nativeProfile === 'isolated' && at - quotaAt >= 4 * 60_000;
+            const quotaAt = this.usageAttempts.get(account.id)?.at ?? 0;
+            const usageDue = provider && this.canSampleUsage(provider,account) && at - quotaAt >= 4 * 60_000;
             const catalogAt = dueSince(account.catalogAttemptedAt, (kind === 'codex' || kind === 'claude-cli' ? 4 : 15) * 60_000)
                 ? Date.parse(account.catalogAttemptedAt ?? '') || 0 : Infinity;
             const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
@@ -650,6 +696,11 @@ export class Catalog {
             try {
                 if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
                 if (readUsage) {
+                    if (!this.canUseAccount(owner,account,false) || this.subscriptionDispatchDenial(provider,account)) continue;
+                    if (provider.claudeSubscription) {
+                        await this.observeClaudeUsage(provider,account,signal);
+                        return;
+                    }
                     const check = await this.observeAntigravityUsage(provider, account, signal);
                     return check.state === 'quota-observed' ? this.store.get<Account>('account', account.id) : undefined;
                 }
@@ -834,7 +885,7 @@ export class Catalog {
         if (current.accessIssue?.kind === 'authentication') delete current.accessIssue;
         current.status = current.accessIssue ? 'error' : 'unknown';
         delete current.quota;
-        this.antigravityUsageAttempts.delete(accountId);
+        this.usageAttempts.delete(accountId);
         delete current.suggestedLabel;
         // A new official sign-in can change the identity behind this profile.
         // Old generation/tool checks cannot certify the newly signed-in account.

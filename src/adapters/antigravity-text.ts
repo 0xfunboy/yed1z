@@ -9,7 +9,7 @@ import type { AdapterConnection } from './types.ts';
 
 // Private network namespace. Each socket reaches one fixed provider service.
 // TLS, account sign-in and model selection remain owned by the official CLI.
-const endpoints = ['daily-cloudcode-pa.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com', 'jetski-webchannel.googleapis.com'];
+const textEndpoints = ['daily-cloudcode-pa.googleapis.com', 'cloudcode-pa.googleapis.com', 'oauth2.googleapis.com', 'jetski-webchannel.googleapis.com'];
 const inside = '/home/agent';
 const dataDir = inside + '/.gemini/antigravity-cli';
 
@@ -102,6 +102,9 @@ export async function withAntigravityText<T>(connection: AdapterConnection, sign
         ...(action === 'web' && {toolPermission:'strict'})}) + '\n', { mode: 0o400 });
       profileMounts.push('--ro-bind', settings, dataDir + '/settings.json');
     }
+    // The standalone usage subcommand also checks the signed-in Google
+    // profile. Keep this channel out of every model and web-search session.
+    const endpoints = action === 'usage' ? [...textEndpoints, 'www.googleapis.com'] : textEndpoints;
     for (const [i, host] of endpoints.entries()) {
       const server = createServer(client => {
         track(client);

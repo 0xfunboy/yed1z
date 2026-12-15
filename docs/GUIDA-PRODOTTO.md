@@ -94,6 +94,10 @@ Per regolare il ragionamento in Web e VS Code, scegli un modello locale specific
 
 Digita `/status` nella chat e premi Invio. In **Cloud** trovi il residuo per account nelle finestre che il provider comunica, per esempio cinque ore o una settimana. Controlla l’orario della misura e il prossimo rinnovo. Un saldo assente o una finestra scaduta non equivalgono a zero.
 
+Per **Claude Code** il coordinatore consulta i limiti dell’abbonamento tramite [`/usage`](https://code.claude.com/docs/en/commands). Se Claude comunica un limite settimanale specifico per un modello, lo trovi in una riga dedicata. Per **Antigravity** usa [`agy usage`](https://antigravity.google/docs/cli/commands/usage/) e distingue le finestre condivise da Gemini da quelle di Claude e GPT. L’orario indica quando il coordinatore ha consultato la CLI. Il rinnovo compare solo se il provider ne indica la data.
+
+Il coordinatore controlla i profili attivi in background, normalmente ogni quattro minuti. Dopo un riavvio può servire qualche istante per il primo controllo. Se un aggiornamento fallisce, il pannello segnala il problema e distingue gli ultimi dati disponibili da quelli nuovi.
+
 In **Locali** trovi le chat in corso, la coda e l’eventuale contesa con altri modelli sulla stessa risorsa. La posizione appare quando è nota. I nomi riguardano solo le tue chat leggibili. Per gli altri utenti vedi i totali. Le chiamate completate nell’ultima ora su YED1Z includono anche le API. I contatori del motore possono comprendere le stesse richieste, quindi evita di sommarli.
 
 Il pannello rilegge lo stato del coordinatore ogni cinque secondi mentre è visibile. Aprirlo non genera inferenze né forza l’accesso agli account.

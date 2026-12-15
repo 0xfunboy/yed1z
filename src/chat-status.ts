@@ -18,12 +18,13 @@ export function chatStatus(catalog:Catalog, usage:DashboardUsage, user:User,
     for (const account of visible.accounts) {
         const provider = providers.get(account.providerId);
         if (!provider || !catalog.teamCanAccess(user,provider)) continue;
-        const age = at - Date.parse(account.quota?.observedAt ?? '');
+        const reading = catalog.usageForStatus(account,provider,at);
+        const age = at - Date.parse(reading.quota?.observedAt ?? '');
         authorized.set(account.id,{
             id:account.id, label:account.label, providerId:provider.id, providerLabel:provider.label, kind:provider.kind,
             tag:provider.tag, local:inferenceOrigin(provider)==='local',
             enabled:provider.enabled, status:account.status, sessionExpiresAt:account.sessionExpiresAt,
-            quota:account.quota, quotaFresh:age>=0 && age<=300_000,
+            ...reading, quotaFresh:age>=0 && age<=300_000,
         });
     }
 

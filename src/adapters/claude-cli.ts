@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { AdapterError, cleanLabel, count, integer, record, unknownQuota } from './http-utils.ts';
 import { addUsageMetrics, baseMetrics } from './metrics.ts';
 import { claudeWebSearch } from './claude-web-search.ts';
+import { claudeUsageQuota } from './claude-usage.ts';
 import { activityDeadline } from './activity-deadline.ts';
 import { prepareClaudePrompt } from './claude-prompt.ts';
 import { advertisedWindow } from './model-windows.ts';
@@ -25,7 +26,15 @@ function consoleKey(secret: string | undefined): string {
     return secret;
 }
 
-async function call(connection: AdapterConnection, auth: { secret: string } | { profileDirectory: string }, args: string[], signal: AbortSignal, input?: string, maxTokens?: number, onLine?: (line: string) => void) {
+// The umbrella switch also disables fetching /usage. Only the dedicated
+// get_usage control request uses individual privacy switches instead.
+const usagePrivacy = {
+    DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_BUG_COMMAND: '1',
+    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1', CLAUDE_CODE_DISABLE_FEATURE_FLAGS: '1',
+    CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', CLAUDE_CODE_DISABLE_FAST_MODE: '1',
+};
+
+async function call(connection: AdapterConnection, auth: { secret: string } | { profileDirectory: string; usageOnly?: boolean }, args: string[], signal: AbortSignal, input?: string, maxTokens?: number, onLine?: (line: string) => void) {
     signal.throwIfAborted();
     const cwd = await mkdtemp(join(tmpdir(), 'yed1z-claude-'));
     try {
@@ -42,7 +51,7 @@ async function call(connection: AdapterConnection, auth: { secret: string } | { 
                 cwd, signal, encoding: 'utf8', maxBuffer: (onLine ? 8 : 2) * 1024 * 1024, killSignal: 'SIGKILL',
                 env: { PATH: 'secret' in auth ? connection.env?.PATH ?? process.env.PATH : process.env.PATH, ...credentials,
                     CLAUDE_CODE_MAX_RETRIES: '0', DISABLE_AUTOUPDATER: '1',
-                    ...('profileDirectory' in auth && { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }),
+                    ...('profileDirectory' in auth && (auth.usageOnly ? usagePrivacy : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })),
                     ...(maxTokens && { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }) },
             }, (error, stdout) => {
                 if (streamFailure) { reject(streamFailure); return; }
@@ -168,19 +177,37 @@ async function subscriptionProfile(connection: AdapterConnection, signal: AbortS
 
 const subscriptionSettings = JSON.stringify({ disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, disableClaudeAiConnectors: true });
 
-async function subscriptionCatalogue(connection: AdapterConnection, authentication: { profileDirectory: string }, signal: AbortSignal) {
-    // The official CLI's structured initialization returns the same ModelInfo
-    // inventory as Claude Code's picker. Send only the control handshake.
-    const requestId = 'yed1z-model-catalogue';
-    const input = JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'initialize' } }) + '\n';
-    const stdout = await call(connection, authentication, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json',
+async function subscriptionControl(connection: AdapterConnection, authentication: { profileDirectory: string }, signal: AbortSignal,
+    request: { subtype: 'initialize' } | { subtype: 'get_usage'; skip_behaviors: true }) {
+    const requestId = request.subtype === 'initialize' ? 'yed1z-model-catalogue' : 'yed1z-usage';
+    const input = JSON.stringify({ type: 'control_request', request_id: requestId, request }) + '\n';
+    const stdout = await call(connection, { ...authentication, usageOnly: request.subtype === 'get_usage' },
+        ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json',
         '--verbose', '--no-session-persistence', '--no-chrome', '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
         '--setting-sources', '', '--settings', subscriptionSettings, '--permission-mode', 'dontAsk'], signal, input);
     for (const line of stdout.split('\n').filter(line => line.trim())) {
         const event = jsonResponse(line);
         const control = record(event.response);
         if (event.type !== 'control_response' || control.request_id !== requestId || control.subtype !== 'success') continue;
-        const rows = record(control.response).models;
+        return record(control.response);
+    }
+}
+
+/** The SDK's structured /usage command. Never send a user message or ask
+ * Claude to scan transcripts for its optional behavioral report. */
+export async function inspectClaudeSubscriptionUsage(connection: AdapterConnection, signal: AbortSignal): Promise<QuotaObservation | undefined> {
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
+    const { authentication, status } = await subscriptionProfile(connection, deadline);
+    if (typeof status.loginExpiresAt === 'string' && Date.parse(status.loginExpiresAt) <= Date.now()) return;
+    const response = await subscriptionControl(connection, authentication, deadline, { subtype: 'get_usage', skip_behaviors: true });
+    if (!response || response.subscription_type !== status.subscriptionType) return;
+    return claudeUsageQuota(response);
+}
+
+async function subscriptionCatalogue(connection: AdapterConnection, authentication: { profileDirectory: string }, signal: AbortSignal) {
+    const response = await subscriptionControl(connection, authentication, signal, { subtype: 'initialize' });
+    if (response) {
+        const rows = response.models;
         if (!Array.isArray(rows) || rows.length > 500) return;
         const models = new Map<string, DiscoveredModel>();
         for (const raw of rows) {

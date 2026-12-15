@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { antigravityUsageResult } from '../src/adapters/antigravity-usage.ts';
+import { antigravityUsageResult, checkAntigravityUsage } from '../src/adapters/antigravity-usage.ts';
+import { AntigravitySandboxUnavailable, withAntigravityText } from '../src/adapters/antigravity-text.ts';
 import { Catalog } from '../src/catalog.ts';
 import { defaultConfig } from '../src/config.ts';
 import { Scheduler } from '../src/scheduler.ts';
@@ -12,6 +13,51 @@ import type { Account } from '../src/contracts.ts';
 
 const bucket = (id: string, window: string, remaining_fraction: number, reset_time: string) => ({ id, window, remaining_fraction, reset_time });
 const sample = (buckets: unknown[], status = 'SUCCESS') => JSON.stringify({ status, command: { name: 'usage', data: { groups: [{ buckets }] } } });
+
+test('Antigravity exposes Google profile lookup only to isolated usage and classifies CLI failures privately', async t => {
+    const root = await mkdtemp(path.join(tmpdir(), 'yed1z-agy-usage-'));
+    t.after(() => rm(root,{recursive:true,force:true}));
+    const dir = path.join(root,'gemini/antigravity-cli');
+    await mkdir(dir,{recursive:true,mode:0o700});
+    await writeFile(path.join(dir,'antigravity-oauth-token'),'fixture',{mode:0o600});
+    const cli = path.join(root,'agy');
+    const connection = {id:'fixture',kind:'antigravity' as const,label:'Fixture',command:cli,isolatedProfilePath:root};
+    const script = `#!/runtime/node
+const args=require('node:process').argv.slice(2);
+if(args.includes('--help')) { console.log('  --agent   Agent');process.exit(0); }
+if(args[0]==='agents') { console.log('yed1z-web');process.exit(0); }
+require('node:assert/strict').deepEqual(args,['usage','--json']);
+require('node:assert/strict').equal(JSON.parse(require('node:fs').readFileSync('/home/agent/.gemini/antigravity-cli/settings.json','utf8')).useG1Credits,false);
+`;
+    const data = sample([bucket('gemini-5h','5h',0.68,'1970-01-01T00:00:00Z')]);
+    await writeFile(cli,script+'console.log('+JSON.stringify(data)+');',{mode:0o700});
+    const signal=AbortSignal.timeout(20_000);
+    try {
+        for(const action of ['usage','chat','web'] as const) {
+            await withAntigravityText(connection,signal,async launch=>{
+                const hosts=launch.args[launch.args.lastIndexOf('-e')+2].split(',');
+                assert.equal(hosts.includes('www.googleapis.com'),action==='usage');
+                assert(!hosts.includes('play.googleapis.com'));
+                assert(hosts.includes('daily-cloudcode-pa.googleapis.com'));
+            },action);
+        }
+        const check=await checkAntigravityUsage(connection,signal);
+        assert.equal(check.state,'quota-observed');
+        assert.equal(check.quota.buckets?.[0].windows[0].remainingPercent,68);
+        for(const [message,reason] of [
+            ['Error: Please sign in to view account usage.','sign-in-required'],
+            ['unknown command "usage"','unsupported'],
+            ['unexpected EOF','unavailable'],
+            ['','invalid-response'],
+        ]) {
+            await writeFile(cli,script+'console.error('+JSON.stringify(message+' PRIVATE')+');process.exit('+(message?1:0)+');');
+            assert.deepEqual(await checkAntigravityUsage(connection,signal),{state:'unknown',reason});
+        }
+    } catch (error) {
+        if (!(error instanceof AntigravitySandboxUnavailable)) throw error;
+        t.skip('Host lacks isolated Antigravity sandbox: '+error.prerequisite);
+    }
+});
 
 test('Antigravity quota uses the official zero-turn CLI envelope and keeps provider buckets separate', () => {
     const reset = '2026-12-08T20:01:00Z';

@@ -3,9 +3,14 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { claudeSubscriptionIdentity, completeClaudeCli, completeClaudeSubscription, inspectClaudeSubscription } from '../src/adapters/claude-cli.ts';
+import { claudeSubscriptionIdentity, completeClaudeCli, completeClaudeSubscription, inspectClaudeSubscription, inspectClaudeSubscriptionUsage } from '../src/adapters/claude-cli.ts';
+import { claudeUsageQuota } from '../src/adapters/claude-usage.ts';
 import { workspaceProposalSchema } from '../src/orchestration/text-workspace-tools.ts';
 import type { AdapterConnection, InferenceRequest } from '../src/adapters/types.ts';
+import { Application } from '../src/server.ts';
+import { defaultConfig } from '../src/config.ts';
+import type { Account } from '../src/contracts.ts';
+import type { ChatStatus } from '../src/chat-status-types.ts';
 
 const signedIn = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro', email: 'owner@example.invalid', orgId: 'native-org' };
 const reply = { type: 'result', is_error: false, result: 'native reply', usage: { input_tokens: 9, output_tokens: 2 } };
@@ -23,10 +28,26 @@ const args = process.argv.slice(2);
 const profile = process.env.CLAUDE_CONFIG_DIR;
 const status = JSON.parse(readFileSync(join(profile, 'status.json'), 'utf8'));
 if (args[0] === 'auth') {
+    if (process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC !== '1') process.exit(2);
     console.log(JSON.stringify(status));
 } else {
     const prompt = JSON.parse(readFileSync(0, 'utf8'));
+    if (prompt.request?.subtype !== 'get_usage' && process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC !== '1') process.exit(2);
     if (prompt.type === 'control_request') {
+        if (prompt.request.subtype === 'get_usage') {
+            if (process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC ||
+                ['DISABLE_TELEMETRY','DISABLE_ERROR_REPORTING','DISABLE_BUG_COMMAND','DISABLE_AUTOUPDATER',
+                 'CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY','CLAUDE_CODE_DISABLE_FEATURE_FLAGS',
+                 'CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL'].some(key => process.env[key] !== '1')) process.exit(2);
+            appendFileSync(join(profile,'controls.jsonl'),JSON.stringify({
+                prompt, args, paidAuth: Object.keys(process.env).some(key => key.startsWith('ANTHROPIC_') || key.startsWith('CLAUDE_CODE_USE_'))
+            })+'\\n');
+            const response = JSON.parse(readFileSync(join(profile,'usage.json'),'utf8'));
+            console.log(JSON.stringify({type:'control_response',response:{request_id:'foreign',subtype:'success',
+                response:{...response,rate_limits:{five_hour:{utilization:90}}}}}));
+            console.log(JSON.stringify({type:'control_response',response:{request_id:prompt.request_id,subtype:'success',response}}));
+            process.exit(0);
+        }
         if (!args.includes('--input-format') || prompt.request.subtype !== 'initialize') process.exit(2);
         console.log(JSON.stringify({ type: 'control_response', response: {
             request_id: prompt.request_id, subtype: 'success',
@@ -75,6 +96,51 @@ if (args[0] === 'auth') {
         messages: [{ role: 'assistant', content: 'Qwen marker' }, { role: 'user', content: 'Use the previous marker.' }], onText: text => output.push(text) };
     return { connection, request, statusPath, turnPath, catalogPath, logPath, output };
 }
+
+test('Claude /status uses one authorized background usage check and never uses a model quota to pause all routes', async t => {
+    const f=await fixture(t);
+    const directory=f.connection.isolatedProfilePath!;
+    const app=new Application({directory:join(directory,'database'),config:{...defaultConfig(),providers:[],port:0}});
+    t.after(()=>app.close());
+    const owner=app.store.createUser('Owner','admin');
+    const another=app.store.createUser('Another','operator');
+    app.catalog.config.providers.push({id:'claude',kind:'claude-cli',label:'Claude Code',enabled:true,command:f.connection.command,
+        resourceGroupIds:[],nodeIds:[],claudePersonalProfile:{ownerId:owner.user.id,directory,
+            identityHash:f.connection.claudeSubscription!.identityHash,extraUsageDisabled:true}});
+    app.catalog.seed(owner.user);
+    const account=app.store.all<Account>('account').find(a=>a.providerId==='claude')!;
+    const before:Account={...account,status:'ready',catalogAttemptedAt:new Date().toISOString()};
+    app.store.put('account',before);
+    const url='http://127.0.0.1:'+await app.listen()+'/api/chat-status';
+    const state=async(actor=owner)=>{
+        const reply=await fetch(url,{headers:{Authorization:'Bearer '+actor.token}});
+        assert.equal(reply.status,200);
+        const data=await reply.json() as ChatStatus;
+        assert.doesNotMatch(JSON.stringify(data),/owner@example|PRIVATE|identityHash|usage_scopes/);
+        return data.accounts.find(a=>a.id===account.id);
+    };
+    const reset=new Date(Date.now()+3600_000).toISOString();
+    await writeFile(join(directory,'usage.json'),JSON.stringify({subscription_type:signedIn.subscriptionType,rate_limits_available:true,
+        rate_limits:{five_hour:{utilization:0,resets_at:null},seven_day:{utilization:25,resets_at:reset},
+            seven_day_opus:{utilization:100,resets_at:reset},usage_scopes:['PRIVATE']}}));
+    const calls=join(directory,'controls.jsonl');
+    assert.equal((await state())?.usageCheck,'pending');
+    await assert.rejects(readFile(calls),{code:'ENOENT'});
+    await app.catalog.refreshDueAccount(AbortSignal.timeout(6000));
+    const report=await state();
+    assert.equal(report?.usageCheck,'observed');
+    assert.equal(report?.quotaFresh,true);
+    assert.deepEqual(report?.quota?.windows?.map(w=>[w.bucketId,w.windowMinutes,w.usedPercent,w.resetAt]),[
+        ['claude-subscription',300,0,undefined],['claude-subscription',10080,25,reset],['claude-opus',10080,100,reset]]);
+    assert.equal(await state(another),undefined);
+    await app.catalog.refreshDueAccount(AbortSignal.timeout(6000));
+    assert.deepEqual(await state(),report);
+    assert.equal((await readFile(calls,'utf8')).trim().split('\n').length,1);
+    assert.deepEqual(app.store.require('account',account.id),before);
+    app.store.put('account',{...before,removedAt:new Date().toISOString()});
+    assert.equal(await state(),undefined);
+    await assert.rejects(readFile(f.logPath),{code:'ENOENT'});
+});
 
 test('a pinned Claude subscription uses only the native profile and receives the ordered conversation', async t => {
     const f = await fixture(t);
@@ -451,6 +517,64 @@ test('Claude expiry is read passively from the native login without generating a
     await writeFile(f.statusPath, JSON.stringify({ ...signedIn, loginExpiresAt: 'unavailable' }));
     assert.equal((await inspectClaudeSubscription(f.connection, f.request.signal)).sessionExpiresAt, undefined);
     await assert.rejects(readFile(f.logPath, 'utf8'), { code: 'ENOENT' });
+});
+
+test('Claude /usage reads only plan meters with a pinned profile and a transcript-free control request', async t => {
+    const f = await fixture(t);
+    const controls = join(f.connection.isolatedProfilePath!, 'controls.jsonl');
+    const usage = join(f.connection.isolatedProfilePath!, 'usage.json');
+    const reset = new Date(Date.now()+3600_000).toISOString();
+    const snapshot = {
+        subscription_type:'pro', rate_limits_available:true, behaviors:{private:'PRIVATE'}, session:{model_usage:{private:'PRIVATE'}},
+        rate_limits:{
+            five_hour:{utilization:0.5,resets_at:reset},
+            seven_day:{utilization:35,utilization_precise:35.1,resets_at:null},
+            seven_day_opus:{utilization:100,utilization_precise:99.9,resets_at:reset},
+            seven_day_sonnet:null, seven_day_oauth_apps:{utilization:0},
+            model_scoped:[{display_name:'Fable',utilization:20},{display_name:'Opus',utilization:2},
+                {display_name:'PRIVATE',utilization:8}],
+            extra_usage:{is_enabled:true,utilization:75,private:'PRIVATE'},
+        },
+    };
+    await writeFile(usage, JSON.stringify(snapshot));
+    const read = () => inspectClaudeSubscriptionUsage(f.connection, f.request.signal);
+    const result = await read();
+    assert.equal(result?.state, 'known');
+    assert.equal(result.source, 'official-runtime');
+    assert.deepEqual(result.buckets?.map(b => b.id), ['claude-subscription','claude-opus','claude-oauth-apps','claude-fable']);
+    assert.deepEqual(result.buckets?.[0].windows, [
+        {name:'5 h',windowMinutes:300,usedPercent:0.5,remainingPercent:99.5,resetsAt:Date.parse(reset)/1000},
+        {name:'7 d',windowMinutes:10080,usedPercent:35.1,remainingPercent:64.9},
+    ]);
+    assert.equal(result.buckets?.[1].windows[0].remainingPercent, 0);
+    assert.equal(result.buckets?.[2].windows[0].remainingPercent, 100);
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE|example\.invalid|extra_usage/);
+    const {prompt,args,paidAuth} = JSON.parse(await readFile(controls,'utf8'));
+    assert.deepEqual(prompt, {type:'control_request',request_id:'yed1z-usage',request:{subtype:'get_usage',skip_behaviors:true}});
+    assert.equal(paidAuth,false);
+    assert.equal(args[args.indexOf('--tools')+1],'');
+    assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'));
+    assert.equal(JSON.parse(args[args.indexOf('--settings')+1]).disableAllHooks,true);
+    await writeFile(usage,JSON.stringify({...snapshot,subscription_type:'max'}));
+    assert.equal(await read(),undefined);
+    await assert.rejects(readFile(f.logPath,'utf8'),{code:'ENOENT'});
+});
+
+test('Claude /usage refuses a mismatched or expired login and skips malformed usage data', async t => {
+    const f = await fixture(t);
+    await writeFile(f.statusPath,JSON.stringify({...signedIn,email:'another@example.invalid'}));
+    await assert.rejects(inspectClaudeSubscriptionUsage(f.connection,f.request.signal),{status:401});
+    await writeFile(f.statusPath,JSON.stringify({...signedIn,loginExpiresAt:new Date(0).toISOString()}));
+    assert.equal(await inspectClaudeSubscriptionUsage(f.connection,f.request.signal),undefined);
+    await assert.rejects(readFile(join(f.connection.isolatedProfilePath!,'controls.jsonl'),'utf8'),{code:'ENOENT'});
+    const limits = {five_hour:{utilization:40}};
+    assert.equal(claudeUsageQuota({rate_limits_available:false,rate_limits:limits}),undefined);
+    for (const utilization of [null,undefined,'50',-1,101,NaN]) {
+        assert.equal(claudeUsageQuota({rate_limits_available:true,rate_limits:{
+            five_hour:{utilization},seven_day:{utilization:50,resets_at:'invalid'},
+            extra_usage:{utilization:100},model_scoped:[{display_name:'unexpected',utilization:30}],
+        }}),undefined);
+    }
 });
 
 test('Claude returns only observed 5-hour and weekly windows and only the final message', async t => {

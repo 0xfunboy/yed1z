@@ -21,6 +21,35 @@ function sample():ChatStatus {
   }]};
 }
 
+test('cloud /status groups Antigravity windows and distinguishes unavailable Claude usage from an empty allowance',async t=>{
+  const data=sample(), observedAt=data.observedAt;
+  const window=(minutes:number)=>({windowMinutes:minutes,label:'Gemini · period',windowName:'period',bucketId:'antigravity-gemini',usedPercent:35});
+  data.accounts=[
+    {...data.accounts[0],kind:'claude-cli',providerLabel:'Claude Code',usageCheck:'unavailable',quota:undefined},
+    {...data.accounts[0],id:'agy',kind:'antigravity',providerLabel:'Antigravity',usageCheck:'observed',usageCheckedAt:observedAt,
+      quota:{source:'provider',observedAt,windows:[window(10080),window(300)]}}
+  ];
+  class StatusApi extends FixtureApi {
+    override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
+      if(path==='/api/chat-status') return data as T;
+      return super.request<T>(method,path,body);
+    }
+  }
+  const ui=await setup(t,new StatusApi());
+  const input=ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.focus();input.value='/status';
+  input.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+  input.dispatchEvent(new ui.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  await ui.flush();
+  const dialog=ui.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')!;
+  const [claude,agy]=dialog.querySelectorAll('.status-account');
+  assert.match(claude.textContent!,/Lettura quote non riuscita/);
+  assert.equal(claude.querySelector('progress'),null);
+  assert.match(agy.textContent!,/Gemini · 5 ore65% residuo.*Gemini · 1 settimana65% residuo.*agy usage/);
+  assert.doesNotMatch(agy.textContent!,/Rinnovo/);
+  dialog.close();
+});
+
 for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows observed balances and personal queues without sending a message',async t=>{
   let failed=false;
   class StatusApi extends FixtureApi {

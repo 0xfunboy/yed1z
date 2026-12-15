@@ -22,6 +22,9 @@ export interface ChatStatusAccount {
     quota?: Quota;
     /** Freshness of the provider sample. Individual windows may have older observedAt values. */
     quotaFresh: boolean;
+    /** Only the outcome of an authorized background check, never CLI diagnostics. */
+    usageCheck?: 'pending'|'observed'|'unavailable'|'verification-required'|'sign-in-required'|'unsupported'|'invalid-response';
+    usageCheckedAt?: string;
     sessionExpiresAt?: string;
 }
 

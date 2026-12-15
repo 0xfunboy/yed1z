@@ -118,7 +118,13 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
       }
       grid.append(row);
     }
-    for(const w of q?.windows ?? []) {
+    const windows = [...(q?.windows ?? [])];
+    if (account.kind==='antigravity' || account.kind==='claude-cli') {
+      // Keep related periods together regardless of provider response order.
+      const groups = [...new Set(windows.map(w=>w.bucketId))];
+      windows.sort((a,b)=>groups.indexOf(a.bucketId)-groups.indexOf(b.bucketId) || (a.windowMinutes ?? 0)-(b.windowMinutes ?? 0));
+    }
+    for(const w of windows) {
       const used=w.usedPercent;
       const left=typeof used==='number' && used>=0 && used<=100 ? 100-used : undefined;
       const value=left===undefined ? t('Quota ignota','Unknown quota')
@@ -140,12 +146,26 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
         if(value!==undefined) windowCard(label,fmt.format(value),until ?? q.resetAt,q.observedAt);
       }
     }
+    const check=account.usageCheck;
     if(grid.childElementCount) block.append(grid);
-    else if (!account.local) block.append(note(t('Quota non comunicata dal provider','Quota not reported by the provider')));
+    if(check==='verification-required') block.append(note(t('Completa la verifica di Google in Connessioni.','Complete Google verification in Connections.')));
+    else if(check==='sign-in-required') block.append(note(t('Verifica l’accesso al profilo in Connessioni.','Check account access in Connections.')));
+    else if(check==='unsupported') block.append(note(t('Aggiorna la CLI sul coordinatore per leggere le quote.','Update the coordinator CLI to read usage limits.')));
+    else if(check==='unavailable' || check==='invalid-response')
+      block.append(note(grid.childElementCount
+        ? t('Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.','Refresh failed. Showing the last available data.')
+        : t('Lettura quote non riuscita. Il coordinatore riproverà automaticamente.','Usage check failed. The coordinator will retry automatically.')));
+    else if(!grid.childElementCount && !account.local) block.append(note(check==='pending'
+      ? t('In attesa delle quote del profilo…','Waiting for account usage…')
+      : t('Quota non comunicata dal provider','Quota not reported by the provider')));
     if(q?.cooldownUntil && Date.parse(q.cooldownUntil)>now)
       block.append(note(t('Nuovo tentativo dal ','Retry from ')+when(q.cooldownUntil)));
-    if(q?.observedAt && grid.childElementCount && account.quotaFresh)
-      block.append(note(t('Quota rilevata alle ','Quota observed at ')+time.format(Date.parse(q.observedAt))));
+    if(q?.observedAt && grid.childElementCount && account.quotaFresh) {
+      if(check==='observed' && account.usageCheckedAt) {
+        const command=account.kind==='claude-cli' ? '/usage' : 'agy usage';
+        block.append(note(command+t(' · consultato alle ',' · checked at ')+time.format(Date.parse(account.usageCheckedAt))));
+      } else block.append(note(t('Quota rilevata alle ','Quota observed at ')+time.format(Date.parse(q.observedAt))));
+    }
     return block;
   }
 

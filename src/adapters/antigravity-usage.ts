@@ -6,7 +6,7 @@ import type { AdapterConnection, QuotaObservation } from './types.ts';
 export type AntigravityUsageCheck =
     | { state: 'verification-required'; accountVerificationUri?: string }
     | { state: 'quota-observed'; quota: QuotaObservation }
-    | { state: 'unknown' };
+    | { state: 'unknown'; reason?: 'sign-in-required' | 'unsupported' | 'invalid-response' | 'unavailable' };
 
 const quotaGroups = {
     gemini: { id: 'antigravity-gemini', label: 'Gemini' },
@@ -88,7 +88,17 @@ export async function checkAntigravityUsage(connection: AdapterConnection, signa
     return withAntigravityText({ ...connection, includedUsageOnly: true }, signal, async launch => {
         const result = await new Promise<AntigravityUsageCheck>(resolve => {
             const process = execFile(launch.command, launch.args, { cwd: launch.cwd, signal, encoding: 'utf8', maxBuffer: 128 * 1024, killSignal: 'SIGKILL' },
-                (error, stdout, stderr) => resolve(antigravityUsageResult(!error, stdout, stderr)));
+                (error, stdout, stderr) => {
+                    const check = antigravityUsageResult(!error, stdout, stderr);
+                    if (check.state !== 'unknown') return resolve(check);
+                    // Report only a category. A failed quota probe does not
+                    // disconnect the account or trigger a new login.
+                    const reason = !error ? 'invalid-response'
+                        : /please sign in to view account usage/i.test(stderr) ? 'sign-in-required'
+                        : /unknown (?:sub)?command\s+["']?usage\b|flag provided but not defined:\s*-+json\b/i.test(stderr) ? 'unsupported'
+                        : 'unavailable';
+                    resolve({ state: 'unknown', reason });
+                });
             process.stdin?.end();
         });
         signal.throwIfAborted();
