@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Git sul PC e continuità delle chat**
+
+Il candidato `c6f1c4b86323` dai sorgenti `697c2a715551` ha superato 1788 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-git-continuity-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il pannello Git elenca i repository della cartella scelta su Questo PC. In Git puoi associare il nome GitHub alle tue chat private. Il collegamento è separato dagli account per il pull e il push. Con un unico account GitHub già autorizzato in VS Code il collegamento è automatico. Se lo scolleghi, la scelta resta valida dopo il riavvio.
+
+Le chat locali e cloud possono proseguire oltre 128 iterazioni entro il budget della squadra. Dopo otto cicli senza nuove osservazioni o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi dei risultati verificati. «Prepara continuazione» genera una bozza modificabile quando il turno finisce per un limite esplicito.
+
 **15 dicembre 2026 · Audit dei provider e recupero delle chat**
 
 Il candidato `44f87a23fe65` dai sorgenti `304ea270cfa6` ha superato 1770 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-provider-audit-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Se la generazione si interrompe durante una proposta senza effetti sul sistema, 
 
 Con risposte simulate, 7 configurazioni su 32 richiedevano una chiusura esplicita dopo una proposta interrotta prima dell’esecuzione. Ora tutte e 32 accettano il messaggio successivo. Nelle quattro prove con interruzione successiva alla scrittura, il file è stato scritto una sola volta. Dopo 39 letture, quattro flussi attivi hanno concluso una generazione di 18 minuti con orologio simulato.
 
-Il runtime `44f87a23fe65` è attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `44f87a23fe65` era attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nel test con 28 azioni, la risposta e il dettaglio del passo 20 restano disponibili anche dopo il ricaricamento. Il collaudo desktop usa dati di prova.
 

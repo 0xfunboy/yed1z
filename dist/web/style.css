@@ -5684,6 +5684,35 @@ button.activity-compact-model:hover { color:var(--text); }
 .rc-profile label { display:grid; gap:.3rem; margin:.5rem 0; }
 .rc-profile label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.6rem; }
 .rc-profile input[type=checkbox] { width:auto; order:-1; }
+.workspace-git .desktop-git-details { display:grid; gap:var(--room-group-gap); overflow-wrap:anywhere; }
+.workspace-git .desktop-git-details > * { min-width:0; }
+.workspace-git .git-repository > .git-note:empty { display:none; }
+.wb-repository .wb-button[aria-pressed=true] { background:var(--hover); color:var(--accent); }
+
+.control-room-shell button.git-identity-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--room-gap);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--room-control);
+  background: var(--panel);
+  border: 1px solid var(--room-divider);
+  padding-inline: var(--room-inset);
+  color: var(--text);
+  text-align: start;
+}
+.control-room-shell button.git-identity-button:hover:enabled { background:var(--hover); }
+.git-identity-button span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.git-identity-button .icon:first-child { color:var(--accent); }
+.git-identity-button .icon:last-child { color:var(--muted); }
+.wb-context-panel .git-identity-button { margin-block-end:var(--room-gap); font-size:12px; }
+.git-identity-dialog .dialog-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--room-group-gap); overflow-wrap:anywhere; }
+.git-identity-dialog :is(p,label) { margin:0; }
+.git-identity-dialog label { display:grid; gap:var(--room-gap); }
+.git-identity-dialog .git-identity-error { color:var(--red); }
+.git-identity-dialog .git-identity-error:empty { display:none; }
 
 /* The portal, VS Code webview and their top-layer dialogs mount in #app.
    This shared shape rule also covers legacy component and inline styles. */

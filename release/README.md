@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Git sul PC e continuità delle chat](evidence/yed1z-git-continuity-2026-12-15/validation.json) | Repository locali, identità GitHub nelle chat private e turni oltre 128 azioni. |
 | [Audit dei provider e recupero delle chat](evidence/yed1z-provider-audit-2026-12-15/validation.json) | Recupero dopo una risposta interrotta e protezione contro la ripetizione delle scritture. |
 | [Turni lunghi e inattività dei modelli](evidence/yed1z-timeouts-2026-12-15/validation.json) | Attesa rinnovata durante la generazione e recupero di una proposta Claude esaurita. |
 | [Strumenti e prerequisiti della macchina](evidence/yed1z-capabilities-2026-12-14/validation.json) | Verifiche disponibili sul server, alternative autorizzate e conferma delle installazioni di sistema riconosciute. |

@@ -1,0 +1,530 @@
+{
+  "scope": "desktop-git-and-chat-continuity",
+  "qualifiedAt": "2026-12-15T09:52:48.160Z",
+  "sourceRevision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
+  "sourceTree": "4ff511a9d5b2d8596b0491e1e96233a4c988436a",
+  "sourceTests": {
+    "tests": 1788,
+    "pass": 1788,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+  "declaredLimits": [
+    "GitHub account selection used fixtures. No personal account was linked or used for these tests.",
+    "Long turns used scripted model proposals and synthetic files. Individual context, time, cost and team limits still apply.",
+    "Local repository discovery exercised real Git repositories in VS Code on Linux. Windows paths were also covered by fixtures.",
+    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+  ],
+  "gitProfile": {
+    "scope": "Isolated coordinator and Chromium on loopback. GitHub account lookup replaced by a synthetic in-process fixture.",
+    "chromium": "160.0.8195.19",
+    "artifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+    "hashes": {
+      "server.mjs": "c33e44963e806df23c41cee83854dc5653b26daccf64f49661c3cc5ca1290b9c",
+      "web/app.js": "cd3d6126b206dec5f1f8ee1c411a49780a22986ac99c595b4f8fff8e28aae3fe",
+      "web/index.html": "ef07c30d3de3592a7d3a92831b807f954dbae847a5fd154a711d44a5b76e8280",
+      "web/style.css": "2e13c748ea696eff86fbe57617b3b0e97c1a50b5574b95bd370fbb51627fcfec"
+    },
+    "modelCalls": 0,
+    "externalRequests": 0,
+    "accountChecks": 6,
+    "results": [
+      {
+        "width": 1366,
+        "dialogLayout": true,
+        "invalidFieldCleared": true,
+        "unverifiedRejected": true,
+        "linkedAcrossReload": true,
+        "sidebarAndPanelSynced": true,
+        "unlinkPersists": true,
+        "logoutReset": true,
+        "secondAccountIsolated": true,
+        "pageErrors": 0
+      },
+      {
+        "width": 360,
+        "dialogLayout": true,
+        "invalidFieldCleared": true,
+        "unverifiedRejected": true,
+        "linkedAcrossReload": true,
+        "sidebarAndPanelSynced": true,
+        "unlinkPersists": true,
+        "logoutReset": true,
+        "secondAccountIsolated": true,
+        "pageErrors": 0
+      }
+    ]
+  },
+  "desktopGit": {
+    "editor": "1.146.0",
+    "checks": [
+      {
+        "stage": "initial",
+        "repositoryCount": 2,
+        "localLabel": true,
+        "gitHubDialog": true,
+        "filter": true,
+        "branchSelection": true,
+        "geometry": [
+          [
+            233,
+            233
+          ],
+          [
+            235,
+            235
+          ],
+          [
+            472,
+            472
+          ],
+          [
+            497,
+            497
+          ]
+        ]
+      },
+      {
+        "stage": "reloaded",
+        "repositoryCount": 2,
+        "localLabel": true,
+        "gitHubDialog": true,
+        "filter": true,
+        "branchSelection": true,
+        "geometry": [
+          [
+            233,
+            233
+          ],
+          [
+            235,
+            235
+          ],
+          [
+            472,
+            472
+          ],
+          [
+            497,
+            497
+          ]
+        ]
+      }
+    ],
+    "reloadWindow": true
+  },
+  "longTurnUI": {
+    "desktop": {
+      "editor": "1.146.0",
+      "packageSha": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
+      "artifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+      "realDesktopWebview": true,
+      "assetsMatchInstalledVSIX": true,
+      "phase": "complete",
+      "reloadWindow": true,
+      "observations": [
+        {
+          "phase": "initial",
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 298,
+            "top": 191.21875,
+            "bottom": 519.609375,
+            "height": 794
+          }
+        },
+        {
+          "phase": "reloaded",
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 297,
+            "top": 191.21875,
+            "bottom": 519.609375,
+            "height": 794
+          }
+        }
+      ],
+      "actions": 130,
+      "successfulActions": 129,
+      "uniqueReceipts": 130,
+      "teamCallBudget": 512,
+      "failedStep": 20,
+      "subsequentSuccesses": 110,
+      "answerCommitted": true,
+      "outsideCanaryAbsent": true,
+      "simulatedCalls": 131,
+      "modelCalls": 0
+    }
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1898092,
+  "vsixSha256": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+    "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "chat limit drafts a continuation without replay for TOOL_LIMIT",
+    "chat limit drafts a continuation without replay for BUDGET",
+    "chat limit drafts a continuation without replay for INFERENCE_INTERRUPTED",
+    "desktop Git discovers nested checkouts and only projects public status for in-scope repositories",
+    "desktop Git rejects arbitrary paths, swapped repositories and stale sessions before opening VS Code",
+    "desktop Git keeps discovery available without VS Code Git and never follows a linked HEAD",
+    "GitHub detection links once in a trusted editor and both controls respect explicit unlink",
+    "GitHub detection discards late login after a YED1Z account switch",
+    "GitHub editor preference follows the operator and honors explicit sign-out across windows",
+    "GitHub web verification is bounded, single-purpose and never stores or returns a token or account payload",
+    "an outstanding GitHub verification cannot restore a revoked link or operator role",
+    "private chat adapters receive only the current GitHub handle and discard it after unlinking or sharing",
+    "direct native chat keeps receipts and continues past 128 tool rounds",
+    "direct json chat keeps receipts and continues past 128 tool rounds",
+    "a repeating chat closes from receipts and never executes a final proposal, refused=false",
+    "a repeating chat closes from receipts and never executes a final proposal, refused=true",
+    "Windows Git shows repositories in the active desktop chat without requiring a registered server",
+    "GitHub login uses the granted VS Code identity and never forwards a session token or an untrusted login"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-15T09:52:39.750Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "cd3d6126b206dec5f1f8ee1c411a49780a22986ac99c595b4f8fff8e28aae3fe",
+      "style.css": "2e13c748ea696eff86fbe57617b3b0e97c1a50b5574b95bd370fbb51627fcfec",
+      "index.html": "ef07c30d3de3592a7d3a92831b807f954dbae847a5fd154a711d44a5b76e8280"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "partialOutputOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
+    "artifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
