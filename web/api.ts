@@ -19,7 +19,7 @@ export type DesktopTerminalTarget = { userId: string; path: string } & (
 
 export type DesktopTerminalRequest =
   | { action:'list' }
-  | { action:'open'; cols:number; rows:number; relativePath?:string }
+  | { action:'open'; cols:number; rows:number; relativePath?:string; reuse?:true }
   | { action:'snapshot'|'close'; sessionId:string }
   | { action:'resize'; sessionId:string; cols:number; rows:number }
   | { action:'input'; sessionId:string; data:string };

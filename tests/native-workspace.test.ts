@@ -336,7 +336,7 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   assert.equal(f.root.querySelector(dialog),null);
   assert.equal(f.root.querySelector('.desktop-current-folder code')?.textContent,path);
   f.click('#wb-activitybar [data-activity="explorer"]');
-  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  assert.ok(f.root.querySelector('#page-view .wb-folder-view'));
   assert.ok(f.root.querySelector<HTMLElement>('#native-start')!.hidden);
   f.buttonText('Apri',f.root.querySelector('#wb-context-panel')!).click();
   assert.deepEqual(api.opened,[path]);
@@ -360,7 +360,7 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   f.click('#wb-activitybar [data-activity="git"]'); await f.flush();
   assert.deepEqual(scans[1],{userId:api.state.user.id,path,conversationId:'new-local-chat-1'});
   assert.ok(f.root.querySelector('#page-view .desktop-git-details'));
-  assert.equal(f.root.querySelector('#page-view #wb-explorer-empty'),null);
+  assert.equal(f.root.querySelector('#page-view .wb-folder-view'),null);
   f.click('#wb-activitybar [data-activity="terminal"]');
   assert.equal(f.root.querySelector('#wb-context-panel .wb-terminal-sidebar-path')?.textContent,path);
   f.click('#wb-context-panel .wb-terminal-native-open');

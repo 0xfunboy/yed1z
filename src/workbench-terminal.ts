@@ -158,6 +158,7 @@ except ChildProcessError:
 `;
 
 interface LiveTerminal {
+    standby: boolean;
     session: WorkbenchTerminalSession;
     ownerId: string;
     child: ChildProcess;
@@ -290,16 +291,39 @@ export class WorkbenchTerminals {
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     }
 
-    open(user: User, serverId: string, rawBody: unknown): WorkbenchTerminalSession {
+    async open(user: User, serverId: string, rawBody: unknown): Promise<WorkbenchTerminalSession> {
+        try {
+            return this.acquire(user,serverId,rawBody);
+        } catch (error) {
+            if (!(error instanceof AppError) || !['TERMINAL_LIMIT','TERMINAL_CAPACITY'].includes(error.code)) throw error;
+            // Only retire an unused warm slot for this owner. Wait for it to
+            // exit, then recheck permissions, capacity and concurrent opens.
+            const idle = [...this.sessions.values()].find(item => item.ownerId === user.id &&
+                item.standby && item.session.status === 'running');
+            if (!idle) throw error;
+            await this.remove(user,idle.session.id);
+            return this.acquire(user,serverId,rawBody);
+        }
+    }
+
+    private acquire(user: User, serverId: string, rawBody: unknown): WorkbenchTerminalSession {
         assert(!this.closingAll, 503, 'SERVER_CLOSING', 'Il servizio è in fase di chiusura.');
         this.pruneClosed();
         const input = object(rawBody ?? {});
-        assert(Object.keys(input).every(key => ['path', 'cols', 'rows'].includes(key)),
+        assert(Object.keys(input).every(key => ['path', 'cols', 'rows'].includes(key) || key === 'reuse' && input.reuse === true),
             400, 'TERMINAL_INPUT', 'Parametri terminale non validi.');
         const requestedPath = input.path === undefined ? undefined : str(input.path, 'Cartella', 4096);
         const cols = clampCols(input.cols, 100);
         const rows = clampRows(input.rows, 30);
         const destination = this.workbench.terminalTarget(user, serverId, requestedPath);
+        // Two windows can both observe an empty list. Resolve this synchronously
+        // after authorization so they cannot create duplicate startup PTYs.
+        if (input.reuse === true) {
+            const existing = [...this.sessions.values()].findLast(item => item.ownerId === user.id &&
+                item.session.serverId === destination.serverId && item.session.cwd === destination.cwd &&
+                !item.closing && item.session.status === 'running');
+            if (existing) return { ...existing.session };
+        }
         assert(this.runningCount(user.id) < MAX_SESSIONS_PER_USER, 429, 'TERMINAL_LIMIT', `Limite di ${MAX_SESSIONS_PER_USER} terminali aperti raggiunto.`);
         assert(this.runningCount() < MAX_GLOBAL_SESSIONS, 429, 'TERMINAL_CAPACITY', 'Troppi terminali aperti sul coordinator. Chiudine uno prima di aprirne un altro.');
 
@@ -335,6 +359,7 @@ export class WorkbenchTerminals {
             updatedAt: timestamp,
         };
         const item: LiveTerminal = {
+            standby: input.reuse === true,
             session,
             ownerId: user.id,
             child,
@@ -397,6 +422,7 @@ export class WorkbenchTerminals {
         if (!item.child.stdin || item.child.stdin.destroyed) {
             throw new AppError(409, 'TERMINAL_CLOSED', 'La sessione terminale è chiusa.');
         }
+        item.standby = false;
         item.child.stdin.write(rawData, 'utf8');
     }
 
@@ -405,6 +431,7 @@ export class WorkbenchTerminals {
         const cols = clampCols(rawCols, item.session.cols);
         const rows = clampRows(rawRows, item.session.rows);
         assert(item.session.status === 'running', 409, 'TERMINAL_CLOSED', 'La sessione terminale è chiusa.');
+        item.standby = false;
         item.session.cols = cols;
         item.session.rows = rows;
         item.session.updatedAt = now();

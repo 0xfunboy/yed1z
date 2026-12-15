@@ -32,6 +32,10 @@ Per esempio, **Qwen4 35B A3B · RTX 3090** genera la risposta su **Server-Prod-G
 3. Controlla macchina e percorso nella testata. In **Esplora file** puoi vedere e cercare anche i nomi di percorsi protetti, collegamenti simbolici e file speciali. Passa sull’icona per identificarli. Il tasto destro o **Maiusc+F10** permette di copiarne il percorso assoluto o relativo. Le cartelle private di altri utenti restano visibili solo a chi ha accesso.
 4. Scrivi la richiesta e, per un’operazione sui file, apri l’attività associata alla risposta. Cerca percorso, esito ed eventuali limiti di lettura. Per una modifica guarda anche il diff e la verifica eseguita.
 
+Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condiviso, la cartella iniziale e i repository Git. Se puoi usare il terminale, YED1Z riprende la sessione nella stessa cartella o ne apre una senza inviare comandi. Puoi cominciare a lavorare mentre termina la scansione dei server più grandi.
+
+In **Esplora file** apri una cartella dalla griglia centrale o dall’albero laterale. Usa il percorso in alto per risalire di più livelli. Seleziona un file per aprirlo e chiudi la scheda per ritrovare la cartella.
+
 Sul server parti dalla radice autorizzata. Apri **Cartella della chat → Cambia cartella**, entra nella sottocartella e premi **Seleziona cartella**. Per tornare alla directory iniziale scegli **Usa la radice del server**. La scelta vale solo per questa conversazione. Se nel frattempo la destinazione è cambiata, ricarica la chat e verifica il percorso prima di ripetere la scelta.
 
 Lo storico conserva anche le conversazioni avviate prima della navigazione per server. Quelle senza una macchina associabile si ritrovano nell’archivio. Nelle API e negli strumenti di amministrazione si incontra ancora `projectId` come riferimento per dati e permessi storici. [Server e cartelle](https://yed1z.ai/control#view=manual&topic=server-folders)

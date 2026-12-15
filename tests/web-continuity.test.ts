@@ -297,6 +297,35 @@ test('upload completion remains attached to its original thread after switching 
   assert.equal(root.querySelectorAll('#attachments-preview .attachment-chip').length, 0, 'Another RC must not inherit the uploaded attachment');
 });
 
+for (const native of [false,true]) test(`${native?'VS Code':'Web'} opens an authorized new thread and preserves typed text while its catalog refresh is pending`, async t => {
+  const gate = deferred();
+  t.after(gate.resolve);
+  class NewChatApi extends FixtureApi {
+    created = false;
+    indexing = false;
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (method === 'POST' && path === '/api/conversations') this.created = true;
+      if (this.created && path === '/api/bootstrap') { this.indexing = true; await gate.promise; }
+      return super.request<T>(method, path, body);
+    }
+  }
+  const api = new NewChatApi();
+  api.native = native;
+  const { root, click, dom, app } = await setup(t, api);
+  click('#new-conversation');
+  await until(() => api.indexing, 'Creation has not returned');
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  assert.equal(dom.window.document.activeElement, input);
+  assert.equal(root.querySelector('#messages [data-message-id]'), null);
+  assert.equal(root.querySelector('[data-conversation-id="c2"]')?.getAttribute('aria-current'),'true');
+  input.value = 'Prima bozza';
+  input.dispatchEvent(new dom.window.Event('input'));
+  gate.resolve();
+  await app.refresh();
+  assert.equal(input.value,'Prima bozza');
+  assert.equal(root.querySelectorAll('.history-item[data-conversation-id="c2"]').length,1);
+});
+
 test('late creation of a conversation does not steal a newer thread selection', async t => {
   const gate = deferred(); let started = false;
   class NewChatApi extends FixtureApi {
@@ -489,6 +518,8 @@ test('a send during an older bootstrap gets a fresh index and rejects a supersed
   input.dispatchEvent(new dom.window.Event('input'));
   root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
   await until(() => !input.value, 'Send must be acknowledged independently of the old refresh');
+  assert.equal(api.prefetched, true, 'An older refresh must not delay reading the accepted transcript');
+  assert.equal(root.querySelector('[data-message-id=fresh]'),null, 'A prefetched transcript must wait for the fresh index');
   older.resolve(); await refreshing;
   await until(() => !!root.querySelector('[data-message-id=fresh]'), 'Lost the accepted turn behind a stale snapshot');
   assert.equal(api.prefetched, true);

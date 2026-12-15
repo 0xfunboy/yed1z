@@ -106,6 +106,34 @@ test('TerminalEmulator parses ANSI SGR colors, cursor moves, line erasures, scro
   dom.window.close();
 });
 
+test('parallel warm starts reuse one authorized PTY without merging manual opens, folders or owners', async t => {
+  const f = await setupTerminalServer(t);
+  const route = '/api/workbench/servers/configured%3Alocal/terminals';
+  const open = async (token: string, body: object = { reuse:true }) => {
+    const result = await f.api<WorkbenchTerminalSession>(token,route,'POST',body);
+    assert.equal(result.status,201);
+    return result.data.id;
+  };
+  assert.equal((await f.api(f.opReadOnly.token,route,'POST',{reuse:true})).status,403);
+  const [first, second] = await Promise.all([open(f.opA.token),open(f.opA.token)]);
+  assert.ok(first);
+  assert.equal(first,second);
+  const child = await open(f.opA.token,{reuse:true,path:path.join(f.workspaceRoot,'sub')});
+  const manual = await open(f.opA.token,{});
+  const other = await open(f.opB.token);
+  assert.equal(new Set([first, child, manual, other]).size,4);
+  const command = await f.api(f.opA.token,'/api/workbench/terminals/'+first+'/input','POST',{data:'pwd\n'});
+  assert.ok(command.status<300);
+  const extra = await open(f.opA.token,{});
+  const fifth = await open(f.opA.token,{});
+  const list = await f.api<{sessions:WorkbenchTerminalSession[]}>(f.opA.token,'/api/workbench/terminals');
+  assert.deepEqual(new Set(list.data.sessions.map(item=>item.id)),new Set([first,manual,extra,fifth]));
+  assert.equal((await f.api(f.opA.token,route,'POST',{})).status,429);
+  for (const id of [first,manual,extra,fifth,other]) {
+    assert.equal((await f.api(id===other ? f.opB.token : f.opA.token, '/api/workbench/terminals/'+id, 'DELETE')).status,200);
+  }
+});
+
 test('terminal API enforces operator ACLs, path boundaries, SSE owner isolation, and full local PTY lifecycle', async t => {
   const f = await setupTerminalServer(t);
   const openRoute = '/api/workbench/servers/configured%3Alocal/terminals';

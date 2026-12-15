@@ -80,5 +80,5 @@ export function releaseCandidatesPanel(doc:Document,api:Pick<ClientApi,'request'
         [[button(t('Aggiorna candidati','Refresh candidates'),()=>void load(false)),'refresh']]);
     more.hidden=true;
     root.append(heading,cards,more,status);
-    void load(false);return root;
+    return Object.assign(root,{ready:load(false)});
 }

@@ -131,8 +131,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
     const empty = t('Nessun repository trovato nella cartella selezionata.','No repositories found in the selected folder.');
     const unavailable = t('Git locale non disponibile. Riapri la chat su Questo PC.','Local Git unavailable. Reopen this chat on this computer.');
     const partial = t('Alcune cartelle sono cambiate o non sono leggibili.','Some folders changed or could not be read.');
+    let active=true, updatedAt=0;
     async function load() {
-        if (reload.disabled) return;
+        if (reload.disabled || !active) return;
         refresh.disabled = reload.disabled = true;
         feedback.textContent = '';
         result = undefined;
@@ -145,7 +146,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
                 const page = await api.desktopRepositories?.(target,cursor);
                 if (!page || page.rootPath !== target.path) throw new Error(unavailable);
                 return page;
-            },()=>tree.isConnected || status.isConnected,snapshot=>{
+            },()=>active,snapshot=>{
                 result = snapshot;
                 if (previousCount === result.entries.length && previousCount && result.nextCursor) return;
                 previousCount = result.entries.length;
@@ -155,7 +156,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
                 if (repo) select(repo);
                 else if (!result.nextCursor) details.replaceChildren(note(empty));
             },unavailable);
+            updatedAt=Date.now();
         } catch (error) {
+            if (!active) return;
             const message = error instanceof Error ? error.message : unavailable;
             tree.querySelectorAll('.wb-help').forEach(node=>node.remove());
             tree.append(el('p','wb-error',message));
@@ -165,6 +168,8 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
     filter.addEventListener('input',list);
     refresh.addEventListener('click',load);
     reload.addEventListener('click',load);
-    void load();
-    return {target,status,toolbar,tree,load};
+    const ready=load();
+    return {target,status,toolbar,tree,load,ready,
+        refreshIfStale(){ if (Date.now()-updatedAt>=60_000) void load(); },
+        dispose(){ active=false; }};
 }

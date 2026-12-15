@@ -15,6 +15,59 @@ export function renderWebMarkdown(document: Document, text: string): DocumentFra
   return renderBlocks(document, text, {web:true});
 }
 
+const streamingBlocks = new WeakMap<HTMLElement, Array<{type: string; raw: string}>>();
+const singleBlock = new Set(['paragraph', 'heading', 'blockquote', 'list', 'code', 'table', 'hr']);
+
+/** Re-lex the complete answer so later tokens can finish an earlier table,
+ * heading or link. Only rebuild the changed suffix of ordinary block markup.
+ * Reference definitions can affect any preceding block, so they bypass reuse. */
+export function updateStreamingMarkdown(body: HTMLElement, text: string): boolean {
+  const document = body.ownerDocument;
+  const content = document.createDocumentFragment();
+  const previous = streamingBlocks.get(body);
+  let current = body.firstChild;
+  let blocks: {type: string; raw: string}[] | undefined;
+  try {
+    const parsed = Lexer.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
+    const visible = parsed.filter(token => token.type !== 'space' && token.type !== 'def');
+    let skip = 0;
+    if (!Object.keys(parsed.links).length && visible.every(token => singleBlock.has(token.type))) {
+      blocks = visible.map(({type,raw})=>({type,raw}));
+      if (previous && previous.length === body.childNodes.length) {
+        while (current && skip < blocks.length && previous[skip]?.type === blocks[skip].type && previous[skip].raw === blocks[skip].raw) {
+          current = current.nextSibling;
+          skip++;
+        }
+      }
+    }
+    appendTokens(document, content, visible.slice(skip), {web:false});
+    if (!skip && !content.childElementCount) return false;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+  while (current && content.firstChild?.isEqualNode(current)) {
+    current = current.nextSibling;
+    content.firstChild.remove();
+  }
+  // A changing table may hold focus or a horizontal reading position.
+  // Delegate that transition to replaceMessagePreservingTables.
+  for (let node = current; node; node = node.nextSibling) {
+    if (node.nodeType !== 1) continue;
+    const element = node as Element;
+    if (element.classList.contains('message-table-scroll') || element.querySelector('.message-table-scroll')) return false;
+  }
+  if (blocks) streamingBlocks.set(body, blocks);
+  else streamingBlocks.delete(body);
+  while (current) {
+    const next = current.nextSibling;
+    current.remove();
+    current = next;
+  }
+  if (content.firstChild) body.append(content);
+  return true;
+}
+
 /** Use Marked only for tokenization. No provider or user text is parsed as HTML. */
 function renderBlocks(document: Document, text: string, mode: RenderMode): DocumentFragment {
   const fragment = document.createDocumentFragment();

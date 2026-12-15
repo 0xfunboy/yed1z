@@ -125,7 +125,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         }
         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal));return true;}
         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}
-        if(parts[4]==='terminals' && method==='POST') {const input=await body(req);json(res,201,context.terminals.open(user,serverId,input));return true;}
+        if(parts[4]==='terminals' && method==='POST') {const input=await body(req);json(res,201,await context.terminals.open(user,serverId,input));return true;}
     }
     return false;
 }

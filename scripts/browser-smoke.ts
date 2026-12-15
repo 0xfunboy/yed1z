@@ -553,7 +553,7 @@ try {
                     await ui.getByRole('dialog').getByText('Selected server file').waitFor();
                     await ui.keyboard.press('Escape');
                 }
-                await ui.locator('#page-view #wb-explorer-empty').waitFor();
+                await ui.locator('#page-view .wb-folder-view').waitFor();
                 assert.equal(await ui.locator('#native-start').isVisible(),false);
                 await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="conversations"]').click();
                 if (width <= 720) await ui.keyboard.press('Escape');
@@ -668,7 +668,7 @@ try {
                     const draft=ui.locator('#message-input');
                     await draft.fill('Bozza del server');
                     await ui.locator('#wb-activitybar [data-activity="explorer"]').click();
-                    await ui.locator('#page-view #wb-explorer-empty').waitFor();
+                    await ui.locator('#page-view .wb-folder-view').waitFor();
                     assert.equal(await ui.locator('#control-view').isVisible(),false);
                     const search=ui.locator('.wb-explorer-list input[type="search"]');
                     await search.fill('guide');

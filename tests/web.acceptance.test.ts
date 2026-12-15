@@ -2,7 +2,7 @@ import { shortConversationTitle } from '../src/shared/conversation-title.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, createNativeApi, createBrowserApi, type ClientApi, type HostContext } from '../web/api.ts';
-import { renderMarkdown } from '../web/markdown.ts';
+import { renderMarkdown, updateStreamingMarkdown } from '../web/markdown.ts';
 import type { Bootstrap, RunEvent, Run, Conversation, ConversationDeliveries, ModelRoute, Artifact, WorkspaceGitState } from '../src/contracts.ts';
 
 import { JSDOM, now, fixture, runFixture, FixtureApi, recordDetails, setup } from './fixtures/control-room.ts';
@@ -555,6 +555,38 @@ test('ordinary typing keeps the composer mounted and updates command approvals i
   type('');
   assert.equal(approval.disabled, false);
   assert.equal(send.disabled, true);
+});
+
+test('streamed Markdown retains completed blocks and re-evaluates late definitions and table headers', t => {
+  const dom = new JSDOM('<body><div></div></body>');
+  t.after(() => dom.window.close());
+  const document = dom.window.document;
+  const body = document.querySelector('div')!;
+  let text = 'Fonte [manuale][doc]\n\n| Modello | Capacità |';
+  const update = (delta: string) => {
+    text += delta;
+    assert.ok(updateStreamingMarkdown(body,text));
+    const expected = document.createElement('div');
+    expected.append(renderMarkdown(document,text));
+    assert.ok(expected.isEqualNode(body));
+  };
+  update('');
+  update('\n|---|---|\n| A | **Chat** |\n\nPrima');
+  const viewport = body.querySelector<HTMLElement>('.message-table-scroll')!;
+  viewport.focus();
+  update(' risposta\n\n## Verifica\n\n```ts\nconst a = 1;');
+  update('\n```\n\n**Esito**');
+  assert.equal(document.activeElement,viewport);
+  assert.equal(body.querySelector('a'),null);
+  // Updating the link above a focused table asks the outer preservation
+  // logic to handle the replacement with its focus and horizontal scroll.
+  const definition = '\n\n[doc]: https://example.org/docs';
+  assert.equal(updateStreamingMarkdown(body,text + definition),false);
+  assert.equal(document.activeElement,viewport);
+  const refs = document.createElement('div');
+  updateStreamingMarkdown(refs,'[manuale][doc]');
+  updateStreamingMarkdown(refs,'[manuale][doc]' + definition);
+  assert.equal(refs.querySelector('a')?.href,'https://example.org/docs');
 });
 
 test('streamed text preserves the active turn and completed paragraphs until metadata or status changes', async t => {

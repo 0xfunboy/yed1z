@@ -12,7 +12,7 @@ type Options = {project?: Project; language: Language;
     execution?: ProjectExecutionContext; serverLabel?: string; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
-export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options): HTMLElement {
+export function workspaceGitPanel(doc: Document, api: ClientApi, options: Options) {
     const t = (it: string,en: string) => options.language === 'en' ? en : it;
     function el<K extends keyof HTMLElementTagNameMap>(tag:K, text?: string, cls?:string) {
         const node = doc.createElement(tag);
@@ -277,6 +277,6 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
         if(s.canSync)info.append(accounts);
     }
     renderExecution();info.append(repositoryHeading(),message(t('Lettura del workspace…','Reading workspace…')));
-    void load().catch(error=>{feedback.textContent=error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.');});
-    return panel;
+    const ready = load().catch(error=>{feedback.textContent=error instanceof Error ? error.message : t('Workspace non disponibile.','Workspace unavailable.');});
+    return Object.assign(panel,{ready});
 }

@@ -48,6 +48,26 @@ async function fixture(t: test.TestContext) {
     return {request,chat,events,host,state,root,endpoint,desktopShell,get last(){return require(pty).last;}};
 }
 
+test('desktop preparation reuses a matching session and frees only untouched warm slots at capacity',async t=>{
+    const f=await fixture(t);
+    const open=async (conversationId:string,reuse=true)=>{
+        const result=await f.request('open',{reuse},{...f.chat,conversationId});
+        assert.ok(result && 'id' in result);
+        return result.id;
+    };
+    const first=await open('first'), used=f.last;
+    assert.equal(await open('first'),first);
+    await f.request('input',{sessionId:first,data:'pwd\n'});
+    await open('second');
+    const unused=f.last;
+    await open('third',false);
+    await open('fourth',false);
+    await open('fifth',false);
+    assert.ok(unused.killed);
+    assert.ok(!used.killed);
+    await assert.rejects(open('sixth'),/quattro/);
+});
+
 test('Windows shell retains the profile and Path without forwarding editor or gateway configuration',async t=>{
     const {desktopShell}=await fixture(t);
     const detected='C:\\Program Files\\PowerShell\\7\\pwsh.exe';

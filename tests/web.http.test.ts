@@ -79,7 +79,7 @@ test('activity rail follows the selected server and conversation through Explore
   };
   let chat:string|null = null;
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
-  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  activate('explorer','explorer','#page-view .wb-folder-view');
   activate('git','workspace','#page-view #wb-git-empty');
   activate('conversations','home','#home-new-conversation');
   f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
@@ -88,13 +88,13 @@ test('activity rail follows the selected server and conversation through Explore
   const draft = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   draft.value = 'Bozza da conservare';
   draft.dispatchEvent(new f.dom.window.Event('input'));
-  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  activate('explorer','explorer','#page-view .wb-folder-view');
   activate('git','workspace','#page-view .workspace-git');
   activate('terminal','terminal','#page-view .wb-terminal-page');
   activate('git','workspace','#page-view .workspace-git');
-  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  activate('explorer','explorer','#page-view .wb-folder-view');
   await f.client.refresh();
-  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  assert.ok(f.root.querySelector('#page-view .wb-folder-view'));
   activate('conversations','control','#control-view #message-input');
   assert.equal(f.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,'Bozza da conservare');
 });
@@ -754,6 +754,10 @@ test('server Explorer creates entries, pauses conversation creation during previ
   // Select the server on Home and inspect #project-select right-click & Shift+F10 menu
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
   await eventually(() => !f.root.querySelector<HTMLButtonElement>('#project-select')!.disabled, 'Server trigger did not activate');
+  const liveTerminals = () => f.app.terminals.list(f.identity.user);
+  await eventually(() => liveTerminals().some(session => session.cwd === rootPath && session.status === 'running'), 'Root terminal did not start during server selection');
+  assert.equal(liveTerminals().length, 1);
+  const rootSession = liveTerminals()[0]!;
 
   const trigger = f.root.querySelector<HTMLButtonElement>('#project-select')!;
   trigger.dispatchEvent(new f.dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80 }));
@@ -806,7 +810,7 @@ test('server Explorer creates entries, pauses conversation creation during previ
   assert.equal((await stat(path.join(rootPath,'created.txt'))).size, 0);
   findButton('created.txt', explorer)!.click();
   assert.ok(f.root.querySelector<HTMLElement>('#native-start')!.hidden);
-  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  assert.ok(f.root.querySelector('#page-view .wb-folder-view'));
   const newConversation = () => f.root.querySelector<HTMLButtonElement>('#new-conversation')!;
   await eventually(() => newConversation().disabled, 'Sidebar can still open a conversation during a file preview');
   newConversation().click();
@@ -838,11 +842,19 @@ test('server Explorer creates entries, pauses conversation creation during previ
   f.button('Riconnetti', f.root.querySelector('#page-view .wb-terminal-page')!).click();
   await eventually(() => screen.textContent!.includes('PTY-verified'), 'Reconnect did not restore the full terminal snapshot');
 
-  // Close terminal cleanly before test cleanup
+  // Return to the warmed session, then close each PTY independently.
   const sessions = f.root.querySelector<HTMLDetailsElement>('#page-view .wb-terminal-sessions')!;
+  assert.equal(liveTerminals().length, 2);
+  const child = liveTerminals().find(item => item.cwd === path.join(rootPath, 'existing-dir'))!;
   sessions.open = true;
+  sessions.querySelector<HTMLButtonElement>(`[data-terminal-session="${rootSession.id}"]`)!.click();
+  await eventually(() => f.root.querySelector('#page-view .wb-terminal-cwd')?.textContent === rootPath, 'Warmed terminal could not be selected');
+  sessions.open = true;
+  sessions.querySelector<HTMLButtonElement>(`[data-terminal-control="close:${child.id}"]`)!.click();
+  await eventually(() => liveTerminals().length === 1 && sessions.querySelectorAll('[data-terminal-session]').length === 1, 'Subdirectory terminal did not close');
+  assert.equal(liveTerminals()[0]!.id, rootSession.id);
   f.button('Chiudi sessione', sessions).click();
-  await eventually(() => f.app.terminals.list(f.identity.user).length === 0, 'Terminal did not close');
+  await eventually(() => liveTerminals().length === 0, 'Root terminal did not close');
 });
 
 test('non-operator user cannot access server terminal UI or terminal quick action', async t => {

@@ -40,6 +40,7 @@ export interface TerminalController {
   handleEvent(event: RunEvent): void;
   syncVisible(visible: boolean, server?: WorkbenchServer, canOpen?: boolean, activePath?: string): void;
   refreshList(): Promise<void>;
+  prepare(): Promise<void>;
   resetUser(): void;
   dispose(): void;
 }
@@ -91,6 +92,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   let activeCanOpen = false;
   let activeServerPath: string | undefined;
   let listRevision = 0;
+  let listing: { revision: number; prepare: boolean; done: Promise<void> } | undefined;
   let selectionRevision = 0;
   let openingRevision: number | undefined;
   let sidebarContainer: HTMLElement | undefined;
@@ -630,9 +632,20 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
   }
 
-  async function refreshList(): Promise<void> {
+  function refreshList(prepare = false): Promise<void> {
+    if (listing?.revision === listRevision) {
+      listing.prepare ||= prepare;
+      return listing.done;
+    }
+    const task = {revision: ++listRevision, prepare, done: Promise.resolve()};
+    listing = task;
+    task.done = readList(task).finally(() => { if (listing === task) listing = undefined; });
+    return task.done;
+  }
+
+  async function readList(task: {revision: number; prepare: boolean}): Promise<void> {
     if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
-    const request = ++listRevision;
+    const request = task.revision;
     try {
       const result = activeDesktop
         ? await api.desktopPty!<{ sessions: WorkbenchTerminalSession[] }>(activeDesktop,{action:'list'})
@@ -649,7 +662,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       }
       // Only resume the exact selected starting directory. Child folders require
       // explicit selection through their tab or "Open terminal here".
-      if (!activeEntry()) {
+      if (!activeEntry() || task.prepare && activeEntry()?.session.status === 'closed') {
         const match = result.sessions.findLast(item => item.status === 'running' &&
           item.serverId === activeServer?.id && item.cwd === activeServerPath);
         bind(match?.id ?? '');
@@ -657,6 +670,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       viewError = '';
       scheduleRender();
       if (activeId) await syncSnapshot(activeId);
+      else if (task.prepare) await openSession(activeServer.id, activeServerPath, undefined, undefined, true);
     } catch (reason) {
       if (disposed || request !== listRevision) return;
       viewError = reason instanceof Error ? reason.message : String(reason);
@@ -665,11 +679,11 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     }
   }
 
-  async function openSession(serverId: string, path = activeServerPath, _serverLabel?: string, relativePath?: string): Promise<void> {
+  async function openSession(serverId: string, path = activeServerPath, _serverLabel?: string, relativePath?: string, prepare = false): Promise<void> {
     if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
     sessionsMenu.open = false;
     viewError = '';
-    openTerminalView();
+    if (!prepare) openTerminalView();
     if (!inContext(serverId, path)) return;
     ++listRevision;
     bind('');
@@ -678,9 +692,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     openingRevision = selection;
     const { cols, rows } = measureGrid();
     try {
+      const reuse = prepare ? {reuse:true as const} : {};
       const created = activeDesktop
-        ? await api.desktopPty!<WorkbenchTerminalSession>(activeDesktop,{action:'open',relativePath,cols,rows})
-        : await api.request<WorkbenchTerminalSession>('POST', `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {path,cols,rows});
+        ? await api.desktopPty!<WorkbenchTerminalSession>(activeDesktop,{action:'open',relativePath,cols,rows,...reuse})
+        : await api.request<WorkbenchTerminalSession>('POST', `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, {path,cols,rows,...reuse});
       if (disposed || selection !== selectionRevision) return;
       const expected = activeDesktop && relativePath && relativePath !== '.'
         ? [path.replace(/[\\/]$/, ''),...relativePath.split('/')].join(/^[A-Za-z]:\\/.test(path) ? '\\' : '/') : path;
@@ -691,7 +706,10 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       bind(created.id);
       scheduleRender();
       await syncSnapshot(created.id);
-      if (visible && activeId === created.id) ime.focus({ preventScroll: true });
+      if (visible && activeId === created.id) {
+        scheduleResize();
+        if (!prepare) ime.focus({ preventScroll: true });
+      }
     } catch (reason) {
       if (disposed || selection !== selectionRevision) return;
       viewError = reason instanceof Error ? reason.message : String(reason);
@@ -795,6 +813,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     closeSession,
     handleEvent(event) { if (!activeDesktop) handleEvent(event); },
     syncVisible(isVisible, server, canOpen = false, activePath) {
+      const wasVisible = visible, previous = selectionRevision;
       if (visible && !isVisible) {
         ++selectionRevision;
         ++listRevision;
@@ -804,14 +823,15 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       }
       visible = isVisible;
       setContext(server, canOpen, activePath);
-      if (visible && activeCanOpen) {
+      if (visible && activeCanOpen && (!wasVisible || previous !== selectionRevision)) {
         if (activeEntry()) void syncSnapshot(activeId);
         else void refreshList();
         scheduleResize();
       }
-      scheduleRender();
+      if (visible || wasVisible || sidebarContainer?.isConnected) scheduleRender();
     },
     refreshList,
+    prepare: () => refreshList(true),
     resetUser() {
       ++listRevision;
       sessions.clear();

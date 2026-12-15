@@ -26,6 +26,7 @@ interface Target {
     userId: string; path: string; choiceId?: string; conversationId?: string;
 }
 interface Session {
+    standby: boolean;
     endpoint: string;
     target: Target;
     session: WorkbenchTerminalSession;
@@ -175,17 +176,21 @@ export class DesktopTerminals {
         },IDLE_TIMEOUT).unref();
     }
 
-    private open(endpoint: string, target: Target, cwd: string, cols: number, rows: number) {
+    private open(endpoint: string, target: Target, cwd: string, cols: number, rows: number, standby: boolean) {
         const records = [...this.sessions.values()];
-        if (records.filter(item => item.session.status === 'running').length >= MAX_RUNNING)
-            throw new Error('Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.');
+        if (records.filter(item => item.session.status === 'running').length >= MAX_RUNNING) {
+            const idle = records.find(item => item.standby && item.endpoint===endpoint &&
+                item.target.userId===target.userId && item.session.status==='running');
+            if (!idle) throw new Error('Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.');
+            this.drop(idle);
+        }
         const closed = records.filter(item => item.session.status === 'closed');
         if (closed.length >= MAX_RUNNING) this.drop(closed[0]);
         const pty = launch(cwd,cols,rows);
         const now = new Date().toISOString();
         const session: WorkbenchTerminalSession = {id:'desktop-'+randomUUID(), serverId:'desktop', serverLabel:hostname(),
             kind:'local',cwd,cols,rows,status:'running',createdAt:now,updatedAt:now};
-        const item: Session = {session,endpoint,target,process:pty,checkedAt:Date.now(),buffer:'',pending:'',seq:0,listeners:[]};
+        const item: Session = {standby,session,endpoint,target,process:pty,checkedAt:Date.now(),buffer:'',pending:'',seq:0,listeners:[]};
         this.sessions.set(session.id,item);
         this.idle(item);
         item.listeners.push(pty.onData(data => {
@@ -241,7 +246,12 @@ export class DesktopTerminals {
         if (action === 'open') {
             const cwd = await childDirectory(await authorize(),message.relativePath);
             check();
-            return this.open(endpoint,target,cwd,size(message.cols,10,400,100),size(message.rows,4,200,30));
+            if (message.reuse === true) {
+                const running = [...this.sessions.values()].findLast(item => matches(item) &&
+                    item.session.status === 'running' && item.session.cwd === cwd);
+                if (running) return {...running.session};
+            }
+            return this.open(endpoint,target,cwd,size(message.cols,10,400,100),size(message.rows,4,200,30),message.reuse===true);
         }
         const item = typeof message.sessionId === 'string' && this.sessions.get(message.sessionId);
         if (!item || !matches(item)) throw new Error('Sessione terminale non disponibile per questa cartella.');
@@ -260,12 +270,14 @@ export class DesktopTerminals {
         if (action === 'input') {
             if (typeof message.data !== 'string' || !message.data || Buffer.byteLength(message.data)>16384)
                 throw new Error('Input terminale non valido o troppo grande.');
+            item.standby=false;
             item.process.write(message.data);
             this.idle(item);
             return;
         }
         if (action === 'resize') {
             const cols = size(message.cols,10,400,item.session.cols), rows = size(message.rows,4,200,item.session.rows);
+            item.standby=false;
             item.process.resize(cols,rows);
             Object.assign(item.session,{cols,rows,updatedAt:new Date().toISOString()});
             this.idle(item);

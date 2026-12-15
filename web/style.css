@@ -5492,3 +5492,25 @@ button.activity-compact-model:hover { color:var(--text); }
   :root[data-theme] .messages { --turn-block: 10px; --turn-inline: 10px; --turn-step: 9px; }
   :root[data-theme] .messages > .message.user { width: calc(100% - 12px); }
 }
+
+/* Server transitions leave navigation available while the new panes load. */
+.workbench-loading {
+  position: fixed;
+  inset-block-start: 16%;
+  inset-inline: 0;
+  margin-inline: auto;
+  z-index: 110;
+  width: fit-content;
+  max-width: min(90vw, 32rem);
+  min-height: 0;
+  grid-auto-flow: column;
+  align-items: center;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 22%);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.workbench-loading[role="status"]::before { width: 18px; height: 18px; }

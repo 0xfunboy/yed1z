@@ -9,7 +9,7 @@ import { chatResumeNeedsBudget } from '../../src/shared/chat-resume.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { renderMarkdown, renderWebMarkdown } from '../markdown.ts';
+import { renderMarkdown, renderWebMarkdown, updateStreamingMarkdown } from '../markdown.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../src/shared/provider-status.ts';
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
@@ -53,21 +53,7 @@ export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage
       message.attachmentIds?.length || message.text.includes('![') ||
       message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL) return false;
   const body = article.querySelector<HTMLElement>(':scope > .message-body');
-  if (!body || body.querySelector('.message-table-scroll')) return false;
-  const content = renderMarkdown(article.ownerDocument, message.text);
-  if (!content.childElementCount || content.querySelector('.message-table-scroll')) return false;
-  let current = body.firstChild;
-  while (current && content.firstChild?.isEqualNode(current)) {
-    current = current.nextSibling;
-    content.firstChild.remove();
-  }
-  while (current) {
-    const next = current.nextSibling;
-    current.remove();
-    current = next;
-  }
-  if (content.firstChild) body.append(content);
-  return true;
+  return !!body && updateStreamingMarkdown(body, message.text);
 }
 
 function incompleteGeneration(code?:string): boolean {
