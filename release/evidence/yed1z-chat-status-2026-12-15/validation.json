@@ -231,7 +231,8 @@
       "status-reopened-360.png": "835a5c1af24d4fe5b9766b57090dfc52d5e461593b6c691c0255fb6428a857b3",
       "status-reopened-1366.png": "f22b872f0d67412df7a303ec24b2ef5a5db2bc02f5fb129fea1e9a65bfc69316"
     },
-    "ok": true
+    "ok": true,
+    "verifiedAfterDeployment": true
   },
   "attachmentEditing": {
     "scope": "Isolated coordinator and Chromium on loopback. Real file picker, HTTP, SQLite and chat coordinator. Inference uses deterministic synthetic responses.",
@@ -270,7 +271,8 @@
         "historyRevision": 2,
         "pageErrors": 0
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -682,5 +684,170 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "1086d2e7f052f74d33bb9c5d7f474ac8a2f9fb47",
+    "observedAt": "2026-12-15T10:19:54+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49516654298"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 152444952048,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 152444952808,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 152444952941,
+      "status": "queued",
+      "conclusion": null
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-15T10:16:41+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "publicHealthDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "apiHealthDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "inferenceHealthDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "6c784f6ebd24ac783953fdd0cbf385807f482aa39c79bdfabe276523f635b0e8",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-15T10:19:54+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-15T10:16:42+00:00",
+    "vsixSha256": "d1a74f43937f945eb671df5818f9571da0f1fc5052232da8c18a265cc0e479cd",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/1086d2e7f052f74d33bb9c5d7f474ac8a2f9fb47/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "d1a74f43937f945eb671df5818f9571da0f1fc5052232da8c18a265cc0e479cd",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 131,
+    "observations": [
+      {
+        "phase": "initial",
+        "statusVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "statusVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      }
+    ],
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

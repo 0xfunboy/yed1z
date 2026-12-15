@@ -8,6 +8,10 @@ Il comando `/status` apre le quote comunicate dai provider accessibili, le code 
 
 La matita consente di aggiungere o rimuovere allegati e reinviare anche a testo invariato. La bozza resta separata. In Passaggi, «Mostra output completo» e «Nascondi output completo» alternano anteprima e testo registrato quando esiste altro testo disponibile. Il tema scuro usa un fondo antracite con pannelli più chiari.
 
+Il runtime `76fa1eb20346` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In VS Code su Linux ho verificato il comando /status e l’output del passo 130 prima e dopo il ricaricamento. Ho provato la modifica degli allegati nel pannello e il reinvio a 1366 e 360 pixel in Chromium. Le prove usano dati e risposte simulate, senza consumare quote di produzione.
+
 **15 dicembre 2026 · Git sul PC e continuità delle chat**
 
 Il candidato `c6f1c4b86323` dai sorgenti `697c2a715551` ha superato 1788 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-git-continuity-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
