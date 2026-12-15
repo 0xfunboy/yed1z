@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Continuità del lavoro locale](evidence/yed1z-tool-continuity-2026-12-16/validation.json) | Generazioni troncate, consultazioni e salvataggio di asset dal modello in chat. |
 | [Multimediali locali](evidence/yed1z-local-media-2026-12-15/validation.json) | Generazione in chat, catalogo dei modelli, coda e salvataggio in VS Code. |
 | [Git e immagini in Esplora file](evidence/yed1z-git-preview-2026-12-15/validation.json) | Caricamento, attesa del modello e Git senza chat su web e VS Code. |
 | [Caricamento del server ed Esplora file](evidence/yed1z-workbench-2026-12-15/validation.json) | Conversazioni, griglia, Git e terminale su web e VS Code. |

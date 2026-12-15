@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**16 dicembre 2026 · Continuità dei lavori locali e strumenti per la chat**
+
+Il candidato `dc0eb57524bd` dai sorgenti `e074abd625a7` ha superato 1938 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-continuity-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La chat recupera le proposte troncate e consente di consultare altri modelli ed esportare file generati. Consulta la [guida alle chiamate e alla ripresa](docs/TOOL-CALLING.md).
+
 **15 dicembre 2026 · Asset di gioco e catalogo modelli nella chat**
 
 Il candidato `c9d0079c5289` dai sorgenti `bd2e2c19126c` ha superato 1898 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-media-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 **Multimediali locali** si trova nel selettore della chat. Il coordinatore espone ai modelli il catalogo autorizzato e coordina la coda con Dual Strix. Per le prove su hardware, i limiti e le istruzioni di ripristino consulta il [rapporto multimediale](docs/MEDIA-LOCALE.md).
 
-Il runtime `c9d0079c5289` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `c9d0079c5289` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In Chromium a 1366 e 360 pixel e in VS Code su Linux ho verificato il caricamento su sfondo opaco, l’apertura di Git prima della chat e la visualizzazione di immagini. Il test di VS Code ha aperto sia un server configurato sia Questo PC con cartelle temporanee. Le prove della chat hanno usato un coordinatore isolato con modelli simulati.
 

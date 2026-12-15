@@ -5330,7 +5330,12 @@ async function streamOllama(request2) {
   signal.throwIfAborted();
   const finishReason = typeof terminal.done_reason === "string" ? terminal.done_reason : "stop";
   if (["error", "failed", "cancelled", "canceled", "timeout", "aborted", "incomplete"].includes(finishReason) || calls.length && !["stop", "tool_calls"].includes(finishReason)) {
-    throw new AdapterError("Ollama did not complete the response. No partial tool call will be executed.");
+    throw new AdapterError(
+      "Ollama did not complete the response. No partial tool call will be executed.",
+      response.status,
+      quota,
+      ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS"].includes(finishReason) ? "tool_output_limit" : void 0
+    );
   }
   const metrics = baseMetrics(started, first, request2.model);
   const inputTokens = integer(terminal.prompt_eval_count), outputTokens = integer(terminal.eval_count), cachedInputTokens = integer(terminal.prompt_eval_cached_count);
@@ -5545,6 +5550,8 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
 }
 
 // src/adapters/vendor/providers/claude.ts
+var ClaudeToolOutputLimit = class extends Error {
+};
 var object3 = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
 var text = (value2) => typeof value2 === "string" ? value2 : "";
 var count3 = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 ? Number(value2) : 0;
@@ -5616,14 +5623,16 @@ async function claudeStream(events, onText, onReasoningActivity, onProgress) {
       if (delta.type === "signature_delta") block.signature = text(block.signature) + text(delta.signature);
       if (delta.type === "input_json_delta") inputs.set(index, (inputs.get(index) ?? "") + text(delta.partial_json));
     } else if (value2.type === "content_block_stop") {
-      const index = Number(value2.index), input = inputs.get(index), block = blocks.get(index);
+      const index = Number(value2.index);
       if (!open6.delete(index)) throw new Error("Claude ha chiuso un blocco non aperto.");
-      if (block && input !== void 0) block.input = JSON.parse(input);
     } else if (value2.type === "message_delta") {
       response = { ...response, ...object3(value2.delta) };
       usage3 = { ...usage3, ...object3(value2.usage) };
     } else if (value2.type === "message_stop") {
+      if (response.stop_reason === "max_tokens" && [...blocks.values()].some((block) => block.type === "tool_use"))
+        throw new ClaudeToolOutputLimit();
       if (open6.size) throw new Error("Claude ha terminato la risposta con blocchi incompleti.");
+      for (const [index, input] of inputs) blocks.get(index).input = JSON.parse(input);
       return { ...response, usage: usage3, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
     }
   }
@@ -5635,6 +5644,7 @@ function claudeResult(value2, request2, url2, streamed = false) {
   const blocks = result2.content.map(object3);
   if (!streamed && blocks.some((block) => block.type === "thinking" || block.type === "redacted_thinking")) request2.onReasoningActivity?.();
   const answer = blocks.filter((block) => block.type === "text").map((block) => text(block.text)).join("");
+  if (result2.stop_reason === "max_tokens" && blocks.some((block) => block.type === "tool_use")) throw new ClaudeToolOutputLimit();
   const toolCalls = blocks.filter((block) => block.type === "tool_use").map((block) => {
     if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== "object" || Array.isArray(block.input))
       throw new Error("Claude ha restituito una chiamata incompleta.");
@@ -5758,6 +5768,7 @@ function createHttpCompleter(options = {}) {
       } catch (error) {
         if (request2.signal.aborted) throw request2.signal.reason ?? new DOMException("Cancelled.", "AbortError");
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? "The model request timed out waiting for further activity." : "The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
+        if (error instanceof ClaudeToolOutputLimit) throw new HttpProviderError("Claude reached the tool call output limit.", { ...details, code: "tool_output_limit" });
         if (error instanceof IncompleteStreamError) throw new HttpProviderError(safeError2(error.message, request2), { ...details, code: "incomplete_stream" });
         const known = error instanceof HttpProviderError ? error : void 0;
         const message = error instanceof Error ? error.message : "The model request failed.";
@@ -6073,7 +6084,7 @@ function checkedCalls(calls, finishReason) {
     throw new HttpProviderError("The provider failed to complete the response.");
   }
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
-  if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
+  if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.", { code: finishReason === "incomplete" ? void 0 : "tool_output_limit" });
   const ids = /* @__PURE__ */ new Set();
   return calls.map((call3) => {
     if (!call3.name || call3.name.length > 256) throw new HttpProviderError("The provider returned a tool call without a valid function name.");
@@ -6294,6 +6305,8 @@ function responsesJson(value2, request2, url2, streamed = "", progress = respons
   if (status2 !== "incomplete" && output2.some((item) => item.status && item.status !== "completed")) {
     throw new HttpProviderError("The Responses API returned an unfinished output item.");
   }
+  if (status2 === "incomplete" && output2.some((item) => item.type === "function_call"))
+    throw new HttpProviderError("The provider reached the tool call output limit.", { code: "tool_output_limit" });
   const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => {
     const args = chatArguments(item.arguments);
     if (!args?.trim()) throw new HttpProviderError("The Responses API returned a function call without arguments.");
@@ -8219,119 +8232,13 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
   };
 }
 
-// src/execution/types.ts
-function isWorkspaceMutation(kind) {
-  return [
-    "prepare",
-    "create-directory",
-    "write",
-    "command",
-    "process",
-    "verify",
-    "deploy",
-    "git-sync",
-    "trash-workbench-entry",
-    "restart-service",
-    "worktree-prepare",
-    "worktree-promote",
-    "worktree-remove",
-    "worktree-candidate",
-    "worktree-prepare-writer",
-    "worktree-capture-writer",
-    "worktree-integrate-writer"
-  ].includes(kind);
-}
-function isInfrastructureOperation(operation) {
-  return operation.kind === "inspect-infrastructure" || operation.kind === "restart-service";
-}
-function validOperationId(value2) {
-  return typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,120}$/u.test(value2);
-}
+// src/media/files.ts
+var MiB = 1024 ** 2;
 
-// src/execution/infrastructure-policy.ts
-import { createHash as createHash4 } from "node:crypto";
-var infrastructureReads = [
-  "system_info",
-  "disk_usage",
-  "process_list",
-  "network_status",
-  "container_status",
-  "service_status",
-  "service_logs",
-  "rpc_health",
-  "infra_read_file"
-];
-var serviceUnit = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,117}\.service$/u;
-var alias = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
-function check(condition) {
-  if (!condition) throw Object.assign(new Error("Configurazione o richiesta di infrastruttura non autorizzata."), { code: "INFRA_POLICY", effectDispatched: false });
-}
-function fields(value2, allowed) {
-  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
-  check(Object.keys(value2).every((key2) => allowed.includes(key2)));
-}
-function entries2(value2) {
-  if (value2 === void 0) return [];
-  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
-  const list = Object.entries(value2);
-  check(list.length <= 64 && list.every(([key2]) => alias.test(key2) && !Object.hasOwn(Object.prototype, key2)));
-  return list;
-}
-function validateInfrastructurePolicy(policy) {
-  fields(policy, ["readers", "services", "rpc", "files"]);
-  for (const [, reads] of entries2(policy.readers))
-    check(Array.isArray(reads) && reads.length <= infrastructureReads.length && reads.every((read2) => infrastructureReads.includes(read2)));
-  const units = /* @__PURE__ */ new Set();
-  for (const [, service] of entries2(policy.services)) {
-    fields(service, ["unit", "user", "restart", "automatic"]);
-    check(typeof service.unit === "string" && serviceUnit.test(service.unit) && !service.unit.includes("..") && !service.unit.includes("@."));
-    for (const flag of [service.user, service.restart, service.automatic]) check(flag === void 0 || typeof flag === "boolean");
-    check(!service.automatic || service.restart === true);
-    const id2 = String(!!service.user) + "/" + service.unit;
-    check(!units.has(id2));
-    units.add(id2);
-  }
-  for (const [, endpoint5] of entries2(policy.rpc)) {
-    fields(endpoint5, ["port", "chainId"]);
-    check(Number.isInteger(endpoint5.port) && endpoint5.port > 0 && endpoint5.port <= 65535);
-    check(endpoint5.chainId === void 0 || Number.isSafeInteger(endpoint5.chainId) && endpoint5.chainId > 0);
-  }
-  for (const [, file] of entries2(policy.files)) {
-    fields(file, ["path", "sha256"]);
-    check(typeof file.sha256 === "string" && /^[a-f0-9]{64}$/u.test(file.sha256));
-    check(typeof file.path === "string" && file.path.length <= 1024 && /^\/(?:etc|srv|opt|mnt|var\/lib|usr\/local\/etc|home)\/[A-Za-z0-9_.\/-]+$/u.test(file.path) && file.path.split("/").slice(1).every((segment) => alias.test(segment) && !/(?:secret|token|password|credential|shadow|passwd|private|keytab|\.key$|\.pem$)/iu.test(segment)));
-  }
-}
-function infrastructurePolicyDigest(policy) {
-  if (policy === void 0) return "";
-  validateInfrastructurePolicy(policy);
-  return createHash4("sha256").update(JSON.stringify(policy, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((key2) => [key2, v[key2]])) : v)).digest("hex");
-}
-function resourceNames(policy, tool) {
-  switch (tool) {
-    case "service_restart":
-      return entries2(policy.services).filter(([, s]) => s.restart === true).map(([name]) => name);
-    case "service_status":
-    case "service_logs":
-      return Object.keys(policy.services ?? {});
-    case "rpc_health":
-      return Object.keys(policy.rpc ?? {});
-    case "infra_read_file":
-      return Object.keys(policy.files ?? {});
-    default:
-      return void 0;
-  }
-}
-function requireInfrastructureOperation(operation, policy) {
-  check(policy);
-  validateInfrastructurePolicy(policy);
-  const restart = operation.kind === "restart-service";
-  fields(operation, restart ? ["kind", "resource"] : ["kind", "tool", "resource"]);
-  check(restart || operation.kind === "inspect-infrastructure" && infrastructureReads.includes(operation.tool));
-  const resources = resourceNames(policy, restart ? "service_restart" : operation.tool);
-  check(resources ? typeof operation.resource === "string" && resources.includes(operation.resource) : operation.resource === void 0);
-  return policy;
-}
+// src/execution/workbench-fs.ts
+import path9 from "node:path";
+import os2 from "node:os";
+import { lstat as lstat5, mkdir as mkdir3, opendir, readFile as readFile3, realpath as realpath8, rename, rmdir } from "node:fs/promises";
 
 // src/execution/workspace.ts
 import path8 from "node:path";
@@ -8342,13 +8249,13 @@ var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
 
 // src/execution/workspace.ts
 import { constants as constants4 } from "node:fs";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { lstat as lstat4, mkdir as mkdir2, open as open2, readdir as readdir2, readlink, realpath as realpath7 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
 var WORKTREE_DIRECTORY = "yed1z-worktrees";
 var WORKBENCH_TRASH = ".yed1z-trash";
 var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash5("sha256").update(value2).digest("hex");
+var sha256 = (value2) => createHash4("sha256").update(value2).digest("hex");
 function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
@@ -8489,7 +8396,7 @@ var Workspace = class {
 };
 async function workspaceDigest(workspace, files, options = {}) {
   const exclude = options.exclude ?? protectedPath;
-  const manifest = createHash5("sha256");
+  const manifest = createHash4("sha256");
   let entries3 = 0;
   let bytes = 0;
   async function visit(directory, depth) {
@@ -8520,7 +8427,7 @@ async function workspaceDigest(workspace, files, options = {}) {
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content = createHash5("sha256");
+        const content = createHash4("sha256");
         const preview3 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
@@ -8546,97 +8453,7 @@ async function workspaceDigest(workspace, files, options = {}) {
   return manifest.digest("hex");
 }
 
-// src/execution/code-intelligence.ts
-var inSource = import.meta.url.endsWith(".ts");
-var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
-
-// src/execution/write-patch.ts
-function changedRanges(old, next) {
-  const positions = (lines2) => {
-    const unique = /* @__PURE__ */ new Map();
-    for (let i = 0; i < lines2.length; i++) unique.set(lines2[i], unique.has(lines2[i]) ? -1 : i);
-    return unique;
-  };
-  const previous = positions(old), current = positions(next);
-  const anchors = [], tails = [];
-  for (const [line, from] of previous) {
-    const to = current.get(line);
-    if (from < 0 || to === void 0 || to < 0) continue;
-    let low = 0, high = tails.length;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (anchors[tails[middle]].to < to) low = middle + 1;
-      else high = middle;
-    }
-    anchors.push({ from, to, parent: tails[low - 1] ?? -1 });
-    tails[low] = anchors.length - 1;
-  }
-  const ordered = [];
-  for (let index = tails.at(-1) ?? -1; index >= 0; index = anchors[index].parent) ordered.push(anchors[index]);
-  ordered.reverse();
-  const changes = [];
-  let left = 0, right = 0;
-  for (const { from, to } of [...ordered, { from: old.length, to: next.length }]) {
-    let oldEnd = from, newEnd = to;
-    while (left < oldEnd && right < newEnd && old[left] === next[right]) {
-      left++;
-      right++;
-    }
-    while (left < oldEnd && right < newEnd && old[oldEnd - 1] === next[newEnd - 1]) {
-      oldEnd--;
-      newEnd--;
-    }
-    if (left < oldEnd || right < newEnd) changes.push({ oldStart: left, oldEnd, newStart: right, newEnd });
-    left = from + 1;
-    right = to + 1;
-  }
-  return changes;
-}
-function writePatch(path24, before, after) {
-  const lines2 = (text3) => text3.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  const old = lines2(before ?? ""), next = lines2(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path24) ? JSON.stringify(prefix + path24) : prefix + path24;
-  let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
-+++ ${after === void 0 ? "/dev/null" : name("b/")}
-`;
-  let truncated = false;
-  const append2 = (value2) => {
-    if (patch.length + value2.length > 16384) truncated = true;
-    else patch += value2;
-  };
-  const add = (prefix, rows, start, end) => {
-    for (let i = start; i < end && !truncated; i++) {
-      const line = rows[i];
-      append2(prefix + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n"));
-    }
-  };
-  const range = (start, end) => `${start === end ? start : start + 1},${end - start}`;
-  for (let i = 0; i < changes.length && !truncated; ) {
-    const first = changes[i];
-    let stop = i + 1;
-    while (stop < changes.length && changes[stop].oldStart - changes[stop - 1].oldEnd <= 6) stop++;
-    const last = changes[stop - 1];
-    const oldStart = Math.max(0, first.oldStart - 3), newStart = Math.max(0, first.newStart - 3);
-    const oldEnd = Math.min(old.length, last.oldEnd + 3), newEnd = Math.min(next.length, last.newEnd + 3);
-    append2(`@@ -${range(oldStart, oldEnd)} +${range(newStart, newEnd)} @@
-`);
-    let cursor = oldStart;
-    for (; i < stop; i++) {
-      const change = changes[i];
-      add(" ", old, cursor, change.oldStart);
-      add("-", old, change.oldStart, change.oldEnd);
-      add("+", next, change.newStart, change.newEnd);
-      cursor = change.oldEnd;
-    }
-    add(" ", old, cursor, oldEnd);
-  }
-  return { text: patch, truncated, path: path24 };
-}
-
 // src/execution/workbench-fs.ts
-import path9 from "node:path";
-import os2 from "node:os";
-import { lstat as lstat5, mkdir as mkdir3, opendir, readFile as readFile3, realpath as realpath8, rename, rmdir } from "node:fs/promises";
 async function machineFingerprint() {
   const value2 = (await readFile3("/etc/machine-id", "utf8")).trim();
   assert(/^[a-f0-9]{32}$/iu.test(value2), 503, "MACHINE_IDENTITY", "Identit\xE0 fisica del server non disponibile.");
@@ -8937,6 +8754,233 @@ async function readWorkbench(request2) {
   return { ok: true, output: JSON.stringify(data), data, evidence: [{ kind: operation.kind, targetId: request2.target.id, workspace: request2.workspace || ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 
+// src/execution/workspace-scope.ts
+import path10 from "node:path";
+import { realpath as realpath9 } from "node:fs/promises";
+function boundedWritePath(operation) {
+  if (operation?.kind !== "write" && operation?.kind !== "create-directory" || operation.boundedPath !== true) return;
+  const value2 = relativePath(operation.path);
+  assert(
+    path10.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
+    403,
+    "WORKSPACE_PATH",
+    "Scegli un file o una sottocartella nel workspace autorizzato."
+  );
+  return value2;
+}
+async function assertNarrowWorkspace(target, workspace, operation) {
+  if (target.workspaceSubdirectoriesOnly !== true) return;
+  const leaf2 = boundedWritePath(operation);
+  const resource = await canonicalWorkspaceResource(target, leaf2 ? path10.posix.join(workspace ?? ".", leaf2) : workspace);
+  const root = target.kind === "local" ? await realpath9(target.workspaceRoot) : path10.posix.normalize(target.workspaceRoot);
+  assert(resource.path !== root && resource.path.startsWith(root === "/" ? "/" : root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
+  if (target.runnerStateDirectory) {
+    const protectedPath2 = target.kind === "local" ? await realpath9(target.runnerStateDirectory).catch(() => path10.resolve(target.runnerStateDirectory)) : path10.posix.normalize(target.runnerStateDirectory);
+    assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
+  }
+}
+
+// src/execution/types.ts
+function isWorkspaceMutation(kind) {
+  return [
+    "prepare",
+    "create-directory",
+    "write",
+    "command",
+    "process",
+    "verify",
+    "deploy",
+    "git-sync",
+    "trash-workbench-entry",
+    "restart-service",
+    "worktree-prepare",
+    "worktree-promote",
+    "worktree-remove",
+    "worktree-candidate",
+    "worktree-prepare-writer",
+    "worktree-capture-writer",
+    "worktree-integrate-writer"
+  ].includes(kind);
+}
+function isInfrastructureOperation(operation) {
+  return operation.kind === "inspect-infrastructure" || operation.kind === "restart-service";
+}
+function validOperationId(value2) {
+  return typeof value2 === "string" && /^[a-zA-Z0-9_-]{1,120}$/u.test(value2);
+}
+
+// src/execution/infrastructure-policy.ts
+import { createHash as createHash5 } from "node:crypto";
+var infrastructureReads = [
+  "system_info",
+  "disk_usage",
+  "process_list",
+  "network_status",
+  "container_status",
+  "service_status",
+  "service_logs",
+  "rpc_health",
+  "infra_read_file"
+];
+var serviceUnit = /^[A-Za-z0-9][A-Za-z0-9_.@-]{0,117}\.service$/u;
+var alias = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
+function check(condition) {
+  if (!condition) throw Object.assign(new Error("Configurazione o richiesta di infrastruttura non autorizzata."), { code: "INFRA_POLICY", effectDispatched: false });
+}
+function fields(value2, allowed) {
+  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
+  check(Object.keys(value2).every((key2) => allowed.includes(key2)));
+}
+function entries2(value2) {
+  if (value2 === void 0) return [];
+  check(value2 && typeof value2 === "object" && !Array.isArray(value2) && Object.getPrototypeOf(value2) === Object.prototype);
+  const list = Object.entries(value2);
+  check(list.length <= 64 && list.every(([key2]) => alias.test(key2) && !Object.hasOwn(Object.prototype, key2)));
+  return list;
+}
+function validateInfrastructurePolicy(policy) {
+  fields(policy, ["readers", "services", "rpc", "files"]);
+  for (const [, reads] of entries2(policy.readers))
+    check(Array.isArray(reads) && reads.length <= infrastructureReads.length && reads.every((read2) => infrastructureReads.includes(read2)));
+  const units = /* @__PURE__ */ new Set();
+  for (const [, service] of entries2(policy.services)) {
+    fields(service, ["unit", "user", "restart", "automatic"]);
+    check(typeof service.unit === "string" && serviceUnit.test(service.unit) && !service.unit.includes("..") && !service.unit.includes("@."));
+    for (const flag of [service.user, service.restart, service.automatic]) check(flag === void 0 || typeof flag === "boolean");
+    check(!service.automatic || service.restart === true);
+    const id2 = String(!!service.user) + "/" + service.unit;
+    check(!units.has(id2));
+    units.add(id2);
+  }
+  for (const [, endpoint5] of entries2(policy.rpc)) {
+    fields(endpoint5, ["port", "chainId"]);
+    check(Number.isInteger(endpoint5.port) && endpoint5.port > 0 && endpoint5.port <= 65535);
+    check(endpoint5.chainId === void 0 || Number.isSafeInteger(endpoint5.chainId) && endpoint5.chainId > 0);
+  }
+  for (const [, file] of entries2(policy.files)) {
+    fields(file, ["path", "sha256"]);
+    check(typeof file.sha256 === "string" && /^[a-f0-9]{64}$/u.test(file.sha256));
+    check(typeof file.path === "string" && file.path.length <= 1024 && /^\/(?:etc|srv|opt|mnt|var\/lib|usr\/local\/etc|home)\/[A-Za-z0-9_.\/-]+$/u.test(file.path) && file.path.split("/").slice(1).every((segment) => alias.test(segment) && !/(?:secret|token|password|credential|shadow|passwd|private|keytab|\.key$|\.pem$)/iu.test(segment)));
+  }
+}
+function infrastructurePolicyDigest(policy) {
+  if (policy === void 0) return "";
+  validateInfrastructurePolicy(policy);
+  return createHash5("sha256").update(JSON.stringify(policy, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((key2) => [key2, v[key2]])) : v)).digest("hex");
+}
+function resourceNames(policy, tool) {
+  switch (tool) {
+    case "service_restart":
+      return entries2(policy.services).filter(([, s]) => s.restart === true).map(([name]) => name);
+    case "service_status":
+    case "service_logs":
+      return Object.keys(policy.services ?? {});
+    case "rpc_health":
+      return Object.keys(policy.rpc ?? {});
+    case "infra_read_file":
+      return Object.keys(policy.files ?? {});
+    default:
+      return void 0;
+  }
+}
+function requireInfrastructureOperation(operation, policy) {
+  check(policy);
+  validateInfrastructurePolicy(policy);
+  const restart = operation.kind === "restart-service";
+  fields(operation, restart ? ["kind", "resource"] : ["kind", "tool", "resource"]);
+  check(restart || operation.kind === "inspect-infrastructure" && infrastructureReads.includes(operation.tool));
+  const resources = resourceNames(policy, restart ? "service_restart" : operation.tool);
+  check(resources ? typeof operation.resource === "string" && resources.includes(operation.resource) : operation.resource === void 0);
+  return policy;
+}
+
+// src/execution/code-intelligence.ts
+var inSource = import.meta.url.endsWith(".ts");
+var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
+
+// src/execution/write-patch.ts
+function changedRanges(old, next) {
+  const positions = (lines2) => {
+    const unique = /* @__PURE__ */ new Map();
+    for (let i = 0; i < lines2.length; i++) unique.set(lines2[i], unique.has(lines2[i]) ? -1 : i);
+    return unique;
+  };
+  const previous = positions(old), current = positions(next);
+  const anchors = [], tails = [];
+  for (const [line, from] of previous) {
+    const to = current.get(line);
+    if (from < 0 || to === void 0 || to < 0) continue;
+    let low = 0, high = tails.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (anchors[tails[middle]].to < to) low = middle + 1;
+      else high = middle;
+    }
+    anchors.push({ from, to, parent: tails[low - 1] ?? -1 });
+    tails[low] = anchors.length - 1;
+  }
+  const ordered = [];
+  for (let index = tails.at(-1) ?? -1; index >= 0; index = anchors[index].parent) ordered.push(anchors[index]);
+  ordered.reverse();
+  const changes = [];
+  let left = 0, right = 0;
+  for (const { from, to } of [...ordered, { from: old.length, to: next.length }]) {
+    let oldEnd = from, newEnd = to;
+    while (left < oldEnd && right < newEnd && old[left] === next[right]) {
+      left++;
+      right++;
+    }
+    while (left < oldEnd && right < newEnd && old[oldEnd - 1] === next[newEnd - 1]) {
+      oldEnd--;
+      newEnd--;
+    }
+    if (left < oldEnd || right < newEnd) changes.push({ oldStart: left, oldEnd, newStart: right, newEnd });
+    left = from + 1;
+    right = to + 1;
+  }
+  return changes;
+}
+function writePatch(path24, before, after) {
+  const lines2 = (text3) => text3.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const old = lines2(before ?? ""), next = lines2(after ?? ""), changes = changedRanges(old, next);
+  const name = (prefix) => /[\s"\\]/.test(path24) ? JSON.stringify(prefix + path24) : prefix + path24;
+  let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
++++ ${after === void 0 ? "/dev/null" : name("b/")}
+`;
+  let truncated = false;
+  const append2 = (value2) => {
+    if (patch.length + value2.length > 16384) truncated = true;
+    else patch += value2;
+  };
+  const add = (prefix, rows, start, end) => {
+    for (let i = start; i < end && !truncated; i++) {
+      const line = rows[i];
+      append2(prefix + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n"));
+    }
+  };
+  const range = (start, end) => `${start === end ? start : start + 1},${end - start}`;
+  for (let i = 0; i < changes.length && !truncated; ) {
+    const first = changes[i];
+    let stop = i + 1;
+    while (stop < changes.length && changes[stop].oldStart - changes[stop - 1].oldEnd <= 6) stop++;
+    const last = changes[stop - 1];
+    const oldStart = Math.max(0, first.oldStart - 3), newStart = Math.max(0, first.newStart - 3);
+    const oldEnd = Math.min(old.length, last.oldEnd + 3), newEnd = Math.min(next.length, last.newEnd + 3);
+    append2(`@@ -${range(oldStart, oldEnd)} +${range(newStart, newEnd)} @@
+`);
+    let cursor = oldStart;
+    for (; i < stop; i++) {
+      const change = changes[i];
+      add(" ", old, cursor, change.oldStart);
+      add("-", old, change.oldStart, change.oldEnd);
+      add("+", next, change.newStart, change.newEnd);
+      cursor = change.oldEnd;
+    }
+    add(" ", old, cursor, oldEnd);
+  }
+  return { text: patch, truncated, path: path24 };
+}
+
 // src/execution/file-changes.ts
 var digest = /^[0-9a-f]{64}$/u;
 function isFileObservation(value2) {
@@ -8994,11 +9038,11 @@ async function observedPatches(workspace, previous, changes, observation) {
 }
 
 // src/execution/controlled-command.ts
-import path10 from "node:path";
+import path11 from "node:path";
 import { homedir as homedir3, tmpdir as tmpdir5 } from "node:os";
 import { randomUUID as randomUUID6 } from "node:crypto";
 import { constants as constants5 } from "node:fs";
-import { access as access2, lstat as lstat6, mkdtemp as mkdtemp5, open as open3, opendir as opendir2, realpath as realpath9, rm as rm5, writeFile as writeFile2 } from "node:fs/promises";
+import { access as access2, lstat as lstat6, mkdtemp as mkdtemp5, open as open3, opendir as opendir2, realpath as realpath10, rm as rm5, writeFile as writeFile2 } from "node:fs/promises";
 
 // src/execution/process.ts
 import { spawn as spawn3 } from "node:child_process";
@@ -9235,8 +9279,8 @@ var baseSandbox = [
 ];
 var maximumMountBytes = 2 * 1024 * 1024;
 async function sandboxArguments(args) {
-  const directory = await mkdtemp5(path10.join(tmpdir5(), "yed1z-mounts-"));
-  const file = path10.join(directory, "args");
+  const directory = await mkdtemp5(path11.join(tmpdir5(), "yed1z-mounts-"));
+  const file = path11.join(directory, "args");
   let handle;
   try {
     await writeFile2(file, args.join("\0") + "\0", { flag: "wx", mode: 384 });
@@ -9281,11 +9325,11 @@ function validateProposedProcess(value2) {
     "Specifica eseguibile, argomenti e directory entro i limiti del terminale."
   );
 }
-var within = (root, file) => file === root || file.startsWith(root + path10.sep);
+var within = (root, file) => file === root || file.startsWith(root + path11.sep);
 async function nodeRuntime() {
-  const candidates = process.versions.electron ? (process.env.PATH ?? "").split(path10.delimiter).filter(path10.isAbsolute).map((folder) => path10.join(folder, "node")) : [process.execPath];
+  const candidates = process.versions.electron ? (process.env.PATH ?? "").split(path11.delimiter).filter(path11.isAbsolute).map((folder) => path11.join(folder, "node")) : [process.execPath];
   for (const candidate of candidates) {
-    const node = await realpath9(candidate).catch(() => void 0);
+    const node = await realpath10(candidate).catch(() => void 0);
     if (!node) continue;
     const entry = await lstat6(node);
     if (!entry.isFile() || entry.nlink !== 1) continue;
@@ -9294,8 +9338,8 @@ async function nodeRuntime() {
     } catch {
       continue;
     }
-    const parent = path10.dirname(node);
-    return { node, root: path10.basename(parent) === "bin" ? path10.dirname(parent) : parent };
+    const parent = path11.dirname(node);
+    return { node, root: path11.basename(parent) === "bin" ? path11.dirname(parent) : parent };
   }
 }
 function unavailableExecutable() {
@@ -9308,12 +9352,12 @@ function unavailableExecutable() {
 }
 async function executablePath(executable2, root) {
   const runtime = await nodeRuntime();
-  const candidates = path10.isAbsolute(executable2) ? [executable2] : executable2.includes("/") ? [path10.resolve(root, executable2)] : executable2 === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path10.delimiter).filter(path10.isAbsolute).map((folder) => path10.join(folder, executable2));
+  const candidates = path11.isAbsolute(executable2) ? [executable2] : executable2.includes("/") ? [path11.resolve(root, executable2)] : executable2 === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path11.delimiter).filter(path11.isAbsolute).map((folder) => path11.join(folder, executable2));
   for (const candidate of candidates) {
-    const absolute = await realpath9(candidate).catch(() => void 0);
+    const absolute = await realpath10(candidate).catch(() => void 0);
     if (!absolute) continue;
-    if (!within("/usr", absolute) && !(runtime && (absolute === runtime.node || within(path10.join(runtime.root, "lib/node_modules/npm"), absolute))) && !within(root, absolute)) continue;
-    if (within(root, absolute) && commandPrivatePath(path10.relative(root, absolute))) continue;
+    if (!within("/usr", absolute) && !(runtime && (absolute === runtime.node || within(path11.join(runtime.root, "lib/node_modules/npm"), absolute))) && !within(root, absolute)) continue;
+    if (within(root, absolute) && commandPrivatePath(path11.relative(root, absolute))) continue;
     const entry = await lstat6(absolute);
     if (!entry.isFile() || entry.nlink !== 1) continue;
     try {
@@ -9332,11 +9376,11 @@ async function homeCommandDirectories(root, cwd, executable2, args) {
   if (root !== homedir3() && !/^\/home\/[^/]+$/u.test(root)) return;
   const directories = /* @__PURE__ */ new Set();
   for (const candidate of [cwd, executable2, ...args.filter((arg) => !arg.startsWith("-"))]) {
-    const absolute = path10.resolve(cwd, candidate);
+    const absolute = path11.resolve(cwd, candidate);
     if (!within(root, absolute) || absolute === root) continue;
-    const child = path10.relative(root, absolute).split(path10.sep)[0];
+    const child = path11.relative(root, absolute).split(path11.sep)[0];
     if (commandPrivatePath(child)) continue;
-    const entry = await lstat6(path10.join(root, child)).catch((error) => {
+    const entry = await lstat6(path11.join(root, child)).catch((error) => {
       if (error.code === "ENOENT") return;
       throw error;
     });
@@ -9355,12 +9399,12 @@ async function masks(root, fd, signal, homeDirectories) {
       "COMMAND_WORKSPACE_LIMIT",
       "La cartella \xE8 troppo ampia per verificare il confine del terminale. Seleziona una sottocartella."
     );
-    const stream = await opendir2(path10.join("/proc/self/fd/" + fd, directory));
+    const stream = await opendir2(path11.join("/proc/self/fd/" + fd, directory));
     for await (const entry of stream) {
       signal.throwIfAborted();
       assert(++entries3 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", "Seleziona una sottocartella per il terminale.");
-      const relative = path10.posix.join(directory, entry.name), full = path10.join(root, relative);
-      const info = await lstat6(path10.join("/proc/self/fd/" + fd, relative));
+      const relative = path11.posix.join(directory, entry.name), full = path11.join(root, relative);
+      const info = await lstat6(path11.join("/proc/self/fd/" + fd, relative));
       const unselectedDirectory = directory === "." && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
       const privateEntry = unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink !== 1 || !info.isFile() && !info.isDirectory() && !info.isSymbolicLink();
       if (privateEntry) {
@@ -9391,7 +9435,7 @@ async function executeControlledCommand(request2, workspace, op) {
       request2.signal.throwIfAborted();
       await request2.assertWritable?.();
       assert(
-        await realpath9(root) === root && directoryIdentity(await lstat6(root)) === rootIdentity && await realpath9(cwd) === cwd && directoryIdentity(await lstat6(cwd)) === cwdIdentity,
+        await realpath10(root) === root && directoryIdentity(await lstat6(root)) === rootIdentity && await realpath10(cwd) === cwd && directoryIdentity(await lstat6(cwd)) === cwdIdentity,
         409,
         "WORKSPACE_CHANGED",
         "La destinazione del terminale \xE8 cambiata. Seleziona di nuovo la cartella."
@@ -9438,12 +9482,12 @@ Executable identity: ${exeIdentity}`;
     let sandboxExecutable = executable2;
     if (runtime?.node === executable2) sandboxExecutable = "/runtime/bin/node";
     else if (runtime && !within("/usr", executable2)) {
-      const npm = path10.join(runtime.root, "lib/node_modules/npm");
+      const npm = path11.join(runtime.root, "lib/node_modules/npm");
       if (within(npm, executable2)) {
-        assert(await realpath9(npm) === npm, 409, "COMMAND_EXECUTABLE", "Il runtime npm deve essere una directory installata, non un collegamento.");
+        assert(await realpath10(npm) === npm, 409, "COMMAND_EXECUTABLE", "Il runtime npm deve essere una directory installata, non un collegamento.");
         const mounted = "/runtime/lib/node_modules/npm";
         runtimeArgs.push("--ro-bind", npm, mounted);
-        sandboxExecutable = path10.join(mounted, path10.relative(npm, executable2));
+        sandboxExecutable = path11.join(mounted, path11.relative(npm, executable2));
       }
     }
     const mountArgs = await sandboxArguments([
@@ -9527,8 +9571,8 @@ Executable identity: ${exeIdentity}`;
 
 // src/execution/worktree.ts
 import { createHash as createHash7 } from "node:crypto";
-import { lstat as lstat7, mkdir as mkdir4, realpath as realpath10 } from "node:fs/promises";
-import path11 from "node:path";
+import { lstat as lstat7, mkdir as mkdir4, realpath as realpath11 } from "node:fs/promises";
+import path12 from "node:path";
 
 // src/execution/worktree-process.ts
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -9556,19 +9600,19 @@ async function hasPath(file) {
 }
 async function repositoryIdentity(directory, signal) {
   const commonDir = (await gitOutput(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  return sha256(await realpath10(commonDir));
+  return sha256(await realpath11(commonDir));
 }
 function worktreePath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path11.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path12.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   const top = (await gitOutput(source, ["rev-parse", "--show-toplevel"], signal)).trim();
-  assert(await realpath10(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
+  assert(await realpath11(top) === source, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath10(commonDir) === path11.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath11(commonDir) === path12.join(source, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
   const ref = await git(source, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -9579,16 +9623,16 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
   const source = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const root = await realpath10(target.workspaceRoot);
-  const parent = path11.dirname(path11.join(root, info.workspace));
+  const root = await realpath11(target.workspaceRoot);
+  const parent = path12.dirname(path12.join(root, info.workspace));
   await mkdir4(parent, { mode: 448, recursive: true });
-  assert(await realpath10(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path11.join(root, info.workspace);
+  assert(await realpath11(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
+  const checkout = path12.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
   }
-  assert(await realpath10(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
+  assert(await realpath11(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
 }
 async function createCandidate(target, info, runId, signal) {
   const suffix = worktreePath(".", runId);
@@ -9638,12 +9682,12 @@ async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind,
   const matches = ref.ok && ref.output.trim() === info.candidateCommit;
   assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
   if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
-  const checkout = path11.join(await realpath10(target.workspaceRoot), info.workspace);
+  const checkout = path12.join(await realpath11(target.workspaceRoot), info.workspace);
   const listing = await gitOutput(source, ["worktree", "list", "--porcelain", "-z"], signal);
   const registered = listing.split("\0").includes("worktree " + checkout);
   const present = await hasPath(checkout);
   assert(registered === present, 409, "WORKTREE_CONFLICT", "Il registro Git e il filesystem riportano stati diversi per il worktree.");
-  if (present) assert(await realpath10(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  if (present) assert(await realpath11(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? "presente e registrato" : "assente dal filesystem e dal registro Git"}; ${branch} = ${info.candidateCommit}` };
 }
 async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
@@ -9680,9 +9724,9 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path11.join(await realpath10(target.workspaceRoot), info.workspace);
+  const checkout = path12.join(await realpath11(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
-  assert(await realpath10(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  assert(await realpath11(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status2 = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
   assert(!status2.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
   await gitOutput(source, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
@@ -9846,8 +9890,8 @@ async function executeWorktreeOperation(request2, operation) {
 }
 
 // src/execution/infrastructure.ts
-import path12 from "node:path";
-import { realpath as realpath12 } from "node:fs/promises";
+import path13 from "node:path";
+import { realpath as realpath13 } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
 // src/execution/infra-probes.ts
@@ -10187,19 +10231,19 @@ async function collectInfrastructure(tool, resource, policy, root, signal) {
 
 // src/execution/infrastructure-file.ts
 import { constants as constants6 } from "node:fs";
-import { open as open4, realpath as realpath11 } from "node:fs/promises";
+import { open as open4, realpath as realpath12 } from "node:fs/promises";
 import { createHash as createHash8 } from "node:crypto";
 async function readInfrastructureFile(resource, policy, signal) {
   requireInfrastructureOperation({ kind: "inspect-infrastructure", tool: "infra_read_file", resource }, policy);
   const file = policy.files[resource];
   signal.throwIfAborted();
   try {
-    if (await realpath11(file.path) !== file.path) throw new Error();
+    if (await realpath12(file.path) !== file.path) throw new Error();
     const handle = await open4(file.path, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK);
     try {
       const stat2 = await handle.stat();
       const limit = 16 * 1024;
-      if (!stat2.isFile() || stat2.nlink !== 1 || stat2.size > limit || await realpath11("/proc/self/fd/" + handle.fd) !== file.path) throw new Error();
+      if (!stat2.isFile() || stat2.nlink !== 1 || stat2.size > limit || await realpath12("/proc/self/fd/" + handle.fd) !== file.path) throw new Error();
       const bytes = Buffer.alloc(limit + 1);
       const { bytesRead } = await handle.read(bytes);
       if (bytesRead !== stat2.size) throw new Error();
@@ -10222,7 +10266,7 @@ async function readInfrastructureFile(resource, policy, signal) {
 var maxOutput = 64e3;
 function infrastructureAgreement(target) {
   const policy = infrastructurePolicyDigest(target.infrastructure);
-  if (!policy || !target.id || !target.nodeId || !path12.isAbsolute(target.workspaceRoot))
+  if (!policy || !target.id || !target.nodeId || !path13.isAbsolute(target.workspaceRoot))
     throw Object.assign(new Error("Infrastructure policy unavailable on this target."), { code: "INFRA_POLICY", effectDispatched: false });
   return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.infrastructureServerId, policy]));
 }
@@ -10293,8 +10337,8 @@ async function verifiedWorkspace({ target, workspace }) {
   try {
     const root = await workspaceRoot(target.workspaceRoot, workspace);
     if (target.runnerStateDirectory) {
-      const journal = await realpath12(target.runnerStateDirectory).catch(() => path12.resolve(target.runnerStateDirectory));
-      if (root === journal || root.startsWith(journal + path12.sep)) throw new Error();
+      const journal = await realpath13(target.runnerStateDirectory).catch(() => path13.resolve(target.runnerStateDirectory));
+      if (root === journal || root.startsWith(journal + path13.sep)) throw new Error();
     }
     return root;
   } catch {
@@ -10348,12 +10392,12 @@ async function executeInfrastructure(request2, operation) {
 // src/execution/remote-git.ts
 import { mkdtemp as mkdtemp6, rm as rm6 } from "node:fs/promises";
 import { tmpdir as tmpdir6 } from "node:os";
-import path14 from "node:path";
+import path15 from "node:path";
 
 // src/execution/git-workspace.ts
 import { spawn as spawn4 } from "node:child_process";
 import { lstat as lstat8, readdir as readdir3 } from "node:fs/promises";
-import path13 from "node:path";
+import path14 from "node:path";
 var sha = /^[a-f0-9]{40,64}$/u;
 async function git3(cwd, args, options) {
   options.signal.throwIfAborted();
@@ -10481,7 +10525,7 @@ function endpoint4(raw, origins) {
   return url2.origin + url2.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot = await lstat8(path13.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot = await lstat8(path14.join(root, ".git")).catch(() => void 0);
   if (!dot) return (await readdir3(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config2 = await git3(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -10562,7 +10606,7 @@ async function executeRemoteGit(request2) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request2.signal), resource });
   const repository = endpoint4(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp6(path14.join(tmpdir6(), "yed1z-git-account-"));
+  const temp = await mkdtemp6(path15.join(tmpdir6(), "yed1z-git-account-"));
   const local = { signal: request2.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -10634,32 +10678,6 @@ async function executeRemoteGit(request2) {
     return result2({ head: op.expected, resource });
   } finally {
     await rm6(temp, { recursive: true, force: true });
-  }
-}
-
-// src/execution/workspace-scope.ts
-import path15 from "node:path";
-import { realpath as realpath13 } from "node:fs/promises";
-function boundedWritePath(operation) {
-  if (operation?.kind !== "write" && operation?.kind !== "create-directory" || operation.boundedPath !== true) return;
-  const value2 = relativePath(operation.path);
-  assert(
-    path15.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
-    403,
-    "WORKSPACE_PATH",
-    "Scegli un file o una sottocartella nel workspace autorizzato."
-  );
-  return value2;
-}
-async function assertNarrowWorkspace(target, workspace, operation) {
-  if (target.workspaceSubdirectoriesOnly !== true) return;
-  const leaf2 = boundedWritePath(operation);
-  const resource = await canonicalWorkspaceResource(target, leaf2 ? path15.posix.join(workspace ?? ".", leaf2) : workspace);
-  const root = target.kind === "local" ? await realpath13(target.workspaceRoot) : path15.posix.normalize(target.workspaceRoot);
-  assert(resource.path !== root && resource.path.startsWith(root === "/" ? "/" : root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
-  if (target.runnerStateDirectory) {
-    const protectedPath2 = target.kind === "local" ? await realpath13(target.runnerStateDirectory).catch(() => path15.resolve(target.runnerStateDirectory)) : path15.posix.normalize(target.runnerStateDirectory);
-    assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
   }
 }
 
@@ -15056,7 +15074,7 @@ var Store = class {
                 WHERE a.kind='approval' AND r.owner=? AND r.project=? AND json_extract(r.data,'$.conversationId')=?)`).run(...scope);
       this.db.prepare(`UPDATE entities SET data=json_set(json_remove(data,'$.assembledMessages'),'$.unavailableReason',?)
                 WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run("Conversazione eliminata. Sono disponibili digest e provenienza del prompt.", ...scope);
-      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility','followup-queue','followup-receipt')
+      this.db.prepare(`DELETE FROM entities WHERE kind IN ('context-checkpoint','ui-draft','conversation-rewrite','conversation-visibility','followup-queue','followup-receipt','delegated-task','consult-budget')
                 AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
       this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);

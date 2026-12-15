@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T22:33:49+00:00",
-  "revision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
-  "qualificationRevision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
-  "sourceRevision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
-  "sourceTree": "225a439bcc272247ea7bbe3cc86a4a7095f832bf",
+  "generatedAt": "2026-12-15T23:49:41.472Z",
+  "revision": "e074abd625a7b12b3e455d966a6a496e645b3764",
+  "qualificationRevision": "e074abd625a7b12b3e455d966a6a496e645b3764",
+  "sourceRevision": "e074abd625a7b12b3e455d966a6a496e645b3764",
+  "sourceTree": "38507c8f60206133052eab422bac9557ab9dbbf2",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93",
+  "runtimeArtifactDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "02bbeaf6ce76276a0fabe1ef560985f596c46aeab72171eac0583e517b2a6ebf",
-  "vsixBytes": 1936768,
+  "vsixSha256": "efc5f6e4d72df8e140b2c3cfea657f1ad8b6c5a8a5c55c5f8a148de7f74ce253",
+  "vsixBytes": 1940677,
   "validation": {
     "tests": {
-      "tests": 1898,
-      "pass": 1898,
+      "tests": 1938,
+      "pass": 1938,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-local-media-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-tool-continuity-2026-12-16/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+    "head": "e074abd625a7b12b3e455d966a6a496e645b3764",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-local-media-2026-12-15/validation.json"
+    "release/evidence/yed1z-tool-continuity-2026-12-16/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-local-media-2026-12-15",
-  "operationalIncrement": "Generatori locali dalla chat, catalogo dinamico e coda Dual Strix.",
+  "evidenceDirectory": "release/evidence/yed1z-tool-continuity-2026-12-16",
+  "operationalIncrement": "Recupero delle generazioni interrotte, consultazioni, deleghe ed esportazione di asset in chat.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-local-media-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-tool-continuity-2026-12-16/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "0811757a65c9e33071db75260106201cd9c98745",
-    "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
-    "vsixSha256": "3a3af55941fa63068cab54da78515befa97e35e42a886aaa10301dc8feb4ae19",
-    "evidence": "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
+    "sourceRevision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+    "runtimeArtifactDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93",
+    "vsixSha256": "02bbeaf6ce76276a0fabe1ef560985f596c46aeab72171eac0583e517b2a6ebf",
+    "evidence": "release/evidence/yed1z-local-media-2026-12-15/validation.json"
   },
   "limits": [
-    "Le prove del selettore e di ArtLocal usano un coordinatore isolato con modelli simulati. I test su EVO02 sono separati e descritti nel rapporto multimediale.",
+    "Le prove con Gufo locale riguardano giochi temporanei HTML e Godot. Nel test Godot il terzo invio viene interrotto a 112 token, dopo la prima scrittura confermata. Il progetto Godot su Windows non è stato eseguito. La consultazione singola di Gufo è stata provata sul modello locale. Per gli altri provider e le deleghe in background sono state usate risposte simulate. Il runner SSH non dispone del trasferimento binario diretto.",
     "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
     "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
-    "Le prove della chat usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
+    "Le prove desktop delle chat lunghe usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
     "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
     "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
     "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
@@ -129,18 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+    "sourceCommit": "e074abd625a7b12b3e455d966a6a496e645b3764",
     "status": "qualified",
-    "runtimeArtifactDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93",
-    "commit": "614af053dee15092d0042ecf5c2be45e278e9278"
+    "runtimeArtifactDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8"
   },
   "ci": {
-    "status": "success",
-    "commit": "614af053dee15092d0042ecf5c2be45e278e9278",
-    "observedAt": "2026-12-15T22:33:49+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49663247926"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "local-media-chat-and-model-directory",
+  "qualificationScope": "chat-tool-continuity-and-model-consultations",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
