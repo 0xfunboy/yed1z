@@ -6,6 +6,7 @@ import type { EditorAutomaticTurn } from './editor-workspace-protocol.ts';
 import type { Store } from './store.ts';
 import type { EditorExecutionScope } from './workbench-types.ts';
 import type { ExecutionRequest, ExecutionTarget } from './execution/types.ts';
+import { assetApproval, type AssetExportRequest } from './execution/asset-export.ts';
 import { sha256 } from './execution/workspace.ts';
 import { RemoteExecutionUncertainError } from './execution/remote.ts';
 import { AppError, assert, object, str } from './util.ts';
@@ -37,6 +38,7 @@ interface Channel {
     usedTurns?: Set<string>;
     turns?: Map<string, EditorAutomaticTurn & { mode:string; directoryIdentity:string; path:string }>;
     filenameSearch?: boolean;
+    assetExport?: boolean;
     pending?: Pending;
     wake?: () => void;
 }
@@ -125,6 +127,7 @@ export class EditorWorkspaces {
         if ('commandSandbox' in input) channel.commandSandbox=mount.platform==='linux' && input.commandSandbox==='linux-bwrap-v1' ? 'linux-bwrap-v1' : undefined;
         channel.nativeShell=!channel.commandSandbox && validEditorShell(mount.platform,input.nativeShell) ? input.nativeShell : undefined;
         channel.automaticCommands = input.automaticCommands === true;
+        channel.assetExport=input.assetExport===true;
         if ('filenameSearch' in input) channel.filenameSearch=input.filenameSearch===true;
         channel.seen = Date.now();
         if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
@@ -181,7 +184,7 @@ export class EditorWorkspaces {
             return;
         }
         assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId &&
-            pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && pending.job.operation.kind==='process' : !pending.confirmed) &&
+            pending.job.approvalDigest && (heartbeat ? pending.confirmed===true && ['process','export-asset'].includes(pending.job.operation.kind) : !pending.confirmed) &&
             Date.now() < (pending.consentUntil ?? pending.job.expiresAt),
             409,'EDITOR_JOB','L’approvazione non è più valida.');
         pending.verifyCommand?.();
@@ -288,14 +291,16 @@ export class EditorWorkspaces {
         if (!project.editorFolder || !mount) return;
         const channel=this.channels.get(project.id);
         const connected=channel && channel.id===session && Date.now()-channel.seen<=freshness ? channel : undefined;
+        const dispatch=(request:ExecutionRequest|AssetExportRequest)=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection));
         return { id:editorTargetId(project.id), nodeId:'editor', kind:'editor', workspaceRoot:resourcePath(mount),editorPath:selection?.path ?? mount.path,
             editorPlatform:mount.platform,editorHost:mount.host,
             editorShell:!mount.deviceRoot || selection ? connected?.nativeShell : undefined,
             resourceMachineId:'editor:'+mount.device,commandSandbox:connected?.commandSandbox,
-            editorFindFiles:connected?.filenameSearch, commands:[], editorExecute:request=>this.execute(project.id,session,request,selection && this.checkedFolder(mount,selection)) };
+            editorFindFiles:connected?.filenameSearch, commands:[], editorExecute:dispatch,
+            ...(connected?.assetExport && (!mount.deviceRoot || selection) && {editorAssetExport:true,editorExport:dispatch}) };
     }
 
-    private async execute(projectId: string, session: string | undefined, request: ExecutionRequest, folder?: EditorChatFolder) {
+    private async execute(projectId: string, session: string | undefined, request: ExecutionRequest|AssetExportRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
         const automatic = operation.kind==='process' ? request.automaticTurn : undefined;
         assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
@@ -313,11 +318,12 @@ export class EditorWorkspaces {
                 editorNativeAvailable(request.target) && channel.nativeShell===request.target.editorShell && !channel.commandSandbox
             ),409,'COMMAND_SANDBOX_UNAVAILABLE','La sessione o la modalità di esecuzione è cambiata. Riapri la cartella in VS Code.');
         } : undefined;
-        const lifetime=operation.kind==='process' ? Math.min(300000,Math.max(50,operation.timeoutMs??90000))+20000 : 25000;
+        const lifetime=operation.kind==='export-asset' ? 180000 : operation.kind==='process' ? Math.min(300000,Math.max(50,operation.timeoutMs??90000))+20000 : 25000;
         const dispatch = async (approvalDigest?: string) => {
             request.signal.throwIfAborted();
             const channel = this.channels.get(projectId);
             assert(channel && channel.id === session && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata o si è interrotta.');
+            if(operation.kind==='export-asset')assert(channel.assetExport,409,'EDITOR_OFFLINE','Aggiorna l’estensione per esportare questo file.');
             while (channel.pending) {
                 await channel.pending.finished;
                 request.signal.throwIfAborted();
@@ -358,6 +364,9 @@ export class EditorWorkspaces {
                     finished,authorizeWrite:request.assertWritable,claimed:false,verifyCommand,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
+                        if (operation.kind==='export-asset' && value.result.ok && !channel.pending?.confirmed) {
+                            fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di esportazione senza conferma dell’editor.'));return;
+                        }
                         // The only non-denial before confirmation is a failed
                         // executable lookup, without a proposal or side effects.
                         if (verifyCommand && (value.result.data as {reason?:string}|undefined)?.reason==='executable_unavailable') {
@@ -384,6 +393,11 @@ export class EditorWorkspaces {
         await request.assertReadable?.();
         const prepared = await dispatch();
         if (!prepared.approval) return prepared.result;
+        if(operation.kind==='export-asset'){
+            const expected=assetApproval(operation,request.target.id,folder?.workspace ?? '.',
+                (prepared.result.data as {identity?:unknown}|undefined)?.identity);
+            assert(isDeepStrictEqual(expected,prepared.approval),409,'EDITOR_APPROVAL','Proposta di esportazione non corrispondente al file richiesto.');
+        }
         assert((operation.kind==='process' ? prepared.approval.kind==='command' && prepared.approval.requiresExplicitApproval===true : prepared.approval.kind==='write') && prepared.approval.targetId === request.target.id &&
             prepared.approval.workspace === (folder?.workspace ?? '.') && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
             409,'EDITOR_APPROVAL','L’editor ha restituito un’approvazione non valida.');

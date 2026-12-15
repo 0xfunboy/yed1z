@@ -43,6 +43,8 @@ export interface ExecutionTarget {
   commandSandbox?: 'linux-bwrap-v1';
   commandSandboxUnavailableReason?: string;
   editorFindFiles?: boolean;
+  editorAssetExport?: boolean;
+  editorExport?: (request: import('./asset-export.ts').AssetExportRequest) => Promise<ExecutionResult>;
   /** Absolute path on the execution machine; configured by its operator. */
   workspaceRoot: string;
   /** Operator-approved browsing namespace. Mutations require a proper child

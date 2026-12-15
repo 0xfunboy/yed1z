@@ -8,7 +8,7 @@ import { activityDeadline } from '../../activity-deadline.ts';
 import { IncompleteStreamError, parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
 import { observedLimits, type ObservedLimits } from './limits.ts';
-import { claudeBody, claudeResult, claudeStream } from './claude.ts';
+import { ClaudeToolOutputLimit, claudeBody, claudeResult, claudeStream } from './claude.ts';
 
 type JsonObject = Record<string, unknown>;
 type ErrorDetails = ObservedLimits & { status?: number; code?: string };
@@ -112,6 +112,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
       } catch (error) {
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException('Cancelled.', 'AbortError');
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? 'The model request timed out waiting for further activity.' : 'The model request timed out. Check the server or reduce the context.', { ...details, code: 'timeout' });
+        if (error instanceof ClaudeToolOutputLimit) throw new HttpProviderError('Claude reached the tool call output limit.', { ...details, code: 'tool_output_limit' });
         if (error instanceof IncompleteStreamError) throw new HttpProviderError(safeError(error.message, request), { ...details, code: 'incomplete_stream' });
         const known = error instanceof HttpProviderError ? error : undefined;
         const message = error instanceof Error ? error.message : 'The model request failed.';
@@ -404,7 +405,7 @@ function checkedCalls(calls: ToolCall[], finishReason?: string): ToolCall[] {
     throw new HttpProviderError('The provider failed to complete the response.');
   }
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError('The provider returned too many tool calls in one turn.');
-  if (calls.length && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS', 'incomplete'].includes(finishReason ?? '')) throw new HttpProviderError('The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.');
+  if (calls.length && ['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS', 'incomplete'].includes(finishReason ?? '')) throw new HttpProviderError('The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.',{code:finishReason === 'incomplete' ? undefined : 'tool_output_limit'});
   const ids = new Set<string>();
   return calls.map(call => {
     if (!call.name || call.name.length > 256) throw new HttpProviderError('The provider returned a tool call without a valid function name.');
@@ -617,6 +618,8 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
   if (status !== 'incomplete' && output.some(item => item.status && item.status !== 'completed')) {
     throw new HttpProviderError('The Responses API returned an unfinished output item.');
   }
+  if (status==='incomplete' && output.some(item=>item.type==='function_call'))
+    throw new HttpProviderError('The provider reached the tool call output limit.', {code:'tool_output_limit'});
   const toolCalls = checkedCalls(output.filter(item => item.type === 'function_call').map(item => {
     const args = chatArguments(item.arguments);
     if (!args?.trim()) throw new HttpProviderError('The Responses API returned a function call without arguments.');

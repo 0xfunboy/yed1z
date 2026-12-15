@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Account, Conversation, Evidence, MediaModel, ModelRoute, Project, Run } from '../src/contracts.ts';
+import type { Account, Approval, Conversation, Evidence, MediaModel, ModelRoute, Project, Run } from '../src/contracts.ts';
 import type { WorkerPayload } from '../src/media/worker.ts';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts';
-import { id, now } from '../src/util.ts';
+import { executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
+import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts';
+import { hash, id, now } from '../src/util.ts';
 import { classifyRequest } from '../src/shared/intent.ts';
 import { codexWorkspaceReply, prepareWorkspaceText } from '../src/orchestration/text-workspace-tools.ts';
 import { mediaTools } from '../src/orchestration/chat-media.ts';
@@ -27,7 +29,7 @@ const answer = (text:string,...toolCalls:InferenceResult['toolCalls']): Inferenc
 });
 const prompt = (request:InferenceRequest) => request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
 
-async function fixture(t:test.TestContext, complete:(request:InferenceRequest,round:number)=>InferenceResult, json=false) {
+async function fixture(t:test.TestContext, complete:(request:InferenceRequest,round:number)=>InferenceResult, json=false, tag:'cloud'|'local'='local') {
     const directory = await mkdtemp(path.join(tmpdir(),'yed1z-chat-media-'));
     const calls:InferenceRequest[]=[], jobs:WorkerPayload[]=[];
     const models=[image,edit];
@@ -38,7 +40,7 @@ async function fixture(t:test.TestContext, complete:(request:InferenceRequest,ro
             return {outputs:[{name:'sky.png',base64:png}],metrics:{peak_vram_mb:42},host:{gpu:'fixture',driver:'fixture',cuda:null}};
         }},config:{
         ...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
-        providers:[{id:'http-only-private',label:'Private Provider Label',kind:'openai-compatible',tag:'local',
+        providers:[{id:'http-only-private',label:'Private Provider Label',kind:'openai-compatible',tag,
             baseUrl:'http://127.0.0.1:1/v1',nodeIds:[],resourceGroupIds:[],enabled:true,
             models:[{model:'chat-fixture',label:'Chat',contextWindow:32000,capabilities:json ? ['chat'] : ['chat','tools'],
                 ...(json && {harnessToolTransport:'json-proposals' as const})}]}]},
@@ -50,8 +52,8 @@ async function fixture(t:test.TestContext, complete:(request:InferenceRequest,ro
     const project=app.store.put<Project>('project',{id:id('prj'),ownerId:owner.user.id,memberIds:[],name:'Conversation',description:'',routes:{primary:route.id},verifyRecipeIds:[],createdAt:now(),updatedAt:now()});
     const chat=app.store.put<Conversation>('conversation',{id:id('conv'),ownerId:owner.user.id,projectId:project.id,title:'Conversation',messages:[],createdAt:now(),updatedAt:now()});
     const port=await app.listen();
-    async function send(text:string,options:Record<string,unknown>={},status=202) {
-        const response=await fetch('http://127.0.0.1:'+port+'/api/conversations/'+chat.id+'/messages',{method:'POST',
+    async function send(text:string,options:Record<string,unknown>={},status=202,conversationId=chat.id) {
+        const response=await fetch('http://127.0.0.1:'+port+'/api/conversations/'+conversationId+'/messages',{method:'POST',
             headers:{Authorization:'Bearer '+owner.token,'Content-Type':'application/json'},
             body:JSON.stringify({text,mode:'auto',routeId:route.id,webSearch:false,routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false},...options})});
         const data=await response.json() as {id:string};
@@ -60,7 +62,7 @@ async function fixture(t:test.TestContext, complete:(request:InferenceRequest,ro
         await app.orchestrator.idle(data.id);
         return app.store.require<Run>('run',data.id);
     }
-    return {app,owner,route,project,chat,models,calls,jobs,send};
+    return {app,owner,route,project,chat,models,calls,jobs,send,port};
 }
 
 test('HTTP chat keeps the language model and dispatches duplicate native generation proposals once, with a durable receipt',async t=>{
@@ -268,4 +270,95 @@ test('changing the generator changes a queued request identity and the admitted 
     await f.app.orchestrator.idle(next.id);
     assert.equal(f.jobs.length,1);
     assert.equal(f.jobs[0].modelId,image.id);
+});
+
+for(const json of [false,true])test('local workspace chat exports a generated file and manifest via '+(json?'JSON proposals':'native tools'),async t=>{
+    const workspaceRoot=await mkdtemp(path.join(tmpdir(),'yed1z-chat-export-'));
+    t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
+    const target='asset-target';
+    const f=await fixture(t,(request,round)=>{
+        const jobId=JSON.stringify(request.messages).match(/media_[a-f0-9]{64}/u)?.[0];
+        if(round>2)return answer(json ? JSON.stringify({answer:'File disponibili.'}) : 'File disponibili.');
+        const tool=round===1 ? 'generate_asset':'export_asset';
+        const args=round===1 ? generator:{jobId,path:'game/sky.png',writeManifest:true};
+        return json ? answer(JSON.stringify({tool,arguments:args})) :
+            answer('',{name:tool,id:'call-'+round,arguments:JSON.stringify(args)});
+    },json);
+    f.app.config.targets.push({id:target,nodeId:'strix01',kind:'local',workspaceRoot,commands:[]});
+    const response=await fetch('http://127.0.0.1:'+f.port+'/api/workbench/servers/configured%3A'+target+'/conversations',{
+        method:'POST',headers:{Authorization:'Bearer '+f.owner.token,'Content-Type':'application/json'},
+        body:JSON.stringify({routeId:f.route.id})});
+    const created=await response.json() as {conversation:Conversation};
+    assert.equal(response.status,201,JSON.stringify(created));
+    const run=(await f.send('Genera un’immagine del cielo e salvala in game/sky.png con il manifest.',
+        {mode:'chat',permissions:{write:true},mediaModelId:image.id},202,created.conversation.id))!;
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.jobs.length,1);
+    assert.equal(run.operations?.length,1);
+    assert.equal(run.operations?.[0].kind,'write');
+    assert.equal(run.operations?.[0].state,'succeeded');
+    const proof=f.app.store.require<Evidence>('evidence',run.operations![0].evidenceId!);
+    assert.equal(proof.title,'export_asset');
+    assert.equal((proof.details?.fileChanges as unknown[]).length,2);
+    assert.equal((await readFile(path.join(workspaceRoot,'game/sky.png'))).toString('base64'),png);
+    assert.equal(JSON.parse(await readFile(path.join(workspaceRoot,'game/sky.png.manifest.json'),'utf8')).seed,42);
+    assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
+});
+
+test('cloud chat to desktop requires a real write approval and a second editor attestation', {timeout:10000},async t=>{
+    const pc=await mkdtemp(path.join(tmpdir(),'yed1z-editor-export-'));
+    t.after(()=>rm(pc,{recursive:true,force:true}));
+    const f=await fixture(t,(request,round)=>{
+        if(round===1)return answer('',toolCall('paint',generator));
+        if(round===2){
+            const jobId=JSON.stringify(request.messages).match(/media_[a-f0-9]{64}/u)?.[0];
+            return answer('',{name:'export_asset',id:'save',arguments:JSON.stringify({jobId,path:'sky.png'})});
+        }
+        return answer('File disponibile.');
+    },false,'cloud');
+    const auth={key:'a'.repeat(64),session:'b'.repeat(32),assetExport:true};
+    const mount:EditorMount={...await selectedDirectory(pc),platform:process.platform as EditorMount['platform'],
+        host:'fixture',device:'c'.repeat(64),keyDigest:hash(auth.key)};
+    const request=async <T>(endpoint:string,body?:unknown):Promise<T>=>{
+        const response=await fetch('http://127.0.0.1:'+f.port+'/api/'+endpoint,{method:body?'POST':'GET',
+            headers:{Authorization:'Bearer '+f.owner.token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+        assert.ok(response.ok,endpoint+' '+response.status);
+        return (endpoint.includes('/files/') ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;
+    };
+    const project=await request<Project>('projects',{name:'Fixture',routes:{primary:f.route.id},editorMount:mount});
+    const chat=await request<Conversation>('conversations',{projectId:project.id});
+    const base='editor-workspaces/'+project.id+'/';
+    await request(base+'poll',{...auth,wait:false});
+    const run=await request<Run>('conversations/'+chat.id+'/messages',{text:'Genera un’immagine del cielo e salvala in sky.png.',
+        routeId:f.route.id,mode:'chat',webSearch:false,mediaModelId:image.id,
+        editorScope:{key:auth.key,sessionId:auth.session,path:pc,directoryIdentity:mount.directoryIdentity}});
+    for(const approved of [false,true]){
+        const {job}=await request<{job:EditorJob}>(base+'poll',auth);
+        assert.equal(job?.operation.kind,'export-asset');
+        assert.equal(!!job.approvalDigest,approved);
+        const value=await executeEditorJob(mount,project.id,job,AbortSignal.timeout(3000),async()=>{
+            await request(base+'confirm',{...auth,jobId:job.id});
+        },undefined,async op=>{
+            assert.ok(approved);
+            const bytes=await request<Buffer>('media/'+op.jobId+'/files/'+op.file.name);
+            await request(base+'confirm',{...auth,jobId:job.id,heartbeat:true});
+            return bytes;
+        });
+        await request(base+'complete',{...auth,jobId:job.id,value});
+        if(!approved){
+            let pending:Approval|undefined;
+            for(let attempt=0;attempt<100 && !pending;attempt++){
+                pending=f.app.store.all<Approval>('approval').find(a=>a.runId===run.id && a.status==='pending');
+                if(!pending)await new Promise(resolve=>setTimeout(resolve,10));
+            }
+            assert.ok(pending && pending.kind==='write');
+            await assert.rejects(readFile(path.join(pc,'sky.png')),{code:'ENOENT'});
+            f.app.orchestrator.decide(f.owner.user,pending.id,true);
+        }
+    }
+    await f.app.orchestrator.idle(run.id);
+    const finished=f.app.store.require<Run>('run',run.id);
+    assert.equal(finished.status,'succeeded',finished.error);
+    assert.equal((await readFile(path.join(pc,'sky.png'))).toString('base64'),png);
+    assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
 });

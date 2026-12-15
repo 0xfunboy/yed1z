@@ -1,3 +1,4 @@
+import { downloadBytes, isMediaFile } from '../../web/download.ts';
 import { randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
@@ -458,7 +459,7 @@ export class EditorSessions {
         const concurrent=this.connections.get(projectId);
         if(concurrent)return reuse(concurrent);
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
-        const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,nativeShell:mount.nativeShell??null,filenameSearch:true};
+        const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,nativeShell:mount.nativeShell??null,filenameSearch:true,assetExport:true};
         const poll={...auth,automaticCommands:true};
         const ready = client.editorRequest(projectId,'poll',{...poll,wait:false},stop.signal).then(()=>{});
         const connection:Connection = {id,key,stop,ready,endpoint:client.endpoint,mount,turns:new Map()};
@@ -471,11 +472,11 @@ export class EditorSessions {
                     const processJob=job.operation.kind==='process',jobStop=new AbortController();
                     const consentMs=processJob && job.automaticTurn===undefined && job.approvalDigest && mount.nativeShell && job.consentMs &&
                         Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
-                    const lifetime=job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
+                    const lifetime=job.operation.kind==='export-asset' ? 175000 : job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
                     const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
                     const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(Math.min(lifetime,remaining))]);
                     let confirmed=false,checking=false,awaitingConsent=false;
-                    const pulse=processJob?setInterval(()=>{
+                    const pulse=processJob || job.operation.kind==='export-asset' ? setInterval(()=>{
                         if(checking || (!confirmed && !awaitingConsent) || signal.aborted)return;
                         const duringPrompt=awaitingConsent;
                         checking=true;
@@ -508,7 +509,19 @@ export class EditorSessions {
                             assertCurrent();
                             if(job.automaticTurn!==undefined && !matchesAutomaticTurn(connection,job))return false as const;
                             confirmed=true;
-                        },guardSettings);
+                        },guardSettings,async operation=>{
+                            const endpoint='/api/media/'+operation.jobId+'/files/'+operation.file.name;
+                            if(!isMediaFile(endpoint) || !confirmed)throw new Error('Esportazione non autorizzata.');
+                            assertCurrent();
+                            const response=await client.request('GET',endpoint,undefined,signal);
+                            if(!response.ok){await response.body?.cancel();throw new Error('File generato non disponibile.');}
+                            const bytes=await downloadBytes(response);
+                            assertCurrent();
+                            // Revalidate after a possibly long transfer, before staging bytes.
+                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true},signal);
+                            assertCurrent();
+                            return Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+                        });
                     } finally { if(pulse)clearInterval(pulse); }
                     await client.editorRequest(projectId,'complete',{...auth,jobId:job.id,value},stop.signal);
                 } catch (error) {

@@ -95,6 +95,11 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         if (args.get('inspection') === 'directory') return ['Verifico la cartella di lavoro del terminale', 'verificare la cartella di lavoro del terminale', 'check the terminal’s working directory'];
     }
     switch (tool) {
+        case 'ask_model': return ['Chiedo un parere al modello indicato','chiedere un parere al modello indicato','consult the requested model'];
+        case 'ask_models': return ['Consulto i modelli in parallelo','consultare i modelli in parallelo','consult models in parallel'];
+        case 'get_task': return ['Controllo il lavoro delegato','controllare il lavoro delegato','check the delegated task'];
+        case 'embed': return ['Calcolo i vettori semantici dei testi','calcolare i vettori semantici dei testi','compute text embeddings'];
+        case 'export_asset': return ['Salvo il file generato nel progetto','salvare il file generato nel progetto','save the generated file in the project'];
         case 'list_models': return ['Consulto i modelli disponibili','consultare i modelli disponibili','check available models'];
         case 'generate_asset': return ['Avvio la generazione multimediale locale','avviare la generazione multimediale locale','start local media generation'];
         case 'system_info': return ['Controllo le risorse del server','controllare le risorse del server','check the server resources'];

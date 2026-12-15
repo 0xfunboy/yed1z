@@ -118,7 +118,8 @@ async function streamOllama(request: InferenceRequest): Promise<InferenceResult>
   const finishReason = typeof terminal.done_reason === 'string' ? terminal.done_reason : 'stop';
   if (['error', 'failed', 'cancelled', 'canceled', 'timeout', 'aborted', 'incomplete'].includes(finishReason)
       || (calls.length && !['stop', 'tool_calls'].includes(finishReason))) {
-    throw new AdapterError('Ollama did not complete the response. No partial tool call will be executed.');
+    throw new AdapterError('Ollama did not complete the response. No partial tool call will be executed.',response.status,quota,
+        ['length','max_tokens','max_output_tokens','MAX_TOKENS'].includes(finishReason) ? 'tool_output_limit' : undefined);
   }
   const metrics = baseMetrics(started, first, request.model);
   const inputTokens = integer(terminal.prompt_eval_count), outputTokens = integer(terminal.eval_count), cachedInputTokens = integer(terminal.prompt_eval_cached_count);

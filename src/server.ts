@@ -15,6 +15,8 @@ import { pathToFileURL } from 'node:url';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
 import { Catalog } from './catalog.ts';
 import { chatStatus } from './chat-status.ts';
+import { changeConsultationPolicy } from './orchestration/delegation-policy.ts';
+import { recoverDelegations, stopDelegations } from './orchestration/delegation.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
 import { archiveIndex,conversationPage,legacyChats,messagePage,readableConversation,setConversationVisibility } from './chat-archive.ts';
 import { loadConfig,type Config } from './config.ts';
@@ -819,6 +821,10 @@ export class Application {
             const readable=()=>{const actor=this.store.require<User>('user',user.id);assert(['admin','operator'].includes(actor.role)&&this.workbench.canBrowseTarget(actor,target.id),403,'SERVER_READ','Accesso al server non autorizzato.');};
             readable();const observation=await this.sshInspector.inspect(target, this.shutdown.signal);readable();
             json(res, 200, observation);
+            return;
+        }
+        if (method === 'PATCH' && segments.length === 4 && segments[1] === 'projects' && segments[3] === 'consultation') {
+            json(res, 200, changeConsultationPolicy(this.store, user.id, key, await body(req)));
             return;
         }
         if (method === 'GET' && segments.length === 4 && segments[1] === 'projects' && segments[3] === 'execution-context') {
@@ -1832,6 +1838,7 @@ export class Application {
             await this.closeHttpServers();
             throw error;
         }
+        recoverDelegations(this.store);
         this.media?.recover();
         this.acceptingRequests = true;
         this.orchestrator.resumeBackgroundMissions();
@@ -1876,6 +1883,7 @@ export class Application {
         if (this.loadTimer) clearInterval(this.loadTimer);
         if (this.catalogTimer) clearInterval(this.catalogTimer);
         this.shutdown.abort();
+        await stopDelegations(this.store);
         await this.catalogRefresh;
         await Promise.allSettled(this.engineSwitches);
         await Promise.allSettled([...this.indexing.values()].map(job=>job.done));

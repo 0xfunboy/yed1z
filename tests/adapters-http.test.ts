@@ -637,6 +637,16 @@ const incompleteFrames: Array<[AdapterConnection['kind'],string,object[]]> = [
     {type:'content_block_start',index:0,content_block:lookupBlock},{type:'content_block_stop',index:0},
     {type:'message_delta',delta:{stop_reason:'max_tokens'}},{type:'message_stop'}
   ]],
+  ['openai-compatible','tool call at output limit',[
+    {choices:[{delta:{tool_calls:[{index:0,function:{name:'lookup',arguments:'{"path":'}}]},finish_reason:'length'}]}
+  ]],
+  ['openai-responses','tool call at output limit',[
+    {type:'response.incomplete',response:{status:'incomplete',incomplete_details:{reason:'max_output_tokens'},
+      output:[{type:'function_call',name:'lookup',arguments:'{"path":',call_id:'read',status:'incomplete'}]}}
+  ]],
+  ['gemini','tool call at output limit',[
+    {candidates:[{index:0,content:{parts:[{functionCall:{name:'lookup',args:{}}}]},finishReason:'MAX_TOKENS'}]}
+  ]],
   ['ollama','tool call at output limit',[
     {message:{tool_calls:[{function:{name:'lookup',arguments:{path:'one'}}}]}},
     {done:true,done_reason:'length'}
@@ -687,7 +697,8 @@ for (const [kind,label,frames] of incompleteFrames) test(kind+' rejects '+label+
   const call=()=>complete({connection:conn(app.url+'/v1',kind),model:{id:'fixture'},secret:'fixture',
     messages:[{role:'user',content:'hi'}],tools:[{name:'lookup',description:'Read a value',parameters:{type:'object'}}],
     signal:signal(),onProgress:()=>{},onText:()=>{}});
-  await assert.rejects(call(),AdapterError);
+  await assert.rejects(call(),(error:unknown)=>error instanceof AdapterError &&
+    (label==='tool call at output limit' ? error.providerCode==='tool_output_limit' : error.providerCode!=='tool_output_limit'));
   assert.equal(count,1);
   const result=await call();
   assert.equal(count,2);

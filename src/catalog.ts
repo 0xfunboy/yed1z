@@ -34,7 +34,7 @@ import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
 import { AppError,assert,hash,id,now,safeError } from './util.ts';
 export class Catalog {
-    media?: Pick<import('./media.ts').MediaService, 'models' | 'generate' | 'latest' | 'get'>;
+    media?: Pick<import('./media.ts').MediaService, 'models' | 'generate' | 'latest' | 'get' | 'file'>;
     readonly chatActivity = new ChatActivity();
     private readonly codexWindows = new CodexModelWindows();
     private readonly saturatedRoutes = new Map<string, number>();

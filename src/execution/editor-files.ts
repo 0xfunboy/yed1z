@@ -2,6 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { type EditorChatFolder, type EditorMount, type EditorJob, type EditorJobResult, editorOperation } from '../editor-workspace-protocol.ts';
+import { createAssetFiles, type AssetExportOperation } from './asset-export.ts';
 import { executeLocal } from './local.ts';
 import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
 import type { ExecutionApproval, ExecutionRequest } from './types.ts';
@@ -67,7 +68,8 @@ function protectedJob(reason:string): EditorJobResult {
 
 export async function executeEditorJob(mount: EditorMount, projectId: string, job: EditorJob, signal: AbortSignal,
     confirmWrite: (proposal:ExecutionApproval, recheck:()=>Promise<void>) => Promise<void | false>,
-    settings?:()=>EditorGuardSettings): Promise<EditorJobResult> {
+    settings?:()=>EditorGuardSettings,
+    downloadAsset?:(operation:AssetExportOperation)=>Promise<Buffer>): Promise<EditorJobResult> {
     if (!job.operation || !editorOperation(job.operation)) return {error:'Strumento non autorizzato per questo progetto.'};
     const op = job.operation;
     const nativeShell=op.kind==='process' && !mount.commandSandbox ? mount.nativeShell : undefined;
@@ -78,7 +80,7 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
     if ('path' in op && op.path !== undefined && (typeof op.path !== 'string' || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) ||
         process.platform === 'win32' && op.path.split('/').some(part=>part!=='.' && (/[<>?"|*]|[. ]$/u.test(part) ||
             /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
-        return op.kind==='write' || op.kind==='create-directory' || op.kind==='trash-workbench-entry'
+        return op.kind==='export-asset' || op.kind==='write' || op.kind==='create-directory' || op.kind==='trash-workbench-entry'
             ? protectedJob('Il percorso richiesto non è consentito.') : {error:'Il percorso richiesto non è consentito.'};
     const check = async () => {
         signal.throwIfAborted();
@@ -98,10 +100,10 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
         await check();
         await guard();
         let approval: ExecutionApproval | undefined;
-        const request:ExecutionRequest = {
+        const request:Omit<ExecutionRequest,'operation'> = {
             target:{id:'editor:'+projectId,nodeId:'editor',kind:'local',workspaceRoot:mount.path,commands:[],
                 ...(mount.deviceRoot && op.kind==='process' ? {workspaceSubdirectoriesOnly:true} : {})},
-            workspace:job.folder?.workspace ?? '.',operation:op,operationId:job.operationId,signal,assertWritable:check,
+            workspace:job.folder?.workspace ?? '.',operationId:job.operationId,signal,assertWritable:check,
             approve:async proposed=>{
                 if (!job.approvalDigest) { approval=proposed;return false; }
                 if (proposed.digest !== job.approvalDigest) return false;
@@ -110,7 +112,12 @@ export async function executeEditorJob(mount: EditorMount, projectId: string, jo
                 return confirmed;
             },
         };
-        const result = nativeShell ? await executeEditorNativeCommand(request,nativeShell,guard) : await executeLocal(request);
+        if(op.kind==='export-asset' && (!downloadAsset || mount.deviceRoot && !job.folder))
+            return protectedJob('Scegli una cartella per la chat e aggiorna l’estensione.');
+        const result = op.kind==='export-asset' ? await createAssetFiles({...request,operation:op,
+            assertWritable:async()=>{await check();await guard();}},()=>downloadAsset!(op))
+            : nativeShell ? await executeEditorNativeCommand({...request,operation:op},nativeShell,guard)
+            : await executeLocal({...request,operation:op});
         await check();
         if (JSON.stringify(result).length > 2_000_000) return {error:'Il risultato supera il limite della sessione di VS Code.'};
         return {result,...(approval ? {approval} : {})};

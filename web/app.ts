@@ -1,3 +1,4 @@
+import { consultationLimits, defaultConsultationPolicy } from '../src/shared/consultation-policy.ts';
 import { ServerPreparation } from './workbench/loading.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
@@ -2952,7 +2953,11 @@ export class ControlRoom {
       const label = background ? this.t`Missione in background · ${background.durationMinutes} min` : this.t('Autonomia e limiti');
       mission.append(childButton('mission-settings', label, 'sliders', origin => this.autonomyDialog(origin)));
     }
+    const consultation = this.project && !this.readingSharedChat && this.canWrite && (!conversation || conversation.projectId === this.project.id)
+      ? childButton('chat-consultation', this.english ? 'Model consultations' : 'Consultazione di altri modelli',
+          'chip', origin => this.consultationDialog(origin)) : undefined;
     if (!conversation) {
+      if (consultation) mission.append(consultation);
       mission.prepend(childButton('chat-choose-model', this.t('Scegli un modello'), 'chip', origin => this.chooseModel(origin)));
       body.append(mission);
       restoreFocus();
@@ -3089,6 +3094,7 @@ export class ControlRoom {
       section.append(this.el('h3', '', this.t(title)), controls);
       groups.append(section);
     };
+    if (consultation) actions.append(consultation);
     addGroup('Dettagli e accesso', actions);
     addGroup('Prossima attività', mission);
     addGroup(folderToolsHeading, shortcuts);
@@ -9117,6 +9123,55 @@ export class ControlRoom {
     if (!memory) form.append(this.field(this.t('Fonte della proposta'), source));
     const error = this.el('p', 'form-error'); error.hidden = true; const submit = this.el('button', 'button primary full', memory ? this.t('Salva revisione') : this.t('Crea proposta')); submit.type = 'submit'; form.append(error, submit); body.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); void this.formAction(submit, error, async () => { await this.api.request(memory ? 'PATCH' : 'POST', memory ? `/api/memories/${encodeURIComponent(memory.id)}` : '/api/memories', memory ? { title: title.value.trim(), content: content.value, scope: scope.value } : { projectId: this.projectId, title: title.value.trim(), content: content.value, kind: kind.value, scope: scope.value, sourceIds: source.value ? [source.value] : [] }); await this.refresh(); dialog.close(); }); });
+  }
+
+  private consultationDialog(origin: ConversationMenuPosition): void {
+    const project = this.project;
+    if (!project || this.readingSharedChat) return;
+    const canEdit = this.canWrite && project.ownerId === this.data?.user.id;
+    const expected = project.consultation ?? defaultConsultationPolicy;
+    const localize = (it: string, en: string) => this.english ? en : it;
+    const { dialog, body } = this.modal(localize('Consultazione di altri modelli', 'Model consultations'),
+      localize(`Queste regole valgono per tutte le chat di «${project.name}». Il modello principale resta quello scelto per la chat.`,
+        `These settings apply to all chats in “${project.name}”. Your selected chat model stays in charge.`));
+    this.enableConversationBack(dialog, origin);
+    const form = this.el('form', 'autonomy-form');
+    const policy = this.select([
+      {value:'ask', label:localize('Chiedi prima di inviare dati al cloud', 'Ask before sending data to the cloud')},
+      {value:'local-only', label:localize('Solo modelli locali', 'Local models only')},
+      {value:'cloud-allowed', label:localize('Consenti anche il cloud senza conferma', 'Allow cloud models without confirmation')},
+    ], expected.dataPolicy);
+    const calls = this.input('number', String(expected.maxCalls)), tokens = this.input('number', String(expected.maxTokens));
+    calls.min = '0'; calls.max = String(consultationLimits.maxCalls); tokens.min = '1'; tokens.max = String(consultationLimits.maxTokens);
+    calls.required = tokens.required = true;
+    policy.disabled = calls.disabled = tokens.disabled = !canEdit;
+    const limits = this.el('div', 'form-grid');
+    limits.append(this.field(localize('Chiamate per turno', 'Calls per turn'), calls,
+      localize('Imposta 0 per disattivare le consultazioni.', 'Set to 0 to disable consultations.')),
+      this.field(localize('Token per turno', 'Tokens per turn'), tokens,
+        localize('Include i dati inviati e il massimo di token riservato alle risposte.',
+          'Includes the data sent and the maximum tokens reserved for replies.')));
+    form.append(this.field(localize('Destinazione dei dati', 'Data destination'), policy,
+      localize('Le richieste possono includere istruzioni, file e immagini. I modelli consultati non possono eseguire comandi.',
+        'Requests can include instructions, files and images. Consulted models cannot execute commands.')), limits);
+    body.append(form);
+    if (!canEdit) {
+      form.append(this.el('p','fine-print',localize('Solo il titolare del progetto può modificare queste regole.', 'Only the project owner can edit these settings.')));
+      return;
+    }
+    const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role','alert');
+    const submit = this.el('button', 'button primary full',localize('Salva per il progetto', 'Save for project'));
+    submit.type = 'submit'; form.append(error, submit);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!form.reportValidity() || this.projectId !== project.id || this.data?.user.id !== project.ownerId) return;
+      void this.formAction(submit, error, async () => {
+        await this.api.request('PATCH', '/api/projects/' + encodeURIComponent(project.id) + '/consultation', {
+          expected, policy: {dataPolicy:policy.value, maxCalls:calls.valueAsNumber, maxTokens:tokens.valueAsNumber},
+        });
+        await this.refresh(); dialog.close(); this.toast(localize('Regole di consultazione salvate.', 'Consultation settings saved.'));
+      });
+    });
   }
 
   private autonomyDialog(origin?: ConversationMenuPosition): void {

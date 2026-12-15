@@ -4,7 +4,7 @@ import { splitRequestSteps } from '../shared/request-steps.ts';
 import { requestedFileCounts, requestedFolders, requestedNames } from '../shared/requested-outputs.ts';
 import { requestsWorkspaceChange, simpleDirectoryRequest } from '../shared/intent.ts';
 
-const writes = new Set(['write_file', 'apply_patch', 'create_directory']);
+const writes = new Set(['write_file', 'apply_patch', 'create_directory', 'export_asset']);
 
 export function workspacePaths(run:Run) {
     const root = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;

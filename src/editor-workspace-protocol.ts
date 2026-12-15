@@ -1,10 +1,11 @@
 import type { ExecutionApproval, ExecutionResult, Operation } from './execution/types.ts';
+import type { AssetExportOperation } from './execution/asset-export.ts';
 
-export type EditorOperation = Extract<Operation, { kind: 'browse-directory' | 'search-workbench-text' | 'read' | 'read-output' |
+export type EditorOperation = AssetExportOperation | Extract<Operation, { kind: 'browse-directory' | 'search-workbench-text' | 'read' | 'read-output' |
     'inspect-workbench-entry' | 'inspect-terminal' | 'scan-workbench' | 'process' | 'create-directory' | 'write' | 'trash-workbench-entry' }>;
 
-const operations = new Set(['browse-directory', 'search-workbench-text', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'scan-workbench', 'process', 'create-directory', 'write', 'trash-workbench-entry']);
-export function editorOperation(operation: Operation): operation is EditorOperation {
+const operations = new Set(['export-asset', 'browse-directory', 'search-workbench-text', 'read', 'read-output', 'inspect-workbench-entry', 'inspect-terminal', 'scan-workbench', 'process', 'create-directory', 'write', 'trash-workbench-entry']);
+export function editorOperation(operation: Operation | AssetExportOperation): operation is EditorOperation {
     return operations.has(operation.kind);
 }
 

@@ -17,7 +17,7 @@ export function editorGuard(mount:EditorMount, job:EditorJob, settings?:()=>Edit
     const root = job.folder?.path ?? mount.path;
     let executable: string | undefined;
     return async (resolved?:string) => {
-        if (operation.kind!=='write' && operation.kind!=='create-directory' &&
+        if (operation.kind!=='export-asset' && operation.kind!=='write' && operation.kind!=='create-directory' &&
             operation.kind!=='trash-workbench-entry' && operation.kind!=='process') return;
         if (operation.kind==='process') validateProposedProcess(operation);
         if (resolved) executable = resolved;
@@ -28,6 +28,8 @@ export function editorGuard(mount:EditorMount, job:EditorJob, settings?:()=>Edit
         const policy = editorProtection(options.protectedFolders);
         if (operation.kind!=='process') {
             await checkEditorMutation(policy,path.resolve(root,operation.path));
+            if(operation.kind==='export-asset' && operation.manifest)
+                await checkEditorMutation(policy,path.resolve(root,operation.path+'.manifest.json'));
             return;
         }
         if (!mount.commandSandbox && options.requireIsolatedCommands)

@@ -19,6 +19,11 @@ const outcomes = new Map<string,[string,string]>([
 ]);
 
 const toolNames = new Map<string, [string,string]>([
+    ['ask_model',['Consultazione modello','Model consultation']],
+    ['ask_models',['Confronto tra modelli','Model comparison']],
+    ['get_task',['Stato della delega','Delegation status']],
+    ['embed',['Vettori semantici','Text embeddings']],
+    ['export_asset',['Esportazione nel progetto','Export to workspace']],
     ['list_models',['Catalogo modelli','Model catalogue']],
     ['generate_asset',['Generazione multimediale','Media generation']],
     ['system_info',['Sistema','System']], ['disk_usage',['Spazio su disco','Disk usage']],

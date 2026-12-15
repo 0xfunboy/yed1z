@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { executeAssetExport, type ResolvedAsset } from './asset-export.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { requireInfrastructureOperation, type InfrastructureOperation, type InfrastructureRead } from './infrastructure-policy.ts';
 import { queryTypeScript } from './code-intelligence.ts';
@@ -111,7 +112,11 @@ async function executeTextSearch(request: Omit<ExecutionRequest,'operation'>,
   }
 }
 
-export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false,hostTools:ToolDefinition[]=[]):Promise<ExecutionResult>{
+export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false,hostTools:ToolDefinition[]=[],resolveAsset?:()=>ResolvedAsset):Promise<ExecutionResult>{
+  if(call.name==='export_asset') {
+    if(readOnly || !resolveAsset) throw new Error('Tool is unavailable in this task role.');
+    return executeAssetExport(request,resolveAsset);
+  }
   const host=hostTools.find(tool=>tool.name===call.name);
   if(host) {
     const args=validateActionArguments(host,typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments);

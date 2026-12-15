@@ -49,7 +49,7 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], purpos
 
 const typedTools = new Set(['read_file','list_files','find_files','search_files','query_typescript',
     'read_turn_evidence','search_web','open_web_source','list_models',...infrastructureReads,
-    'create_directory','write_file','apply_patch','run_command']);
+    'create_directory','write_file','apply_patch','run_command','export_asset','get_task','cancel_task']);
 const strictObject=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 
 /** Codex requires every property to be required. Represent omission as an

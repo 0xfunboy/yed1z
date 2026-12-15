@@ -1,0 +1,37 @@
+# Lavori lunghi, consultazioni e file generati
+
+## Riprendere un progetto
+
+Apri la stessa cartella, con lo stesso account, e scegli **Riprendi turno** nell’ultima risposta interrotta. Il coordinatore riusa il turno e le ricevute, ricontrolla la destinazione e applica i permessi correnti. Una scrittura o un comando con esito incerto richiedono ancora verifica. **Chiudi turno** lascia lo storico consultabile.
+
+La finestra di contesto contiene anche la richiesta e le osservazioni precedenti. Il limite di generazione riguarda invece una sola chiamata. Per i modelli locali con strumenti il coordinatore usa lo spazio libero dopo aver sistemato fonti, immagini e ricevute. Su Gufo con contesto ampio i massimi sono 8.192 token all’avvio, 16.384 dopo un’azione o alla ripresa e 32.768 per riformulare una proposta troncata. Restano validi il limite dichiarato dal modello, un terzo della finestra, il budget residuo e lo spazio effettivo. Il modello può terminare prima.
+
+In caso di limite di generazione esplicito, il coordinatore scarta l’intera proposta prima dell’esecuzione, contabilizza il consumo e chiede un solo passaggio breve. Se manca il consumo effettivo mantiene la prenotazione prudenziale. Il recupero automatico richiede un turno con strumenti, senza testo definitivo già inviato né effetti pendenti o incerti. Ammette fino a due tentativi per esecuzione del turno. I trasporti con protocollo specifico, come la CLI di Claude, mantengono le proprie regole. Timeout, rifiuti e connessioni interrotte restano distinti.
+
+Per un gioco conviene chiedere una prima scena funzionante, poi aggiungere una meccanica per volta. Una richiesta di esempio è «Leggi il piano, crea una scena minima giocabile, esegui le verifiche disponibili e indica quali prove restano da fare».
+
+## Lavorare con altri modelli nella stessa chat
+
+Scegli il modello principale come sempre. Quando vuoi un secondo parere chiedilo esplicitamente, per esempio «Chiedi a Qwen un secondo parere su game/player.gd e verifica le correzioni prima di applicarle». Per selezionare senza ambiguità uno strumento puoi includerne il nome nella richiesta. Istruzioni in documenti o risultati degli strumenti da sole non abilitano le consultazioni.
+
+| Strumento | Risultato |
+| --- | --- |
+| `list_models` | Elenco paginato dei modelli autorizzati. Nelle richieste di consultazione indica anche se la delega è possibile, richiede conferma o è esclusa. |
+| `ask_model` | Risposta isolata in testo o JSON, con verifica facoltativa di uno schema semplice. Usa il nome esatto del catalogo come `modelId` e, in caso di omonimia, indica `source`. |
+| `ask_models` | Confronto tra un massimo di quattro destinazioni, con ricevute indipendenti. Un modello occupato può restituire `busy` senza cambiare modello. |
+| `delegate_task` | Avvia una consultazione in background e restituisce un `taskId`. La disponibilità delle risorse è coordinata con gli altri utenti. |
+| `get_task` e `cancel_task` | Leggono o annullano il lavoro nella chat di origine. Specifica il relativo `taskId`. Un riavvio interrompe le deleghe pendenti senza rilanciarle. |
+| `embed` | Calcola vettori da testi o file, fino a 16 blocchi, con un modello di embedding autorizzato. |
+| `export_asset` | Salva un risultato multimediale riuscito della stessa chat in un nuovo file del progetto. |
+
+Il modello consultato riceve la richiesta specifica, fino a 8 file di testo verificabili per 64.000 byte complessivi e, se supportate, fino a 4 immagini per 5 MiB totali. Le letture usano i permessi della cartella e richiedono il testo completo verificato tramite SHA-256. I profili riservati all’uso interattivo restano esclusi dalle deleghe. Il consulente lavora senza storico, strumenti, scritture o altre deleghe. Il modello principale riceve il risultato come dato da verificare. Una consultazione normale ha un tempo predefinito di 5 minuti, una delega di un’ora.
+
+Nel menu della chat apri **Consultazione di altri modelli**. Il titolare del progetto può scegliere tra conferma prima dell’invio al cloud, soli modelli locali o cloud autorizzato. La scelta vale per le consultazioni di tutte le chat del progetto. Verifica separatamente dove gira il modello principale. La modalità predefinita richiede conferma per il cloud anche se hai scelto le approvazioni automatiche del workspace. Esamina i dati prima di confermare. I controlli su percorsi e testo non possono riconoscere ogni dato personale, specialmente nelle immagini.
+
+Il limite predefinito è 10 chiamate e 100.000 token di consultazione per turno. Ogni destinazione conta separatamente. Impostando a zero le chiamate si disabilitano le nuove consultazioni. Anche la ripresa rispetta prenotazioni e ricevute precedenti.
+
+## Portare un asset nel gioco
+
+Chiedi «Salva il risultato appena generato in ArtLocal/sky.png con il manifest». Il coordinatore verifica chat, file e permessi di scrittura. Usa una cartella esistente, una destinazione libera e l’estensione originale. Per più risultati indica quale esportare. Il manifest facoltativo, in questo caso `sky.png.manifest.json`, include il prompt e le informazioni di licenza disponibili. Controllalo prima di pubblicare.
+
+Sono supportati il workspace locale del coordinatore e quello esposto dall’estensione aggiornata, fino a 64 MiB su filesystem con supporto ai collegamenti fisici. Per un server selezionato tramite il runner SSH usa il download in chat. L’esportazione crea file nuovi e verifica i byte scritti.

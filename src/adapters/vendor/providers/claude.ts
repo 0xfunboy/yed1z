@@ -1,6 +1,8 @@
 import type { CompletionRequest, CompletionResult, Message } from '../core/types.ts';
 import { IncompleteStreamError } from './sse.ts';
 
+export class ClaudeToolOutputLimit extends Error {}
+
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
 const text = (value: unknown): string => typeof value === 'string' ? value : '';
@@ -77,14 +79,18 @@ export async function claudeStream(events: AsyncIterable<{ data: string }>, onTe
             if (delta.type === 'signature_delta') block.signature = text(block.signature) + text(delta.signature);
             if (delta.type === 'input_json_delta') inputs.set(index, (inputs.get(index) ?? '') + text(delta.partial_json));
         } else if (value.type === 'content_block_stop') {
-            const index = Number(value.index), input = inputs.get(index), block = blocks.get(index);
+            const index = Number(value.index);
             if (!open.delete(index)) throw new Error('Claude ha chiuso un blocco non aperto.');
-            if (block && input !== undefined) block.input = JSON.parse(input);
+            // Decode only after the terminal reason. A length stop can cut JSON
+            // in the middle of a string even when the block has been closed.
         } else if (value.type === 'message_delta') {
             response = { ...response, ...object(value.delta) };
             usage = { ...usage, ...object(value.usage) };
         } else if (value.type === 'message_stop') {
+            if (response.stop_reason==='max_tokens' && [...blocks.values()].some(block=>block.type==='tool_use'))
+                throw new ClaudeToolOutputLimit();
             if (open.size) throw new Error('Claude ha terminato la risposta con blocchi incompleti.');
+            for (const [index,input] of inputs) blocks.get(index)!.input = JSON.parse(input);
             return { ...response, usage, content: [...blocks.entries()].sort(([a],[b]) => a - b).map(([, block]) => block) };
         }
     }
@@ -97,6 +103,7 @@ export function claudeResult(value: unknown, request: CompletionRequest, url: UR
     const blocks = result.content.map(object);
     if (!streamed && blocks.some(block => block.type === 'thinking' || block.type === 'redacted_thinking')) request.onReasoningActivity?.();
     const answer = blocks.filter(block => block.type === 'text').map(block => text(block.text)).join('');
+    if (result.stop_reason==='max_tokens' && blocks.some(block=>block.type==='tool_use')) throw new ClaudeToolOutputLimit();
     const toolCalls = blocks.filter(block => block.type === 'tool_use').map(block => {
         if (!text(block.id) || !text(block.name) || !block.input || typeof block.input !== 'object' || Array.isArray(block.input))
             throw new Error('Claude ha restituito una chiamata incompleta.');

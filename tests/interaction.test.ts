@@ -2058,3 +2058,138 @@ for(const tag of ['local','cloud'] as const) test('chat resume repairs repeated 
     assert.equal(after.messages.at(-1)?.text,'Lavoro concluso.');
     assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
 });
+
+for (const json of [false,true]) test('chat recovers a clipped game proposal after a confirmed write without replay · '+(json?'json':'native'), async t=>{
+    let n=0;
+    const limits:number[]=[];
+    const f=await fixture(t,{
+        providers:[{id:'test',label:'Fixture',kind:'openai-compatible',enabled:true,baseUrl:'http://127.0.0.1:1/v1',
+            tag:'local',nodeIds:[],resourceGroupIds:[],models:[{model:'qwen-fixture',label:'Fixture',contextWindow:196608,
+                capabilities:['chat','tools'],...(json && {harnessToolTransport:'json-proposals'})}]}],
+        complete:async request=>{
+            const call=++n;
+            limits.push(request.model.maxOutputTokens!);
+            const write=(file:string)=>json ? answer(JSON.stringify({tool:'write_file',arguments:{path:file,content:'saved'}})) :
+                answer('',[{id:'effect-'+call,name:'write_file',arguments:JSON.stringify({path:file,content:'saved'})}]);
+            if (call===1 || call===4) return write('main.gd');
+            if (call===2) return {...write('never.gd'),finishReason:'length',usage:{inputTokens:40,outputTokens:16384}};
+            if (call===3) return json ? answer('{"tool":"read_file","arguments":{"path":"main.gd"}}') :
+                answer('',[{id:'verify',name:'read_file',arguments:'{"path":"main.gd"}'}]);
+            const wire=JSON.stringify(request.messages);
+            assert.doesNotMatch(wire,/never\.gd/u);
+            assert.match(wire,/entire proposal was discarded/u);
+            assert.match(wire,/notRepeated/u);
+            if (call===5) return write('scene.tscn');
+            return answer(json ? '{"answer":"Fatto."}' : 'Fatto.');
+        }
+    });
+    const routeId=f.routes.test.id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Crea i file del mini gioco in questa cartella.',permissions:{write:true,commands:false,deploy:false}});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(limits,[8192,16384,32768,16384,16384,16384]);
+    assert.equal(run.budget.outputTokensUsed,16384+5*12);
+    assert.equal(run.operations?.length,2);
+    assert.equal(await readFile(path.join(f.workspace,'scene.tscn'),'utf8'),'saved');
+    assert.ok(!(await readdir(f.workspace)).includes('never.gd'));
+});
+
+test('exhausted tool response length repairs keep the model cap and permit manual resume',async t=>{
+    let calls=0;
+    const f=await fixture(t,{complete:async request=>{
+        calls++;
+        assert.equal(request.model.maxOutputTokens,1024);
+        throw new AdapterError('truncated',200,undefined,'tool_output_limit');
+    }});
+    const route=f.routes['primary-provider'];
+    f.app.store.put('model',{...route,maxOutputTokens:1024});
+    const routeId=route.id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Leggi il file game.gd.'});
+    const run=await f.done(sent.data);
+    assert.equal(run.errorCode,'OUTPUT_LIMIT',run.error);
+    assert.equal(calls,3);
+    assert.equal(run.budget.outputTokensUsed,3072);
+    assert.equal(run.operations?.length ?? 0,0);
+    const {chatCanResume}=await import('../src/shared/chat-resume.ts');
+    assert.ok(chatCanResume(run));
+});
+
+test('chat asks a local advisor on the same resource once with a verified text file and no tools',async t=>{
+    let calls=0,advisors=0;
+    const f=await fixture(t,{complete:async request=>{
+        if (!request.tools?.length) {
+            advisors++;
+            assert.match(JSON.stringify(request.messages),/func demo/);
+            return answer('Tutto verificato.');
+        }
+        assert.ok(request.tools.some(t=>t.name==='ask_model'));
+        if (++calls<=2) return answer('',[{id:'ask'+calls,name:'ask_model',
+            arguments:JSON.stringify({modelId:'primary-model',prompt:'Verifica il codice.',files:['sample.gd']})}]);
+        const wire=JSON.stringify(request.messages);
+        assert.match(wire,/Tutto verificato/);
+        assert.match(wire,/notRepeated/);
+        return answer('Ho il parere richiesto.');
+    }});
+    await writeFile(path.join(f.workspace,'sample.gd'),'func demo():\r\n    pass\r\n');
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Chiedi un secondo parere tramite ask_model sul file sample.gd.'});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(advisors,1);
+    assert.equal(run.budget.callsUsed,4);
+    assert.equal(run.tasks[0].actions?.filter(a=>a.title==='ask_model' && a.status==='succeeded').length,1);
+});
+
+test('existing interrupted chat resumes with more than 4096 tokens and preserves command evidence',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        if (++n===2) throw new AdapterError('closed',200,undefined,'incomplete_stream');
+        if (n===1 || n===3) return answer('',[{id:'cmd'+n,name:'run_command',arguments:'{"recipeId":"append"}'}]);
+        assert.match(JSON.stringify(request.messages),/notRepeated/);
+        return answer('Operazione completata.');
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId,text:'Esegui il comando append nella cartella e controlla il risultato.',permissions:{write:true,commands:true,deploy:false}});
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,'interrupted',run.error);
+    assert.equal(run.operations?.[0]?.state,'succeeded');
+    run.tasks[0].context!.reservedOutputTokens=4096;
+    run.errorCode='INFERENCE_INTERRUPTED';
+    run.phase=run.error='Il modello ha raggiunto il limite di generazione. La risposta è incompleta.';
+    f.app.store.put('run',run);
+    const response=await f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt,permissions:{write:true,commands:true}});
+    assert.equal(response.status,200);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.ok(f.calls[2].model.maxOutputTokens!>4096);
+    assert.deepEqual(done.operations,run.operations);
+    assert.equal(await readFile(path.join(f.workspace,'side-effect.txt'),'utf8'),'executed\n');
+});
+
+test('automatic workspace grant never approves a cloud consultation and denial leaves the primary chat usable',async t=>{
+    let n=0,approvals=0;
+    const f=await fixture(t,{complete:async request=>{
+        assert.equal(request.model.id,'primary-model');
+        if (++n===1) return answer('',[{id:'cloud',name:'ask_model',
+            arguments:JSON.stringify({modelId:'alternate-model',prompt:'Verifica il disegno.'})}]);
+        assert.match(JSON.stringify(request.messages),/denied/);
+        return answer('Invio annullato.');
+    }});
+    f.app.store.events.on('event', event=>{
+        if (event.type!=='approval.created') return;
+        approvals++;
+        setImmediate(()=>f.app.orchestrator.decide(f.owner.user,String(event.data?.approvalId),false));
+    });
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Chiedi un parere ad alternate-model con ask_model.',permissions:{write:true,commands:true,deploy:false}});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(approvals,1);
+    assert.equal(n,2);
+    assert.equal(run.tasks[0].actions?.[0]?.status,'failed');
+});

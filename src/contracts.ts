@@ -283,7 +283,14 @@ export interface ProjectWorkspace {
     path?: string;
     projectIds: string[];
 }
+export interface ConsultationPolicy {
+    dataPolicy: 'ask' | 'local-only' | 'cloud-allowed';
+    maxCalls: number;
+    maxTokens: number;
+}
 export interface Project {
+    /** Limits for optional model consultations only, shared by all chats of this project. */
+    consultation?: ConsultationPolicy;
     /** Private execution context reused by conversations on a registered server. */
     serverConversationHome?: true;
     /** Explicitly shared server filesystem, independent of transcript visibility. */
@@ -713,7 +720,7 @@ export interface Approval {
     projectId: string;
     runId: string;
     taskId?: string;
-    kind: 'write' | 'command' | 'release' | 'native' | 'memory' | 'promotion' | 'cleanup';
+    kind: 'write' | 'command' | 'release' | 'native' | 'consultation' | 'memory' | 'promotion' | 'cleanup';
     title: string;
     detail: string;
     status: 'pending' | 'approved' | 'denied' | 'expired';

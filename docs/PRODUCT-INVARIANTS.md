@@ -236,6 +236,12 @@ Ogni modello della chat riceve le capacità autorizzate all’inizio del turno. 
 
 Le prenotazioni di Dual Strix includono la coda multimediale. Il lavoro distribuito attende la liberazione di EVO02 e una sola generazione per volta usa quel nodo. La chat con il motore residente certificato sul primo nodo può procedere in parallelo. I limiti espliciti mantengono la precedenza. Le operazioni già inviate al nodo non vengono ripetute dopo un’interruzione.
 
+## Continuità delle azioni e consultazioni in chat
+
+Una generazione troncata non autorizza alcuna parte della proposta. La riformulazione usa le ricevute già confermate, resta entro i limiti della rotta e del turno e non ripete gli effetti già osservati. Le operazioni prive di conferma richiedono la riconciliazione prevista.
+
+Le [consultazioni tra modelli](TOOL-CALLING.md) mantengono il modello principale e le autorizzazioni della conversazione. Le deleghe usano il catalogo corrente, hanno budget proprio nel turno e restituiscono dati senza strumenti né deleghe ricorsive. Le autorizzazioni per il trasferimento a un altro modello sono distinte dai permessi di scrittura e di comando. Il salvataggio degli asset verifica origine, destinazione e integrità del file.
+
 ## Riferimenti mirati
 
 - [Piano prodotto](PIANO-PRODOTTO-1.0.md): motivazioni e percorso completo, con attribuzione storica.

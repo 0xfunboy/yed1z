@@ -1,8 +1,11 @@
 import type { Catalog } from '../catalog.ts';
-import type { MediaModel, ModelRoute, Provider, User } from '../contracts.ts';
+import type { ConsultationPolicy, MediaModel, ModelRoute, Provider, User } from '../contracts.ts';
 import type { ToolDefinition } from '../adapters/types.ts';
 import { inferenceOrigin } from '../model-identity.ts';
 import { RouteRouter } from '../routing.ts';
+import { canConsult } from './consult-model.ts';
+import { defaultConsultationPolicy } from '../shared/consultation-policy.ts';
+import { localInferenceSource } from '../inference-sources.ts';
 import { visibleToolText } from '../shared/turn-trace.ts';
 
 export const modelListTool: ToolDefinition = {
@@ -38,10 +41,11 @@ export function mediaFacts(models: readonly MediaModel[]) {
 
 /** Same actor and eligibility checks as interactive dispatch. Capacity is a
  * transient observation and must never be treated as an admission guarantee. */
-export function chatModelDirectory(catalog: Catalog, user: User, nativeAllowed: boolean) {
+export function chatModelDirectory(catalog: Catalog, user: User, nativeAllowed: boolean, consultation: ConsultationPolicy | boolean = false) {
+    const policy = consultation === true ? defaultConsultationPolicy : consultation || undefined;
     const router = new RouteRouter(catalog);
     const models = catalog.models(user).filter(route => route.enabled && !route.archived && route.discoveryStatus !== 'missing');
-    const groups = new Map<string, NonNullable<ReturnType<typeof modelFacts>> & {status:string}>();
+    const groups = new Map<string, NonNullable<ReturnType<typeof modelFacts>> & {status:string;delegation?:string}>();
     const rank = ['available','busy','unknown','cooldown'];
     for (const route of models) {
         const provider = catalog.store.require<Provider>('provider',route.providerId);
@@ -53,7 +57,18 @@ export function chatModelDirectory(catalog: Catalog, user: User, nativeAllowed: 
             : {purpose:'chat', accessUse:'interactive', isolatedChat:true, nativeAllowed}, [route]);
         if (!rank.includes(status)) continue;
         const key = JSON.stringify(facts), prior = groups.get(key);
-        if (!prior || rank.indexOf(status) < rank.indexOf(prior.status)) groups.set(key,{...facts,status});
+        // The normal chat prefix stays small. A requested consultation gets
+        // access hints on list_models, without disclosing any account details.
+        const current = prior ?? {...facts,status};
+        if (rank.indexOf(status) < rank.indexOf(current.status)) current.status=status;
+        if (policy && current.delegation!=='allowed') {
+            const local=localInferenceSource(provider);
+            if (policy.maxCalls>0 && (local || policy.dataPolicy!=='local-only') &&
+                facts.capabilities.includes(embedding ? 'embedding' : 'chat') && canConsult(catalog,user,provider,route,embedding))
+                current.delegation=local || policy.dataPolicy==='cloud-allowed' ? 'allowed' : 'ask';
+            else current.delegation ??= 'denied';
+        }
+        groups.set(key,current);
     }
     // Store order follows recent edits. Stable model order prevents a fresh
     // observation on one profile from moving unrelated entries between pages.
