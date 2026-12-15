@@ -28,10 +28,12 @@ import { QuotaCredits } from './quota-credit.ts';
 import { effectiveAccessPolicy, isAccessQuarantined, providerAccessFailure } from './provider-access.ts';
 import { residencyFence } from './residency.ts';
 import { RouteRouter } from './routing.ts';
+import { ChatActivity } from './chat-activity.ts';
 import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
 import { AppError,assert,hash,id,now,safeError } from './util.ts';
 export class Catalog {
+    readonly chatActivity = new ChatActivity();
     private readonly codexWindows = new CodexModelWindows();
     private readonly saturatedRoutes = new Map<string, number>();
     markSaturated(routeId: string): void { this.saturatedRoutes.set(routeId, Date.now() + 90_000); }
@@ -285,7 +287,7 @@ export class Catalog {
             }
         }
     }
-    accountAccess(account: Account, user?: User): Account {
+    accountAccess(account: Account, user?: User, migrate = true): Account {
         const provider = this.store.require<Provider>('provider', account.providerId);
         const isolatedMissionAllowed=!!user && this.isolatedMissionAllowed(user,provider,account);
         const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly,isolatedMissionAllowed);
@@ -300,7 +302,7 @@ export class Catalog {
         } else if (this.config.includedUsageOnly && provider.kind === 'codex' && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
             accessPolicy.reason = account.codexIncludedUsage.reason;
         }
-        if (provider.kind === 'antigravity' && !account.accessPolicy) {
+        if (migrate && provider.kind === 'antigravity' && !account.accessPolicy) {
             // Additive lazy migration: keep identity, profile, historical grants and
             // quotas intact. Old grants no longer authorize this personal runtime.
             const current = this.store.require<Account>('account', account.id);
@@ -329,7 +331,7 @@ export class Catalog {
     assertAccessAvailable(account: Account): void {
         if (account.accessIssue) throw new AppError(isAccessQuarantined(account) ? 403 : 502, isAccessQuarantined(account) ? 'PROVIDER_SUSPENDED' : 'PROVIDER_AUTH_REQUIRED', account.accessIssue.message);
     }
-    canUseAccount(user: User, account: Account): boolean {
+    canUseAccount(user: User, account: Account, migrate = true): boolean {
         if (account.removedAt) return false;
         const provider = this.store.get<Provider>('provider', account.providerId);
         if (!provider || !this.sourceAllowed(provider)) return false;
@@ -337,17 +339,17 @@ export class Catalog {
         if (provider.claudeSubscription)
             return account.ownerId === user.id && this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
         if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
-        const policy = this.accountAccess(account).accessPolicy!;
+        const policy = this.accountAccess(account, undefined, migrate).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
     }
-    accounts(user: User): Account[] {
+    accounts(user: User, migrate = true): Account[] {
         const accounts = this.store.all<Account>('account');
-        return accounts.filter(account => this.canUseAccount(user,account)).map(account => {
+        return accounts.filter(account => this.canUseAccount(user,account,migrate)).map(account => {
             const quota = this.effectiveQuota(account, accounts);
             const cooldownUntil = Date.parse(quota?.cooldownUntil ?? '');
             const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'
                 : account.status === 'cooldown' && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? 'ready' : account.status;
-            const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user);
+            const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user, migrate);
             const provider = this.store.require<Provider>('provider', account.providerId);
             return { ...published, ...((published.teamSubscription || this.managedTeamSource(provider)) && { shared: true }), quota, status,
                 ...(account.ownerId === user.id ? { quotaDomain,grantedUserIds,suggestedLabel,sessionExpiresAt } : {}) };
@@ -405,7 +407,15 @@ export class Catalog {
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
     }
     models(user: User): ModelRoute[] {
-        const accounts = new Set(this.accounts(user).map(a => a.id));
+        return this.modelsFor(this.accounts(user));
+    }
+    /** Same authorization as the picker, without lazy migration on a status read. */
+    statusSelection(user: User) {
+        const accounts = this.accounts(user,false);
+        return {accounts,models:this.modelsFor(accounts)};
+    }
+    private modelsFor(visible:Account[]): ModelRoute[] {
+        const accounts = new Set(visible.map(a => a.id));
         return this.store.all<ModelRoute>('model').filter(m => accounts.has(m.accountId))
             .map(m => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
     }

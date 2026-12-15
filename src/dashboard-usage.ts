@@ -24,6 +24,36 @@ export class DashboardUsage {
             FROM events WHERE json_extract(data,'$.type')='inference.completed'`);
     }
 
+    /** Same indexed receipts as the dashboard, grouped before leaving SQLite.
+     * The caller projects these totals onto the actor's current routes only. */
+    recentByRoute(owner:string, since:string, through:string) {
+        const rows = this.db.prepare(`SELECT route, count(*) AS calls, count(*) FILTER (WHERE owner=?) AS mine,
+            max(created) AS lastAt, max(created) FILTER (WHERE owner=?) AS mineLastAt
+            FROM dashboard_calls WHERE created>=? AND created<=? GROUP BY route`).all(owner,owner,since,through);
+        return new Map(rows.map(row=>[String(row.route),{
+            mine:Number(row.mine), others:Number(row.calls)-Number(row.mine), lastAt:String(row.lastAt),
+            ...(row.mineLastAt ? {mineLastAt:String(row.mineLastAt)} : {})
+        }]));
+    }
+
+    /** Match recent owned receipts with the indexed chat key, once per run.
+     * The covering index avoids parsing the full run or its tool outputs. */
+    recentByChat(owner:string, since:string, through:string) {
+        return this.db.prepare(`WITH calls AS MATERIALIZED (
+            SELECT run, project, json_extract(data,'$.data.routeId') AS route, count(*) AS n
+            FROM events INDEXED BY events_completed_created WHERE json_extract(data,'$.type')='inference.completed'
+              AND created>=? AND created<=? AND owner=? AND run IS NOT NULL GROUP BY run,project,route
+        ), links AS MATERIALIZED (
+            SELECT id, project, json_extract(data,'$.conversationId') AS chat
+            FROM entities INDEXED BY entities_project_thread_time
+            WHERE kind='run' AND project IN (SELECT project FROM calls) AND id IN (SELECT run FROM calls)
+        )
+        SELECT calls.route, links.chat, sum(calls.n) AS total FROM calls JOIN links
+          ON links.id=calls.run AND links.project=calls.project
+        WHERE links.chat IS NOT NULL GROUP BY calls.route,links.chat`).all(since,through,owner)
+            .map(row=>({routeId:String(row.route),conversationId:String(row.chat),calls:Number(row.total)}));
+    }
+
     private observations(filter: string, limit: number): Sample[] {
         return this.db.prepare(`SELECT source,receipt,created,total_ms,ttft_ms,decode_tps,prefill_tps
             FROM dashboard_calls WHERE ${filter} ORDER BY created DESC,source,receipt DESC LIMIT ?`).all(limit).map(row => ({

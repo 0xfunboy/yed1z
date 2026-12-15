@@ -15,7 +15,7 @@ for (const native of [false, true]) {
     const key = (key: string) => !input.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
     type('/');
     assert.ok(!list.hidden);
-    assert.deepEqual([...list.querySelectorAll('code')].map(code => code.textContent), ['/model','/context','/permissions','/journey']);
+    assert.deepEqual([...list.querySelectorAll('code')].map(code => code.textContent), ['/model','/context','/status','/permissions','/journey']);
     assert.ok(key('ArrowDown'));
     assert.equal(input.getAttribute('aria-activedescendant'), 'composer-commands-context');
     assert.ok(key('Escape'));

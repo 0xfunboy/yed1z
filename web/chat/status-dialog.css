@@ -1,0 +1,62 @@
+.dialog.chat-status-dialog { inline-size: min(680px, calc(100vw - 24px)); }
+.chat-status-dialog :is(.status-toolbar, .status-filters) { grid-column: 1 / -1; }
+.status-toolbar, .status-account-head, .status-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--room-gap);
+}
+.status-toolbar, .status-account-head { justify-content: space-between; }
+.status-toolbar { margin-block-start: -4px; }
+.status-stamp, .status-note, .status-engine, .status-account-name, .status-traffic {
+  color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5;
+}
+.status-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border: 1px solid var(--room-divider); }
+.status-filters button { min-block-size: var(--room-control); background: var(--nav); color: var(--muted); }
+.status-filters button + button { border-inline-start: 1px solid var(--room-divider); }
+.status-filters button:hover { background: var(--hover); color: var(--text); }
+.status-filters button[aria-pressed=true] {
+  color: var(--text); background: var(--room-selection); box-shadow: inset 0 -2px var(--accent);
+}
+.chat-status-dialog .dialog-body { container: status-pane / inline-size; }
+.status-list, .status-error { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.status-list { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--room-group-gap); }
+.status-error { color: var(--red); }
+.status-account { border: 1px solid var(--room-divider); background: var(--panel); }
+.status-account > div { padding: 10px var(--room-group-gap); }
+.status-account > div + div { border-block-start: 1px solid var(--room-divider); }
+.status-account-head { background: var(--raised); }
+.status-account-head h3 {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px var(--room-gap);
+  min-inline-size: 0; margin: 0; font-size: 14px; font-weight: 600;
+}
+.status-account-head svg { color: var(--accent); inline-size: 16px; block-size: 16px; }
+.status-account-name { border-inline-start: 1px solid var(--room-meta-divider); padding-inline-start: var(--room-gap); }
+.status-tag { padding: 2px 6px; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 550; }
+.status-tag.live { color: var(--lime); background: color-mix(in srgb,var(--lime) 10%,var(--panel)); }
+.status-tag.wait { color: var(--amber); background: color-mix(in srgb,var(--amber) 10%,var(--panel)); }
+.status-row > :first-child { margin-inline-end: auto; }
+.status-row { font-size: 13px; }
+.status-row > strong { font-weight: 550; }
+.status-quotas, .status-model, .status-window, .status-activity { display: grid; gap: 6px; min-width: 0; }
+.status-windows { display: grid; gap: 12px 20px; }
+.status-window { align-content: start; gap: 4px; }
+.status-window strong { color: var(--accent); }
+.status-window progress {
+  appearance: none; display: block; border: 0; width: 100%; height: 5px;
+  background: var(--soft); color: var(--accent);
+}
+.status-window progress::-webkit-progress-bar { background: var(--soft); }
+.status-window progress::-webkit-progress-value { background: currentColor; }
+.status-window progress::-moz-progress-bar { background: currentColor; }
+.status-window progress.low { color: var(--amber); }
+.status-window progress.old { color: var(--faint); }
+.status-traffic { display: grid; grid-template-columns: 6em minmax(0,1fr); gap: var(--room-gap); }
+.status-traffic strong, .status-activity > strong { font-size: 12px; font-weight: 550; }
+.status-here { color: var(--accent); font-weight: 550; }
+.status-activity + .status-activity { border-block-start: 1px solid var(--room-divider); padding-block-start: 6px; }
+.status-engine { background: var(--nav); }
+.status-history { padding-inline-start: var(--room-gap); border-inline-start: 2px solid var(--room-divider); }
+.status-history .status-note { display: flex; justify-content: space-between; gap: var(--room-gap); }
+.status-refresh[aria-disabled=true] { opacity: .6; cursor: progress; }
+@container status-pane (min-width: 500px) {
+  .status-windows { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .status-window:only-child { grid-column: 1 / -1; }
+}

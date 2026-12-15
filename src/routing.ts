@@ -3,6 +3,7 @@ import { accountsForModel } from './model-accounts.ts';
 import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import type { Account, ModelRoute, Provider, User } from './contracts.ts';
 import type { Catalog } from './catalog.ts';
+import type { ChatAdmission } from './chat-activity.ts';
 import { routeResources, type SeedProvider } from './config.ts';
 import type { QueueWait, Reservation, SchedulePriority } from './scheduler.ts';
 import { AppError } from './util.ts';
@@ -46,6 +47,8 @@ export interface RouteRequirements {
 }
 export interface RoutingRequest extends RouteRequirements {
     user: User;
+    /** Set only by the coordinator. Never used for scheduling or access decisions. */
+    activity?: ChatAdmission;
     /** Trusted project context for fair scheduling; not a client-supplied grant. */
     projectId?: string;
     preferredRouteId: string;
@@ -112,11 +115,7 @@ export class RouteRouter {
         // Every route must retain the provider's own resource constraints. A route
         // override cannot remove either node of a configured distributed engine.
         route = this.catalog.withObservedCapabilities(route);
-        const hardware = routeResources({
-            ...route,
-            nodeIds: [...new Set([...route.nodeIds, ...provider.nodeIds])],
-            resourceGroupIds: [...new Set([...route.resourceGroupIds, ...provider.resourceGroupIds])]
-        }, this.catalog.config);
+        const hardware = routeResources(route,this.catalog.config,provider);
         const native = provider.kind === 'codex' || provider.kind === 'antigravity';
         const accountGroup = 'account:' + account.id;
         const configured = provider.maxConcurrent ?? 4;
@@ -302,7 +301,13 @@ export class RouteRouter {
         return models.map(route => this.describe(this.candidate(user, route, options)));
     }
 
-    async reserve(request: RoutingRequest): Promise<RouteReservation> {
+    reserve(request: RoutingRequest): Promise<RouteReservation> {
+        if (!request.activity) return this.acquire(request);
+        return this.catalog.chatActivity.track(request.activity, request.user.id, queued =>
+            this.acquire({...request,onQueued:wait=>{queued(wait); request.onQueued?.(wait);}}));
+    }
+
+    private async acquire(request: RoutingRequest): Promise<RouteReservation> {
         const { signal } = request;
         signal.throwIfAborted();
         const strategy = request.strategy ?? 'pinned';

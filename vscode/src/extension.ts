@@ -467,9 +467,12 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     }catch(error){void vscode.window.showErrorMessage(error instanceof Error?error.message:'Gateway non raggiungibile.');}
   }
   async addSelection(requestId?: string){
-    if(!vscode.workspace.isTrusted){void vscode.window.showErrorMessage('Rendi attendibile il workspace prima di trasferire una selezione.');return;}
-    const editor=vscode.window.activeTextEditor;if(!editor||editor.selection.isEmpty)return;
-    const content=editor.document.getText(editor.selection);if(Buffer.byteLength(content)>1_000_000){void vscode.window.showErrorMessage('La selezione supera 1 MB.');return;}
+    const missing = async () => {
+      if (requestId !== undefined) await this.post({type:'selection',requestId,name:'',content:''});
+    };
+    if(!vscode.workspace.isTrusted){void vscode.window.showErrorMessage('Rendi attendibile il workspace prima di trasferire una selezione.');return missing();}
+    const editor=vscode.window.activeTextEditor;if(!editor||editor.selection.isEmpty)return missing();
+    const content=editor.document.getText(editor.selection);if(Buffer.byteLength(content)>1_000_000){void vscode.window.showErrorMessage('La selezione supera 1 MB.');return missing();}
     await vscode.commands.executeCommand('haloforge.chat.focus');
     await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content,
       ...(requestId !== undefined && {requestId})});

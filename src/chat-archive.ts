@@ -55,6 +55,14 @@ export function readableConversationProject(store: Store, user: User, id: string
     return String(row.project);
 }
 
+/** Recheck current visibility without reading conversation text or titles. */
+export function readablePersonalChatIds(store: Store, user: User, ids: Set<string>): Set<string> {
+    if (!ids.size) return new Set();
+    const rows = store.db.prepare(`SELECT c.id ${visible} AND c.owner=?
+        AND c.id IN (SELECT value FROM json_each(?))`).all(...args(store,user),user.id,JSON.stringify([...ids]));
+    return new Set(rows.map(row=>String(row.id)));
+}
+
 export function readableConversation(store: Store, user: User, id: string): Conversation {
     const row = store.db.prepare(`SELECT c.data,${access} ${visible} AND c.id=?`).get(...args(store,user), id);
     assert(row,404,'NOT_FOUND','Conversazione non disponibile.');

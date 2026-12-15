@@ -185,6 +185,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     while (remaining.length) {
         if (retryingAdmission) await delay(Math.min(250, Math.max(0, waitUntil - Date.now())), undefined, { signal });
         const reservation = new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
+            activity: {kind:'gateway'},
             optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
             creditTokens,
             accountSelection: preferences.accountSelection, familyScope, excludedAccountIds: exhaustedAccounts,

@@ -1,0 +1,273 @@
+import type { ChatStatus, ChatStatusAccount, ChatStatusActivity, ChatStatusModel } from '../../src/chat-status-types.ts';
+import { quotaWindowLabel } from '../../src/shared/account-routing-policy.ts';
+import type { ClientApi } from '../api.ts';
+import { createIcon } from '../ui/icons.ts';
+
+interface StatusContext {
+  language: 'it' | 'en';
+  conversationId: string;
+  modelId?: string;
+  current(): boolean;
+  chatTitle?(id: string): string | undefined;
+}
+
+const activityPresent = (a?: ChatStatusActivity) => !!a &&
+  !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
+
+/** The coordinator is the sole source of truth. Reading status never sends a prompt. */
+export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api: ClientApi, context: StatusContext) {
+  const doc = body.ownerDocument;
+  const win = doc.defaultView!;
+  const t = (it:string,en:string) => context.language === 'it' ? it : en;
+  const fmt = new Intl.NumberFormat(context.language,{maximumFractionDigits:1});
+  const date = new Intl.DateTimeFormat(context.language,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const time = new Intl.DateTimeFormat(context.language,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const when = (at:string) => Number.isFinite(Date.parse(at)) ? date.format(Date.parse(at)) : t('ora ignota','time unknown');
+  function el<K extends keyof HTMLElementTagNameMap>(tag:K, cls = '', text?:string) {
+    const node=doc.createElement(tag);
+    if (cls) node.className=cls;
+    if (text !== undefined) node.textContent=text;
+    return node;
+  }
+  const note = (text:string) => el('div','status-note',text);
+  const badge = (text:string, tone='') => el('span','status-tag '+tone,text);
+  const toolbar = el('div','status-toolbar');
+  const stamp = el('span','status-stamp',t('Caricamento…','Loading…'));
+  const refresh = el('button','icon-button status-refresh');
+  refresh.type='button';
+  refresh.title=t('Aggiorna stato','Refresh status');
+  refresh.setAttribute('aria-label',refresh.title);
+  refresh.append(createIcon(doc,'refresh'));
+  toolbar.append(stamp,refresh);
+  const filters=el('div','status-filters');
+  filters.setAttribute('role','group');
+  filters.setAttribute('aria-label',t('Filtra per origine','Filter by source'));
+  dialog.querySelector('.dialog-header')!.append(toolbar,filters);
+  const error=el('div','status-error');
+  error.setAttribute('role','alert');
+  const list=el('div','status-list');
+  body.append(error,list);
+  let snapshot:ChatStatus|undefined;
+  let filter:'all'|'cloud'|'local'='all';
+  const tabs=[['all',t('Tutti','All')],['cloud','Cloud'],['local',t('Locali','Local')]] as const;
+  for (const [value,name] of tabs) {
+    const tab=el('button','',name);
+    tab.type='button';
+    tab.setAttribute('aria-pressed',String(filter===value));
+    tab.addEventListener('click',()=>{
+      filter=value;
+      for(const row of filters.children) row.setAttribute('aria-pressed',String(row===tab));
+      if(snapshot) render(snapshot);
+      body.scrollTop=0;
+    });
+    filters.append(tab);
+  }
+
+  function quotas(account:ChatStatusAccount, now:number) {
+    const q=account.quota;
+    const block=el('div','status-quotas');
+    const grid=el('div','status-windows');
+    const pending=t('In attesa di nuovi dati','Awaiting new data');
+    const remaining=t('residuo','left');
+    const reset=(at:string) => t('Rinnovo ','Resets ')+when(at);
+    const stale=(at:string) => !Number.isFinite(Date.parse(at)) || Date.parse(at)>now || now-Date.parse(at)>300_000;
+    function windowCard(label:string, value:string, until?:string, seen?:string, percent?:number) {
+      const row=el('div','status-window');
+      const expired=!!until && !(Date.parse(until)>now);
+      const old=!!seen && stale(seen);
+      const heading=el('div','status-row');
+      heading.append(el('span','',label));
+      if (!expired) heading.append(el('strong','',value));
+      row.append(heading);
+      if (!expired && percent !== undefined) {
+        const bar=el('progress');
+        bar.setAttribute('aria-label',label+' · '+remaining);
+        bar.max=100;
+        bar.value=percent;
+        if(old) bar.className='old';
+        else if(percent<=10) bar.className='low';
+        row.append(bar);
+      }
+      if(expired) row.append(note(pending));
+      else {
+        if(until) row.append(note(reset(until)));
+        if(old && seen) row.append(note(t('Ultimo dato ','Last reported ')+when(seen)));
+      }
+      grid.append(row);
+    }
+    for(const w of q?.windows ?? []) {
+      const used=w.usedPercent;
+      const left=typeof used==='number' && used>=0 && used<=100 ? 100-used : undefined;
+      const value=left===undefined ? t('Quota ignota','Unknown quota')
+        : (left>0 && left<0.1 ? '<'+fmt.format(0.1) : fmt.format(left))+'% '+remaining;
+      let label=quotaWindowLabel(w,context.language);
+      const minutes=w.windowMinutes;
+      if(minutes && minutes>0 && minutes!==300 && minutes!==10080) {
+        const period=minutes%60===0 ? fmt.format(minutes/60)+' h' : fmt.format(minutes)+' min';
+        if(!label.includes(period)) label+=' · '+period;
+      }
+      windowCard(label,value,w.resetAt,w.observedAt ?? q!.observedAt,left);
+    }
+    if(q) {
+      for(const [label,value,until] of [
+        [t('Richieste residue','Requests left'),q.remainingRequests,q.requestResetAt],
+        [t('Token residui','Tokens left'),q.remainingTokens,q.tokenResetAt],
+        [t('Token progetto residui','Project tokens left'),q.remainingProjectTokens,q.projectTokenResetAt],
+      ] as const) {
+        if(value!==undefined) windowCard(label,fmt.format(value),until ?? q.resetAt,q.observedAt);
+      }
+    }
+    if(grid.childElementCount) block.append(grid);
+    else if (!account.local) block.append(note(t('Quota non comunicata dal provider','Quota not reported by the provider')));
+    if(q?.cooldownUntil && Date.parse(q.cooldownUntil)>now)
+      block.append(note(t('Nuovo tentativo dal ','Retry from ')+when(q.cooldownUntil)));
+    if(q?.observedAt && grid.childElementCount && account.quotaFresh)
+      block.append(note(t('Quota rilevata alle ','Quota observed at ')+time.format(Date.parse(q.observedAt))));
+    return block;
+  }
+
+  const chatName=(id:string)=>id===context.conversationId ? t('Questa chat','This chat')
+    : context.chatTitle?.(id) || t('Un’altra tua chat','Another of your chats');
+
+  function activity(a:ChatStatusActivity, shared=false) {
+    const block=el('div','status-activity');
+    if(shared) block.append(el('strong','',t('Altri modelli sulla stessa risorsa','Other models on the same resource')));
+    function line(queued:boolean) {
+      const mine=queued ? a.mineQueued : a.mine;
+      const other=queued ? Math.max(0,a.queued-a.mineQueued.length) : a.others;
+      const gateway=queued ? a.gatewayQueued : a.gateway;
+      if(!mine.length && !other && !gateway) return;
+      const row=el('div','status-traffic');
+      row.append(el('strong','',queued?t('In coda','Queued'):t('In corso','Active')));
+      const detail=el('div');
+      for(const id of mine) {
+        const here=id===context.conversationId;
+        const position=queued && a.positions.find(p=>p.conversationId===id)?.position;
+        detail.append(el('div',here?'status-here':'',chatName(id)+(position?t(' · posizione ',' · position ')+position:'')));
+      }
+      if(other) detail.append(el('div','', t('Chat di altri utenti','Other users’ chats')+' · '+other));
+      if(gateway) detail.append(el('div','','API · '+gateway));
+      row.append(detail);
+      block.append(row);
+    }
+    line(false); line(true);
+    return block;
+  }
+
+  function modelRow(model:ChatStatusModel,account:ChatStatusAccount) {
+    const row=el('div','status-model');
+    const heading=el('div','status-row');
+    heading.append(el('strong','',model.label || model.model));
+    const a=model.activity;
+    const load=model.load;
+    if(!model.enabled || !account.enabled) heading.append(badge(t('Disattivato','Disabled')));
+    else if (activityPresent(a)) {
+      if(a.mine.length || a.others || a.gateway) heading.append(badge(t('In uso','In use'),'live'));
+      if(a.queued || a.gatewayQueued) heading.append(badge(t('In coda','Queued'),'wait'));
+    } else if (model.ready==='standby') heading.append(badge('Standby'));
+    else if (activityPresent(model.sharedActivity)) heading.append(badge(t('Risorsa condivisa','Shared resource'),'wait'));
+    else if(load?.status==='busy') heading.append(badge(t('Motore occupato','Engine busy'),'wait'));
+    else if(account.local && model.ready==='ready') heading.append(badge(t('Pronto','Ready'),'live'));
+    else if(account.local && !model.ready && load?.status==='available') heading.append(badge(t('Motore disponibile','Engine available'),'live'));
+    else if(account.local) heading.append(badge(t('Stato ignoto','Status unknown')));
+    row.append(heading);
+    if(activityPresent(a)) row.append(activity(a));
+    if(model.sharedActivity && activityPresent(model.sharedActivity)) row.append(activity(model.sharedActivity,true));
+    if(model.recent) {
+      const {mine,others,lastAt,mineByChat}=model.recent;
+      row.append(note(t('Ultima ora','Last hour')+' · '+t('Tue chiamate ','Your calls ')+fmt.format(mine)+' · '+
+        t('Altri utenti ','Others ')+fmt.format(others)+' · '+t('Ultima ','Last ')+time.format(Date.parse(lastAt))));
+      if(mineByChat?.length) {
+        const calls=el('div','status-history');
+        for(const {conversationId,calls:count} of mineByChat) {
+          const item=note(chatName(conversationId));
+          item.append(el('span','',fmt.format(count)));
+          calls.append(item);
+        }
+        row.append(calls);
+      }
+    }
+    return row;
+  }
+
+  function card(account:ChatStatusAccount, models:ChatStatusModel[], now:number) {
+    const section=el('section','status-account');
+    const header=el('div','status-account-head');
+    const title=el('h3');
+    title.append(createIcon(doc,account.local?'chip':'cloud'),el('span','',account.providerLabel));
+    if(account.label && account.label!==account.providerLabel) title.append(el('span','status-account-name',account.label));
+    header.append(title);
+    if(!account.enabled) header.append(badge(t('Disattivato','Disabled')));
+    else if(account.status==='error') header.append(badge(t('Verifica accesso','Check access'),'wait'));
+    else if(account.status==='cooldown') header.append(badge(t('In attesa','Waiting'),'wait'));
+    else if(account.status==='unknown' && !account.local) header.append(badge(t('Accesso da verificare','Access unverified')));
+    else if(!account.local) header.append(badge(t('Collegato','Connected'),'live'));
+    section.append(header);
+    const quota=quotas(account,now);
+    if(quota.childElementCount) section.append(quota);
+    const visible=models.filter(m=>account.local || m.recent || activityPresent(m.activity));
+    for (const model of visible) section.append(modelRow(model,account));
+    if(account.enabled && !models.some(m=>activityPresent(m.activity)))
+      section.append(note(t('Nessuna attività in corso o in coda su YED1Z','No active or queued work in YED1Z')));
+    const load=models.find(model=>!!model.load)?.load;
+    if(load && (load.status==='available' || load.status==='busy')) {
+      const data=[t('Motore','Engine')];
+      if(load.activeRequests!==undefined) data.push(t('In esecuzione ','Running ')+load.activeRequests+(load.capacity ? '/'+load.capacity : ''));
+      if(load.queuedRequests!==undefined) data.push(t('In coda ','Queued ')+load.queuedRequests);
+      if(load.uncertainRequests) data.push(t('Da verificare ','Unconfirmed ')+load.uncertainRequests);
+      if(data.length>1) section.append(el('div','status-engine',data.join(' · ')));
+    }
+    return section;
+  }
+
+  function render(data:ChatStatus) {
+    const now=Date.parse(data.observedAt);
+    const selected=data.models.find(m=>m.id===context.modelId)?.accountId;
+    const accounts=data.accounts.filter(a=>filter==='all'||a.local===(filter==='local'));
+    accounts.sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
+    const cards=accounts.map(a=>card(a,data.models.filter(m=>m.accountId===a.id),now));
+    if(!cards.length) cards.push(note(t('Nessun provider disponibile in questa sezione.','No providers available in this section.')));
+    // Keep an open panel stable during polling, including text selections.
+    if(cards.length!==list.children.length) list.replaceChildren(...cards);
+    else cards.forEach((card,i)=>{const prev=list.children[i]!; if(!card.isEqualNode(prev)) prev.replaceWith(card);});
+  }
+
+  let pending=false;
+  let timer:number|undefined;
+  const alive=()=>dialog.open && dialog.isConnected && context.current();
+  const schedule=()=>{
+    win.clearTimeout(timer);
+    if(alive() && !doc.hidden) timer=win.setTimeout(update,5000);
+  };
+  async function update() {
+    if(!alive() || pending) return;
+    pending=true;
+    refresh.setAttribute('aria-disabled','true');
+    try {
+      const data=await api.request<ChatStatus>('GET','/api/chat-status');
+      if(!alive()) return;
+      render(data);
+      snapshot=data;
+      stamp.textContent=t('Aggiornato alle ','Updated at ')+time.format(Date.parse(data.observedAt));
+      error.textContent='';
+    } catch {
+      if(!alive()) return;
+      snapshot=undefined;
+      list.replaceChildren();
+      stamp.textContent=t('Dati non disponibili','Data unavailable');
+      error.textContent=t('Impossibile leggere lo stato. Riprovo tra 5 secondi.','Cannot read model status. Retrying in 5 seconds.');
+    } finally {
+      pending=false;
+      refresh.removeAttribute('aria-disabled');
+      schedule();
+    }
+  }
+  const visibility=()=>{ if (doc.hidden) win.clearTimeout(timer); else void update(); };
+  refresh.addEventListener('click',update);
+  doc.addEventListener('visibilitychange',visibility);
+  dialog.addEventListener('close',()=>{
+    win.clearTimeout(timer);
+    doc.removeEventListener('visibilitychange',visibility);
+  },{once:true});
+  void update();
+}

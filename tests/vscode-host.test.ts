@@ -1086,6 +1086,10 @@ test('selected editor context is explicit and trust-gated',async t=>{
   h.receive({type:'attachSelection',requestId:'selection-123'});
   await h.wait(()=>h.posts.length===2);
   assert.deepEqual(h.posts.at(-1),{type:'selection',requestId:'selection-123',name:'src/example.ts',content:'const answer = 42;'});
+  h.vscode.window.activeTextEditor.selection.isEmpty=true;
+  h.receive({type:'attachSelection',requestId:'selection-124'});
+  await h.wait(()=>h.posts.length===3);
+  assert.deepEqual(h.posts.at(-1),{type:'selection',requestId:'selection-124',name:'',content:''});
 });
 test('native export writes only the destination selected in the save dialog',async t=>{
   const h=await host(t);h.receive({type:'saveFile',name:'../../outside.md',content:'# User export'});await h.wait(()=>h.posts.some(p=>p.type==='savedFile'));

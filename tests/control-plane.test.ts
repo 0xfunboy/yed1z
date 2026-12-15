@@ -1623,6 +1623,43 @@ test('rewriting a request replaces the visible suffix and retains the original a
   assert.ok(f.app.store.get('run', original.id), 'Deleting the chat keeps the dossier.');
 });
 
+test('rewriting validates replacement files before removing history and accepts an empty list', async t => {
+  const prompts: string[] = [];
+  const f = await fixture(t,{completion:async request => {
+    prompts.push(JSON.stringify(request.messages));
+    return result('Risposta verificata');
+  }});
+  const chat = f.conversation(), sibling = f.conversation(), base = `/api/conversations/${chat.id}`;
+  const upload = (name:string, conversationId:string) => f.app.knowledge.addArtifact(f.alice.user,f.project.id,name,
+    'Testo di un’altra chat','attachment',undefined,{attachmentScope:'chat',conversationId});
+  const old = f.app.knowledge.addArtifact(f.alice.user,f.project.id,'Verbale.md','Piano di riferimento RIMOSSO-95831');
+  const siblingFile = upload('Privato.md',sibling.id);
+  const images = ['one','two'].map(name=>f.app.knowledge.addBinaryArtifact(f.alice.user,f.project.id,name+'.png',
+    {mime:'image/png',bytes:Buffer.alloc(3*1024*1024,name)}));
+  const text = 'Riassumi il piano di riferimento.';
+  const first = await f.api(base+'/messages',{body:{text,mode:'chat',routeId:f.routes.planner.id,attachmentIds:[old.id]}});
+  assert.equal(first.status,202);
+  await f.app.orchestrator.idle(first.data.id);
+  const history=()=>f.app.store.require<Conversation>('conversation',chat.id);
+  const before=history();
+  assert.match(prompts.at(-1)!,/RIMOSSO-95831/);
+  const rewrite=(attachmentIds:string[])=>f.api(base+'/rewrite',{body:{
+    text,mode:'chat',routeId:f.routes.planner.id,messageId:first.data.sourceMessageId,expectedHistoryRevision:0,
+    expectedLastMessageId:before.messages.at(-1)!.id,attachmentIds
+  }});
+  assert.equal((await rewrite([siblingFile.id])).data.code,'ATTACHMENT_SCOPE');
+  assert.equal((await rewrite(images.map(f=>f.id))).data.code,'ATTACHMENT_IMAGE_SIZE');
+  assert.deepEqual(history().messages,before.messages);
+  assert.equal(f.app.store.all('conversation-rewrite').length,0);
+  const edited=await rewrite([]);
+  assert.equal(edited.status,202,JSON.stringify(edited.data));
+  await f.app.orchestrator.idle(edited.data.id);
+  assert.equal(history().historyRevision,1);
+  assert.deepEqual(history().messages[0]?.attachmentIds ?? [],[]);
+  assert.doesNotMatch(prompts.at(-1)!,/RIMOSSO-95831/);
+  assert.equal(f.app.knowledge.artifact(f.alice.user,old.id).artifact.id,old.id);
+});
+
 test('a rewrite leaves the transcript untouched while an activity is in progress', async t => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

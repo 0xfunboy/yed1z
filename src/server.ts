@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
 import { Catalog } from './catalog.ts';
+import { chatStatus } from './chat-status.ts';
 import { archiveIndex,conversationPage,legacyChats,messagePage,readableConversation,setConversationVisibility } from './chat-archive.ts';
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
@@ -701,6 +702,10 @@ export class Application {
         }
 
         assert(!isGuest, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale per modificare o accedere a queste risorse.');
+        if (pathname === '/api/chat-status' && method === 'GET') {
+            json(res,200,chatStatus(this.catalog,this.dashboardUsage,user,id=>this.engineStatus(id)));
+            return;
+        }
         const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
         if (deliveryRead && method === 'POST') {
             acknowledgeDelivery(this.store,user,deliveryRead[1],(await body(req)).digest);

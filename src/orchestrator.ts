@@ -1,4 +1,5 @@
 import { turnAttachments } from './attachment-scope.ts';
+import { chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
 import { executeWorkerBatch, integrateCompletedWriters } from './orchestration/task-dispatch.ts';
@@ -21,7 +22,7 @@ import { validateReasoningSelection } from './model-reasoning.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
 import { assertCurrentGitIdentity } from './git-identity.ts';
-import type { Account, AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
+import type { Account, AgentTask, Approval, Artifact, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
 import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
@@ -178,6 +179,7 @@ export class Orchestrator {
         const attachments = turnAttachments(this.store, user, conversation, input.attachmentIds ?? [], true);
         const rewrite = input.rewrite;
         let replaced: ChatMessage[] | undefined;
+        let omittedAttachmentIds: string[] | undefined;
         if (rewrite) {
             assert((conversation.historyRevision ?? 0) === rewrite.expectedHistoryRevision && conversation.messages.at(-1)?.id === rewrite.expectedLastMessageId,
                 409, 'CONVERSATION_CHANGED', 'La conversazione è cambiata. Aggiornala prima di sostituire i messaggi.');
@@ -190,6 +192,18 @@ export class Orchestrator {
             assert(![...this.active.values()].some(activity => activity.run.conversationId === conversationId)
                 && !this.store.conversationHasOpenRuns(conversation) && !conversation.messages.some(message => message.status === 'streaming'),
                 409, 'ACTIVE_RUN', 'Concludi le attività aperte e riconcilia gli effetti incerti prima di modificare la conversazione.');
+            // Validate before replacing the transcript. A direct API call must respect
+            // the same library as the picker, including files inherited by a branch.
+            const referenced = new Set(conversation.messages.flatMap(message => message.attachmentIds ?? []));
+            assert(attachments.every(file => chatAttachmentVisible(file,conversationId,referenced)),
+                409, 'ATTACHMENT_SCOPE', 'Scegli un allegato di questa chat o un documento del progetto.');
+            const images = attachments.filter(file => file.encoding === 'base64' && file.mime.startsWith('image/'));
+            assert(images.reduce((sum,file) => sum + file.bytes,0) <= MAX_BINARY_ATTACHMENT_BYTES,
+                413, 'ATTACHMENT_IMAGE_SIZE', 'Le immagini del turno superano complessivamente 5 MiB. Riduci il numero o la dimensione delle immagini.');
+            // Carry removals across successive edits of this request, not unrelated turns.
+            const previousOmissions = originalRun ? originalRun.spec?.omittedAttachmentIds : undefined;
+            omittedAttachmentIds = [...new Set([...(previousOmissions ?? []),...(original.attachmentIds ?? [])])]
+                .filter(key => !input.attachmentIds?.includes(key) && this.store.get<Artifact>('artifact',key));
             replaced = conversation.messages.splice(index);
             conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
             if (index === 0 && conversation.automaticTitle === undefined && conversation.title === legacyRequestTitle(original.text)) {
@@ -414,6 +428,7 @@ export class Orchestrator {
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
+                ...(omittedAttachmentIds?.length && {omittedAttachmentIds}),
                 ...(defaults ? {balancedTeam:{
                     pools:(['coder','researcher'] as const).filter(role => !!defaults.taskModelPool[role]),
                     reviewer:!selectedProject.routes.reviewer

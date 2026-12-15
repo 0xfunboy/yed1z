@@ -4453,9 +4453,9 @@ textarea,
 /* RC6 Control Room. The hardware HUD has its own assets and is unchanged.
    Neutral surfaces, one accent, and hierarchy through spacing instead of grids. */
 :root {
-  --bg: #17191c; --nav: #131518; --panel: #1c1f23; --raised: #24272c;
-  --hover: #2c3036; --line: #363a41; --soft: #292d32;
-  --text: #eaedf1; --muted: #a6adb7; --faint: #9099a5;
+  --bg: #101216; --nav: #0c0e12; --panel: #16191e; --raised: #1e2229;
+  --hover: #292e36; --line: #353b44; --soft: #252a32;
+  --text: #eaedf1; --muted: #adb6c2; --faint: #969fac;
   --cyan: #b5c9ee; --lime: #a7c7b0; --amber: #d6bf94; --red: #e2a5aa; --purple: #c0b5d5;
   --accent: #b5c9ee; --accent-ink: #162033; --surface-shadow: 0 12px 40px #0003;
   font-size: 14px; line-height: 1.5;

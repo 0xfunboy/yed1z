@@ -1,5 +1,5 @@
 .control-room-shell .composer-commands {
-  max-height: min(28dvh, 156px);
+  max-height: min(32dvh, 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
   border-bottom: 1px solid var(--room-divider);

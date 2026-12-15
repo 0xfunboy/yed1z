@@ -187,38 +187,41 @@ test('one numbered item binds each call to all public paragraphs, its own outcom
     assert.equal(list.querySelector('.progress-record > .progress-outcome'),null);
 });
 
-test('a shortened file preview labels only the disclosed output in live and historical steps', async t => {
+test('a shortened file preview without more recorded text has neither a warning nor a toggle in live or historical steps', async t => {
     const api = new FixtureApi();
     const reply = api.state.conversations[0]!.messages[1]!;
     reply.status = 'streaming';
     reply.text = '';
     reply.actions = [{title:'read_file · guida.md',status:'succeeded',output:'Prima riga',outputTruncated:true}];
     const {root,app,setLanguage,flush} = await setup(t,api);
-    const check = async (label:string) => {
+    const check = async () => {
         const panel = root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
         panel.open = true;
         const action = panel.querySelector<HTMLDetailsElement>('details.trace-tool')!;
         assert.equal(panel.querySelector('.progress-outcome'),null);
         assert.doesNotMatch(panel.textContent!,/Output parziale|Partial output/);
         await openAction(action);
-        assert.equal(panel.textContent!.match(/Output parziale|Partial output/g)?.length,1);
-        assert.equal(action.querySelector('.trace-tool-body .fine-print')?.textContent,label);
+        assert.doesNotMatch(panel.textContent!,/Output parziale|Partial output/);
+        assert.equal(action.querySelector('.trace-output')?.textContent,'Prima riga');
+        assert.equal(action.querySelector('.trace-load, .trace-tool-body .fine-print'),null);
         action.querySelector('summary')!.click();
         assert.equal(action.open,false);
         assert.equal(panel.querySelector('.trace-tool[open] .fine-print, .progress-outcome'),null);
     };
-    await check('Output parziale');
+    await check();
     reply.status = 'complete';
     reply.text = 'Done.';
     setLanguage('en');
     await app.refresh();
     await flush();
-    await check('Partial output');
+    await check();
 });
 
 for (const native of [false,true]) test('only additional authorized output can be expanded in ' + (native ? 'VS Code' : 'Web'), async t => {
     const api = new FixtureApi();
     api.native = native;
+    const copied:string[] = [];
+    Object.assign(api,{copyText:(text:string)=>copied.push(text)});
     const run = runFixture('executing');
     const task = run.tasks[0]!;
     run.mode = 'chat'; run.tasks = [task];
@@ -230,13 +233,14 @@ for (const native of [false,true]) test('only additional authorized output can b
         {...file('short'),outputTruncated:false}, file('foreign'), file('missing'), file('limited'),
         {...file('web'),title:'search_web'}, {id:'cmd',title:'run_command',status:'succeeded',evidenceId:'cmd',terminal},
         {id:'stopped',title:'run_command',status:'failed',evidenceId:'stopped',terminal:{...terminal,interruption:'timeout'}},
-        {...file('infra'),title:'infra_read_file'}, file('hidden'),
+        {...file('infra'),title:'infra_read_file'}, file('hidden'),file('space'),file('different'),
         {id:'wrong',title:'run_command',status:'succeeded',evidenceId:'wrong',terminal},
     ];
     api.state.runs.push(run);
     const reply = api.state.conversations[0]!.messages[1]!;
     Object.assign(reply,{status:'streaming',text:'',runId:run.id});
     const full = Promise.withResolvers<string>();
+    const pending = Promise.withResolvers<string>();
     const reads:string[] = [];
     const request = api.request.bind(api);
     api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -246,6 +250,7 @@ for (const native of [false,true]) test('only additional authorized output can b
         const proof = {id,runId:run.id,taskId:task.id};
         switch (id) {
             case 'full': return {...proof,output:await full.promise} as T;
+            case 'pending': return {...proof,output:await pending.promise} as T;
             case 'same': return {...proof,output:'{"entries":[{"path":"First"}],"nextCursor":"PRIVATE"}'} as T;
             case 'foreign': return {...proof,taskId:'other',output:'First PRIVATE'} as T;
             case 'missing': throw new Error('PRIVATE');
@@ -254,6 +259,8 @@ for (const native of [false,true]) test('only additional authorized output can b
             case 'cmd': return {...proof,title:'run_command',output:'head\ntail',details:{execution:[{terminal,truncated:false}]}} as T;
             case 'infra': return {...proof,ok:true,output:'{"text":"First line","resource":"PRIVATE"}',details:{execution:[{infrastructure:{}}]}} as T;
             case 'hidden': return {...proof,output:'First\u001b[0m'} as T;
+            case 'space': return {...proof,output:'First\n  \r\n'} as T;
+            case 'different': return {...proof,output:'PRIVATE first'} as T;
             case 'wrong': return {...proof,details:{execution:[{terminal:{...terminal,command:'other',output:'PRIVATE tail'}}]}} as T;
             default: throw new Error('unexpected request');
         }
@@ -269,31 +276,76 @@ for (const native of [false,true]) test('only additional authorized output can b
     assert.deepEqual(reads,['full']);
     assert.equal(button('full'),null);
     assert.equal(output('full'),'First');
+    run.phase = 'Controllo';
+    await app.refresh();
+    assert.deepEqual(reads,['full']);
     const visible = 'First' + 'x'.repeat(36000);
     full.resolve(visible + ' Bearer private-token');
     await flush();
-    assert.ok(button('full'));
+    const toggle = button('full')!;
+    assert.equal(toggle.textContent,'Mostra output completo');
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(toggle.getAttribute('aria-controls'),row('full').querySelector('.trace-tool-body')!.id);
     assert.equal(output('full'),'First');
-    button('full')!.click();
+    toggle.focus();
+    toggle.click();
     assert.equal(output('full'),visible+' Bearer [redacted]');
-    assert.equal(button('full'),null);
+    assert.equal(button('full'),toggle);
+    assert.equal(toggle.textContent,'Nascondi output completo');
+    assert.equal(toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(root.ownerDocument.activeElement,toggle);
     assert.doesNotMatch(row('full').textContent!,/Output parziale|private-token/);
     run.phase = 'Verifica';
     await app.refresh();
+    assert.equal(button('full'),toggle);
+    assert.equal(root.ownerDocument.activeElement,toggle);
+    const copy = (id:string) => row(id).querySelector<HTMLButtonElement>('.trace-copy-output')!.click();
+    copy('full');
+    toggle.click();
+    assert.equal(output('full'),'First');
+    assert.equal(toggle.textContent,'Mostra output completo');
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    copy('full');
+    assert.deepEqual(copied,[visible+' Bearer [redacted]','First']);
+    toggle.click();
+    assert.equal(output('full'),visible+' Bearer [redacted]');
     await Promise.all(rows().filter(action => !action.open).map(openAction));
     await flush();
-    assert.deepEqual(reads.sort(),['cmd','foreign','full','hidden','infra','limited','missing','same','web','wrong']);
-    for (const id of ['full','same','short','foreign','missing','stopped','hidden','wrong']) assert.equal(button(id),null,id);
-    for (const id of ['same','foreign','missing','stopped']) assert.match(row(id).textContent!,/Output parziale/,id);
+    assert.deepEqual(reads.sort(),['cmd','different','foreign','full','hidden','infra','limited','missing','same','space','web','wrong']);
+    for (const id of ['same','short','foreign','missing','stopped','hidden','wrong','space','different']) assert.equal(button(id),null,id);
     for (const id of ['limited','web','cmd','infra']) button(id)!.click();
     assert.equal(output('limited'),'First part');
-    assert.match(row('limited').textContent!,/Output parziale/);
     assert.equal(output('web'),'First\nMore');
     assert.equal(output('cmd'),'head\ntail');
     assert.equal(output('infra'),'First line');
-    for (const id of ['full','short','web','cmd','infra']) assert.doesNotMatch(row(id).textContent!,/Output parziale/,id);
-    assert.equal(root.querySelector('.trace-load'),null);
-    assert.doesNotMatch(root.textContent!,/PRIVATE|private-token/);
+    copy('cmd');
+    for (const id of ['full','limited','web','cmd','infra']) {
+        assert.equal(row(id).querySelectorAll('.trace-load').length,1);
+        assert.equal(button(id)!.getAttribute('aria-expanded'),'true');
+        button(id)!.click();
+        assert.equal(button(id)!.getAttribute('aria-expanded'),'false');
+        assert.equal(output(id),id==='cmd'?'tail':'First');
+    }
+    copy('cmd');
+    assert.deepEqual(copied.slice(-2),['head\ntail','tail']);
+    assert.equal(new Set([...root.querySelectorAll('.trace-load')].map(b=>b.getAttribute('aria-controls'))).size,5);
+    assert.doesNotMatch(root.querySelector('[data-message-id=m2]')!.textContent!,/Output parziale|Partial output|PRIVATE|private-token/);
+    toggle.click();
+    task.actions.push(file('pending'));
+    await app.refresh();
+    assert.equal(output('full'),visible+' Bearer [redacted]');
+    const late = row('pending');
+    await openAction(late);
+    assert.equal(reads.at(-1),'pending');
+    run.status = 'failed';
+    run.errorCode = 'WORKSPACE_READ_REVOKED';
+    await app.refresh();
+    assert.equal(rows().length,0);
+    pending.resolve('First PRIVATE');
+    await flush();
+    assert.equal(late.querySelector('.trace-load'),null);
+    assert.equal(rows().length,0);
+    assert.doesNotMatch(root.textContent!,/First|PRIVATE|private-token/);
 });
 
 test('a provider with only a reasoning signal retains measured activity without inventing a summary', async t => {
@@ -343,8 +395,8 @@ test('observed steps use outcomes and safe labels across local, native and archi
     assert.equal(panel.querySelector('.trace-command .trace-shell')?.textContent,'bash verify.sh --token [redacted]');
     assert.equal(panel.querySelector('.trace-command .trace-output')?.textContent,'error\nBearer [redacted]');
     assert.equal(panel.querySelector('.trace-command-meta')?.textContent,'/workspace · exit 1');
-    assert.equal(panel.textContent!.match(/Output parziale/g)?.length,1);
-    assert.equal(actions[1]!.querySelector('.trace-command .fine-print')?.textContent,'Output parziale');
+    assert.doesNotMatch(panel.textContent!,/Output parziale/);
+    assert.equal(actions[1]!.querySelector('.trace-load, .trace-command .fine-print'),null);
     assert.equal(actions[1]!.querySelectorAll('.progress-outcome').length,1);
     assert.equal(actions[2]!.textContent!.match(/Operazione non eseguita/g)?.length,1);
     assert.doesNotMatch(panel.textContent!,/RAW|In corso|secret123|secret456/);

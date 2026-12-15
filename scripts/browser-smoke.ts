@@ -1408,7 +1408,7 @@ try {
         assert.equal(await page.locator('#send').isEnabled(), true);
         await input.fill('/');
         await options.waitFor({state:'visible'});
-        assert.equal(await options.getByRole('option').count(), 4);
+        assert.equal(await options.getByRole('option').count(), 5);
         await input.press('ArrowDown');
         assert.equal(await input.getAttribute('aria-activedescendant'), 'composer-commands-context');
         const box = await options.boundingBox();
@@ -1422,7 +1422,15 @@ try {
         await page.keyboard.press('Escape');
         assert.equal(await input.inputValue(), '');
         assert.equal(modelCalls, callsBefore);
-        return {keyboard:true, options:4, editableRecall:true, writtenSearchReady:true, modelCalls:modelCalls-callsBefore};
+        await input.fill('/status');
+        await input.press('Enter');
+        const status = page.locator('.chat-status-dialog[open]');
+        await status.locator('.status-account').first().waitFor({state:'visible'});
+        await status.locator('.status-refresh').click();
+        await page.keyboard.press('Escape');
+        assert.equal(await input.inputValue(), '');
+        assert.equal(modelCalls, callsBefore);
+        return {keyboard:true, options:5, status:true, editableRecall:true, writtenSearchReady:true, modelCalls:modelCalls-callsBefore};
     });
     await check('composer-grows-to-three-times-then-scrolls-within-the-field', async () => {
         const chat = application!.store.put<Conversation>('conversation', {...conversation, id:'qa-composer-growth', messages:[]});
@@ -2280,11 +2288,12 @@ try {
                 await switchLanguage(ui,language);
                 const rows = await closedActions(panel,count);
                 const partial = panel.locator('li.progress-item').nth(count);
-                const partialLabel = language==='en' ? 'Partial output' : 'Output parziale';
+                const hasMore = summarized ? width===1366 : width===360;
+                const toggle = partial.locator('.trace-load');
                 const checkPartial = async (open:boolean) => {
-                    const visible = await partial.innerText();
-                    assert.equal(visible.split(partialLabel).length-1,open ? 1 : 0);
-                    if (open) assert.equal(await partial.locator('.trace-tool-body').getByText(partialLabel,{exact:true}).isVisible(),true);
+                    assert.doesNotMatch(await partial.textContent(),/Partial output|Output parziale/);
+                    assert.equal(await partial.locator('.trace-output:visible').count(),open?1:0);
+                    assert.equal(await partial.locator('.trace-load:visible').count(),open && hasMore?1:0);
                 };
                 const checkExplanations = async (size:number) => {
                     const items = panel.locator('ol.trace-summary > li.progress-item');
@@ -2340,7 +2349,7 @@ try {
                 assert.ok(expandedHeight>initialHeight);
                 actions[selected] = action(selected);
                 const lastRead = action(count);
-                const recorded = lastRead.output + (width === 360 ? '' : '\nexport const altro = true;');
+                const recorded = lastRead.output + (hasMore ? '\nexport const altro = true;' : '');
                 application!.store.put('evidence',{id:evidenceId,ownerId:user.id,projectId:project.id,runId,taskId,
                     kind:'tool',createdAt:now(),ok:true,title:'read_file',output:recorded});
                 run.tasks[0].evidenceIds.push(evidenceId);
@@ -2384,22 +2393,35 @@ try {
                 await partialHeader.press('Enter');
                 await partial.locator('.trace-output').waitFor();
                 assert.equal((await receipt).status(),200);
+                if (hasMore) await toggle.waitFor();
                 await settled(ui);
                 await checkPartial(true);
-                const expand = partial.locator('.trace-load');
-                if (width === 360) assert.equal(await expand.count(),0);
+                if (!hasMore) assert.equal(await toggle.count(),0);
                 else {
-                    await expand.press('Enter');
-                    assert.equal(await partial.locator('.trace-output').textContent(),recorded);
-                    assert.equal(await expand.count(),0);
-                    assert.ok(!(await partial.innerText()).includes(partialLabel));
+                    const more = language==='en' ? 'Show full output' : 'Mostra output completo';
+                    const less = language==='en' ? 'Hide full output' : 'Nascondi output completo';
+                    const checkToggle = async (expanded:boolean) => {
+                        await checkPartial(true);
+                        assert.equal(await toggle.count(),1);
+                        assert.equal(await toggle.textContent(),expanded?less:more);
+                        assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+                        assert.equal(await toggle.getAttribute('aria-controls'),await partial.locator('.trace-tool-body').getAttribute('id'));
+                        assert.equal(await partial.locator('.trace-output').textContent(),expanded?recorded:lastRead.output);
+                        assert.ok(await toggle.evaluate((b:HTMLElement)=>b.ownerDocument.activeElement===b && b.scrollWidth<=b.clientWidth+1));
+                    };
+                    await toggle.focus();
+                    await checkToggle(false);
+                    await toggle.press('Enter');
+                    await checkToggle(true);
+                    await toggle.press('Space');
+                    await checkToggle(false);
                 }
                 await partialHeader.press('Enter');
                 await checkPartial(false);
                 await ui.goto('about:blank');
             }
             return {widths,initialActions:count,finalActions:count+1,initiallyClosed:true,onlySelectedLoaded:true,
-                partialOutputOnlyInOpenAction:['it','en'],outcomeOnlyInOpenAction:['it','en'],recordedOutputOnlyWhenLonger:true,
+                reversibleFullOutput:['it','en'],partialOutputLabelAbsent:true,outcomeOnlyInOpenAction:['it','en'],recordedOutputOnlyWhenLonger:true,
                 explanationsWithoutSummary:{live:count,updated:count+1,reopened:count+1},publicStepsPreserved:true,updatedReadTotalLines:89,
                 naturalLiveHeight:true,retainedOnUpdate:true,focusPreserved:true,collapsedOnCompletion:true,
                 reopenedAfterCompletion:true,finalReplyVisible:true,activityBeforeAnswer:true};

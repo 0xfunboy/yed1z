@@ -504,6 +504,8 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    /** Documents removed from the edited request must not be reattached by automatic retrieval. */
+    omittedAttachmentIds?: string[];
     editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;
     serverId?: string;
     serverDirectory?: Project['serverDirectory'];

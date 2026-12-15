@@ -294,7 +294,8 @@ export function loadConfig(file: string): Config {
         }
     return cfg;
 }
-export function routeResources(model: ModelRoute, config: Config): string[] {
-    const inferred = config.resourceGroups.filter(g => g.nodeIds.some(id => model.nodeIds.includes(id))).map(g => g.id);
-    return [...new Set([...model.resourceGroupIds, ...inferred])];
+export function routeResources(model: ModelRoute, config: Config, provider?: Provider): string[] {
+    const nodes = new Set([...model.nodeIds, ...provider?.nodeIds ?? []]);
+    const inferred = config.resourceGroups.filter(g => g.nodeIds.some(id => nodes.has(id))).map(g => g.id);
+    return [...new Set([...model.resourceGroupIds, ...provider?.resourceGroupIds ?? [], ...inferred])];
 }

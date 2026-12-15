@@ -59,13 +59,12 @@ function field(ui: Controls, row: HTMLElement, label: string, value: string, out
     row.append(bar, pre);
 }
 
-function result(ui: Controls, row: HTMLElement, output: string | undefined, truncated: boolean, waiting: boolean) {
+function result(ui: Controls, row: HTMLElement, output: string | undefined, waiting: boolean) {
     const en = ui.document.documentElement.lang === 'en';
     if (output === undefined && waiting) return;
     if (output) field(ui, row, 'Output', output, true);
     else row.append(ui.el('small','fine-print', output === undefined
         ? (en ? 'Output unavailable' : 'Output non comunicato') : (en ? 'No output' : 'Nessun output')));
-    if (truncated) row.append(ui.el('small','fine-print', en ? 'Partial output' : 'Output parziale'));
 }
 
 export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: string, waiting = false): HTMLElement {
@@ -78,7 +77,7 @@ export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: stri
         typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
     if (metadata) row.append(outcomeBox(ui,metadata,true));
     field(ui, row, en ? 'Command' : 'Comando', receipt.command, false);
-    result(ui, row, receipt.output, receipt.outputTruncated, waiting);
+    result(ui, row, receipt.output, waiting);
     return row;
 }
 
@@ -124,20 +123,15 @@ function recordedPreview(action: ChatMessageAction, name: string, proof: Evidenc
         const terminal = record.terminal;
         if (action.terminal && displayText(action.terminal.command) !== displayText(terminal.command)) return;
         let output = terminal.output === undefined ? undefined : displayText(terminal.output);
-        let outputTruncated = terminal.outputTruncated;
         if (proof.title === 'run_command' && output && proof.output && !storedPartial) {
             const stdout = displayText(proof.output);
-            if (stdout.length > output.length && stdout.endsWith(output)) {
-                output = stdout;
-                outputTruncated = record.truncated !== false;
-            }
+            if (stdout.length > output.length && stdout.endsWith(output)) output = stdout;
         }
-        outputTruncated ||= !!(terminal.interruption || record.timedOut || record.cancelled || record.truncated || storedPartial);
-        return {terminal:{...terminal,...action.terminal,output,outputTruncated},targetId:record.targetId,output,outputTruncated};
+        return {terminal:{...terminal,...action.terminal,output},targetId:record.targetId,output};
     }
     if (action.terminal) return;
     const excerpt = recordedOutput(name, proof, !!records[0]?.infrastructure);
-    if (excerpt) return {...excerpt,outputTruncated:excerpt.outputTruncated || storedPartial};
+    if (excerpt) return {output:excerpt.output};
 }
 
 interface Scope { runId?: string; taskId?: string; liveStatus?: string; }
@@ -147,6 +141,7 @@ interface Disclosure {
     mount(): void;
 }
 const disclosures = new WeakMap<HTMLDetailsElement,Disclosure>();
+let outputSequence = 0;
 
 /** Preserve independent disclosures across streamed snapshots. Only move a
  * mounted card (including any pending receipt request) if its data is identical.
@@ -211,7 +206,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         const body = ui.el('div','trace-tool-body');
         card.append(body);
         const outcome = actionOutcome(action,!!scope.liveStatus,en,info);
-        const render = (terminal?: TerminalReceipt, output?: string, truncated = false, historical?: string, source = '') => {
+        const render = (terminal?: TerminalReceipt, output?: string, historical?: string, source = '') => {
             body.replaceChildren();
             // Terminal receipts already include the exit status and interruption in their metadata.
             if (!listing && terminal?.command) {
@@ -223,7 +218,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
             if (listing && terminal) {
                 if (terminal.cwd) body.append(ui.el('small','trace-command-meta',displayText(terminal.cwd)));
                 field(ui,body,en ? 'Call' : 'Chiamata',listing,false);
-                result(ui,body,terminal.output,terminal.outputTruncated,waiting);
+                result(ui,body,terminal.output,waiting);
                 return;
             }
             if (action.proposedCommand) {
@@ -237,14 +232,15 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                 setPreview(call || action.title);
                 field(ui,body,label,call || action.title,false);
             }
-            if (output !== undefined) result(ui,body,output,truncated,waiting);
+            if (output !== undefined) result(ui,body,output,waiting);
             else if (action.detail && action.detail !== action.title) {
                 field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
             } else if (state !== 'denied' && (historical !== undefined || !(action.evidenceId && scope.runId && ui.readEvidence))) {
-                result(ui,body,undefined,false,waiting);
+                result(ui,body,undefined,waiting);
             }
         };
-        render(action.terminal, action.output, action.outputTruncated);
+        const showPreview = () => render(action.terminal, action.output);
+        showPreview();
         const {runId,taskId} = scope, read = ui.readEvidence, id = action.evidenceId;
         if (!id || !read || !runId) return;
         const existing = action.terminal ? action.terminal.output : action.output;
@@ -257,24 +253,38 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
             if (notice) body.append(notice);
             try {
                 const proof = await read(id);
+                if (!card.isConnected) return;
                 if (proof.id !== id || proof.runId !== runId || (taskId !== undefined && taskId !== proof.taskId)) throw new Error();
                 const next = recordedPreview(action,name,proof);
                 if (action.terminal && !next?.terminal) return;
                 const historical = historicalWorkspaceInvocation(action.title,proof) ?? '';
                 const terminal = next?.terminal;
                 const source = next?.targetId ? ui.targetName?.(next.targetId) : undefined;
-                const show = () => render(terminal,next?.output,next?.outputTruncated,historical,source);
-                if (existing === undefined) return show();
+                const showFull = () => render(terminal,next?.output,historical,source);
+                if (existing === undefined) return showFull();
                 const visible = displayText(existing);
                 const longer = next?.output;
                 if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal ||
                     !(terminal ? longer.endsWith(visible) : longer.startsWith(visible))) return;
-                const expand = ui.button(en ? 'Show recorded output' : 'Mostra output registrato',()=>{
-                    const focused = ui.document.activeElement === expand;
-                    show();
-                    if (focused) (body.querySelector<HTMLElement>('.trace-copy-output') ?? header).focus({preventScroll:true});
-                },{className:'trace-load button small subtle'});
-                body.append(expand);
+                const extra = terminal ? longer.slice(0,longer.length-visible.length) : longer.slice(visible.length);
+                if (!extra.trim()) return;
+                // Keep a single control mounted and focused while replacing the
+                // displayed receipt and its copy handlers. No second request.
+                body.id = 'trace-output-' + ++outputSequence;
+                const more = en ? 'Show full output' : 'Mostra output completo';
+                const less = en ? 'Hide full output' : 'Nascondi output completo';
+                const toggle = ui.el('button','trace-load button small subtle',more);
+                toggle.type = 'button';
+                toggle.setAttribute('aria-controls',body.id);
+                toggle.setAttribute('aria-expanded','false');
+                toggle.addEventListener('click',()=>{
+                    const expand = toggle.getAttribute('aria-expanded') === 'false';
+                    if (expand) showFull();
+                    else showPreview();
+                    toggle.textContent = expand ? less : more;
+                    toggle.setAttribute('aria-expanded',String(expand));
+                });
+                card.append(toggle);
             } catch {
                 if (existing === undefined) {
                     const retry = ui.button(en ? 'Receipt unavailable · Retry' : 'Ricevuta non disponibile · Riprova',()=>{
@@ -292,7 +302,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,action]),mount});
+    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action]),mount});
     card.addEventListener('toggle',()=>{ if (card.open) mount(); });
     return card;
 }

@@ -223,6 +223,61 @@ test('a late selection from VS Code cannot attach to another chat in the same pr
   assert.equal(api.calls.filter(call => call.path === '/api/artifacts').length,1);
 });
 
+test('a VS Code selection is bound to the exact edit dialog, including cancellation during upload', async t => {
+  const gate = deferred();
+  let started = false, request = '';
+  class UploadApi extends DraftApi {
+    override async request<T>(method: string, path: string, body?: any): Promise<T> {
+      if (method === 'POST' && path === '/api/artifacts') { started = true; await gate.promise; }
+      return super.request<T>(method, path, body);
+    }
+    attachSelection(id:string) { request = id; }
+  }
+  const api = new UploadApi();
+  api.native = true;
+  api.state.workbenchFeatures = {messageEditing:true};
+  api.state.conversations[0]!.messages[0]!.attachmentIds = ['doc1'];
+  const {root,click,buttonText,flush} = await setup(t,api);
+  const select = () => {
+    click('.rewrite-attach');
+    buttonText('Allega la selezione di VS Code').click();
+    assert.ok(request);
+    assert.ok(buttonText('Salva e reinvia').disabled);
+    return request;
+  };
+  const respond = (requestId:string, name:string) => {
+    const selection = {requestId,name,content:name ? 'Riga selezionata' : ''};
+    api.selection!(selection);
+  };
+  click('.chat-message-edit');
+  click('.rewrite-remove');
+  const first = select();
+  respond(first,'');
+  assert.equal(buttonText('Salva e reinvia').disabled,false);
+  assert.match(root.querySelector('.message-rewrite-dialog .form-error')!.textContent!,/Seleziona/);
+  const second = select();
+  respond(first,'Stale.md');
+  assert.equal(started,false);
+  respond(second,'Old.md');
+  await until(()=>started,'Selection was not uploaded');
+  assert.equal(buttonText('Salva e reinvia').disabled,true);
+  root.querySelector<HTMLDialogElement>('.message-rewrite-dialog[open]')!.close();
+  click('.chat-message-edit');
+  gate.resolve(); await flush();
+  const dialog=root.querySelector<HTMLDialogElement>('.message-rewrite-dialog[open]')!;
+  assert.match(dialog.textContent!,/Metodo\.md/);
+  assert.doesNotMatch(dialog.textContent!,/Old\.md/);
+  assert.equal(buttonText('Salva e reinvia').disabled,true);
+  click('.rewrite-remove');
+  const third=select();
+  respond(third,'New.md'); await flush();
+  assert.match(dialog.textContent!,/New\.md/);
+  assert.equal(buttonText('Salva e reinvia').disabled,false);
+  assert.equal(root.querySelector('#attachments-preview .attachment-chip'),null);
+  assert.equal(api.calls.some(call=>call.path.endsWith('/rewrite')),false);
+  assert.deepEqual(api.state.conversations[0]!.messages[0]!.attachmentIds,['doc1']);
+});
+
 test('upload completion remains attached to its original thread after switching project', async t => {
   const gate = deferred(); let started = false;
   class UploadApi extends DraftApi {

@@ -1,4 +1,5 @@
 import type { InferenceProvenance, ModelRoute, Provider, ResourceGroup } from '../contracts.ts';
+import { localInferenceSource } from './inference-sources.ts';
 
 type ModelProvider = Pick<Provider, 'id' | 'tag'> & {kind:Provider['kind'] | 'cluster'};
 
@@ -8,10 +9,13 @@ export function localModel(provider: ModelProvider): boolean {
 
 export type InferenceOrigin = InferenceProvenance['origin'];
 
-export function inferenceOrigin(provider: Pick<Provider, 'id' | 'kind' | 'tag'> | undefined): InferenceOrigin {
+export function inferenceOrigin(provider: Pick<Provider, 'id' | 'kind' | 'tag' | 'baseUrl'> | undefined): InferenceOrigin {
     if (!provider) return 'endpoint';
     if (['gemrouter', 'codex', 'antigravity', 'claude-cli'].includes(provider.kind) || provider.tag === 'gemrouter') return 'cloud';
     if (localModel(provider)) return 'local';
+    // Historical compatible endpoints can lack a tag. Use their private host
+    // for display only. Pooling, admission and access still require explicit configuration.
+    if (!provider.tag && provider.kind === 'openai-compatible' && localInferenceSource({...provider, tag:'local'})) return 'local';
     if (provider.tag === 'cloud' || ['openai-responses', 'gemini', 'anthropic'].includes(provider.kind)) return 'cloud';
     return 'endpoint';
 }

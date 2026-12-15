@@ -1788,3 +1788,9 @@ code.chat-folder-path {
   display: block; inline-size: 100%; max-block-size: max(90px, calc(100dvh - 180px)); object-fit: contain;
 }
 .message-image-dialog .message-image-caption { padding: 8px var(--dialog-gutter); flex-wrap: wrap; color: var(--muted); }
+
+.message-rewrite-dialog .rewrite-attachments:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--room-gap); margin-block-end:var(--room-group-gap); }
+.message-rewrite-dialog .rewrite-attachments :is(.attachments-preview,.message-image-gallery) { gap:var(--room-gap); padding:0; max-height:none; }
+.message-rewrite-dialog .attachment-chip .text-button { display:inline-flex; gap:var(--room-gap); align-items:center; min-inline-size:0; white-space:normal; overflow-wrap:anywhere; text-align:start; }
+.message-rewrite-dialog .message-image-preview { max-inline-size:min(100%,16rem); }
+.message-rewrite-dialog .message-image-caption bdi { flex:1; }

@@ -4,7 +4,7 @@ import { openDialog } from '../ui/dialog.ts';
 import type { MessageViewContext } from './message-view.ts';
 
 type ImageControls = Pick<MessageViewContext, 'document' | 'el' | 'button' | 'formatNumber' | 'artifacts' |
-  'readArtifact' | 'downloadArtifact' | 'saveInlineImage'>;
+  'readArtifact' | 'downloadArtifact' | 'saveInlineImage'> & { removeAttachment?(file: Artifact): HTMLButtonElement };
 type Picture = { name: string; bytes: number } & ({ file: Artifact } | { data: string; mime: string });
 
 /** Resolve only within the message's recorded attachments. A Markdown destination
@@ -84,6 +84,7 @@ function thumbnail(picture: Picture, alt: string, ui: ImageControls): HTMLElemen
   const download = ui.button('', save, { className: 'icon-button message-image-download', icon: 'download',
     title: (en ? 'Download ' : 'Scarica ') + name });
   caption.append(title, download);
+  if ('file' in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
   card.append(open, caption);
   function state(value: 'loading' | 'ready' | 'error') {
     card.dataset.state = value;

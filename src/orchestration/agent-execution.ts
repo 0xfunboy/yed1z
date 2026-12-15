@@ -220,6 +220,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isChat && localQueue) this.active.get(run.id)?.extendChatDeadline?.();
             const result = await router.reserve({
                 ...(assigned ? plannedTaskRequirements(run) : {}),
+                activity: {kind:'chat', conversationId:run.conversationId},
                 user, projectId: run.projectId, accessUse: interactive ? 'interactive' : 'orchestration', preferredRouteId, waitForExternal: true,
                 isolatedMission: run.mode === 'mission' && !interactive,
                 preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && run.routing?.intentRouting === true && !!this.config.defaultConversationModel,
