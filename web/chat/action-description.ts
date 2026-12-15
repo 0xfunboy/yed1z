@@ -95,6 +95,8 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         if (args.get('inspection') === 'directory') return ['Verifico la cartella di lavoro del terminale', 'verificare la cartella di lavoro del terminale', 'check the terminal’s working directory'];
     }
     switch (tool) {
+        case 'list_models': return ['Consulto i modelli disponibili','consultare i modelli disponibili','check available models'];
+        case 'generate_asset': return ['Avvio la generazione multimediale locale','avviare la generazione multimediale locale','start local media generation'];
         case 'system_info': return ['Controllo le risorse del server','controllare le risorse del server','check the server resources'];
         case 'disk_usage': return ['Misuro lo spazio disponibile sui dischi','misurare lo spazio disponibile sui dischi','check free space on the server drives'];
         case 'process_list': return ['Controllo i processi sul server','controllare i processi sul server','check server processes'];

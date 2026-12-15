@@ -67,6 +67,7 @@ export interface RoutingRequest extends RouteRequirements {
     inputTokensEstimate?: number;
     outputTokensEstimate?: number;
     waitForExternal?: boolean;
+    pauseForWorker?: boolean;
     automaticSwitch?: boolean;
 }
 export interface RouteReservation extends RouteDecision {
@@ -121,7 +122,7 @@ export class RouteRouter {
         const configured = provider.maxConcurrent ?? 4;
         const capacity = native || provider.claudeSubscription ? 1 : (Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1);
         this.catalog.scheduler.ensureGroup({ id: accountGroup, label: 'Account · ' + account.label, nodeIds: [], capacity }, true);
-        const candidate: Candidate = { route, provider, account, groups: [...new Set([...hardware, accountGroup])] };
+        const candidate: Candidate = { route, provider, account, groups: this.catalog.scheduler.routeGroups([...hardware,accountGroup],provider.id) };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
         if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model
@@ -416,10 +417,11 @@ export class RouteRouter {
             }
             let lease: Reservation;
             try {
-                lease = await this.catalog.scheduler.acquireAny(eligible.map(candidate => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
+                lease = await this.catalog.scheduler.acquireAny(eligible.map(candidate => ({ id: candidate.route.id, groups: candidate.groups, provider:candidate.provider.id })), signal, {
                     scope: { userId: request.user.id, projectId: request.projectId },
                     priority: request.priority ?? (request.purpose === 'chat' ? 'interactive' : 'normal'),
                     maxWaitMs: immediateOnly ? 0 : Math.max(0, maxWaitMs - (Date.now() - started)),
+                    pauseForWorker: request.pauseForWorker,
                     onQueued: request.onQueued
                 });
             } catch (error) {

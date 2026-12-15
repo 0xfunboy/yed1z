@@ -1,4 +1,4 @@
-import type { Project, RequestedMode } from '../contracts.ts';
+import type { MediaType, Project, RequestedMode } from '../contracts.ts';
 import { webSearchQuery, type WebSearchHistory } from './web-research.ts';
 import { terminalFollowup, workspaceTerminalRequest, type WorkspaceTerminalRequest } from './terminal-request.ts';
 import { workspaceLookup, workspaceReferenceText } from './workspace-lookup.ts';
@@ -12,6 +12,7 @@ export interface RequestIntent {
   service?: ServiceIntent;
   terminal?: WorkspaceTerminalRequest;
   workspaceInspection?: true;
+  mediaRequest?: MediaType;
 }
 
 function normalized(text: string): string {
@@ -34,7 +35,10 @@ function requestedOutput(value: string): 'inline' | 'workspace' | 'directory' | 
   if (directoryAction.test(request)) return 'directory';
   const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
   if (!action) return;
-  const object = request.slice(action[0].length).trimStart();
+  return requestedObject(request.slice(action[0].length).trimStart());
+}
+
+function requestedObject(object: string): 'inline' | 'workspace' | undefined {
   if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return 'inline';
   const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
   const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
@@ -52,6 +56,42 @@ function requestedTurnOutput(value: string): ReturnType<typeof requestedOutput> 
   if (outputs.includes('workspace')) return 'workspace';
   if (outputs.includes('directory')) return 'directory';
   return outputs[0];
+}
+
+/** Separate a request for an in-chat asset from a workspace deliverable.
+ * The registry, never this classification, determines generator access. */
+function requestedChatAsset(value: string, media: boolean | MediaType[]): MediaType | undefined {
+  const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
+  const action = /^(?:mi (?:crei|generi|fai)|crea(?:mi|re)?|genera(?:mi|re)?|fammi|disegna(?:mi|re)?|realizza(?:mi|re)?|modifica(?:mi|re)?|generate|create|make|draw|edit|aggiungi|add|trasforma|transform|converti|convert|turn)\s+/u.exec(request);
+  if (!action) return;
+  // A location or a separate workspace instruction still controls delivery.
+  if (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) ||
+      /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request)) return;
+  if (splitRequestSteps(request).slice(1).some(step=>requestedOutput(step)||asksToInspectWorkspace(step))) return;
+  let object = request.slice(action[0].length);
+  const convert = /^(?:trasforma|transform|converti|convert|turn) /u.test(request);
+  if (convert) {
+    const target = /^(?:quest[ao]|la|l['’]|un[ao]?|this|the|an?)?\s*(?:immagine|foto|image|photo|picture) (?:in|into|to) /u.exec(object);
+    if (!target) return;
+    object = object.slice(target[0].length);
+  }
+  // Match the requested output. In “a game with textures” the game comes
+  // first, while “a texture for a game” names the intended use afterwards.
+  const match = /\b(?:immagin[ei]|images?|textures?|mesh(?:es)?|modell[oi] 3d|3d models?|videos?|rigging|rig|illustrazion[ei]|illustrations?|ritratt[oi]|portraits?|foto|photos?|loghi|logos?|icon[ae]|icons?|sprites?)\b/u.exec(object);
+  const subject = match?.[0];
+  if (/^(?:aggiungi|add) /u.test(request) && !subject?.startsWith('rig')) return;
+  const prefix = object.slice(0,match?.index);
+  if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
+  if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b/u.test(object)) return;
+  if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object.slice(match.index+match[0].length))) return;
+  // An explicitly selected generator can supply the missing medium in
+  // “Create a sunset”. It never overrides a named workspace deliverable.
+  if (!subject) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : undefined;
+  if (subject.startsWith('texture')) return 'image.texture';
+  if (subject.startsWith('video')) return 'video.generate';
+  if (subject.startsWith('rig')) return 'rig.auto';
+  if (subject.startsWith('mesh') || subject.includes('3d')) return 'mesh.from_image';
+  return /^(?:modifica|edit)/u.test(request) ? 'image.edit' : 'image.generate';
 }
 
 /** A successful run for a workspace deliverable must include evidence. */
@@ -108,11 +148,13 @@ function asksToInspectWorkspace(value: string): boolean {
 
 /** Conservative, deterministic dispatch. This module is shared with the UI.
  * It selects a workflow, never grants tool or deployment permissions. */
-export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory; serverConversation?: boolean; workspaceTools?: boolean } = {}): RequestIntent {
+export function classifyRequest(text: string, options: { mode?: RequestedMode; attachmentCount?: number; explicitModel?: boolean; webSearch?: boolean; webHistory?: WebSearchHistory; serverConversation?: boolean; workspaceTools?: boolean; media?: boolean | MediaType[] } = {}): RequestIntent {
   const terminal = workspaceTerminalRequest(text);
   if (terminal?.kind === 'trash') return {mode:'chat',kind:'work',terminal,reason:'Richiesta di spostare una voce nel cestino della cartella di lavoro.'};
   if (options.mode === 'mission') return { mode: 'mission', kind: 'work', reason: 'Squadra selezionata esplicitamente.' };
   const value = normalized(text);
+  const mediaRequest = options.media && !terminal && requestedChatAsset(value,options.media);
+  if (mediaRequest) return {mode:'chat',kind:'work',mediaRequest,reason:'Generazione nella conversazione con il modello selezionato.'};
   if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
     return {mode:'chat',kind:'work',workspaceInspection:true,reason:'Consultazione dei file del server della conversazione.'};
   if (!options.attachmentCount && value.length < 160) {
@@ -123,7 +165,7 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
       ['presence', /^(?:ci sei|sei (?:qui|online|disponibile)|are you there|are you online)$/u],
       ['help', /^(?:aiuto|help|cosa (?:puoi|sai) fare|come funzioni|what can you do)$/u],
       ['status', /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
-      ['models', /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
+      ['models', /^(?:(?:quali|che) modelli (?:hai|ci sono|sono disponibili|sono liberi|(?:ho|hai) a disposizione|posso usare)|modelli disponibili|(?:which|what) models (?:are available|can i use))$/u]
     ];
     for (const [service, pattern] of patterns) {
       if (!pattern.test(value)) continue;

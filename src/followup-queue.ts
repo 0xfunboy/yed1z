@@ -29,7 +29,7 @@ const kind = 'followup-queue';
 const receiptKind = 'followup-receipt';
 const queueId = (chatId: string) => 'followup-queue:' + chatId;
 const inactive = new Set(['failed', 'cancelled', 'paused', 'interrupted', 'blocked']);
-const fields = ['text', 'mode', 'routeId', 'routing', 'attachmentIds', 'permissions', 'maxIterations', 'maxParallel',
+const fields = ['text', 'mode', 'routeId', 'mediaModelId', 'routing', 'attachmentIds', 'permissions', 'maxIterations', 'maxParallel',
     'workspaceIsolation', 'useSelectedWorkspaceModel', 'webSearch', 'reasoningEffort', 'background', 'parentRunId', 'editorScope', 'expectedWorkspace'];
 
 function requestDigest(body: Body): string {
@@ -130,6 +130,7 @@ export class FollowupQueues {
         const id = str(options.id, 'Identificativo messaggio', 100);
         assert(/^[a-zA-Z0-9_-]+$/u.test(id), 400, 'INVALID', 'Identificativo messaggio non valido.');
         str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
+        if (input.mediaModelId !== undefined) str(input.mediaModelId, 'Generatore', 120);
         const attachments = input.attachmentIds === undefined ? [] : textList(input.attachmentIds, 12);
         const body = Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
         const digest = requestDigest(body), receiptId = 'followup-receipt:' + chatId + '/' + id;

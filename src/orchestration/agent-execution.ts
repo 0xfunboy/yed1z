@@ -1,4 +1,6 @@
 import { chatContinuation, recordedRead, resumeEvidenceTool } from './chat-continuation.ts';
+import { chatModelDirectory, chatModelPrompt, modelListTool } from './chat-models.ts';
+import { generateChatAsset, mediaInputs, mediaInstructions, mediaProposal, mediaTools } from './chat-media.ts';
 import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
 import { hostToolInstructions, infrastructureInventory, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
@@ -124,7 +126,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (artifact.kind === 'attachment' && artifact.encoding && artifact.mime.startsWith('image/')) return [[key, artifact] as const];
             return [];
         }));
-        const imageTokens = images.size * ATTACHMENT_IMAGE_TOKENS;
+        const mediaAttachments = mediaInputs(images);
+        const mediaModels = () => run.mode === 'chat' && this.catalog.media
+            ? this.catalog.media.models(this.store.require<User>('user',user.id)) : [];
+        const canReferenceImages = !!(run.spec?.mediaRequest || run.spec?.mediaModelId) && images.size > 0 &&
+            mediaAttachments.length === images.size && mediaModels().some(model =>
+                (!run.spec?.mediaModelId || model.id === run.spec.mediaModelId) &&
+                model.types.some(type=>['image.edit','mesh.from_image','video.generate'].includes(type)));
+        let imageTokens = images.size * ATTACHMENT_IMAGE_TOKENS;
         assert([...images.values()].reduce((total, file) => total + file.bytes, 0) <= MAX_BINARY_ATTACHMENT_BYTES,
             413, 'ATTACHMENT_IMAGE_SIZE', 'Le immagini del turno superano complessivamente 5 MiB. Riduci il numero o la dimensione delle immagini.');
         const wireMessages = (messages: Array<Message & Pick<ContextMessage, 'imageAttachmentId'>>): Message[] => messages.map(({imageAttachmentId, ...message}) => {
@@ -161,7 +170,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const planning = run.mode==='mission' && task.role==='primary' && (!run.checkpoint?.plannerTaskId || run.checkpoint.plannerTaskId===task.id);
         const webAllowed = !run.spec?.webSearchDisabled && permitsWebResearch(run.goal);
         const workspaceActions = isChat && run.spec?.workspaceActions === true;
-        const workspaceChangeRequired = workspaceActions && requestsWorkspaceChange(run.goal);
+        const workspaceChangeRequired = workspaceActions && !run.spec?.mediaRequest && requestsWorkspaceChange(run.goal);
         const toolReadOnly = readOnly && !workspaceActions;
         const workspaceInspection = isChat && run.spec?.workspaceInspection === true;
         const serverReadTools = isChat && !!project.serverConversationHome && !!run.spec?.serverId && !run.spec.terminal;
@@ -242,10 +251,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 nativeAllowed: !editorRoot && !httpAlternatives && localTarget?.kind === 'local' && ['admin', 'operator'].includes(user.role),
                 isolatedChat: interactive && !httpAlternatives,
                 reasoningSelection,
-                imageAttachments: images.size > 0,
+                imageAttachments: images.size > 0 && !canReferenceImages,
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
-                minimumContextTokens: estimateTokens(task.instruction) + 1500 + imageTokens,
+                minimumContextTokens: estimateTokens(task.instruction) + 1500 + (canReferenceImages ? 0 : imageTokens),
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
+                pauseForWorker: isChat && localQueue && run.routing?.maxWaitMs===undefined,
                 maxWaitMs: run.routing?.maxWaitMs ?? (localQueue || continuingChat ? LOCAL_QUEUE_MS : isChat ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
@@ -359,6 +369,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             reservation = await selectRoute(selectedId, false);
         }
         let { route, provider, account, connection, secret } = reservation;
+        const directoryForChat = () => isChat ? chatModelDirectory(this.catalog,this.store.require<User>('user',user.id),
+            !editorRoot && localTarget?.kind === 'local' && ['admin','operator'].includes(user.role)) : undefined;
+        let directory = directoryForChat();
+        const catalogBudget = () => Math.min(4800, Math.floor((route.contextWindow ?? DEFAULT_CONTEXT_WINDOW)/4));
+        const needsModelList = () => !!directory?.page(0,catalogBudget()).nextOffset;
         const handoffFor = (routeId:string) => isChat || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
         let handoff = handoffFor(route.id);
         let executionTarget = run.mode === 'mission' || canInspect || workspaceActions || run.spec?.editorWorkspace?.windowRoot ? this.target(project) : localTarget;
@@ -370,7 +385,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // loop as chat. A CLI is an inference transport, not a second
             // owner of workspace tools or approvals.
             if (run.mode === 'mission' && (provider.kind === 'claude-cli' || this.catalog.isolatedConversationRoute(provider,account))) return true;
-            if (!canInspect && !workspaceActions && (!webAllowed || !isChat)) {
+            if (!canInspect && !workspaceActions && (!webAllowed || !isChat) && !directory?.media.length && !needsModelList()) {
                 if ((!handoff && !resume?.hasObservations) || run.mode !== 'chat') return false;
                 if (provider.kind === 'codex' || provider.kind === 'antigravity') return this.catalog.isolatedConversationRoute(provider,account);
                 return provider.kind === 'claude-cli' || !(route.effectiveCapabilities ?? route.capabilities).includes('tools');
@@ -451,6 +466,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     snapshots ?? webSources(),repairEmptyWebCall,unavailablePages)]
                     .filter(tool=>!webRecovery.suppressed(tool.name) && (!role || role.tools.includes(tool.name))) : [];
             const history = receiptDefinitions();
+            if (isChat && !role && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))) {
+                if (needsModelList()) history.push(modelListTool);
+                history.push(...mediaTools(mediaModels(),run.spec?.mediaModelId,mediaAttachments));
+            }
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
@@ -485,6 +504,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const role = effectiveTaskRole(this.store, run, task);
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
             const tools = effectiveTools();
+            const generator = tools.find(tool=>tool.name==='generate_asset');
+            const imageReferencesOnly = canReferenceImages &&
+                (['codex','antigravity'].includes(provider.kind) || provider.kind === 'claude-cli' && !provider.claudeSubscription ||
+                    !(chosen.effectiveCapabilities ?? chosen.capabilities).includes('vision'));
+            assert(!imageReferencesOnly || generator,409,'ATTACHMENT_VISION','La rotta non riceve immagini e il generatore non è disponibile.');
+            imageTokens = imageReferencesOnly ? 0 : images.size * ATTACHMENT_IMAGE_TOKENS;
+            if (generator) instructions.push(mediaInstructions(generator,run.spec?.mediaModelId,
+                this.catalog.media!.latest(this.store.require<User>('user',user.id),run.conversationId)));
             const nativeCommands = nativeShell && tools.some(tool=>tool.name==='run_command');
             if (tools.some(tool=>isInfrastructureTool(tool.name))) instructions.push(hostToolInstructions);
             if (isChat) instructions.push(recoveryPolicy);
@@ -521,7 +548,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isolatedText && !workspaceTextTools) instructions.push('Use the supplied conversation, documents, reports and any web sources verified by YED1Z. This response has no workspace tools. Answer using text only.');
             if (target?.kind==='editor' && !toolReadOnly)
                 instructions.push('Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.');
-            if (toolReadOnly) instructions.push('Read-only task; do not propose tool side effects.');
+            if (toolReadOnly) instructions.push(generator ? 'The workspace is read-only. Requested media can be generated privately in chat.' : 'Read-only task; do not propose tool side effects.');
             else if (automaticEditor && tools.some(tool=>tool.name==='run_command')) {
                 instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
             }
@@ -554,6 +581,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
             }
             const input: ContextInput = {
+                modelCatalog:directory && chatModelPrompt(directory,chosen,tools,catalogBudget()),
                 reviewScope:reviewContext(this.store,run,task,retrieved,tools.some(tool=>tool.name===reviewEvidenceTool.name)),
                 provenance:runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id)),
                 previousFiles, handoff, resume:resume?.context,
@@ -568,6 +596,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 reservedToolTokens: toolSchemaTokens(tools),
                 attachmentText: [...attachmentIds.map(key => {
                     const image = images.get(key);
+                    if (image && imageReferencesOnly) return {id:key,name:image.name,sha256:image.sha256,
+                        content:'Image available by attachmentId to generate_asset. You cannot see its pixels.'};
                     if (image) return { id: key, name: image.name, content: 'Image supplied with this attachment.', sha256: image.sha256, image: true };
                     const source = this.store.require<Artifact>('artifact', key);
                     const content = source.textAvailability === 'unavailable'
@@ -909,6 +939,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
         }
         let requestedReadRepair = false;
+        let mediaReminder = false;
         let completionRepaired = false;
         let webCompletionRepaired=this.store.hasRunEvent(run,'task.web_completion_retry',webTaskId);
         const completionState = () => workspaceCompletion(run,task,task.evidenceIds.flatMap(id=>{
@@ -1054,6 +1085,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     : 'Le operazioni ripetute non hanno fornito nuovi risultati. Preparo il riepilogo.', {round,reason:closing},task.id);
             }
             const registry = synthesisOnly || closing ? [] : effectiveTools(snapshots);
+            // Only a clear text-to-image request with an offered generator can
+            // receive a reminder. Never infer arguments or reissue an effect.
+            const requestedMedia = run.spec?.mediaRequest;
+            const checkMedia = !mediaReminder && !resume && !task.actions?.length && !images.size &&
+                (requestedMedia === 'image.generate' || requestedMedia === 'image.texture') &&
+                registry.some(tool=>tool.name==='generate_asset') && mediaModels().some(model=>
+                    (!run.spec?.mediaModelId || run.spec.mediaModelId === model.id) && model.types.includes(requestedMedia));
             const offeredWebSnapshot=snapshots.find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
             const localReader = localToolProtocol(provider) && registry.some(tool=>tool.name==='open_web_source');
             const nativeReader = localReader && !workspaceTextTools;
@@ -1138,7 +1176,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     // required verification. Never store it as a task or answer.
                     const previewMessage = serverReadTools && round === 0 && !workspaceTextTools &&
                         !workspaceInspection && !lookup && !workspaceChangeRequired && !requestedCommand &&
-                        !run.webQuery && !bufferWebCompletion && !task.actions?.length && !task.evidenceIds.length &&
+                        !run.webQuery && !bufferWebCompletion && !checkMedia && !task.actions?.length && !task.evidenceIds.length &&
                         !mutatingToolCompleted && !successfulReads.length && !hostReadNames.size && !handoff
                         ? conversation.messages.find(m => m.runId === run.id && m.role === 'assistant' && m.status === 'streaming' && !m.text)
                         : undefined;
@@ -1149,7 +1187,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             ...(!offset && !discard ? {routeId:task.routeId, inference:task.inference, routingNotice:previewMessage.routingNotice} : {}),
                         },task.id);
                     });
-                    const deliver = (delta: string) => { if (closing || canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (closing || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
                     const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
@@ -1243,6 +1281,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const from = route.id;
                 reservation = await selectRoute(fallbackRouteIds[0]!, true, fallbackRouteIds.slice(1));
                 ({ route, provider, account, connection, secret } = reservation);
+                directory = directoryForChat();
                 handoff=handoffFor(route.id);
                 workspaceTextTools = useWorkspaceText();
                 const repack = Date.now();
@@ -1371,9 +1410,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // Every adapter enters the same prepare/validate/authorize boundary.
             // An invalid suffix cannot execute an otherwise valid batch prefix.
             let preparedActions: PreparedAction[];
+            const mediaRequests = new Map<string,ReturnType<typeof mediaProposal>>();
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
                 preparedActions = prepareActionBatch(reply.calls, registry, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
+                for (const action of preparedActions) if (action.call.name === 'generate_asset') {
+                    const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
+                    assert(this.catalog.media,403,'MEDIA_ACCESS','Generazione non disponibile.');
+                    mediaRequests.set(action.call.id,mediaProposal(action,this.catalog.media,actor,run,images));
+                }
             } catch (error) {
                 const code = error instanceof ActionValidationError || error instanceof AppError ? error.code : undefined;
                 // Never send an unknown native function or its arguments back
@@ -1381,7 +1426,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 // invalid batches atomic, and never retry privileged effects.
                 const unavailableCall = code==='ACTION_TOOL_UNAVAILABLE' && isChat && canInspect && tools.length>0 &&
                     !approved && !coordinatorLookup && !mutatingToolCompleted && !partialOutput.trim() && !output.trim() &&
-                    reply.calls.length===1 && !['run_command','write_file','apply_patch','create_directory','service_restart'].includes(reply.calls[0].name);
+                    reply.calls.length===1 && !['run_command','write_file','apply_patch','create_directory','service_restart','generate_asset'].includes(reply.calls[0].name);
                 const repairTool = unavailableCall && !unavailableRetry && anotherRound(round);
                 const webFailure = code==='ACTION_ARGUMENTS_INVALID' ? webRecovery.reject(error instanceof ActionValidationError
                     ? error.toolName : reply.calls.find(call=>typeof call.arguments==='string' && !canonicalToolArguments(call.arguments))?.name) : undefined;
@@ -1450,6 +1495,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!canInspect || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
+                // Only revisit an unsupported claim or promise of delivery. Keep
+                // clarifications, refusals and explanatory answers verbatim.
+                if (checkMedia && anotherRound(round) && !reply.text.includes('?') &&
+                    /(?:\b(?:ho (?:generato|creato)|ecco (?:l['’]|la |il |qui)|genero|creo|scarica|pront[oaie]|generating|creating|generated|created|download|ready)\b|!\[)/iu.test(reply.text) &&
+                    !/\b(?:non|impossibile|cannot|can['’]t|unable|unsupported|unavailable|no|not)\b/iu.test(reply.text)) {
+                    mediaReminder=true;
+                    output='';
+                    messages.push({role:'system',content:'No image receipt was observed. If the requested image can be created with the offered generator, use a structured generate_asset proposal and wait for its result. If you need clarification or cannot fulfill it, explain that directly. Do not claim a file exists without a successful receipt.'});
+                    this.emit(run,'task.completion_retry','Nessun file generato. Verifico se il modello può completare la richiesta.',{},task.id);
+                    continue;
+                }
                 // Repair a literal echo once. Never infer argv from generated text,
                 // re-prompt a refusal, or replay a previously proposed operation.
                 if (round===0 && requestedCommand && !approved && !attemptedToolCalls.size && !run.operations?.length &&
@@ -1549,6 +1605,33 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     continue;
                 }
                 assert(tools.some(tool => tool.name === call.name) && scopedTools().some(tool => tool.name === call.name), 403, 'TEAM_TOOL_REVOKED', 'Lo strumento non è più autorizzato per il ruolo.');
+                if (call.name === modelListTool.name) {
+                    const listing = directoryForChat()!.page(Number(args.offset ?? 0));
+                    const content = JSON.stringify(listing);
+                    const proof = this.evidence(run,task,'tool',call.name,true,content,{action:preparedAction.provenance});
+                    task.actions.push({id:id('act'),kind:'tool',title:call.name,status:'succeeded',evidenceId:proof.id,
+                        invocation:workspaceInvocation(call.name,args),publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0});
+                    this.store.put('run',run);
+                    this.emit(run,'tool.completed',call.name,{evidenceId:proof.id,status:'succeeded'},task.id);
+                    messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({...listing,evidenceId:proof.id})});
+                    continue;
+                }
+                if (call.name === 'generate_asset') {
+                    const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
+                    const media = mediaRequests.get(call.id)!;
+                    const content = await generateChatAsset.call(this,actor,run,task,preparedAction,media,signal,publicUpdate,()=>{
+                        assertRoundAuthorized(round);
+                        assertHostReads();
+                        const current = this.assertCurrentInputs(user,conversation,task.context!,run);
+                        this.store.own<Conversation>(current,'conversation',run.conversationId);
+                        assert(this.catalog.canUseAccount(current,this.store.require<Account>('account',account.id)) &&
+                            mediaModels().some(model=>model.id===media.modelId && model.types.includes(media.type)),
+                            403,'MEDIA_ACCESS','Autorizzazione alla generazione revocata.');
+                    });
+                    mutatingToolCompleted = true;
+                    messages.push({role:'tool',toolCallId:call.id,content});
+                    continue;
+                }
                 if (call.name === historicalEvidenceTool.name) {
                     const content = historicalReceipt(args,preparedAction.provenance,publicUpdate).output;
                     messages.push({role:'tool',toolCallId:call.id,content});

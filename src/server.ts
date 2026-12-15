@@ -1,3 +1,7 @@
+import { MediaService } from './media.ts';
+import { installedMedia, type Registry } from './media/catalog.ts';
+import type { Worker } from './media/worker.ts';
+import { mediaRoutes } from './server/routes/media.ts';
 import { canAttach, uploadOrigin } from './attachment-scope.ts';
 import { AUTO_COMPACTION_PERCENT } from './shared/context-budget.ts';
 import { branchTitle, validConversationTitle, MAX_TITLE_LENGTH, MAX_TITLE_WORDS } from './shared/conversation-title.ts';
@@ -71,7 +75,7 @@ import { personalGitIdentity, updateGitIdentity } from './git-identity.ts';
 import { verifyGitHubLogin } from './server/git-identity.ts';
 import { configuredWebSearchProvider, searchWeb } from './web-search.ts';
 
-const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; media-src data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const historicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const closed = new Set(['succeeded', 'failed', 'cancelled']);
 
@@ -98,6 +102,7 @@ export class Application {
     config: Config;
     store: Store;
     catalog: Catalog;
+    readonly media?: MediaService;
     knowledge: Knowledge;
     connections: Connections;
     workbench: WorkbenchServers;
@@ -164,6 +169,7 @@ export class Application {
         staticDir?: string;
         complete?: Completion;
         webSearch?: typeof searchWeb;
+        media?: {registry:Registry;worker?:Worker};
     }) {
         this.config = options.config;
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
@@ -178,6 +184,10 @@ export class Application {
         this.catalog.credits.recover();
         lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);
+        if(options.media){
+            this.media=new MediaService(this.catalog,this.knowledge,options.media.registry,options.media.worker);
+            this.catalog.media=this.media;
+        }
         this.connections = new Connections(this.catalog);
         this.workbench = new WorkbenchServers(this.store, this.config);
         this.terminals = new WorkbenchTerminals(this.store, this.workbench);
@@ -404,6 +414,7 @@ export class Application {
             projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             followupQueues: this.followups.summaries(user, ids),
+            ...(this.media && {mediaModels:this.media.models(user)}),
             gitIdentity: personalGitIdentity(this.store,user),
             workbenchFeatures: { turnWorkspaceBinding:true, contextCompaction:true, automaticCompactionPercent:AUTO_COMPACTION_PERCENT, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
@@ -708,6 +719,11 @@ export class Application {
         }
 
         assert(!isGuest, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale per modificare o accedere a queste risorse.');
+        if(segments[1]==='media'){
+            await mediaRoutes(this.media,user,req,res,url);
+            return;
+        }
+
         if (pathname === '/api/chat-status' && method === 'GET') {
             json(res,200,chatStatus(this.catalog,this.dashboardUsage,user,id=>this.engineStatus(id)));
             return;
@@ -1816,6 +1832,7 @@ export class Application {
             await this.closeHttpServers();
             throw error;
         }
+        this.media?.recover();
         this.acceptingRequests = true;
         this.orchestrator.resumeBackgroundMissions();
         void this.refreshEngines();
@@ -1867,6 +1884,7 @@ export class Application {
                 stream.end();
         await this.terminals.close();
         await this.followups.close();
+        await this.media?.close();
         await this.orchestrator.close();
         await this.closeHttpServers();
         this.store.close();
@@ -1880,7 +1898,9 @@ async function main(): Promise<void> {
     const staticDir=path.resolve(process.env.YED1Z_WEB_DIR ?? (bundled ? path.join(runtime,'web') : 'dist/web'));
     const digest=bundled ? verifyRuntime(runtime,VERSION,process.env.YED1Z_EXPECTED_RUNTIME) : undefined;
     if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web')),500,'SETUP','Il client web deve appartenere al runtime approvato.');
-    const app = new Application({ directory, config: loadConfig(file), staticDir });
+    const mediaFile=process.env.YED1Z_MEDIA_REGISTRY;
+    const app = new Application({ directory, config: loadConfig(file), staticDir,
+        ...(mediaFile && {media:{registry:installedMedia(mediaFile)}}) });
     if (digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web'))) app.runtimeDigest=digest;
     assert(app.store.all<User>('user').length, 500, 'SETUP', 'Nessun utente: esegui setup.');
     const port = await app.listen().catch(async error => {

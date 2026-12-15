@@ -19,6 +19,8 @@ const outcomes = new Map<string,[string,string]>([
 ]);
 
 const toolNames = new Map<string, [string,string]>([
+    ['list_models',['Catalogo modelli','Model catalogue']],
+    ['generate_asset',['Generazione multimediale','Media generation']],
     ['system_info',['Sistema','System']], ['disk_usage',['Spazio su disco','Disk usage']],
     ['process_list',['Processi','Processes']], ['network_status',['Interfacce di rete','Network interfaces']],
     ['container_status',['Container','Containers']], ['service_status',['Stato servizio','Service status']],

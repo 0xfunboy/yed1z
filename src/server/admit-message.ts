@@ -37,6 +37,9 @@ export async function admitMessage(app: Application, user: User, key: string, b:
     for (const field of ['write', 'commands', 'deploy'])
         assert(p[field] === undefined || typeof p[field] === 'boolean', 400, 'INVALID', 'Permesso non valido.');
     const mode = (b.mode ?? 'auto') as RequestedMode;
+    const mediaModelId = b.mediaModelId === undefined ? undefined : str(b.mediaModelId, 'Generatore', 120);
+    const generators = app.catalog.media?.models(user) ?? [];
+    const media = generators.find(model=>model.id===mediaModelId)?.types ?? generators.length>0;
     const original = rewrite && app.store.own<Conversation>(user, 'conversation', key).messages.find(message => message.id === rewrite.messageId);
     const attachmentIds = b.attachmentIds === undefined
         ? (original ? original.attachmentIds?.filter(key => app.store.get<Artifact>('artifact', key)) ?? [] : [])
@@ -53,7 +56,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         // declaration before allowing the common action registry, independently of
         // the words in the message; the declaration itself grants no authority.
         const editorSession = !!project.editorFolder && !project.targetId && b.editorScope != null;
-        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId,
+        const intent = classifyRequest(b.text, { mode, media, attachmentCount: attachmentIds.length, explicitModel: !!b.routeId,
             webSearch: b.webSearch, webHistory, workspaceTools: editorSession && options.editorAuthorized });
         const needsExecution = intent.mode === 'mission' || !!intent.terminal || !!intent.workspaceInspection || editorSession && !intent.service;
         if (project.editorFolder && !project.targetId) {
@@ -86,7 +89,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         const project = app.store.projectFor(user, conversation.projectId);
         const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
             projectConversationIntentRouting(project.routing, Boolean(app.config.defaultConversationModel))));
-        const intent = classifyRequest(b.text, { mode, attachmentCount: attachmentIds.length, workspaceTools: !!editorScope?.proof });
+        const intent = classifyRequest(b.text, { mode, media, attachmentCount: attachmentIds.length, workspaceTools: !!editorScope?.proof });
         if (auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
             classifierWorkload = await app.intentClassifier.classify(b.text, intent.mode === 'mission', options.signal);
         }
@@ -108,6 +111,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         workspaceIsolation,
         editorScope,
         webSearch: b.webSearch,
+        mediaModelId,
         reasoningEffort: b.reasoningEffort,
         useSelectedWorkspaceModel: b.useSelectedWorkspaceModel === true,
         background: background && {durationMinutes:integer(background.durationMinutes, 60, 15, 480),

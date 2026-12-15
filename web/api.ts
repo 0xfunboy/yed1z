@@ -38,6 +38,7 @@ export interface ClientApi {
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
   downloadFile?(path: string, name: string): Promise<void>;
+  saveMedia?(manifestPath: string): Promise<string | undefined>;
   copyText?(text: string): void | Promise<void>;
   openDiff?(text: string): void;
   openExtensions?(): void;
@@ -252,6 +253,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       if (!isDeliveryDownload(path)) return Promise.reject(new Error(t('Percorso di download non valido.')));
       return hostRequest<void>({ type: 'downloadFile', path, name });
     },
+    saveMedia: path => hostRequest<string | undefined>({ type: 'saveMedia', path }),
     subscribe(onEvent, onState) {
       events.add(onEvent); if (onState) states.add(onState);
       host.postMessage({ type: 'subscribe' });

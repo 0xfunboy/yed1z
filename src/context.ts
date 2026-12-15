@@ -38,6 +38,8 @@ export interface ContextInput {
     retrieved: Retrieved[];
     dependencies?: AgentTask[];
     instructions: string;
+    /** Live catalog snapshot. Never evict required observations to include it. */
+    modelCatalog?: string;
     contextWindow?: number;
     maxOutputTokens?: number;
     reservedToolTokens?: number;
@@ -192,6 +194,11 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
         messages.splice(first,messages.length-first,...messages.slice(first).reverse());
         if (partialAnswer) add('resume-draft:'+taskId,'task','Risposta interrotta',
             'INCOMPLETE ASSISTANT DRAFT (not evidence)\n'+JSON.stringify(partialAnswer),'user');
+    }
+    if (input.modelCatalog && add('model-catalog','instruction','Modelli autorizzati',input.modelCatalog,'system')) {
+        // Keep system messages before user content even when the required
+        // prefix contains a terminal, web or continuation receipt.
+        messages.splice(1,0,messages.pop()!);
     }
     add(input.project.id, 'instruction', 'Progetto', `PROJECT ${input.project.name}\n${input.project.description}`, 'user');
     for (const memory of input.memories.filter(memory => memory.status === 'approved' && memory.kind === 'brief').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))

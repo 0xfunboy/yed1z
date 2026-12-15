@@ -1239,3 +1239,50 @@ test('GitHub login uses the granted VS Code identity and never forwards a sessio
   assert.equal(sent.length,2);
   assert.doesNotMatch(JSON.stringify([sent,h.posts,[...h.state]]),/never-serialize-session|forged/);
 });
+
+test('ArtLocal export uses the native folder picker, authenticated manifest and verified bytes, with no writes through links', async t => {
+  const h = await host(t);
+  const bytes = Buffer.from('local fixture');
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const manifest = {job_id:'media_abcdef0123456789abcdef0123456789',status:'succeeded',outputs:[{name:'mesh.glb',bytes:bytes.length,sha256:digest}]};
+  const calls:string[] = [];
+  const endpoint = await server(t,(req,res) => {
+    calls.push(req.url!);
+    assert.equal(req.headers.authorization,'Bearer host-private-key');
+    if (req.url === '/api/media/media_abcdef0123456789abcdef0123456789/files/mesh.glb') res.end(bytes);
+    else if (req.url === '/api/media/media_abcdef0123456789abcdef0123456789') res.end(JSON.stringify(manifest));
+    else if (req.url === '/api/media?conversationId=c1' || req.url === '/api/media/media_abcdef0123456789abcdef0123456789/preview/image.png') res.end('{}');
+    else { res.writeHead(404); res.end('{}'); }
+  });
+  h.connect(endpoint);
+  const directory = await mkdtemp(path.join(os.tmpdir(),'yed1z-artlocal-'));
+  t.after(() => rm(directory,{force:true,recursive:true}));
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>[h.uri(directory)]});
+  const save = (id:string) => h.send({type:'saveMedia',id,path:'/api/media/media_abcdef0123456789abcdef0123456789',directory:'/ignored',outputs:['ignored']});
+  assert.equal((await h.send({type:'api',method:'GET',id:'catalogue',path:'/api/media?conversationId=c1'})).ok,true);
+  assert.equal((await h.send({type:'api',method:'GET',id:'preview',path:'/api/media/media_abcdef0123456789abcdef0123456789/preview/image.png'})).ok,true);
+  assert.equal((await h.send({type:'api',method:'GET',id:'bad-preview',path:'/api/media/media_abcdef0123456789abcdef0123456789/preview/../image.png'})).ok,false);
+  h.vscode.workspace.isTrusted = false;
+  assert.equal((await save('denied')).ok,false);
+  h.vscode.workspace.isTrusted = true;
+  h.vscode.env.remoteName = 'ssh-remote';
+  assert.equal((await save('remote')).ok,false);
+  h.vscode.env.remoteName = undefined;
+  assert.equal(calls.length,2);
+  manifest.outputs[0]!.sha256 = 'f'.repeat(64);
+  assert.equal((await save('corrupt')).ok,false);
+  await assert.rejects(stat(path.join(directory,'ArtLocal')),{code:'ENOENT'});
+  manifest.outputs[0]!.sha256 = digest;
+  const result = await save('save');
+  assert.equal(result.ok,true);
+  assert.match(String(result.data),/^ArtLocal\/media_abcdef0123456789abcdef0123456789-\w+$/);
+  const output = path.join(directory,String(result.data));
+  assert.deepEqual(await readFile(path.join(output,'mesh.glb')),bytes);
+  assert.deepEqual(JSON.parse(await readFile(path.join(output,'manifest.json'),'utf8')),manifest);
+  assert.doesNotMatch(JSON.stringify(h.posts),/host-private-key|local fixture/);
+  if (process.platform !== 'win32') {
+    await rename(path.join(directory,'ArtLocal'),path.join(directory,'copy'));
+    await symlink('copy',path.join(directory,'ArtLocal'));
+    assert.equal((await save('link')).ok,false);
+  }
+});

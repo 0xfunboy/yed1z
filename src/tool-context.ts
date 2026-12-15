@@ -30,6 +30,7 @@ const receiptMetadata = new Set([
     'cancelled', 'timedOut', 'exitCode', 'signal', 'action', 'provenance', 'authority',
     'approval', 'approvals', 'approvalId', 'approvalIds', 'operationId', 'confirmedOperationId',
     'id', 'evidenceId', 'evidenceIds', 'searchEvidenceId', 'sourceEvidenceId',
+    'job_id', 'modelId', 'seed',
     'runId', 'taskId', 'parentTaskId', 'projectId', 'conversationId', 'roleId',
     'ownerId', 'userId', 'senderUserId', 'senderTaskId', 'recipientTaskId', 'sequence', 'acknowledgedAt',
     'accountId', 'routeId', 'serverId', 'workspaceId', 'workspace', 'target', 'targetId',

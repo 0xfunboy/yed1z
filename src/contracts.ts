@@ -12,6 +12,7 @@ export interface ControlRoomLink {
     projectId?: string;
 }
 export type { RouteAvailability, RouteDecision } from './routing-types.ts';
+export type * from './media-contracts.ts';
 export type { ConnectionInput, ConnectionResult, ConnectionOptions, ConnectionDetection, ConnectionPreset } from './connection-types.ts';
 export type { ProviderLoadObservation } from './load-types.ts';
 export type { TeamProfile, RoleDefinition, TeamLimits, TaskWorktree, TaskIntegrationReceipt, TaskMessage, TaskDelegation, TaskPage, TaskMessagePage } from './team-contracts.ts';
@@ -527,6 +528,10 @@ export interface RunSpec {
     workspaceActionRestriction?: 'private-descendants' | 'untrusted-role';
     /** A caller's explicit no-web choice also removes model-initiated research. */
     webSearchDisabled?: true;
+    /** A generator selected for this turn only. It never replaces the conversation route. */
+    mediaModelId?: string;
+    /** An explicit request for a private chat asset, separate from workspace delivery. */
+    mediaRequest?: import('./media-contracts.ts').MediaType;
     /** A single directory or filename lookup rendered from the runner's observed entries. */
     workspaceLookup?: import('./shared/workspace-lookup.ts').WorkspaceLookup;
     teamProfile?: import('./team-contracts.ts').TeamProfile;
@@ -934,6 +939,7 @@ export interface FollowupQueueView {
     paused?: string;
 }
 export interface Bootstrap {
+    mediaModels?: import("./media-contracts.ts").MediaModel[];
     gitIdentity?: import('./git-contracts.ts').GitIdentityState;
     followupQueues?: Record<string, FollowupQueueView>;
     cliAndLocalOnly?: boolean;

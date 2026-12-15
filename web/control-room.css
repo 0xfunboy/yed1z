@@ -1394,6 +1394,42 @@ fieldset.choice-panel {
 .model-choice-dialog .model-choice-group-heading h3 { font-size: 12px; }
 .model-choice-dialog .model-choice-name { font-size: 13px; }
 .model-choice-dialog .model-choice-tag { font-size: 11px; }
+.model-choice-dialog .media-hint { padding: 8px 10px 0; margin: 0; }
+.media-choice:not([hidden]), .media-heading, .media-actions {
+  display: flex; align-items: center; gap: var(--room-gap);
+}
+.media-choice { padding: 2px var(--room-composer-inset); color: var(--accent); background: var(--raised); font-size: 12px; }
+.media-choice > span { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.media-choice > .icon-button { margin-inline-start: auto; }
+.media-choice > .icon { width: 16px; height: 16px; flex: none; }
+.media-job {
+  display: grid; gap: var(--room-gap); grid-template-columns: minmax(0,1fr);
+  min-inline-size: 0; inline-size: 100%; padding: 12px var(--room-group-gap);
+  background: var(--panel); border: 1px solid var(--room-divider);
+  border-inline-start: 2px solid var(--accent); overflow-wrap: anywhere;
+}
+.media-job[data-status="succeeded"] { border-inline-start-color: var(--lime); }
+.media-job[data-status="failed"] { border-inline-start-color: var(--red); }
+.media-heading, .media-actions { flex-wrap: wrap; }
+.media-heading { justify-content: space-between; font-size: 14px; }
+.media-state { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.media-job[data-status="succeeded"] .media-state { color: var(--lime); }
+.media-job[data-status="failed"] .media-state, .media-error { color: var(--red); }
+.media-error { font-size: 13px; overflow-wrap: anywhere; }
+.media-job progress { accent-color: var(--accent); inline-size: 100%; block-size: 7px; }
+.media-job .message-image-gallery { padding: 0; gap: var(--room-gap); }
+.media-job .message-image-preview { border-color: var(--room-divider); }
+.media-job > video { inline-size: min(100%, 42rem); max-block-size: 45dvh; background: var(--nav); }
+#app .media-mesh-dialog[open] { inline-size: min(540px, calc(100dvw - 24px)); }
+.media-mesh-dialog canvas {
+  display: block; inline-size: min(100%, 53dvh, 480px); block-size: auto;
+  margin-inline: auto; background: var(--raised); border: 1px solid var(--room-divider);
+  touch-action: none; cursor: grab; user-select: none;
+}
+.media-mesh-dialog canvas:active { cursor: grabbing; }
+.media-mesh-dialog label { display: grid; grid-template-columns: 7em minmax(0,1fr); align-items: center; gap: var(--room-gap); }
+.media-mesh-dialog input { inline-size: 100%; min-inline-size: 0; accent-color: var(--accent); }
+.media-actions > .button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
 .model-choice-dialog .team-auto-option {
   min-height: 76px; padding: 12px 14px;
   border-color: var(--picker-divider); background: var(--panel);

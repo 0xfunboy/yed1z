@@ -5,7 +5,14 @@ import type { MessageViewContext } from './message-view.ts';
 
 type ImageControls = Pick<MessageViewContext, 'document' | 'el' | 'button' | 'formatNumber' | 'artifacts' |
   'readArtifact' | 'downloadArtifact' | 'saveInlineImage'> & { removeAttachment?(file: Artifact): HTMLButtonElement };
-type Picture = { name: string; bytes: number } & ({ file: Artifact } | { data: string; mime: string });
+type PreviewControls = Pick<ImageControls,'document'|'el'|'button'|'formatNumber'>;
+type Picture = { name: string; bytes: number } & ({ file: Artifact } | { data: string; mime: string } |
+  { read(): Promise<string>; download(): Promise<void> });
+
+/** Generated PNGs share the same lazy loading, zoom and dismissal as attachments. */
+export function mediaThumbnail(name: string, bytes: number, read: () => Promise<string>, download: () => Promise<void>, ui: PreviewControls) {
+  return thumbnail({ name, bytes, read, download }, '', ui);
+}
 
 /** Resolve only within the message's recorded attachments. A Markdown destination
  * never becomes a request path or an image source. */
@@ -55,7 +62,7 @@ export function messageImages(message: ChatMessage, ui: ImageControls) {
   };
 }
 
-function thumbnail(picture: Picture, alt: string, ui: ImageControls): HTMLElement {
+function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<ImageControls>): HTMLElement {
   const en = ui.document.documentElement.lang === 'en';
   const {name, bytes} = picture;
   const card = ui.el('span', 'message-image-preview');
@@ -74,7 +81,8 @@ function thumbnail(picture: Picture, alt: string, ui: ImageControls): HTMLElemen
   const title = ui.el('bdi', '', name);
   title.title = name;
   const save = () => {
-    if ('file' in picture) return ui.downloadArtifact(picture.file);
+    if ('read' in picture) return picture.download();
+    if ('file' in picture) return ui.downloadArtifact!(picture.file);
     if (ui.saveInlineImage) return ui.saveInlineImage(name, picture.data, picture.mime);
     const link = ui.el('a');
     link.download = name;
@@ -88,8 +96,8 @@ function thumbnail(picture: Picture, alt: string, ui: ImageControls): HTMLElemen
   card.append(open, caption);
   function state(value: 'loading' | 'ready' | 'error') {
     card.dataset.state = value;
-    open.disabled = value === 'loading' || (value === 'error' && !('file' in picture));
-    download.disabled = !('file' in picture) && value !== 'ready';
+    open.disabled = value === 'loading' || (value === 'error' && 'data' in picture);
+    download.disabled = 'data' in picture && value !== 'ready';
     status.textContent = value === 'loading' ? (en ? 'Loading image…' : 'Caricamento immagine…')
       : value === 'ready' ? '' : open.disabled ? (en ? 'Preview unavailable' : 'Anteprima non disponibile')
       : (en ? 'Preview unavailable · Retry' : 'Anteprima non disponibile · Riprova');
@@ -98,12 +106,19 @@ function thumbnail(picture: Picture, alt: string, ui: ImageControls): HTMLElemen
   }
   async function load() {
     if (!card.isConnected) return;
-    if (!('file' in picture)) {
+    if ('data' in picture) {
       image.src = 'data:' + picture.mime + ';base64,' + picture.data;
       return;
     }
-    const {file} = picture;
     try {
+      if ('read' in picture) {
+        const content = await picture.read();
+        if (!card.isConnected) return;
+        if (rasterBytes(content, 'image/png', 8 * 1024 * 1024) !== bytes) { state('error'); return; }
+        image.src = 'data:image/png;base64,' + content;
+        return;
+      }
+      const {file} = picture;
       const result = await ui.readArtifact!(file.id);
       if (!card.isConnected) return;
       if (result.id !== file.id || result.projectId !== file.projectId || result.ownerId !== file.ownerId ||

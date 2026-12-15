@@ -1,4 +1,11 @@
 {
+  "Stato delle generazioni non disponibile.": "Media generation status unavailable.",
+  "File e manifest salvati in {0}.": "Files and manifest saved in {0}.",
+  "Prossimo messaggio · {0}": "Next message · {0}",
+  "Rimuovi il modello multimediale": "Remove media model",
+  "Modello multimediale non disponibile. Rimuovilo o scegline un altro.": "Media model unavailable. Remove it or choose another.",
+  "Per inviare alla squadra, rimuovi il modello multimediale.": "Remove the media model to send to the team.",
+  "La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.": "Your choice applies to the next message. The chat model stays active.",
   "Il flusso del modello si è chiuso prima del segnale di fine. Nessuna azione è stata avviata dalla risposta incompleta.": "The model stream closed before the end marker. No action was started from the incomplete response.",
   "Il modello ha raggiunto il limite di generazione. La risposta è incompleta.": "The model reached its output limit. The response is incomplete.",
   "Attesa interrotta dopo 10 minuti senza nuovi contenuti dal modello. Le operazioni già registrate restano consultabili nei passaggi.": "The model sent no new content for 10 minutes. You can still review the recorded actions in Steps.",

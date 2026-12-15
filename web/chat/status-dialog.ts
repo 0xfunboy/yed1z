@@ -3,12 +3,14 @@ import type { ChatLimits } from '../../src/team-contracts.ts';
 import { quotaWindowLabel } from '../../src/shared/account-routing-policy.ts';
 import type { ClientApi } from '../api.ts';
 import { createIcon } from '../ui/icons.ts';
+import { activeMedia, mediaDetails, mediaJobPath, mediaState, mediaTitle, type MediaSnapshot } from './media.ts';
 
 interface StatusContext {
   language: 'it' | 'en';
   conversationId: string;
   modelId?: string;
   limits?: ChatLimits;
+  media?: () => void;
   current(): boolean;
   chatTitle?(id: string): string | undefined;
 }
@@ -71,6 +73,7 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
   }
   body.append(error,list);
   let snapshot:ChatStatus|undefined;
+  let local:MediaSnapshot|undefined;
   let filter:'all'|'cloud'|'local'='all';
   const tabs=[['all',t('Tutti','All')],['cloud','Cloud'],['local',t('Locali','Local')]] as const;
   for (const [value,name] of tabs) {
@@ -263,12 +266,62 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     return section;
   }
 
+  function mediaSection() {
+    const english = context.language === 'en';
+    const section = el('section','status-account status-media');
+    const head = el('div','status-account-head');
+    const title = el('h3');
+    title.append(createIcon(doc,'image'),el('span','',mediaTitle(english)));
+    head.append(title);
+    section.append(head);
+    if (!local) {
+      section.append(note(t('Stato delle generazioni non disponibile.','Media generation status unavailable.')));
+      return section;
+    }
+    const jobs = local.jobs.filter(job => job.conversationId === context.conversationId);
+    for (const model of local.models) {
+      const item = el('div','status-model');
+      const heading = el('div','status-row');
+      heading.append(el('strong','',model.name),badge(model.busy ? t('Occupato','Busy') : t('Disponibile','Available'),model.busy ? 'wait' : 'live'));
+      item.append(heading,note(mediaDetails(model,english,false)),note([t('Revisione ','Revision ') + model.revision,
+        t('Codice ','Code ') + model.code_commit].join(' · ')));
+      section.append(item);
+    }
+    const visible = [...jobs.filter(activeMedia),...jobs.filter(job => !activeMedia(job)).slice(0,5)];
+    if (!visible.length) section.append(note(t('Nessuna generazione recente in questa chat.','No recent media jobs in this chat.')));
+    for (const job of visible) {
+      const item = el('div','status-model status-media-job');
+      const heading = el('div','status-row');
+      heading.append(el('strong','',job.model.name),badge(mediaState(job,english),job.status==='queued' ? 'wait' : job.status==='running' ? 'live' : ''));
+      item.append(heading,note([t('Questa chat','This chat'),when(job.created_at),job.type,'Seed ' + job.seed].join(' · ')));
+      if (job.error) item.append(el('div','status-error',job.error));
+      if (activeMedia(job)) {
+        const cancel = el('button','button small subtle',t('Annulla generazione','Cancel generation'));
+        cancel.type = 'button';
+        cancel.addEventListener('click',async () => {
+          if (!alive() || cancel.disabled) return;
+          cancel.disabled = true;
+          try {
+            await api.request('POST',mediaJobPath(job) + '/cancel',{});
+            if (alive()) { context.media?.(); void update(); }
+          } catch {
+            if (alive()) error.textContent = t('Annullamento non riuscito. Verifica lo stato.','Cancellation failed. Check the current status.');
+          } finally { cancel.disabled = false; }
+        });
+        heading.append(cancel);
+      }
+      section.append(item);
+    }
+    return section;
+  }
+
   function render(data:ChatStatus) {
     const now=Date.parse(data.observedAt);
     const selected=data.models.find(m=>m.id===context.modelId)?.accountId;
     const accounts=data.accounts.filter(a=>filter==='all'||a.local===(filter==='local'));
     accounts.sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
     const cards=accounts.map(a=>card(a,data.models.filter(m=>m.accountId===a.id),now));
+    if(context.media && filter!=='cloud' && (!local || local.models.length || local.jobs.length)) cards.unshift(mediaSection());
     if(!cards.length) cards.push(note(t('Nessun provider disponibile in questa sezione.','No providers available in this section.')));
     // Keep an open panel stable during polling, including text selections.
     if(cards.length!==list.children.length) list.replaceChildren(...cards);
@@ -287,8 +340,13 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     pending=true;
     refresh.setAttribute('aria-disabled','true');
     try {
-      const data=await api.request<ChatStatus>('GET','/api/chat-status');
+      const [data,media]=await Promise.all([
+        api.request<ChatStatus>('GET','/api/chat-status'),
+        context.media ? api.request<MediaSnapshot>('GET','/api/media' + (context.conversationId
+          ? '?conversationId=' + encodeURIComponent(context.conversationId) : '')).catch(()=>undefined) : undefined,
+      ]);
       if(!alive()) return;
+      local=media;
       render(data);
       snapshot=data;
       stamp.textContent=t('Aggiornato alle ','Updated at ')+time.format(Date.parse(data.observedAt));

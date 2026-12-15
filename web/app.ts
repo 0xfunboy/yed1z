@@ -67,6 +67,8 @@ import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
+import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaTitle, updateMediaProgress } from './chat/media.ts';
+import type { MediaJob } from '../src/contracts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
 import { createTaskMailbox } from './agents/task-mailbox.ts';
 import { teamProfilePanel } from './agents/team-profile.ts';
@@ -225,6 +227,8 @@ export class ControlRoom {
   private appearanceQueue = Promise.resolve();
   private messageLimit = 80;
   private modelPickerRender?: () => void;
+  private readonly media: MediaThread;
+  private mediaChoice?: { key:string; id:string };
   private workingFolderPickerRender?: () => void;
   private teamJourney?: {key:string; panel:ProjectJourney};
   private teamRefresh?: ReturnType<typeof setTimeout>;
@@ -268,6 +272,8 @@ export class ControlRoom {
     this.root = root; this.api = api;
     this.document = root.ownerDocument; this.win = this.document.defaultView!;
     this.t = translator(this.document);
+    this.media = new MediaThread(this.win,api,() => { if (!this.disposed) this.renderMessages(); });
+    this.disposers.push(() => this.media.dispose());
     this.gitIdentity = new GitIdentityControl(root,api);
     this.disposers.push(() => this.gitIdentity.update(undefined));
     this.disposers.push(() => this.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')?.close());
@@ -614,6 +620,16 @@ export class ControlRoom {
     });
     this.q('#new-conversation').addEventListener('click', () => { void this.newConversation(); });
     this.q('#model-picker').addEventListener('click', () => this.chooseModel());
+    const clearMedia = this.button('', () => {
+      this.mediaChoice = undefined;
+      this.updateComposer();
+      this.q('#message-input').focus();
+    }, {className:'icon-button',icon:'close'});
+    const media = this.el('div','media-choice');
+    media.id = 'media-choice';
+    media.hidden = true;
+    media.append(this.icon('image'),this.el('span'),clearMedia);
+    this.q('#attachments-preview').after(media);
     const storage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== LANGUAGE_KEY) return;
       const language = readLanguage(this.win);
@@ -3158,6 +3174,9 @@ export class ControlRoom {
     const next: HTMLElement[] = [];
     this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t('Conversazione'));
     const reader = this.readingSharedChat;
+    const mediaChat = this.data?.mediaModels && !reader && !this.choosingHome && this.canWrite ? conversation : undefined;
+    const mediaRevision = mediaChat && [mediaChat.messages.at(-1)?.id,...this.data!.mediaModels!.map(model => model.id)].join('/');
+    this.media.watch(mediaChat?.id,mediaChat?.historyRevision,mediaRevision,!!mediaChat && !!this.openChat);
     const note = this.q('#shared-chat-note');
     note.hidden = !reader;
     note.replaceChildren();
@@ -3268,10 +3287,18 @@ export class ControlRoom {
           next.push(previous.element);
         }
         if (message.role === 'assistant') next.push(rendered.element);
+        if (message.runId && lastTurnByRun.get(message.runId) === message.id) this.appendMediaJobs(next,message.runId);
       }
+      this.appendMediaJobs(next);
       const deliveries = !changed && messages.querySelector<HTMLElement>('.thread-deliveries');
       if (deliveries) next.push(deliveries);
 
+    }
+    if (!conversation?.messages.length) this.appendMediaJobs(next);
+    if (this.media.failed) {
+      const notice = this.el('div','media-error',this.t('Stato delle generazioni non disponibile.'));
+      notice.append(this.button(this.t('Riprova'),() => this.media.refresh(),{className:'text-button'}));
+      next.push(notice);
     }
     // Keep unchanged turns mounted. Streaming and telemetry must not collapse
     // a reader's expanded evidence, steal focus, or erase a text selection.
@@ -3284,6 +3311,41 @@ export class ControlRoom {
     }
     for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
     if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages, conversation, changed);
+  }
+
+  private appendMediaJobs(next: HTMLElement[], runId?: string): void {
+    for (const job of this.media.jobs) {
+      if (job.runId !== runId || job.conversationId !== this.conversationId) continue;
+      const id = 'media:' + job.job_id;
+      const reuse = this.data?.mediaModels?.some(model => model.id === job.model.id);
+      const save = this.api.saveMedia && this.host?.trusted && !this.host.remoteName;
+      const active = activeMedia(job);
+      const key = JSON.stringify([active ? {...job,position:undefined,progress:job.progress!=null} : job,this.english,reuse,save]);
+      let rendered = this.renderedMessages.get(id);
+      if (rendered?.key !== key) {
+        const element = mediaCard(job,this.viewControls(),this.api,{
+          refresh:() => this.media.refresh(),
+          reuse:reuse ? item => this.reuseMediaSeed(item) : undefined,
+          save:save ? async path => {
+            const folder = await this.api.saveMedia!(path);
+            if (folder && element.isConnected) this.toast(this.t`File e manifest salvati in ${folder}.`);
+          } : undefined,
+        });
+        rendered = {key,element};
+        this.renderedMessages.set(id,rendered);
+      } else if (active) updateMediaProgress(rendered.element,job,this.english);
+      next.push(rendered.element);
+    }
+  }
+
+  private reuseMediaSeed(job: MediaJob): void {
+    if (this.sending || job.conversationId !== this.conversationId || !this.canWrite || this.readingSharedChat) return;
+    const input = this.q<HTMLTextAreaElement>('#message-input');
+    const prompt = input.value.trim() ? input.value : '';
+    const seed = 'Seed ' + job.seed;
+    input.value = prompt.endsWith(seed) ? prompt : (prompt ? prompt + '\n' : '') + seed;
+    this.mediaChoice = {key:this.routingKey,id:job.model.id};
+    this.updateComposer(); this.saveDraft(); input.focus();
   }
 
   private appendThreadDeliveries(messages: HTMLElement, conversation: Conversation, changed: boolean): void {
@@ -3690,14 +3752,15 @@ export class ControlRoom {
       { name: 'model', label: this.t('Scegli un modello'), open: () => this.q('#model-picker').click() },
       { name: 'context', label: this.english ? 'View conversation context' : 'Vedi il contesto della conversazione', open: () => this.composerContextDialog() },
       { name: 'status', label: this.english ? 'Model activity, quotas and queues' : 'Attività, quote e code dei modelli', open: () => {
-        const epoch = this.identityEpoch;
+        const epoch = this.identityEpoch, scope = this.routingKey;
         const {dialog,body} = this.modal(this.english ? 'Model status' : 'Stato dei modelli','','chat-status-dialog');
         showChatStatus(dialog,body,this.api,{
           language:this.english ? 'en' : 'it', conversationId:this.conversationId,
+          media:this.data?.mediaModels ? () => this.media.refresh() : undefined,
           limits:this.project?.chatLimits,
           modelId:this.openChat?.routeId || this.routeId,
           chatTitle:id => this.data?.conversations.find(c=>c.id===id && c.ownerId===this.data?.user.id)?.title,
-          current:() => !this.disposed && epoch === this.identityEpoch && this.canWrite
+          current:() => !this.disposed && epoch === this.identityEpoch && this.canWrite && scope === this.routingKey && !this.readingSharedChat
         });
       } },
       { name: 'journey', label: this.t('Percorso di lavoro'), open: () => this.goToView('journey') },
@@ -3851,6 +3914,8 @@ export class ControlRoom {
   }
 
   private updateComposer(): void {
+    if (this.mediaChoice?.key !== this.routingKey || !this.canWrite || this.readingSharedChat || this.choosingHome)
+      this.mediaChoice = undefined;
     this.renderFollowupQueue();
     this.renderDraftConflict();
     const input = this.q<HTMLTextAreaElement>('#message-input');
@@ -3907,6 +3972,14 @@ export class ControlRoom {
     const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(' · ') : modelName;
     modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
     modelPicker.title = modelLabel.textContent;
+    const media = this.q('#media-choice');
+    media.hidden = !this.mediaChoice;
+    const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find(model => model.id === choice?.id)?.name ?? choice?.id;
+    media.querySelector('span')!.textContent = choice ? this.t`Prossimo messaggio · ${mediaName}` : '';
+    const clear = media.querySelector('button')!;
+    clear.disabled = this.sending;
+    clear.title = this.t('Rimuovi il modello multimediale');
+    clear.setAttribute('aria-label',clear.title);
     this.updateContextMeter(automatic ? undefined : route, automatic);
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
     const badge = modelPicker.querySelector<HTMLElement>('.inference-origin');
@@ -3942,7 +4015,7 @@ export class ControlRoom {
     this.resizeComposer?.();
   }
 
-  private classifyComposerText(text: string, attachmentCount: number, webHistory = this.conversation?.messages) {
+  private classifyComposerText(text: string, attachmentCount: number, rewriteHistory?: ChatMessage[]) {
     const selected = this.q<HTMLSelectElement>('#mode-select').value;
     if (selected !== 'steer' && this.nextBackground?.key === this.routingKey && this.operator)
       return { mode:'mission' as const, intent:classifyRequest(text,{mode:'mission',attachmentCount}) };
@@ -3950,7 +4023,11 @@ export class ControlRoom {
     const workspaceTools = this.operator && (!!this.project?.targetId && (!!this.project.serverId || !!this.conversation?.serverScope) ||
       this.usesEditorWorkspace && this.host?.trusted === true &&
       (!!this.project?.editorFolder && !this.project.targetId || !!this.editorHostFolder()?.path));
-    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory, workspaceTools };
+    const models = this.data?.mediaModels;
+    const choice = !rewriteHistory && this.mediaChoice?.key === this.routingKey
+      ? models?.find(model => model.id === this.mediaChoice?.id) : undefined;
+    const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId,
+      webHistory:rewriteHistory ?? this.conversation?.messages, workspaceTools, media:choice?.types ?? !!models?.length };
     if (mode === 'chat' && this.operator && !workspaceTools && classifyRequest(text, {...options, mode: 'auto'}).mode === 'mission') mode = 'auto';
     return { mode, intent: classifyRequest(text, {...options, mode}) };
   }
@@ -4037,6 +4114,12 @@ export class ControlRoom {
         if (choices.length) return {text: this.t('Seleziona un modello per questo collegamento.'), label: this.t('Seleziona modello'), action: () => this.modelDialog(undefined, undefined, this.shortcutProvider)};
         return {text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t('Apri Account e connessioni'), action: () => this.setView('connections', false)};
       }
+    }
+    if (!editing && this.mediaChoice?.key === this.routingKey) {
+      if (!this.data?.mediaModels?.some(model => model.id === this.mediaChoice?.id))
+        return {text:this.t('Modello multimediale non disponibile. Rimuovilo o scegline un altro.'),label:this.t('Scegli modello'),action:()=>this.modelDialog()};
+      if (guide || intent.mode === 'mission')
+        return {text:this.t('Per inviare alla squadra, rimuovi il modello multimediale.'),label:''};
     }
     if (intent.kind === 'service' || guide) return;
     if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
@@ -7447,6 +7530,8 @@ export class ControlRoom {
   }
 
   private clearPrivateView(): void {
+    this.media.watch();
+    this.mediaChoice = undefined;
     if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, '', '#view=home');
     this.preparation.reset();
     this.workspacePanel?.desktopGit?.dispose();
@@ -8444,7 +8529,10 @@ export class ControlRoom {
           return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
         });
       const teamCloud = !task && !providerFilter && originFilter !== 'local' ? this.cloudCatalogueWithoutAccess(words) : [];
-      const modelCount = choices.length + teamCloud.reduce((count, group) => count + group.models.length, 0);
+      const generators = !task && !providerFilter && originFilter !== 'cloud' && this.canWrite && !this.readingSharedChat
+        ? mediaChoices(this.data.mediaModels ?? [],words,this.english) : [];
+      const modelCount = choices.length + generators.length + teamCloud.reduce((count, group) => count + group.models.length, 0);
+      if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
       summary.textContent = modelCount === 1 ? this.t('1 modello') : this.t`${modelCount} modelli`;
       list.replaceChildren();
       if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
@@ -8477,7 +8565,42 @@ export class ControlRoom {
         }); });
         list.append(option);
       }
+      let mediaGroup: HTMLDetailsElement | undefined;
+      if (generators.length) {
+        const {group,heading} = pickerGroup({id:'media:local',title:mediaTitle(this.english),order:1});
+        heading.append(this.inferenceBadge('local'));
+        const hint = this.t('La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.');
+        group.append(this.el('p','media-hint fine-print',hint));
+        for (const model of generators) {
+          const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
+          const option = this.el('button','model-option' + (selected ? ' selected' : ''));
+          option.type = 'button';
+          option.disabled = selectionPending || this.sending;
+          option.dataset.modelKey = 'media:' + model.id;
+          option.dataset.mediaModelId = model.id;
+          option.setAttribute('aria-pressed',String(selected));
+          const text = this.el('span','model-choice-text');
+          text.append(this.el('strong','model-choice-name', model.name),
+            this.el('small','model-choice-detail',mediaDetails(model,this.english)));
+          option.append(text);
+          if (selected) {
+            const check = this.el('span','check');
+            check.append(this.icon('check'));
+            option.append(check);
+          }
+          option.addEventListener('click', () => {
+            if (!current() || option.disabled || selectionPending || this.sending) return;
+            this.mediaChoice = selected ? undefined : {key:this.routingKey,id:model.id};
+            dialog.close();
+            this.updateComposer();
+            this.q('#message-input').focus();
+          });
+          group.append(option);
+        }
+        mediaGroup = group;
+      }
       for (const {section,items} of directory.group(choices,choice => choice.model)) {
+        if (mediaGroup && section.order > 1) { list.append(mediaGroup); mediaGroup = undefined; }
         const {group, heading} = pickerGroup(section);
         const sectionOrigins = new Set(items.flatMap(item => [...item.origins]));
         if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value!));
@@ -8590,6 +8713,7 @@ export class ControlRoom {
         }
         this.appendSwitchNotice(group);
       }
+      if (mediaGroup) list.append(mediaGroup);
       for (const group of teamCloud) {
         const {group: section, heading} = pickerGroup({id:group.id,title:group.label,order:0});
         heading.append(this.inferenceBadge('cloud'));
@@ -8610,7 +8734,7 @@ export class ControlRoom {
         section.append(this.claudeHandoffAction(() => dialog.close()));
         list.append(section);
       }
-      if (!choices.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
         if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
@@ -8653,6 +8777,16 @@ export class ControlRoom {
     if (footerActions.childNodes.length) footer.append(footerActions);
     defaultCheck.addEventListener('change', render);
     render();search.focus();
+    if (hasRouting && !providerFilter && this.canWrite && !this.readingSharedChat) {
+      const currentChat = this.conversationId ? '?conversationId=' + encodeURIComponent(this.conversationId) : '';
+      void this.api.request<{models:Bootstrap['mediaModels']}>('GET','/api/media' + currentChat).then(({models}) => {
+        if (!current() || !this.data || !Array.isArray(models) ||
+            JSON.stringify(this.data.mediaModels ?? []) === JSON.stringify(models)) return;
+        this.data.mediaModels = models;
+        this.updateComposer();
+        render();
+      },() => { /* Keep the last coordinator catalogue when a refresh is unavailable. */ });
+    }
   }
 
   private matchesClaudeHandoff(words: string[]): boolean {
@@ -9201,6 +9335,7 @@ export class ControlRoom {
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
     const settings = this.turnSettings(intent);
+    const media = this.mediaChoice?.key === this.routingKey ? this.mediaChoice : undefined;
     const approval = this.currentApproval, background = this.nextBackground;
     const { routeId, routing } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
@@ -9228,6 +9363,7 @@ export class ControlRoom {
           if (!viewing()) return;
           this.conversationId = conversation.id;
           thread = conversation.id;
+          if (media && this.mediaChoice === media) media.key = this.routingKey;
           if (approval?.key === `${projectId}/new` && this.nextApproval === approval) {
             if (approval.automatic) {
               this.saveChatApproval(this.approvalStorageKey(), approval.destination);
@@ -9235,7 +9371,9 @@ export class ControlRoom {
             } else approval.key = this.routingKey;
           }
         }
-        const request = { ...settings, text, mode: requestMode, attachmentIds, ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) };
+        const request = { ...settings, text, mode: requestMode, attachmentIds,
+          ...(media && intent.kind !== 'service' && intent.mode === 'chat' ? {mediaModelId:media.id} : {}),
+          ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) };
         const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
         const waiting = !!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length;
         if (this.queueAvailable && thread === originalThread)
@@ -9245,6 +9383,7 @@ export class ControlRoom {
       }
       if (epoch !== this.identityEpoch) return;
       if ((run || submission) && this.nextApproval === approval) this.nextApproval = undefined;
+      if (this.mediaChoice === media) this.mediaChoice = undefined;
       if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = undefined;
       if (mode === 'mission' && viewing() && this.q<HTMLSelectElement>('#mode-select').value === 'mission') this.q<HTMLSelectElement>('#mode-select').value = 'auto';
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;

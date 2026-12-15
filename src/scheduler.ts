@@ -2,7 +2,11 @@ import type { ResourceGroup } from './contracts.ts';
 import { AppError } from './util.ts';
 
 export type SchedulePriority = 'interactive' | 'normal' | 'background';
-export interface ScheduleChoice { id: string; groups: string[]; }
+export interface ScheduleChoice {
+    id: string; groups: string[];
+    /** Trusted route identity, never taken from an HTTP request. */
+    provider?: string;
+}
 export interface QueueWait {
     queuedAt: string;
     waitedMs: number;
@@ -19,6 +23,9 @@ export interface ScheduleOptions {
     scope?: { userId: string; projectId?: string };
     priority?: SchedulePriority;
     maxWaitMs?: number;
+    /** Internal flags. Explicit user timeouts always include every wait. */
+    auxiliaryWork?: boolean;
+    pauseForWorker?: boolean;
     onQueued?: (wait: QueueWait) => void;
 }
 export interface Reservation { choiceId: string; release: () => void; waitMs: number; }
@@ -30,6 +37,9 @@ interface Waiter {
     priority: SchedulePriority;
     queuedAt: number;
     deadline?: number;
+    pausedMs?: number;
+    pauseForWorker?: boolean;
+    auxiliaryWork?: boolean;
     sequence: number;
     bypasses: number;
     resolve: (reservation: Reservation) => void;
@@ -54,6 +64,26 @@ export class Scheduler {
     groups: Map<string, ResourceGroup>;
     used = new Map<string, number>();
     queue: Waiter[] = [];
+    private peer?: {physical:string; exclusive:string; compatible:string};
+
+    /** A resident single-node engine and its lifecycle use different hardware.
+     * Reserve the original constraints in full. An auxiliary worker conflicts
+     * with every user of the peer except the one certified single-node route. */
+    pairWorker(physical:string, exclusive:string, compatible:string):void {
+        if(this.peer || this.used.size || this.queue.length || this.groups.has(exclusive) ||
+            this.groups.get(physical)?.capacity!==1 || !compatible)throw new AppError(409,'RESOURCE','Abbinamento del nodo non valido.');
+        this.ensureGroup({id:exclusive,label:'Elaborazione multimediale',nodeIds:[],capacity:1},true);
+        this.peer={physical,exclusive,compatible};
+    }
+
+    private workerActive = false;
+    routeGroups(input: string[], provider?: string): string[] {
+        const groups = new Set(input);
+        if (this.peer && groups.has(this.peer.physical) && provider !== this.peer.compatible)
+            groups.add(this.peer.exclusive);
+        return [...groups];
+    }
+
     private hidden = new Set<string>();
     private sequence = 0;
     private draining = false;
@@ -111,13 +141,15 @@ export class Scheduler {
             throw new AppError(400, 'RESOURCE', 'Attesa massima non valida.');
         if (options.priority && !['interactive', 'normal', 'background'].includes(options.priority))
             throw new AppError(400, 'RESOURCE', 'Priorità non valida.');
-        const choices = input.map(choice => ({ id: choice.id, groups: [...new Set(choice.groups)].sort() }));
+        const choices = input.map(choice => ({id:choice.id,groups:this.routeGroups(choice.groups,choice.provider).sort()}));
         const groups = [...new Set(choices.flatMap(choice => choice.groups))];
         for (const key of groups)
             if (!this.groups.has(key)) throw new AppError(400, 'RESOURCE', 'Risorsa non configurata: ' + key);
         return new Promise((resolve, reject) => {
             const item: Waiter = {
                 choices, groups, signal, scope: options.scope, priority: options.priority ?? 'normal', queuedAt: Date.now(), sequence: ++this.sequence, bypasses: 0,
+                auxiliaryWork: options.auxiliaryWork && this.peer && groups.includes(this.peer.exclusive),
+                pauseForWorker: options.pauseForWorker && this.peer && groups.includes(this.peer.physical),
                 deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : undefined,
                 resolve, reject, onQueued: options.onQueued,
                 abort: () => this.reject(item, signal.reason instanceof Error ? signal.reason : new DOMException('Cancelled', 'AbortError'))
@@ -127,12 +159,31 @@ export class Scheduler {
             this.drain();
             if (!this.queue.includes(item)) return;
             if (options.maxWaitMs === 0) this.expire(item);
-            else if (item.deadline !== undefined) {
-                const remainingMs = Math.ceil(item.deadline - performance.now());
-                if (remainingMs <= 0) this.expire(item);
-                else item.timer = setTimeout(() => this.expire(item), remainingMs);
-            }
+            else this.arm(item);
         });
+    }
+
+    private arm(item: Waiter) {
+        if(item.deadline===undefined || item.timer)return;
+        const remainingMs=Math.ceil(item.deadline-performance.now());
+        if(remainingMs<=0)this.expire(item);
+        else item.timer=setTimeout(()=>this.expire(item),remainingMs);
+    }
+
+    // Count only non-media waits against the default local model budget.
+    // Keep the same waiter and fairness position. AbortSignal always applies.
+    private updateWorkerWait(item:Waiter) {
+        if(!item.pauseForWorker)return;
+        if(this.workerActive && item.deadline!==undefined && item.deadline>performance.now()){
+            item.pausedMs=item.deadline-performance.now();
+            clearTimeout(item.timer);
+            item.timer=undefined;
+            item.deadline=undefined;
+        }else if(!this.workerActive && item.pausedMs!==undefined){
+            item.deadline=performance.now()+item.pausedMs;
+            item.pausedMs=undefined;
+            this.arm(item);
+        }
     }
 
     private remove(item: Waiter): boolean {
@@ -181,6 +232,7 @@ export class Scheduler {
                 for (const item of this.ordered()) {
                     if (!this.queue.includes(item)) continue;
                     if (item.signal.aborted) { this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException('Cancelled', 'AbortError')); continue; }
+                    this.updateWorkerWait(item);
                     // A release can be processed after the deadline and before the timer callback.
                     if (item.deadline !== undefined && performance.now() >= item.deadline) { this.expire(item); continue; }
                     const choice = item.choices.find(candidate => candidate.groups.every(g => !blocked.has(g) && (this.used.get(g) ?? 0) < this.groups.get(g)!.capacity));
@@ -205,10 +257,12 @@ export class Scheduler {
                         if (this.lastProjectGrant.size > 8192) this.lastProjectGrant.delete(this.lastProjectGrant.keys().next().value!);
                     }
                     for (const group of choice.groups) this.used.set(group, (this.used.get(group) ?? 0) + 1);
+                    if(item.auxiliaryWork){this.workerActive=true;this.dirty=true;}
                     let released = false;
                     item.resolve({ choiceId: choice.id, waitMs: Math.max(0, Date.now() - item.queuedAt), release: () => {
                         if (released) return;
                         released = true;
+                        if(item.auxiliaryWork)this.workerActive=false;
                         for (const group of choice.groups) this.used.set(group, Math.max(0, (this.used.get(group) ?? 0) - 1));
                         this.drain();
                     } });

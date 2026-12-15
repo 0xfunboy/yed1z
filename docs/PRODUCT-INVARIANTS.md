@@ -228,6 +228,14 @@ Il 30 novembre 2026 il titolare ha richiesto la disconnessione di tre profili An
 
 Questo vincolo conserva la decisione dell’utente; non prova logout sull’IDE di un altro computer o revoca del consenso presso il provider. Stato effettivo e variazioni successive appartengono all’handoff corrente. Non inserire indirizzi personali, token, profili OAuth o backup privati nei documenti, negli esempi o negli artefatti del repository.
 
+## Generatori e conoscenza del catalogo
+
+Il modello di conversazione rimane attivo quando si sceglie un generatore da **Multimediali locali**. La scelta esplicita vale per il prossimo messaggio. Con una richiesta in linguaggio naturale il coordinatore può offrire i generatori compatibili abilitati per l’utente. La chat resta una sola, in VS Code e sul web.
+
+Ogni modello della chat riceve le capacità autorizzate all’inizio del turno. Il catalogo è ricavato dai profili e dal registro verificato al momento della richiesta. Schede o dichiarazioni del modello non provano che un lavoro sia stato eseguito. Solo una ricevuta verificata consente di presentare un risultato. Gli asset restano privati alla conversazione. Il salvataggio in una cartella avviene su richiesta dell’utente.
+
+Le prenotazioni di Dual Strix includono la coda multimediale. Il lavoro distribuito attende la liberazione di EVO02 e una sola generazione per volta usa quel nodo. La chat con il motore residente certificato sul primo nodo può procedere in parallelo. I limiti espliciti mantengono la precedenza. Le operazioni già inviate al nodo non vengono ripetute dopo un’interruzione.
+
 ## Riferimenti mirati
 
 - [Piano prodotto](PIANO-PRODOTTO-1.0.md): motivazioni e percorso completo, con attribuzione storica.

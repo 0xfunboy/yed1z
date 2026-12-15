@@ -13,6 +13,7 @@ import { provisionalTitle, requestTitle } from './shared/conversation-title.ts';
 import { assertRunAccess } from './run-access.ts';
 import { presentRun } from './run-presentation.ts';
 import { executeAgent } from './orchestration/agent-execution.ts';
+import { chatModelAnswer } from './orchestration/chat-models.ts';
 import { citesOpenedDocumentation, type NativeWebLookup } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
@@ -173,6 +174,7 @@ export class Orchestrator {
         classifierWorkload?: TeamWorkload;
         rewrite?: ConversationRewrite;
         webSearch?: boolean;
+        mediaModelId?: string;
         reasoningEffort?: unknown;
         background?: { durationMinutes: number; acceptanceCriteria: string };
     }): Run {
@@ -280,9 +282,14 @@ export class Orchestrator {
                 }
             }
         }
-        const intent = classifyRequest(text, { mode: input.mode, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
+        const generators = this.catalog.media?.models(user) ?? [];
+        const selectedGenerator = generators.find(model => model.id === input.mediaModelId);
+        if (input.mediaModelId !== undefined) assert(selectedGenerator,
+            409, 'MEDIA_MODEL', 'Il generatore scelto non è più disponibile. Controlla la selezione del turno.');
+        const intent = classifyRequest(text, { mode: input.mode, media: selectedGenerator?.types ?? generators.length > 0, attachmentCount: input.attachmentIds?.length, explicitModel: !!input.routeId,
             webSearch: input.webSearch, webHistory: conversation.messages, serverConversation:storedProject.serverConversationHome,
             workspaceTools:workspaceAvailable && !workspaceActionRestriction });
+        assert(!input.mediaModelId || intent.mode === 'chat', 400, 'MEDIA_MODE', 'La scelta del generatore è disponibile nella chat diretta.');
         if (storedProject.serverId && (storedProject.serverConversationHome || intent.mode === 'mission' || intent.terminal || intent.workspaceInspection))
             this.workbench.assertDestination(user,storedProject.serverId,project.targetId,conversation.serverScope?.path ?? project.serverDirectory?.path,
                 !storedProject.serverConversationHome || intent.mode === 'mission' || !!intent.terminal && intent.terminal.kind !== 'inspect');
@@ -306,7 +313,7 @@ export class Orchestrator {
             }
         }
         const trash = terminalRequest?.kind === 'trash';
-        const lookup = input.webSearch !== true && !intent.service && intent.mode==='chat' ?
+        const lookup = input.webSearch !== true && !intent.service && !intent.mediaRequest && intent.mode==='chat' ?
             conversationLookup(this.store,project,conversation,text) : undefined;
         if (lookup) intent.kind = 'work';
         const workspaceInspection = lookup ? true : intent.workspaceInspection;
@@ -442,6 +449,8 @@ export class Orchestrator {
                 ...(terminalRequest ? {terminal:terminalRequest} : {}), ...(workspaceInspection ? {workspaceInspection} : {}), ...(lookup ? {workspaceLookup:lookup} : {}),
                 ...(workspaceActions ? {workspaceActions:true} : {}), ...(workspaceActionRestriction ? {workspaceActionRestriction} : {}),
                 ...(input.webSearch === false ? {webSearchDisabled:true} : {}),
+                ...(input.mediaModelId && {mediaModelId:input.mediaModelId}),
+                ...(intent.mediaRequest && {mediaRequest:intent.mediaRequest}),
                 ...(background ? {acceptanceCriteria:background.acceptanceCriteria} : {}) },
             ...(background ? {background:{deadlineAt:new Date(Date.now()+background.durationMinutes*60000).toISOString()}} : {}),
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
@@ -523,11 +532,8 @@ export class Orchestrator {
         if (intent === 'thanks') return 'Prego. La conversazione e il contesto restano nel progetto, pronti per il prossimo passo.';
         if (intent === 'presence') return 'Sì, il coordinator è online e pronto. Puoi farmi una domanda o assegnare un lavoro alla squadra.';
         if (intent === 'help') return 'Puoi fare domande, consultare allegati e chiedere modifiche dalla stessa conversazione. Una richiesta come “implementa questa funzione” avvia la squadra con i permessi e le verifiche del progetto.';
-        if (intent === 'models') {
-            const models = this.catalog.models(user).filter(m => m.enabled), availability = new Map(new RouteRouter(this.catalog).availability(user, { purpose: 'chat' }).map(a => [a.routeId, a]));
-            if (!models.length) return 'Non hai ancora modelli collegati. Apri Connessioni, scegli il fornitore e collega l’account: il catalogo verrà trovato automaticamente quando il provider lo espone.';
-            return 'Modelli visibili al tuo account:\n\n' + models.slice(0, 24).map(m => `- **${m.label}**: ${availability.get(m.id)?.reason ?? 'stato da verificare'}`).join('\n') + (models.length > 24 ? `\n\nAltri ${models.length - 24} modelli sono nel selettore.` : '');
-        }
+        if (intent === 'models') return chatModelAnswer(this.catalog,user,!project.serverId && !project.editorFolder &&
+            this.config.targets.some(target=>target.id === project.targetId && target.kind === 'local'));
         const runs = this.store.all<Run>('run').filter(r => r.ownerId === user.id && r.projectId === project.id && !terminal.has(r.status));
         if (!runs.length) return `Nessuna missione aperta per te in **${project.name}**. Il progetto è pronto per una domanda o un nuovo obiettivo.`;
         return `In **${project.name}** hai ${runs.length} attività aperte:\n\n` + runs.slice(0, 8).map(r => `- **${r.goal.slice(0, 100)}**: ${r.phase}. ${r.tasks.filter(t => t.status === 'succeeded').length}/${r.tasks.length} attività completate.`).join('\n');

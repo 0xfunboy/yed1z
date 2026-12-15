@@ -1,5 +1,5 @@
 import { isConversationTransfer } from '../../web/transport-limits.ts';
-import { isDeliveryDownload } from '../../web/download.ts';
+import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
@@ -15,8 +15,9 @@ export function apiPath(raw:unknown):string{
   const configuredServer=/^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|git|folders|conversations|terminals|files\/find))?$/.test(pathname);
   if(pathname.includes('%')&&!configuredServer||pathname.split('/').some(part=>part==='.'||part==='..'))throw new Error('Percorso API non consentito.');
   const url=new URL(raw,'https://yed1z.invalid');
-  if(url.origin!=='https://yed1z.invalid'||!configuredServer&&!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
+  if(url.origin!=='https://yed1z.invalid'||!configuredServer&&!isMediaFile(raw)&&!isMediaPreview(raw)&&!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
   if (url.search) {
+    if (/^\/api\/media\?conversationId=[a-zA-Z0-9_-]{1,200}$/.test(raw)) return raw;
     const fields = [...url.searchParams.keys()];
     const eventPath = url.pathname === '/api/events' || /^\/api\/runs\/[a-zA-Z0-9_-]+\/events$/.test(url.pathname);
     const eventCursor = eventPath && fields.length === 1 && fields[0] === 'after' && /^\d{1,15}$/.test(url.searchParams.get('after') ?? '');

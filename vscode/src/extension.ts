@@ -14,6 +14,7 @@ import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles, desktopImage } from './desktop-files.ts';
 import { desktopGit } from './desktop-git.ts';
+import { saveMedia } from './media.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
@@ -80,7 +81,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     view.webview.options={enableScripts:true,localResourceRoots:[assets]};
     const raw=Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(assets,'index.html'))).toString('utf8');
     const nonce=randomBytes(18).toString('base64');
-    const csp=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
+    const csp=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; media-src data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
     view.webview.html=raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi,'').replace(/<head(?:\s[^>]*)?>/i,match=>match+csp)
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
@@ -277,12 +278,17 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(message.type==='openAuth'&&typeof message.url==='string'){
       try{const url=new URL(message.url);if(url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&['auth.openai.com','auth0.openai.com','chatgpt.com','accounts.google.com'].includes(url.hostname))await vscode.env.openExternal(vscode.Uri.parse(url.href));}catch{}return;
     }
-    if((message.type!=='api' && message.type!=='downloadFile')||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
+    if((message.type!=='api' && message.type!=='downloadFile' && message.type!=='saveMedia')||typeof message.id!=='string'||message.id.length>120||this.requests.has(message.id))return;
     const id=message.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),gatewayTimeoutMs(message.method, message.path));this.requests.set(id,controller);
     let finishAutomatic:((response?:unknown)=>void)|undefined;
     try{
       if(this.requests.size>16)throw new Error('Troppe richieste contemporanee.');
       const endpointPath = apiPath(message.path);
+      if (message.type === 'saveMedia') {
+        const data = await saveMedia(await this.client(), endpointPath, controller.signal);
+        await this.post({type:'api.result',id,ok:true,status:200,data});
+        return;
+      }
       if (message.type === 'downloadFile') {
         if (!isDeliveryDownload(endpointPath) || typeof message.name !== 'string') throw new Error('Percorso di download non valido.');
         const name = downloadFilename(message.name);

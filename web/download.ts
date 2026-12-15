@@ -1,6 +1,20 @@
+/** Only flat, coordinator-issued media names can cross the download bridge. */
+export function isMediaManifest(path: string): boolean {
+  return /^\/api\/media\/media_[a-f0-9]{32,64}$/.test(path);
+}
+
+export function isMediaFile(path: string): boolean {
+  return /^\/api\/media\/media_[a-f0-9]{32,64}\/files\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4|ogv|zip)$/.test(path);
+}
+
+export function isMediaPreview(path: string): boolean {
+  return /^\/api\/media\/media_[a-f0-9]{32,64}\/preview\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4)$/.test(path);
+}
+
 /** Routes which return opaque user downloads from the configured coordinator. */
 export function isDeliveryDownload(path: string): boolean {
   return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path)
+    || isMediaManifest(path) || isMediaFile(path)
     || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
 }
 
