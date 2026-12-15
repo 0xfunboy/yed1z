@@ -34,7 +34,12 @@ const clientErrors: Array<{ page: string; kind: string; message: string }> = [];
 const networkFailures: Array<{ page: string; url: string; status?: number; error?: string }> = [];
 const expectedOfflineFixture: Array<{page:string;url:string;status:number}> = [];
 const offlineFixturePath = '/api/projects/qa-ssh-workspace-project/files';
-const offlineFixture = (url: string) => [offlineFixturePath, '/api/workbench/servers/configured:qa-ssh/repositories'].includes(decodeURIComponent(new URL(url).pathname));
+const offlineFixture = (url: string) => {
+    const request = new URL(url), pathname = decodeURIComponent(request.pathname);
+    return [offlineFixturePath, '/api/workbench/servers/configured:qa-ssh/repositories'].includes(pathname)
+        || pathname === '/api/workbench/servers/configured:qa-ssh/tree' &&
+           request.searchParams.get('path') === '/projects' && request.searchParams.get('view') === 'explorer';
+};
 const layouts: unknown[] = [];
 const startedAt = now();
 let modelCalls = 0, application: Application | undefined, browser: any, origin = '', closing = false;
@@ -1027,6 +1032,9 @@ try {
                 await layout(ui,`activity-rail-unselected-${width}`);
                 await server.press('Enter');
                 await ui.locator('#native-start #home-new-conversation').waitFor();
+                await ui.locator('#workbench-loading').waitFor({state:'hidden',timeout:8500});
+                assert.ok(expectedOfflineFixture.some(item=>item.page==='server-activity-rail' && item.url.includes('/tree?')),
+                    'The unreachable fixture must have been contacted during server preparation');
                 for (const bar of ['#wb-activitybar','#wb-mobile-activities']) {
                     for (const activity of ['explorer','git','terminal','conversations']) {
                         assert.ok(await ui.locator(`${bar} [data-activity="${activity}"]`).isEnabled());

@@ -423,7 +423,20 @@
   font-size: 12px; line-height: 1.35;
   direction: ltr; unicode-bidi: isolate;
 }
-.workspace-context[data-chat-workspace] #workspace-context-name { font-family: var(--mono); }
+.workspace-context[data-chat-workspace] #workspace-context-name {
+  font-family: var(--mono);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container workspace-header (width > 600px) {
+  .topbar-context:has(.workspace-context[data-chat-workspace]:not([hidden])) {
+    flex-basis: 0;
+    min-inline-size: 0;
+  }
+}
 .workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-name { font-family: inherit; color: var(--workspace-color); }
 @container workspace-header (max-width: 600px) {
   .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context { display: contents; }
@@ -443,13 +456,6 @@
     overflow-wrap: anywhere;
   }
   .workspace-context[data-chat-workspace] #workspace-context-machine { max-inline-size: 54%; }
-  .workspace-context[data-chat-workspace] #workspace-context-name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 /* Keep the machine and page title together under the navigation controls on small screens. */
 @media (max-width: 440px) {
