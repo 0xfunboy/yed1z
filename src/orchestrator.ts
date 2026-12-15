@@ -1,4 +1,5 @@
 import { turnAttachments } from './attachment-scope.ts';
+import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
 import { chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
@@ -537,7 +538,10 @@ export class Orchestrator {
                 code?: string;
             }).code);
             const uncertain = uncertainCodes.has(code);
+            const pendingResume = run.mode === 'chat' && run.tasks.at(-1)?.chatResume && run.tasks.at(-1)?.status === 'queued';
             run.status = uncertain ? 'interrupted' : requested === 'cancel' ? 'cancelled' : requested === 'pause' || ['TASK_PAUSED', 'TASK_CANCELLED', 'APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code) ? 'paused' : controller.signal.aborted ? 'interrupted' : 'failed';
+            // A lease or host check can fail before the resumed attempt even starts.
+            if (pendingResume && run.status === 'failed') run.status = 'interrupted';
             if (code === 'APPROVAL_PARKED' && run.background) delete run.background.retryAt;
             run.phase = uncertain ? (code === 'INFERENCE_INTERRUPTED' ? safeError(error) : 'Esito di esecuzione incerto: verificare il workspace. '+safeError(error)) : requested === 'pause' ? 'In pausa: controlla le evidenze prima di riprendere' : requested === 'cancel' ? 'Annullato' : safeError(error);
             run.error = run.phase;
@@ -559,8 +563,7 @@ export class Orchestrator {
                 const pending = c.messages.filter(m => m.runId === run.id && m.status === 'streaming');
                 for (const message of pending) {
                     if (run.mode === 'chat') {
-                        // A resumed chat appends a new task. Keep the public steps with
-                        // this reply even when the run is later resumed or unloaded.
+                        // Keep public steps with this reply across attempts and reloads.
                         const task = run.tasks.at(-1);
                         if (['WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','WORKSPACE_ACTION_PARTIAL'].includes(code)) {
                             message.text = run.phase;
@@ -606,7 +609,14 @@ export class Orchestrator {
         catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
     }
     async captureResource(project: Project, run: Run): Promise<void> {
-        if (run.spec) { run.spec.resource = await canonicalWorkspaceResource(this.target(project), project.workspace); this.store.put('run', run); }
+        if (!run.spec) return;
+        const current = await canonicalWorkspaceResource(this.target(project), project.workspace);
+        const previous = run.spec.resource;
+        if (run.mode === 'chat' && run.tasks.at(-1)?.chatResume && previous)
+            assert(current.machineId === previous.machineId && current.path === previous.path, 409, 'WORKSPACE_CHANGED',
+                'La destinazione della cartella è cambiata dopo l’interruzione.');
+        run.spec.resource = current;
+        this.store.put('run', run);
     }
     definitionDigest(project: Project): string | undefined {
         const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project)
@@ -815,20 +825,19 @@ export class Orchestrator {
     async chat(user: User, project: Project, run: Run, signal: AbortSignal): Promise<void> {
         run.status = 'executing';
         run.phase = 'Risposta dell’orchestratore';
-        // A resumed turn gets its own task, but keeps the operator's last
-        // queued selection. An automatic quota fallback is not a user choice.
-        const selected = run.tasks.findLast(t => t.role === 'primary' && t.accountSelection && !t.quotaFallbackFrom);
-        const task = this.task(run, 'Orchestratore', 'primary', run.goal, selected?.routeId ?? run.routeId, []);
-        if (selected) task.accountSelection = selected.accountSelection;
-        run.tasks.push(task);
+        const resumed=run.tasks.at(-1)?.chatResume ? run.tasks.at(-1) : undefined;
+        const task=resumed ?? this.task(run,'Orchestratore','primary',run.goal,run.routeId,[]);
+        if(!resumed) run.tasks.push(task);
         this.save(run);
-        const message: ChatMessage = { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: task.routeId,
-            ...(run.reasoningEffort ? { reasoningEffort: run.reasoningEffort } : {}), runId: run.id, source: 'model', status: 'streaming' };
         const conversation = this.store.require<Conversation>('conversation', run.conversationId);
-        conversation.messages.push(message);
+        const current=resumed && conversation.messages.findLast(m=>m.runId===run.id && m.role==='assistant' && m.status==='streaming');
+        const message: ChatMessage = current ?? { id: id('msg'), role: 'assistant', text: '', createdAt: now(), routeId: task.routeId,
+            ...(run.reasoningEffort ? { reasoningEffort: run.reasoningEffort } : {}), runId: run.id, source: 'model', status: 'streaming' };
+        if(!current) conversation.messages.push(message);
         conversation.updatedAt = new Date(Math.max(Date.now(), Date.parse(conversation.updatedAt) + 1)).toISOString();
         this.store.put('conversation', conversation);
-        let terminal = run.spec?.terminal && !run.webQuery ? await executeWorkspaceTerminal.call(this, user, project, run, task, signal) : undefined;
+        let terminal = recordedTerminal(this,run);
+        if(!terminal && run.spec?.terminal && !run.webQuery) terminal=await executeWorkspaceTerminal.call(this,user,project,run,task,signal);
         const trash = run.spec?.terminal?.kind === 'trash' ? terminal : undefined;
         if (trash) {
             message.source = 'service';
@@ -1783,7 +1792,7 @@ export class Orchestrator {
         else this.approvalWaiters.get(key)!(approved);
         return a;
     }
-    control(user: User, key: string, action: 'pause' | 'resume' | 'cancel', steer?: string, attachmentIds?: string[]): Run {
+    control(user: User, key: string, action: 'pause' | 'resume' | 'cancel', steer?: string, attachmentIds?: string[], resumeOptions?:ResumeOptions): Run {
         const stored = this.store.require<Run>('run', key);
         assertRunAccess(this.store, user, stored, 'steer');
         assert(user.id === stored.ownerId || !attachmentIds?.length, 403, 'ATTACHMENT_OWNER', 'Condividi esplicitamente gli allegati con il titolare prima di usarli nello steering.');
@@ -1833,8 +1842,13 @@ export class Orchestrator {
             this.emit(run, 'user.steer', steer, { messageId, actorId: user.id, supersededPlan: previous });
         }
         if (action === 'resume') {
-            assert(!active && ['paused', 'interrupted'].includes(run.status), 409, 'STATE', 'Il task non è riprendibile.');
             assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di riprendere.');
+            if(run.mode==='chat') {
+                resumeChat(this,this.editorWorkspaces,user,run,resumeOptions);
+                this.emit(run,'user.run_control',action,{actorId:user.id});
+                return presentRun(this.store,user,run);
+            }
+            assert(!active && ['paused', 'interrupted'].includes(run.status), 409, 'STATE', 'Il task non è riprendibile.');
             assert(!run.spec?.terminal || run.spec.terminal.kind === 'inspect' || !run.operations?.length, 409, 'TERMINAL_ALREADY_DISPATCHED',
                 'L’operazione precedente è già registrata. Consulta il suo esito prima di richiederla di nuovo.');
             if (run.mode === 'mission') assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'La ripresa richiede un operatore.');

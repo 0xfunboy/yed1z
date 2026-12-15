@@ -358,7 +358,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         }
         if (endpointPath === '/api/workbench/editor') body = { ...input, editor: await editorFolder(false).catch(() => undefined) ?? null };
         const chat=/^\/api\/conversations\/([a-zA-Z0-9_-]+)\/(?:messages|rewrite)$/.exec(endpointPath);
-        if (chat && ('editorScope' in input || 'editorAutomatic' in input || 'automaticTurn' in input)) {
+        const resume=/^\/api\/runs\/[a-zA-Z0-9_-]+\/resume$/.test(endpointPath);
+        if ((chat || resume) && ('editorScope' in input || 'editorAutomatic' in input || 'automaticTurn' in input)) {
           const {editorProjectId,editorRootHint,editorAutomatic,automaticTurn:_turn,editorScope:_scope,...message} = input;
           if (editorRootHint !== undefined && (typeof editorRootHint !== 'string' || editorRootHint !== currentEditorFolder()?.uri.fsPath))
             throw new Error('La cartella aperta in VS Code è cambiata. Controlla la destinazione prima di inviare di nuovo.');
@@ -366,7 +367,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
             if (!('editorScope' in input) || typeof editorProjectId!=='string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(editorProjectId) ||
                 (message.permissions as {commands?:unknown}|undefined)?.commands!==true)
               throw new Error('I comandi automatici richiedono un progetto collegato e l’autorizzazione per questo turno.');
-            const automatic=await this.editorSessions.prepareAutomatic(client,editorProjectId,chat[1],editorAutomatic);
+            const conversationId=chat?.[1] ?? message.editorConversationId;
+            if(typeof conversationId!=='string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(conversationId))
+              throw new Error('Riapri la conversazione da riprendere.');
+            const automatic=await this.editorSessions.prepareAutomatic(client,editorProjectId,conversationId,editorAutomatic);
             finishAutomatic=automatic.finish;
             body={...message,editorScope:automatic.proof};
           } else if ('editorScope' in input) {

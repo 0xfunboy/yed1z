@@ -548,6 +548,15 @@ test('editor native consent automatic mode binds to one submitted turn, clears o
   assert.equal((await h.send({type:'api',id:'bootstrap',method:'GET',path:'/api/bootstrap'})).ok,true);
   submit('7',turn);
   await h.wait(()=>receipts.length===7);
+  const resume=await h.send({type:'api',id:'resume',method:'POST',path:'/api/runs/'+runId+'/resume',
+    body:{expectedUpdatedAt:new Date().toISOString(),editorConversationId:conversationId,editorProjectId:projectId,
+      editorScope:{automaticTurn:'forged'},automaticTurn:turn.id,editorAutomatic:{path:mount.path},permissions:{commands:true}}});
+  assert.equal(resume.ok,true);
+  const newTurn=sent.at(-1)!.editorScope.automaticTurn!;
+  assert.match(newTurn,/^[a-f0-9]{32}$/);
+  assert.notEqual(newTurn,turn.id);
+  assert.equal(sent.at(-1)!.automaticTurn,undefined);
+  assert.equal(sent.at(-1)!.editorConversationId,conversationId);
   sessions.dispose();
   assert.deepEqual(confirmations,['4-approved','5-approved']);
   assert.equal(prompts.length,1);

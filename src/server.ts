@@ -1399,7 +1399,19 @@ export class Application {
             const action = segments[3];
             if (['pause', 'resume', 'cancel'].includes(action)) {
                 const b = hasJsonBody(req) ? await body(req) : {};
-                assertRunRevision(accessibleRun(this.store, user, key, 'steer'), user, b.expectedUpdatedAt);
+                const run=accessibleRun(this.store, user, key, 'steer');
+                assertRunRevision(run, user, b.expectedUpdatedAt);
+                if(action==='resume' && run.mode==='chat') {
+                    assert(typeof b.expectedUpdatedAt==='string',409,'RUN_CHANGED','Aggiorna la chat prima di riprendere il turno.');
+                    const permissions=b.permissions===undefined ? {} : object(b.permissions);
+                    for(const name of ['write','commands']) assert(permissions[name]===undefined || typeof permissions[name]==='boolean',400,'INVALID','Permesso non valido.');
+                    const editorProof=b.editorScope==null ? undefined : object(b.editorScope);
+                    if(editorProof || run.spec?.editorWorkspace?.sessionId)
+                        assert(!session && !isGuest,403,'EDITOR_ACCESS','Riprendi dalla finestra di VS Code collegata.');
+                    if(editorProof) assert(b.editorConversationId===run.conversationId,409,'CONVERSATION_CHANGED','Riapri la conversazione da riprendere.');
+                    json(res,200,this.orchestrator.control(user,key,'resume',undefined,undefined,{permissions,editorProof}));
+                    return;
+                }
                 json(res, 200, this.orchestrator.control(user, key, action as 'pause' | 'resume' | 'cancel'));
                 return;
             }

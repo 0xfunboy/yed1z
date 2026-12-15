@@ -1,6 +1,7 @@
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
+import { chatCanResume } from '../src/shared/chat-resume.ts';
 import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
 import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { actionPreview } from './chat/action-preview.ts';
@@ -60,7 +61,7 @@ import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { messageImages, preserveMessageImages } from './chat/image-preview.ts';
-import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
+import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, updateStreamingAnswer } from './chat/message-view.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
@@ -180,6 +181,7 @@ export class ControlRoom {
   private readonly temporaryApprovals = new Map<string, string>();
   private inlineApprovalKey = '';
   private composerBlockerKey = '';
+  private readonly changingTurns = new Map<string, 'resume' | 'cancel'>();
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
   private nextBackground?: { key: string; durationMinutes: number; acceptanceCriteria: string };
   private customParallel = false;
@@ -872,11 +874,11 @@ export class ControlRoom {
   private get approvalPermissions(): Run['permissions'] {
     return this.currentApproval?.permissions ?? { write:false, commands:false, deploy:false };
   }
-  private automaticEditorFolder(intent: RequestIntent) {
+  private automaticEditorFolder(terminal?: {kind:string}) {
     const editor = this.project?.editorFolder;
     // The custom file/recipe checkboxes do not opt into native shell access.
     if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId ||
-        intent.terminal?.kind === 'trash' || this.nextBackground?.key === this.routingKey) return;
+        terminal?.kind === 'trash' || this.nextBackground?.key === this.routingKey) return;
     const folder = this.conversation?.editorChatFolder;
     if (folder?.path && folder.directoryIdentity) return {path:folder.path, directoryIdentity:folder.directoryIdentity};
     if (!folder && !editor.deviceRoot && editor.path) return {path:editor.path};
@@ -3151,6 +3153,8 @@ export class ControlRoom {
         ] : undefined;
         const currentTask = run?.mode === 'chat' ? run.tasks.at(-1) : undefined;
         const previousAttempt = message.role === 'assistant' && run?.mode === 'chat' && lastTurnByRun.get(run.id) !== message.id;
+        const resume = run?.status === 'failed' && message.role === 'assistant' && message === conversation.messages.at(-1)
+          ? this.chatResumeAvailability(run) : undefined;
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
           && conversation.ownerId === this.data?.user.id;
         const workspaceLabel = this.observedRunWorkspace(run);
@@ -3160,7 +3164,7 @@ export class ControlRoom {
           : workspaceLabel;
         const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          workspace, workspaceLabel,
+          workspace, workspaceLabel, resume, resume && run?.updatedAt, this.readingSharedChat,
           message.role === 'assistant' || run?.mode === 'chat' ? activityKey : undefined,
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.phase, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.openChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
@@ -3170,7 +3174,7 @@ export class ControlRoom {
             && updateStreamingAnswer(rendered.element, message)) {
           rendered.text = message.text;
         } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
-          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt);
+          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume);
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
@@ -3307,7 +3311,7 @@ export class ControlRoom {
       (!account.accessIssue || account.accessIssue.kind === 'authentication')) return account.id;
   }
 
-  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false): HTMLElement {
+  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor'): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
@@ -3345,6 +3349,8 @@ export class ControlRoom {
       askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
       downloadArtifact: this.downloadArtifact.bind(this), openArtifact: this.openArtifact.bind(this),
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
+      privateTurn: chat?.ownerId === this.data?.user.id,
+      resumeTurn: resume === 'ready' && run ? () => this.changeStoppedTurn(run,'resume') : resume === 'editor' ? 'editor' : undefined,
       loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat,message) : undefined,
       turnContext: turnContext ? () => {
         const report = this.data?.runs.find(item => item.id === message.runId)?.tasks[0]?.context;
@@ -3549,6 +3555,53 @@ export class ControlRoom {
     }
   }
 
+  private chatResumeAvailability(run: Run): 'ready' | 'editor' | undefined {
+    const chat = this.conversation, last = chat?.messages.at(-1), task = run.tasks.at(-1);
+    if (!this.canWrite || !chat || chat.ownerId !== this.data?.user.id || run.ownerId !== chat.ownerId ||
+        chat.id !== run.conversationId || run.projectId !== this.projectId || !run.sourceMessageId || !run.spec ||
+        !chatCanResume(run) || last?.runId !== run.id || (task && task.role !== 'primary') ||
+        (run.status === 'failed' && (this.openChat || this.activeMission))) return;
+    if (last.id !== run.sourceMessageId && !(last.role === 'assistant' && last.status === 'error' && task)) return;
+    return run.spec.editorWorkspace?.sessionId && !this.api.native ? 'editor' : 'ready';
+  }
+
+  private async changeStoppedTurn(run: Run, action: 'resume' | 'cancel'): Promise<void> {
+    const chat = this.conversation, current = this.data?.runs.find(item => item.id === run.id);
+    if (!chat || chat.id !== run.conversationId || !current || current.updatedAt !== run.updatedAt ||
+        current.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current) ||
+        (action === 'resume' ? this.chatResumeAvailability(current) !== 'ready' : this.stoppedChat?.id !== run.id)) return;
+    const epoch = this.identityEpoch;
+    const signedIn = () => !this.disposed && epoch === this.identityEpoch;
+    const editor = this.api.native && !!current.spec?.editorWorkspace?.sessionId;
+    const approval = this.approvalPermissions;
+    const permissions = {write: current.permissions.write && approval.write, commands: current.permissions.commands && approval.commands};
+    const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current.spec?.terminal) : undefined;
+    const body = action === 'cancel' ? this.controlRevision(current) : {
+      expectedUpdatedAt: current.updatedAt, permissions,
+      ...(editor ? { editorScope: null, editorProjectId: current.projectId, editorConversationId: chat.id,
+        ...(editorAutomatic ? {editorAutomatic} : {}) } : {})
+    };
+    this.changingTurns.set(chat.id, action);
+    this.updateComposer();
+    try {
+      if (action === 'resume') {
+        this.liveAnswers.forget(chat, this.data);
+        for (const task of current.tasks) this.taskProgress.delete(task.id);
+      }
+      await this.api.request('POST', '/api/runs/' + encodeURIComponent(current.id) + '/' + action, body);
+      if (signedIn()) await this.refreshThreads(chat.id);
+    } catch (error) {
+      // The response can be lost after admission. Read the authoritative turn without replaying it.
+      if (signedIn()) await this.refreshThreads(chat.id);
+      if (signedIn() && this.conversationId === chat.id) this.showBanner(this.errorMessage(error), true);
+    } finally {
+      if (signedIn()) {
+        this.changingTurns.delete(chat.id);
+        if (this.conversationId === chat.id) this.updateComposer();
+      }
+    }
+  }
+
   private async changeQueuedChatModel(run: Run): Promise<void> {
     const scope = this.routingKey, epoch = this.identityEpoch;
     const request = this.conversation?.messages.find(message => message.id === run.sourceMessageId && message.role === 'user');
@@ -3714,7 +3767,13 @@ export class ControlRoom {
     if (this.composerBlockerKey !== blockerKey) {
       next.replaceChildren();
       if (blocker) next.append(this.el('span', '', blocker.text));
-      if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
+      next.classList.toggle('has-turn-actions',!!blocker?.resume);
+      if (blocker?.action && blocker.turn) {
+        const actions = this.el('div','chat-turn-actions');
+        if (blocker.resume) actions.append(resumeButton(this.viewControls(),this.english,blocker.resume));
+        actions.append(this.button(blocker.label,blocker.action,{className:'button small subtle chat-turn-close',icon:'close'}));
+        next.append(actions);
+      } else if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
     }
     this.composerBlockerKey = blockerKey;
   }
@@ -3845,10 +3904,14 @@ export class ControlRoom {
     });
   }
 
-  private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): { text: string; label: string; action?: () => void; key?: string } | undefined {
+  private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): { text: string; label: string; action?: () => void; key?: string; turn?: boolean; resume?: () => Promise<void> } | undefined {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
     if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
     if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
+    const changing = this.changingTurns.get(this.conversationId);
+    if (changing) return { text: changing === 'resume'
+      ? (this.english ? 'Resuming turn…' : 'Ripresa del turno in corso…')
+      : (this.english ? 'Closing turn…' : 'Chiusura del turno in corso…'), label:'' };
     const stopped = this.stoppedChat;
     if (stopped && !guide && !this.readingSharedChat) {
       const operation = stopped.operations?.find(item => item.state === 'uncertain');
@@ -3863,11 +3926,16 @@ export class ControlRoom {
           action: () => this.reconcileDialog(stopped, operation)
         };
       }
+      const resume = this.chatResumeAvailability(stopped);
+      const canClose = this.canControlRun(stopped);
       return {
-        text: this.english ? 'Close the previous turn to continue. No action will be repeated.' : 'Chiudi il turno precedente per continuare. Nessuna azione verrà ripetuta.',
+        turn:true,
+        text: resume ? resumeHint(stopped,this.english,resume === 'editor')
+          : this.english ? 'Close the previous turn to continue. No action will be repeated.' : 'Chiudi il turno precedente per continuare. Nessuna azione verrà ripetuta.',
         label: this.english ? 'Close turn' : 'Chiudi turno',
-        key: JSON.stringify([stopped.id, stopped.updatedAt]),
-        action: this.canControlRun(stopped) ? () => this.runAction(stopped, 'cancel') : undefined
+        key: JSON.stringify([stopped.id, stopped.updatedAt, resume, canClose]),
+        resume: resume === 'ready' ? () => this.changeStoppedTurn(stopped,'resume') : undefined,
+        action: canClose ? () => this.changeStoppedTurn(stopped,'cancel') : undefined
       };
     }
     const workspace = this.chatWorkspace();
@@ -5492,7 +5560,7 @@ export class ControlRoom {
       const dossier = await this.api.request('GET', `/api/runs/${encodeURIComponent(run.id)}/dossier`);
       if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
     }, { className: 'button small subtle', icon: 'download' }));
-    if (this.canControlRun(run) && !closedRunStatuses.has(run.status)) {
+    if (this.canControlRun(run) && !closedRunStatuses.has(run.status) && !(run.mode === 'chat' && ['paused','interrupted'].includes(run.status))) {
       const paused = ['paused','interrupted'].includes(run.status);
       buttons.append(this.button(paused ? this.t('Riprendi') : this.t('Pausa'), () => this.runAction(run, paused ? 'resume' : 'pause'), {className:'button small subtle',icon:paused?'play':'pause'}), this.button(this.t('Guida'), () => this.steerDialog(run), {className:'button small subtle',icon:'edit'}));
     }
@@ -7253,6 +7321,7 @@ export class ControlRoom {
     this.renderWorkingFolderTrigger();
     this.q('#manage-workspace').hidden = true;
     this.composerBlockerKey = '';
+    this.changingTurns.clear();
     this.q<HTMLTextAreaElement>('#message-input').value = '';
     this.q<HTMLInputElement>('#history-search').value = '';
     this.q('.conversation').setAttribute('aria-label', this.t('Conversazione'));
@@ -8900,7 +8969,7 @@ export class ControlRoom {
     const reasoningEffort = route && this.reasoningPreference(route);
     const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
     const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : undefined;
-    const editorAutomatic = this.automaticEditorFolder(intent);
+    const editorAutomatic = this.automaticEditorFolder(intent.terminal);
     const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : undefined;
     return {
       expectedWorkspace: this.turnWorkspace(),

@@ -1848,3 +1848,120 @@ for (const refused of [false,true]) test('a repeating chat closes from receipts 
     assert.equal(followup.status,202);
     assert.equal((await f.done(followup.data)).status,'succeeded');
 });
+
+for (const json of [false,true]) test('chat resume restores a legacy 128-call checkpoint without replay on '+(json?'local JSON':'cloud native'), async t => {
+    let calls=0;
+    const f=await fixture(t,{
+        providers:[{id:'test',label:'Fixture',kind:'openai-compatible',enabled:true,baseUrl:'http://127.0.0.1:1/v1',
+            tag:json?'local':'cloud',nodeIds:[],resourceGroupIds:[],models:[{model:'test',label:'Fixture',contextWindow:32768,
+                capabilities:['chat','tools'],...(json && {harnessToolTransport:'json-proposals'})}]}],
+        complete:async request=>{
+            const n=++calls;
+            if(n===128) throw new AdapterError('Stream failed',200,undefined,'incomplete_stream');
+            if(n>130) return answer(json?'{"answer":"Lavoro concluso."}':'Lavoro concluso.');
+            const tool=n===1 || n===129 ? 'write_file' : 'read_file';
+            const args=tool==='write_file' ? {path:'note.txt',content:'saved'} : {path:'sample.txt',startLine:n,endLine:n};
+            request.onToolDelta?.({index:0,id:'round-'+n,function:{name:tool}});
+            return json ? answer(JSON.stringify({tool,arguments:args})) : answer('',[{id:'round-'+n,name:tool,arguments:JSON.stringify(args)}]);
+        }
+    });
+    const routeId=f.routes.test.id;
+    await writeFile(path.join(f.workspace,'sample.txt'),Array.from({length:130},(_,i)=>'row-'+(i+1)+'-done').join('\n'));
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId,text:'Prepara una nota, poi controlla il contenuto della cartella e riporta il risultato.',permissions:{write:true,commands:false,deploy:false}});
+    const run=await f.done(accepted.data), task=run.tasks[0]!;
+    assert.equal(calls,128);
+    assert.equal(task.actions?.length,127);
+    assert.equal(run.operations?.length,1);
+    const before=f.app.store.require<Conversation>('conversation',chat.id);
+    // Simulate the persisted ceiling from before long direct chats were supported.
+    run.budget.maxModelCalls=128;
+    run.status='interrupted';
+    run.errorCode='INFERENCE_INTERRUPTED';
+    run.phase=run.error='Limite di 128 iterazioni tool raggiunto. Task incompleto.';
+    f.app.store.put('run',run);
+    const url='/api/runs/'+run.id+'/resume', body={expectedUpdatedAt:run.updatedAt,permissions:{write:true,commands:true}};
+    assert.equal((await f.api(url,{})).status,409);
+    assert.equal((await f.api(url,{...body,expectedUpdatedAt:now()+'-stale'})).status,409);
+    assert.equal((await f.api(url,body,null)).status,401);
+    const resumed=await f.api(url,body);
+    assert.equal(resumed.status,200,resumed.data.error);
+    assert.equal((await f.api(url,body)).status,409);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.equal(done.budget.maxModelCalls,512);
+    assert.equal(done.budget.callsUsed,131);
+    assert.equal(done.permissions.commands,false);
+    assert.equal(done.tasks.length,1);
+    assert.equal(done.tasks[0]?.id,task.id);
+    assert.deepEqual(done.operations,run.operations);
+    assert.deepEqual(done.tasks[0]?.evidenceIds.slice(0,127),task.evidenceIds);
+    assert.match(JSON.stringify(f.calls[128]?.messages),/row-127-done/);
+    assert.match(JSON.stringify(f.calls[129]?.messages),/notRepeated/);
+    assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
+    const after=(await f.api('/api/conversations/'+chat.id)).data as Conversation;
+    assert.deepEqual(after.messages.map(m=>m.id),before.messages.map(m=>m.id));
+    assert.equal(after.messages.at(-1)?.text,'Lavoro concluso.');
+    assert.equal(after.messages.at(-1)?.actions?.length,128);
+    assert.equal((await f.api('/api/runs/'+run.id)).data.tasks[0].chatResume,undefined);
+});
+
+test('chat resume preserves partial text in place and refuses to replace a newer turn',async t=>{
+    let calls=0;
+    const f=await fixture(t,{complete:async request=>{
+        if(++calls===1 || calls===3){
+            request.onText('Testo già ricevuto.');
+            throw new AdapterError('Stream failed',200,undefined,'incomplete_stream');
+        }
+        return answer('Risposta completa.');
+    }});
+    const chat=await f.conversation();
+    const send=async (text:string)=>f.done((await f.send(chat,{mode:'chat',text})).data);
+    const first=await send('Descrivi il formato CSV.');
+    const resume=(run:Run)=>f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt});
+    const message=f.app.store.require<Conversation>('conversation',chat.id).messages.at(-1)!;
+    assert.equal(message.text,'Testo già ricevuto.');
+    assert.equal((await resume(first)).status,200);
+    assert.equal((await f.done(first)).status,'succeeded');
+    const final=f.app.store.require<Conversation>('conversation',chat.id).messages.at(-1)!;
+    assert.equal(final.id,message.id);
+    assert.equal(final.interruptions?.[0]?.text,message.text);
+    assert.equal(final.text,'Risposta completa.');
+    assert.match(JSON.stringify(f.calls[1]?.messages),/Testo già ricevuto/);
+    const second=await send('Descrivi il formato JSON.');
+    assert.equal(second.status,'failed');
+    assert.equal((await send('Descrivi il formato PDF.')).status,'succeeded');
+    assert.equal((await resume(second)).status,409);
+    assert.equal(calls,4);
+});
+
+test('chat resume waits for reconciliation and rechecks the workspace before dispatch',async t=>{
+    let calls=0;
+    const f=await fixture(t,{complete:async ()=>{
+        if(++calls===1) return answer('',[{id:'write',name:'write_file',arguments:JSON.stringify({path:'note.txt',content:'prima'})}]);
+        throw new AdapterError('Stream failed',200,undefined,'incomplete_stream');
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Scrivi il file note.txt e descrivi il risultato.',permissions:{write:true,commands:false,deploy:false}});
+    const run=await f.done(sent.data);
+    assert.equal(run.operations?.length,1);
+    const op=run.operations![0]!;
+    run.status='interrupted';
+    op.state='uncertain';
+    f.app.store.put('run',run);
+    const control=(r:Run,action:string)=>f.api('/api/runs/'+r.id+'/'+action,{expectedUpdatedAt:r.updatedAt});
+    assert.equal((await control(run,'resume')).status,409);
+    op.state='succeeded';
+    run.spec!.resource!.path+='/changed';
+    f.app.store.put('run',run);
+    assert.equal((await control(run,'resume')).status,200);
+    const blocked=await f.done(run);
+    assert.equal(blocked.status,'interrupted');
+    assert.equal(blocked.errorCode,'WORKSPACE_CHANGED');
+    assert.equal((await control(blocked,'cancel')).status,200);
+    assert.equal((await f.done(run)).status,'cancelled');
+    assert.equal((await control(await f.done(run),'resume')).status,409);
+    assert.equal(calls,2);
+    assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'prima');
+});

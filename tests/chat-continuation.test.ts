@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { AgentTask, Evidence, Project, Run, RunOperation } from '../src/contracts.ts';
+import { compileContext } from '../src/context.ts';
+import { toolDefinitions } from '../src/execution/index.ts';
+import { prepareActionBatch, type ActionScope } from '../src/orchestration/action-kernel.ts';
+import { chatContinuation, recordedRead, resumeEvidenceTool } from '../src/orchestration/chat-continuation.ts';
+
+const scope:ActionScope={runId:'r',taskId:'t',ownerId:'owner',routeId:'route',providerId:'provider',accountId:'account',
+    serverId:'server',targetId:'runner',workspace:'team',transport:'native-tools'};
+const destination={targetId:scope.targetId,workspace:scope.workspace};
+const tools=toolDefinitions({id:'runner',kind:'local',nodeId:'node',workspaceRoot:'/workspace',commands:[]});
+function fixture() {
+    const run={id:'r',mode:'chat',projectId:'p',ownerId:'owner',spec:{serverId:'server'},operations:[]} as unknown as Run;
+    const proofs:Evidence[]=Array.from({length:127},(_,i)=>({id:'ev_'+i,runId:'r',taskId:'t',projectId:'p',title:'read_file',
+        ok:true,kind:'tool',createdAt:'2026-03-01T12:00:00Z',output:'observed['+i+'] password=HIDDEN',
+        details:{action:{...scope,callId:'call-'+i},sourceRead:{path:'report-'+i+'.txt'}}}));
+    const task={id:'t',runId:'r',role:'primary',actions:proofs.map(proof=>({title:proof.title,evidenceId:proof.id,
+        invocation:'read_file(path="'+proof.id+'")',publicUpdate:'never replay model prose'})),
+        evidenceIds:proofs.map(proof=>proof.id),reasoningSummary:{text:'never replay summary'},
+        chatResume:{at:'2026-03-01T12:01:00Z',actionCount:proofs.length,evidenceCount:proofs.length,
+            partialText:'Interrupted draft',reason:'TOOL_LIMIT'}} as AgentTask;
+    return {task,run,proofs,restore:()=>chatContinuation(run,task,destination,id=>proofs.find(proof=>proof.id===id))!};
+}
+
+test('a late interruption admits an ordered checkpoint and only scoped previous receipts, including after repacking',()=>{
+    const {restore,task}=fixture();
+    const resume=restore();
+    const input={resume:resume.context,project:{id:'p',name:'Sample',description:''} as Project,goal:'finish it',
+        history:[],memories:[],retrieved:[],instructions:'system',contextWindow:32768};
+    const messages=compileContext(input).messages;
+    const text=messages.map(message=>message.content).join('\n');
+    assert.match(text,/SAME TURN CHECKPOINT.*\n.*"step":127/);
+    assert.ok(text.includes('observed[126]') && text.indexOf('observed[125]')<text.indexOf('observed[126]'));
+    assert.match(text,/INCOMPLETE ASSISTANT DRAFT.*\n.*Interrupted draft/);
+    assert.doesNotMatch(text,/HIDDEN|never replay|observed\[0\]/);
+    assert.equal(messages.at(-1)?.content,'finish it');
+    const reduced=compileContext(input,{omitOptionalSources:true}).messages.map(m=>m.content).join('\n');
+    assert.match(reduced,/ev_126/);
+    assert.doesNotMatch(reduced,/observed|Interrupted draft/);
+    task.evidenceIds.push('ev_after_resume');
+    const page=resume.query({});
+    assert.ok('receipts' in page && page.total===127 && page.receipts.length===16 && page.nextCursor);
+    const next=resume.query({cursor:page.nextCursor});
+    assert.ok('receipts' in next && next.receipts[0].step===17);
+    const detail=resume.query({evidenceId:'ev_0'});
+    assert.ok('output' in detail && detail.output?.includes('observed[0]'));
+    assert.throws(()=>resume.query({evidenceId:'ev_after_resume'}),{code:'TURN_EVIDENCE'});
+    assert.throws(()=>resume.query({cursor:'-1'}),{code:'TURN_EVIDENCE'});
+    for (const args of [{},{cursor:page.nextCursor},{evidenceId:'ev_0'}])
+        assert.doesNotThrow(()=>prepareActionBatch([{id:'call-0',name:'read_turn_evidence',arguments:JSON.stringify(args)}],[resumeEvidenceTool],scope));
+});
+
+test('resumed receipts must match run, owner, task and destination, independently of display text',()=>{
+    for(const override of [{runId:'foreign'},{ownerId:'foreign'},{projectId:'foreign'},{taskId:'foreign'},
+        {details:{action:{workspace:'wrong'}}},{details:{action:{ownerId:'wrong'}}},{details:{action:{targetId:'wrong'}}}]) {
+        const {proofs,restore}=fixture();
+        Object.assign(proofs[1],override);
+        assert.throws(restore,{code:'CHAT_RESUME'});
+    }
+    const {proofs}=fixture();
+    assert.equal(recordedRead(proofs[0])?.args.path,'report-0.txt');
+    assert.equal(recordedRead({...proofs[0],ok:false}),undefined);
+    assert.deepEqual(recordedRead({...proofs[0],details:{}}),{tool:'search_files',args:{directory:'.'}});
+});
+
+test('effect identity survives repeated call IDs and transport changes without suppressing new work or reads',()=>{
+    const make = (name:string,args:unknown,transport:ActionScope['transport'])=>prepareActionBatch([
+        {id:'call-0',name,arguments:JSON.stringify(args)}],tools,{...scope,transport})[0];
+    const write=make('write_file',{path:'one.txt',content:'abc'},'native-tools');
+    const replay=make('write_file',{content:'abc',path:'one.txt'},'json-proposals');
+    for (const state of ['succeeded','failed','denied','reconciled'] as const) {
+        const {run,restore}=fixture();
+        run.operations!.push({id:'op',taskId:'t',digest:write.digest,state,kind:'write'} as RunOperation);
+        const resume=restore();
+        assert.equal(resume.priorEffect(replay)?.state,state);
+        const changed=make('write_file',{content:'xyz',path:'one.txt'},'native-tools');
+        run.operations!.push({id:'new',taskId:'t',digest:changed.digest,state,kind:'write'} as RunOperation);
+        assert.equal(resume.priorEffect(changed),undefined);
+        assert.equal(resume.priorEffect(make('read_file',{path:'one.txt'},'native-tools')),undefined);
+    }
+});

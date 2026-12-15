@@ -378,6 +378,8 @@ export interface InferenceProvenance {
     origin: 'local' | 'cloud' | 'endpoint';
 }
 export interface ChatMessage {
+    /** User-visible answer fragments from earlier attempts, outside the final answer. */
+    interruptions?: Array<{at:string;afterActions:number;text:string}>;
     id: string;
     role: 'user' | 'assistant' | 'system';
     text: string;
@@ -586,6 +588,8 @@ export interface RunWorktree {
     removedAt?: string;
 }
 export interface AgentTask {
+    /** Internal boundary between attempts of one chat turn. Never an executable proposal. */
+    chatResume?: {at:string;actionCount:number;evidenceCount:number;partialText?:string;reason?:string};
     roleId?: string;
     roleVersion?: number;
     roleDefinition?: import('./team-contracts.ts').RoleDefinition;

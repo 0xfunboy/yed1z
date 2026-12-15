@@ -5,6 +5,7 @@ import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } 
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
+import { chatResumeNeedsBudget } from '../../src/shared/chat-resume.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -40,6 +41,8 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   share?: () => void;
   edit?: () => void;
   recover?: () => void;
+  privateTurn?: boolean;
+  resumeTurn?: 'editor' | (() => Promise<void>);
   verifyAccount?: () => Promise<void>;
 }
 
@@ -76,6 +79,19 @@ export function reachedChatLimit(run?: Run): boolean {
     (run.errorCode === 'INFERENCE_INTERRUPTED' && /Limite di \d+ iterazioni tool raggiunto/i.test(run.error ?? '')));
 }
 
+export function resumeHint(run: Run, english: boolean, editor = false): string {
+  if (editor) return english ? 'Resume from the original folder in VS Code.' : 'Riprendi dalla cartella originale in VS Code.';
+  if (chatResumeNeedsBudget(run)) return english
+    ? 'Resume with a new call budget. Completed steps stay here.'
+    : 'Riprendi con un nuovo budget di chiamate. I passaggi già completati restano qui.';
+  return english ? 'Resume from the last saved step.' : 'Riprendi dall’ultimo passaggio salvato.';
+}
+
+export function resumeButton(ui: Pick<ViewControls, 'button'>, english: boolean, action: () => Promise<void>) {
+  return ui.button(english ? 'Resume turn' : 'Riprendi turno', action,
+    {className:'button small primary chat-turn-resume', icon:'play'});
+}
+
 export function recoverInComposer(code?:string): boolean {
   return incompleteGeneration(code) ||
     code === 'TOOL_FORMAT' || code === 'ACTION_ARGUMENTS_INVALID' || code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
@@ -88,8 +104,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const request = message.role === 'user';
   const assistant = message.role === 'assistant';
   const service = message.source === 'service';
-  // Resuming a chat appends a task and a new reply to the same run.
-  // Earlier replies only own the steps saved on their message.
+  // Only the latest reply tracks the live task. Legacy runs can have
+  // multiple replies, each with its own immutable record of earlier steps.
   const chatTask = assistant && !ui.previousAttempt && ui.run?.mode === 'chat' ? ui.run.tasks.at(-1) : undefined;
   const antigravityVerification = !!chatTask && ui.run?.errorCode === ANTIGRAVITY_VERIFICATION_REQUIRED;
   const legacyToolAnswer = assistant && !service && ui.localInference && message.status !== 'streaming' && message.text.includes('<tool_call>')
@@ -263,7 +279,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
       : formatFailed ? (english ? 'Invalid response format' : 'Formato della risposta non valido')
       : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
-    const description = partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
+    const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === 'editor')
+      : partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
       : antigravityVerification
       ? ui.verifyAccount
         ? (english ? 'Check what Google requires for the account used in this turn.' : 'Controlla quale verifica Google richiede per l’account usato in questo turno.')
@@ -272,6 +289,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : ui.run?.status === 'interrupted' && !ui.run.error ? (english ? 'Review the recorded activity before continuing.' : 'Controlla le attività registrate prima di continuare.')
       : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');
     notice.append(ui.el('strong', '', title), ui.el('p', '', description));
+    if (ui.resumeTurn && ui.run?.error) {
+      notice.append(ui.el('p','',resumeHint(ui.run, english, ui.resumeTurn === 'editor')));
+    }
     const next = ui.el('div', 'row chat-failure-actions');
     if (antigravityVerification && ui.verifyAccount) {
       next.append(ui.button(english ? 'Complete Google verification' : 'Completa verifica Google', ui.verifyAccount, {className:'button small primary',icon:'login'}));
@@ -281,7 +301,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       link.target = '_blank'; link.rel = 'noopener noreferrer';
       next.append(link);
     }
-    if (ui.recover && limit) {
+    if (ui.resumeTurn) {
+      if (ui.resumeTurn !== 'editor') next.append(resumeButton(ui,english,ui.resumeTurn));
+    } else if (ui.recover && limit) {
       next.append(ui.button(english ? 'Draft a continuation' : 'Prepara continuazione',ui.recover,{className:'button small',icon:'edit'}));
     } else if (ui.recover && !partial) {
       next.append(ui.button(ui.t(recoverInComposer(ui.run?.errorCode) ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
@@ -289,6 +311,21 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     if (next.childElementCount) notice.append(next);
     activity.append(notice);
+  }
+  if (assistant && ui.privateTurn && !revoked && message.interruptions) {
+    for (const [index, fragment] of message.interruptions.entries()) {
+      if (!fragment.text.trim()) continue;
+      const partial = ui.el('details', 'turn-trace message-section partial-answer');
+      partial.dataset.traceKey = 'interruption-' + index + '-' + fragment.at;
+      const count = fragment.afterActions;
+      const title = english
+        ? 'Partial reply' + (count ? ' after ' + count + (count === 1 ? ' action' : ' actions') : '')
+        : 'Risposta parziale' + (count ? ' dopo ' + count + (count === 1 ? ' azione' : ' azioni') : '');
+      const body = ui.el('div', 'partial-answer-text');
+      body.append(renderMarkdown(ui.document, fragment.text));
+      partial.append(ui.el('summary', '', title + ' · ' + ui.time(fragment.at)), body);
+      evidencePanel.append(partial);
+    }
   }
   if (evidencePanel.childElementCount) article.append(evidencePanel);
   if (body.childElementCount) article.append(body);
