@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T12:47:34+00:00",
-  "revision": "92afc1e0158d8969179464e5c6916b3423465af1",
-  "qualificationRevision": "92afc1e0158d8969179464e5c6916b3423465af1",
-  "sourceRevision": "92afc1e0158d8969179464e5c6916b3423465af1",
-  "sourceTree": "95fadcfdf471eb3935e874aee97b39ad0c7b9626",
+  "generatedAt": "2026-12-15T13:15:16.748Z",
+  "revision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+  "qualificationRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+  "sourceRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+  "sourceTree": "84d80b3a114e26c6e90f541b7c4151a9afecd615",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
+  "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "56c80724dc57d0ff96a5fc527d215c3bf235979693a2aba0461df2b9ba1d31d1",
-  "vsixBytes": 1908766,
+  "vsixSha256": "a366b344be4aaf2eb12bfed1e709a97c6a517ac209ffe77767c469cd4d78b238",
+  "vsixBytes": 1911127,
   "validation": {
     "tests": {
-      "tests": 1823,
-      "pass": 1823,
+      "tests": 1833,
+      "pass": 1833,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,38 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-long-chat-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "92afc1e0158d8969179464e5c6916b3423465af1",
+    "head": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-long-chat-2026-12-15/validation.json"
+    "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-long-chat-2026-12-15",
-  "operationalIncrement": "Budget per più giorni nei turni delle chat nuove ed esistenti, visibile con /status. La ripresa aggiorna i vecchi limiti predefiniti e conserva i consumi.",
+  "evidenceDirectory": "release/evidence/yed1z-recovery-nav-2026-12-15",
+  "operationalIncrement": "Recupero dei turni interrotti dopo risposte di formato errato, cambio del pannello con le icone di navigazione e ricerca di repository Git nelle sottocartelle.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-long-chat-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "491dd459738311a3b4aeb0896bded3dcadd78167",
-    "runtimeArtifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
-    "vsixSha256": "e7046d27c0ceb7c80218ea5f6277a1b69c823f52f7c047160e1268279010e157",
-    "evidence": "release/evidence/yed1z-chat-resume-2026-12-15/validation.json"
+    "sourceRevision": "92afc1e0158d8969179464e5c6916b3423465af1",
+    "runtimeArtifactDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
+    "vsixSha256": "56c80724dc57d0ff96a5fc527d215c3bf235979693a2aba0461df2b9ba1d31d1",
+    "evidence": "release/evidence/yed1z-long-chat-2026-12-15/validation.json"
   },
   "limits": [
-    "I limiti predefiniti per turno di chat sono sette giorni, 32.768 chiamate e 67.108.864 token di output complessivi. Si applicano i limiti personalizzati della squadra. Le missioni mantengono il proprio budget.",
+    "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
+    "La prova di navigazione verifica due repository temporanei, uno annidato a otto livelli di profondità dopo 1.024 cartelle intermedie. La scansione rispetta il perimetro di accesso del server e della cartella.",
     "Restano in vigore quote dei provider, controlli di inattività, approvazioni ed esiti da verificare. I turni interrotti attendono la scelta esplicita di riprendere.",
     "La prova con VS Code su Linux verifica i timer effettivi del coordinatore all’avvio e alla ripresa. La durata di sette giorni non è stata osservata in tempo reale.",
     "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
@@ -122,18 +123,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "92afc1e0158d8969179464e5c6916b3423465af1",
+    "sourceCommit": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
     "status": "qualified",
-    "runtimeArtifactDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
-    "commit": "53e6229782aa786e7844f2ca7d753ee1fd0c0c5d"
+    "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648"
   },
   "ci": {
-    "status": "success",
-    "commit": "53e6229782aa786e7844f2ca7d753ee1fd0c0c5d",
-    "observedAt": "2026-12-15T12:47:34+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49542658431"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "multi-day-chat-budgets",
+  "qualificationScope": "resume-format-recovery-and-workbench-navigation",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

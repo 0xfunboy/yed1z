@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Ripresa dopo risposte non valide, Esplora file e Git**
+
+Il candidato `2a094ce90d95` dai sorgenti `dbcc24e14eb1` ha superato 1833 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-recovery-nav-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Se il modello restituisce una proposta malformata dopo la ripresa, il coordinatore gli chiede di correggere il formato usando le ricevute già disponibili. I tentativi sono limitati. Verificare sempre gli esiti incerti prima di proseguire.
+
+Il pannello principale segue l’attività selezionata. Esplora file lascia spazio alla consultazione della cartella, Git cerca anche i repository annidati nelle cartelle autorizzate e tornando alla chat si ritrovano la bozza e la risposta.
+
 **15 dicembre 2026 · Turni di chat fino a sette giorni**
 
 Il candidato `4eb6085cdac1` dai sorgenti `92afc1e0158d` ha superato 1823 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-long-chat-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Ogni nuovo turno delle chat esistenti e delle nuove chat dispone per impostazion
 
 Per un turno interrotto con i vecchi limiti scegli «Riprendi turno». I consumi, i passaggi e le ricevute restano nel turno. Le attività ferme attendono una scelta esplicita. Le quote dei provider e i controlli sulle operazioni senza progressi possono concludere il turno prima di raggiungere i limiti.
 
-Il runtime `4eb6085cdac1` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `4eb6085cdac1` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In VS Code su Linux il coordinatore ha impostato i timer di sette giorni sia all’avvio sia alla ripresa. Dopo l’interruzione simulata alla 128ª azione sono rimaste 130 ricevute distinte e una sola risposta finale. In Chromium a 1366 e 360 pixel la prova ha verificato il budget anche nei turni successivi della stessa chat. In entrambe le interfacce /status ha mostrato i limiti anche dopo il ricaricamento. Le prove hanno usato dati e risposte simulate e hanno verificato i timer senza attendere sette giorni.
 

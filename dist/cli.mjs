@@ -8584,11 +8584,81 @@ function describeEntry(entry, full, relative) {
   const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative) ? "protected" : void 0;
   return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
 }
+async function repositories(workspace, cursor, reserved) {
+  const start = Date.now(), rootPath = workspace.root;
+  const entries3 = [];
+  let visited = 0, bytes = 0, truncated = false;
+  const pending = [];
+  const children = async (relative, restoring = false) => {
+    workspace.signal.throwIfAborted();
+    const absolute = await workspace.resolve(relative);
+    assert(
+      absolute === path9.resolve(rootPath, relative) && !reserved(absolute) && !workbenchProtectedPath(relative),
+      403,
+      "WORKSPACE_ROOT",
+      "Cartella non disponibile per la ricerca Git."
+    );
+    const folders = [];
+    const stream = await opendir(absolute, { bufferSize: 256 });
+    for await (const entry of stream) {
+      workspace.signal.throwIfAborted();
+      if (entry.isSymbolicLink()) continue;
+      if (entry.name === ".git" || process.platform === "win32" && entry.name.toLowerCase() === ".git") {
+        if (!restoring && (entry.isDirectory() || entry.isFile()) && !reserved(path9.join(absolute, entry.name))) {
+          const repo = { name: path9.basename(absolute), path: absolute, kind: "directory" };
+          entries3.push(repo);
+          bytes += Buffer.byteLength(JSON.stringify(repo));
+        }
+      } else if (entry.isDirectory() && !workbenchProtectedPath(entry.name) && !reserved(path9.join(absolute, entry.name))) {
+        folders.push(entry.name);
+      }
+    }
+    return folders.sort();
+  };
+  if (cursor !== void 0) {
+    assert(
+      typeof cursor === "string" && cursor.length > 0 && cursor.length <= 4096 && !cursor.includes("\\") && cursor.split("/").every((part) => part && part !== "." && part !== "..") && !workbenchProtectedPath(cursor),
+      400,
+      "CURSOR",
+      "Posizione di ricerca Git non valida."
+    );
+    let parent = ".";
+    for (const component of cursor.split("/")) {
+      const names = await children(parent, true);
+      const index = names.indexOf(component);
+      assert(index >= 0, 409, "DIRECTORY_CHANGED", "La cartella \xE8 cambiata. Aggiorna i repository.");
+      for (let i = names.length - 1; i > index; i--) pending.push(path9.posix.join(parent, names[i]));
+      parent = path9.posix.join(parent, component);
+    }
+    pending.push(parent);
+  } else pending.push(".");
+  while (pending.length) {
+    workspace.signal.throwIfAborted();
+    const relative = pending.pop();
+    if (relative.length > 4096 || relative.includes("\\")) {
+      truncated = true;
+      continue;
+    }
+    if (visited && (visited >= 1024 || entries3.length >= 128 || bytes >= 3e5 || Date.now() - start >= 2e3)) {
+      return { rootPath, entries: entries3, truncated, nextCursor: relative, coverageVerified: true };
+    }
+    visited++;
+    try {
+      const names = await children(relative);
+      for (let i = names.length - 1; i >= 0; i--) pending.push(path9.posix.join(relative, names[i]));
+    } catch (error) {
+      workspace.signal.throwIfAborted();
+      if (relative === "." || error instanceof AppError) throw error;
+      truncated = true;
+    }
+  }
+  return { rootPath, entries: entries3, truncated, coverageVerified: true };
+}
 async function scan(workspace, mode, reserved) {
-  const repositories = "repositories" in mode && mode.repositories === true;
-  const explorer = !repositories && "view" in mode && mode.view === "explorer";
+  if ("repositories" in mode && mode.repositories === true) return repositories(workspace, mode.cursor, reserved);
+  const explorer = "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
-  assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
+  assert(query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
   const entries3 = [];
   const directories = [{ relative: ".", depth: 0 }];
   let visited = 0, examined = 0, truncated = false;
@@ -8604,12 +8674,6 @@ async function scan(workspace, mode, reserved) {
       continue;
     }
     if (reserved(absolute)) continue;
-    if (repositories) {
-      const marker = await lstat5(path9.join(absolute, ".git")).catch(() => void 0);
-      if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
-        entries3.push({ name: path9.basename(absolute), path: absolute, kind: "directory" });
-      }
-    }
     const stream = await opendir(absolute).catch(() => void 0);
     if (!stream) {
       truncated = true;
@@ -8624,14 +8688,14 @@ async function scan(workspace, mode, reserved) {
       const item = path9.posix.join(relative, entry.name), full = path9.join(absolute, entry.name);
       if (reserved(full)) continue;
       const child = describeEntry(entry, full, item);
-      const matches = !repositories && entry.name.toLocaleLowerCase().includes(query);
+      const matches = entry.name.toLocaleLowerCase().includes(query);
       if (child.restriction) {
         if (explorer && matches) entries3.push(child);
         continue;
       }
       if (scanIgnored.has(entry.name.toLowerCase())) {
         if (explorer && matches) entries3.push(child);
-        if (!repositories) truncated = true;
+        truncated = true;
         continue;
       }
       if (matches) entries3.push(child);

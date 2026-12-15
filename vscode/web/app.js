@@ -2786,8 +2786,8 @@
         terminalEvents.add(handler);
         return () => terminalEvents.delete(handler);
       },
-      desktopRepositories: (target) => hostRequest({ type: "desktopGit", target, action: "scan" }),
-      openDesktopRepository: (target, repositoryId, action) => hostRequest({ type: "desktopGit", target, repositoryId, action }),
+      desktopRepositories: (target, cursor) => hostRequest({ type: "desktopGit", target, action: "scan", cursor }),
+      openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest({ type: "desktopGit", target, repositoryId, action, relativePath }),
       desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
       openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
@@ -7904,6 +7904,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     select.focus();
   }
 
+  // web/repository-pages.ts
+  async function collectRepositories(fetchPage, current, render, unavailable) {
+    let found;
+    const visited = /* @__PURE__ */ new Set();
+    do {
+      const page = await fetchPage(found?.nextCursor);
+      if (!current()) return;
+      if (found && found.rootPath !== page.rootPath || page.nextCursor && visited.has(page.nextCursor)) throw new Error(unavailable);
+      if (!found) found = { ...page, entries: [...page.entries] };
+      else {
+        found.entries.push(...page.entries);
+        found.truncated ||= !!page.truncated;
+        found.nextCursor = page.nextCursor;
+      }
+      if (page.nextCursor) visited.add(page.nextCursor);
+      render(found);
+    } while (found.nextCursor);
+  }
+
   // web/ui/workspace-heading.ts
   function workspaceHeading(doc, icon, title, actions) {
     const header = doc.createElement("header");
@@ -7981,8 +8000,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (summary) row.append(el("small", "", summary));
         tree.append(row);
       }
-      if (!tree.childElementCount) tree.append(el("p", "wb-help", query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : empty));
-      if (result2.truncated) tree.append(el("p", "wb-help", partial));
+      if (!tree.childElementCount && !result2.nextCursor) tree.append(el("p", "wb-help", query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : empty));
+      if (result2.nextCursor) tree.append(el("p", "wb-help", t("Ricerca in corso\u2026", "Searching\u2026")));
+      else if (result2.truncated) tree.append(el("p", "wb-help", partial));
     }
     function select(repo) {
       if (!result2) return;
@@ -8036,7 +8056,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           open.disabled = true;
           feedback.textContent = "";
           try {
-            await api.openDesktopRepository(target, repo.id, repo.action);
+            await api.openDesktopRepository(target, repo.id, repo.action, repo.relativePath);
             if (scm && open.isConnected) await load();
           } catch (error) {
             if (open.isConnected) feedback.textContent = error instanceof Error ? error.message : unavailable;
@@ -8046,11 +8066,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         details.append(open);
       }
-      if (result2.truncated) details.append(note(partial));
     }
-    const empty = t("Nessun repository trovato nella cartella della chat.", "No repositories found in the chat folder.");
+    const empty = t("Nessun repository trovato nella cartella selezionata.", "No repositories found in the selected folder.");
     const unavailable = t("Git locale non disponibile. Riapri la chat su Questo PC.", "Local Git unavailable. Reopen this chat on this computer.");
-    const partial = t("Ricerca parziale. Scegli una cartella pi\xF9 specifica per trovare altri repository.", "Partial search. Choose a more specific folder to find other repositories.");
+    const partial = t("Alcune cartelle sono cambiate o non sono leggibili.", "Some folders changed or could not be read.");
     async function load() {
       if (reload.disabled) return;
       refresh.disabled = reload.disabled = true;
@@ -8060,16 +8079,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       tree.replaceChildren(el("p", "wb-help", loading));
       details.replaceChildren(note(loading));
       try {
-        const snapshot = await api.desktopRepositories?.(target);
-        if (!snapshot || snapshot.rootPath !== target.path) throw new Error(unavailable);
-        result2 = snapshot;
-        const repo = result2.entries.find((item) => item.id === selected) ?? result2.entries[0];
-        list();
-        if (repo) select(repo);
-        else details.replaceChildren(note(empty), ...result2.truncated ? [note(partial)] : []);
+        let previousCount = 0;
+        await collectRepositories(async (cursor) => {
+          const page = await api.desktopRepositories?.(target, cursor);
+          if (!page || page.rootPath !== target.path) throw new Error(unavailable);
+          return page;
+        }, () => tree.isConnected || status.isConnected, (snapshot) => {
+          result2 = snapshot;
+          if (previousCount === result2.entries.length && previousCount && result2.nextCursor) return;
+          previousCount = result2.entries.length;
+          list();
+          const repo = result2.entries.find((item) => item.id === selected) ?? (selected && result2.nextCursor ? void 0 : result2.entries[0]);
+          if (repo) select(repo);
+          else if (!result2.nextCursor) details.replaceChildren(note(empty));
+        }, unavailable);
       } catch (error) {
         const message = error instanceof Error ? error.message : unavailable;
-        tree.replaceChildren(el("p", "wb-error", message));
+        tree.querySelectorAll(".wb-help").forEach((node) => node.remove());
+        tree.append(el("p", "wb-error", message));
         details.replaceChildren(note(message));
       } finally {
         refresh.disabled = reload.disabled = false;
@@ -11281,6 +11308,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const fileDialogs = /* @__PURE__ */ new Set();
     const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
     const files = /* @__PURE__ */ new Map();
+    const tabs = q2("#wb-document-tabs"), editor = q2("#wb-file-editor");
+    const explorerView = el("section", void 0, "wb-explorer-page");
+    const empty = el("div", void 0, "wb-activity-empty");
+    empty.id = "wb-explorer-empty";
+    const emptyHint = el("p");
+    empty.append(svg("explorer"), emptyHint);
+    explorerView.append(empty);
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
     let contextMenuState;
     const closeSidebarContext = () => {
@@ -11359,14 +11393,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const activityDisabledReason = (activity) => {
       if (serverRequired()) return selectServerLabel();
       if (activity === "terminal") return isOperator() ? void 0 : t("Terminale riservato agli operatori", "Terminal requires operator access");
-      if (activity === "conversations" || project || activity === "explorer" && canBrowseFiles()) return;
+      if (activity === "conversations" || project || (activity === "explorer" || activity === "git") && canBrowseFiles()) return;
       return serverMode() ? t("Apri prima una conversazione", "Open a conversation first") : selectServerLabel();
     };
     const canCreateFolder = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
     const canUseTerminal = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
     const navigate = (view) => {
       showFile(void 0);
-      options.navigate(view);
+      return options.navigate(view);
     };
     const terminal = createTerminalController({
       api,
@@ -11519,20 +11553,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const activate = (activity) => {
       if (activityDisabledReason(activity)) return;
-      if (activity === "terminal") {
-        layout.activity = "terminal";
-        saveLayout();
-        if (!desktopTerminal || api.desktopPty) navigate("terminal");
-        setPanelOpen("sidebar", true);
-        renderActivity();
-        return;
-      }
+      const revision = paneRevision;
+      const destination = activity === "git" ? "workspace" : activity === "conversations" ? "control" : activity;
+      if ((activity !== "explorer" || currentView !== "explorer") && !navigate(destination)) return;
       layout.activity = activity;
       saveLayout();
-      if (activity === "git") navigate("workspace");
-      if (activity === "conversations" && project) navigate("control");
       setPanelOpen("sidebar", true);
-      renderActivity();
+      if (revision === paneRevision || !panel.childNodes.length) renderActivity();
     };
     let lastUserId = "";
     const serverRegistry = el("section", void 0, "wb-server-registry");
@@ -11718,7 +11745,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         path.title = location;
         statusBar.append(path);
       }
-      statusBar.append(button(currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : t("Chat", "Chat"), () => showFile(void 0)));
+      const label2 = currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : currentView === "explorer" ? activityLabel("explorer") : currentView === "workspace" ? "Git" : currentView === "terminal" ? activityLabel("terminal") : t("Chat", "Chat");
+      statusBar.append(button(label2, () => {
+        if (currentFile || currentView === "control") showFile(void 0);
+        else if (currentView === "explorer" || currentView === "workspace" || currentView === "terminal") setPanelOpen("sidebar", true);
+        else navigate("control");
+      }));
     }
     function explorerToolbar(target, path) {
       const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar");
@@ -11857,6 +11889,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         } else panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
         return;
       }
+      if (layout.activity === "git" && (fileServer || desktopTerminal || project)) {
+        void renderRepositories();
+        return;
+      }
       if (serverMode() && !project) {
         info(panel, selectServerLabel());
         return;
@@ -11871,10 +11907,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!project) {
         info(panel, t("Scegli o crea un progetto.", "Choose or create a project."));
         panel.append(button(t("Nuovo progetto", "New project"), () => q2("#new-project").click()));
-        return;
-      }
-      if (layout.activity === "git") {
-        void renderRepositories();
         return;
       }
       if (!project.targetId || !data.executionContexts?.find((item) => item.projectId === project?.id)?.configured && !project.workspace) {
@@ -12188,9 +12220,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const captured = epoch, revision = paneRevision, selectedProject = project;
       const account = options.gitAccount?.();
       if (account) panel.append(account);
-      if (!selectedProject) return;
-      if (serverMode() && !fileServer && (selectedDesktopRoot || selectedProject.editorFolder?.deviceRoot)) {
-        if (desktopGit && desktopTerminal && desktopGit.target.conversationId === currentConversationId && desktopGit.target.path === desktopTerminal.path && desktopGit.target.userId === desktopTerminal.userId)
+      if (serverMode() && !fileServer && (selectedDesktopRoot || selectedProject?.editorFolder?.deviceRoot)) {
+        if (desktopGit && desktopTerminal && (desktopGit.target.conversationId ?? "") === (currentConversationId ?? "") && desktopGit.target.choiceId === desktopTerminal.choiceId && desktopGit.target.path === desktopTerminal.path && desktopGit.target.userId === desktopTerminal.userId)
           panel.append(desktopGit.toolbar, desktopGit.tree);
         else info(panel, t(
           "Apri questa chat come operatore sul PC collegato per vedere i repository.",
@@ -12222,8 +12253,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const results = found.entries.filter((entry) => !query || entry.path.toLocaleLowerCase().includes(query));
         for (const entry of results) {
           const row = el("div", void 0, "wb-repository");
-          const active = entry.path === projectPath() && list.servers.find((s) => s.id === select.value)?.targetId === project?.targetId;
+          const active = selectedProject && entry.path === (select.value === fileServer?.id ? serverRoot : projectPath()) && list.servers.find((s) => s.id === select.value)?.targetId === project?.targetId;
           const open = button(entry.name, () => {
+            if (!selectedProject || serverMode() && !currentConversationId) {
+              void openFolderPicker({ serverId: select.value, initialPath: entry.path, browse: true });
+              return;
+            }
             if (active) {
               navigate("workspace");
               return;
@@ -12249,14 +12284,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             void openFolderPicker({ serverId: select.value, initialPath: entry.path, projectId: selectedProject.id, repository: true });
           }, "git");
           open.title = entry.path;
-          if (!active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
+          if (selectedProject && !active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
           const detail = active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath;
           row.append(open);
           if (active || detail !== entry.name) row.append(el("small", detail));
           tree.append(row);
         }
-        if (!results.length) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
-        if (found.truncated) info(tree, t("Elenco parziale. Apri una cartella dal server per trovare altri repository.", "Partial listing. Open a folder on the server to find more repositories."));
+        if (!results.length && !found.nextCursor) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
+        if (found.nextCursor) info(tree, t("Ricerca in corso\u2026", "Searching\u2026"));
+        else if (found.truncated) info(tree, t(
+          "Alcune cartelle sono cambiate o non sono leggibili. Verifica anche la versione del runner.",
+          "Some folders changed or could not be read. Check the runner version as well."
+        ));
       };
       async function load() {
         const id = select.value, request = ++sequence2, host = list?.servers.find((s) => s.id === id);
@@ -12266,11 +12305,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!host) return;
         info(tree, t("Cerco i repository sul server\u2026", "Finding repositories on the server\u2026"));
         try {
-          const result2 = await api.request("GET", `/api/workbench/servers/${encodeURIComponent(id)}/repositories`);
-          if (current() && request === sequence2) {
+          const root2 = id === fileServer?.id ? serverRoot : host.defaultPath;
+          const endpoint2 = `/api/workbench/servers/${encodeURIComponent(id)}/repositories`;
+          await collectRepositories((cursor) => {
+            const params = new URLSearchParams();
+            if (root2 && root2 !== host.rootPath) params.set("root", root2);
+            if (cursor) params.set("cursor", cursor);
+            return api.request("GET", endpoint2 + (params.size ? "?" + params : ""));
+          }, () => current() && request === sequence2, (result2) => {
             found = result2;
             render();
-          }
+          }, t("Server cambiato. Aggiorna i repository.", "Server changed. Refresh repositories."));
         } catch (reason) {
           if (current() && request === sequence2) {
             tree.replaceChildren();
@@ -12295,7 +12340,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         const path = projectPath();
-        const target = data?.targets.find((t2) => t2.id === selectedProject.targetId);
+        const target = data?.targets.find((t2) => t2.id === selectedProject?.targetId);
         const targetsOnNode = new Set(data?.targets.filter((t2) => t2.nodeId === target?.nodeId).map((t2) => t2.id));
         const preferred = servers.filter((s) => s.targetId && targetsOnNode.has(s.targetId)).sort((a, b) => (a.rootPath?.length ?? 0) - (b.rootPath?.length ?? 0)).find((s) => !s.rootPath || path === s.rootPath || path.startsWith(s.rootPath.replace(/\/$/, "") + "/"));
         select.value = (preferred ?? servers[0]).id;
@@ -12389,8 +12434,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         files.set(entry.path, file);
-        options.navigate("control");
         showFile(entry.path);
+        if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
       } catch (reason) {
         if (current()) error(panel, reason);
       }
@@ -12401,14 +12446,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const conversation = q2(".conversation");
       conversation.dataset.document = path ? "file" : "chat";
       updatePreview();
-      const tabs = q2("#wb-document-tabs"), editor = q2("#wb-file-editor");
+      empty.hidden = !!path;
       tabs.replaceChildren();
       tabs.hidden = !files.size;
       editor.replaceChildren();
       editor.hidden = !path;
       if (files.size) {
         const chat = button(t("Chat", "Chat"), () => {
-          showFile(void 0);
+          navigate("control");
           tabs.querySelector('[aria-selected="true"]')?.focus();
         }, "conversations");
         chat.setAttribute("role", "tab");
@@ -12416,6 +12461,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tabs.append(chat);
         for (const [name] of files) {
           const item = el("div", void 0, "wb-file-tab"), tab = button(name.split("/").at(-1), () => {
+            if (currentView !== "explorer") options.navigate("explorer");
             showFile(name);
             tabs.querySelector('[aria-selected="true"]')?.focus();
           }, "file");
@@ -13282,7 +13328,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = createFolder.disabled = !selectedServer().canBind;
           }
         }
-        await load((picker.browse ? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
+        await load((picker.browse ? picker.initialPath ?? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
         if (picker.repository && listing && !choose.disabled) await selectFolder();
       } catch (reason) {
         if (valid(captured) && modal.isConnected) {
@@ -13297,16 +13343,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => valid(captured) && modal.isConnected && modal.open;
       body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
       try {
-        const editor = picker.editor ?? await api.editorFolder?.();
+        const editor2 = picker.editor ?? await api.editorFolder?.();
         if (!current()) return;
-        if (!editor) {
+        if (!editor2) {
           body.replaceChildren(el("p", t("Apri una cartella in VS Code e ripeti l\u2019associazione. Nessun progetto \xE8 stato modificato.", "Open a folder in VS Code and repeat binding. No project has been changed."), "fine-print"));
           return;
         }
         const available = await getServers();
         if (!current()) return;
         body.replaceChildren();
-        const path = el("code", editor.path, "native-binding-path");
+        const path = el("code", editor2.path, "native-binding-path");
         const select = el("select");
         select.setAttribute("aria-label", t("Server autorizzato", "Authorized server"));
         const eligible = available.servers.filter((server) => server.canBind && server.canBrowse && !restrictedServerPath(server) && server.targetId);
@@ -13346,7 +13392,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         async function currentEditor() {
           const observed = await api.editorFolder?.();
-          if (!observed || observed.machineIdentity !== editor.machineIdentity || observed.path !== editor.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
+          if (!observed || observed.machineIdentity !== editor2.machineIdentity || observed.path !== editor2.path) throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Chiudi e ripeti l\u2019associazione dalla cartella corrente.", "The editor folder changed. Close and repeat binding from the current folder."));
         }
         async function preview() {
           const sequence2 = ++request, selected = eligible.find((server) => server.id === select.value);
@@ -13355,10 +13401,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           try {
             await currentEditor();
             if (!current() || sequence2 !== request) return;
-            const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor.path, editor }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor.path });
+            const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor2.path, editor: editor2 }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor2.path });
             if (!current() || sequence2 !== request) return;
             const absolutePath = "absolutePath" in proof ? proof.absolutePath : proof.path;
-            if (proof.machineIdentity !== editor.machineIdentity || absolutePath !== editor.path || picker.projectId && (!("id" in proof) || typeof proof.id !== "string" || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
+            if (proof.machineIdentity !== editor2.machineIdentity || absolutePath !== editor2.path || picker.projectId && (!("id" in proof) || typeof proof.id !== "string" || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
             feedback.append(el("strong", t("Macchina e cartella corrispondono", "Machine and folder match")), el("code", absolutePath), el("p", proof.machineIdentity, "fine-print"));
             feedback.append(el("p", picker.projectId ? t("I prossimi lavori useranno questa cartella. Conversazioni e prove esistenti restano conservate.", "Future work uses this folder. Existing conversations and evidence are retained.") : t("La cartella sar\xE0 proposta nel progetto. Il salvataggio eseguir\xE0 di nuovo la verifica prima dell\u2019associazione.", "The folder will be proposed for the project. Saving verifies it again before binding."), "fine-print"));
             const confirm = button(picker.projectId ? t("Conferma associazione", "Confirm binding") : t("Usa questa cartella", "Use this folder"), () => {
@@ -13373,7 +13419,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 if (!current() || sequence2 !== request) return;
                 if ("id" in proof) await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
                 if (!current() || sequence2 !== request) return;
-                const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor };
+                const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor: editor2 };
                 picker.onSelect?.(selection);
                 modal.close();
                 if (picker.projectId) await options.refresh();
@@ -13438,10 +13484,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     q2("#wb-document-tabs").addEventListener("keydown", (event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      const tabs = [...q2("#wb-document-tabs").querySelectorAll("[role=tab]")], at2 = tabs.indexOf(doc.activeElement);
+      const tabs2 = [...q2("#wb-document-tabs").querySelectorAll("[role=tab]")], at2 = tabs2.indexOf(doc.activeElement);
       if (at2 < 0) return;
       event.preventDefault();
-      tabs[event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (at2 + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]?.focus();
+      tabs2[event.key === "Home" ? 0 : event.key === "End" ? tabs2.length - 1 : (at2 + (event.key === "ArrowRight" ? 1 : tabs2.length - 1)) % tabs2.length]?.focus();
     });
     resize(q2("#wb-sidebar-sash"), "sidebar", 200);
     resize(q2("#wb-inspector-sash"), "inspector", 240);
@@ -13493,6 +13539,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       serverRegistry,
       showServerRegistry,
       terminalView: terminal.element,
+      explorerView,
       resetLayout() {
         Object.assign(layout, { sidebar: 260, inspector: 300 });
         applyLayout();
@@ -13527,7 +13574,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (identity !== nextIdentity) desktopTerminal = nativeTarget;
         const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
-        if (!changed && desktopGit && currentView !== view && view === "workspace" && desktopGit.target.conversationId === conversationId)
+        if (!changed && desktopGit && currentView !== view && view === "workspace" && (desktopGit.target.conversationId ?? "") === (conversationId ?? ""))
           void desktopGit.load();
         identity = nextIdentity;
         desktopGit = nextDesktopGit;
@@ -13545,8 +13592,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (view === "servers") showServerRegistry();
         const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
-        const area = view === "workspace" ? "git" : view === "terminal" ? "terminal" : projectSection ? "conversations" : void 0;
-        const areaChanged = previousView !== view && area !== void 0 && layout.activity !== area;
+        const area = view === "workspace" ? "git" : view === "terminal" || view === "explorer" ? view : projectSection || view === "control" ? "conversations" : void 0;
+        const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== void 0 && layout.activity !== area;
+        if (view === "explorer") {
+          if (tabs.parentNode !== explorerView) explorerView.prepend(tabs, editor);
+          emptyHint.textContent = t("Scegli un file dalla barra laterale.", "Choose a file in the sidebar.");
+        } else if (tabs.parentNode === explorerView) q2(".conversation").prepend(tabs, editor);
         if (areaChanged) layout.activity = area;
         if (previousView !== currentView || currentConversationId !== conversationId) {
           if (currentFile) showFile(void 0);
@@ -13555,7 +13606,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         currentConversationId = conversationId;
         terminal.syncVisible(view === "terminal", fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
         if (lastChromeKey !== chromeKey()) renderChrome();
-        else updatePanelToggles();
+        else {
+          updatePanelToggles();
+          if (previousView !== view) renderStatus();
+        }
         if (changed || areaChanged || !panel.childNodes.length) {
           directory = void 0;
           renderActivity();
@@ -16290,7 +16344,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/app.ts
   var isFolderTool = (view) => sharedFolderTools.some((tool) => tool.view === view);
   var projectViews = /* @__PURE__ */ new Set(["control", "agents", "journey", "knowledge", "releases", "workspace"]);
-  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "terminal", "infrastructure", "servers", "manual", "settings"];
+  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings"];
   var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   function mountApp(root, api) {
@@ -16487,6 +16541,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         gitAccount: () => this.gitIdentity.button("sidebar"),
         navigate: (view) => {
           if (views.includes(view)) this.goToView(view);
+          return this.view === view;
         },
         refresh: () => this.refresh(),
         onFilePreviewChange: (previewing) => {
@@ -16602,7 +16657,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.updateComposer();
         }
         this.syncEditorWorkspace();
-        if (this.view === "workspace") this.renderPage();
+        if (this.view === "workspace") {
+          this.renderPage();
+          this.updateWorkbench();
+        }
       }));
       if (api.onConfigured) this.disposers.push(api.onConfigured(() => {
         this.beginStartup();
@@ -17871,7 +17929,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     restorePosition() {
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
-      if (this.serverConversationMode() && (hash.has("server") || hash.has("conversation")) && isFolderTool(hash.get("view")) && !hash.has("run")) {
+      if (this.serverConversationMode() && (hash.has("server") || hash.has("conversation")) && (isFolderTool(hash.get("view")) || hash.get("view") === "explorer" || hash.get("view") === "terminal") && !hash.has("run")) {
         this.view = "control";
         return;
       }
@@ -17924,7 +17982,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       if (!provider && view === "control" && this.data?.user.id === "guest") return;
-      if (this.serverConversationMode() && isFolderTool(view) && !provider && !hash.has("server") && hash.has("conversation") && !hash.has("run")) {
+      const area = view === "explorer" || view === "terminal";
+      if (this.serverConversationMode() && (area || isFolderTool(view)) && !provider && !hash.has("server") && hash.has("conversation") && !hash.has("run")) {
         const thread = this.data?.conversations.find((chat) => chat.id === hash.get("conversation"));
         const project = this.data?.projects.find((item) => item.id === hash.get("project"));
         const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project);
@@ -17934,7 +17993,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         hash.set("server", serverId);
       }
-      if (this.serverConversationMode() && (view === "control" || isFolderTool(view)) && hash.has("server") && !provider) {
+      if (this.serverConversationMode() && (view === "control" || area || isFolderTool(view)) && hash.has("server") && !provider) {
         const serverId = hash.get("server");
         const dest = this.serverEntries().find((entry) => entry.ids.includes(serverId));
         if (!dest?.canOpen) {
@@ -17944,6 +18003,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const conversationId = hash.get("conversation");
         if (!conversationId) {
           this.selectHomeServer(serverId, false);
+          if (area || view === "workspace") this.goToView(view);
           return;
         }
         const open = (thread2) => {
@@ -17954,7 +18014,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             return;
           }
           this.selectConversation(thread2);
-          if (isFolderTool(view) && this.conversationId === conversationId) this.goToView(view);
+          if ((area || isFolderTool(view)) && this.conversationId === conversationId) this.goToView(view);
         };
         const thread = this.data?.conversations.find((chat) => chat.id === conversationId);
         if (thread) {
@@ -18036,7 +18096,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.enterChatFromHome()) this.setView("control", false);
         return;
       }
-      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "terminal", "servers", "manual", "settings"].includes(view)) {
+      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings"].includes(view)) {
         const requestedProject = hash.get("project");
         if (requestedProject && projectViews.has(view)) {
           if (!this.data?.projects.some((project) => project.id === requestedProject)) {
@@ -20891,6 +20951,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return meter;
     }
     goToView(view, menu) {
+      if (view === "control" && this.viewTrail.at(-1)?.view === "control" && !this.viewTrail.at(-1)?.menu && ["explorer", "workspace", "terminal"].includes(this.view)) {
+        this.navigateBack();
+        return;
+      }
+      if (this.serverConversationMode() && this.choosingHome && this.homeServerId && (view === "control" || view === "workspace" || view === "explorer" || view === "terminal")) {
+        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: view === "control" ? "home" : view, server: this.homeServerId }));
+        this.setView(view);
+        return;
+      }
       if (projectViews.has(view) && !this.project && !(view === "control" && this.readingSharedChat)) return;
       if (view === "control" && !this.enterChatFromHome()) return;
       if (view === "manual") {
@@ -20900,7 +20969,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (this.serverConversationMode() && isFolderTool(view)) {
         const chat = this.conversation;
-        if (!chat || !this.canWrite || this.readingSharedChat || chat.projectId !== this.projectId || !this.chatWorkspace()?.path || view === "agents" && !this.operator) {
+        if (!chat || !this.canWrite || this.readingSharedChat || chat.projectId !== this.projectId || !this.chatWorkspace(view)?.path || view === "agents" && !this.operator) {
           this.toast(this.t("Apri prima una conversazione"));
           return;
         }
@@ -20914,9 +20983,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.openProjectJourney("", menu);
       } else {
         const hash = new URLSearchParams({ view });
-        if (view === "control" && this.threadServerId) hash.set("server", this.threadServerId);
+        const activity = view === "control" || view === "explorer" || view === "terminal";
+        if (activity && this.threadServerId) hash.set("server", this.threadServerId);
         else if (this.project) hash.set("project", this.project.id);
-        if (view === "control" && this.conversationId) hash.set("conversation", this.conversationId);
+        if (activity && this.conversationId) hash.set("conversation", this.conversationId);
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.setView(view, true, menu);
       }
@@ -20926,7 +20996,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return new URLSearchParams({ view, server: this.threadServerId, conversation: this.conversationId });
     }
     navigateBack() {
-      if (this.view === "control" && !this.choosingHome && this.workbench.closeFilePreview()) return;
+      if ((this.view === "control" || this.view === "explorer") && this.workbench.closeFilePreview()) return;
       const ownThread = this.chatJourneyThread();
       if (this.view === "journey" && (this.teamRun || this.teamThread) && !ownThread) {
         this.openProjectJourney(this.teamRun ? this.teamThread : "");
@@ -20940,10 +21010,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.homePhase = previous.homePhase;
         this.setView(previous.view, true, false);
         const home = this.choosingHome && previous.view === "control";
-        const scoped = this.serverConversationMode() && !home && this.conversationId && projectViews.has(previous.view);
+        const scoped = this.serverConversationMode() && !home && this.conversationId && (projectViews.has(previous.view) || previous.view === "explorer" || previous.view === "terminal");
         const hash = scoped ? this.chatLink(previous.view) : new URLSearchParams({ view: home ? "home" : previous.view });
         if (!scoped) {
-          if (home && this.serverConversationMode() && this.homeServerId) hash.set("server", this.homeServerId);
+          if (this.choosingHome && this.serverConversationMode() && this.homeServerId) hash.set("server", this.homeServerId);
           else if (this.projectId) hash.set("project", this.projectId);
           if (previous.view === "control" && this.conversationId && !home) hash.set("conversation", this.conversationId);
         }
@@ -20967,7 +21037,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else this.openHome();
     }
     setView(view, savePosition = true, remember = true) {
-      if (view !== "control" && projectViews.has(view) && !this.project) return;
+      if (view !== "control" && projectViews.has(view) && !this.project && !(view === "workspace" && this.choosingHome && this.homeServerId)) return;
       if (view !== this.view && remember && this.data) {
         this.viewTrail.push({
           view: this.view,
@@ -21029,7 +21099,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
     }
     syncView() {
-      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.t("Cartella e Git"), terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
+      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
       const folder = projectViews.has(this.view) ? this.project : void 0;
       const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -21353,8 +21423,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const label2 = location.kind === "ssh" ? this.english ? "SSH server" : "Server SSH" : this.t("Locale sul coordinator");
       return { kind: location.kind, text: `${label2} \xB7 ${location.server}`, path: location.path, machine: location.server };
     }
-    chatWorkspace() {
-      if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(this.view)) return;
+    chatWorkspace(view = this.view) {
+      if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(view)) return;
       const chat = this.conversation, project = this.project;
       const unavailable = (notice, machine) => ({ kind: "missing", notice, machine, blocked: true });
       if (this.conversationId && (!chat || project && chat.projectId !== project.id))
@@ -21977,8 +22047,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderSettings(page);
         return;
       }
-      if (this.view === "terminal") {
-        if (page.firstElementChild !== this.workbench.terminalView) page.replaceChildren(this.workbench.terminalView);
+      if (this.view === "terminal" || this.view === "explorer") {
+        const area = this.view === "terminal" ? this.workbench.terminalView : this.workbench.explorerView;
+        if (page.firstElementChild !== area) page.replaceChildren(area);
         return;
       }
       if (this.view === "servers") {
@@ -21998,6 +22069,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (page.firstElementChild !== this.serversPage.element) page.replaceChildren(this.serversPage.element);
         if (!guest) this.workbench.showServerRegistry();
+        return;
+      }
+      if (this.view === "workspace" && this.choosingHome && this.homeServerId) {
+        const choice = this.homeServerId === "desktop" ? this.desktopChoice : void 0;
+        const key = JSON.stringify(["home", this.identityEpoch, this.homeServerId, choice, this.operator, language]);
+        if (this.workspacePanel?.key !== key) {
+          const desktopGit = choice && this.operator && this.api.desktopRepositories ? desktopGitView(this.document, this.api, { userId: this.data.user.id, path: choice.path, choiceId: choice.id }, language, () => {
+            if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
+          }) : void 0;
+          const element = this.el("section", desktopGit ? "workspace-git" : "wb-activity-empty");
+          if (desktopGit) element.append(desktopGit.status);
+          else {
+            element.id = "wb-git-empty";
+            element.append(this.icon("git"), this.el("p", "", this.english ? "Select a repository in the sidebar." : "Scegli un repository dalla barra laterale."));
+          }
+          this.workspacePanel = { key, element, desktopGit };
+        }
+        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
         return;
       }
       if (this.view === "workspace" && this.project) {
@@ -24836,6 +24925,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.desktopChoice = choice;
       this.renderHome();
       this.workingFolderPickerRender?.();
+      if (this.view === "workspace" && this.choosingHome) this.renderPage();
       this.updateWorkbench();
     }
     enterDesktop() {

@@ -414,6 +414,10 @@ function apiPath(raw) {
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields2.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
+    const repositories2 = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/repositories$/.test(url.pathname) && uniqueKeys && fields2.every((field) => {
+      const value2 = params.get(field);
+      return field === "cursor" && /^git_[a-f0-9]{32}$/.test(value2) || field === "root" && value2.startsWith("/") && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..");
+    });
     const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname) && uniqueKeys && !!params.get("q") && fields2.every((field) => field === "q" && params.get(field).length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)) || field === "view" && params.get(field) === "explorer" || field === "path" && url.pathname.startsWith("/api/workbench/servers/") && params.get(field).length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(params.get(field)) && !params.get(field).split("/").includes(".."));
     const conversationPage = (url.pathname === "/api/conversations" || serverThreads) && uniqueKeys && fields2.every((field) => {
       const value2 = params.get(field);
@@ -437,7 +441,7 @@ function apiPath(raw) {
       return field === "limit" && /^\d{1,3}$/.test(value2) && Number(value2) > 0 && Number(value2) <= 100 || field === "cursor" && /^[a-zA-Z0-9_-]{1,1600}$/.test(value2);
     });
     const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields2.length === 1 && fields2[0] === "before" && /^[1-9]\d{0,14}$/.test(params.get("before") ?? "");
-    if (!filesQuery && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
+    if (!filesQuery && !repositories2 && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
@@ -1404,11 +1408,81 @@ function describeEntry(entry, full, relative) {
   const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative) ? "protected" : void 0;
   return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
 }
+async function repositories(workspace6, cursor, reserved) {
+  const start = Date.now(), rootPath = workspace6.root;
+  const entries2 = [];
+  let visited = 0, bytes = 0, truncated = false;
+  const pending = [];
+  const children = async (relative, restoring = false) => {
+    workspace6.signal.throwIfAborted();
+    const absolute = await workspace6.resolve(relative);
+    assert(
+      absolute === import_node_path4.default.resolve(rootPath, relative) && !reserved(absolute) && !workbenchProtectedPath(relative),
+      403,
+      "WORKSPACE_ROOT",
+      "Cartella non disponibile per la ricerca Git."
+    );
+    const folders = [];
+    const stream = await (0, import_promises4.opendir)(absolute, { bufferSize: 256 });
+    for await (const entry of stream) {
+      workspace6.signal.throwIfAborted();
+      if (entry.isSymbolicLink()) continue;
+      if (entry.name === ".git" || process.platform === "win32" && entry.name.toLowerCase() === ".git") {
+        if (!restoring && (entry.isDirectory() || entry.isFile()) && !reserved(import_node_path4.default.join(absolute, entry.name))) {
+          const repo = { name: import_node_path4.default.basename(absolute), path: absolute, kind: "directory" };
+          entries2.push(repo);
+          bytes += Buffer.byteLength(JSON.stringify(repo));
+        }
+      } else if (entry.isDirectory() && !workbenchProtectedPath(entry.name) && !reserved(import_node_path4.default.join(absolute, entry.name))) {
+        folders.push(entry.name);
+      }
+    }
+    return folders.sort();
+  };
+  if (cursor !== void 0) {
+    assert(
+      typeof cursor === "string" && cursor.length > 0 && cursor.length <= 4096 && !cursor.includes("\\") && cursor.split("/").every((part) => part && part !== "." && part !== "..") && !workbenchProtectedPath(cursor),
+      400,
+      "CURSOR",
+      "Posizione di ricerca Git non valida."
+    );
+    let parent = ".";
+    for (const component of cursor.split("/")) {
+      const names = await children(parent, true);
+      const index = names.indexOf(component);
+      assert(index >= 0, 409, "DIRECTORY_CHANGED", "La cartella \xE8 cambiata. Aggiorna i repository.");
+      for (let i = names.length - 1; i > index; i--) pending.push(import_node_path4.default.posix.join(parent, names[i]));
+      parent = import_node_path4.default.posix.join(parent, component);
+    }
+    pending.push(parent);
+  } else pending.push(".");
+  while (pending.length) {
+    workspace6.signal.throwIfAborted();
+    const relative = pending.pop();
+    if (relative.length > 4096 || relative.includes("\\")) {
+      truncated = true;
+      continue;
+    }
+    if (visited && (visited >= 1024 || entries2.length >= 128 || bytes >= 3e5 || Date.now() - start >= 2e3)) {
+      return { rootPath, entries: entries2, truncated, nextCursor: relative, coverageVerified: true };
+    }
+    visited++;
+    try {
+      const names = await children(relative);
+      for (let i = names.length - 1; i >= 0; i--) pending.push(import_node_path4.default.posix.join(relative, names[i]));
+    } catch (error) {
+      workspace6.signal.throwIfAborted();
+      if (relative === "." || error instanceof AppError) throw error;
+      truncated = true;
+    }
+  }
+  return { rootPath, entries: entries2, truncated, coverageVerified: true };
+}
 async function scan(workspace6, mode, reserved) {
-  const repositories = "repositories" in mode && mode.repositories === true;
-  const explorer = !repositories && "view" in mode && mode.view === "explorer";
+  if ("repositories" in mode && mode.repositories === true) return repositories(workspace6, mode.cursor, reserved);
+  const explorer = "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
-  assert(repositories || query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
+  assert(query.length >= 2 && query.length <= 120, 400, "FILE_QUERY", "Inserisci almeno due caratteri del nome.");
   const entries2 = [];
   const directories = [{ relative: ".", depth: 0 }];
   let visited = 0, examined = 0, truncated = false;
@@ -1424,12 +1498,6 @@ async function scan(workspace6, mode, reserved) {
       continue;
     }
     if (reserved(absolute)) continue;
-    if (repositories) {
-      const marker = await (0, import_promises4.lstat)(import_node_path4.default.join(absolute, ".git")).catch(() => void 0);
-      if (marker && !marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
-        entries2.push({ name: import_node_path4.default.basename(absolute), path: absolute, kind: "directory" });
-      }
-    }
     const stream = await (0, import_promises4.opendir)(absolute).catch(() => void 0);
     if (!stream) {
       truncated = true;
@@ -1444,14 +1512,14 @@ async function scan(workspace6, mode, reserved) {
       const item = import_node_path4.default.posix.join(relative, entry.name), full = import_node_path4.default.join(absolute, entry.name);
       if (reserved(full)) continue;
       const child = describeEntry(entry, full, item);
-      const matches2 = !repositories && entry.name.toLocaleLowerCase().includes(query);
+      const matches2 = entry.name.toLocaleLowerCase().includes(query);
       if (child.restriction) {
         if (explorer && matches2) entries2.push(child);
         continue;
       }
       if (scanIgnored.has(entry.name.toLowerCase())) {
         if (explorer && matches2) entries2.push(child);
-        if (!repositories) truncated = true;
+        truncated = true;
         continue;
       }
       if (matches2) entries2.push(child);
@@ -5733,7 +5801,7 @@ async function headReference(directory, signal) {
   if (branch) return { branch };
   if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value2)) return { commit: value2 };
 }
-async function desktopGit(host2, root, action, repositoryId, current) {
+async function desktopGit(host2, root, action, repositoryId, current, location) {
   if (action !== "scan" && (action !== "sourceControl" && action !== "openFolder" || typeof repositoryId !== "string" || !/^[a-f0-9]{64}$/u.test(repositoryId))) throw new Error("Richiesta Git non valida.");
   const check2 = () => {
     if (!current() || !host2.workspace.isTrusted || host2.env.remoteName) throw new Error("Verifica la connessione a Questo PC.");
@@ -5741,13 +5809,22 @@ async function desktopGit(host2, root, action, repositoryId, current) {
   check2();
   await assertDesktopRoot(root);
   const signal = AbortSignal.timeout(15e3);
-  const scan2 = await executeWorkbenchRead({
-    target: { id: "desktop", nodeId: "editor", kind: "local", workspaceRoot: root, commands: [] },
-    signal,
-    approve: async () => false,
-    operation: { kind: "scan-workbench", repositories: true }
-  });
-  const result2 = scan2.data;
+  if (location !== void 0 && (typeof location !== "string" || location !== "." && !portablePath(location)))
+    throw new Error("Percorso Git non valido.");
+  let result2;
+  if (action !== "scan" && location !== void 0) {
+    const directory = await new Workspace(root, signal).resolve(location);
+    result2 = { rootPath: root, truncated: false, entries: [{ path: directory, kind: "directory", name: import_node_path23.default.basename(directory) }] };
+  } else {
+    const scan2 = await executeWorkbenchRead({
+      target: { id: "desktop", nodeId: "editor", kind: "local", workspaceRoot: root, commands: [] },
+      signal,
+      approve: async () => false,
+      operation: { kind: "scan-workbench", repositories: true, cursor: location }
+    });
+    result2 = scan2.data;
+  }
+  check2();
   if (result2.rootPath !== root) throw new Error("La cartella \xE8 cambiata. Aggiorna i repository.");
   let git4;
   try {
@@ -5804,7 +5881,7 @@ async function desktopGit(host2, root, action, repositoryId, current) {
   }
   check2();
   if (action !== "scan") throw new Error("Il repository \xE8 cambiato. Aggiorna e selezionalo di nuovo.");
-  return { rootPath: root, entries: entries2, truncated, gitAvailable: !!git4 };
+  return { rootPath: root, entries: entries2, truncated, gitAvailable: !!git4, nextCursor: result2.nextCursor };
 }
 
 // vscode/src/extension.ts
@@ -6048,7 +6125,14 @@ var CommandView = class {
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client, message.target);
           const target2 = message.target;
-          data = message.type === "desktopGit" ? await desktopGit(vscode7, root, message.action, message.repositoryId, () => this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId)) : await desktopFiles(root, message.action, message.relativePath, message.cursor);
+          data = message.type === "desktopGit" ? await desktopGit(
+            vscode7,
+            root,
+            message.action,
+            message.repositoryId,
+            () => this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId),
+            message.action === "scan" ? message.cursor : message.relativePath
+          ) : await desktopFiles(root, message.action, message.relativePath, message.cursor);
         }
         if (this.view === view) await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
