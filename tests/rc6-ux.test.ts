@@ -191,6 +191,7 @@ test('explicit shared mission opens its dossier without loading a private chat a
 
 test('personal provider accounts stay separate; legacy Auto requires an explicit pin and cannot start a team', async t => {
   const api=new FixtureApi(), state=api.state;
+  state.projects[0]!.routing={strategy:'auto', accountSelection:'same-model', fallbackRouteIds:[]};
   state.providers[0]!.kind='antigravity';
   state.accounts[0]!.accessPolicy={version:1,authKind:'consumer',source:'runtime',permissions:{interactive:true,orchestrate:false,delegate:false,rotate:false},reason:'Solo uso personale interattivo.'};
   state.accounts.push({...state.accounts[0]!,id:'personal-second',label:'Secondo profilo personale'});

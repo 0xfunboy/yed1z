@@ -4,12 +4,33 @@ import { mkdtemp, mkdir, writeFile, readFile, symlink, link, lstat, realpath, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { desktopFiles, desktopImage } from '../vscode/src/desktop-files.ts';
+import { explorerImageBytes, explorerImageMime } from '../src/shared/explorer-image.ts';
 
 async function localFolder(t: test.TestContext) {
     const root = await realpath(await mkdtemp(join(tmpdir(),'yed1z-desktop-')));
     t.after(() => rm(root,{recursive:true,force:true}));
     return root;
 }
+
+test('Explorer accepts only supported raster signatures, independent of chat upload formats', () => {
+    for (const [name, mime, header] of [
+        ['a.apng','image/png','\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'],
+        ['a.JPEG','image/jpeg','\xff\xd8\xff'],
+        ['a.gif','image/gif','GIF89a'],
+        ['a.webp','image/webp','RIFF\x22\x00\x00\x00WEBP'],
+        ['a.ico','image/x-icon','\x00\x00\x01\x00\x01\x00'],
+        ['a.bmp','image/bmp','BM'],
+        ['a.avif','image/avif','\x00\x00\x00\x20ftypavif'],
+    ] as const) {
+        const content = Buffer.from(header.padEnd(40,'\0'),'latin1').toString('base64');
+        assert.equal(explorerImageMime(name),mime);
+        assert.equal(explorerImageBytes(content,mime),40);
+        assert.equal(explorerImageBytes(content.slice(0,-1)+'!',mime),undefined);
+        assert.equal(explorerImageBytes(content,'image/svg+xml'),undefined);
+    }
+    assert.equal(explorerImageMime('a.svg'),undefined);
+    assert.equal(explorerImageMime('a.constructor'),undefined);
+});
 
 test('local Explorer reads a selected raster only, without following links or exposing protected data', async t => {
     const root = await localFolder(t);

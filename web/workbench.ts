@@ -1172,7 +1172,24 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     tabs.replaceChildren(); tabs.hidden = !files.size; editor.replaceChildren(); editor.hidden = !path;
     if (files.size) {
       const chat = button(t('Chat', 'Chat'), () => { navigate('control'); tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }, 'conversations'); chat.setAttribute('role', 'tab'); chat.setAttribute('aria-selected', String(!path)); tabs.append(chat);
-      for (const [name] of files) { const item = el('div', undefined, 'wb-file-tab'), tab = button(name.split(/[\\/]/u).at(-1)!, () => { if (currentView !== 'explorer') options.navigate('explorer'); showFile(name); tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }, 'file'); item.setAttribute('role', 'presentation'); tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(path === name)); tab.title = name; item.append(tab, iconButton(t(`Chiudi ${name}`, `Close ${name}`), () => { files.delete(name); showFile(currentFile === name ? undefined : currentFile); tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }, 'close')); tabs.append(item); }
+      for (const [name,preview] of files) {
+        const item = el('div', undefined, 'wb-file-tab');
+        const tab = button(name.split(/[\\/]/u).at(-1)!, () => {
+          if (currentView !== 'explorer') options.navigate('explorer');
+          showFile(name);
+          tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+        }, preview.imageMime ? 'image' : 'file');
+        item.setAttribute('role','presentation');
+        tab.setAttribute('role','tab');
+        tab.setAttribute('aria-selected',String(path === name));
+        tab.title = name;
+        item.append(tab,iconButton(t('Chiudi '+name,'Close '+name),() => {
+          files.delete(name);
+          showFile(currentFile === name ? undefined : currentFile);
+          tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+        },'close'));
+        tabs.append(item);
+      }
     }
     const file = path ? files.get(path) : undefined;
     if (file) {

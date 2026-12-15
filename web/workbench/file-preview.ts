@@ -11,7 +11,8 @@ export function filePreview(doc: Document, file: WorkspaceFile, t: Translate): H
     text.className = 'wb-code';
     text.tabIndex = 0;
     text.setAttribute('aria-label', t('Contenuto del file', 'File content'));
-    text.textContent = content;
+    text.textContent = !file.bytes && explorerImageMime(file.path)
+      ? t('Il file immagine è vuoto.','The image file is empty.') : content;
     return text;
   }
   const figure = doc.createElement('figure');
