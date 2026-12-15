@@ -78,7 +78,8 @@
       "editor-test/electron.mts": "d470ff5f26b06e2b31e599ca8ca7f336036e0a8b3a8474c95562b3aadd8c9091",
       "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
       "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
-    }
+    },
+    "verifiedAfterDeployment": true
   },
   "usagePanel": {
     "data": "Synthetic observations in isolated coordinator SQLite",
@@ -97,7 +98,8 @@
     ],
     "editor": "VS Code on Linux",
     "beforeAndAfterReload": true,
-    "liveInference": false
+    "liveInference": false,
+    "verifiedAfterDeployment": true
   },
   "sourceTests": {
     "tests": 1846,
@@ -367,7 +369,8 @@
         },
         "simulatedCalls": 21
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -1054,5 +1057,260 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "e3666d8efce1f20ba44ecb44a3403d37a21a7d7e",
+    "observedAt": "2026-12-15T18:00:42+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49608647690"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 152771538813,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 152771539141,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 152771539210,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-15T17:56:48+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "publicHealthDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "apiHealthDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "inferenceHealthDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-15T18:00:42+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-15T17:56:48+00:00",
+    "vsixSha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/e3666d8efce1f20ba44ecb44a3403d37a21a7d7e/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "serverSpinner": true,
+    "wideWidth": 847,
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 132,
+    "recordedCalls": 132,
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "dayScaleTimers": 2,
+    "deadlineDelaysMs": [
+      604800000,
+      604800000
+    ],
+    "resume": {
+      "boundary": 128,
+      "initialStatus": "interrupted",
+      "initialCode": "INFERENCE_INTERRUPTED",
+      "layout": {
+        "width": 298,
+        "height": 794,
+        "buttonsFit": true,
+        "separate": true,
+        "noOverflow": true
+      },
+      "liveStepsPreserved": true,
+      "checkpointInPrompt": true,
+      "draftPreserved": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "originalActionsIntact": true,
+      "newActions": 2,
+      "uniqueReceipts": 130,
+      "afterReload": true
+    },
+    "turnStatus": "succeeded",
+    "observations": [
+      {
+        "phase": "initial",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      }
+    ],
+    "uniqueReceipts": 130,
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

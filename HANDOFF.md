@@ -6,6 +6,10 @@ Il candidato `029c3bf30442` dai sorgenti `891a4d1f5b39` ha superato 1846 test, 8
 
 Selezionando una macchina, YED1Z prepara le conversazioni, la cartella iniziale e i repository Git e apre o riprende la sessione del terminale quando il profilo lo consente. Da **Esplora file** puoi usare la griglia centrale per navigare tra le cartelle e aprire i file.
 
+Il runtime `029c3bf30442` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In Chromium a 1366 e 360 pixel e in VS Code su Linux, il collaudo ha rilevato la cartella iniziale, la ricerca Git su più pagine e il terminale già in funzione prima di aprire le sezioni. La navigazione ha conservato la bozza, la risposta e la stessa sessione di terminale. Le prove hanno usato cartelle temporanee e un coordinatore isolato.
+
 **15 dicembre 2026 · Quote di Claude Code e Antigravity in /status**
 
 Il candidato `01ff3cfde3fc` dai sorgenti `7e06fbae9084` ha superato 1838 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-provider-usage-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
