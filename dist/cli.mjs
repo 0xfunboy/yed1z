@@ -4625,6 +4625,10 @@ async function call(connection, auth2, args, signal, input, maxTokens, onLine) {
           reject(new AdapterError("L\u2019output della CLI Claude Code ha superato le dimensioni previste."));
           return;
         }
+        if (error?.signal || error?.killed) {
+          reject(new AdapterError("Il processo Claude Code \xE8 stato interrotto. Nessuna proposta accettata.", 502, void 0, "CLAUDE_PROCESS_INTERRUPTED"));
+          return;
+        }
         resolve(stdout);
       });
       if (onLine && processHandle.stdout) {
@@ -4654,6 +4658,9 @@ function jsonResponse(stdout) {
     throw new AdapterError("La CLI ufficiale Claude Code non ha restituito un risultato JSON valido.");
   }
 }
+function currentTurnEvent(event) {
+  return event.parent_tool_use_id == null && event.agent_id == null && !event.isReplay;
+}
 function claudeStreamTurn(stdout) {
   const observed = unknownQuota();
   const observedAt = Date.parse(observed.observedAt);
@@ -4665,7 +4672,12 @@ function claudeStreamTurn(stdout) {
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
     const event = jsonResponse(line);
-    if (event.type === "result") response = event;
+    if (!currentTurnEvent(event)) continue;
+    if (event.type === "result") {
+      if (response.type === "result")
+        throw new AdapterError("Claude Code ha restituito pi\xF9 esiti per questa richiesta. Nessuna proposta accettata.", 502, void 0, "CLAUDE_AMBIGUOUS_RESULT");
+      response = event;
+    }
     if (event.type === "assistant" && event.error === "authentication_failed") authenticationFailed = true;
     if (event.type !== "rate_limit_event") continue;
     const details = record(event.rate_limit_info);
@@ -4864,15 +4876,21 @@ async function completeClaude(request2, subscription) {
   const deadline = activityDeadline(request2.signal, request2.timeoutMs ?? 12e4, request2.onProgress, "Claude Code");
   const search = usingSearch ? claudeWebSearch(() => {
     deadline.progress();
-    request2.onWebSearchActivity?.();
+    if (!deadline.signal.aborted) request2.onWebSearchActivity?.();
   }) : void 0;
   let streamed = "";
   let firstTextAt;
   let reasoningObserved = false;
+  let finished = false;
   const streamLine = (line) => {
     const event = jsonResponse(line);
+    if (finished || !currentTurnEvent(event)) return;
+    if (event.type === "result") {
+      finished = true;
+      return;
+    }
     search?.observe(event);
-    if (event.type !== "stream_event" || event.parent_tool_use_id != null || event.agent_id != null || event.isReplay) return;
+    if (event.type !== "stream_event") return;
     const inner = record(event.event);
     const block = record(inner.content_block);
     if (!reasoningObserved && inner.type === "content_block_start" && (block.type === "thinking" || block.type === "redacted_thinking")) {
@@ -4883,6 +4901,7 @@ async function completeClaude(request2, subscription) {
     const delta = record(inner.delta);
     const content = delta.type === "text_delta" ? delta.text : delta.type === "thinking_delta" ? delta.thinking : delta.type === "input_json_delta" ? delta.partial_json : void 0;
     if (typeof content === "string" && content.length) deadline.progress();
+    if (deadline.signal.aborted) return;
     if (delta.type === "thinking_delta" && !reasoningObserved) {
       reasoningObserved = true;
       request2.onReasoningActivity?.();
@@ -4896,6 +4915,7 @@ async function completeClaude(request2, subscription) {
   try {
     const authentication = subscription ? (await subscriptionProfile(connection, deadline.signal)).authentication : { secret: consoleKey(request2.secret) };
     stdout = await call(connection, authentication, args, deadline.signal, prompt, outputTokensPerTurn, stream ? streamLine : void 0);
+    deadline.signal.throwIfAborted();
   } finally {
     deadline.dispose();
   }
@@ -4924,6 +4944,7 @@ async function completeClaude(request2, subscription) {
     ...outputTokensPerTurn !== void 0 && { outputTokensPerTurn, outputTokensReserved },
     ...knownUsage && { usage: knownUsage }
   });
+  request2.signal.throwIfAborted();
   if (!terminalSuccess || !request2.outputSchema && (typeof response.result !== "string" || !response.result.trim())) {
     if (subscription && (response.api_error_status === 401 || response.apiErrorStatus === 401))
       throw new AdapterError("Claude Code richiede un nuovo accesso dal profilo ufficiale.", 401);
@@ -5076,7 +5097,11 @@ async function* lines(body, signal) {
   try {
     while (true) {
       signal.throwIfAborted();
-      const chunk = await reader.read();
+      const chunk = await reader.read().catch(() => {
+        signal.throwIfAborted();
+        throw new AdapterError("The Ollama connection closed during streaming.", void 0, void 0, "incomplete_stream");
+      });
+      signal.throwIfAborted();
       if (chunk.done) {
         ended = true;
         pending += decoder.decode();
@@ -5156,9 +5181,11 @@ async function streamOllama(request2) {
     const message = record(chunk.message);
     const thinking = typeof message.thinking === "string" && message.thinking;
     if (thinking || typeof message.content === "string" && message.content) request2.onProgress?.();
+    signal.throwIfAborted();
     if (!observed && thinking) {
       observed = true;
       request2.onReasoningActivity?.();
+      signal.throwIfAborted();
     }
     if (typeof message.content === "string" && message.content) {
       first ??= performance4.now();
@@ -5173,6 +5200,7 @@ async function streamOllama(request2) {
       const args = JSON.stringify(fn.arguments);
       if (args.length > 2 * 1024 * 1024 || calls.length >= 128) throw new AdapterError("Ollama tool arguments exceed the size limit.");
       request2.onProgress?.();
+      signal.throwIfAborted();
       calls.push({ id: `call_${randomUUID2().replaceAll("-", "")}`, name, arguments: args });
     }
     if (chunk.done === true) {
@@ -5180,8 +5208,12 @@ async function streamOllama(request2) {
       break;
     }
   }
-  if (!terminal) throw new AdapterError("Ollama stream ended before its completion marker.");
+  if (!terminal) throw new AdapterError("Ollama stream ended before its completion marker.", response.status, quota, "incomplete_stream");
   signal.throwIfAborted();
+  const finishReason = typeof terminal.done_reason === "string" ? terminal.done_reason : "stop";
+  if (["error", "failed", "cancelled", "canceled", "timeout", "aborted", "incomplete"].includes(finishReason) || calls.length && !["stop", "tool_calls"].includes(finishReason)) {
+    throw new AdapterError("Ollama did not complete the response. No partial tool call will be executed.");
+  }
   const metrics = baseMetrics(started, first, request2.model);
   const inputTokens = integer(terminal.prompt_eval_count), outputTokens = integer(terminal.eval_count), cachedInputTokens = integer(terminal.prompt_eval_cached_count);
   const usage3 = inputTokens !== void 0 && outputTokens !== void 0 ? { inputTokens, outputTokens, ...cachedInputTokens !== void 0 ? { cachedInputTokens } : {} } : void 0;
@@ -5197,7 +5229,7 @@ async function streamOllama(request2) {
     metrics.decodeTokensPerSecond = outputTokens / (decode / 1e9);
     metrics.sources.decode = "engine";
   }
-  return { text: text3, toolCalls: calls, usage: usage3, metrics, quota, finishReason: typeof terminal.done_reason === "string" ? terminal.done_reason : "stop" };
+  return { text: text3, toolCalls: calls, usage: usage3, metrics, quota, finishReason };
 }
 
 // src/shared/turn-trace.ts
@@ -5312,6 +5344,8 @@ function publicSummaries(source, publish) {
 import { createHash as createHash3, randomUUID as randomUUID3 } from "node:crypto";
 
 // src/adapters/vendor/providers/sse.ts
+var IncompleteStreamError = class extends Error {
+};
 async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStreamBytes = 64 * 1024 * 1024) {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -5350,7 +5384,10 @@ async function* parseSse(body, signal, maxEventChars = 4 * 1024 * 1024, maxStrea
   try {
     while (true) {
       signal?.throwIfAborted();
-      const chunk = await reader.read();
+      const chunk = await reader.read().catch(() => {
+        signal?.throwIfAborted();
+        throw new IncompleteStreamError("The provider connection closed during streaming.");
+      });
       signal?.throwIfAborted();
       if (chunk.done) {
         buffer += decoder.decode();
@@ -5431,6 +5468,7 @@ function claudeBody(request2, history2) {
 async function claudeStream(events, onText, onReasoningActivity, onProgress) {
   const blocks = /* @__PURE__ */ new Map();
   const inputs = /* @__PURE__ */ new Map();
+  const open6 = /* @__PURE__ */ new Set();
   let response = {}, usage3 = {}, bytes = 0;
   for await (const event of events) {
     bytes += Buffer.byteLength(event.data);
@@ -5441,14 +5479,16 @@ async function claudeStream(events, onText, onReasoningActivity, onProgress) {
       response = object3(value2.message);
       usage3 = object3(response.usage);
     } else if (value2.type === "content_block_start") {
-      const block = object3(value2.content_block);
+      const block = object3(value2.content_block), index = Number(value2.index);
+      if (!Number.isSafeInteger(index) || index < 0 || blocks.has(index)) throw new Error("Claude ha inviato un indice di blocco non valido.");
+      open6.add(index);
       if (block.type === "thinking" || block.type === "redacted_thinking") onReasoningActivity?.();
       if (block.type === "tool_use" && text(block.name) || block.type === "text" && text(block.text)) onProgress?.();
-      blocks.set(Number(value2.index), { ...block });
+      blocks.set(index, { ...block });
       if (block.type === "text" && text(block.text)) onText(text(block.text));
     } else if (value2.type === "content_block_delta") {
       const index = Number(value2.index), block = blocks.get(index), delta = object3(value2.delta);
-      if (!block) throw new Error("Claude ha inviato un frammento senza blocco.");
+      if (!block || !open6.has(index)) throw new Error("Claude ha inviato un frammento senza blocco.");
       if (delta.type === "text_delta" && text(delta.text) || delta.type === "thinking_delta" && text(delta.thinking) || delta.type === "input_json_delta" && text(delta.partial_json)) onProgress?.();
       if (delta.type === "text_delta") {
         block.text = text(block.text) + text(delta.text);
@@ -5459,15 +5499,17 @@ async function claudeStream(events, onText, onReasoningActivity, onProgress) {
       if (delta.type === "input_json_delta") inputs.set(index, (inputs.get(index) ?? "") + text(delta.partial_json));
     } else if (value2.type === "content_block_stop") {
       const index = Number(value2.index), input = inputs.get(index), block = blocks.get(index);
+      if (!open6.delete(index)) throw new Error("Claude ha chiuso un blocco non aperto.");
       if (block && input !== void 0) block.input = JSON.parse(input);
     } else if (value2.type === "message_delta") {
       response = { ...response, ...object3(value2.delta) };
       usage3 = { ...usage3, ...object3(value2.usage) };
     } else if (value2.type === "message_stop") {
+      if (open6.size) throw new Error("Claude ha terminato la risposta con blocchi incompleti.");
       return { ...response, usage: usage3, content: [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block) };
     }
   }
-  throw new Error("Claude ha chiuso lo stream senza confermare la fine della risposta.");
+  throw new IncompleteStreamError("Claude ha chiuso lo stream senza confermare la fine della risposta.");
 }
 function claudeResult(value2, request2, url2, streamed = false) {
   const result2 = object3(value2), usage3 = object3(result2.usage);
@@ -5480,6 +5522,8 @@ function claudeResult(value2, request2, url2, streamed = false) {
       throw new Error("Claude ha restituito una chiamata incompleta.");
     return { id: text(block.id), name: text(block.name), arguments: JSON.stringify(block.input) };
   });
+  if (result2.stop_reason === "tool_use" !== Boolean(toolCalls.length) || new Set(toolCalls.map((call3) => call3.id)).size !== toolCalls.length)
+    throw new Error("Claude ha restituito chiamate incomplete o duplicate.");
   if (answer && !streamed) request2.onText(answer);
   const cached = count3(usage3.cache_read_input_tokens);
   return {
@@ -5532,7 +5576,22 @@ function createHttpCompleter(options = {}) {
       input.signal.throwIfAborted();
       const deadline = activityDeadline(input.signal, timeoutMs, input.onProgress, "Provider request");
       const { signal } = deadline;
-      const request2 = { ...input, onProgress: deadline.progress };
+      function guard2(notify) {
+        return (...args) => {
+          signal.throwIfAborted();
+          notify(...args);
+          signal.throwIfAborted();
+        };
+      }
+      const request2 = {
+        ...input,
+        onProgress: guard2(deadline.progress),
+        onText: guard2(input.onText),
+        onReasoning: input.onReasoning && guard2(input.onReasoning),
+        onReasoningActivity: input.onReasoningActivity && guard2(input.onReasoningActivity),
+        onReasoningSummary: input.onReasoningSummary && guard2(input.onReasoningSummary),
+        onToolDelta: input.onToolDelta && guard2(input.onToolDelta)
+      };
       let details = {};
       try {
         const url2 = endpoint3(request2.profile);
@@ -5581,6 +5640,7 @@ function createHttpCompleter(options = {}) {
       } catch (error) {
         if (request2.signal.aborted) throw request2.signal.reason ?? new DOMException("Cancelled.", "AbortError");
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? "The model request timed out waiting for further activity." : "The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
+        if (error instanceof IncompleteStreamError) throw new HttpProviderError(safeError2(error.message, request2), { ...details, code: "incomplete_stream" });
         const known = error instanceof HttpProviderError ? error : void 0;
         const message = error instanceof Error ? error.message : "The model request failed.";
         throw new HttpProviderError(safeError2(message, request2), {
@@ -5891,6 +5951,9 @@ function chatArguments(value2) {
   throw new HttpProviderError("Tool arguments must be JSON text or an object.");
 }
 function checkedCalls(calls, finishReason) {
+  if (["error", "failed", "cancelled", "canceled", "aborted", "timeout"].includes(finishReason ?? "")) {
+    throw new HttpProviderError("The provider failed to complete the response.");
+  }
   if (calls.length > MAX_TOOL_CALLS) throw new HttpProviderError("The provider returned too many tool calls in one turn.");
   if (calls.length && ["length", "max_tokens", "max_output_tokens", "MAX_TOKENS", "incomplete"].includes(finishReason ?? "")) throw new HttpProviderError("The model reached its output limit during a tool call. No partial call will be executed. Increase maxOutputTokens.");
   const ids = /* @__PURE__ */ new Set();
@@ -6017,7 +6080,7 @@ async function chatStream(events, request2) {
       request2.onToolDelta?.(outgoing);
     }
   }
-  if (!done && !finishReason) throw new HttpProviderError("The provider stream ended before a completion marker. Retry the request.");
+  if (!done && !finishReason) throw new IncompleteStreamError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
   const toolCalls = checkedCalls(ordered.map(([, call3]) => call3), finishReason);
@@ -6106,7 +6169,18 @@ function responsesJson(value2, request2, url2, streamed = "", progress = respons
   if (status2 && status2 !== "completed" && status2 !== "incomplete") throw new HttpProviderError(`The provider returned a nonterminal response (${status2}).`);
   if (!Array.isArray(value2.output)) throw new HttpProviderError("The provider returned no Responses output array.");
   const finishReason = status2 === "incomplete" ? string(object4(value2.incomplete_details).reason) || "incomplete" : status2 || "completed";
-  const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => ({ id: string(item.call_id), name: string(item.name), arguments: string(item.arguments) })), status2 === "incomplete" ? "incomplete" : finishReason);
+  if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.", { code: "content_filter" });
+  if (status2 === "incomplete" && !["length", "max_tokens", "max_output_tokens", "MAX_TOKENS"].includes(finishReason)) {
+    throw new HttpProviderError("The provider returned an incomplete response.");
+  }
+  if (status2 !== "incomplete" && output2.some((item) => item.status && item.status !== "completed")) {
+    throw new HttpProviderError("The Responses API returned an unfinished output item.");
+  }
+  const toolCalls = checkedCalls(output2.filter((item) => item.type === "function_call").map((item) => {
+    const args = chatArguments(item.arguments);
+    if (!args?.trim()) throw new HttpProviderError("The Responses API returned a function call without arguments.");
+    return { id: string(item.call_id), name: string(item.name), arguments: args };
+  }), status2 === "incomplete" ? "incomplete" : finishReason);
   const items = value2.output;
   progress.summaries.batch(() => {
     for (const [index, raw] of items.entries()) progress.record(object4(raw), index, true);
@@ -6117,6 +6191,7 @@ function responsesJson(value2, request2, url2, streamed = "", progress = respons
 async function responsesStream(events, request2, url2) {
   let text3 = "";
   const items = /* @__PURE__ */ new Map();
+  const pendingCalls = /* @__PURE__ */ new Set();
   const progress = responseProgress(request2);
   const { summaries } = progress;
   for await (const event of events) {
@@ -6154,6 +6229,8 @@ async function responsesStream(events, request2, url2) {
       if (index === void 0 || !Number.isInteger(index) || index >= 1024) throw new HttpProviderError("The Responses stream returned an invalid output index.");
       const item = object4(chunk.item);
       if (!items.has(index) && item.type === "function_call" && string(item.name)) request2.onProgress?.();
+      if (item.type === "function_call" && type === "response.output_item.added") pendingCalls.add(index);
+      else pendingCalls.delete(index);
       items.set(index, item);
       progress.record(item, index, type === "response.output_item.done");
     } else if (type === "response.function_call_arguments.delta") {
@@ -6165,11 +6242,18 @@ async function responsesStream(events, request2, url2) {
     } else if (type === "response.function_call_arguments.done") {
       const index = count4(chunk.output_index);
       const item = index === void 0 ? void 0 : items.get(index);
-      if (item && typeof chunk.arguments === "string") item.arguments = chunk.arguments;
+      if (index !== void 0 && item?.type === "function_call" && typeof chunk.arguments === "string") {
+        item.arguments = chunk.arguments;
+        pendingCalls.delete(index);
+      }
     } else if (type === "response.completed" || type === "response.incomplete") {
       const response = object4(chunk.response);
-      if (!response.status) response.status = type === "response.completed" ? "completed" : "incomplete";
+      inlineError(response);
+      const status2 = type === "response.completed" ? "completed" : "incomplete";
+      if (response.status && response.status !== status2) throw new HttpProviderError("The Responses stream returned inconsistent completion markers.");
+      response.status = status2;
       if (!Array.isArray(response.output)) {
+        if (pendingCalls.size) throw new HttpProviderError("The Responses stream ended with unfinished function arguments.");
         const output2 = [];
         for (const [index, item] of items) output2[index] = item;
         response.output = output2;
@@ -6177,10 +6261,11 @@ async function responsesStream(events, request2, url2) {
       return responsesJson(response, request2, url2, text3, progress);
     } else if (type === "response.failed") {
       const response = object4(chunk.response);
-      throw new HttpProviderError(string(object4(response.error).message) || "The Responses API failed to complete the request.");
+      inlineError(response);
+      throw new HttpProviderError("The Responses API failed to complete the request.");
     }
   }
-  throw new HttpProviderError("The Responses stream ended before a terminal response. Retry the request.");
+  throw new IncompleteStreamError("The Responses stream ended before a terminal response. Retry the request.");
 }
 function geminiChunk(value2, state, request2) {
   inlineError(value2);
@@ -6188,7 +6273,7 @@ function geminiChunk(value2, state, request2) {
   if (blocked) throw new HttpProviderError(`Gemini blocked the prompt (${blocked}).`);
   state.usage = geminiUsage(value2.usageMetadata) ?? state.usage;
   const candidates = array(value2.candidates).map(object4);
-  const candidate = candidates.find((item) => item.index === 0) ?? candidates[0];
+  const candidate = candidates.find((item) => item.index === 0) ?? (candidates.length === 1 && candidates[0].index === void 0 ? candidates[0] : void 0);
   if (!candidate) return;
   const finishReason = string(candidate.finishReason);
   if (finishReason) state.finishReason = finishReason;
@@ -6213,8 +6298,11 @@ function geminiChunk(value2, state, request2) {
     if (state.parts.length > 1e5) throw new HttpProviderError("Gemini returned too many content parts.");
   }
 }
-function finishGemini(state, request2, url2) {
-  if (!state.finishReason) throw new HttpProviderError("The Gemini response ended before a finish reason. Retry the request.");
+function finishGemini(state, request2, url2, streamed = false) {
+  if (!state.finishReason) throw new HttpProviderError(
+    "The Gemini response ended before a finish reason. Retry the request.",
+    streamed ? { code: "incomplete_stream" } : {}
+  );
   if (!["STOP", "MAX_TOKENS"].includes(state.finishReason)) throw new HttpProviderError(`Gemini stopped the response (${state.finishReason}).`);
   if (Buffer.byteLength(JSON.stringify(state.parts)) > MAX_BODY_BYTES) throw new HttpProviderError("Gemini response metadata exceeds the size limit.");
   return { text: state.text, toolCalls: checkedCalls(state.calls, state.finishReason), usage: state.usage, finishReason: state.finishReason, providerMetadata: metadata(request2, url2, state.parts) };
@@ -6230,7 +6318,7 @@ async function geminiStream(events, request2, url2) {
     if (event.data.trim() === "[DONE]") break;
     geminiChunk(object4(parseJson(event.data)), state, request2);
   }
-  return finishGemini(state, request2, url2);
+  return finishGemini(state, request2, url2, true);
 }
 
 // src/adapters/inference.ts
@@ -6587,7 +6675,10 @@ function deferred() {
 }
 async function bounded(operation, signal, timeoutMs, label3, failure) {
   const interruption = () => signal.reason?.name === "TimeoutError" ? signal.reason : cancelled();
-  if (signal.aborted) throw interruption();
+  if (signal.aborted) {
+    void operation.catch(() => void 0);
+    throw interruption();
+  }
   let abort;
   let timer;
   const guard2 = new Promise((_, reject) => {
@@ -6669,6 +6760,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
       const cleanup = () => {
         clearTimeout(timer);
         options.signal?.removeEventListener("abort", abort);
+        options.onSettled?.();
       };
       this.pending.set(id2, { method, resolve, reject, cleanup });
       options.signal?.addEventListener("abort", abort, { once: true });

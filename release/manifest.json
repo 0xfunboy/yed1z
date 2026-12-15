@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-14T23:21:52+00:00",
-  "revision": "bc60dce90de68110d5145a0d470794650a6c7a93",
-  "qualificationRevision": "bc60dce90de68110d5145a0d470794650a6c7a93",
-  "sourceRevision": "bc60dce90de68110d5145a0d470794650a6c7a93",
-  "sourceTree": "e9b64cfd9b492460fc8e07ea7183a3514a749759",
+  "generatedAt": "2026-12-15T00:27:45.184Z",
+  "revision": "304ea270cfa690c7117fa0b337de2c1c0f413965",
+  "qualificationRevision": "304ea270cfa690c7117fa0b337de2c1c0f413965",
+  "sourceRevision": "304ea270cfa690c7117fa0b337de2c1c0f413965",
+  "sourceTree": "8ad3eca8530fdb245a9a11e53bb874996639c801",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211",
+  "runtimeArtifactDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "c1cd5a9fd00243f1512a12aae4ff1e316cfcb3e7e09fa81850e599a6ce0da024",
-  "vsixBytes": 1888522,
+  "vsixSha256": "2a0ec63fdd7fc11f7b7fd9e6b964dc25a44496f10a0ed670bba1bddbdd688adc",
+  "vsixBytes": 1889071,
   "validation": {
     "tests": {
-      "tests": 1736,
-      "pass": 1736,
+      "tests": 1770,
+      "pass": 1770,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,35 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-timeouts-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-provider-audit-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "bc60dce90de68110d5145a0d470794650a6c7a93",
+    "head": "304ea270cfa690c7117fa0b337de2c1c0f413965",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-timeouts-2026-12-15/validation.json"
+    "release/evidence/yed1z-provider-audit-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-timeouts-2026-12-15",
-  "operationalIncrement": "Renew chat deadlines on model progress, reject late output, allow ten minutes of silence after tools, and recover one exhausted Claude structured response within budget.",
+  "evidenceDirectory": "release/evidence/yed1z-provider-audit-2026-12-15",
+  "operationalIncrement": "Reject incomplete or ambiguous tool calls, handle loss of model progress consistently after web searches, and allow follow-up after interrupted generation without replaying writes.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-timeouts-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-provider-audit-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "1f322ee8870318c96c6c9a0c717ce69a5492ead5",
-    "runtimeArtifactDigest": "c2673e5035896a2934561b6f605f31cbbdf48fb46dfca0a96943163e806ece76",
-    "vsixSha256": "574dd2135c87c01ad758dd1871d0971a16438e8953aa14beb71ee443852c0b1f",
-    "evidence": "release/evidence/yed1z-capabilities-2026-12-14/validation.json"
+    "sourceRevision": "bc60dce90de68110d5145a0d470794650a6c7a93",
+    "runtimeArtifactDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211",
+    "vsixSha256": "c1cd5a9fd00243f1512a12aae4ff1e316cfcb3e7e09fa81850e599a6ce0da024",
+    "evidence": "release/evidence/yed1z-timeouts-2026-12-15/validation.json"
   },
   "limits": [
     "Streaming and stall scenarios used a virtual clock. Actual time to first output depends on the provider. Turn, command and team limits still apply.",
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "bc60dce90de68110d5145a0d470794650a6c7a93",
+    "sourceCommit": "304ea270cfa690c7117fa0b337de2c1c0f413965",
     "status": "qualified",
-    "runtimeArtifactDigest": "a8d3ebd1fb53073bd5f36d6e3a80cba0ae6bedb58e14af99e4709f2814fde211",
-    "commit": "9b4cdfb08340323f31b282bca5ba09ceb6a4d2be"
+    "runtimeArtifactDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "9b4cdfb08340323f31b282bca5ba09ceb6a4d2be",
-    "observedAt": "2026-12-14T23:21:52+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49417791364"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-generation-inactivity",
+  "qualificationScope": "provider-chat-resilience",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

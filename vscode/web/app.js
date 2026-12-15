@@ -929,6 +929,10 @@
 
   // web/en.json
   var en_default = {
+    "Il flusso del modello si \xE8 chiuso prima del segnale di fine. Nessuna azione \xE8 stata avviata dalla risposta incompleta.": "The model stream closed before the end marker. No action was started from the incomplete response.",
+    "Il modello ha raggiunto il limite di generazione. La risposta \xE8 incompleta.": "The model reached its output limit. The response is incomplete.",
+    "Attesa interrotta dopo 10 minuti senza nuovi contenuti dal modello. Le operazioni gi\xE0 registrate restano consultabili nei passaggi.": "The model sent no new content for 10 minutes. You can still review the recorded actions in Steps.",
+    "Attesa interrotta dopo 90 secondi senza nuovi contenuti dal modello. Le operazioni gi\xE0 registrate restano consultabili nei passaggi.": "The model sent no new content for 90 seconds. You can still review the recorded actions in Steps.",
     Radice: "Server root",
     Sottocartella: "Subfolder",
     "Cambia cartella": "Change folder",
@@ -6845,6 +6849,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
         c("Nel picker apri Se il modello \xE8 occupato: scegli account fisso, stesso modello con account automatici oppure alternative autorizzate. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "In the picker open When the model is busy: choose a fixed account, the same model with automatic accounts, or authorized alternatives. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
         c("Ogni nuovo contenuto del modello rinnova l\u2019attesa. Dopo un\u2019azione, la chat tollera fino a dieci minuti di inattivit\xE0. I limiti del team e dei singoli comandi restano validi. Se il turno si interrompe, controlla i passaggi prima di riprendere il lavoro rimasto.", "New model output renews the wait. After an action, chat allows up to ten minutes of inactivity. Team and command limits still apply. If the turn stops, check the steps before resuming the remaining work."),
+        c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
       check: c("Una quota ignota indica assenza di una misura. L\u2019accesso a un progetto e la delega a un account di inferenza si gestiscono separatamente.", "An unknown quota means a measurement is missing. Project membership and access to an inference account have separate settings.")
@@ -13799,8 +13804,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (content2.firstChild) body.append(content2);
     return true;
   }
+  function incompleteGeneration(code) {
+    return code === "MODEL_IDLE_TIMEOUT" || code === "MODEL_STREAM_INCOMPLETE" || code === "OUTPUT_LIMIT";
+  }
   function recoverInComposer(code) {
-    return code === "TOOL_FORMAT" || code === "ACTION_ARGUMENTS_INVALID" || code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
+    return incompleteGeneration(code) || code === "TOOL_FORMAT" || code === "ACTION_ARGUMENTS_INVALID" || code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
   }
   function renderMessage(message, ui) {
     const request = message.role === "user";
@@ -13966,7 +13974,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const formatFailed = ui.run?.errorCode === "TOOL_FORMAT" || ui.run?.errorCode === "ACTION_ARGUMENTS_INVALID";
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const notice = ui.el("div", "chat-failure");
-      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "Model stopped responding" : "Il modello ha smesso di rispondere" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       const next = ui.el("div", "row chat-failure-actions");
@@ -13983,7 +13991,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         next.append(ui.button(
           ui.t(recoverInComposer(ui.run?.errorCode) ? "Recupera domanda" : "Scegli modello e recupera domanda"),
           ui.recover,
-          { className: "button small", icon: terminalFailed ? "terminal" : formatFailed ? "edit" : recoverInComposer(ui.run?.errorCode) ? "search" : "chip" }
+          { className: "button small", icon: terminalFailed ? "terminal" : formatFailed || incompleteGeneration(ui.run?.errorCode) ? "edit" : recoverInComposer(ui.run?.errorCode) ? "search" : "chip" }
         ));
       }
       if (next.childElementCount) notice.append(next);

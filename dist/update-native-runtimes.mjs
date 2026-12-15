@@ -276,6 +276,7 @@ var JsonRpcProcess = class _JsonRpcProcess {
       const cleanup = () => {
         clearTimeout(timer);
         options.signal?.removeEventListener("abort", abort);
+        options.onSettled?.();
       };
       this.pending.set(id, { method, resolve, reject, cleanup });
       options.signal?.addEventListener("abort", abort, { once: true });

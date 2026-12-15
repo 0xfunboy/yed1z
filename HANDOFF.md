@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Audit dei provider e recupero delle chat**
+
+Il candidato `44f87a23fe65` dai sorgenti `304ea270cfa6` ha superato 1770 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-provider-audit-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Se la generazione si interrompe durante una proposta senza effetti sul sistema, la chat accetta una nuova domanda. YED1Z scarta le chiamate incomplete. Se una scrittura è già partita, conserva le ricevute e richiede una verifica prima di proseguire. Anche dopo le ricerche web, il modello ha dieci minuti di inattività prima dell’interruzione. I nuovi contenuti rinnovano l’attesa.
+
+Con risposte simulate, 7 configurazioni su 32 richiedevano una chiusura esplicita dopo una proposta interrotta prima dell’esecuzione. Ora tutte e 32 accettano il messaggio successivo. Nelle quattro prove con interruzione successiva alla scrittura, il file è stato scritto una sola volta. Dopo 39 letture, quattro flussi attivi hanno concluso una generazione di 18 minuti con orologio simulato.
+
 **15 dicembre 2026 · Turni lunghi e inattività dei modelli**
 
 Il candidato `a8d3ebd1fb53` dai sorgenti `bc60dce90de6` ha superato 1736 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-timeouts-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Dopo una chiamata a uno strumento la chat attende fino a dieci minuti senza nuov
 
 Con orologio simulato, dopo 39 letture, quattro flussi attivi hanno concluso una generazione di 18 minuti. Le quattro prove con soli messaggi di connessione dopo il primo contenuto si sono fermate dopo dieci minuti di inattività. Le prove dei provider cloud usano risposte simulate.
 
-Il runtime `a8d3ebd1fb53` è attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `a8d3ebd1fb53` era attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nel test con 28 azioni, la risposta e il dettaglio del passo 20 restano disponibili anche dopo il ricaricamento. Il collaudo desktop usa dati di prova. In una prova separata con il server aggiornato e dati sintetici, Gufo ha chiesto una lettura valida dopo la ricerca respinta al passo 20 e ha riportato il codice di controllo del file. Con una simulazione separata sono passati i 32 casi ricavati dalle configurazioni di chat abilitate, con 8 configurazioni locali o distribuite e 24 cloud. La prova verifica il coordinatore con proposte native e JSON.
 
