@@ -27,7 +27,14 @@
       "qwen-image-edit-2511",
       "wan22-ti2v-5b"
     ],
-    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+    "deployment": {
+      "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+      "registryOnService": true,
+      "workerMatchesSourceBundle": true,
+      "workerNode": "EVO02",
+      "observedAt": "2026-12-15T23:53:44+00:00"
+    }
   },
   "qwenGame": {
     "scope": "Development probes using a local Qwen HTTP endpoint and isolated chat. The second probe forced the second generation to stop at 112 tokens. No production chat or game files involved.",
@@ -396,6 +403,15 @@
         "project.godot": "a41811a0dc748a2536d533cd6936a27a08ce120e984b0f427e86b202b0d36aec",
         "Main.gd": "b3959d9d712fe9b938590c6c45b222a3536992889aedf218e29a63d1d41e3614",
         "Main.tscn": "0775caa1c09455026c18373f6a8d20cd2fb3c56449cd204a731f3d7e53d0b0fd"
+      },
+      "inputCheck": {
+        "scope": "Offline Godot project from the local generation probe. Linux headless at the project viewport size.",
+        "runs": 3,
+        "method": "InputEventMouseButton",
+        "clicksPerRun": 5,
+        "finalScorePerRun": 5,
+        "motionWithinViewport": true,
+        "scriptSha256": "c6c3293b79b60ad04437470a29174d6a255ebd7a7131166fd4fd4d68d7fc06f2"
       }
     },
     "sha256": {
@@ -459,7 +475,8 @@
       "same-model",
       "auto"
     ],
-    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux",
+    "installedVerified": true
   },
   "workbench": {
     "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
@@ -508,7 +525,8 @@
       "editor-test/electron.mts": "fa4a4e14fef7d167ca0be45d6c411b9d1b49569d8fa0d37f95ee8077b736f32f",
       "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
       "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
-    }
+    },
+    "verifiedAfterDeployment": true
   },
   "usagePanel": {
     "data": "Synthetic observations in isolated coordinator SQLite",
@@ -527,7 +545,8 @@
     ],
     "editor": "VS Code on Linux",
     "beforeAndAfterReload": true,
-    "liveInference": false
+    "liveInference": false,
+    "verifiedAfterDeployment": true
   },
   "sourceTests": {
     "tests": 1938,
@@ -801,7 +820,8 @@
         },
         "simulatedCalls": 21
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -1546,5 +1566,260 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "c0ac14a0c5ac2b61eb622cc1a84aa20a193dda5d",
+    "observedAt": "2026-12-15T23:55:43+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49677588405"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 153018005813,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 153018006138,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 153018006272,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-15T23:50:23+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
+    "publicHealthDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
+    "apiHealthDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
+    "inferenceHealthDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-15T23:53:44+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-15T23:50:24+00:00",
+    "vsixSha256": "efc5f6e4d72df8e140b2c3cfea657f1ad8b6c5a8a5c55c5f8a148de7f74ce253",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/c0ac14a0c5ac2b61eb622cc1a84aa20a193dda5d/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "efc5f6e4d72df8e140b2c3cfea657f1ad8b6c5a8a5c55c5f8a148de7f74ce253",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "serverSpinner": true,
+    "wideWidth": 847,
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 132,
+    "recordedCalls": 132,
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "dayScaleTimers": 2,
+    "deadlineDelaysMs": [
+      604800000,
+      604800000
+    ],
+    "resume": {
+      "boundary": 128,
+      "initialStatus": "interrupted",
+      "initialCode": "INFERENCE_INTERRUPTED",
+      "layout": {
+        "width": 298,
+        "height": 794,
+        "buttonsFit": true,
+        "separate": true,
+        "noOverflow": true
+      },
+      "liveStepsPreserved": true,
+      "checkpointInPrompt": true,
+      "draftPreserved": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "originalActionsIntact": true,
+      "newActions": 2,
+      "uniqueReceipts": 130,
+      "afterReload": true
+    },
+    "turnStatus": "succeeded",
+    "observations": [
+      {
+        "phase": "initial",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.359375,
+          "bottom": 519.75,
+          "height": 794
+        }
+      }
+    ],
+    "uniqueReceipts": 130,
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
   }
 }

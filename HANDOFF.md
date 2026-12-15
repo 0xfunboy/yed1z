@@ -6,6 +6,10 @@ Il candidato `dc0eb57524bd` dai sorgenti `e074abd625a7` ha superato 1938 test, 8
 
 La chat recupera le proposte troncate e consente di consultare altri modelli ed esportare file generati. Consulta la [guida alle chiamate e alla ripresa](docs/TOOL-CALLING.md).
 
+Il runtime `dc0eb57524bd` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+Qwen 3.8 locale ha creato in progetti temporanei un gioco Godot con tre file e due versioni HTML. Godot 4.5.1 su Linux ha raggiunto 5 punti dopo cinque pressioni simulate. In una prova HTML e in quella Godot una generazione è stata troncata intenzionalmente. Ogni file del gioco Godot è stato scritto una sola volta. Le versioni HTML hanno risposto ai clic in Chromium a 360 e 1366 pixel. I test su altri provider usano fixture isolate.
+
 **15 dicembre 2026 · Asset di gioco e catalogo modelli nella chat**
 
 Il candidato `c9d0079c5289` dai sorgenti `bd2e2c19126c` ha superato 1898 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-media-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
