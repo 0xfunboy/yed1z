@@ -3643,6 +3643,24 @@ async function stopStrataEngine(spec, signal, legacySecret, control) {
   }
 }
 
+// src/shared/inference-sources.ts
+function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+  if (includedUsageOnly && provider.kind === "claude-cli") return false;
+  if (includedUsageOnly) cliAndLocalOnly = true;
+  if (!cliAndLocalOnly) return true;
+  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+  const url2 = URL.parse(provider.baseUrl);
+  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
+  const host2 = url2.hostname.toLowerCase();
+  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host2) || host2.endsWith(".local");
+}
+function localInferenceSource(provider) {
+  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
+}
+
 // src/shared/model-identity.ts
 function localModel(provider) {
   return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
@@ -3651,6 +3669,7 @@ function inferenceOrigin(provider) {
   if (!provider) return "endpoint";
   if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
   if (localModel(provider)) return "local";
+  if (!provider.tag && provider.kind === "openai-compatible" && localInferenceSource({ ...provider, tag: "local" })) return "local";
   if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
   return "endpoint";
 }
@@ -4584,24 +4603,6 @@ function teamWorkload(text2, mission) {
   if (mission || /\b(codice|code|debug\w*|patch|bug|test|typescript|python|implement\w*)\b/u.test(value2)) return "coding";
   if (value2.length < 950 && /\b(riassum\w*|traduc\w*|riscriv\w*|estrai|format\w*|classific\w*|summari[sz]\w*|translat\w*|extract|rewrite)\b/u.test(value2)) return "quick";
   return "general";
-}
-
-// src/shared/inference-sources.ts
-function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
-  if (includedUsageOnly && provider.kind === "claude-cli") return false;
-  if (includedUsageOnly) cliAndLocalOnly = true;
-  if (!cliAndLocalOnly) return true;
-  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
-  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
-  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
-  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
-  const url2 = URL.parse(provider.baseUrl);
-  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
-  const host2 = url2.hostname.toLowerCase();
-  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host2) || host2.endsWith(".local");
-}
-function localInferenceSource(provider) {
-  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
 }
 
 // src/model-reasoning.ts
@@ -16837,9 +16838,10 @@ function loadConfig(file) {
     }
   return cfg;
 }
-function routeResources(model, config2) {
-  const inferred = config2.resourceGroups.filter((g) => g.nodeIds.some((id2) => model.nodeIds.includes(id2))).map((g) => g.id);
-  return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...inferred])];
+function routeResources(model, config2, provider) {
+  const nodes = /* @__PURE__ */ new Set([...model.nodeIds, ...provider?.nodeIds ?? []]);
+  const inferred = config2.resourceGroups.filter((g) => g.nodeIds.some((id2) => nodes.has(id2))).map((g) => g.id);
+  return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...provider?.resourceGroupIds ?? [], ...inferred])];
 }
 
 // src/routing/candidate-order.ts
@@ -17047,11 +17049,7 @@ var RouteRouter = class {
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
     route = this.catalog.withObservedCapabilities(route);
-    const hardware = routeResources({
-      ...route,
-      nodeIds: [.../* @__PURE__ */ new Set([...route.nodeIds, ...provider.nodeIds])],
-      resourceGroupIds: [.../* @__PURE__ */ new Set([...route.resourceGroupIds, ...provider.resourceGroupIds])]
-    }, this.catalog.config);
+    const hardware = routeResources(route, this.catalog.config, provider);
     const native = provider.kind === "codex" || provider.kind === "antigravity";
     const accountGroup = "account:" + account.id;
     const configured = provider.maxConcurrent ?? 4;
@@ -17232,7 +17230,14 @@ var RouteRouter = class {
   availability(user, options = {}, models = this.catalog.models(user)) {
     return models.map((route) => this.describe(this.candidate(user, route, options)));
   }
-  async reserve(request2) {
+  reserve(request2) {
+    if (!request2.activity) return this.acquire(request2);
+    return this.catalog.chatActivity.track(request2.activity, request2.user.id, (queued) => this.acquire({ ...request2, onQueued: (wait2) => {
+      queued(wait2);
+      request2.onQueued?.(wait2);
+    } }));
+  }
+  async acquire(request2) {
     const { signal } = request2;
     signal.throwIfAborted();
     const strategy = request2.strategy ?? "pinned";
@@ -17435,8 +17440,75 @@ var RouteRouter = class {
   }
 };
 
+// src/chat-activity.ts
+var ChatActivity = class {
+  current = /* @__PURE__ */ new Set();
+  async track(source2, ownerId, acquire) {
+    const entry = { source: source2, ownerId, waiting: true, routeId: "" };
+    try {
+      const lease = await acquire((wait2) => {
+        entry.routeId = wait2.candidateIds[0];
+        entry.position = wait2.positionKnown !== false && wait2.position > 0 ? wait2.position : void 0;
+        this.current.add(entry);
+      });
+      entry.routeId = lease.route.id;
+      entry.waiting = false;
+      this.current.add(entry);
+      const release = lease.release;
+      lease.release = () => {
+        this.current.delete(entry);
+        release();
+      };
+      return lease;
+    } catch (error) {
+      this.current.delete(entry);
+      throw error;
+    }
+  }
+  personalChats(ownerId) {
+    const ids = /* @__PURE__ */ new Set();
+    for (const { source: source2, ownerId: actor } of this.current)
+      if (actor === ownerId && source2.kind === "chat") ids.add(source2.conversationId);
+    return ids;
+  }
+  /** Counts follow conversations, including missions with parallel workers.
+   * Identities and queue positions of other users stay inside the coordinator. */
+  summary(ownerId, routes, readable) {
+    const mine = /* @__PURE__ */ new Set(), mineQueued = /* @__PURE__ */ new Set(), others = /* @__PURE__ */ new Set(), waiting = /* @__PURE__ */ new Set();
+    const positions = /* @__PURE__ */ new Map();
+    let gateway = 0, gatewayQueued = 0;
+    for (const request2 of this.current) {
+      if (!routes.has(request2.routeId)) continue;
+      if (request2.source.kind === "gateway") {
+        if (request2.waiting) gatewayQueued++;
+        else gateway++;
+        continue;
+      }
+      const id2 = request2.source.conversationId;
+      if (request2.ownerId === ownerId && !readable.has(id2)) continue;
+      if (request2.waiting) {
+        waiting.add(id2);
+        if (request2.ownerId !== ownerId) continue;
+        mineQueued.add(id2);
+        if (request2.position) positions.set(id2, Math.min(positions.get(id2) ?? Infinity, request2.position));
+      } else if (request2.ownerId === ownerId) mine.add(id2);
+      else others.add(id2);
+    }
+    return {
+      mine: [...mine],
+      mineQueued: [...mineQueued],
+      others: others.size,
+      queued: waiting.size,
+      positions: [...positions].map(([conversationId, position]) => ({ conversationId, position })),
+      gateway,
+      gatewayQueued
+    };
+  }
+};
+
 // src/catalog.ts
 var Catalog = class {
+  chatActivity = new ChatActivity();
   codexWindows = new CodexModelWindows();
   saturatedRoutes = /* @__PURE__ */ new Map();
   markSaturated(routeId) {
@@ -17679,7 +17751,7 @@ var Catalog = class {
       }
     }
   }
-  accountAccess(account, user) {
+  accountAccess(account, user, migrate = true) {
     const provider = this.store.require("provider", account.providerId);
     const isolatedMissionAllowed = !!user && this.isolatedMissionAllowed(user, provider, account);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly, isolatedMissionAllowed);
@@ -17694,7 +17766,7 @@ var Catalog = class {
     } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
       accessPolicy.reason = account.codexIncludedUsage.reason;
     }
-    if (provider.kind === "antigravity" && !account.accessPolicy) {
+    if (migrate && provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
       this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
@@ -17725,7 +17797,7 @@ var Catalog = class {
   assertAccessAvailable(account) {
     if (account.accessIssue) throw new AppError(isAccessQuarantined(account) ? 403 : 502, isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
   }
-  canUseAccount(user, account) {
+  canUseAccount(user, account, migrate = true) {
     if (account.removedAt) return false;
     const provider = this.store.get("provider", account.providerId);
     if (!provider || !this.sourceAllowed(provider)) return false;
@@ -17733,16 +17805,16 @@ var Catalog = class {
     if (provider.claudeSubscription)
       return account.ownerId === user.id && this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
     if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
-    const policy = this.accountAccess(account).accessPolicy;
+    const policy = this.accountAccess(account, void 0, migrate).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
-  accounts(user) {
+  accounts(user, migrate = true) {
     const accounts = this.store.all("account");
-    return accounts.filter((account) => this.canUseAccount(user, account)).map((account) => {
+    return accounts.filter((account) => this.canUseAccount(user, account, migrate)).map((account) => {
       const quota = this.effectiveQuota(account, accounts);
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
-      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user);
+      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user, migrate);
       const provider = this.store.require("provider", account.providerId);
       return {
         ...published,
@@ -17801,7 +17873,15 @@ var Catalog = class {
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
   }
   models(user) {
-    const accounts = new Set(this.accounts(user).map((a) => a.id));
+    return this.modelsFor(this.accounts(user));
+  }
+  /** Same authorization as the picker, without lazy migration on a status read. */
+  statusSelection(user) {
+    const accounts = this.accounts(user, false);
+    return { accounts, models: this.modelsFor(accounts) };
+  }
+  modelsFor(visible2) {
+    const accounts = new Set(visible2.map((a) => a.id));
     return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
   chatQuotaLimited(route, provider, account) {
@@ -18549,6 +18629,12 @@ function readableConversationProject(store, user, id2) {
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
   return String(row.project);
 }
+function readablePersonalChatIds(store, user, ids) {
+  if (!ids.size) return /* @__PURE__ */ new Set();
+  const rows = store.db.prepare(`SELECT c.id ${visible} AND c.owner=?
+        AND c.id IN (SELECT value FROM json_each(?))`).all(...args(store, user), user.id, JSON.stringify([...ids]));
+  return new Set(rows.map((row) => String(row.id)));
+}
 function readableConversation(store, user, id2) {
   const row = store.db.prepare(`SELECT c.data,${access3} ${visible} AND c.id=?`).get(...args(store, user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
@@ -18666,6 +18752,84 @@ function messagePage(store, user, id2, cursor) {
 }
 function legacyChats(store, user) {
   return store.db.prepare(`SELECT c.data,${access3} ${visible} ORDER BY c.rowid`).all(...args(store, user)).map((row) => projectConversation(JSON.parse(String(row.data)), user, row));
+}
+
+// src/chat-status.ts
+function chatStatus(catalog, usage2, user, engineStatus) {
+  const at = Date.now(), observedAt = new Date(at).toISOString();
+  const recentSince = new Date(at - 60 * 6e4).toISOString();
+  const visible2 = catalog.statusSelection(user);
+  const providers = new Map(catalog.store.all("provider").map((provider) => [provider.id, provider]));
+  const authorized = /* @__PURE__ */ new Map();
+  for (const account of visible2.accounts) {
+    const provider = providers.get(account.providerId);
+    if (!provider || !catalog.teamCanAccess(user, provider)) continue;
+    const age = at - Date.parse(account.quota?.observedAt ?? "");
+    authorized.set(account.id, {
+      id: account.id,
+      label: account.label,
+      providerId: provider.id,
+      providerLabel: provider.label,
+      kind: provider.kind,
+      tag: provider.tag,
+      local: inferenceOrigin(provider) === "local",
+      enabled: provider.enabled,
+      status: account.status,
+      sessionExpiresAt: account.sessionExpiresAt,
+      quota: account.quota,
+      quotaFresh: age >= 0 && age <= 3e5
+    });
+  }
+  const recent2 = usage2.recentByRoute(user.id, recentSince, observedAt);
+  const personal = usage2.recentByChat(user.id, recentSince, observedAt);
+  const chats = catalog.chatActivity.personalChats(user.id);
+  for (const { conversationId } of personal) chats.add(conversationId);
+  const readable = readablePersonalChatIds(catalog.store, user, chats);
+  for (const { routeId, conversationId, calls } of personal) {
+    const stats = recent2.get(routeId);
+    if (stats && readable.has(conversationId)) (stats.mineByChat ??= []).push({ conversationId, calls });
+  }
+  const loads = new Map(catalog.loadMonitor.snapshot(catalog.config.providers).map((load) => [load.providerId, load]));
+  const models = [];
+  const peers = /* @__PURE__ */ new Map();
+  for (const route of visible2.models) {
+    const account = authorized.get(route.accountId);
+    if (!account || route.providerId !== account.providerId || route.archived) continue;
+    const provider = providers.get(account.providerId);
+    const groups = routeResources(route, catalog.config, provider);
+    const load = loads.get(provider.id);
+    const model = {
+      id: route.id,
+      label: route.label,
+      model: route.model,
+      providerId: provider.id,
+      accountId: account.id,
+      enabled: account.enabled && route.enabled && route.discoveryStatus !== "missing",
+      resourceGroupIds: groups,
+      recent: recent2.get(route.id),
+      activity: catalog.chatActivity.summary(user.id, /* @__PURE__ */ new Set([route.id]), readable)
+    };
+    if (account.local) {
+      for (const group of groups) {
+        if (!peers.has(group)) peers.set(group, /* @__PURE__ */ new Set());
+        peers.get(group).add(route.id);
+      }
+      if (load) {
+        const residentModel = visible2.models.some((m) => !m.archived && authorized.has(m.accountId) && m.model === load.residentModel) ? load.residentModel : void 0;
+        model.load = { ...load, residentModel };
+      }
+      if (catalog.config.providers.some((item) => item.id === provider.id && item.activation))
+        model.ready = engineStatus(provider.id);
+    }
+    models.push(model);
+  }
+  for (const model of models) {
+    if (!authorized.get(model.accountId).local) continue;
+    const related = new Set(model.resourceGroupIds.flatMap((group) => [...peers.get(group)]));
+    related.delete(model.id);
+    if (related.size) model.sharedActivity = catalog.chatActivity.summary(user.id, related, readable);
+  }
+  return { observedAt, recentSince, accounts: [...authorized.values()], models };
 }
 
 // src/connections.ts
@@ -19317,6 +19481,35 @@ var DashboardUsage = class {
                    json_extract(data,'$.data.durationMs'),json_extract(data,'$.data.ttftMs'),
                    json_extract(data,'$.data.decodeTokensPerSecond'),json_extract(data,'$.data.prefillTokensPerSecond')
             FROM events WHERE json_extract(data,'$.type')='inference.completed'`);
+  }
+  /** Same indexed receipts as the dashboard, grouped before leaving SQLite.
+   * The caller projects these totals onto the actor's current routes only. */
+  recentByRoute(owner, since, through) {
+    const rows = this.db.prepare(`SELECT route, count(*) AS calls, count(*) FILTER (WHERE owner=?) AS mine,
+            max(created) AS lastAt, max(created) FILTER (WHERE owner=?) AS mineLastAt
+            FROM dashboard_calls WHERE created>=? AND created<=? GROUP BY route`).all(owner, owner, since, through);
+    return new Map(rows.map((row) => [String(row.route), {
+      mine: Number(row.mine),
+      others: Number(row.calls) - Number(row.mine),
+      lastAt: String(row.lastAt),
+      ...row.mineLastAt ? { mineLastAt: String(row.mineLastAt) } : {}
+    }]));
+  }
+  /** Match recent owned receipts with the indexed chat key, once per run.
+   * The covering index avoids parsing the full run or its tool outputs. */
+  recentByChat(owner, since, through) {
+    return this.db.prepare(`WITH calls AS MATERIALIZED (
+            SELECT run, project, json_extract(data,'$.data.routeId') AS route, count(*) AS n
+            FROM events INDEXED BY events_completed_created WHERE json_extract(data,'$.type')='inference.completed'
+              AND created>=? AND created<=? AND owner=? AND run IS NOT NULL GROUP BY run,project,route
+        ), links AS MATERIALIZED (
+            SELECT id, project, json_extract(data,'$.conversationId') AS chat
+            FROM entities INDEXED BY entities_project_thread_time
+            WHERE kind='run' AND project IN (SELECT project FROM calls) AND id IN (SELECT run FROM calls)
+        )
+        SELECT calls.route, links.chat, sum(calls.n) AS total FROM calls JOIN links
+          ON links.id=calls.run AND links.project=calls.project
+        WHERE links.chat IS NOT NULL GROUP BY calls.route,links.chat`).all(since, through, owner).map((row) => ({ routeId: String(row.route), conversationId: String(row.chat), calls: Number(row.total) }));
   }
   observations(filter, limit) {
     return this.db.prepare(`SELECT source,receipt,created,total_ms,ttft_ms,decode_tps,prefill_tps
@@ -21609,6 +21802,7 @@ function presentTask(store, user, run2, task) {
 }
 function presentRun(store, user, run2) {
   const projected = structuredClone(run2);
+  if (projected.spec) delete projected.spec.omittedAttachmentIds;
   for (const task of projected.tasks ?? []) {
     delete task.thinking;
     delete task.contextDependencies;
@@ -34609,6 +34803,7 @@ function sameDestination(left, right) {
   return !!a && !!b && a.kind === b.kind && a.targetId === b.targetId && a.serverId === b.serverId && a.path === b.path && a.machineIdentity === b.machineIdentity && a.directoryIdentity === b.directoryIdentity;
 }
 function automaticContextSourceAllowed(store, run2, sourceId, historyUploads) {
+  if (run2.spec?.omittedAttachmentIds?.includes(sourceId)) return false;
   const artifact = store.get("artifact", sourceId);
   if (!artifact) return true;
   if (artifact.projectId !== run2.projectId || artifact.ownerId !== run2.ownerId) return false;
@@ -34897,6 +35092,7 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
       if (isChat && localQueue) this.active.get(run2.id)?.extendChatDeadline?.();
       const result2 = await router.reserve({
         ...assigned ? plannedTaskRequirements(run2) : {},
+        activity: { kind: "chat", conversationId: run2.conversationId },
         user,
         projectId: run2.projectId,
         accessUse: interactive ? "interactive" : "orchestration",
@@ -37132,6 +37328,7 @@ var Orchestrator = class {
     const attachments = turnAttachments(this.store, user, conversation, input.attachmentIds ?? [], true);
     const rewrite = input.rewrite;
     let replaced;
+    let omittedAttachmentIds;
     if (rewrite) {
       assert(
         (conversation.historyRevision ?? 0) === rewrite.expectedHistoryRevision && conversation.messages.at(-1)?.id === rewrite.expectedLastMessageId,
@@ -37155,6 +37352,22 @@ var Orchestrator = class {
         "ACTIVE_RUN",
         "Concludi le attivit\xE0 aperte e riconcilia gli effetti incerti prima di modificare la conversazione."
       );
+      const referenced = new Set(conversation.messages.flatMap((message) => message.attachmentIds ?? []));
+      assert(
+        attachments.every((file) => chatAttachmentVisible(file, conversationId, referenced)),
+        409,
+        "ATTACHMENT_SCOPE",
+        "Scegli un allegato di questa chat o un documento del progetto."
+      );
+      const images = attachments.filter((file) => file.encoding === "base64" && file.mime.startsWith("image/"));
+      assert(
+        images.reduce((sum, file) => sum + file.bytes, 0) <= MAX_BINARY_ATTACHMENT_BYTES,
+        413,
+        "ATTACHMENT_IMAGE_SIZE",
+        "Le immagini del turno superano complessivamente 5 MiB. Riduci il numero o la dimensione delle immagini."
+      );
+      const previousOmissions = originalRun ? originalRun.spec?.omittedAttachmentIds : void 0;
+      omittedAttachmentIds = [.../* @__PURE__ */ new Set([...previousOmissions ?? [], ...original.attachmentIds ?? []])].filter((key3) => !input.attachmentIds?.includes(key3) && this.store.get("artifact", key3));
       replaced = conversation.messages.splice(index);
       conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
       if (index === 0 && conversation.automaticTitle === void 0 && conversation.title === legacyRequestTitle(original.text)) {
@@ -37418,6 +37631,7 @@ var Orchestrator = class {
       parentRunId: parentRun?.id,
       spec: {
         ...this.runSpec(project),
+        ...omittedAttachmentIds?.length && { omittedAttachmentIds },
         ...defaults ? { balancedTeam: {
           pools: ["coder", "researcher"].filter((role) => !!defaults.taskModelPool[role]),
           reviewer: !selectedProject.routes.reviewer
@@ -40608,6 +40822,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       preferredRouteId: remaining[0],
       strategy: preferences.strategy,
       waitForExternal: true,
+      activity: { kind: "gateway" },
       optimization: preferences.optimization,
       inputTokensEstimate: preferences.inputTokensEstimate,
       outputTokensEstimate: preferences.outputTokensEstimate,
@@ -46473,6 +46688,10 @@ var Application = class {
       return;
     }
     assert(!isGuest, 401, "UNAUTHORIZED", "Accedi con una chiave personale per modificare o accedere a queste risorse.");
+    if (pathname === "/api/chat-status" && method === "GET") {
+      json(res, 200, chatStatus(this.catalog, this.dashboardUsage, user, (id2) => this.engineStatus(id2)));
+      return;
+    }
     const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
     if (deliveryRead && method === "POST") {
       acknowledgeDelivery(this.store, user, deliveryRead[1], (await body(req)).digest);

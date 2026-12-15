@@ -570,12 +570,11 @@
     pre.dir = "ltr";
     row.append(bar, pre);
   }
-  function result(ui, row, output, truncated, waiting) {
+  function result(ui, row, output, waiting) {
     const en = ui.document.documentElement.lang === "en";
     if (output === void 0 && waiting) return;
     if (output) field(ui, row, "Output", output, true);
     else row.append(ui.el("small", "fine-print", output === void 0 ? en ? "Output unavailable" : "Output non comunicato" : en ? "No output" : "Nessun output"));
-    if (truncated) row.append(ui.el("small", "fine-print", en ? "Partial output" : "Output parziale"));
   }
   function terminalRow(receipt, ui, source, waiting = false) {
     const en = ui.document.documentElement.lang === "en";
@@ -590,7 +589,7 @@
     ].filter(Boolean).join(" \xB7 ");
     if (metadata) row.append(outcomeBox(ui, metadata, true));
     field(ui, row, en ? "Command" : "Comando", receipt.command, false);
-    result(ui, row, receipt.output, receipt.outputTruncated, waiting);
+    result(ui, row, receipt.output, waiting);
     return row;
   }
   function recordedOutput(name, proof, infrastructure) {
@@ -627,22 +626,18 @@
       const terminal = record.terminal;
       if (action.terminal && visibleToolText(action.terminal.command) !== visibleToolText(terminal.command)) return;
       let output = terminal.output === void 0 ? void 0 : visibleToolText(terminal.output);
-      let outputTruncated = terminal.outputTruncated;
       if (proof.title === "run_command" && output && proof.output && !storedPartial) {
         const stdout = visibleToolText(proof.output);
-        if (stdout.length > output.length && stdout.endsWith(output)) {
-          output = stdout;
-          outputTruncated = record.truncated !== false;
-        }
+        if (stdout.length > output.length && stdout.endsWith(output)) output = stdout;
       }
-      outputTruncated ||= !!(terminal.interruption || record.timedOut || record.cancelled || record.truncated || storedPartial);
-      return { terminal: { ...terminal, ...action.terminal, output, outputTruncated }, targetId: record.targetId, output, outputTruncated };
+      return { terminal: { ...terminal, ...action.terminal, output }, targetId: record.targetId, output };
     }
     if (action.terminal) return;
     const excerpt = recordedOutput(name, proof, !!records[0]?.infrastructure);
-    if (excerpt) return { ...excerpt, outputTruncated: excerpt.outputTruncated || storedPartial };
+    if (excerpt) return { output: excerpt.output };
   }
   var disclosures = /* @__PURE__ */ new WeakMap();
+  var outputSequence = 0;
   function preserveStepOutputs(previous, next) {
     const active = previous.ownerDocument.activeElement;
     let focus;
@@ -700,7 +695,7 @@
       const body = ui.el("div", "trace-tool-body");
       card.append(body);
       const outcome = actionOutcome(action, !!scope.liveStatus, en, info);
-      const render = (terminal, output, truncated = false, historical, source = "") => {
+      const render = (terminal, output, historical, source = "") => {
         body.replaceChildren();
         if (!listing && terminal?.command) {
           setPreview(terminal.command);
@@ -711,7 +706,7 @@
         if (listing && terminal) {
           if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
           field(ui, body, en ? "Call" : "Chiamata", listing, false);
-          result(ui, body, terminal.output, terminal.outputTruncated, waiting);
+          result(ui, body, terminal.output, waiting);
           return;
         }
         if (action.proposedCommand) {
@@ -724,14 +719,15 @@
           setPreview(call || action.title);
           field(ui, body, label2, call || action.title, false);
         }
-        if (output !== void 0) result(ui, body, output, truncated, waiting);
+        if (output !== void 0) result(ui, body, output, waiting);
         else if (action.detail && action.detail !== action.title) {
           field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
         } else if (state !== "denied" && (historical !== void 0 || !(action.evidenceId && scope.runId && ui.readEvidence))) {
-          result(ui, body, void 0, false, waiting);
+          result(ui, body, void 0, waiting);
         }
       };
-      render(action.terminal, action.output, action.outputTruncated);
+      const showPreview = () => render(action.terminal, action.output);
+      showPreview();
       const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
       if (!id || !read || !runId) return;
       const existing = action.terminal ? action.terminal.output : action.output;
@@ -742,23 +738,35 @@
         if (notice) body.append(notice);
         try {
           const proof = await read(id);
+          if (!card.isConnected) return;
           if (proof.id !== id || proof.runId !== runId || taskId !== void 0 && taskId !== proof.taskId) throw new Error();
           const next = recordedPreview(action, name, proof);
           if (action.terminal && !next?.terminal) return;
           const historical = historicalWorkspaceInvocation(action.title, proof) ?? "";
           const terminal = next?.terminal;
           const source = next?.targetId ? ui.targetName?.(next.targetId) : void 0;
-          const show = () => render(terminal, next?.output, next?.outputTruncated, historical, source);
-          if (existing === void 0) return show();
+          const showFull = () => render(terminal, next?.output, historical, source);
+          if (existing === void 0) return showFull();
           const visible = visibleToolText(existing);
           const longer = next?.output;
           if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal || !(terminal ? longer.endsWith(visible) : longer.startsWith(visible))) return;
-          const expand = ui.button(en ? "Show recorded output" : "Mostra output registrato", () => {
-            const focused = ui.document.activeElement === expand;
-            show();
-            if (focused) (body.querySelector(".trace-copy-output") ?? header).focus({ preventScroll: true });
-          }, { className: "trace-load button small subtle" });
-          body.append(expand);
+          const extra = terminal ? longer.slice(0, longer.length - visible.length) : longer.slice(visible.length);
+          if (!extra.trim()) return;
+          body.id = "trace-output-" + ++outputSequence;
+          const more = en ? "Show full output" : "Mostra output completo";
+          const less = en ? "Hide full output" : "Nascondi output completo";
+          const toggle = ui.el("button", "trace-load button small subtle", more);
+          toggle.type = "button";
+          toggle.setAttribute("aria-controls", body.id);
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.addEventListener("click", () => {
+            const expand = toggle.getAttribute("aria-expanded") === "false";
+            if (expand) showFull();
+            else showPreview();
+            toggle.textContent = expand ? less : more;
+            toggle.setAttribute("aria-expanded", String(expand));
+          });
+          card.append(toggle);
         } catch {
           if (existing === void 0) {
             const retry = ui.button(en ? "Receipt unavailable \xB7 Retry" : "Ricevuta non disponibile \xB7 Riprova", () => {
@@ -774,7 +782,7 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, action]), mount });
+    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, !!ui.readEvidence, !!ui.copyText, action]), mount });
     card.addEventListener("toggle", () => {
       if (card.open) mount();
     });
@@ -3172,6 +3180,7 @@
       title: (en ? "Download " : "Scarica ") + name
     });
     caption.append(title, download);
+    if ("file" in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
     card.append(open, caption);
     function state(value) {
       card.dataset.state = value;
@@ -5211,6 +5220,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     select.prepend(button);
   }
 
+  // src/shared/inference-sources.ts
+  function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+    if (includedUsageOnly && provider.kind === "claude-cli") return false;
+    if (includedUsageOnly) cliAndLocalOnly = true;
+    if (!cliAndLocalOnly) return true;
+    if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+    if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+    if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+    if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+    const url = URL.parse(provider.baseUrl);
+    if (!url || !["http:", "https:"].includes(url.protocol)) return false;
+    const host = url.hostname.toLowerCase();
+    return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+  }
+  function localInferenceSource(provider) {
+    return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
+  }
+
   // src/shared/model-identity.ts
   function localModel(provider) {
     return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
@@ -5219,6 +5246,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!provider) return "endpoint";
     if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
     if (localModel(provider)) return "local";
+    if (!provider.tag && provider.kind === "openai-compatible" && localInferenceSource({ ...provider, tag: "local" })) return "local";
     if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
     return "endpoint";
   }
@@ -6485,24 +6513,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
   }
 
-  // src/shared/inference-sources.ts
-  function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
-    if (includedUsageOnly && provider.kind === "claude-cli") return false;
-    if (includedUsageOnly) cliAndLocalOnly = true;
-    if (!cliAndLocalOnly) return true;
-    if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
-    if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
-    if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
-    if (provider.tag !== "local" && provider.tag !== "cluster") return false;
-    const url = URL.parse(provider.baseUrl);
-    if (!url || !["http:", "https:"].includes(url.protocol)) return false;
-    const host = url.hostname.toLowerCase();
-    return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
-  }
-  function localInferenceSource(provider) {
-    return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
-  }
-
   // src/shared/team-models.ts
   var claudeSubscriptionModels = [
     { id: "opus", familyLabel: "Claude Opus", version: "5.5" },
@@ -6872,11 +6882,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Leggere il credito prenotato", "Read reserved quota"),
       destination: "connections",
       action: c("Apri Account e connessioni", "Open Accounts and connections"),
-      keywords: "ledger quota prenotazioni riserve credito reserved dispatched available balance cooldown",
+      keywords: "/status code provider attivit\xE0 queue status ledger quota prenotazioni riserve credito reserved dispatched available balance cooldown",
       image: "quota",
       caption: c("Scegli il modello nel selettore indicato. Quando il provider espone contatori confrontabili, la scheda account mostra anche i crediti impegnati.", "Use the highlighted model selector. When the provider supplies comparable counters, the account card also shows committed credit."),
       summary: c("Due task possono scegliere lo stesso modello. Il coordinator prenota il credito disponibile prima di inviare ciascuna richiesta.", "Two tasks can choose the same model. The coordinator reserves available credit before dispatching each request."),
       steps: [
+        c("In chat apri /status per vedere il residuo e il rinnovo di ciascuna finestra comunicata, per esempio cinque ore o una settimana. Controlla l\u2019orario del dato. Le chiamate dell\u2019ultima ora misurano il lavoro svolto su YED1Z e non indicano il saldo del provider.", "In a chat, open /status to see the balance and renewal time for each reported window, such as five hours or a week. Check the sample time. Calls in the last hour measure activity in YED1Z and do not indicate your provider balance."),
         c("In Account e connessioni apri \xABQuote e priorit\xE0\xBB e seleziona il modello. Individua la scheda del provider e dell\u2019account che vuoi controllare.", "Open \u201CQuotas and priorities\u201D in Accounts and connections and select the model. Find the card for the provider and account you want to inspect."),
         c("Leggi una riga per volta. Richieste, Token e Token del progetto hanno contatori distinti. \xABOsservati\xBB riporta il saldo del provider con data ed eventuale reset. \xABPrenotati\xBB copre i tentativi ammessi in attesa di invio. \xABInviati\xBB mostra il credito gi\xE0 impegnato dagli invii che il coordinator deve ancora considerare.", "Read one row at a time. Requests, Tokens and Project tokens have separate counters. \u201CObserved\u201D is the provider balance with its timestamp and reset time when available. \u201CReserved\u201D covers admitted attempts awaiting dispatch. \u201CDispatched\u201D shows credit the coordinator still needs to account for from requests already sent."),
         c("Confronta \xABDisponibili\xBB prima di avviare un altro task. Esempio con un saldo osservato di 1 richiesta e 1 prenotazione: restano 0 richieste disponibili. Una cancellazione prima dell\u2019invio libera la prenotazione. Dopo l\u2019invio contano le osservazioni del provider e la riconciliazione del consumo.", "Check \u201Cavailable\u201D before starting another task. With an observed balance of 1 request and 1 reservation, 0 requests are available. Cancelling before dispatch releases the reservation. After dispatch, the ledger uses provider observations and usage reconciliation.")
@@ -7050,6 +7061,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
+        c("Digita /status e premi Invio per consultare le quote, le chat in corso e le code. Scegli Cloud o Locali. I nomi sono visibili solo per le tue chat. Il pannello si aggiorna ogni cinque secondi finch\xE9 \xE8 visibile.", "Type /status and press Enter to inspect quotas, active chats and queues. Choose Cloud or Local. Only your own chats show names. The panel refreshes every five seconds while visible."),
+        c("Apri la matita su un tuo messaggio. Puoi togliere allegati o aggiungerne con la graffetta, anche lasciando il testo invariato. \xABSalva e reinvia\xBB sostituisce la parte successiva della conversazione. Le operazioni gi\xE0 eseguite restano valide.", "Use the pencil on your message. Remove attachments or add them with the paperclip, even with no change to the text. \u201CSave and resend\u201D replaces the rest of the conversation. Completed actions remain in effect."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
         c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
@@ -7141,7 +7154,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "mailbox discussione messaggi agente orchestratore sottotask delega parent branch steering ack",
       summary: c("Il dettaglio del task collega incarico, strumenti, discussione, diff e prove. I sottotask condividono budget e limiti della missione.", "Task details connect assignments, tools, discussion, diffs and evidence. Subtasks share the mission budget and limits."),
       steps: [
-        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Copia separatamente il comando o il risultato. \xABMostra output registrato\xBB compare solo se la ricevuta contiene altro testo. \xABOutput parziale\xBB scompare quando vedi il risultato completo. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. Copy the command or result separately. \u201CShow recorded output\u201D appears only if the receipt contains more text. \u201CPartial output\u201D disappears when you see the full result. Numbered columns show line positions before and after the edit."),
+        c("Apri Passaggi sopra la risposta e scegli una riga. Prima dell\u2019approvazione vedi il comando proposto. La ricevuta del terminale mostra il comando eseguito, la cartella, il codice di uscita e l\u2019output disponibili. I puntini tra i parametri indicano dati omessi o mancanti. Se la ricevuta contiene altro testo, scegli \xABMostra output completo\xBB per leggerlo e \xABNascondi output completo\xBB per tornare all\u2019estratto. Puoi copiare separatamente il comando e la versione visibile del risultato. Nei diff le colonne numerate mostrano le righe prima e dopo la modifica.", "Open Steps above a reply and select a row. Before approval you see the proposed command. The terminal receipt shows the executed command, folder, exit code and output when available. An ellipsis in a call indicates missing or omitted parameters. If the receipt contains more text, choose \u201CShow full output\u201D to read it and \u201CHide full output\u201D to return to the preview. You can copy the command and the visible version of the result separately. Numbered columns show line positions before and after the edit."),
         c("Seleziona la missione e apri un task. Usa \u201CDiscussione\u201D per leggere i messaggi conservati dal coordinator; controlla mittente, momento e riferimenti.", "Select a mission and open a task. Use \u201CDiscussion\u201D to read messages retained by the coordinator; inspect sender, time and references."),
         c("Se hai il permesso di guidare la missione, invia un chiarimento dal pannello. Un messaggio inviato non prova che l\u2019agente l\u2019abbia gi\xE0 letto: verifica la ricezione e il successivo lavoro osservato.", "If you may guide the mission, send a clarification from the panel. Sending a message does not prove that the agent has read it: check acknowledgement and subsequent observed work."),
         c("Un ruolo autorizzato pu\xF2 proporre sottotask entro profondit\xE0 e budget. Segui il ramo e le dipendenze; interrompere un ramo non deve cancellare il lavoro indipendente dei fratelli.", "An authorized role can propose subtasks within depth and budget limits. Follow its branch and dependencies; stopping a branch should preserve independent sibling work."),
@@ -14947,6 +14960,261 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/chat/status-dialog.ts
+  var activityPresent = (a) => !!a && !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
+  function showChatStatus(dialog, body, api, context) {
+    const doc = body.ownerDocument;
+    const win = doc.defaultView;
+    const t = (it2, en) => context.language === "it" ? it2 : en;
+    const fmt = new Intl.NumberFormat(context.language, { maximumFractionDigits: 1 });
+    const date = new Intl.DateTimeFormat(context.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const time = new Intl.DateTimeFormat(context.language, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const when = (at2) => Number.isFinite(Date.parse(at2)) ? date.format(Date.parse(at2)) : t("ora ignota", "time unknown");
+    function el(tag, cls = "", text) {
+      const node = doc.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== void 0) node.textContent = text;
+      return node;
+    }
+    const note = (text) => el("div", "status-note", text);
+    const badge = (text, tone = "") => el("span", "status-tag " + tone, text);
+    const toolbar = el("div", "status-toolbar");
+    const stamp = el("span", "status-stamp", t("Caricamento\u2026", "Loading\u2026"));
+    const refresh = el("button", "icon-button status-refresh");
+    refresh.type = "button";
+    refresh.title = t("Aggiorna stato", "Refresh status");
+    refresh.setAttribute("aria-label", refresh.title);
+    refresh.append(createIcon(doc, "refresh"));
+    toolbar.append(stamp, refresh);
+    const filters = el("div", "status-filters");
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", t("Filtra per origine", "Filter by source"));
+    dialog.querySelector(".dialog-header").append(toolbar, filters);
+    const error = el("div", "status-error");
+    error.setAttribute("role", "alert");
+    const list = el("div", "status-list");
+    body.append(error, list);
+    let snapshot;
+    let filter = "all";
+    const tabs = [["all", t("Tutti", "All")], ["cloud", "Cloud"], ["local", t("Locali", "Local")]];
+    for (const [value, name] of tabs) {
+      const tab = el("button", "", name);
+      tab.type = "button";
+      tab.setAttribute("aria-pressed", String(filter === value));
+      tab.addEventListener("click", () => {
+        filter = value;
+        for (const row of filters.children) row.setAttribute("aria-pressed", String(row === tab));
+        if (snapshot) render(snapshot);
+        body.scrollTop = 0;
+      });
+      filters.append(tab);
+    }
+    function quotas(account, now) {
+      const q2 = account.quota;
+      const block = el("div", "status-quotas");
+      const grid = el("div", "status-windows");
+      const pending2 = t("In attesa di nuovi dati", "Awaiting new data");
+      const remaining = t("residuo", "left");
+      const reset = (at2) => t("Rinnovo ", "Resets ") + when(at2);
+      const stale = (at2) => !Number.isFinite(Date.parse(at2)) || Date.parse(at2) > now || now - Date.parse(at2) > 3e5;
+      function windowCard(label2, value, until, seen, percent) {
+        const row = el("div", "status-window");
+        const expired = !!until && !(Date.parse(until) > now);
+        const old = !!seen && stale(seen);
+        const heading = el("div", "status-row");
+        heading.append(el("span", "", label2));
+        if (!expired) heading.append(el("strong", "", value));
+        row.append(heading);
+        if (!expired && percent !== void 0) {
+          const bar = el("progress");
+          bar.setAttribute("aria-label", label2 + " \xB7 " + remaining);
+          bar.max = 100;
+          bar.value = percent;
+          if (old) bar.className = "old";
+          else if (percent <= 10) bar.className = "low";
+          row.append(bar);
+        }
+        if (expired) row.append(note(pending2));
+        else {
+          if (until) row.append(note(reset(until)));
+          if (old && seen) row.append(note(t("Ultimo dato ", "Last reported ") + when(seen)));
+        }
+        grid.append(row);
+      }
+      for (const w2 of q2?.windows ?? []) {
+        const used = w2.usedPercent;
+        const left = typeof used === "number" && used >= 0 && used <= 100 ? 100 - used : void 0;
+        const value = left === void 0 ? t("Quota ignota", "Unknown quota") : (left > 0 && left < 0.1 ? "<" + fmt.format(0.1) : fmt.format(left)) + "% " + remaining;
+        let label2 = quotaWindowLabel(w2, context.language);
+        const minutes = w2.windowMinutes;
+        if (minutes && minutes > 0 && minutes !== 300 && minutes !== 10080) {
+          const period = minutes % 60 === 0 ? fmt.format(minutes / 60) + " h" : fmt.format(minutes) + " min";
+          if (!label2.includes(period)) label2 += " \xB7 " + period;
+        }
+        windowCard(label2, value, w2.resetAt, w2.observedAt ?? q2.observedAt, left);
+      }
+      if (q2) {
+        for (const [label2, value, until] of [
+          [t("Richieste residue", "Requests left"), q2.remainingRequests, q2.requestResetAt],
+          [t("Token residui", "Tokens left"), q2.remainingTokens, q2.tokenResetAt],
+          [t("Token progetto residui", "Project tokens left"), q2.remainingProjectTokens, q2.projectTokenResetAt]
+        ]) {
+          if (value !== void 0) windowCard(label2, fmt.format(value), until ?? q2.resetAt, q2.observedAt);
+        }
+      }
+      if (grid.childElementCount) block.append(grid);
+      else if (!account.local) block.append(note(t("Quota non comunicata dal provider", "Quota not reported by the provider")));
+      if (q2?.cooldownUntil && Date.parse(q2.cooldownUntil) > now)
+        block.append(note(t("Nuovo tentativo dal ", "Retry from ") + when(q2.cooldownUntil)));
+      if (q2?.observedAt && grid.childElementCount && account.quotaFresh)
+        block.append(note(t("Quota rilevata alle ", "Quota observed at ") + time.format(Date.parse(q2.observedAt))));
+      return block;
+    }
+    const chatName = (id) => id === context.conversationId ? t("Questa chat", "This chat") : context.chatTitle?.(id) || t("Un\u2019altra tua chat", "Another of your chats");
+    function activity(a, shared = false) {
+      const block = el("div", "status-activity");
+      if (shared) block.append(el("strong", "", t("Altri modelli sulla stessa risorsa", "Other models on the same resource")));
+      function line(queued) {
+        const mine = queued ? a.mineQueued : a.mine;
+        const other = queued ? Math.max(0, a.queued - a.mineQueued.length) : a.others;
+        const gateway = queued ? a.gatewayQueued : a.gateway;
+        if (!mine.length && !other && !gateway) return;
+        const row = el("div", "status-traffic");
+        row.append(el("strong", "", queued ? t("In coda", "Queued") : t("In corso", "Active")));
+        const detail = el("div");
+        for (const id of mine) {
+          const here = id === context.conversationId;
+          const position = queued && a.positions.find((p) => p.conversationId === id)?.position;
+          detail.append(el("div", here ? "status-here" : "", chatName(id) + (position ? t(" \xB7 posizione ", " \xB7 position ") + position : "")));
+        }
+        if (other) detail.append(el("div", "", t("Chat di altri utenti", "Other users\u2019 chats") + " \xB7 " + other));
+        if (gateway) detail.append(el("div", "", "API \xB7 " + gateway));
+        row.append(detail);
+        block.append(row);
+      }
+      line(false);
+      line(true);
+      return block;
+    }
+    function modelRow(model, account) {
+      const row = el("div", "status-model");
+      const heading = el("div", "status-row");
+      heading.append(el("strong", "", model.label || model.model));
+      const a = model.activity;
+      const load = model.load;
+      if (!model.enabled || !account.enabled) heading.append(badge(t("Disattivato", "Disabled")));
+      else if (activityPresent(a)) {
+        if (a.mine.length || a.others || a.gateway) heading.append(badge(t("In uso", "In use"), "live"));
+        if (a.queued || a.gatewayQueued) heading.append(badge(t("In coda", "Queued"), "wait"));
+      } else if (model.ready === "standby") heading.append(badge("Standby"));
+      else if (activityPresent(model.sharedActivity)) heading.append(badge(t("Risorsa condivisa", "Shared resource"), "wait"));
+      else if (load?.status === "busy") heading.append(badge(t("Motore occupato", "Engine busy"), "wait"));
+      else if (account.local && model.ready === "ready") heading.append(badge(t("Pronto", "Ready"), "live"));
+      else if (account.local && !model.ready && load?.status === "available") heading.append(badge(t("Motore disponibile", "Engine available"), "live"));
+      else if (account.local) heading.append(badge(t("Stato ignoto", "Status unknown")));
+      row.append(heading);
+      if (activityPresent(a)) row.append(activity(a));
+      if (model.sharedActivity && activityPresent(model.sharedActivity)) row.append(activity(model.sharedActivity, true));
+      if (model.recent) {
+        const { mine, others, lastAt, mineByChat } = model.recent;
+        row.append(note(t("Ultima ora", "Last hour") + " \xB7 " + t("Tue chiamate ", "Your calls ") + fmt.format(mine) + " \xB7 " + t("Altri utenti ", "Others ") + fmt.format(others) + " \xB7 " + t("Ultima ", "Last ") + time.format(Date.parse(lastAt))));
+        if (mineByChat?.length) {
+          const calls = el("div", "status-history");
+          for (const { conversationId, calls: count2 } of mineByChat) {
+            const item = note(chatName(conversationId));
+            item.append(el("span", "", fmt.format(count2)));
+            calls.append(item);
+          }
+          row.append(calls);
+        }
+      }
+      return row;
+    }
+    function card(account, models, now) {
+      const section = el("section", "status-account");
+      const header = el("div", "status-account-head");
+      const title = el("h3");
+      title.append(createIcon(doc, account.local ? "chip" : "cloud"), el("span", "", account.providerLabel));
+      if (account.label && account.label !== account.providerLabel) title.append(el("span", "status-account-name", account.label));
+      header.append(title);
+      if (!account.enabled) header.append(badge(t("Disattivato", "Disabled")));
+      else if (account.status === "error") header.append(badge(t("Verifica accesso", "Check access"), "wait"));
+      else if (account.status === "cooldown") header.append(badge(t("In attesa", "Waiting"), "wait"));
+      else if (account.status === "unknown" && !account.local) header.append(badge(t("Accesso da verificare", "Access unverified")));
+      else if (!account.local) header.append(badge(t("Collegato", "Connected"), "live"));
+      section.append(header);
+      const quota = quotas(account, now);
+      if (quota.childElementCount) section.append(quota);
+      const visible = models.filter((m) => account.local || m.recent || activityPresent(m.activity));
+      for (const model of visible) section.append(modelRow(model, account));
+      if (account.enabled && !models.some((m) => activityPresent(m.activity)))
+        section.append(note(t("Nessuna attivit\xE0 in corso o in coda su YED1Z", "No active or queued work in YED1Z")));
+      const load = models.find((model) => !!model.load)?.load;
+      if (load && (load.status === "available" || load.status === "busy")) {
+        const data = [t("Motore", "Engine")];
+        if (load.activeRequests !== void 0) data.push(t("In esecuzione ", "Running ") + load.activeRequests + (load.capacity ? "/" + load.capacity : ""));
+        if (load.queuedRequests !== void 0) data.push(t("In coda ", "Queued ") + load.queuedRequests);
+        if (load.uncertainRequests) data.push(t("Da verificare ", "Unconfirmed ") + load.uncertainRequests);
+        if (data.length > 1) section.append(el("div", "status-engine", data.join(" \xB7 ")));
+      }
+      return section;
+    }
+    function render(data) {
+      const now = Date.parse(data.observedAt);
+      const selected = data.models.find((m) => m.id === context.modelId)?.accountId;
+      const accounts = data.accounts.filter((a) => filter === "all" || a.local === (filter === "local"));
+      accounts.sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
+      const cards = accounts.map((a) => card(a, data.models.filter((m) => m.accountId === a.id), now));
+      if (!cards.length) cards.push(note(t("Nessun provider disponibile in questa sezione.", "No providers available in this section.")));
+      if (cards.length !== list.children.length) list.replaceChildren(...cards);
+      else cards.forEach((card2, i) => {
+        const prev = list.children[i];
+        if (!card2.isEqualNode(prev)) prev.replaceWith(card2);
+      });
+    }
+    let pending = false;
+    let timer;
+    const alive = () => dialog.open && dialog.isConnected && context.current();
+    const schedule = () => {
+      win.clearTimeout(timer);
+      if (alive() && !doc.hidden) timer = win.setTimeout(update, 5e3);
+    };
+    async function update() {
+      if (!alive() || pending) return;
+      pending = true;
+      refresh.setAttribute("aria-disabled", "true");
+      try {
+        const data = await api.request("GET", "/api/chat-status");
+        if (!alive()) return;
+        render(data);
+        snapshot = data;
+        stamp.textContent = t("Aggiornato alle ", "Updated at ") + time.format(Date.parse(data.observedAt));
+        error.textContent = "";
+      } catch {
+        if (!alive()) return;
+        snapshot = void 0;
+        list.replaceChildren();
+        stamp.textContent = t("Dati non disponibili", "Data unavailable");
+        error.textContent = t("Impossibile leggere lo stato. Riprovo tra 5 secondi.", "Cannot read model status. Retrying in 5 seconds.");
+      } finally {
+        pending = false;
+        refresh.removeAttribute("aria-disabled");
+        schedule();
+      }
+    }
+    const visibility = () => {
+      if (doc.hidden) win.clearTimeout(timer);
+      else void update();
+    };
+    refresh.addEventListener("click", update);
+    doc.addEventListener("visibilitychange", visibility);
+    dialog.addEventListener("close", () => {
+      win.clearTimeout(timer);
+      doc.removeEventListener("visibilitychange", visibility);
+    }, { once: true });
+    void update();
+  }
+
   // web/agents/task-browser.ts
   var TASK_PAGE_SIZE = 24;
   function taskState(task) {
@@ -15988,6 +16256,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     taskTab = "output";
     selectedAttachments = [];
     requestedSelection;
+    attachmentEdit;
     events = [];
     taskProgress = /* @__PURE__ */ new Map();
     telemetryHistory = /* @__PURE__ */ new Map();
@@ -16109,6 +16378,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.t = translator(this.document);
       this.gitIdentity = new GitIdentityControl(root, api);
       this.disposers.push(() => this.gitIdentity.update(void 0));
+      this.disposers.push(() => this.root.querySelector(".chat-status-dialog[open]")?.close());
       if (api.onGitHubSessionChange) this.disposers.push(api.onGitHubSessionChange(() => this.gitIdentity.checkSession()));
       this.messageHistory = new MessageHistory(api, {
         current: (id) => this.data?.conversations.find((chat) => chat.id === id),
@@ -16215,18 +16485,31 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
+        let edit = this.attachmentEdit;
         if (selection.requestId !== void 0) {
           const request = this.requestedSelection;
           if (!request || request.id !== selection.requestId) return;
           this.requestedSelection = void 0;
           if (request.epoch !== this.identityEpoch || request.key !== this.routingKey) return;
+          edit = request.edit;
+          if (edit) {
+            edit.busy = false;
+            edit.render();
+          }
         }
         if (this.choosingHome) {
           this.toast(this.t("Scegli un server e una conversazione."), true);
           return;
         }
         if (this.readingSharedChat) return;
-        void this.uploadAttachment(selection.name, selection.content, this.uploadScope("chat"));
+        if (edit && (!edit.current() || edit.busy)) return;
+        if (!selection.name || !selection.content) {
+          const warning = this.english ? "Select some text in a trusted VS Code editor first." : "Seleziona prima del testo in un editor attendibile di VS Code.";
+          if (edit) edit.problem(warning);
+          else this.toast(warning, true);
+          return;
+        }
+        void this.withAttachmentUpload(edit, () => this.uploadAttachment(selection.name, selection.content, this.uploadScope("chat", edit)));
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
@@ -19661,31 +19944,74 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       save.type = "submit";
       const actions = this.el("div", "dialog-actions");
       actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
-      const validText = () => !!text.value.trim() && text.value !== message.text;
-      const classifyEdit = () => {
-        const attachmentCount = message.attachmentIds?.filter((id) => this.data?.artifacts.some((artifact) => artifact.id === id)).length;
-        return this.classifyComposerText(text.value, attachmentCount ?? 0, chat.messages.slice(0, chat.messages.indexOf(message)));
+      const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id && this.projectId === chat.projectId && this.conversation?.ownerId === this.data?.user.id && this.canWrite;
+      const originalIds = message.attachmentIds ?? [];
+      const files = this.draftAttachments(originalIds);
+      const fileInput = this.q("#file-input").cloneNode();
+      fileInput.removeAttribute("id");
+      dialog.dataset.managedConversation = chat.id;
+      const attachments = this.el("div", "rewrite-attachments");
+      const attach = this.button(
+        this.t("Allega file"),
+        () => this.attachmentDialog("chat", edit),
+        { className: "button subtle full rewrite-attach", icon: "paperclip" }
+      );
+      attach.setAttribute("aria-haspopup", "dialog");
+      const progress = this.el("p", "fine-print");
+      progress.setAttribute("role", "status");
+      const changed = () => text.value !== message.text || files.length !== originalIds.length || files.some((file, index) => file.id !== originalIds[index]);
+      const edit = {
+        dialog,
+        files,
+        fileInput,
+        busy: false,
+        current: () => dialog.open && stillViewing() && this.attachmentEdit === edit && !this.sending,
+        problem: (message2) => {
+          error.hidden = !message2;
+          error.textContent = message2;
+          error.setAttribute("role", "alert");
+        },
+        render: () => {
+          if (!dialog.open) return;
+          this.editAttachmentList(attachments, message, edit);
+          progress.hidden = !edit.busy;
+          progress.textContent = edit.busy ? this.english ? "Adding files\u2026" : "Aggiunta file in corso\u2026" : "";
+          syncSubmit();
+        }
       };
+      this.attachmentEdit = edit;
+      dialog.addEventListener("close", () => {
+        if (this.attachmentEdit === edit) this.attachmentEdit = void 0;
+        if (this.requestedSelection?.edit === edit) this.requestedSelection = void 0;
+        fileInput.onchange = null;
+      }, { once: true });
       const syncSubmit = () => {
-        save.disabled = !validText() || this.sending;
+        save.disabled = !text.value.trim() || !changed() || edit.busy || this.sending;
+        attach.disabled = edit.busy || this.sending;
       };
       text.addEventListener("input", syncSubmit);
-      form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), error, actions);
+      form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), attachments, attach, fileInput, progress, error, actions);
       body.append(form);
-      syncSubmit();
+      edit.render();
       text.focus();
-      const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id && this.projectId === chat.projectId;
+      if (files.length < originalIds.length) edit.problem(this.t("File non pi\xF9 disponibile"));
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (!validText() || this.sending || !stillViewing()) return;
+        if (!text.value.trim() || !changed() || edit.busy || !edit.current()) return;
         void this.formAction(save, error, async () => {
-          const { intent, mode } = classifyEdit();
+          const attachmentIds = files.map((file) => file.id);
+          if (attachmentIds.length > 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+          if (this.draftAttachments(attachmentIds).length !== files.length) throw new Error(this.t("File non pi\xF9 disponibile"));
+          if (files.filter((file) => file.mime.startsWith("image/")).reduce((sum, file) => sum + file.bytes, 0) > MAX_BINARY_ATTACHMENT_BYTES)
+            throw new Error(this.english ? "The combined image size exceeds 5 MiB." : "Le immagini del turno superano complessivamente 5 MiB.");
+          const { intent, mode } = this.classifyComposerText(text.value, files.length, chat.messages.slice(0, chat.messages.indexOf(message)));
           if (this.openChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
-          const blocker = this.composerBlocker(intent, false, text.value);
+          const blocker = this.composerBlocker(intent, false, text.value, true);
           if (blocker) throw new Error(blocker.text);
           const approval = this.currentApproval;
           text.readOnly = true;
           this.sending = true;
+          syncSubmit();
           this.updateComposer();
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
@@ -19696,6 +20022,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               mode,
               ...workspaceIsolation ? { workspaceIsolation } : {},
               messageId,
+              attachmentIds,
               expectedHistoryRevision: chat.historyRevision ?? 0,
               expectedLastMessageId: last.id
             });
@@ -19719,6 +20046,39 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         }).finally(syncSubmit);
       });
+    }
+    editAttachmentList(container, message, edit) {
+      const { files } = edit;
+      const removeAttachment = (file) => this.button("", () => {
+        const index = files.findIndex((item) => item.id === file.id);
+        if (!edit.current() || index < 0) return;
+        files.splice(index, 1);
+        edit.problem("");
+        edit.render();
+        edit.dialog.querySelector(".rewrite-attach")?.focus();
+      }, { className: "icon-button rewrite-remove", icon: "close", title: this.english ? "Remove " + file.name : "Rimuovi " + file.name });
+      const images = messageImages({ ...message, attachmentIds: files.map((file) => file.id) }, {
+        ...this.viewControls(),
+        artifacts: files,
+        removeAttachment,
+        readArtifact: (id) => this.api.request("GET", "/api/artifacts/" + encodeURIComponent(id)),
+        downloadArtifact: this.downloadArtifact.bind(this)
+      });
+      const chips = this.el("div", "attachments-preview");
+      for (const file of files) {
+        if (images.has(file.id)) continue;
+        const chip = this.el("span", "attachment-chip");
+        chip.append(this.button(file.name, () => this.openArtifact(file.id), {
+          className: "text-button truncate",
+          icon: file.encoding === "base64" ? "download" : "file",
+          title: file.name
+        }), removeAttachment(file));
+        chips.append(chip);
+      }
+      const gallery = images.gallery();
+      if (gallery) preserveMessageImages(container, gallery);
+      container.replaceChildren(...gallery ? [gallery] : [], ...chips.childElementCount ? [chips] : []);
+      container.hidden = !files.length;
     }
     recoverChatRequest(original, run) {
       const input = this.q("#message-input");
@@ -19773,10 +20133,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const commands = [
         { name: "model", label: this.t("Scegli un modello"), open: () => this.q("#model-picker").click() },
         { name: "context", label: this.english ? "View conversation context" : "Vedi il contesto della conversazione", open: () => this.composerContextDialog() },
+        { name: "status", label: this.english ? "Model activity, quotas and queues" : "Attivit\xE0, quote e code dei modelli", open: () => {
+          const epoch = this.identityEpoch;
+          const { dialog, body } = this.modal(this.english ? "Model status" : "Stato dei modelli", "", "chat-status-dialog");
+          showChatStatus(dialog, body, this.api, {
+            language: this.english ? "en" : "it",
+            conversationId: this.conversationId,
+            modelId: this.openChat?.routeId || this.routeId,
+            chatTitle: (id) => this.data?.conversations.find((c2) => c2.id === id && c2.ownerId === this.data?.user.id)?.title,
+            current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite
+          });
+        } },
         { name: "journey", label: this.t("Percorso di lavoro"), open: () => this.goToView("journey") }
       ];
       if (this.canConfigureNextMission) commands.splice(
-        2,
+        3,
         0,
         { name: "permissions", label: this.t("Autonomia e limiti"), open: () => this.autonomyDialog() }
       );
@@ -20031,7 +20402,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return policy.accountSelection === "same-model" ? providerModelIdentity(route, provider, this.data?.resourceGroups) === providerModelIdentity(reviewer, source, this.data?.resourceGroups) : policy.fallbackRouteIds.includes(route.id);
       });
     }
-    composerBlocker(intent, guide, text = this.q("#message-input").value) {
+    composerBlocker(intent, guide, text = this.q("#message-input").value, editing = false) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
@@ -20060,7 +20431,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const workspace = this.chatWorkspace();
       if (workspace?.blocked) return { text: workspace.notice, label: "" };
       const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
-      if (text.trim() && current && draft?.expectedWorkspace && draft.expectedWorkspace !== current) {
+      if (!editing && text.trim() && current && draft?.expectedWorkspace && draft.expectedWorkspace !== current) {
         return {
           text: draft.expectedWorkspace === "unverified" ? this.english ? "This draft has no recorded workspace. Check the server and folder above." : "Questa bozza non ha un workspace registrato. Controlla server e cartella nella testata." : this.english ? "The workspace changed after you started this draft. Check the server and folder above." : "Il workspace \xE8 cambiato dopo la creazione della bozza. Controlla server e cartella nella testata.",
           label: this.english ? "Use the displayed workspace" : "Usa il workspace mostrato",
@@ -26503,6 +26874,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const key = `${this.projectId}/${this.conversationId || "new"}`, draft = this.drafts.get(key);
       const picker = this.root.querySelector(".attachment-dialog[open][data-draft-key]");
       if (picker && picker.dataset.draftKey !== key) picker.close();
+      if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
       if (this.requestedSelection?.key !== key) this.requestedSelection = void 0;
       this.q("#message-input").value = draft?.text ?? "";
       this.selectedAttachments = this.draftAttachments(draft?.attachmentIds);
@@ -26562,11 +26934,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }), { className: "button primary full", icon: "rocket", disabled: !this.operator || !run.verificationPassed || !recipe });
       body.append(button);
     }
-    attachmentDialog(destination) {
+    attachmentDialog(destination, edit) {
       if (!this.project || !this.canWrite || destination === "chat" && this.readingSharedChat) return;
-      const scope = this.uploadScope(destination);
+      if (edit && (!edit.current() || edit.busy)) return;
+      const scope = this.uploadScope(destination, edit);
+      const selectedFiles = () => edit?.files ?? this.selectedAttachments;
       const key = this.routingKey;
-      const valid = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
+      const valid = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!edit || edit.current() && !edit.busy) && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
       const { dialog, body } = this.modal(
         scope.attach ? this.t("Allega file") : this.t("Carica file"),
         scope.attach ? "" : this.t("I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro."),
@@ -26574,16 +26948,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
       if (scope.attach) dialog.dataset.draftKey = key;
       const actions = this.el("div", "attachment-actions");
-      const full = scope.attach && this.selectedAttachments.length >= 12;
+      const full = scope.attach && selectedFiles().length >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
         if (!valid()) return;
-        const input = this.q("#file-input");
+        const input = edit?.fileInput ?? this.q("#file-input");
         input.onchange = () => {
           const files2 = Array.from(input.files ?? []);
           input.value = "";
           input.onchange = null;
-          void this.uploadFiles(files2, scope);
+          void this.withAttachmentUpload(edit, () => this.uploadFiles(files2, scope));
         };
         input.click();
       }, { className: "button primary full", icon: "upload", disabled: full }));
@@ -26591,7 +26965,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         dialog.close();
         if (!valid()) return;
         const id = this.win.crypto.randomUUID();
-        this.requestedSelection = { id, key, epoch: scope.epoch };
+        this.requestedSelection = { id, key, epoch: scope.epoch, edit };
+        if (edit) {
+          edit.problem("");
+          edit.busy = true;
+          edit.render();
+          const timer = this.win.setTimeout(() => {
+            if (this.requestedSelection?.id !== id) return;
+            this.requestedSelection = void 0;
+            edit.busy = false;
+            edit.render();
+            edit.problem(this.english ? "VS Code did not return a selection." : "VS Code non ha restituito una selezione.");
+          }, 15e3);
+          edit.dialog.addEventListener("close", () => this.win.clearTimeout(timer), { once: true });
+        }
         this.api.attachSelection?.(id);
       }, { className: "button full", icon: "code", disabled: full }));
       const formats = this.el("dl", "attachment-formats");
@@ -26616,17 +27003,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const identity = file.diffSelection || !file.sha256 ? file.id : JSON.stringify([file.name, file.sha256]);
           if (seen.has(identity)) continue;
           seen.add(identity);
-          const selected = () => this.selectedAttachments.some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
+          const selected = () => selectedFiles().some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
           list.append(this.button(file.name, () => {
-            if (!valid() || !dialog.open || this.selectedAttachments.length >= 12 || selected()) return;
+            if (!valid() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
             const current = this.draftAttachments([file.id])[0];
             if (!current) {
               dialog.close();
               return;
             }
-            this.selectedAttachments.push(current);
-            this.saveDraft();
-            this.renderAttachments();
+            selectedFiles().push(current);
+            if (edit) {
+              edit.problem("");
+              edit.render();
+            } else {
+              this.saveDraft();
+              this.renderAttachments();
+            }
             dialog.close();
           }, { className: "button full", icon: "file", title: file.name + " \xB7 " + this.time(file.createdAt), disabled: full || selected() }));
         }
@@ -26634,15 +27026,38 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         body.append(existing);
       }
     }
-    uploadScope(destination) {
-      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat" };
+    uploadScope(destination, edit) {
+      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat", edit };
+    }
+    async withAttachmentUpload(edit, upload) {
+      if (!edit) return upload();
+      if (!edit.current() || edit.busy) return;
+      edit.problem("");
+      edit.busy = true;
+      edit.render();
+      try {
+        await upload();
+      } finally {
+        edit.busy = false;
+        edit.render();
+      }
+    }
+    uploadProblem(scope, error) {
+      if (scope.epoch !== this.identityEpoch || this.disposed) return;
+      if (scope.edit) {
+        if (scope.edit.current()) scope.edit.problem(this.errorMessage(error));
+      } else this.showBanner(this.errorMessage(error), true);
     }
     async uploadFiles(files, scope) {
       if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
-      if (scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
+      if (scope.edit && scope.edit.files.length + files.length > 12) {
+        scope.edit.problem(this.t("Puoi allegare fino a 12 file a un messaggio."));
+        return;
+      }
+      if (!scope.edit && scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
       for (const file of files) {
         try {
-          if (scope.epoch !== this.identityEpoch || this.disposed) return;
+          if (scope.epoch !== this.identityEpoch || this.disposed || scope.edit && !scope.edit.current()) return;
           if (binaryAttachmentMime(file.name)) {
             if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
             const bytes = new Uint8Array(await file.arrayBuffer());
@@ -26664,7 +27079,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             await this.uploadAttachment(file.name, content2, scope);
           }
         } catch (error) {
-          if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
+          this.uploadProblem(scope, error);
         }
       }
     }
@@ -26674,10 +27089,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+      if (scope.edit && !scope.edit.current()) return;
       const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
       const key = `${scope.projectId}/${scope.conversationId || "new"}`;
-      const count2 = () => selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0;
-      if (scope.attach && selected()) this.saveDraft();
+      const count2 = () => scope.edit?.files.length ?? (selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0);
+      if (scope.attach && !scope.edit && selected()) this.saveDraft();
       try {
         if (scope.attach && count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
         const destination = scope.attach ? { conversationId: scope.conversationId || "new" } : { attachmentScope: "project" };
@@ -26690,9 +27106,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ...encoding && { encoding }
         });
         if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
-        if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
+        if (scope.edit && !scope.edit.current()) return;
+        if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== "attachment" || scope.edit && (!artifact.attachmentScope || !scope.conversationId) || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
         if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
         const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
+        if (scope.edit) {
+          if (!exists || !selected()) return;
+          if (count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+          if (!scope.edit.files.some((item) => item.id === artifact.id)) scope.edit.files.push(artifact);
+          if (artifact.textAvailability === "unavailable") scope.edit.problem(this.t("Testo non disponibile. Puoi scaricare l\u2019originale."));
+          return;
+        }
         if (scope.attach && exists) {
           if (count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           if (selected()) {
@@ -26715,7 +27139,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.toast(artifact.textAvailability === "unavailable" ? `${added}. ${this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")}` : added);
         }
       } catch (error) {
-        if (scope.epoch === this.identityEpoch && !this.disposed) this.showBanner(this.errorMessage(error), true);
+        this.uploadProblem(scope, error);
       }
     }
     renderAttachments() {

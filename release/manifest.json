@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T09:56:47+00:00",
-  "revision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
-  "qualificationRevision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
-  "sourceRevision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
-  "sourceTree": "4ff511a9d5b2d8596b0491e1e96233a4c988436a",
+  "generatedAt": "2026-12-15T10:15:56.688Z",
+  "revision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+  "qualificationRevision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+  "sourceRevision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+  "sourceTree": "e325e268d267d714dd73d2b43b2e023a9bd74fb5",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+  "runtimeArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
-  "vsixBytes": 1898092,
+  "vsixSha256": "d1a74f43937f945eb671df5818f9571da0f1fc5052232da8c18a265cc0e479cd",
+  "vsixBytes": 1905387,
   "validation": {
     "tests": {
-      "tests": 1788,
-      "pass": 1788,
+      "tests": 1798,
+      "pass": 1798,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-git-continuity-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-chat-status-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
+    "head": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-git-continuity-2026-12-15/validation.json"
+    "release/evidence/yed1z-chat-status-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-git-continuity-2026-12-15",
-  "operationalIncrement": "Discover repositories on the active desktop, share a personal GitHub handle in private chats and let productive chats continue within the configured team budget.",
+  "evidenceDirectory": "release/evidence/yed1z-chat-status-2026-12-15",
+  "operationalIncrement": "Show observed quotas, current queues and recent calls in /status. Let users reveal and hide additional tool output, and change attachments when resending a request.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-git-continuity-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-chat-status-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "304ea270cfa690c7117fa0b337de2c1c0f413965",
-    "runtimeArtifactDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
-    "vsixSha256": "2a0ec63fdd7fc11f7b7fd9e6b964dc25a44496f10a0ed670bba1bddbdd688adc",
-    "evidence": "release/evidence/yed1z-provider-audit-2026-12-15/validation.json"
+    "sourceRevision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
+    "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
+    "vsixSha256": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
+    "evidence": "release/evidence/yed1z-git-continuity-2026-12-15/validation.json"
   },
   "limits": [
-    "GitHub account selection used fixtures. No personal account was linked or used for these tests.",
-    "Long turns used scripted model proposals and synthetic files. Individual context, time, cost and team limits still apply.",
-    "Local repository discovery exercised real Git repositories in VS Code on Linux. Windows paths were also covered by fixtures.",
-    "The rollback test used a temporary SQLite database. Production checks are recorded separately after publication."
+    "Quota windows, queue positions and engine counts depend on provider and coordinator observations. External use is attributable only when the coordinator handled it.",
+    "Tests used isolated profiles, synthetic data and model responses. No external inference, personal login, paid request or model switch on the live cluster.",
+    "The browser exercised real HTTP and SQLite with two viewport widths. The desktop checks used a real Linux extension host and simulated file selection.",
+    "Rollback tested against a temporary SQLite database. Production checks recorded separately after publication."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
+    "sourceCommit": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
     "status": "qualified",
-    "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
-    "commit": "75f9b4bcd2c620a260a0d756422d536a86349f2c"
+    "runtimeArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "75f9b4bcd2c620a260a0d756422d536a86349f2c",
-    "observedAt": "2026-12-15T09:56:47+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49512452458"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "desktop-git-and-chat-continuity",
+  "qualificationScope": "chat-status-output-and-attachments",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

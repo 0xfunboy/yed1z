@@ -229,6 +229,24 @@ import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as rea
 import path23 from "node:path";
 import { pathToFileURL } from "node:url";
 
+// src/shared/inference-sources.ts
+function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+  if (includedUsageOnly && provider.kind === "claude-cli") return false;
+  if (includedUsageOnly) cliAndLocalOnly = true;
+  if (!cliAndLocalOnly) return true;
+  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+  const url2 = URL.parse(provider.baseUrl);
+  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
+  const host = url2.hostname.toLowerCase();
+  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+}
+function localInferenceSource(provider) {
+  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
+}
+
 // src/shared/model-identity.ts
 function localModel(provider) {
   return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
@@ -1461,24 +1479,6 @@ function teamModelProfiles(models, providers) {
     }
   }
   return profiles;
-}
-
-// src/shared/inference-sources.ts
-function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
-  if (includedUsageOnly && provider.kind === "claude-cli") return false;
-  if (includedUsageOnly) cliAndLocalOnly = true;
-  if (!cliAndLocalOnly) return true;
-  if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
-  if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
-  if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
-  if (provider.tag !== "local" && provider.tag !== "cluster") return false;
-  const url2 = URL.parse(provider.baseUrl);
-  if (!url2 || !["http:", "https:"].includes(url2.protocol)) return false;
-  const host = url2.hostname.toLowerCase();
-  return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
-}
-function localInferenceSource(provider) {
-  return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
 }
 
 // src/util.ts
@@ -12490,9 +12490,10 @@ function loadConfig(file) {
     }
   return cfg;
 }
-function routeResources(model, config2) {
-  const inferred = config2.resourceGroups.filter((g) => g.nodeIds.some((id2) => model.nodeIds.includes(id2))).map((g) => g.id);
-  return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...inferred])];
+function routeResources(model, config2, provider) {
+  const nodes = /* @__PURE__ */ new Set([...model.nodeIds, ...provider?.nodeIds ?? []]);
+  const inferred = config2.resourceGroups.filter((g) => g.nodeIds.some((id2) => nodes.has(id2))).map((g) => g.id);
+  return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...provider?.resourceGroupIds ?? [], ...inferred])];
 }
 
 // src/routing/candidate-order.ts
@@ -12691,11 +12692,7 @@ var RouteRouter = class {
     const stored = this.catalog.store.require("account", route.accountId);
     const account = { ...stored, quota: this.catalog.effectiveQuota(stored) };
     route = this.catalog.withObservedCapabilities(route);
-    const hardware = routeResources({
-      ...route,
-      nodeIds: [.../* @__PURE__ */ new Set([...route.nodeIds, ...provider.nodeIds])],
-      resourceGroupIds: [.../* @__PURE__ */ new Set([...route.resourceGroupIds, ...provider.resourceGroupIds])]
-    }, this.catalog.config);
+    const hardware = routeResources(route, this.catalog.config, provider);
     const native = provider.kind === "codex" || provider.kind === "antigravity";
     const accountGroup = "account:" + account.id;
     const configured = provider.maxConcurrent ?? 4;
@@ -12876,7 +12873,14 @@ var RouteRouter = class {
   availability(user, options = {}, models = this.catalog.models(user)) {
     return models.map((route) => this.describe(this.candidate(user, route, options)));
   }
-  async reserve(request2) {
+  reserve(request2) {
+    if (!request2.activity) return this.acquire(request2);
+    return this.catalog.chatActivity.track(request2.activity, request2.user.id, (queued) => this.acquire({ ...request2, onQueued: (wait2) => {
+      queued(wait2);
+      request2.onQueued?.(wait2);
+    } }));
+  }
+  async acquire(request2) {
     const { signal } = request2;
     signal.throwIfAborted();
     const strategy = request2.strategy ?? "pinned";
@@ -13079,8 +13083,75 @@ var RouteRouter = class {
   }
 };
 
+// src/chat-activity.ts
+var ChatActivity = class {
+  current = /* @__PURE__ */ new Set();
+  async track(source, ownerId, acquire) {
+    const entry = { source, ownerId, waiting: true, routeId: "" };
+    try {
+      const lease = await acquire((wait2) => {
+        entry.routeId = wait2.candidateIds[0];
+        entry.position = wait2.positionKnown !== false && wait2.position > 0 ? wait2.position : void 0;
+        this.current.add(entry);
+      });
+      entry.routeId = lease.route.id;
+      entry.waiting = false;
+      this.current.add(entry);
+      const release = lease.release;
+      lease.release = () => {
+        this.current.delete(entry);
+        release();
+      };
+      return lease;
+    } catch (error) {
+      this.current.delete(entry);
+      throw error;
+    }
+  }
+  personalChats(ownerId) {
+    const ids = /* @__PURE__ */ new Set();
+    for (const { source, ownerId: actor } of this.current)
+      if (actor === ownerId && source.kind === "chat") ids.add(source.conversationId);
+    return ids;
+  }
+  /** Counts follow conversations, including missions with parallel workers.
+   * Identities and queue positions of other users stay inside the coordinator. */
+  summary(ownerId, routes, readable) {
+    const mine = /* @__PURE__ */ new Set(), mineQueued = /* @__PURE__ */ new Set(), others = /* @__PURE__ */ new Set(), waiting = /* @__PURE__ */ new Set();
+    const positions = /* @__PURE__ */ new Map();
+    let gateway = 0, gatewayQueued = 0;
+    for (const request2 of this.current) {
+      if (!routes.has(request2.routeId)) continue;
+      if (request2.source.kind === "gateway") {
+        if (request2.waiting) gatewayQueued++;
+        else gateway++;
+        continue;
+      }
+      const id2 = request2.source.conversationId;
+      if (request2.ownerId === ownerId && !readable.has(id2)) continue;
+      if (request2.waiting) {
+        waiting.add(id2);
+        if (request2.ownerId !== ownerId) continue;
+        mineQueued.add(id2);
+        if (request2.position) positions.set(id2, Math.min(positions.get(id2) ?? Infinity, request2.position));
+      } else if (request2.ownerId === ownerId) mine.add(id2);
+      else others.add(id2);
+    }
+    return {
+      mine: [...mine],
+      mineQueued: [...mineQueued],
+      others: others.size,
+      queued: waiting.size,
+      positions: [...positions].map(([conversationId, position]) => ({ conversationId, position })),
+      gateway,
+      gatewayQueued
+    };
+  }
+};
+
 // src/catalog.ts
 var Catalog = class {
+  chatActivity = new ChatActivity();
   codexWindows = new CodexModelWindows();
   saturatedRoutes = /* @__PURE__ */ new Map();
   markSaturated(routeId) {
@@ -13323,7 +13394,7 @@ var Catalog = class {
       }
     }
   }
-  accountAccess(account, user) {
+  accountAccess(account, user, migrate = true) {
     const provider = this.store.require("provider", account.providerId);
     const isolatedMissionAllowed = !!user && this.isolatedMissionAllowed(user, provider, account);
     const accessPolicy = effectiveAccessPolicy(provider, account, this.config.includedUsageOnly, isolatedMissionAllowed);
@@ -13338,7 +13409,7 @@ var Catalog = class {
     } else if (this.config.includedUsageOnly && provider.kind === "codex" && !account.codexIncludedUsage?.eligible && account.codexIncludedUsage?.reason) {
       accessPolicy.reason = account.codexIncludedUsage.reason;
     }
-    if (provider.kind === "antigravity" && !account.accessPolicy) {
+    if (migrate && provider.kind === "antigravity" && !account.accessPolicy) {
       const current = this.store.require("account", account.id);
       this.store.put("account", { ...current, accessPolicy: effectiveAccessPolicy(provider, account) });
     }
@@ -13369,7 +13440,7 @@ var Catalog = class {
   assertAccessAvailable(account) {
     if (account.accessIssue) throw new AppError(isAccessQuarantined(account) ? 403 : 502, isAccessQuarantined(account) ? "PROVIDER_SUSPENDED" : "PROVIDER_AUTH_REQUIRED", account.accessIssue.message);
   }
-  canUseAccount(user, account) {
+  canUseAccount(user, account, migrate = true) {
     if (account.removedAt) return false;
     const provider = this.store.get("provider", account.providerId);
     if (!provider || !this.sourceAllowed(provider)) return false;
@@ -13377,16 +13448,16 @@ var Catalog = class {
     if (provider.claudeSubscription)
       return account.ownerId === user.id && this.teamCanAccess(user, provider) && !this.subscriptionDispatchDenial(provider, account);
     if (this.managedTeamSource(provider)) return this.teamCanAccess(user, provider);
-    const policy = this.accountAccess(account).accessPolicy;
+    const policy = this.accountAccess(account, void 0, migrate).accessPolicy;
     return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
   }
-  accounts(user) {
+  accounts(user, migrate = true) {
     const accounts = this.store.all("account");
-    return accounts.filter((account) => this.canUseAccount(user, account)).map((account) => {
+    return accounts.filter((account) => this.canUseAccount(user, account, migrate)).map((account) => {
       const quota = this.effectiveQuota(account, accounts);
       const cooldownUntil = Date.parse(quota?.cooldownUntil ?? "");
       const status2 = account.status === "ready" && cooldownUntil > Date.now() ? "cooldown" : account.status === "cooldown" && Number.isFinite(cooldownUntil) && cooldownUntil <= Date.now() ? "ready" : account.status;
-      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user);
+      const { quotaDomain, grantedUserIds, suggestedLabel, sessionExpiresAt, ...published } = this.accountAccess(account, user, migrate);
       const provider = this.store.require("provider", account.providerId);
       return {
         ...published,
@@ -13445,7 +13516,15 @@ var Catalog = class {
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
   }
   models(user) {
-    const accounts = new Set(this.accounts(user).map((a) => a.id));
+    return this.modelsFor(this.accounts(user));
+  }
+  /** Same authorization as the picker, without lazy migration on a status read. */
+  statusSelection(user) {
+    const accounts = this.accounts(user, false);
+    return { accounts, models: this.modelsFor(accounts) };
+  }
+  modelsFor(visible) {
+    const accounts = new Set(visible.map((a) => a.id));
     return this.store.all("model").filter((m) => accounts.has(m.accountId)).map((m) => this.withObservedCapabilities(m.enabled && !this.matchesMayaConfig(m) ? { ...m, enabled: false } : m));
   }
   chatQuotaLimited(route, provider, account) {
@@ -14509,6 +14588,7 @@ function contextPresentation(store, user, run2, report) {
 }
 function presentRun(store, user, run2) {
   const projected = structuredClone(run2);
+  if (projected.spec) delete projected.spec.omittedAttachmentIds;
   for (const task of projected.tasks ?? []) {
     delete task.thinking;
     delete task.contextDependencies;

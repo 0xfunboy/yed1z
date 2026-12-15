@@ -6388,16 +6388,19 @@ var CommandView = class {
     }
   }
   async addSelection(requestId) {
+    const missing = async () => {
+      if (requestId !== void 0) await this.post({ type: "selection", requestId, name: "", content: "" });
+    };
     if (!vscode7.workspace.isTrusted) {
       void vscode7.window.showErrorMessage("Rendi attendibile il workspace prima di trasferire una selezione.");
-      return;
+      return missing();
     }
     const editor = vscode7.window.activeTextEditor;
-    if (!editor || editor.selection.isEmpty) return;
+    if (!editor || editor.selection.isEmpty) return missing();
     const content = editor.document.getText(editor.selection);
     if (Buffer.byteLength(content) > 1e6) {
       void vscode7.window.showErrorMessage("La selezione supera 1 MB.");
-      return;
+      return missing();
     }
     await vscode7.commands.executeCommand("haloforge.chat.focus");
     await this.post({

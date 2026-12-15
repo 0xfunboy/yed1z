@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Stato dei modelli, output e allegati**
+
+Il candidato `76fa1eb20346` dai sorgenti `2243ab4bd265` ha superato 1798 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-status-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il comando `/status` apre le quote comunicate dai provider accessibili, le code osservate dal coordinatore e le chiamate dell’ultima ora. Le chat personali sono filtrate per accesso attuale. Le altre sono aggregate. La consultazione si aggiorna mentre il pannello è visibile e non richiama il modello.
+
+La matita consente di aggiungere o rimuovere allegati e reinviare anche a testo invariato. La bozza resta separata. In Passaggi, «Mostra output completo» e «Nascondi output completo» alternano anteprima e testo registrato quando esiste altro testo disponibile. Il tema scuro usa un fondo antracite con pannelli più chiari.
+
 **15 dicembre 2026 · Git sul PC e continuità delle chat**
 
 Il candidato `c6f1c4b86323` dai sorgenti `697c2a715551` ha superato 1788 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-git-continuity-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Il pannello Git elenca i repository della cartella scelta su Questo PC. In Git p
 
 Le chat locali e cloud possono proseguire oltre 128 iterazioni entro il budget della squadra. Dopo otto cicli senza nuove osservazioni o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi dei risultati verificati. «Prepara continuazione» genera una bozza modificabile quando il turno finisce per un limite esplicito.
 
-Il runtime `c6f1c4b86323` è attivo sul coordinatore. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+Il runtime `c6f1c4b86323` era attivo sul coordinatore. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
 
 In VS Code su Linux, dopo il ricaricamento della finestra, restano consultabili i due repository di prova, l’errore recuperabile al passo 20 e l’output del passo 130. Le risposte dei modelli e il servizio di verifica GitHub sono simulati. Il test in Chromium conferma il collegamento e la revoca del profilo su schermo largo e stretto.
 
