@@ -154,6 +154,35 @@ test('multi-day history fits the editor, pages through every receipt and opens o
     assert.deepEqual(f.app.store.require<Conversation>('conversation','c').messages.at(-1)!.actions,actions);
 });
 
+test('multi-day history stays reachable when an existing turn grows past the page boundary', async t => {
+    const f = await fixture(t);
+    const latest = run(f.owner.user.id,'p',1);
+    f.app.store.put<Run>('run',{...run(f.owner.user.id,'p',0),mode:'mission'});
+    f.app.store.put('run',latest);
+    const {win,api} = browser(t,f,f.owner.token,false,'#project=p&view=journey&conversation=c');
+    // Exercise the paged activity view, not the separate team timeline.
+    const request = api.request.bind(api);
+    api.request = async <T>(method:string,url:string,body?:unknown) => {
+        const response = await request<T>(method,url,body);
+        if (url.startsWith('/api/bootstrap')) Object.assign(response as object,{workbenchFeatures:{}});
+        return response;
+    };
+    const root = win.document.getElementById('root'), app = mountApp(root,api);
+    try {
+        await app.ready;
+        await eventually(() => !!root.querySelector('#journey-run-r0000'));
+        latest.tasks = [{ id:'task',runId:latest.id,label:'Task',role:'primary',routeId:latest.routeId,instruction:'',dependencies:[],
+            status:'succeeded',attempt:1,evidenceIds:[],output:'x'.repeat(6 * 1024 * 1024) }];
+        f.app.store.put('run',latest);
+        await app.refresh();
+        const more = [...root.querySelectorAll('button')].find(button => button.textContent === 'Carica attività precedenti');
+        assert.ok(more);
+        more.click();
+        await eventually(() => !!root.querySelector('#journey-run-r0000'));
+        assert.equal(root.querySelectorAll('#journey-run-r0000').length,1);
+    } finally { app.dispose(); }
+});
+
 test('a run larger than the page budget is delivered once between its neighbors', async t => {
     const f = await fixture(t);
     for (let i = 0; i < 3; i++) {

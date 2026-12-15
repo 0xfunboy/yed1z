@@ -1328,7 +1328,10 @@ export class ControlRoom {
         for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
         data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map(run => [run.id, run])).values()];
         data.evidence = [...new Map([...this.historicEvidence.values(), ...data.evidence].map(evidence => [evidence.id, evidence])).values()];
-        if (this.historyCursor === undefined) this.historyCursor = data.history?.runs.nextCursor;
+        // A growing run can move the byte boundary even when the number of
+        // runs stays the same. Never skip newly displaced history entries.
+        if (this.historyCursor === undefined || this.data?.history?.runs.nextCursor !== data.history?.runs.nextCursor)
+          this.historyCursor = data.history?.runs.nextCursor;
         const previousRuns = previousUser === data.user.id ? this.data?.runs : undefined;
         for (const summary of data.conversations) {
           const previous = previousThreads.find(chat => chat.id === summary.id);
@@ -5354,13 +5357,13 @@ export class ControlRoom {
 
   private async loadHistory(): Promise<void> {
     if (!this.historyCursor || this.historyLoading) return;
-    this.historyLoading = true; const epoch = this.identityEpoch;
+    this.historyLoading = true; const epoch = this.identityEpoch, cursor = this.historyCursor;
     try {
-      const page = await this.api.request<HistoryPage<Run>>('GET', `/api/runs?limit=200&cursor=${encodeURIComponent(this.historyCursor)}`);
+      const page = await this.api.request<HistoryPage<Run>>('GET', `/api/runs?limit=200&cursor=${encodeURIComponent(cursor)}`);
       if (!this.data || epoch !== this.identityEpoch) return;
       for (const run of page.items) this.historicRuns.set(run.id, run);
       this.data.runs = [...new Map([...this.data.runs, ...page.items].map(run => [run.id, run])).values()];
-      this.historyCursor = page.nextCursor;
+      if (this.historyCursor === cursor) this.historyCursor = page.nextCursor;
     } catch (error) { if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true); }
     finally { if (!this.disposed && epoch === this.identityEpoch) { this.historyLoading = false; this.renderPage(); } }
   }
