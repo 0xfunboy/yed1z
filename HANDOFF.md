@@ -8,6 +8,10 @@ Se il modello restituisce una proposta malformata dopo la ripresa, il coordinato
 
 Il pannello principale segue l’attività selezionata. Esplora file lascia spazio alla consultazione della cartella, Git cerca anche i repository annidati nelle cartelle autorizzate e tornando alla chat si ritrovano la bozza e la risposta.
 
+Il runtime `2a094ce90d95` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Anche il runner SSH del server gestito è stato aggiornato.
+
+Il collaudo con risposte simulate ha verificato la ripresa, due correzioni consecutive del formato e 130 ricevute distinte senza ripetere la scrittura iniziale. Il cambio tra Esplora file, Git, Terminale e Chat ha mantenuto la bozza e la risposta sia in Chromium a 1366 e 360 pixel sia in VS Code su Linux. Le verifiche sul servizio in uso sono riportate nel verbale.
+
 **15 dicembre 2026 · Turni di chat fino a sette giorni**
 
 Il candidato `4eb6085cdac1` dai sorgenti `92afc1e0158d` ha superato 1823 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-long-chat-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
