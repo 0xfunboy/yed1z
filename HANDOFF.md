@@ -8,6 +8,10 @@ Ogni nuovo turno delle chat esistenti e delle nuove chat dispone per impostazion
 
 Per un turno interrotto con i vecchi limiti scegli «Riprendi turno». I consumi, i passaggi e le ricevute restano nel turno. Le attività ferme attendono una scelta esplicita. Le quote dei provider e i controlli sulle operazioni senza progressi possono concludere il turno prima di raggiungere i limiti.
 
+Il runtime `4eb6085cdac1` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In VS Code su Linux il coordinatore ha impostato i timer di sette giorni sia all’avvio sia alla ripresa. Dopo l’interruzione simulata alla 128ª azione sono rimaste 130 ricevute distinte e una sola risposta finale. In Chromium a 1366 e 360 pixel la prova ha verificato il budget anche nei turni successivi della stessa chat. In entrambe le interfacce /status ha mostrato i limiti anche dopo il ricaricamento. Le prove hanno usato dati e risposte simulate e hanno verificato i timer senza attendere sette giorni.
+
 **15 dicembre 2026 · Ripresa del turno interrotto**
 
 Il candidato `35f9fd7a512e` dai sorgenti `491dd4597383` ha superato 1811 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-resume-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
