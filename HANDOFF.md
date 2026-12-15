@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Asset di gioco e catalogo modelli nella chat**
+
+Il candidato `c9d0079c5289` dai sorgenti `bd2e2c19126c` ha superato 1898 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-local-media-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+**Multimediali locali** si trova nel selettore della chat. Il coordinatore espone ai modelli il catalogo autorizzato e coordina la coda con Dual Strix. Per le prove su hardware, i limiti e le istruzioni di ripristino consulta il [rapporto multimediale](docs/MEDIA-LOCALE.md).
+
 **15 dicembre 2026 · Git senza chat, anteprime e attesa del modello**
 
 Il candidato `5223331a6278` dai sorgenti `0811757a65c9` ha superato 1855 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-git-preview-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 La sezione **Git** si apre direttamente sulla macchina scelta. In **Esplora file** puoi adattare le immagini alla finestra o vederle al 100%. Durante il caricamento l’indicatore al centro copre l’interfaccia. Per un modello specifico la prima scelta predefinita è **Attendi il modello**. **Account diverso** resta disponibile e le preferenze esplicite vengono conservate.
 
-Il runtime `5223331a6278` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `5223331a6278` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In Chromium a 1366 e 360 pixel e in VS Code su Linux ho verificato il caricamento su sfondo opaco, l’apertura di Git prima della chat e la visualizzazione di immagini. Il test di VS Code ha aperto sia un server configurato sia Questo PC con cartelle temporanee. Le prove della chat hanno usato un coordinatore isolato con modelli simulati.
 

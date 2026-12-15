@@ -11737,6 +11737,22 @@ var Scheduler = class {
   groups;
   used = /* @__PURE__ */ new Map();
   queue = [];
+  peer;
+  /** A resident single-node engine and its lifecycle use different hardware.
+   * Reserve the original constraints in full. An auxiliary worker conflicts
+   * with every user of the peer except the one certified single-node route. */
+  pairWorker(physical, exclusive2, compatible) {
+    if (this.peer || this.used.size || this.queue.length || this.groups.has(exclusive2) || this.groups.get(physical)?.capacity !== 1 || !compatible) throw new AppError(409, "RESOURCE", "Abbinamento del nodo non valido.");
+    this.ensureGroup({ id: exclusive2, label: "Elaborazione multimediale", nodeIds: [], capacity: 1 }, true);
+    this.peer = { physical, exclusive: exclusive2, compatible };
+  }
+  workerActive = false;
+  routeGroups(input, provider) {
+    const groups = new Set(input);
+    if (this.peer && groups.has(this.peer.physical) && provider !== this.peer.compatible)
+      groups.add(this.peer.exclusive);
+    return [...groups];
+  }
   hidden = /* @__PURE__ */ new Set();
   sequence = 0;
   draining = false;
@@ -11788,7 +11804,7 @@ var Scheduler = class {
       throw new AppError(400, "RESOURCE", "Attesa massima non valida.");
     if (options.priority && !["interactive", "normal", "background"].includes(options.priority))
       throw new AppError(400, "RESOURCE", "Priorit\xE0 non valida.");
-    const choices = input.map((choice) => ({ id: choice.id, groups: [...new Set(choice.groups)].sort() }));
+    const choices = input.map((choice) => ({ id: choice.id, groups: this.routeGroups(choice.groups, choice.provider).sort() }));
     const groups = [...new Set(choices.flatMap((choice) => choice.groups))];
     for (const key2 of groups)
       if (!this.groups.has(key2)) throw new AppError(400, "RESOURCE", "Risorsa non configurata: " + key2);
@@ -11802,6 +11818,8 @@ var Scheduler = class {
         queuedAt: Date.now(),
         sequence: ++this.sequence,
         bypasses: 0,
+        auxiliaryWork: options.auxiliaryWork && this.peer && groups.includes(this.peer.exclusive),
+        pauseForWorker: options.pauseForWorker && this.peer && groups.includes(this.peer.physical),
         deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : void 0,
         resolve,
         reject,
@@ -11813,12 +11831,29 @@ var Scheduler = class {
       this.drain();
       if (!this.queue.includes(item)) return;
       if (options.maxWaitMs === 0) this.expire(item);
-      else if (item.deadline !== void 0) {
-        const remainingMs = Math.ceil(item.deadline - performance.now());
-        if (remainingMs <= 0) this.expire(item);
-        else item.timer = setTimeout(() => this.expire(item), remainingMs);
-      }
+      else this.arm(item);
     });
+  }
+  arm(item) {
+    if (item.deadline === void 0 || item.timer) return;
+    const remainingMs = Math.ceil(item.deadline - performance.now());
+    if (remainingMs <= 0) this.expire(item);
+    else item.timer = setTimeout(() => this.expire(item), remainingMs);
+  }
+  // Count only non-media waits against the default local model budget.
+  // Keep the same waiter and fairness position. AbortSignal always applies.
+  updateWorkerWait(item) {
+    if (!item.pauseForWorker) return;
+    if (this.workerActive && item.deadline !== void 0 && item.deadline > performance.now()) {
+      item.pausedMs = item.deadline - performance.now();
+      clearTimeout(item.timer);
+      item.timer = void 0;
+      item.deadline = void 0;
+    } else if (!this.workerActive && item.pausedMs !== void 0) {
+      item.deadline = performance.now() + item.pausedMs;
+      item.pausedMs = void 0;
+      this.arm(item);
+    }
   }
   remove(item) {
     const index = this.queue.indexOf(item);
@@ -11867,6 +11902,7 @@ var Scheduler = class {
             this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException("Cancelled", "AbortError"));
             continue;
           }
+          this.updateWorkerWait(item);
           if (item.deadline !== void 0 && performance.now() >= item.deadline) {
             this.expire(item);
             continue;
@@ -11892,10 +11928,15 @@ var Scheduler = class {
             if (this.lastProjectGrant.size > 8192) this.lastProjectGrant.delete(this.lastProjectGrant.keys().next().value);
           }
           for (const group of choice.groups) this.used.set(group, (this.used.get(group) ?? 0) + 1);
+          if (item.auxiliaryWork) {
+            this.workerActive = true;
+            this.dirty = true;
+          }
           let released = false;
           item.resolve({ choiceId: choice.id, waitMs: Math.max(0, Date.now() - item.queuedAt), release: () => {
             if (released) return;
             released = true;
+            if (item.auxiliaryWork) this.workerActive = false;
             for (const group of choice.groups) this.used.set(group, Math.max(0, (this.used.get(group) ?? 0) - 1));
             this.drain();
           } });
@@ -12880,7 +12921,7 @@ var RouteRouter = class {
     const configured = provider.maxConcurrent ?? 4;
     const capacity = native || provider.claudeSubscription ? 1 : Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1;
     this.catalog.scheduler.ensureGroup({ id: accountGroup, label: "Account \xB7 " + account.label, nodeIds: [], capacity }, true);
-    const candidate = { route, provider, account, groups: [.../* @__PURE__ */ new Set([...hardware, accountGroup])] };
+    const candidate = { route, provider, account, groups: this.catalog.scheduler.routeGroups([...hardware, accountGroup], provider.id) };
     const deny = (code, reason, status2 = "unavailable") => {
       candidate.unavailable = { code, reason, status: status2 };
       return candidate;
@@ -13176,10 +13217,11 @@ var RouteRouter = class {
       }
       let lease;
       try {
-        lease = await this.catalog.scheduler.acquireAny(eligible.map((candidate) => ({ id: candidate.route.id, groups: candidate.groups })), signal, {
+        lease = await this.catalog.scheduler.acquireAny(eligible.map((candidate) => ({ id: candidate.route.id, groups: candidate.groups, provider: candidate.provider.id })), signal, {
           scope: { userId: request2.user.id, projectId: request2.projectId },
           priority: request2.priority ?? (request2.purpose === "chat" ? "interactive" : "normal"),
           maxWaitMs: immediateOnly ? 0 : Math.max(0, maxWaitMs - (Date.now() - started)),
+          pauseForWorker: request2.pauseForWorker,
           onQueued: request2.onQueued
         });
       } catch (error) {
@@ -13333,6 +13375,7 @@ var ChatActivity = class {
 
 // src/catalog.ts
 var Catalog = class {
+  media;
   chatActivity = new ChatActivity();
   codexWindows = new CodexModelWindows();
   saturatedRoutes = /* @__PURE__ */ new Map();

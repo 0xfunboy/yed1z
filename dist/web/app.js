@@ -79,17 +79,17 @@
   }
 
   // src/shared/conversation-destination.ts
-  function conversationDestination(project, chat) {
+  function conversationDestination(project2, chat) {
     const scope = chat?.serverScope;
-    const directory = project.serverDirectory;
-    const editor = project.editorFolder;
+    const directory = project2.serverDirectory;
+    const editor = project2.editorFolder;
     const folder = chat?.editorChatFolder;
     return JSON.stringify([
       1,
-      project.id,
-      project.serverId,
-      project.targetId,
-      project.workspace,
+      project2.id,
+      project2.serverId,
+      project2.targetId,
+      project2.workspace,
       directory && [directory.path, directory.machineIdentity, directory.directoryIdentity],
       scope && [scope.serverId, scope.targetId, scope.path, scope.machineIdentity, scope.directoryIdentity],
       editor && [editor.host, editor.device, editor.path],
@@ -111,21 +111,21 @@
   }
 
   // src/shared/conversation-archive.ts
-  function archivedProjectServer(project, servers, device, mountDevice) {
-    const folder = project.editorFolder;
+  function archivedProjectServer(project2, servers, device, mountDevice) {
+    const folder = project2.editorFolder;
     if (folder) {
-      if (project.serverId || project.targetId || folder.deviceRoot || !device) return;
+      if (project2.serverId || project2.targetId || folder.deviceRoot || !device) return;
       return (folder.device ?? mountDevice) === device ? "desktop" : void 0;
     }
     const available = servers.filter((server) => server.canBrowse && server.state !== "archived");
-    if (available.some((server) => project.serverId ? project.serverId === server.id : !!project.targetId && project.targetId === server.targetId)) return;
-    const identity = project.serverDirectory?.machineIdentity;
+    if (available.some((server) => project2.serverId ? project2.serverId === server.id : !!project2.targetId && project2.targetId === server.targetId)) return;
+    const identity = project2.serverDirectory?.machineIdentity;
     if (identity) {
       const verified = available.find((server) => server.observation?.machineIdentity === identity && server.observation.targetId === server.targetId);
       if (verified) return verified.id;
     }
-    if (!project.serverId || !project.targetId) return;
-    const sameTarget = available.filter((server) => server.targetId === project.targetId);
+    if (!project2.serverId || !project2.targetId) return;
+    const sameTarget = available.filter((server) => server.targetId === project2.targetId);
     if (!sameTarget.length || identity && sameTarget.some((server) => server.observation && server.observation.machineIdentity !== identity)) return;
     return new Set(sameTarget.map((server) => server.machineKey ?? server.id)).size === 1 ? sameTarget[0].id : void 0;
   }
@@ -259,6 +259,8 @@
     read_task_messages: [],
     cancel_task: [],
     search_web: ["query"],
+    generate_asset: ["type", "modelId", "seed", "width", "height"],
+    list_models: ["offset"],
     open_web_source: ["source", "url", "query", "startLine", "render"],
     list_files: ["directory"],
     find_files: ["query", "directory"],
@@ -424,6 +426,10 @@
       if (args.get("inspection") === "directory") return ["Verifico la cartella di lavoro del terminale", "verificare la cartella di lavoro del terminale", "check the terminal\u2019s working directory"];
     }
     switch (tool) {
+      case "list_models":
+        return ["Consulto i modelli disponibili", "consultare i modelli disponibili", "check available models"];
+      case "generate_asset":
+        return ["Avvio la generazione multimediale locale", "avviare la generazione multimediale locale", "start local media generation"];
       case "system_info":
         return ["Controllo le risorse del server", "controllare le risorse del server", "check the server resources"];
       case "disk_usage":
@@ -588,6 +594,8 @@
     ["reconciled", ["Verificato", "Reconciled"]]
   ]);
   var toolNames = /* @__PURE__ */ new Map([
+    ["list_models", ["Catalogo modelli", "Model catalogue"]],
+    ["generate_asset", ["Generazione multimediale", "Media generation"]],
     ["system_info", ["Sistema", "System"]],
     ["disk_usage", ["Spazio su disco", "Disk usage"]],
     ["process_list", ["Processi", "Processes"]],
@@ -1011,6 +1019,13 @@
 
   // web/en.json
   var en_default = {
+    "Stato delle generazioni non disponibile.": "Media generation status unavailable.",
+    "File e manifest salvati in {0}.": "Files and manifest saved in {0}.",
+    "Prossimo messaggio \xB7 {0}": "Next message \xB7 {0}",
+    "Rimuovi il modello multimediale": "Remove media model",
+    "Modello multimediale non disponibile. Rimuovilo o scegline un altro.": "Media model unavailable. Remove it or choose another.",
+    "Per inviare alla squadra, rimuovi il modello multimediale.": "Remove the media model to send to the team.",
+    "La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.": "Your choice applies to the next message. The chat model stays active.",
     "Il flusso del modello si \xE8 chiuso prima del segnale di fine. Nessuna azione \xE8 stata avviata dalla risposta incompleta.": "The model stream closed before the end marker. No action was started from the incomplete response.",
     "Il modello ha raggiunto il limite di generazione. La risposta \xE8 incompleta.": "The model reached its output limit. The response is incomplete.",
     "Attesa interrotta dopo 10 minuti senza nuovi contenuti dal modello. Le operazioni gi\xE0 registrate restano consultabili nei passaggi.": "The model sent no new content for 10 minutes. You can still review the recorded actions in Steps.",
@@ -2500,7 +2515,7 @@
     const byTarget = /* @__PURE__ */ new Map();
     const byNode = /* @__PURE__ */ new Map();
     const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
-    const editorFolders = new Map(data.projects?.map((project) => [project.id, project.editorFolder]));
+    const editorFolders = new Map(data.projects?.map((project2) => [project2.id, project2.editorFolder]));
     const track = (index, id, group) => {
       if (!index.has(id)) index.set(id, group);
       else if (index.get(id) !== group) index.set(id, null);
@@ -2584,8 +2599,17 @@
   }
 
   // web/download.ts
+  function isMediaManifest(path) {
+    return /^\/api\/media\/media_[a-f0-9]{32,64}$/.test(path);
+  }
+  function isMediaFile(path) {
+    return /^\/api\/media\/media_[a-f0-9]{32,64}\/files\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4|ogv|zip)$/.test(path);
+  }
+  function isMediaPreview(path) {
+    return /^\/api\/media\/media_[a-f0-9]{32,64}\/preview\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4)$/.test(path);
+  }
   function isDeliveryDownload(path) {
-    return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
+    return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || isMediaManifest(path) || isMediaFile(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
   }
   function downloadFilename(input) {
     const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
@@ -2616,10 +2640,10 @@
       });
     }
     const data = new Uint8Array(length);
-    let offset = 0;
+    let offset2 = 0;
     for (const chunk of chunks) {
-      data.set(chunk, offset);
-      offset += chunk.byteLength;
+      data.set(chunk, offset2);
+      offset2 += chunk.byteLength;
     }
     return data;
   }
@@ -2813,6 +2837,7 @@
         if (!isDeliveryDownload(path)) return Promise.reject(new Error(t("Percorso di download non valido.")));
         return hostRequest({ type: "downloadFile", path, name });
       },
+      saveMedia: (path) => hostRequest({ type: "saveMedia", path }),
       subscribe(onEvent, onState) {
         events.add(onEvent);
         if (onState) states2.add(onState);
@@ -3180,6 +3205,9 @@
   }
 
   // web/chat/image-preview.ts
+  function mediaThumbnail(name, bytes, read, download, ui) {
+    return thumbnail({ name, bytes, read, download }, "", ui);
+  }
   function messageImages(message, ui) {
     const files = /* @__PURE__ */ new Map();
     if (ui.readArtifact) for (const id of message.attachmentIds ?? []) {
@@ -3248,6 +3276,7 @@
     const title = ui.el("bdi", "", name);
     title.title = name;
     const save = () => {
+      if ("read" in picture) return picture.download();
       if ("file" in picture) return ui.downloadArtifact(picture.file);
       if (ui.saveInlineImage) return ui.saveInlineImage(name, picture.data, picture.mime);
       const link = ui.el("a");
@@ -3265,20 +3294,30 @@
     card.append(open, caption);
     function state(value) {
       card.dataset.state = value;
-      open.disabled = value === "loading" || value === "error" && !("file" in picture);
-      download.disabled = !("file" in picture) && value !== "ready";
+      open.disabled = value === "loading" || value === "error" && "data" in picture;
+      download.disabled = "data" in picture && value !== "ready";
       status.textContent = value === "loading" ? en ? "Loading image\u2026" : "Caricamento immagine\u2026" : value === "ready" ? "" : open.disabled ? en ? "Preview unavailable" : "Anteprima non disponibile" : en ? "Preview unavailable \xB7 Retry" : "Anteprima non disponibile \xB7 Riprova";
       open.title = (status.textContent || (en ? "Enlarge image" : "Ingrandisci immagine")) + " \xB7 " + image.alt;
       open.setAttribute("aria-label", open.title);
     }
     async function load() {
       if (!card.isConnected) return;
-      if (!("file" in picture)) {
+      if ("data" in picture) {
         image.src = "data:" + picture.mime + ";base64," + picture.data;
         return;
       }
-      const { file } = picture;
       try {
+        if ("read" in picture) {
+          const content2 = await picture.read();
+          if (!card.isConnected) return;
+          if (rasterBytes(content2, "image/png", 8 * 1024 * 1024) !== bytes) {
+            state("error");
+            return;
+          }
+          image.src = "data:image/png;base64," + content2;
+          return;
+        }
+        const { file } = picture;
         const result2 = await ui.readArtifact(file.id);
         if (!card.isConnected) return;
         if (result2.id !== file.id || result2.projectId !== file.projectId || result2.ownerId !== file.ownerId || result2.sha256 !== file.sha256 || result2.mime !== file.mime || result2.encoding !== "base64" || result2.bytes !== file.bytes || rasterBytes(result2.content, file.mime, 8 * 1024 * 1024) !== file.bytes) {
@@ -6519,7 +6558,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (directoryAction.test(request)) return "directory";
     const action = deliveryAction.exec(request) ?? /^mi (?:scrivi|salvi|modifichi|aggiorni|crei|sistemi)\b/u.exec(request);
     if (!action) return;
-    const object = request.slice(action[0].length).trimStart();
+    return requestedObject(request.slice(action[0].length).trimStart());
+  }
+  function requestedObject(object) {
     if (/^(?:qui in chat|in (?:questa |the )?chat|here in chat|vedere|capire|come funziona|how (?:to|it works))\b/u.test(object)) return "inline";
     const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
     const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
@@ -6537,12 +6578,39 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (outputs.includes("directory")) return "directory";
     return outputs[0];
   }
+  function requestedChatAsset(value, media) {
+    const request = value.replace(greetingPrefix, "").replace(requestPrefix, "");
+    const action = /^(?:mi (?:crei|generi|fai)|crea(?:mi|re)?|genera(?:mi|re)?|fammi|disegna(?:mi|re)?|realizza(?:mi|re)?|modifica(?:mi|re)?|generate|create|make|draw|edit|aggiungi|add|trasforma|transform|converti|convert|turn)\s+/u.exec(request);
+    if (!action) return;
+    if (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) || /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request)) return;
+    if (splitRequestSteps(request).slice(1).some((step) => requestedOutput(step) || asksToInspectWorkspace(step))) return;
+    let object = request.slice(action[0].length);
+    const convert = /^(?:trasforma|transform|converti|convert|turn) /u.test(request);
+    if (convert) {
+      const target = /^(?:quest[ao]|la|l['’]|un[ao]?|this|the|an?)?\s*(?:immagine|foto|image|photo|picture) (?:in|into|to) /u.exec(object);
+      if (!target) return;
+      object = object.slice(target[0].length);
+    }
+    const match = /\b(?:immagin[ei]|images?|textures?|mesh(?:es)?|modell[oi] 3d|3d models?|videos?|rigging|rig|illustrazion[ei]|illustrations?|ritratt[oi]|portraits?|foto|photos?|loghi|logos?|icon[ae]|icons?|sprites?)\b/u.exec(object);
+    const subject2 = match?.[0];
+    if (/^(?:aggiungi|add) /u.test(request) && !subject2?.startsWith("rig")) return;
+    const prefix = object.slice(0, match?.index);
+    if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
+    if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b/u.test(object)) return;
+    if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object.slice(match.index + match[0].length))) return;
+    if (!subject2) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : void 0;
+    if (subject2.startsWith("texture")) return "image.texture";
+    if (subject2.startsWith("video")) return "video.generate";
+    if (subject2.startsWith("rig")) return "rig.auto";
+    if (subject2.startsWith("mesh") || subject2.includes("3d")) return "mesh.from_image";
+    return /^(?:modifica|edit)/u.test(request) ? "image.edit" : "image.generate";
+  }
   function requestsWorkspaceChange(text) {
     const output = requestedTurnOutput(normalized(text));
     return output === "workspace" || output === "directory";
   }
-  function canVerifyWorkspacePaths(text, project, isolation = project.workspaceIsolation) {
-    return isolation !== "git-worktree" && !project.deploymentRecipeId && !project.releaseProfile && requestsWorkspaceChange(text);
+  function canVerifyWorkspacePaths(text, project2, isolation = project2.workspaceIsolation) {
+    return isolation !== "git-worktree" && !project2.deploymentRecipeId && !project2.releaseProfile && requestsWorkspaceChange(text);
   }
   function asksForAllDeliveries(text) {
     const value = normalized(text);
@@ -6575,6 +6643,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (terminal?.kind === "trash") return { mode: "chat", kind: "work", terminal, reason: "Richiesta di spostare una voce nel cestino della cartella di lavoro." };
     if (options.mode === "mission") return { mode: "mission", kind: "work", reason: "Squadra selezionata esplicitamente." };
     const value = normalized(text);
+    const mediaRequest = options.media && !terminal && requestedChatAsset(value, options.media);
+    if (mediaRequest) return { mode: "chat", kind: "work", mediaRequest, reason: "Generazione nella conversazione con il modello selezionato." };
     if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
       return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
     if (!options.attachmentCount && value.length < 160) {
@@ -6585,7 +6655,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ["presence", /^(?:ci sei|sei (?:qui|online|disponibile)|are you there|are you online)$/u],
         ["help", /^(?:aiuto|help|cosa (?:puoi|sai) fare|come funzioni|what can you do)$/u],
         ["status", /^(?:a che punto (?:sei|siamo)|stato(?: della missione| dei lavori| degli agenti)?|come procede|che cosa stai facendo|cosa stai facendo|status|what are you working on)$/u],
-        ["models", /^(?:quali modelli (?:hai|ci sono|sono disponibili|sono liberi)|modelli disponibili|which models are available)$/u]
+        ["models", /^(?:(?:quali|che) modelli (?:hai|ci sono|sono disponibili|sono liberi|(?:ho|hai) a disposizione|posso usare)|modelli disponibili|(?:which|what) models (?:are available|can i use))$/u]
       ];
       for (const [service, pattern] of patterns) {
         if (!pattern.test(value)) continue;
@@ -6722,8 +6792,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.conflict = conflict;
     }
     path(key) {
-      const [project, conversation] = key.split("/");
-      return `/api/projects/${encodeURIComponent(project)}/drafts/${encodeURIComponent(conversation)}`;
+      const [project2, conversation] = key.split("/");
+      return `/api/projects/${encodeURIComponent(project2)}/drafts/${encodeURIComponent(conversation)}`;
     }
     async load(key) {
       if (this.revisions.has(key) || this.unavailable(key)) return;
@@ -6991,6 +7061,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
       steps: [
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
+        c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
+        c("Segui la generazione in chat o con /status. Puoi annullarla mentre \xE8 in coda o in corso. Al termine scarica il file e il manifest JSON. In una finestra locale e attendibile di VS Code, \xABSalva in ArtLocal/\xBB crea una sottocartella nella destinazione che scegli.", "Track generation in chat or with /status. You can cancel a queued or running job. When it finishes, download the file and JSON manifest. In a trusted local VS Code window, \u201CSave to ArtLocal/\u201D creates a subfolder in the location you choose."),
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0 e riserva minima. Per Codex, Claude e Antigravity valgono le quote comunicate dalle CLI ufficiali.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. In Edit rule the owner can set a priority and minimum reserve. For Codex, Claude and Antigravity the official CLI reports the quota."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
@@ -8289,10 +8361,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     feedback.setAttribute("aria-live", "polite");
     panel.append(overview, feedback);
     if (options.gitAccount) panel.append(options.gitAccount);
-    const { project, home } = options;
+    const { project: project2, home } = options;
     if (home) panel.dataset.gitHome = home.kind;
     const chat = options.conversationId !== void 0 || options.chatPath !== void 0 || options.expectedWorkspace !== void 0 || options.scoped !== void 0;
-    const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project?.id ?? "") + "/git";
+    const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project2?.id ?? "") + "/git";
     const post = (action, body = {}) => api.request("POST", path + "/" + action, chat ? { ...body, expectedWorkspace: options.expectedWorkspace } : body);
     let state, observation;
     function button(label2, click) {
@@ -8327,9 +8399,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return workspaceHeading(doc, "git", t("Repository Git", "Git repository"), actions);
     };
     function renderExecution() {
-      execution.hidden = !project && !home;
-      if (!project && !home) return;
-      const context = options.execution?.projectId === project?.id ? options.execution : void 0, target = context?.target;
+      execution.hidden = !project2 && !home;
+      if (!project2 && !home) return;
+      const context = options.execution?.projectId === project2?.id ? options.execution : void 0, target = context?.target;
       const local = home?.kind === "desktop" || !!options.desktopGit;
       const heading = workspaceHeading(
         doc,
@@ -8344,11 +8416,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         box.append(el("dt", label3), valueNode);
         list.append(box);
       }
-      const label2 = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project?.targetId : void 0);
+      const label2 = options.serverLabel ?? (target ? [target.label, target.host].filter(Boolean).join(" \xB7 ") : !context ? project2?.targetId : void 0);
       metric(local ? "Computer" : "Server", label2 ?? t("Non configurato", "Not configured"));
       if (home) metric(t("Cartella iniziale", "Starting folder"), home.root || "\u2014", "git-path");
       else if (chat) metric(t("Cartella della chat", "Chat folder"), options.chatPath || "\u2014", "git-path");
-      else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project?.workspace ?? (project?.targetId ? "." : t("Non configurata", "Not configured")), "git-path");
+      else metric(t("Cartella configurata", "Configured directory"), context?.directory ?? context?.relativeDirectory ?? project2?.workspace ?? (project2?.targetId ? "." : t("Non configurata", "Not configured")), "git-path");
       if (local) metric(t("Collegamento", "Connection"), "VS Code");
       else if ((target?.kind ?? home?.kind) === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
       else if ((target?.kind ?? home?.kind) === "ssh") {
@@ -8490,7 +8562,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else info.replaceChildren(repositoryHeading(), message(t("Seleziona una cartella su Questo PC in VS Code.", "Select a folder on this computer in VS Code.")));
         return;
       }
-      if (!project && !home?.inspection) {
+      if (!project2 && !home?.inspection) {
         info.replaceChildren(repositoryHeading(), message(t("Seleziona o crea un progetto per il workspace.", "Select or create a project to configure its workspace.")));
         return;
       }
@@ -8498,9 +8570,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         info.replaceChildren(repositoryHeading(), message(t("Riapri la conversazione per verificare la cartella di lavoro.", "Reopen the conversation to verify its working folder.")));
         return;
       }
-      if (chat && project && !project.targetId) {
+      if (chat && project2 && !project2.targetId) {
         const local = options.desktopGit;
-        if (api.native && local && local.target.conversationId === options.conversationId && local.target.path === options.chatPath && local.target.userId === project.ownerId && project.editorFolder?.deviceRoot) {
+        if (api.native && local && local.target.conversationId === options.conversationId && local.target.path === options.chatPath && local.target.userId === project2.ownerId && project2.editorFolder?.deviceRoot) {
           info.replaceWith(local.status);
           return;
         }
@@ -8892,7 +8964,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/release-candidates.ts
-  function releaseProfileEditor(doc, en, project, projects) {
+  function releaseProfileEditor(doc, en, project2, projects) {
     const t = (it2, english) => en ? english : it2;
     const root = doc.createElement("details");
     root.className = "advanced rc-profile";
@@ -8910,12 +8982,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
     const check = doc.createElement("input");
     check.type = "checkbox";
-    check.checked = !!project?.releaseProfile;
+    check.checked = !!project2?.releaseProfile;
     root.append(field2(t("Condividi la distinta verificata con i membri del progetto", "Share the verified manifest with project members"), check));
     const body = doc.createElement("div"), label2 = doc.createElement("input"), critical = doc.createElement("textarea"), rows = doc.createElement("div");
     label2.maxLength = 100;
-    label2.value = project?.releaseProfile?.label ?? project?.name ?? "";
-    critical.value = project?.releaseProfile?.reviewPaths.join("\n") ?? "";
+    label2.value = project2?.releaseProfile?.label ?? project2?.name ?? "";
+    critical.value = project2?.releaseProfile?.reviewPaths.join("\n") ?? "";
     body.append(field2(t("Nome della versione candidata", "Release candidate name"), label2), field2(t("File critici da leggere, uno per riga", "Critical files to read, one per line"), critical), rows);
     const button = (text, act) => {
       const b = doc.createElement("button");
@@ -8932,7 +9004,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       self.textContent = t("Questo progetto", "This project");
       self.value = "";
       origin.append(self);
-      for (const p of projects.filter((p2) => p2.id !== project?.id)) {
+      for (const p of projects.filter((p2) => p2.id !== project2?.id)) {
         const o = doc.createElement("option");
         o.value = p.id;
         o.textContent = p.name;
@@ -8940,8 +9012,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       name.value = m?.name ?? "";
       path.value = m?.path ?? "";
-      origin.value = m?.originProjectId === project?.id ? "" : m?.originProjectId ?? "";
-      if (m && m.originProjectId !== project?.id && !projects.some((p) => p.id === m.originProjectId)) {
+      origin.value = m?.originProjectId === project2?.id ? "" : m?.originProjectId ?? "";
+      if (m && m.originProjectId !== project2?.id && !projects.some((p) => p.id === m.originProjectId)) {
         const old = doc.createElement("option");
         old.value = m.originProjectId;
         old.textContent = t("Origine non accessibile", "Origin unavailable");
@@ -8956,7 +9028,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
       rows.append(row);
     }
-    project?.releaseProfile?.modules.forEach(add);
+    project2?.releaseProfile?.modules.forEach(add);
     body.append(button(t("Aggiungi modulo", "Add module"), () => add()));
     const hint = doc.createElement("p");
     hint.className = "fine-print";
@@ -8974,9 +9046,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const [name, path] = row.querySelectorAll("input");
         return { name: name.value.trim(), path: path.value.trim(), originProjectId: row.querySelector("select").value };
       })
-    } : project?.releaseProfile ? null : void 0 };
+    } : project2?.releaseProfile ? null : void 0 };
   }
-  function releaseCandidatesPanel(doc, api, project, en, canPublish) {
+  function releaseCandidatesPanel(doc, api, project2, en, canPublish) {
     const t = (it2, english) => en ? english : it2, root = doc.createElement("section");
     root.className = "git-section rc-ledger";
     const el = (tag, text) => {
@@ -8991,7 +9063,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       b.onclick = act;
       return b;
     };
-    const path = "/api/projects/" + encodeURIComponent(project.id) + "/candidates", cards = el("div", ""), status = el("p", "");
+    const path = "/api/projects/" + encodeURIComponent(project2.id) + "/candidates", cards = el("div", ""), status = el("p", "");
     status.className = "fine-print";
     status.setAttribute("role", "status");
     let serial = 0, next = null;
@@ -9011,7 +9083,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const row = el("div", "");
         row.className = "rc-module";
         row.append(el("p", m.name + " \xB7 " + m.path + " \xB7 " + m.objectId.slice(0, 12) + " \xB7 " + text));
-        if (canPublish && item.promotedRef && m.originProjectId === project.id) {
+        if (canPublish && item.promotedRef && m.originProjectId === project2.id) {
           const action = button(t("Pubblica versione modulo", "Publish module version"), async () => {
             action.disabled = true;
             try {
@@ -9490,7 +9562,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       count2.textContent = selected.size + " / " + candidates.length;
       changed([...selected]);
     };
-    const draw = () => {
+    const draw2 = () => {
       list.replaceChildren();
       for (const person of candidates.filter((person2) => person2.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))) {
         const line = el("label", "check-row project-person-option"), check = el("input");
@@ -9508,12 +9580,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
     const all = button(say("Seleziona tutti", "Select all"), () => {
       for (const person of candidates) selected.add(person.id);
-      draw();
+      draw2();
       update();
     });
     const clear = button(say("Deseleziona tutti", "Clear selection"), () => {
       selected.clear();
-      draw();
+      draw2();
       update();
     });
     const actions = el("div", "project-people-actions");
@@ -9523,8 +9595,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       root.append(search, actions);
     }
     root.append(list);
-    search.addEventListener("input", draw);
-    draw();
+    search.addEventListener("input", draw2);
+    draw2();
     update();
     return root;
   }
@@ -9569,7 +9641,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const request = ++sequence2;
       try {
         const team = await api.request("GET", url);
-        if (container.isConnected && request === sequence2) draw(team);
+        if (container.isConnected && request === sequence2) draw2(team);
       } catch (e) {
         if (!container.isConnected || request !== sequence2) return;
         state.replaceChildren(button(say("Riprova", "Retry"), get));
@@ -9587,7 +9659,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const team = await api.request("PATCH", url, patch);
         await onChange();
         if (container.isConnected && request === sequence2) {
-          draw(team);
+          draw2(team);
           notice.textContent = result2;
           state.querySelector("h3")?.focus();
         }
@@ -9600,7 +9672,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         pending = false;
       }
     }
-    function draw(team) {
+    function draw2(team) {
       error.hidden = true;
       state.replaceChildren();
       const title = el("h3", "", say("Team del progetto", "Project team"));
@@ -9668,17 +9740,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     active = true;
     showingRun = "";
     updatingNote = false;
-    constructor(doc, api, project, english, actions) {
+    constructor(doc, api, project2, english, actions) {
       this.ui = peopleControls(doc, english);
       this.api = api;
       this.actions = actions;
-      this.base = "/api/projects/" + encodeURIComponent(project.id) + "/journey";
+      this.base = "/api/projects/" + encodeURIComponent(project2.id) + "/journey";
       const { el, say, button } = this.ui;
       this.root = el("section", "project-journey");
       const head = el("header", "project-journey-header"), copy = el("div", "grow");
       copy.append(
         el("h2", "", actions.serverLabel ? say("Percorso di lavoro", "Work history") : say("Percorso del progetto", "Project journey")),
-        el("p", "fine-print", actions.serverLabel ?? project.name)
+        el("p", "fine-print", actions.serverLabel ?? project2.name)
       );
       head.append(copy);
       if (actions.people) head.append(button(actions.canManage ? say("Aggiungi developer", "Add developer") : say("Team del progetto", "Project team"), actions.people));
@@ -10300,9 +10372,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const active = folder;
       let last, shown = 0;
-      const valid = () => current() && this.folders.get(key) === active;
+      const valid2 = () => current() && this.folders.get(key) === active;
       const yieldToInput = () => new Promise((resolve) => setTimeout(resolve, 0));
-      while (valid()) {
+      while (valid2()) {
         if (!active.page || active.page === last) {
           const previous = active.page, cursor = previous?.nextCursor;
           active.pending ??= read(key, cursor).then((page) => {
@@ -10317,7 +10389,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           await active.pending;
         }
-        if (!valid()) return;
+        if (!valid2()) return;
         last = active.page;
         if (render) {
           do {
@@ -10326,7 +10398,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             shown = end;
             if (end < last.entries.length) {
               await yieldToInput();
-              if (!valid()) return;
+              if (!valid2()) return;
             }
           } while (shown < last.entries.length);
         }
@@ -11782,7 +11854,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       node.classList.add("wb-icon-button");
       return node;
     };
-    let data, project, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
+    let data, project2, currentView = "control", identity = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
     let names = serverNames({}, doc.documentElement.lang);
     const displayServerName = (server) => names.registration(server.id) ?? server.label;
     let fileServer, serverRoot;
@@ -11830,7 +11902,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     } catch {
     }
     let lastChromeKey = "";
-    const chromeKey = () => JSON.stringify([identity, data?.user.name, project?.id, project?.name, data?.version, shell.hasAttribute("data-awaiting-chat"), doc.documentElement.lang]);
+    const chromeKey = () => JSON.stringify([identity, data?.user.name, project2?.id, project2?.name, data?.version, shell.hasAttribute("data-awaiting-chat"), doc.documentElement.lang]);
     const saveLayout = () => {
       try {
         win.localStorage.setItem(layoutKey, JSON.stringify(layout));
@@ -11873,7 +11945,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         field2.select();
       }
     };
-    const valid = (captured) => !disposed && captured === epoch;
+    const valid2 = (captured) => !disposed && captured === epoch;
     const relativePath = (path, base) => {
       if (path === base) return "";
       const windows = /^[a-z]:\\/iu.test(base), separator = windows ? "\\" : "/";
@@ -11881,15 +11953,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!path.startsWith(prefix)) return path;
       return windows ? path.slice(prefix.length).replaceAll("\\", "/") : path.slice(prefix.length);
     };
-    const projectExecution = () => data?.executionContexts?.find((item) => item.projectId === project?.id);
-    const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? "";
+    const projectExecution = () => data?.executionContexts?.find((item) => item.projectId === project2?.id);
+    const projectPath = () => projectExecution()?.directory ?? project2?.workspace ?? "";
     const activities = ["conversations", "explorer", "git", "terminal"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations"), terminal: t("Terminale", "Terminal") })[id];
     const isOperator = () => ["admin", "operator"].includes(data?.user.role ?? "");
     const activityDisabledReason = (activity) => {
       if (serverRequired()) return selectServerLabel();
       if (activity === "terminal") return isOperator() ? void 0 : t("Terminale riservato agli operatori", "Terminal requires operator access");
-      if (activity === "conversations" || project || (activity === "explorer" || activity === "git") && canBrowseFiles()) return;
+      if (activity === "conversations" || project2 || (activity === "explorer" || activity === "git") && canBrowseFiles()) return;
       return serverMode() ? t("Apri prima una conversazione", "Open a conversation first") : selectServerLabel();
     };
     const canCreateFolder = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
@@ -12006,7 +12078,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       name.focus();
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (submit.disabled || !valid(captured) || !modal.isConnected) return;
+        if (submit.disabled || !valid2(captured) || !modal.isConnected) return;
         problems.replaceChildren();
         if (!validFolderName(name.value)) {
           error(problems, new Error(t("Inserisci un nome, senza percorso.", "Enter a folder name without a path.")));
@@ -12014,11 +12086,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         submit.disabled = cancel.disabled = true;
         void create(name.value).then((path) => {
-          if (!valid(captured) || !modal.isConnected) return;
+          if (!valid2(captured) || !modal.isConnected) return;
           modal.close();
           onCreated?.(path);
         }).catch((reason) => {
-          if (valid(captured) && modal.isConnected) error(problems, reason);
+          if (valid2(captured) && modal.isConnected) error(problems, reason);
         }).finally(() => {
           if (modal.isConnected) submit.disabled = cancel.disabled = false;
         });
@@ -12224,8 +12296,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     function renderStatus() {
       for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
-      const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project?.targetId);
-      const editorFolder = project?.targetId ? void 0 : project?.editorFolder;
+      const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project2?.targetId);
+      const editorFolder = project2?.targetId ? void 0 : project2?.editorFolder;
       const server = fileServer ? displayServerName(fileServer) : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${names.target(target.id) ?? target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
       const remote = button(server, () => {
         if (serverMode()) q2("#open-home").click();
@@ -12234,7 +12306,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       remote.classList.add("wb-remote-status");
       remote.title = server;
       statusBar.append(remote);
-      if (project || serverRoot || selectedDesktopRoot) {
+      if (project2 || serverRoot || selectedDesktopRoot) {
         const location = restrictedServerPath(fileServer, serverRoot) ? t("Cartella iniziale riservata", "Starting folder restricted") : serverRoot || selectedDesktopRoot || projectPath() || editorFolder?.path || t("Nessuna cartella associata", "No folder bound");
         const path = el("span", void 0, "wb-path-status");
         path.append(svg("folder"), el("span", api.native ? `${t("Cartella salvata", "Saved folder")} \xB7 ${location}` : location));
@@ -12390,30 +12462,30 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         return;
       }
-      if (layout.activity === "git" && (fileServer || desktopTerminal || project)) {
+      if (layout.activity === "git" && (fileServer || desktopTerminal || project2)) {
         void renderRepositories();
         return;
       }
-      if (serverMode() && !project) {
+      if (serverMode() && !project2) {
         info(panel, selectServerLabel());
         return;
       }
       if (serverMode() && layout.activity === "explorer" && !fileServer) {
-        if (project?.editorFolder && api.native && api.openProjectFolder) {
-          const id = project.id;
-          panel.append(editorExplorer(project.editorFolder.path, () => api.openProjectFolder(id)));
+        if (project2?.editorFolder && api.native && api.openProjectFolder) {
+          const id = project2.id;
+          panel.append(editorExplorer(project2.editorFolder.path, () => api.openProjectFolder(id)));
         } else info(panel, t("La conversazione non dispone di un server accessibile.", "This conversation has no accessible server."));
         return;
       }
-      if (!project) {
+      if (!project2) {
         info(panel, t("Scegli o crea un progetto.", "Choose or create a project."));
         panel.append(button(t("Nuovo progetto", "New project"), () => q2("#new-project").click()));
         return;
       }
-      if (!project.targetId || !data.executionContexts?.find((item) => item.projectId === project?.id)?.configured && !project.workspace) {
+      if (!project2.targetId || !data.executionContexts?.find((item) => item.projectId === project2?.id)?.configured && !project2.workspace) {
         info(panel, t("Collega una cartella sul server per esplorarne i file.", "Link a server folder to browse its files."));
         panel.append(button(t("Scegli server e cartella", "Choose server and folder"), () => {
-          void openFolderPicker({ projectId: project?.id });
+          void openFolderPicker({ projectId: project2?.id });
         }, "folder"));
         return;
       }
@@ -12423,7 +12495,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         treePages.clear();
         void renderProjectFiles();
       }, "refresh"), button(t("Apri cartella\u2026", "Open folder\u2026"), () => {
-        void openFolderPicker({ projectId: project?.id });
+        void openFolderPicker({ projectId: project2?.id });
       }, "folder"));
       if ((options.bindEditor || api.editorFolder) && api.native) toolbar.append(button(t("Usa cartella dell\u2019editor", "Use editor folder"), () => {
         void (options.bindEditor ?? bindEditor)();
@@ -12432,7 +12504,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       void renderProjectFiles();
     }
     function explorerSource() {
-      const selected = project;
+      const selected = project2;
       const server = fileServer, desktop = !server && api.desktopFiles ? desktopTerminal : void 0;
       const rootPath = desktop?.path ?? serverRoot, target = desktop ?? server;
       if (!data || restrictedServerPath(server, rootPath) || server && !server.canBrowse || !target && (serverMode() || !selected?.targetId || !(projectExecution()?.configured || selected.workspace))) return;
@@ -12465,7 +12537,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const source = explorerSource();
       if (!source) return;
       const { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage } = source;
-      const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
+      const validPane = () => valid2(captured) && revision === paneRevision && request === fileRequest;
       if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
       const openFile = (entry) => {
         if (!validPane()) return;
@@ -12831,7 +12903,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return repositoryScan.done;
     }
     async function renderRepositories() {
-      const captured = epoch, revision = paneRevision, selectedProject = project;
+      const captured = epoch, revision = paneRevision, selectedProject = project2;
       const account = options.gitAccount?.();
       if (account) panel.append(account);
       if (serverMode() && !fileServer && (selectedDesktopRoot || selectedProject?.editorFolder?.deviceRoot)) {
@@ -12859,7 +12931,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       toolbar.append(select, filter, refresh);
       panel.append(toolbar, tree);
       let list, found, sequence2 = 0;
-      const current = () => valid(captured) && revision === paneRevision;
+      const current = () => valid2(captured) && revision === paneRevision;
       const render = () => {
         if (!found || !current()) return;
         tree.replaceChildren();
@@ -12869,7 +12941,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const selectedPath = home ? home(select.value) : void 0;
         for (const entry of results) {
           const row = el("div", void 0, "wb-repository");
-          const active = selectedProject && entry.path === (select.value === fileServer?.id ? serverRoot : projectPath()) && list.servers.find((s) => s.id === select.value)?.targetId === project?.targetId;
+          const active = selectedProject && entry.path === (select.value === fileServer?.id ? serverRoot : projectPath()) && list.servers.find((s) => s.id === select.value)?.targetId === project2?.targetId;
           const open = button(entry.name, () => {
             if (!current()) return;
             if (home) {
@@ -12894,7 +12966,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 chatRoot: projectPath(),
                 createForProjectId: selectedProject.id,
                 onSelect: async (choice) => {
-                  if (!valid(captured) || currentConversationId !== chat.id) throw new Error(t("La conversazione \xE8 cambiata.", "The conversation has changed."));
+                  if (!valid2(captured) || currentConversationId !== chat.id) throw new Error(t("La conversazione \xE8 cambiata.", "The conversation has changed."));
                   await api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat.id) + "/workspace-scope", { serverId: choice.serverId, path: choice.path, ...expectedWorkspace && { expectedWorkspace } });
                   await options.refresh();
                 }
@@ -13037,10 +13109,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
     async function openProjectFile(entry, report, desktop) {
-      const selected = project, server = fileServer;
+      const selected = project2, server = fileServer;
       if (!selected && !server && !desktop) return;
       const captured = epoch, revision = paneRevision, request = ++previewRequest;
-      const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
+      const current = () => valid2(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
       try {
         const file = desktop ? await api.desktopImage(desktop, path) : await api.request("GET", server ? `/api/workbench/servers/${encodeURIComponent(server.id)}/file?path=${encodeURIComponent(entry.path)}` : `/api/projects/${encodeURIComponent(selected.id)}/file?path=${encodeURIComponent(path)}`);
@@ -13139,7 +13211,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       clearServerList();
       registryKey = registrationKey();
       const captured = epoch, request = serverRequest;
-      const current = () => registryVisible() && valid(captured) && request === serverRequest;
+      const current = () => registryVisible() && valid2(captured) && request === serverRequest;
       info(serverList, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const result2 = await getServers();
@@ -13250,11 +13322,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           displayState("checking", t("Verifica in corso\u2026", "Checking connection\u2026"));
           try {
             const proof = await api.request("POST", "/api/workbench/servers/" + encodeURIComponent(server.id) + "/verify", path ? { path } : {});
-            if (valid(captured) && row.isConnected) displayState("verified", t("Collegamento verificato", "Connection verified"), proof.checkedAt);
+            if (valid2(captured) && row.isConnected) displayState("verified", t("Collegamento verificato", "Connection verified"), proof.checkedAt);
           } catch {
-            if (valid(captured) && row.isConnected) displayState("unavailable", t("Verifica non riuscita", "Verification failed"));
+            if (valid2(captured) && row.isConnected) displayState("unavailable", t("Verifica non riuscita", "Verification failed"));
           } finally {
-            if (valid(captured) && row.isConnected) verify.disabled = false;
+            if (valid2(captured) && row.isConnected) verify.disabled = false;
           }
         }, "activity");
         verify.dataset.action = "verify-server";
@@ -13319,11 +13391,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         submit.disabled = true;
         try {
           await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label2.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
-          if (!valid(captured)) return;
+          if (!valid2(captured)) return;
           modal.close();
           await refreshServerRegistry();
         } catch (reason) {
-          if (valid(captured) && modal.isConnected) error(body, reason);
+          if (valid2(captured) && modal.isConnected) error(body, reason);
         } finally {
           submit.disabled = false;
         }
@@ -13335,7 +13407,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       info(body, t("Lettura collaboratori\u2026", "Loading collaborators\u2026"));
       try {
         const result2 = await api.request("GET", "/api/workbench/server-members");
-        if (!valid(captured) || !modal.isConnected) return;
+        if (!valid2(captured) || !modal.isConnected) return;
         body.replaceChildren();
         const selected = new Map([...server.memberIds.map((id) => [id, "read"]), ...(server.developerIds ?? []).map((id) => [id, "develop"])]);
         for (const user of result2.users.filter((item) => item.id !== server.ownerId && item.id !== data?.user.id)) {
@@ -13392,12 +13464,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               ...owner.value && owner.value !== server.ownerId ? { ownerId: owner.value } : {},
               ...shareRoot && { shareRootFiles: shareRoot.checked }
             });
-            if (valid(captured) && modal.isConnected) {
+            if (valid2(captured) && modal.isConnected) {
               modal.close();
               await refreshServerRegistry();
             }
           } catch (reason) {
-            if (valid(captured) && modal.isConnected) error(body, reason);
+            if (valid2(captured) && modal.isConnected) error(body, reason);
           } finally {
             save.disabled = false;
           }
@@ -13405,7 +13477,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         save.classList.add("primary");
         body.append(save);
       } catch (reason) {
-        if (valid(captured) && modal.isConnected) {
+        if (valid2(captured) && modal.isConnected) {
           body.replaceChildren();
           error(body, reason);
         }
@@ -13415,9 +13487,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const captured = epoch;
       try {
         await api.request("PATCH", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version, archived: false });
-        if (valid(captured)) await refreshServerRegistry();
+        if (valid2(captured)) await refreshServerRegistry();
       } catch (reason) {
-        if (valid(captured)) error(parent, reason);
+        if (valid2(captured)) error(parent, reason);
       }
     }
     function archiveServer(server) {
@@ -13428,12 +13500,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void (async () => {
           try {
             await api.request("DELETE", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version });
-            if (valid(captured)) {
+            if (valid2(captured)) {
               modal.close();
               await refreshServerRegistry();
             }
           } catch (reason) {
-            if (valid(captured)) error(body, reason);
+            if (valid2(captured)) error(body, reason);
           }
         })();
       }));
@@ -13455,7 +13527,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           preview.replaceChildren();
           try {
             const proof = await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/provision/preview`, rootPath.value.trim() ? { rootPath: rootPath.value.trim() } : {});
-            if (!valid(captured) || !modal.isConnected) return;
+            if (!valid2(captured) || !modal.isConnected) return;
             for (const [name, value] of [[t("Alias SSH", "SSH alias"), proof.sshAlias], [t("Cartella", "Folder"), proof.rootPath], [t("Identit\xE0 macchina", "Machine identity"), proof.machineIdentity], ["Node.js", proof.nodeVersion], [t("Journal persistente", "Persistent journal"), proof.journalDirectory], ["Runner SHA-256", proof.runnerDigest]]) {
               const row = el("div", void 0, "wb-provision-fact");
               row.append(el("strong", name), el("code", value));
@@ -13468,12 +13540,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 apply.disabled = true;
                 try {
                   await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, { previewId: proof.id });
-                  if (valid(captured)) {
+                  if (valid2(captured)) {
                     modal.close();
                     await refreshServerRegistry();
                   }
                 } catch (reason) {
-                  if (valid(captured) && modal.isConnected) error(preview, reason);
+                  if (valid2(captured) && modal.isConnected) error(preview, reason);
                 } finally {
                   apply.disabled = false;
                 }
@@ -13482,7 +13554,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             apply.classList.add("primary");
             preview.append(apply);
           } catch (reason) {
-            if (valid(captured) && modal.isConnected) error(preview, reason);
+            if (valid2(captured) && modal.isConnected) error(preview, reason);
           } finally {
             check.disabled = false;
           }
@@ -13505,7 +13577,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         modal.close();
         serverForm();
       }));
-      const current = () => valid(captured) && modal.isConnected;
+      const current = () => valid2(captured) && modal.isConnected;
       try {
         const result2 = await api.request("GET", "/api/workbench/ssh/aliases");
         if (!current()) return;
@@ -13578,13 +13650,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         const content2 = await file.text();
-        if (valid(captured) && modal.isConnected) text.value = content2;
+        if (valid2(captured) && modal.isConnected) text.value = content2;
       });
       body.append(upload, text);
       text.addEventListener("input", () => preview.replaceChildren());
       if (options.importEditorSsh || api.importSshConfig) body.append(button(t("Scegli config dall\u2019editor", "Choose config in editor"), () => {
         void (options.importEditorSsh ?? api.importSshConfig)().then((content2) => {
-          if (content2 !== void 0 && valid(captured) && modal.isConnected) text.value = content2;
+          if (content2 !== void 0 && valid2(captured) && modal.isConnected) text.value = content2;
         }).catch((reason) => error(preview, reason));
       }));
       body.append(button(t("Analizza alias", "Preview aliases"), () => {
@@ -13593,7 +13665,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const source = text.value;
           try {
             const result2 = await api.request("POST", "/api/workbench/ssh/import/preview", { text: source });
-            if (!valid(captured) || !modal.isConnected) return;
+            if (!valid2(captured) || !modal.isConnected) return;
             for (const item of result2.diagnostics) info(preview, item);
             const selected = /* @__PURE__ */ new Set();
             for (const alias of result2.aliases) {
@@ -13615,12 +13687,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 apply.disabled = true;
                 try {
                   await api.request("POST", "/api/workbench/servers/import", { text: source, aliases: [...selected] });
-                  if (valid(captured)) {
+                  if (valid2(captured)) {
                     modal.close();
                     await refreshServerRegistry();
                   }
                 } catch (reason) {
-                  if (valid(captured)) error(preview, reason);
+                  if (valid2(captured)) error(preview, reason);
                 } finally {
                   apply.disabled = false;
                 }
@@ -13629,7 +13701,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             apply.disabled = !selected.size;
             preview.append(apply);
           } catch (reason) {
-            if (valid(captured) && modal.isConnected) error(preview, reason);
+            if (valid2(captured) && modal.isConnected) error(preview, reason);
           }
         })();
       }));
@@ -13651,7 +13723,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             void load(path.value.trim());
             return;
           }
-          const current = () => valid(captured) && modal.isConnected && modal.open && sequence2 === request;
+          const current = () => valid2(captured) && modal.isConnected && modal.open && sequence2 === request;
           const form = el("form", void 0, "wb-folder-create"), name = el("input");
           const label2 = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
           name.required = true;
@@ -13702,7 +13774,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         };
         var showFolderForm = showFolderForm2;
         const available = await getServers();
-        if (!valid(captured) || !modal.isConnected) return;
+        if (!valid2(captured) || !modal.isConnected) return;
         body.replaceChildren();
         const select = el("select"), path = el("input"), explorer = el("div", void 0, "wb-folder-browser"), feedback = el("div");
         select.setAttribute("aria-label", t("Server", "Server"));
@@ -13722,7 +13794,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           option.value = server.id;
           select.append(option);
         }
-        const targetId = destination?.targetId ?? project?.targetId;
+        const targetId = destination?.targetId ?? project2?.targetId;
         const initial = requestedId || picker.browse || picker.chatRoot || picker.connect || picker.repository ? requested : targetId ? usable.find((item) => item.targetId === targetId) : usable[0];
         if (!initial) {
           info(body, requestedId || targetId ? t("Il server selezionato non \xE8 disponibile.", "The selected server is unavailable.") : t("Nessun server esplorabile.", "No browsable servers."));
@@ -13791,9 +13863,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               const proof = await api.request("POST", base + "/verify", picker.browse && absolutePath ? { path: absolutePath } : {});
               if (!absolutePath || absolutePath === server.rootPath) absolutePath = proof.path;
             }
-            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
             const result2 = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append2 && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
-            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
               const label2 = directoryNames.registration(server.id) ?? server.label;
@@ -13840,7 +13912,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             choose.disabled = createFolder.disabled = !selectedServer().canBind;
             if (choose.disabled && !picker.browse) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
           } catch (reason) {
-            if (valid(captured) && modal.isConnected && sequence2 === request) {
+            if (valid2(captured) && modal.isConnected && sequence2 === request) {
               connected = "";
               explorer.replaceChildren();
               error(explorer, reason);
@@ -13849,7 +13921,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               }));
             }
           } finally {
-            if (valid(captured) && modal.isConnected && sequence2 === request) path.disabled = go.disabled = false;
+            if (valid2(captured) && modal.isConnected && sequence2 === request) path.disabled = go.disabled = false;
           }
         }
         async function previewFile(base, entry, current) {
@@ -13857,7 +13929,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           choose.disabled = createFolder.disabled = true;
           try {
             const file = await api.request("GET", base + "/file?path=" + encodeURIComponent(entry.path));
-            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
             explorer.replaceChildren(
               button(t("Torna alla cartella", "Back to folder"), () => {
                 void load(current.path);
@@ -13866,7 +13938,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               filePreview(doc, file, t)
             );
           } catch (reason) {
-            if (valid(captured) && modal.isConnected && sequence2 === request) error(feedback, reason);
+            if (valid2(captured) && modal.isConnected && sequence2 === request) error(feedback, reason);
           }
         }
         async function selectFolder() {
@@ -13890,7 +13962,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             info(feedback, t("Controllo della cartella\u2026", "Checking the folder\u2026"));
             const base = `/api/projects/${encodeURIComponent(picker.projectId)}/workspace`;
             const proof = await api.request("POST", base + "/preview", { serverId: selection.serverId, path: selection.path, ...picker.editor ? { editor: picker.editor } : {} });
-            if (!valid(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.editor && proof.editorMatch !== true) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
             confirmation = true;
             for (const element of [select, controls, explorer]) element.hidden = true;
@@ -13914,12 +13986,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 try {
                   if (picker.editor) {
                     const currentEditor = await api.editorFolder?.();
-                    if (!valid(captured) || !modal.isConnected) return;
+                    if (!valid2(captured) || !modal.isConnected) return;
                     if (!currentEditor || currentEditor.machineIdentity !== picker.editor.machineIdentity || currentEditor.path !== picker.editor.path)
                       throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Riapri l\u2019associazione.", "The editor folder changed. Reopen the binding."));
                   }
                   await api.request("POST", base + "/bind", { previewId: proof.id });
-                  if (!valid(captured)) return;
+                  if (!valid2(captured)) return;
                   picker.onSelect?.({ ...selection, relativePath: proof.relativePath });
                   modal.close();
                   await options.refresh();
@@ -13927,7 +13999,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                   treePages.clear();
                   renderActivity();
                 } catch (reason) {
-                  if (valid(captured) && modal.isConnected) {
+                  if (valid2(captured) && modal.isConnected) {
                     error(feedback, reason);
                     confirm.disabled = back.disabled = false;
                   }
@@ -13939,7 +14011,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             dialogBack.hidden = false;
             confirm.focus({ preventScroll: true });
           } catch (reason) {
-            if (valid(captured) && modal.isConnected && sequence2 === request) {
+            if (valid2(captured) && modal.isConnected && sequence2 === request) {
               feedback.replaceChildren();
               error(feedback, reason);
             }
@@ -13947,10 +14019,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!confirmation && sequence2 === request && modal.isConnected) choose.disabled = createFolder.disabled = !selectedServer().canBind;
           }
         }
-        await load((picker.browse ? picker.initialPath ?? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project?.id && initial.targetId === project?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
+        await load((picker.browse ? picker.initialPath ?? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project2?.id && initial.targetId === project2?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
         if (picker.repository && listing && !choose.disabled) await selectFolder();
       } catch (reason) {
-        if (valid(captured) && modal.isConnected) {
+        if (valid2(captured) && modal.isConnected) {
           body.replaceChildren();
           error(body, reason);
         }
@@ -13959,7 +14031,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async function openEditorFolderPicker(picker = {}) {
       const captured = epoch;
       const { dialog: modal, body } = dialog(t("Associa cartella dell\u2019editor", "Bind editor folder"));
-      const current = () => valid(captured) && modal.isConnected && modal.open;
+      const current = () => valid2(captured) && modal.isConnected && modal.open;
       body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
       try {
         const editor2 = picker.editor ?? await api.editorFolder?.();
@@ -13982,7 +14054,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           select.append(item);
         }
         const requestedId = picker.serverId ?? data?.projects.find((entry) => entry.id === picker.projectId)?.serverId;
-        const initial = requestedId ? eligible.find((server) => server.id === requestedId) : project?.targetId ? eligible.find((server) => server.targetId === project?.targetId) : eligible[0];
+        const initial = requestedId ? eligible.find((server) => server.id === requestedId) : project2?.targetId ? eligible.find((server) => server.targetId === project2?.targetId) : eligible[0];
         body.append(el("strong", t("Cartella aperta in VS Code", "Folder open in VS Code")), path);
         if (!initial) {
           body.append(el("p", t("Nessun server \xE8 autorizzato ad associare progetti per questo account. Chiedi al titolare del server l\u2019accesso developer.", "No server authorizes project binding for this account. Ask the server owner for developer access."), "fine-print"));
@@ -14064,7 +14136,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async function bindEditor() {
       if (!api.editorFolder) return;
       if (data?.workbenchFeatures?.editorWorkspace && options.openEditorProject) await options.openEditorProject();
-      else if (project) await openEditorFolderPicker({ projectId: project.id });
+      else if (project2) await openEditorFolderPicker({ projectId: project2.id });
     }
     function resize(handle, key, min) {
       handle.setAttribute("aria-valuemin", String(min));
@@ -14170,7 +14242,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       dialogs.clear();
       data = void 0;
-      project = void 0;
+      project2 = void 0;
       fileServer = void 0;
       serverRoot = void 0;
       selectedDesktopRoot = void 0;
@@ -14243,7 +14315,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         folderScope = nextScope;
         if (identity !== nextIdentity) desktopTerminal = nativeTarget;
-        const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
+        const changed = identity !== nextIdentity || project2?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
         if (!changed && desktopGit && currentView !== view && view === "workspace" && (desktopGit.target.conversationId ?? "") === (conversationId ?? ""))
           desktopGit.refreshIfStale();
         preparationKey = next.workbenchFeatures?.serverConversations ? nextScope || (nativeTarget ? JSON.stringify([next.user.role, nativeTarget]) : "") : "";
@@ -14252,7 +14324,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const previousView = currentView;
         if (data !== next) names = serverNames(next, doc.documentElement.lang);
         data = next;
-        project = selected;
+        project2 = selected;
         currentView = view;
         fileServer = selectedServer && { ...selectedServer, label: displayServerName(selectedServer) };
         serverRoot = rootPath;
@@ -14481,9 +14553,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return group;
     };
     let start = 0, lastPosition = -1, previousUpdate;
-    const valid = (end) => end !== void 0 && Number.isSafeInteger(end) && end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end - 1]));
+    const valid2 = (end) => end !== void 0 && Number.isSafeInteger(end) && end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end - 1]));
     for (const { action, ordinal } of calls) {
-      if (valid(action.progressOffset)) {
+      if (valid2(action.progressOffset)) {
         start = action.progressOffset;
         lastPosition = ordinal;
       }
@@ -14495,8 +14567,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
     for (const { action, ordinal } of calls) {
       if (ordinal > lastPosition) remaining();
-      const offset = action.progressOffset;
-      const end = valid(offset) ? offset : start;
+      const offset2 = action.progressOffset;
+      const end = valid2(offset2) ? offset2 : start;
       const linked = end > start ? blocks(ui, text.slice(start, end)) : [];
       start = end;
       const info = describeAction(action, live);
@@ -15363,7 +15435,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/chat/live-answer.ts
   function append(message, frame, previews) {
-    const { offset, delta, data } = frame;
+    const { offset: offset2, delta, data } = frame;
     if (data.discardPreview === true) {
       if (!previews.delete(message)) return "ignored";
       message.text = "";
@@ -15373,9 +15445,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       previews.delete(message);
       message.text = "";
     }
-    if (offset > message.text.length) return "gap";
-    const overlap = message.text.length - offset;
-    if (overlap >= delta.length || overlap && message.text.slice(offset) !== delta.slice(0, overlap)) return "ignored";
+    if (offset2 > message.text.length) return "gap";
+    const overlap = message.text.length - offset2;
+    if (overlap >= delta.length || overlap && message.text.slice(offset2) !== delta.slice(0, overlap)) return "ignored";
     const { routeId, routingNotice } = data;
     const inference = data.inference;
     const textOnly = message.status === "streaming" && !!message.text.trim() && routeId === void 0 && !inference && !routingNotice;
@@ -15411,11 +15483,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     receive(state, event) {
       const data = event.data;
       if (!data || event.ownerId && event.ownerId !== state.user.id) return;
-      const { messageId, delta, offset } = data;
-      if (typeof messageId !== "string" || typeof delta !== "string" || !delta && data.discardPreview !== true || offset !== void 0 && (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0)) return;
+      const { messageId, delta, offset: offset2 } = data;
+      if (typeof messageId !== "string" || typeof delta !== "string" || !delta && data.discardPreview !== true || offset2 !== void 0 && (typeof offset2 !== "number" || !Number.isSafeInteger(offset2) || offset2 < 0)) return;
       const { projectId, runId } = event;
       const replace = data.discardPreview === true || data.committed === true;
-      if ((replace || data.preview === true) && (!runId || !projectId || offset === void 0 || replace && offset !== 0)) return;
+      if ((replace || data.preview === true) && (!runId || !projectId || offset2 === void 0 || replace && offset2 !== 0)) return;
       let pending = this.waiting.get(messageId);
       if (pending && (pending.runId !== runId || pending.projectId !== projectId)) return;
       if (replace) {
@@ -15428,7 +15500,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (chat.ownerId !== state.user.id || projectId && chat.projectId !== projectId) return;
         if (runId && message.status !== "streaming") return;
         if (message.role !== "assistant" || runId && message.runId !== runId || message.status && message.status !== "streaming") return;
-        const result2 = append(message, { offset: offset ?? message.text.length, delta, data }, this.previews);
+        const result2 = append(message, { offset: offset2 ?? message.text.length, delta, data }, this.previews);
         if (result2 === "ignored") return;
         if (result2 !== "gap") {
           if (pending) this.drain(message, pending);
@@ -15437,19 +15509,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         break;
       }
       if (data.discardPreview === true) return;
-      if (offset === void 0 || !projectId || !runId) return "refresh";
-      if (!state.projects.some((project) => project.id === projectId)) return;
+      if (offset2 === void 0 || !projectId || !runId) return "refresh";
+      if (!state.projects.some((project2) => project2.id === projectId)) return;
       const entry = pending ?? { runId, projectId, frames: [], size: 0, since: Date.now() };
       if (entry.frames.length >= 1024 || entry.size + delta.length > 256 * 1024) return "refresh";
       if (!pending && this.waiting.size >= 8) this.waiting.delete(this.waiting.keys().next().value);
-      entry.frames.push({ offset, delta, data });
+      entry.frames.push({ offset: offset2, delta, data });
       entry.size += delta.length;
       this.waiting.set(messageId, entry);
       if (!pending) return "refresh";
     }
     reconcile(state) {
       for (const [id, pending] of this.waiting) {
-        if (Date.now() - pending.since > 6e4 || !state.projects.some((project) => project.id === pending.projectId)) {
+        if (Date.now() - pending.since > 6e4 || !state.projects.some((project2) => project2.id === pending.projectId)) {
           this.waiting.delete(id);
           continue;
         }
@@ -15478,8 +15550,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (older.messages[index - a].id !== current.messages[index - b].id) return;
     }
     const start = Math.min(a, b), end = Math.max(endA, endB);
-    const messages2 = Array.from({ length: end - start }, (_2, offset) => {
-      const index = start + offset;
+    const messages2 = Array.from({ length: end - start }, (_2, offset2) => {
+      const index = start + offset2;
       return index >= b && index < endB ? current.messages[index - b] : older.messages[index - a];
     });
     return { messages: messages2, messageWindow: { total: current.messageWindow.total, before: start } };
@@ -15693,6 +15765,599 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/chat/mesh-texture.ts
+  async function textureRenderer(ctx, indices, source) {
+    const { png, uv } = source;
+    const doc = ctx.canvas.ownerDocument;
+    const image = await createImageBitmap(new Blob([png], { type: "image/png" }));
+    const decoded = doc.createElement("canvas");
+    let pixels;
+    try {
+      decoded.width = image.width;
+      decoded.height = image.height;
+      const paint = decoded.getContext("2d");
+      paint.drawImage(image, 0, 0);
+      pixels = paint.getImageData(0, 0, image.width, image.height);
+    } finally {
+      image.close();
+    }
+    const software = { uv, pixels };
+    const frame = doc.createElement("canvas");
+    frame.width = frame.height = ctx.canvas.width;
+    const gl = frame.getContext("webgl2", { alpha: true, antialias: true });
+    if (!gl) return software;
+    const dispose = () => gl.getExtension("WEBGL_lose_context")?.loseContext();
+    try {
+      let render2 = function(points, zoom) {
+        if (!gl || gl.isContextLost()) return false;
+        gl.bufferData(gl.ARRAY_BUFFER, points, gl.DYNAMIC_DRAW);
+        gl.uniform1f(scale, zoom);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0);
+        if (gl.getError() !== gl.NO_ERROR) return false;
+        ctx.clearRect(0, 0, frame.width, frame.height);
+        ctx.drawImage(frame, 0, 0);
+        return true;
+      };
+      var render = render2;
+      const program = gl.createProgram();
+      const shader = (type, source2) => {
+        const part = gl.createShader(type);
+        gl.shaderSource(part, source2);
+        gl.compileShader(part);
+        gl.attachShader(program, part);
+        gl.deleteShader(part);
+      };
+      shader(gl.VERTEX_SHADER, `#version 300 es
+      layout(location=0) in vec3 position;
+      layout(location=1) in vec2 uv;
+      uniform float scale;
+      out vec2 tex;
+      out vec3 point;
+      void main() {
+        point = position;
+        tex = uv;
+        gl_Position = vec4(position.x * scale, -position.y * scale, -position.z * 0.5, 1.);
+      }`);
+      shader(gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float;
+      uniform sampler2D asset;
+      in vec2 tex;
+      in vec3 point;
+      out vec4 color;
+      void main() {
+        vec3 normal = normalize(cross(dFdx(point), dFdy(point)));
+        color = vec4(texture(asset, tex).rgb * (0.62 + 0.38 * abs(normal.z)), 1.);
+      }`);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error("Shader unavailable");
+      gl.useProgram(program);
+      gl.enable(gl.DEPTH_TEST);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      const scale = gl.getUniformLocation(program, "scale");
+      return { ...software, render: render2, dispose };
+    } catch {
+      dispose();
+      return software;
+    }
+  }
+
+  // web/chat/mesh-preview.ts
+  function valid(ok) {
+    if (!ok) throw new Error("Unsupported GLB");
+  }
+  var offset = (v2) => {
+    valid(typeof v2 === "number" && Number.isSafeInteger(v2) && v2 >= 0);
+    return v2;
+  };
+  function meshGeometry(content2, bytes, modelId) {
+    valid(bytes >= 32 && canonicalBase64Bytes(content2, 8 * 1024 ** 2) === bytes);
+    const raw = atob(content2);
+    const buffer = new Uint8Array(bytes);
+    for (let i = 0; i < bytes; i++) buffer[i] = raw.charCodeAt(i);
+    const view = new DataView(buffer.buffer);
+    const word = (at2) => view.getUint32(at2, true);
+    valid(word(0) === 1179937895 && word(4) === 2 && word(8) === bytes && word(16) === 1313821514);
+    const length = word(12), bin = 28 + length;
+    valid(length <= 512 * 1024 && bin % 4 === 0 && bin <= bytes && word(bin - 4) === 5130562 && bin + word(bin - 8) === bytes);
+    const gltf = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(20, 20 + length)));
+    const mesh = gltf.meshes?.[0]?.primitives?.[0];
+    const data = gltf.buffers?.[0];
+    valid(gltf.asset?.version === "2.0" && mesh && !mesh.extensions && (mesh.mode ?? 4) === 4 && data && data.uri === void 0 && offset(data.byteLength) <= bytes - bin);
+    function range(id, type) {
+      const field2 = gltf.accessors[offset(id)];
+      const block = gltf.bufferViews[offset(field2.bufferView)];
+      const size = field2.componentType === 5125 ? 4 : field2.componentType === 5123 ? 2 : field2.componentType === 5121 ? 1 : 0;
+      valid(!field2.sparse && !field2.normalized && !block.extensions && block.buffer === 0 && field2.type === type && (type === "SCALAR" ? size : field2.componentType === 5126));
+      const width = type === "VEC3" ? 12 : type === "VEC2" ? 8 : size;
+      const stride = offset(block.byteStride ?? width);
+      const start = offset(block.byteOffset ?? 0);
+      const shift = offset(field2.byteOffset ?? 0);
+      const count3 = offset(field2.count);
+      valid(stride >= width && stride <= 252 && start + offset(block.byteLength) <= data.byteLength && count3 > 0 && count3 <= (type === "SCALAR" ? 12e5 : 4e5) && shift + (count3 - 1) * stride + width <= block.byteLength);
+      return { start: bin + start + shift, count: count3, stride, size };
+    }
+    const pos = range(mesh.attributes.POSITION, "VEC3");
+    const vertices = new Float32Array(3 * pos.count);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < pos.count; i++) for (let d = 0; d < 3; d++) {
+      const v2 = view.getFloat32(pos.start + i * pos.stride + 4 * d, true);
+      valid(Number.isFinite(v2));
+      vertices[3 * i + d] = v2;
+      min[d] = Math.min(min[d], v2);
+      max[d] = Math.max(max[d], v2);
+    }
+    const center = min.map((v2, d) => (v2 + max[d]) / 2);
+    const radius = Math.max(...max.map((v2, d) => v2 - center[d]));
+    valid(radius > 0);
+    for (let i = 0; i < vertices.length; i++) vertices[i] = (vertices[i] - center[i % 3]) / radius;
+    const ids = mesh.indices === void 0 ? void 0 : range(mesh.indices, "SCALAR");
+    const count2 = ids?.count ?? pos.count;
+    valid(count2 % 3 === 0);
+    const indices = new Uint32Array(count2);
+    for (let i = 0; i < count2; i++) {
+      if (!ids) {
+        indices[i] = i;
+        continue;
+      }
+      const at2 = ids.start + i * ids.stride;
+      const n = ids.size === 4 ? word(at2) : ids.size === 2 ? view.getUint16(at2, true) : view.getUint8(at2);
+      valid(n < pos.count);
+      indices[i] = n;
+    }
+    const result2 = { vertices, indices };
+    const sprite = gltf.asset.generator === "YED1Z Sprite 3D 2.5D v1" && (modelId === "sprite-extrude" || modelId === "sprite-rig");
+    const tripo = gltf.asset.generator === "YED1Z TripoSR v1" && (modelId === "triposr" || modelId === "sprite-rig");
+    if (!sprite && !tripo || count2 > 6e5) return result2;
+    try {
+      const image = gltf.images[0], block = gltf.bufferViews[0];
+      valid(mesh.material === 0 && gltf.materials[0].pbrMetallicRoughness.baseColorTexture.index === 0 && gltf.textures[0].source === 0 && image.uri === void 0 && image.mimeType === "image/png" && image.bufferView === 0 && block.buffer === 0 && block.byteOffset === 0 && !block.extensions && offset(block.byteLength) >= 40 && block.byteLength <= data.byteLength);
+      const header = (at2) => view.getUint32(bin + at2);
+      valid(header(0) === 2303741511 && header(4) === 218765834 && header(8) === 13 && header(12) === 1229472850 && header(16) > 0 && header(16) <= 2048 && header(20) > 0 && header(20) <= 2048);
+      const coords = range(mesh.attributes.TEXCOORD_0, "VEC2");
+      valid(coords.count === pos.count);
+      const uv = new Float32Array(2 * coords.count);
+      for (let i = 0; i < coords.count; i++) for (let d = 0; d < 2; d++) {
+        const v2 = view.getFloat32(coords.start + i * coords.stride + 4 * d, true);
+        valid(v2 >= 0 && v2 <= 1);
+        uv[2 * i + d] = v2;
+      }
+      result2.texture = { png: buffer.slice(bin, bin + block.byteLength), uv };
+    } catch {
+    }
+    return result2;
+  }
+  function project(vertices, points, yaw, tilt) {
+    const a = yaw * Math.PI / 180, b = tilt * Math.PI / 180;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    let extent = 0;
+    for (let i = 0; i < points.length; i += 3) {
+      const x2 = vertices[i], y2 = vertices[i + 1], z2 = vertices[i + 2];
+      const depth = z2 * ca - x2 * sa;
+      points[i] = x2 * ca + z2 * sa;
+      points[i + 1] = -y2 * cb + depth * sb;
+      points[i + 2] = y2 * sb + depth * cb;
+      extent = Math.max(extent, Math.abs(points[i]), Math.abs(points[i + 1]));
+    }
+    return 0.88 / Math.max(extent, 1);
+  }
+  function draw(ctx, indices, frame, zoom, texture) {
+    const size = ctx.canvas.width;
+    const { points } = frame;
+    if (texture?.render?.(points, zoom)) return true;
+    const scale = size * zoom / 2;
+    for (let i = 0; i < points.length; i++) points[i] = points[i] * scale + (i % 3 === 2 ? 0 : size / 2);
+    const image = frame.image ??= ctx.createImageData(size, size);
+    const depth = frame.depth ??= new Float32Array(size * size);
+    image.data.fill(0);
+    depth.fill(-Infinity);
+    const pixel = (x2, y2, z2, shade, u, v2) => {
+      const i = size * y2 + x2;
+      if (depth[i] >= z2) return;
+      depth[i] = z2;
+      if (texture && u !== void 0 && v2 !== void 0) {
+        const { width, height, data } = texture.pixels;
+        const s = Math.min(width - 1, Math.max(0, u * width - 0.5)), t = Math.min(height - 1, Math.max(0, v2 * height - 0.5));
+        const left = Math.floor(s), top = Math.floor(t), fx = s - left, fy = t - top;
+        const start = 4 * (top * width + left), dx = left + 1 < width ? 4 : 0, dy = top + 1 < height ? width * 4 : 0;
+        for (let d = 0; d < 3; d++) {
+          const j = start + d, k = j + dy;
+          const a = data[j] * (1 - fx) + data[j + dx] * fx, b = data[k] * (1 - fx) + data[k + dx] * fx;
+          image.data[i * 4 + d] = ((1 - fy) * a + fy * b) * shade;
+        }
+      } else {
+        image.data[i * 4] = 32 + 130 * shade;
+        image.data[i * 4 + 1] = 80 + 130 * shade;
+        image.data[i * 4 + 2] = 132 + 110 * shade;
+      }
+      image.data[i * 4 + 3] = 255;
+    };
+    let budget = 8e6;
+    for (let i = 0; i < indices.length; i += 3) {
+      const p = indices[i] * 3, q2 = indices[i + 1] * 3, r = indices[i + 2] * 3;
+      const x2 = points[p], y2 = points[p + 1], z2 = points[p + 2];
+      const ux = points[q2] - x2, uy = points[q2 + 1] - y2, uz = points[q2 + 2] - z2;
+      const vx = points[r] - x2, vy = points[r + 1] - y2, vz = points[r + 2] - z2;
+      const nz = ux * vy - uy * vx;
+      if (Math.abs(nz) < 1e-8) continue;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz;
+      const length = Math.hypot(nx, ny, nz);
+      const light = (0.65 * nz - 0.42 * nx - 0.63 * ny) * Math.sign(nz) / length;
+      const shade = texture ? 0.62 + 0.38 * Math.abs(nz) / length : 0.2 + 0.8 * Math.max(0, light);
+      const left = Math.ceil(Math.min(x2, x2 + ux, x2 + vx)), right = Math.floor(Math.max(x2, x2 + ux, x2 + vx));
+      const top = Math.ceil(Math.min(y2, y2 + uy, y2 + vy)), bottom = Math.floor(Math.max(y2, y2 + uy, y2 + vy));
+      budget -= (right - left + 1) * (bottom - top + 1);
+      if (budget < 0) {
+        image.data.fill(0);
+        depth.fill(-Infinity);
+        for (let j = 0; j < points.length; j += 3) pixel(Math.round(points[j]), Math.round(points[j + 1]), points[j + 2], 0.7);
+        break;
+      }
+      for (let py = top; py <= bottom; py++) for (let px = left; px <= right; px++) {
+        const u = ((px - x2) * vy - (py - y2) * vx) / nz, v2 = ((py - y2) * ux - (px - x2) * uy) / nz;
+        if (u < 0 || v2 < 0 || u + v2 > 1) continue;
+        let s, t;
+        if (texture) {
+          const { uv } = texture;
+          const a = indices[i] * 2, b = indices[i + 1] * 2, c2 = indices[i + 2] * 2;
+          s = uv[a] * (1 - u - v2) + uv[b] * u + uv[c2] * v2;
+          t = uv[a + 1] * (1 - u - v2) + uv[b + 1] * u + uv[c2 + 1] * v2;
+        }
+        pixel(px, py, z2 + u * uz + v2 * vz, shade, s, t);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return budget >= 0;
+  }
+  async function previewMesh(card, name, bytes, read, ui, modelId) {
+    const en = ui.document.documentElement.lang === "en";
+    let geometry;
+    try {
+      geometry = meshGeometry(await read(), bytes, modelId);
+    } catch {
+      if (card.isConnected) throw new Error(en ? "3D preview unavailable. Download the GLB to inspect it." : "Anteprima 3D non disponibile. Scarica il GLB per esaminarlo.");
+      return;
+    }
+    if (!card.isConnected) return;
+    const canvas = ui.el("canvas");
+    canvas.width = canvas.height = 480;
+    canvas.setAttribute("aria-label", name);
+    canvas.title = en ? "Drag to rotate" : "Trascina per ruotare";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error(en ? "Preview unavailable" : "Anteprima non disponibile");
+    const texture = geometry.texture ? await textureRenderer(ctx, geometry.indices, geometry.texture).catch(() => void 0) : void 0;
+    if (!card.isConnected) {
+      texture?.dispose?.();
+      return;
+    }
+    const root = card.closest(".control-room-shell")?.parentElement ?? ui.document.body;
+    const { dialog, body } = openDialog(root, { title: name, closeLabel: en ? "Close" : "Chiudi", className: "media-mesh-dialog" });
+    const info = ui.el("p", "fine-print");
+    body.append(canvas, info);
+    const slider = (title, max, value) => {
+      const label2 = ui.el("label", "", title);
+      const control = ui.el("input");
+      control.type = "range";
+      control.min = String(-max);
+      control.max = String(max);
+      control.value = String(value);
+      control.setAttribute("aria-label", title);
+      label2.append(control);
+      body.append(label2);
+      return control;
+    };
+    const yaw = slider(en ? "Rotation" : "Rotazione", 180, 20), tilt = slider(en ? "Tilt" : "Inclinazione", 90, 12);
+    const frame = { points: new Float32Array(geometry.vertices.length) };
+    const render = () => {
+      const zoom = project(geometry.vertices, frame.points, yaw.valueAsNumber, tilt.valueAsNumber);
+      const full = draw(ctx, geometry.indices, frame, zoom, texture);
+      const label2 = !full ? en ? "Vertex preview of the first surface." : "Anteprima dei vertici della prima superficie." : texture ? en ? "Static preview with embedded texture." : "Anteprima statica con texture incorporata." : en ? "First mesh surface, without materials or animation." : "Prima superficie della mesh, senza materiali o animazione.";
+      if (info.textContent !== label2) info.textContent = label2;
+    };
+    const win = ui.document.defaultView;
+    let pending = 0;
+    let drag;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      canvas.setPointerCapture(event.pointerId);
+      drag = { x: event.clientX, y: event.clientY, yaw: yaw.valueAsNumber, tilt: tilt.valueAsNumber };
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!drag || !canvas.hasPointerCapture(event.pointerId)) return;
+      const rate = 180 / Math.max(1, canvas.clientWidth);
+      const angle = drag.yaw + (event.clientX - drag.x) * rate;
+      yaw.valueAsNumber = angle - 360 * Math.floor((angle + 180) / 360);
+      tilt.valueAsNumber = drag.tilt + (event.clientY - drag.y) * rate;
+      if (!pending) pending = win.requestAnimationFrame(() => {
+        pending = 0;
+        render();
+      });
+    });
+    canvas.addEventListener("lostpointercapture", () => {
+      drag = void 0;
+    });
+    body.addEventListener("input", render);
+    render();
+    yaw.focus();
+    const watcher = new win.MutationObserver(() => {
+      if (!card.isConnected) dialog.close();
+    });
+    watcher.observe(root, { childList: true, subtree: true });
+    dialog.addEventListener("close", () => {
+      win.cancelAnimationFrame(pending);
+      watcher.disconnect();
+      texture?.dispose?.();
+    }, { once: true });
+  }
+
+  // web/chat/media.ts
+  var types = {
+    "image.generate": ["Generazione immagini", "Image generation"],
+    "image.edit": ["Modifica immagini", "Image editing"],
+    "image.texture": ["Texture ripetibili", "Seamless textures"],
+    "mesh.from_image": ["Modelli 3D da immagini", "3D models from images"],
+    "rig.auto": ["Rigging automatico", "Automatic rigging"],
+    "video.generate": ["Generazione video", "Video generation"]
+  };
+  var mediaTitle = (english) => english ? "Local media models" : "Multimediali locali";
+  function mediaChoices(models, words, english) {
+    return models.filter((model) => {
+      const terms = [
+        model.name,
+        model.id,
+        model.license,
+        model.node,
+        model.description,
+        model.procedural ? "CPU procedurale procedural" : "",
+        "locale local",
+        ...model.types,
+        mediaTitle(english),
+        ...model.types.flatMap((type) => types[type])
+      ].join(" ").toLocaleLowerCase();
+      return words.every((word) => terms.includes(word));
+    });
+  }
+  function mediaDetails(model, english, indicateBusy = true) {
+    return [
+      model.procedural ? english ? "Procedural CPU tool" : "Strumento procedurale CPU" : "",
+      model.types.map((type) => types[type][Number(english)]).join(", "),
+      model.description,
+      model.node,
+      model.license,
+      model.vram_mb ? (english ? "Estimated VRAM " : "VRAM stimata ") + model.vram_mb + " MiB" : "",
+      indicateBusy && model.busy ? english ? "Busy" : "Occupato" : "",
+      model.queue ? model.queue + (english ? " queued" : " in coda") : ""
+    ].filter(Boolean).join(" \xB7 ");
+  }
+  var activeMedia = (job) => job.status === "running" || job.status === "queued";
+  function mediaState(job, english) {
+    switch (job.status) {
+      case "queued":
+        return (english ? "Queued" : "In coda") + (job.position == null ? "" : (english ? " \xB7 position " : " \xB7 posizione ") + job.position);
+      case "running":
+        return (english ? "Running" : "In corso") + (job.progress == null ? "" : " \xB7 " + job.progress + "%");
+      case "succeeded":
+        return english ? "Completed" : "Completato";
+      case "cancelled":
+        return english ? "Cancelled" : "Annullato";
+      case "failed":
+        return english ? "Failed" : "Errore";
+    }
+  }
+  function mediaJobPath(job) {
+    const path = "/api/media/" + job.job_id;
+    if (!isMediaManifest(path)) throw new Error("ID non valido");
+    return path;
+  }
+  function updateMediaProgress(card, job, english) {
+    const status = card.querySelector(".media-state");
+    const label2 = mediaState(job, english);
+    if (status && status.textContent !== label2) status.textContent = label2;
+    const progress = card.querySelector("progress");
+    if (progress && job.progress != null && progress.value !== job.progress) progress.value = job.progress;
+  }
+  function mediaCard(job, ui, api, actions) {
+    const { el, button } = ui;
+    const en = ui.document.documentElement.lang === "en";
+    const path = mediaJobPath(job);
+    const card = el("section", "media-job");
+    card.dataset.jobId = job.job_id;
+    card.dataset.status = job.status;
+    const title = el("div", "media-heading");
+    const status = el("span", "media-state", mediaState(job, en));
+    status.setAttribute("role", "status");
+    title.append(el("strong", "", job.model.name), status);
+    const details = [types[job.type][Number(en)], "Seed " + job.seed];
+    if (job.model.procedural) details.unshift(en ? "Procedural CPU tool" : "Strumento procedurale CPU");
+    const metrics = job.metrics;
+    if (metrics?.triangles != null) details.push(ui.formatNumber(metrics.triangles) + (en ? " triangles" : " triangoli"));
+    if (metrics?.bones != null) details.push(ui.formatNumber(metrics.bones) + (en ? " bones" : " ossa"));
+    if (metrics?.frames != null) details.push(ui.formatNumber(metrics.frames) + (en ? " frames" : " fotogrammi"));
+    if (metrics?.fps != null) details.push(ui.formatNumber(metrics.fps, 1) + " fps");
+    if (metrics?.clip_duration_s != null) details.push((en ? "Clip length " : "Durata video ") + ui.formatNumber(metrics.clip_duration_s, 2) + " s");
+    if (metrics?.duration_s != null) details.push((en ? "Processing time " : "Elaborazione ") + ui.formatNumber(metrics.duration_s, 1) + " s");
+    if (metrics?.peak_vram_mb != null) details.push((en ? "Peak VRAM " : "Picco VRAM ") + ui.formatNumber(metrics.peak_vram_mb) + " MiB");
+    card.append(title, el("div", "fine-print", details.join(" \xB7 ")));
+    if (job.status === "running" && job.progress != null) {
+      const progress = el("progress");
+      progress.max = 100;
+      progress.value = job.progress;
+      progress.setAttribute("aria-label", job.model.name);
+      card.append(progress);
+    }
+    if (job.error) card.append(el("div", "media-error", job.error));
+    const controls = el("div", "media-actions");
+    if (activeMedia(job)) {
+      controls.append(button(en ? "Cancel generation" : "Annulla generazione", async () => {
+        if (!card.isConnected) return;
+        await api.request("POST", path + "/cancel", {});
+        if (card.isConnected) actions.refresh();
+      }, { className: "button small subtle", icon: "stop" }));
+    } else {
+      const gallery = el("div", "message-image-gallery");
+      if (job.status === "succeeded" && api.downloadFile) for (const file of job.outputs) {
+        const filePath = path + "/files/" + file.name;
+        if (!isMediaFile(filePath)) continue;
+        const download = () => api.downloadFile(filePath, file.name);
+        const preview = path + "/preview/" + file.name;
+        const available = file.bytes <= 8 * 1024 * 1024 && isMediaPreview(preview);
+        const read = async () => {
+          const result2 = await api.request("GET", preview);
+          if (result2.name !== file.name || result2.sha256 !== file.sha256 || result2.bytes !== file.bytes || result2.mime !== file.mime)
+            throw new Error("Preview mismatch");
+          return result2.base64;
+        };
+        if (available && file.mime === "image/png" && file.name.endsWith(".png")) {
+          gallery.append(mediaThumbnail(file.name, file.bytes, read, download, ui));
+        } else {
+          if (available && file.mime === "model/gltf-binary" && file.name.endsWith(".glb")) {
+            controls.append(button(
+              en ? "3D preview" : "Anteprima 3D",
+              () => previewMesh(card, file.name, file.bytes, read, ui, job.model.id),
+              { className: "button small", icon: "eye" }
+            ));
+          }
+          if (available && file.mime === "video/mp4" && file.name.endsWith(".mp4")) {
+            const label2 = en ? "Video preview" : "Anteprima video";
+            const toggle = button(label2, async () => {
+              const existing = card.querySelector("video");
+              if (existing) {
+                existing.pause();
+                existing.remove();
+                toggle.replaceChildren(ui.icon("play"), label2);
+                toggle.setAttribute("aria-expanded", "false");
+                return;
+              }
+              const content2 = await read();
+              if (!card.isConnected) return;
+              const unavailable = en ? "Preview unavailable. Download the MP4 to play it." : "Anteprima non disponibile. Scarica il file MP4 per riprodurlo.";
+              if (file.bytes < 12 || canonicalBase64Bytes(content2, 8 * 1024 ** 2) !== file.bytes || atob(content2.slice(0, 16)).slice(4, 8) !== "ftyp") throw new Error(unavailable);
+              const video = el("video");
+              video.controls = video.playsInline = true;
+              video.setAttribute("aria-label", file.name);
+              video.addEventListener("loadedmetadata", () => {
+                if (video.isConnected) video.scrollIntoView({ block: "nearest" });
+              }, { once: true });
+              video.addEventListener("error", () => {
+                if (!video.isConnected) return;
+                video.replaceWith(el("div", "media-error", unavailable));
+                toggle.remove();
+              }, { once: true });
+              video.src = "data:video/mp4;base64," + content2;
+              controls.before(video);
+              toggle.replaceChildren(ui.icon("close"), en ? "Close preview" : "Chiudi anteprima");
+              toggle.setAttribute("aria-expanded", "true");
+              video.focus();
+            }, { className: "button small", icon: "play" });
+            toggle.setAttribute("aria-expanded", "false");
+            controls.append(toggle);
+          }
+          const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024, 1) + " KiB" : ui.formatNumber(file.bytes / 1024 ** 2, 1) + " MiB";
+          controls.append(button(file.name + " \xB7 " + size, download, { className: "button small", icon: "download" }));
+        }
+      }
+      if (gallery.childElementCount) card.append(gallery);
+      if (api.downloadFile) controls.append(button(
+        "Manifest JSON",
+        () => api.downloadFile(path, job.job_id + ".json"),
+        { className: "button small subtle", icon: "download" }
+      ));
+      if (job.status === "succeeded" && actions.save)
+        controls.append(button(en ? "Save to ArtLocal/" : "Salva in ArtLocal/", () => actions.save(path), { className: "button small", icon: "folder" }));
+      if (actions.reuse)
+        controls.append(button(en ? "Reuse seed" : "Riusa seed", () => actions.reuse(job), { className: "button small subtle", icon: "refresh" }));
+    }
+    card.append(controls);
+    return card;
+  }
+  var MediaThread = class {
+    scope;
+    timer;
+    win;
+    api;
+    changed;
+    jobs = [];
+    failed = false;
+    constructor(win, api, changed) {
+      this.win = win;
+      this.api = api;
+      this.changed = changed;
+      win.document.addEventListener("visibilitychange", this.visibility);
+    }
+    visibility = () => {
+      if (this.win.document.hidden) this.win.clearTimeout(this.timer);
+      else this.refresh();
+    };
+    watch(id, history = 0, revision = "", active = false) {
+      if (this.scope?.id !== id || this.scope && this.scope.history !== history) {
+        this.win.clearTimeout(this.timer);
+        this.jobs = [];
+        this.failed = false;
+        this.scope = id ? { id, history, revision, active } : void 0;
+        this.refresh();
+      } else if (this.scope && (this.scope.revision !== revision || this.scope.active !== active)) {
+        this.scope.revision = revision;
+        this.scope.active = active;
+        this.refresh();
+      }
+    }
+    refresh() {
+      const scope = this.scope;
+      if (!scope || this.win.document.hidden) return;
+      if (scope.pending) {
+        scope.again = true;
+        return;
+      }
+      this.win.clearTimeout(this.timer);
+      scope.pending = true;
+      const path = "/api/media?conversationId=" + encodeURIComponent(scope.id);
+      void this.api.request("GET", path).then((value) => {
+        if (scope !== this.scope) return;
+        if (!Array.isArray(value?.jobs)) {
+          this.failed = true;
+          this.changed();
+          return;
+        }
+        const jobs = value.jobs.filter((job) => job.conversationId === scope.id && isMediaManifest("/api/media/" + job.job_id));
+        if (!this.failed && JSON.stringify(this.jobs) === JSON.stringify(jobs)) return;
+        this.jobs = jobs;
+        this.failed = false;
+        this.changed();
+      }, (error) => {
+        if (scope !== this.scope) return;
+        const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
+        if (denied) this.jobs = [];
+        this.failed = true;
+        this.changed();
+      }).finally(() => {
+        scope.pending = false;
+        if (scope !== this.scope || this.win.document.hidden) return;
+        if (scope.again) {
+          scope.again = false;
+          this.refresh();
+        } else if (scope.active || this.jobs.some(activeMedia))
+          this.timer = this.win.setTimeout(() => this.refresh(), this.failed ? 5e3 : 2e3);
+      });
+    }
+    dispose() {
+      this.watch();
+      this.win.document.removeEventListener("visibilitychange", this.visibility);
+    }
+  };
+
   // web/chat/status-dialog.ts
   var activityPresent = (a) => !!a && !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
   function showChatStatus(dialog, body, api, context) {
@@ -15750,6 +16415,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     body.append(error, list);
     let snapshot;
+    let local;
     let filter = "all";
     const tabs = [["all", t("Tutti", "All")], ["cloud", "Cloud"], ["local", t("Locali", "Local")]];
     for (const [value, name] of tabs) {
@@ -15929,12 +16595,68 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       return section;
     }
+    function mediaSection() {
+      const english = context.language === "en";
+      const section = el("section", "status-account status-media");
+      const head = el("div", "status-account-head");
+      const title = el("h3");
+      title.append(createIcon(doc, "image"), el("span", "", mediaTitle(english)));
+      head.append(title);
+      section.append(head);
+      if (!local) {
+        section.append(note(t("Stato delle generazioni non disponibile.", "Media generation status unavailable.")));
+        return section;
+      }
+      const jobs = local.jobs.filter((job) => job.conversationId === context.conversationId);
+      for (const model of local.models) {
+        const item = el("div", "status-model");
+        const heading = el("div", "status-row");
+        heading.append(el("strong", "", model.name), badge(model.busy ? t("Occupato", "Busy") : t("Disponibile", "Available"), model.busy ? "wait" : "live"));
+        item.append(heading, note(mediaDetails(model, english, false)), note([
+          t("Revisione ", "Revision ") + model.revision,
+          t("Codice ", "Code ") + model.code_commit
+        ].join(" \xB7 ")));
+        section.append(item);
+      }
+      const visible = [...jobs.filter(activeMedia), ...jobs.filter((job) => !activeMedia(job)).slice(0, 5)];
+      if (!visible.length) section.append(note(t("Nessuna generazione recente in questa chat.", "No recent media jobs in this chat.")));
+      for (const job of visible) {
+        const item = el("div", "status-model status-media-job");
+        const heading = el("div", "status-row");
+        heading.append(el("strong", "", job.model.name), badge(mediaState(job, english), job.status === "queued" ? "wait" : job.status === "running" ? "live" : ""));
+        item.append(heading, note([t("Questa chat", "This chat"), when(job.created_at), job.type, "Seed " + job.seed].join(" \xB7 ")));
+        if (job.error) item.append(el("div", "status-error", job.error));
+        if (activeMedia(job)) {
+          const cancel = el("button", "button small subtle", t("Annulla generazione", "Cancel generation"));
+          cancel.type = "button";
+          cancel.addEventListener("click", async () => {
+            if (!alive() || cancel.disabled) return;
+            cancel.disabled = true;
+            try {
+              await api.request("POST", mediaJobPath(job) + "/cancel", {});
+              if (alive()) {
+                context.media?.();
+                void update();
+              }
+            } catch {
+              if (alive()) error.textContent = t("Annullamento non riuscito. Verifica lo stato.", "Cancellation failed. Check the current status.");
+            } finally {
+              cancel.disabled = false;
+            }
+          });
+          heading.append(cancel);
+        }
+        section.append(item);
+      }
+      return section;
+    }
     function render(data) {
       const now = Date.parse(data.observedAt);
       const selected = data.models.find((m) => m.id === context.modelId)?.accountId;
       const accounts = data.accounts.filter((a) => filter === "all" || a.local === (filter === "local"));
       accounts.sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
       const cards = accounts.map((a) => card(a, data.models.filter((m) => m.accountId === a.id), now));
+      if (context.media && filter !== "cloud" && (!local || local.models.length || local.jobs.length)) cards.unshift(mediaSection());
       if (!cards.length) cards.push(note(t("Nessun provider disponibile in questa sezione.", "No providers available in this section.")));
       if (cards.length !== list.children.length) list.replaceChildren(...cards);
       else cards.forEach((card2, i) => {
@@ -15954,8 +16676,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       pending = true;
       refresh.setAttribute("aria-disabled", "true");
       try {
-        const data = await api.request("GET", "/api/chat-status");
+        const [data, media] = await Promise.all([
+          api.request("GET", "/api/chat-status"),
+          context.media ? api.request("GET", "/api/media" + (context.conversationId ? "?conversationId=" + encodeURIComponent(context.conversationId) : "")).catch(() => void 0) : void 0
+        ]);
         if (!alive()) return;
+        local = media;
         render(data);
         snapshot = data;
         stamp.textContent = t("Aggiornato alle ", "Updated at ") + time.format(Date.parse(data.observedAt));
@@ -16644,13 +17370,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var readTools = ["list_files", "read_file", "search_files", "query_typescript"];
   var writeTools = [...readTools, "write_file", "apply_patch", "run_command", "create_directory"];
   function teamProfilePanel(options) {
-    const { ui, api, project } = options, en = ui.document.documentElement.lang === "en";
+    const { ui, api, project: project2 } = options, en = ui.document.documentElement.lang === "en";
     const t = (it2, english) => en ? english : it2;
     const root = ui.el("section", "team-profile-panel project-section");
     const status = ui.el("p", "fine-print", t("Caricamento squadra\u2026", "Loading team\u2026"));
     status.setAttribute("role", "status");
     root.append(status);
-    const endpoint2 = `/api/projects/${encodeURIComponent(project.id)}/team-profile`;
+    const endpoint2 = `/api/projects/${encodeURIComponent(project2.id)}/team-profile`;
     let profile;
     async function load() {
       try {
@@ -16726,7 +17452,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!profile || !options.canManage) return;
       const captured = profile;
       const { dialog, body } = options.modal(t("Squadra del progetto", "Project team"), t("Ruoli, modelli e budget condivisi tra Web e VS Code.", "Roles, models and budgets shared between Web and VS Code."), "team-profile-dialog");
-      dialog.dataset.teamProject = project.id;
+      dialog.dataset.teamProject = project2.id;
       const form = ui.el("form"), roles = ui.el("div", "role-editor-list");
       const readers = [];
       const field2 = (label2, control) => {
@@ -17108,6 +17834,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     appearanceQueue = Promise.resolve();
     messageLimit = 80;
     modelPickerRender;
+    media;
+    mediaChoice;
     workingFolderPickerRender;
     teamJourney;
     teamRefresh;
@@ -17152,6 +17880,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.document = root.ownerDocument;
       this.win = this.document.defaultView;
       this.t = translator(this.document);
+      this.media = new MediaThread(this.win, api, () => {
+        if (!this.disposed) this.renderMessages();
+      });
+      this.disposers.push(() => this.media.dispose());
       this.gitIdentity = new GitIdentityControl(root, api);
       this.disposers.push(() => this.gitIdentity.update(void 0));
       this.disposers.push(() => this.root.querySelector(".chat-status-dialog[open]")?.close());
@@ -17588,13 +18320,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#folder-rename").addEventListener("click", () => this.renameProject(this.projectId));
       this.q("#folder-delete").addEventListener("click", () => this.confirmProjectDeletion(this.projectId));
       this.q("#manage-workspace").addEventListener("click", () => {
-        const project = this.project;
-        if (project) this.setDefaultFolder(project.id);
+        const project2 = this.project;
+        if (project2) this.setDefaultFolder(project2.id);
       });
       this.q("#new-conversation").addEventListener("click", () => {
         void this.newConversation();
       });
       this.q("#model-picker").addEventListener("click", () => this.chooseModel());
+      const clearMedia = this.button("", () => {
+        this.mediaChoice = void 0;
+        this.updateComposer();
+        this.q("#message-input").focus();
+      }, { className: "icon-button", icon: "close" });
+      const media = this.el("div", "media-choice");
+      media.id = "media-choice";
+      media.hidden = true;
+      media.append(this.icon("image"), this.el("span"), clearMedia);
+      this.q("#attachments-preview").after(media);
       const storage = (event) => {
         if (event.key !== null && event.key !== LANGUAGE_KEY) return;
         const language = readLanguage(this.win);
@@ -17769,12 +18511,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.serverConversationMode()) return this.editorWorkspaceEnabled && !this.archiveServer(this.project) && this.serverIdForProject(this.project) === "desktop";
       return this.editorWorkspaceEnabled && !this.project?.serverId && !this.conversation?.serverScope && !this.linkedServer(this.project)?.canBind && !this.savedWorkspaceSelections.has(this.projectId);
     }
-    linkedServer(project) {
-      if (!project) return;
+    linkedServer(project2) {
+      if (!project2) return;
       const servers = this.data?.registeredServers;
-      if (project.serverId) return servers?.find((server) => server.id === project.serverId);
-      if (!project.targetId) return;
-      return servers?.find((server) => server.id === "configured:" + project.targetId) ?? servers?.find((server) => server.targetId === project.targetId);
+      if (project2.serverId) return servers?.find((server) => server.id === project2.serverId);
+      if (!project2.targetId) return;
+      return servers?.find((server) => server.id === "configured:" + project2.targetId) ?? servers?.find((server) => server.targetId === project2.targetId);
     }
     get choosingHome() {
       return !!this.data && this.data.user.id !== "guest" && this.homePhase !== "done";
@@ -17854,8 +18596,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ]) : workspace;
     }
     // Persist the UI choice only. The extension still issues a new, scoped proof for every turn.
-    approvalStorageKey(project = this.projectId, chat = this.conversationId) {
-      return "yed1z.approval." + JSON.stringify([this.host?.endpoint, this.data?.user.id, project, chat]);
+    approvalStorageKey(project2 = this.projectId, chat = this.conversationId) {
+      return "yed1z.approval." + JSON.stringify([this.host?.endpoint, this.data?.user.id, project2, chat]);
     }
     saveChatApproval(key, destination) {
       try {
@@ -18393,13 +19135,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             await this.refresh(true);
             return;
           }
-          const allowedProjects = new Set(data.projects.map((project) => project.id)), allowedConversations = incomingIds;
-          const departed = this.data?.projects.filter((project) => !allowedProjects.has(project.id)) ?? [];
-          const lostSelection = departed.some((project) => project.id === this.projectId);
-          for (const project of departed) {
-            this.projectSelections.delete(project.id);
-            this.savedWorkspaceSelections.delete(project.id);
-            this.forgetDraft(project.id + "/new");
+          const allowedProjects = new Set(data.projects.map((project2) => project2.id)), allowedConversations = incomingIds;
+          const departed = this.data?.projects.filter((project2) => !allowedProjects.has(project2.id)) ?? [];
+          const lostSelection = departed.some((project2) => project2.id === this.projectId);
+          for (const project2 of departed) {
+            this.projectSelections.delete(project2.id);
+            this.savedWorkspaceSelections.delete(project2.id);
+            this.forgetDraft(project2.id + "/new");
           }
           for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
           for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
@@ -18415,14 +19157,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (data.chatArchive && previousUser === data.user.id) {
             const previousIds = new Set(this.data?.chatArchive?.ids ?? previousThreads.map((chat) => chat.id));
             const membership = (state) => JSON.stringify([
-              state.projects.map((project) => [
-                project.id,
-                project.serverId,
-                project.targetId,
-                project.serverDirectory?.machineIdentity,
-                project.editorFolder?.device,
-                project.editorFolder?.deviceRoot,
-                state.editorArchiveDevices?.[project.id]
+              state.projects.map((project2) => [
+                project2.id,
+                project2.serverId,
+                project2.targetId,
+                project2.serverDirectory?.machineIdentity,
+                project2.editorFolder?.device,
+                project2.editorFolder?.deviceRoot,
+                state.editorArchiveDevices?.[project2.id]
               ]),
               state.registeredServers?.map((server) => [
                 server.id,
@@ -18472,7 +19214,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.restorePosition();
             const hash = new URLSearchParams(this.win.location.hash.slice(1));
             const direct = ["view", "project", "conversation", "provider", "run", "thread"].some((key) => hash.has(key));
-            const settingsBeforeProject = hash.get("view") === "settings" && !data.projects.some((project) => project.id === hash.get("project"));
+            const settingsBeforeProject = hash.get("view") === "settings" && !data.projects.some((project2) => project2.id === hash.get("project"));
             this.homePhase = !direct || hash.get("view") === "home" || settingsBeforeProject ? "project" : "done";
             if (this.choosingHome) {
               this.view = settingsBeforeProject ? "settings" : "control";
@@ -18498,7 +19240,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!allowedProjects.has(dialog.dataset.managedProject)) dialog.close();
           }
           for (const dialog of this.root.querySelectorAll("dialog[data-renaming-project][open], dialog[data-deleting-project][open]")) {
-            if (!this.canManageProject(data.projects.find((project) => project.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
+            if (!this.canManageProject(data.projects.find((project2) => project2.id === (dialog.dataset.renamingProject ?? dialog.dataset.deletingProject)))) dialog.close();
           }
           const visibleTranscript = this.serverConversationMode() && this.conversation?.projectId === this.projectId && this.readingSharedChat;
           if (!visibleTranscript && !data.projects.some((item) => item.id === this.projectId)) {
@@ -18632,7 +19374,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         task: remote.taskId,
         view: remote.view
       } : previous;
-      if (typeof position.project === "string" && this.data.projects.some((project) => project.id === position.project)) {
+      if (typeof position.project === "string" && this.data.projects.some((project2) => project2.id === position.project)) {
         this.projectId = position.project;
         this.conversationId = typeof position.conversation === "string" ? position.conversation : "";
         this.runId = typeof position.run === "string" ? position.run : "";
@@ -18661,7 +19403,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else this.openHome(false);
           return;
         }
-        if (projectId && this.data?.projects.some((project) => project.id === projectId)) {
+        if (projectId && this.data?.projects.some((project2) => project2.id === projectId)) {
           this.viewTrail = [];
           this.selectProject(projectId, true);
         } else this.openHome(false);
@@ -18671,8 +19413,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const area = view === "explorer" || view === "terminal";
       if (this.serverConversationMode() && (area || isFolderTool(view)) && !provider && !hash.has("server") && hash.has("conversation") && !hash.has("run")) {
         const thread = this.data?.conversations.find((chat) => chat.id === hash.get("conversation"));
-        const project = this.data?.projects.find((item) => item.id === hash.get("project"));
-        const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project);
+        const project2 = this.data?.projects.find((item) => item.id === hash.get("project"));
+        const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project2);
         if (!serverId) {
           this.openHome(false);
           return;
@@ -18730,17 +19472,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       if (!provider && (view === "journey" || view === "control") && hash.has("project") && this.data?.workbenchFeatures?.projectJourney) {
-        const project = this.data.projects.find((item) => item.id === hash.get("project"));
-        if (!project) {
+        const project2 = this.data.projects.find((item) => item.id === hash.get("project"));
+        if (!project2) {
           this.clearTeamJourney();
           this.setView("workspace");
           this.showBanner(this.t("Il progetto del collegamento non \xE8 disponibile per questo account."), true);
           return;
         }
-        if (this.projectId !== project.id) {
+        if (this.projectId !== project2.id) {
           this.saveDraft();
           this.clearTeamJourney();
-          this.projectId = project.id;
+          this.projectId = project2.id;
           this.conversationId = "";
           this.runId = "";
           this.taskId = "";
@@ -18748,17 +19490,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.restoreDraft();
           this.render();
         }
-        const run = this.data.runs.find((r) => r.id === hash.get("run") && r.projectId === project.id);
+        const run = this.data.runs.find((r) => r.id === hash.get("run") && r.projectId === project2.id);
         if (run && (!hash.get("conversation") || run.conversationId === hash.get("conversation"))) {
           this.openRun(run, view);
           return;
         }
         if (view === "journey" && hash.get("run")) {
           const requested = hash.get("run"), conversation = hash.get("conversation"), epoch = this.identityEpoch;
-          const isCurrent = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id && new URLSearchParams(this.win.location.hash.slice(1)).get("run") === requested;
+          const isCurrent = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project2.id && new URLSearchParams(this.win.location.hash.slice(1)).get("run") === requested;
           void this.api.request("GET", "/api/runs/" + encodeURIComponent(requested)).then((candidate) => {
             if (!isCurrent()) return;
-            if (candidate?.id !== requested || candidate.projectId !== project.id || conversation && candidate.conversationId !== conversation) throw new Error();
+            if (candidate?.id !== requested || candidate.projectId !== project2.id || conversation && candidate.conversationId !== conversation) throw new Error();
             if (!this.data.runs.some((r) => r.id === requested)) this.data.runs.push(candidate);
             this.openRun(candidate, "journey");
           }).catch(() => {
@@ -18770,7 +19512,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         if (view === "journey") this.openProjectJourney(hash.get("thread") || "");
-        else if (hash.has("conversation")) void this.openChatShortcut(project, hash.get("conversation"));
+        else if (hash.has("conversation")) void this.openChatShortcut(project2, hash.get("conversation"));
         else if (this.enterChatFromHome()) this.setView("control");
         return;
       }
@@ -18785,7 +19527,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings"].includes(view)) {
         const requestedProject = hash.get("project");
         if (requestedProject && projectViews.has(view)) {
-          if (!this.data?.projects.some((project) => project.id === requestedProject)) {
+          if (!this.data?.projects.some((project2) => project2.id === requestedProject)) {
             this.showBanner(this.t("Il progetto del collegamento non \xE8 disponibile per questo account."), true);
             return;
           }
@@ -18817,7 +19559,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.showLogin();
         return;
       }
-      if (hash.has("project") && !this.data?.projects.some((project) => project.id === hash.get("project"))) {
+      if (hash.has("project") && !this.data?.projects.some((project2) => project2.id === hash.get("project"))) {
         this.setView("connections", false);
         this.showBanner(this.t("Il progetto del collegamento non \xE8 disponibile per questo account."), true);
         return;
@@ -18848,9 +19590,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.updateComposer();
       if (!specified && !selected && routes.length) this.modelDialog(void 0, void 0, provider);
     }
-    async openChatShortcut(project, conversationId) {
+    async openChatShortcut(project2, conversationId) {
       const data = this.data;
-      const loaded = data.conversations.find((chat) => chat.id === conversationId && chat.projectId === project.id);
+      const loaded = data.conversations.find((chat) => chat.id === conversationId && chat.projectId === project2.id);
       if (loaded) {
         if (this.conversationId === loaded.id && !this.choosingHome) {
           this.threadOpening = true;
@@ -18859,12 +19601,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       const epoch = this.identityEpoch, hash = this.win.location.hash;
-      const current = () => !this.disposed && epoch === this.identityEpoch && hash === this.win.location.hash && this.projectId === project.id;
+      const current = () => !this.disposed && epoch === this.identityEpoch && hash === this.win.location.hash && this.projectId === project2.id;
       try {
         if (!data.chatArchive?.ids.includes(conversationId)) throw new Error();
         const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window");
         if (!current()) return;
-        if (chat?.id !== conversationId || chat.projectId !== project.id || !this.data?.chatArchive?.ids.includes(conversationId)) throw new Error();
+        if (chat?.id !== conversationId || chat.projectId !== project2.id || !this.data?.chatArchive?.ids.includes(conversationId)) throw new Error();
         if (!this.data.conversations.some((item) => item.id === chat.id)) this.data.conversations.push(chat);
         this.selectConversation(chat);
       } catch {
@@ -19111,15 +19853,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.scheduleRefresh(true);
       } else if (event.type === "task.delta" && event.taskId && typeof event.data?.delta === "string") {
         const progress = this.taskProgress.get(event.taskId) ?? { text: "", cursor: 0, incomplete: false };
-        const offset = typeof event.data.offset === "number" ? event.data.offset : progress.cursor;
+        const offset2 = typeof event.data.offset === "number" ? event.data.offset : progress.cursor;
         const delta = event.data.delta;
-        if (offset > progress.cursor) {
+        if (offset2 > progress.cursor) {
           progress.incomplete = true;
-          progress.cursor = offset;
+          progress.cursor = offset2;
         }
-        if (offset + delta.length > progress.cursor) {
-          progress.text += delta.slice(Math.max(0, progress.cursor - offset));
-          progress.cursor = offset + delta.length;
+        if (offset2 + delta.length > progress.cursor) {
+          progress.text += delta.slice(Math.max(0, progress.cursor - offset2));
+          progress.cursor = offset2 + delta.length;
         }
         this.taskProgress.set(event.taskId, progress);
         if (this.taskId === event.taskId) this.paintStream();
@@ -19224,7 +19966,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     selectProject(projectId, chooseConversation) {
-      if (!this.data?.projects.some((project) => project.id === projectId)) return;
+      if (!this.data?.projects.some((project2) => project2.id === projectId)) return;
       if (projectId !== this.projectId) this.conversationScope = "mine";
       if (!this.choosingHome) this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
       this.clearTeamJourney();
@@ -19256,7 +19998,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (chooseConversation) this.q("#native-start-title").focus({ preventScroll: true });
     }
     visibleProjectChoices() {
-      return (this.data?.projects ?? []).filter((project) => !this.personalView || this.personalView.projectIds.includes(project.id) || project.id === this.projectId);
+      return (this.data?.projects ?? []).filter((project2) => !this.personalView || this.personalView.projectIds.includes(project2.id) || project2.id === this.projectId);
     }
     renderWorkingFolderTrigger(isGuest = false) {
       const trigger = this.q("#project-select");
@@ -19272,15 +20014,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         info.hidden = true;
         return;
       }
-      const project = this.project;
+      const project2 = this.project;
       const hasChoices = !!(this.visibleProjectChoices().length || this.serverChoices().length);
       const label2 = this.t(isGuest ? "Modalit\xE0 ospite" : !hasChoices && this.canWrite ? "Nuovo progetto" : "Scegli un server");
-      trigger.dataset.projectId = project?.id ?? "";
+      trigger.dataset.projectId = project2?.id ?? "";
       trigger.disabled = !hasChoices && !this.canWrite;
-      trigger.setAttribute("aria-label", project ? `${this.t("Progetto attivo")} \xB7 ${project.name}` : label2);
-      trigger.replaceChildren(this.el("span", "truncate", project?.name ?? label2), this.icon(hasChoices ? "down" : "plus"));
-      info.hidden = !project;
-      if (project) info.setAttribute("aria-label", this.workingFolderInfoLabel(project));
+      trigger.setAttribute("aria-label", project2 ? `${this.t("Progetto attivo")} \xB7 ${project2.name}` : label2);
+      trigger.replaceChildren(this.el("span", "truncate", project2?.name ?? label2), this.icon(hasChoices ? "down" : "plus"));
+      info.hidden = !project2;
+      if (project2) info.setAttribute("aria-label", this.workingFolderInfoLabel(project2));
       else info.removeAttribute("aria-label");
     }
     bindWorkingFolderPicker() {
@@ -19389,7 +20131,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.closeWorkingFolderPicker(true);
           return;
         }
-        const key = JSON.stringify([this.projectId, this.document.documentElement.lang, this.serverChoices(), projects.map((project) => this.workingFolderSnapshot(project))]);
+        const key = JSON.stringify([this.projectId, this.document.documentElement.lang, this.serverChoices(), projects.map((project2) => this.workingFolderSnapshot(project2))]);
         if (key === lastKey) return;
         const focused = this.document.activeElement;
         const focusId = focused?.dataset.startProject;
@@ -19410,9 +20152,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.workingFolderPickerRender = render;
       render();
     }
-    workingFolderSnapshot(project) {
-      const location = this.workspaceLocation(project);
-      return [project.id, project.name, project.serverId, location.machine, location.server, location.path];
+    workingFolderSnapshot(project2) {
+      const location = this.workspaceLocation(project2);
+      return [project2.id, project2.name, project2.serverId, location.machine, location.server, location.path];
     }
     workingFolderChoices(projects, select, surface) {
       const choices = this.el("div", "working-folder-choices");
@@ -19449,9 +20191,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const root of machine.roots) groups2.set(root.id, list);
         choices.append(group);
       }
-      for (const project of projects) {
-        const location = this.workspaceLocation(project);
-        const selectedServer = project.serverId ?? (project.editorFolder?.device && project.editorFolder.device === this.host?.localDevice ? "desktop" : this.linkedServer(project)?.id);
+      for (const project2 of projects) {
+        const location = this.workspaceLocation(project2);
+        const selectedServer = project2.serverId ?? (project2.editorFolder?.device && project2.editorFolder.device === this.host?.localDevice ? "desktop" : this.linkedServer(project2)?.id);
         const legacyGroup = "project-location:" + (selectedServer ?? location.machine);
         let list = selectedServer && groups2.get(selectedServer) || groups2.get(legacyGroup);
         if (!list) {
@@ -19467,51 +20209,51 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           choices.append(group);
         }
         const row = this.el("li", "record-row");
-        const open = this.button("", () => select(project.id), { className: "button working-folder-choice" });
-        open.dataset.startProject = project.id;
-        if (project.id === this.projectId) open.setAttribute("aria-current", "true");
-        open.append(this.el("span", "truncate", project.name));
+        const open = this.button("", () => select(project2.id), { className: "button working-folder-choice" });
+        open.dataset.startProject = project2.id;
+        if (project2.id === this.projectId) open.setAttribute("aria-current", "true");
+        open.append(this.el("span", "truncate", project2.name));
         if (selectedServer && location.path) {
           row.dataset.serverId = selectedServer;
           open.append(this.el("code", "project-location-path", location.path));
         }
-        row.append(open, this.workingFolderInfo(project));
+        row.append(open, this.workingFolderInfo(project2));
         list.append(row);
       }
       return choices;
     }
-    workingFolderInfoLabel(project) {
-      return `${this.t("Dettagli del progetto")} \xB7 ${project.name}`;
+    workingFolderInfoLabel(project2) {
+      return `${this.t("Dettagli del progetto")} \xB7 ${project2.name}`;
     }
-    workingFolderInfo(project) {
+    workingFolderInfo(project2) {
       const button = this.el("button", "record-info-button");
       button.type = "button";
       button.append(this.icon("info"));
       button.addEventListener("click", () => {
-        const current = this.data?.projects.find((item) => item.id === project.id);
+        const current = this.data?.projects.find((item) => item.id === project2.id);
         if (current) this.workingFolderDetails(current);
       });
-      button.dataset.folderDetails = project.id;
-      button.setAttribute("aria-label", this.workingFolderInfoLabel(project));
+      button.dataset.folderDetails = project2.id;
+      button.setAttribute("aria-label", this.workingFolderInfoLabel(project2));
       button.setAttribute("aria-haspopup", "dialog");
       return button;
     }
-    workingFolderCreator(project) {
+    workingFolderCreator(project2) {
       const user = this.data?.user;
-      if (user?.id === project.ownerId) return user.name;
-      const workspace = this.data?.workspaces?.find((item) => item.ownerId === project.ownerId && item.projectIds.includes(project.id));
+      if (user?.id === project2.ownerId) return user.name;
+      const workspace = this.data?.workspaces?.find((item) => item.ownerId === project2.ownerId && item.projectIds.includes(project2.id));
       const name = workspace?.ownerName;
-      return name && name !== project.ownerId ? name : void 0;
+      return name && name !== project2.ownerId ? name : void 0;
     }
-    workingFolderDetails(project) {
-      const location = this.workspaceLocation(project);
-      const dialog = this.recordDetails(project.name, this.t("Dettagli del progetto"), [
+    workingFolderDetails(project2) {
+      const location = this.workspaceLocation(project2);
+      const dialog = this.recordDetails(project2.name, this.t("Dettagli del progetto"), [
         [this.t("Macchina"), location.server, "working-folder-server"],
         [this.english ? "Path" : "Percorso", location.path ? this.el("code", "", location.path) : "\u2014", "working-folder-path"],
-        [this.t("Creatore"), this.workingFolderCreator(project) ?? "\u2014", "working-folder-creator"],
-        [this.t("Visibilit\xE0"), project.visibility ? this.t(project.visibility === "team" ? "Team" : "Privato") : "\u2014", "working-folder-visibility"]
-      ], project.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") : void 0);
-      dialog.dataset.managedProject = project.id;
+        [this.t("Creatore"), this.workingFolderCreator(project2) ?? "\u2014", "working-folder-creator"],
+        [this.t("Visibilit\xE0"), project2.visibility ? this.t(project2.visibility === "team" ? "Team" : "Privato") : "\u2014", "working-folder-visibility"]
+      ], project2.id === this.editorLookup?.projectId ? this.t("Cartella aperta nell\u2019editor") : void 0);
+      dialog.dataset.managedProject = project2.id;
     }
     async openEditorProject() {
       if (this.serverConversationMode() && this.serverEntry("desktop")?.canOpen) {
@@ -19528,7 +20270,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
         if (!current()) return;
         if (this.serverConversationMode()) {
-          const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project) => project.id === found.projectId));
+          const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project2) => project2.id === found.projectId));
           dialog.close();
           if (id && this.serverEntry(id)?.canOpen) this.selectHomeServer(id);
           else this.openHome();
@@ -19744,14 +20486,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const folders = this.el("fieldset", "choice-panel personal-view-folders");
       folders.append(this.el("legend", "", this.t("Cartelle incluse")));
       const initial = new Set(view?.projectIds ?? (this.project ? [this.project.id] : []));
-      for (const project of this.data?.projects ?? []) {
-        const option = this.input("checkbox", project.id);
-        option.checked = initial.has(project.id);
-        option.setAttribute("aria-label", project.name);
+      for (const project2 of this.data?.projects ?? []) {
+        const option = this.input("checkbox", project2.id);
+        option.checked = initial.has(project2.id);
+        option.setAttribute("aria-label", project2.name);
         const label2 = this.el("label");
-        label2.append(option, this.el("span", "truncate", project.name));
+        label2.append(option, this.el("span", "truncate", project2.name));
         const row = this.el("div", "record-row");
-        row.append(label2, this.workingFolderInfo(project));
+        row.append(label2, this.workingFolderInfo(project2));
         folders.append(row);
       }
       const error = this.el("p", "form-error");
@@ -19799,14 +20541,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     /** Resolve the recorded machine only. Opening an archive never binds a workspace. */
     historyMachine(chat) {
-      const project = this.data?.projects.find((item) => item.id === chat.projectId);
-      const id = chat.serverId ?? chat.serverScope?.serverId ?? project?.serverId;
-      if (project?.serverConversationHome && project.serverId === id && this.archiveServer(project)) return project.name;
-      const registration = id ? this.data?.registeredServers?.find((server) => server.id === id) : this.linkedServer(project);
+      const project2 = this.data?.projects.find((item) => item.id === chat.projectId);
+      const id = chat.serverId ?? chat.serverScope?.serverId ?? project2?.serverId;
+      if (project2?.serverConversationHome && project2.serverId === id && this.archiveServer(project2)) return project2.name;
+      const registration = id ? this.data?.registeredServers?.find((server) => server.id === id) : this.linkedServer(project2);
       if (registration) return this.serverLabels.registration(registration.id) ?? registration.label;
-      if (project?.serverConversationHome && project.serverId && project.serverId === id) return project.name;
-      if (!id && project?.editorFolder && !project.targetId) return this.serverLabels.editorLabel(project.editorFolder);
-      const target = chat.serverScope?.targetId ?? project?.targetId;
+      if (project2?.serverConversationHome && project2.serverId && project2.serverId === id) return project2.name;
+      if (!id && project2?.editorFolder && !project2.targetId) return this.serverLabels.editorLabel(project2.editorFolder);
+      const target = chat.serverScope?.targetId ?? project2?.targetId;
       if (target) {
         const name = this.serverLabels.target(target) ?? this.data?.targets.find((item) => item.id === target)?.label;
         if (name) return name;
@@ -19893,7 +20635,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const items = result2.items.filter((chat) => {
           if (chat.ownerId !== this.data.user.id && visibleIds && !visibleIds.has(chat.id)) return false;
           if (!archived) return true;
-          const origin = this.archiveServer(this.data.projects.find((project) => project.id === chat.projectId));
+          const origin = this.archiveServer(this.data.projects.find((project2) => project2.id === chat.projectId));
           return origin && origins?.includes(origin);
         });
         page.items = [...new Map([...append2 ? page.items : [], ...items].map((chat) => [chat.id, chat])).values()];
@@ -20296,12 +21038,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tools.append(childButton("branch-thread", this.t("Crea ramo"), "git", (origin) => this.branchDialog(void 0, origin)));
       }
       if (canManage && this.project && this.data?.workbenchFeatures?.projectJourney) {
-        const project = this.project;
+        const project2 = this.project;
         tools.append(childButton(
           "chat-handoff",
           this.english ? "Share a handoff" : "Condividi un passaggio",
           "people",
-          (origin) => void this.editHandoff(project, conversation, origin)
+          (origin) => void this.editHandoff(project2, conversation, origin)
         ));
       }
       if (canManage && this.data?.workbenchFeatures?.conversationRename) {
@@ -20408,6 +21150,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const next = [];
       this.q(".conversation").setAttribute("aria-label", conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t("Conversazione"));
       const reader = this.readingSharedChat;
+      const mediaChat = this.data?.mediaModels && !reader && !this.choosingHome && this.canWrite ? conversation : void 0;
+      const mediaRevision = mediaChat && [mediaChat.messages.at(-1)?.id, ...this.data.mediaModels.map((model) => model.id)].join("/");
+      this.media.watch(mediaChat?.id, mediaChat?.historyRevision, mediaRevision, !!mediaChat && !!this.openChat);
       const note = this.q("#shared-chat-note");
       note.hidden = !reader;
       note.replaceChildren();
@@ -20569,9 +21314,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             next.push(previous.element);
           }
           if (message.role === "assistant") next.push(rendered.element);
+          if (message.runId && lastTurnByRun.get(message.runId) === message.id) this.appendMediaJobs(next, message.runId);
         }
+        this.appendMediaJobs(next);
         const deliveries = !changed && messages2.querySelector(".thread-deliveries");
         if (deliveries) next.push(deliveries);
+      }
+      if (!conversation?.messages.length) this.appendMediaJobs(next);
+      if (this.media.failed) {
+        const notice = this.el("div", "media-error", this.t("Stato delle generazioni non disponibile."));
+        notice.append(this.button(this.t("Riprova"), () => this.media.refresh(), { className: "text-button" }));
+        next.push(notice);
       }
       const retained = new Set(next);
       for (const child of Array.from(messages2.children)) if (!retained.has(child)) child.remove();
@@ -20582,6 +21335,41 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
       if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages2, conversation, changed);
+    }
+    appendMediaJobs(next, runId) {
+      for (const job of this.media.jobs) {
+        if (job.runId !== runId || job.conversationId !== this.conversationId) continue;
+        const id = "media:" + job.job_id;
+        const reuse = this.data?.mediaModels?.some((model) => model.id === job.model.id);
+        const save = this.api.saveMedia && this.host?.trusted && !this.host.remoteName;
+        const active = activeMedia(job);
+        const key = JSON.stringify([active ? { ...job, position: void 0, progress: job.progress != null } : job, this.english, reuse, save]);
+        let rendered = this.renderedMessages.get(id);
+        if (rendered?.key !== key) {
+          const element = mediaCard(job, this.viewControls(), this.api, {
+            refresh: () => this.media.refresh(),
+            reuse: reuse ? (item) => this.reuseMediaSeed(item) : void 0,
+            save: save ? async (path) => {
+              const folder = await this.api.saveMedia(path);
+              if (folder && element.isConnected) this.toast(this.t`File e manifest salvati in ${folder}.`);
+            } : void 0
+          });
+          rendered = { key, element };
+          this.renderedMessages.set(id, rendered);
+        } else if (active) updateMediaProgress(rendered.element, job, this.english);
+        next.push(rendered.element);
+      }
+    }
+    reuseMediaSeed(job) {
+      if (this.sending || job.conversationId !== this.conversationId || !this.canWrite || this.readingSharedChat) return;
+      const input = this.q("#message-input");
+      const prompt = input.value.trim() ? input.value : "";
+      const seed = "Seed " + job.seed;
+      input.value = prompt.endsWith(seed) ? prompt : (prompt ? prompt + "\n" : "") + seed;
+      this.mediaChoice = { key: this.routingKey, id: job.model.id };
+      this.updateComposer();
+      this.saveDraft();
+      input.focus();
     }
     appendThreadDeliveries(messages2, conversation, changed) {
       if (!this.data || this.data.user.id === "guest") return;
@@ -20692,7 +21480,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
     messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false, resume) {
-      const route = this.route(message.routeId), project = this.project, chat = this.conversation;
+      const route = this.route(message.routeId), project2 = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
       const servers = inference?.origin === "local" && provider && this.data ? inferenceServers(this.data, this.document.documentElement.lang) : void 0;
@@ -20700,7 +21488,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
       const recover = original && !this.readingSharedChat && this.canWrite && !this.openChat ? () => this.recoverChatRequest(original, run) : void 0;
-      const share = project && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project, chat, message) : void 0;
+      const share = project2 && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project2, chat, message) : void 0;
       const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
       const turnContext = message.role === "assistant" && run?.mode === "chat" && !this.readingSharedChat && run.tasks[0]?.context;
       const manageRun = message.role === "user" && run?.mode === "chat" && run.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
@@ -20710,7 +21498,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         providerLabel: inference && provider ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
         observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
-        workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
+        workspaceConversation: !!project2?.targetId || !!project2?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
         localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
@@ -21020,15 +21808,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         { name: "model", label: this.t("Scegli un modello"), open: () => this.q("#model-picker").click() },
         { name: "context", label: this.english ? "View conversation context" : "Vedi il contesto della conversazione", open: () => this.composerContextDialog() },
         { name: "status", label: this.english ? "Model activity, quotas and queues" : "Attivit\xE0, quote e code dei modelli", open: () => {
-          const epoch = this.identityEpoch;
+          const epoch = this.identityEpoch, scope = this.routingKey;
           const { dialog, body } = this.modal(this.english ? "Model status" : "Stato dei modelli", "", "chat-status-dialog");
           showChatStatus(dialog, body, this.api, {
             language: this.english ? "en" : "it",
             conversationId: this.conversationId,
+            media: this.data?.mediaModels ? () => this.media.refresh() : void 0,
             limits: this.project?.chatLimits,
             modelId: this.openChat?.routeId || this.routeId,
             chatTitle: (id) => this.data?.conversations.find((c2) => c2.id === id && c2.ownerId === this.data?.user.id)?.title,
-            current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite
+            current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite && scope === this.routingKey && !this.readingSharedChat
           });
         } },
         { name: "journey", label: this.t("Percorso di lavoro"), open: () => this.goToView("journey") }
@@ -21181,6 +21970,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.composerBlockerKey = blockerKey;
     }
     updateComposer() {
+      if (this.mediaChoice?.key !== this.routingKey || !this.canWrite || this.readingSharedChat || this.choosingHome)
+        this.mediaChoice = void 0;
       this.renderFollowupQueue();
       this.renderDraftConflict();
       const input = this.q("#message-input");
@@ -21233,6 +22024,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(" \xB7 ") : modelName;
       modelLabel.textContent = automatic ? this.t("Modello automatico") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
       modelPicker.title = modelLabel.textContent;
+      const media = this.q("#media-choice");
+      media.hidden = !this.mediaChoice;
+      const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find((model) => model.id === choice?.id)?.name ?? choice?.id;
+      media.querySelector("span").textContent = choice ? this.t`Prossimo messaggio · ${mediaName}` : "";
+      const clear = media.querySelector("button");
+      clear.disabled = this.sending;
+      clear.title = this.t("Rimuovi il modello multimediale");
+      clear.setAttribute("aria-label", clear.title);
       this.updateContextMeter(automatic ? void 0 : route, automatic);
       const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
       const badge = modelPicker.querySelector(".inference-origin");
@@ -21266,13 +22065,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderInlineApprovals();
       this.resizeComposer?.();
     }
-    classifyComposerText(text, attachmentCount, webHistory = this.conversation?.messages) {
+    classifyComposerText(text, attachmentCount, rewriteHistory) {
       const selected = this.q("#mode-select").value;
       if (selected !== "steer" && this.nextBackground?.key === this.routingKey && this.operator)
         return { mode: "mission", intent: classifyRequest(text, { mode: "mission", attachmentCount }) };
       let mode = selected === "steer" ? "auto" : selected;
       const workspaceTools = this.operator && (!!this.project?.targetId && (!!this.project.serverId || !!this.conversation?.serverScope) || this.usesEditorWorkspace && this.host?.trusted === true && (!!this.project?.editorFolder && !this.project.targetId || !!this.editorHostFolder()?.path));
-      const options = { attachmentCount, explicitModel: !this.automaticModel && !!this.routeId, webHistory, workspaceTools };
+      const models = this.data?.mediaModels;
+      const choice = !rewriteHistory && this.mediaChoice?.key === this.routingKey ? models?.find((model) => model.id === this.mediaChoice?.id) : void 0;
+      const options = {
+        attachmentCount,
+        explicitModel: !this.automaticModel && !!this.routeId,
+        webHistory: rewriteHistory ?? this.conversation?.messages,
+        workspaceTools,
+        media: choice?.types ?? !!models?.length
+      };
       if (mode === "chat" && this.operator && !workspaceTools && classifyRequest(text, { ...options, mode: "auto" }).mode === "mission") mode = "auto";
       return { mode, intent: classifyRequest(text, { ...options, mode }) };
     }
@@ -21358,6 +22165,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (choices.length) return { text: this.t("Seleziona un modello per questo collegamento."), label: this.t("Seleziona modello"), action: () => this.modelDialog(void 0, void 0, this.shortcutProvider) };
           return { text: this.t`Nessun modello utilizzabile per ${this.shortcutModel || this.shortcutProvider} in questo progetto. Controlla connessione, accesso e workspace.`, label: this.t("Apri Account e connessioni"), action: () => this.setView("connections", false) };
         }
+      }
+      if (!editing && this.mediaChoice?.key === this.routingKey) {
+        if (!this.data?.mediaModels?.some((model) => model.id === this.mediaChoice?.id))
+          return { text: this.t("Modello multimediale non disponibile. Rimuovilo o scegline un altro."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
+        if (guide || intent.mode === "mission")
+          return { text: this.t("Per inviare alla squadra, rimuovi il modello multimediale."), label: "" };
       }
       if (intent.kind === "service" || guide) return;
       if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
@@ -21525,7 +22338,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           run,
           task,
           userId: this.data.user.id,
-          current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((project) => project.id === run.projectId),
+          current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((project2) => project2.id === run.projectId),
           canSend: () => this.canControlRun(this.data?.runs.find((item) => item.id === run.id)) && !closedRunStatuses.has(this.data?.runs.find((item) => item.id === run.id)?.status ?? run.status),
           revision: () => this.controlRevision(this.data?.runs.find((item) => item.id === run.id))
         });
@@ -21915,7 +22728,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderHome() {
       const pane = this.q("#native-start");
       const active = this.choosingHome && this.view === "control";
-      const project = this.homePhase === "conversation" ? this.project : void 0;
+      const project2 = this.homePhase === "conversation" ? this.project : void 0;
       pane.hidden = !active;
       this.q("#shell").toggleAttribute("data-home", active);
       if (!active) {
@@ -21931,18 +22744,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const { user } = this.data;
       const projects = this.visibleProjectChoices();
-      const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project ? project.name : [this.serverChoices(), projects.map((entry) => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
+      const key = JSON.stringify([this.document.documentElement.lang, user.id, this.canWrite, this.projectId, project2 ? project2.name : [this.serverChoices(), projects.map((entry) => this.workingFolderSnapshot(entry)), this.personalView?.name]]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.root.querySelector("#home-history-search")?.value ?? "";
       this.homeHistory?.clear();
       this.homeHistory = void 0;
       this.homeKey = key;
-      const title = this.el("h2", "", this.t(project ? "Scegli una conversazione" : "Server e progetti"));
+      const title = this.el("h2", "", this.t(project2 ? "Scegli una conversazione" : "Server e progetti"));
       title.id = "native-start-title";
       title.tabIndex = -1;
       const inner = this.el("div", "control-home-inner");
-      if (project) inner.append(title);
+      if (project2) inner.append(title);
       else {
         const toolbar = this.el("div", "server-directory-heading");
         toolbar.append(title);
@@ -21951,9 +22764,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }, { className: "button subtle", icon: "settings" }));
         inner.append(toolbar);
       }
-      if (project) {
+      if (project2) {
         const summary = this.el("div", "record-row control-home-location");
-        summary.append(this.el("h3", "control-home-project-name truncate", project.name), this.workingFolderInfo(project));
+        summary.append(this.el("h3", "control-home-project-name truncate", project2.name), this.workingFolderInfo(project2));
         inner.append(summary);
       } else if (this.personalView) {
         const header = this.el("div", "control-home-project-heading");
@@ -21964,17 +22777,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }, { className: "button subtle", icon: "back" }));
         inner.append(header);
       }
-      if (this.canWrite && (project || !this.serverChoices().some((server) => server.canBind))) {
-        const create = project ? this.button(this.t("Nuova conversazione"), async () => {
+      if (this.canWrite && (project2 || !this.serverChoices().some((server) => server.canBind))) {
+        const create = project2 ? this.button(this.t("Nuova conversazione"), async () => {
           await this.newConversation();
         }, { className: "button primary", icon: "plus" }) : this.button(this.t("Nuovo progetto"), () => {
           this.q("#new-project").click();
         }, { className: "button primary", icon: "plus" });
-        create.id = project ? "home-new-conversation" : "home-new-project";
-        if (project) create.disabled = this.previewingFile;
+        create.id = project2 ? "home-new-conversation" : "home-new-project";
+        if (project2) create.disabled = this.previewingFile;
         inner.append(create);
       }
-      if (project) {
+      if (project2) {
         this.mountHomeHistory(pane, inner, query);
       } else {
         if (projects.length || this.serverChoices().length) inner.append(this.workingFolderChoices(projects, (id) => this.selectProject(id, true), "home"));
@@ -22089,40 +22902,40 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const folders = this.host?.folders?.filter((folder) => folder.scheme === "file" || this.host?.remoteName && folder.scheme === "vscode-remote");
       return folders?.find((folder) => folder.path === this.host?.activeFolder) ?? folders?.find((folder) => folder.scheme === "vscode-remote") ?? folders?.[0];
     }
-    workspaceLocation(project) {
-      const workspace = this.data?.workspaces?.find((item) => item.id === project.workspaceId);
-      const execution = this.data?.executionContexts?.find((item) => item.projectId === project.id);
-      const target = execution ? execution.target : this.data?.targets.find((item) => item.id === project.targetId);
-      if (project.serverId) {
-        const server = this.data?.registeredServers?.find((server2) => server2.id === project.serverId);
+    workspaceLocation(project2) {
+      const workspace = this.data?.workspaces?.find((item) => item.id === project2.workspaceId);
+      const execution = this.data?.executionContexts?.find((item) => item.projectId === project2.id);
+      const target = execution ? execution.target : this.data?.targets.find((item) => item.id === project2.targetId);
+      if (project2.serverId) {
+        const server = this.data?.registeredServers?.find((server2) => server2.id === project2.serverId);
         if (server) return {
           machine: server.id,
           server: this.serverLabels.registration(server.id) ?? server.label,
           kind: server.kind,
-          path: project.serverDirectory?.path ?? execution?.directory,
+          path: project2.serverDirectory?.path ?? execution?.directory,
           configured: !!target && execution?.configured !== false && server.state !== "archived" && server.state !== "unavailable"
         };
       }
       if (!target) {
-        if (!project.targetId && project.editorFolder)
-          return { machine: "editor:" + project.editorFolder.host, server: project.editorFolder.host, path: project.editorFolder.path, kind: "editor" };
+        if (!project2.targetId && project2.editorFolder)
+          return { machine: "editor:" + project2.editorFolder.host, server: project2.editorFolder.host, path: project2.editorFolder.path, kind: "editor" };
         return {
-          machine: project.targetId ? "unavailable:" + project.targetId : "unbound",
-          server: this.t(project.targetId ? "Server predefinito non disponibile" : "Nessuna cartella collegata"),
-          path: project.targetId ? project.workspace : void 0
+          machine: project2.targetId ? "unavailable:" + project2.targetId : "unbound",
+          server: this.t(project2.targetId ? "Server predefinito non disponibile" : "Nessuna cartella collegata"),
+          path: project2.targetId ? project2.workspace : void 0
         };
       }
-      const path = execution ? execution.directory ?? execution.relativeDirectory : project.workspace || workspace?.path;
+      const path = execution ? execution.directory ?? execution.relativeDirectory : project2.workspace || workspace?.path;
       const machine = target.kind === "editor" ? "editor:" + target.label : "node:" + target.nodeId;
       return { machine, server: this.serverLabels.target(target.id) ?? target.label, path, kind: target.kind, configured: execution?.configured };
     }
-    workspaceDestination(project, editor) {
-      const location = this.workspaceLocation(project);
+    workspaceDestination(project2, editor) {
+      const location = this.workspaceLocation(project2);
       if (editor) {
         if (this.host?.trusted === false) return { kind: "missing", text: this.t("Editor in modalit\xE0 con restrizioni") };
         if (this.host?.workspaceHost === false) return { kind: "missing", text: this.t("Apri YED1Z nell\u2019host remoto di VS Code") };
-        if (project.editorFolder && !project.targetId)
-          return { kind: "editor", text: this.t`Cartella VS Code collegata · ${project.editorFolder.host}`, path: project.editorFolder.path, machine: project.editorFolder.host };
+        if (project2.editorFolder && !project2.targetId)
+          return { kind: "editor", text: this.t`Cartella VS Code collegata · ${project2.editorFolder.host}`, path: project2.editorFolder.path, machine: project2.editorFolder.host };
         const folder = this.editorHostFolder();
         const path = folder?.path ?? (!this.host?.folders ? this.host?.activeFolder : void 0);
         if (!path) return { kind: "missing", text: this.t("Nessuna cartella aperta in VS Code") };
@@ -22138,17 +22951,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     chatWorkspace(view = this.view) {
       if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(view)) return;
-      const chat = this.conversation, project = this.project;
+      const chat = this.conversation, project2 = this.project;
       const unavailable = (notice, machine) => ({ kind: "missing", notice, machine, blocked: true });
-      if (this.conversationId && (!chat || project && chat.projectId !== project.id))
+      if (this.conversationId && (!chat || project2 && chat.projectId !== project2.id))
         return unavailable(this.t("Caricamento\u2026"));
       const scope = chat?.serverScope;
-      const serverId = scope?.serverId ?? project?.serverId ?? chat?.serverId;
-      const registration = serverId ? this.data?.registeredServers?.find((server) => server.id === serverId) : this.linkedServer(project);
+      const serverId = scope?.serverId ?? project2?.serverId ?? chat?.serverId;
+      const registration = serverId ? this.data?.registeredServers?.find((server) => server.id === serverId) : this.linkedServer(project2);
       const registeredName = registration && (this.serverLabels.registration(registration.id) ?? registration.label);
       if (this.readingSharedChat) return unavailable(this.t("Trascrizione condivisa in sola lettura"), registeredName ?? (chat && this.historyMachine(chat)));
-      if (!project) return;
-      if (this.archiveServer(project)) return unavailable(this.t("Conversazioni archiviate"), chat && this.historyMachine(chat));
+      if (!project2) return;
+      if (this.archiveServer(project2)) return unavailable(this.t("Conversazioni archiviate"), chat && this.historyMachine(chat));
       if (serverId || registration) {
         if (!registration || registration.state === "archived") return unavailable(this.t("Server archiviato o non disponibile"), registeredName ?? (chat && this.historyMachine(chat)));
         const machineKey = registration.machineKey ?? registration.id;
@@ -22156,27 +22969,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (registration.state === "pending" || registration.state === "unavailable")
           return unavailable(this.t("Server non disponibile"), machine);
         if (!registration.canBrowse) return unavailable(this.t("Accesso ai file riservato"), machine);
-        const proof = scope ?? project.serverDirectory, observed = registration.observation;
+        const proof = scope ?? project2.serverDirectory, observed = registration.observation;
         if (proof && observed && (proof.machineIdentity !== observed.machineIdentity || proof.path === observed.path && proof.directoryIdentity !== observed.directoryIdentity))
           return unavailable(this.t("Destinazione della chat da verificare"), machine);
-        if (!project.targetId || project.targetId !== registration.targetId || project.serverId && project.serverId !== registration.id || chat?.serverId && chat.serverId !== registration.id || scope && (scope.targetId !== project.targetId || scope.projectWorkspace !== (project.workspace ?? ".") || project.serverDirectory && scope.machineIdentity !== project.serverDirectory.machineIdentity))
+        if (!project2.targetId || project2.targetId !== registration.targetId || project2.serverId && project2.serverId !== registration.id || chat?.serverId && chat.serverId !== registration.id || scope && (scope.targetId !== project2.targetId || scope.projectWorkspace !== (project2.workspace ?? ".") || project2.serverDirectory && scope.machineIdentity !== project2.serverDirectory.machineIdentity))
           return unavailable(this.t("Destinazione della chat da verificare"), machine);
-        const execution = this.data?.executionContexts?.find((context) => context.projectId === project.id && context.target?.id === project.targetId);
-        const path = scope?.path ?? project.serverDirectory?.path ?? execution?.directory;
+        const execution = this.data?.executionContexts?.find((context) => context.projectId === project2.id && context.target?.id === project2.targetId);
+        const path = scope?.path ?? project2.serverDirectory?.path ?? execution?.directory;
         if (restrictedServerPath(registration, path)) return unavailable(this.t("Cartella iniziale riservata"), machine);
         if (!path) return unavailable(this.t("Cartella della chat non disponibile"), machine);
         return { kind: registration.kind, machine, path, machineKey };
       }
-      const desktop = project.editorFolder;
-      if (desktop && !project.targetId) {
+      const desktop = project2.editorFolder;
+      if (desktop && !project2.targetId) {
         const machine = this.serverLabels.editorLabel(desktop);
         if (desktop.deviceRoot && (!this.usesEditorWorkspace || this.host?.localDevice !== desktop.device))
           return unavailable(this.t("Apri questa chat sul PC collegato"), machine);
-        const destination = this.workspaceDestination(project, this.usesEditorWorkspace);
+        const destination = this.workspaceDestination(project2, this.usesEditorWorkspace);
         if (destination.kind === "missing") return unavailable(destination.text, machine);
         return { kind: "editor", machine, path: chat?.editorChatFolder?.path ?? desktop.path, machineKey: desktop.device ?? desktop.host };
       }
-      if (!project.targetId) return { kind: "missing", notice: this.t("Nessuna cartella collegata") };
+      if (!project2.targetId) return { kind: "missing", notice: this.t("Nessuna cartella collegata") };
       return unavailable(this.t("Server archiviato o non disponibile"), chat && this.historyMachine(chat));
     }
     setWorkspaceHue(element, machineKey) {
@@ -22190,21 +23003,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderWorkspaceContext() {
       const context = this.q("#workspace-context");
-      const project = this.data && this.data.user.id !== "guest" ? this.project : void 0;
+      const project2 = this.data && this.data.user.id !== "guest" ? this.project : void 0;
       const background = this.operator && this.nextBackground?.key === this.routingKey;
       const editor = this.usesEditorWorkspace && !background;
-      const destination = project && this.workspaceDestination(project, editor);
+      const destination = project2 && this.workspaceDestination(project2, editor);
       const chat = this.chatWorkspace();
-      context.hidden = !project && !chat;
+      context.hidden = !project2 && !chat;
       context.toggleAttribute("data-chat-workspace", !!chat);
       context.dataset.kind = chat?.kind ?? destination?.kind ?? "unbound";
       const name = this.q("#workspace-context-name");
       const path = this.q("#workspace-context-path");
       const machine = this.q("#workspace-context-machine");
       const details = this.q("#workspace-context-destination");
-      const restricted = restrictedServerPath(this.linkedServer(project), this.conversation?.serverScope?.path ?? destination?.path);
+      const restricted = restrictedServerPath(this.linkedServer(project2), this.conversation?.serverScope?.path ?? destination?.path);
       const workspacePath = chat ? chat.path : restricted ? void 0 : this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? destination?.path;
-      const nameText = chat ? chat.notice ?? chat.path ?? "" : this.serverConversationMode() ? restricted ? this.t("Cartella iniziale riservata") : workspacePath ?? "" : project?.name ?? "";
+      const nameText = chat ? chat.notice ?? chat.path ?? "" : this.serverConversationMode() ? restricted ? this.t("Cartella iniziale riservata") : workspacePath ?? "" : project2?.name ?? "";
       const machineText = chat ? chat.machine : destination?.machine;
       const text = chat ? "" : destination ? background ? this.t`Background · ${destination.text}` : destination.text : "";
       const display = displayWorkspacePart;
@@ -22221,7 +23034,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       path.hidden = !!chat || !workspacePath;
       this.setWorkspaceHue(context, chat?.machineKey);
       const folderButton = this.q("#chat-folder-scope");
-      folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project?.serverId || this.linkedServer(project)?.canBind || project?.editorFolder?.deviceRoot) || this.view !== "control";
+      folderButton.hidden = !!chat?.blocked || restricted || !this.conversation || this.choosingHome || !(project2?.serverId || this.linkedServer(project2)?.canBind || project2?.editorFolder?.deviceRoot) || this.view !== "control";
       const folderLabel = this.t("Cartella della chat");
       folderButton.setAttribute("aria-label", folderLabel + (workspacePath ? " \xB7 " + display(workspacePath) : ""));
       if (!folderButton.firstChild) folderButton.append(this.icon("folder"));
@@ -22243,10 +23056,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return location;
     }
     chatFolderDialog() {
-      const chat = this.conversation, project = this.project;
-      const linked = this.linkedServer(project);
-      if (!chat || !project || !(project.serverId || linked?.canBind || project.editorFolder?.deviceRoot)) return;
-      const base = this.workspaceLocation(project).path;
+      const chat = this.conversation, project2 = this.project;
+      const linked = this.linkedServer(project2);
+      if (!chat || !project2 || !(project2.serverId || linked?.canBind || project2.editorFolder?.deviceRoot)) return;
+      const base = this.workspaceLocation(project2).path;
       const expectedWorkspace = this.turnWorkspace();
       const scoped = chat.serverScope?.path ?? chat.editorChatFolder?.path;
       if (restrictedServerPath(linked, scoped ?? base)) {
@@ -22255,18 +23068,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const destination = this.chatWorkspace();
       if (destination?.blocked) return;
-      const machine = destination?.machine ?? this.workspaceLocation(project).server;
+      const machine = destination?.machine ?? this.workspaceLocation(project2).server;
       const { dialog, body } = this.modal(this.t("Cartella della chat"), "", "chat-folder-dialog");
-      const local = !!project.editorFolder?.deviceRoot;
-      const profile = local && project.editorFolder?.device === this.host?.localDevice ? this.host?.localUserHome : void 0;
+      const local = !!project2.editorFolder?.deviceRoot;
+      const profile = local && project2.editorFolder?.device === this.host?.localDevice ? this.host?.localUserHome : void 0;
       const atHome = !!profile && (scoped ?? base) === profile;
       body.append(this.folderLocation(machine, scoped ?? base ?? "\u2014", atHome ? this.english ? "Home folder" : "Cartella utente" : scoped ? this.t("Sottocartella") : this.t("Radice")));
       if (!this.canWrite || chat.ownerId !== this.data?.user.id) return;
-      if (local && project.editorFolder?.device !== this.host?.localDevice) {
+      if (local && project2.editorFolder?.device !== this.host?.localDevice) {
         body.append(this.el("p", "fine-print", this.t("Apri il progetto in VS Code su questo computer per scegliere una cartella.")));
         return;
       }
-      const serverId = project.serverId ?? linked?.id, epoch = this.identityEpoch;
+      const serverId = project2.serverId ?? linked?.id, epoch = this.identityEpoch;
       if (!local && !linked?.canBind) {
         body.append(this.el("p", "fine-print", this.t("Accesso ai file riservato")));
         return;
@@ -22277,7 +23090,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const result2 = await this.api.request(
           "PATCH",
           url + (local ? "/editor-folder" : "/workspace-scope"),
-          { ...local ? { action: choice, projectId: project.id } : choice === "reset" ? { path: null } : { serverId, path }, ...expectedWorkspace && { expectedWorkspace } }
+          { ...local ? { action: choice, projectId: project2.id } : choice === "reset" ? { path: null } : { serverId, path }, ...expectedWorkspace && { expectedWorkspace } }
         );
         if ("cancelled" in result2 || this.identityEpoch !== epoch) return;
         await this.loading;
@@ -22293,7 +23106,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           serverId,
           initialPath: scoped ?? base,
           chatRoot: base,
-          createForProjectId: project.id,
+          createForProjectId: project2.id,
           onSelect: async (selected) => {
             if (selected.serverId !== serverId) throw new Error(this.t("Il server selezionato non \xE8 disponibile."));
             await save("choose", selected.path);
@@ -22312,9 +23125,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(actions, error);
     }
     conversationWorkspace() {
-      const project = this.project;
+      const project2 = this.project;
       if (this.serverConversationMode()) return;
-      if (!project?.targetId || project.serverId || this.linkedServer(project)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
+      if (!project2?.targetId || project2.serverId || this.linkedServer(project2)?.canBind || this.conversation?.serverScope || !this.editorWorkspaceEnabled || !this.canWrite || this.readingSharedChat) return;
       const key = this.routingKey, epoch = this.identityEpoch;
       const section = this.el("section", "conversation-workspace");
       const heading = this.el("h3", "", this.t("Destinazione di lavoro"));
@@ -22327,8 +23140,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const background = () => this.nextBackground?.key === key;
       const pick = (editor2) => {
         if (epoch !== this.identityEpoch || key !== this.routingKey || !this.canWrite || this.sending || background() || !this.project?.targetId) return;
-        if (editor2) this.savedWorkspaceSelections.delete(project.id);
-        else this.savedWorkspaceSelections.add(project.id);
+        if (editor2) this.savedWorkspaceSelections.delete(project2.id);
+        else this.savedWorkspaceSelections.add(project2.id);
         this.updateComposer();
         this.modelPickerRender?.();
         render();
@@ -22337,7 +23150,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const saved = this.button(this.t("Cartella salvata"), () => pick(false));
       const render = () => {
         const current = this.usesEditorWorkspace && !background();
-        const destination = this.workspaceDestination(this.project ?? project, current);
+        const destination = this.workspaceDestination(this.project ?? project2, current);
         const text = background() ? this.t`Background · ${destination.text}` : destination.text;
         detail.textContent = [text, destination.path].filter(Boolean).join(" \xB7 ");
         editor.setAttribute("aria-pressed", String(current));
@@ -22349,44 +23162,44 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       render();
       return section;
     }
-    canManageProject(project) {
+    canManageProject(project2) {
       const user = this.data?.user;
-      return !!project && !!user && user.role !== "viewer" && (user.id === project.ownerId || user.role === "admin");
+      return !!project2 && !!user && user.role !== "viewer" && (user.id === project2.ownerId || user.role === "admin");
     }
     get managesProject() {
       return this.canManageProject(this.project);
     }
-    canBindDefaultFolder(project) {
-      return this.operator && this.canManageProject(project) && !project?.targetId && !project?.editorFolder;
+    canBindDefaultFolder(project2) {
+      return this.operator && this.canManageProject(project2) && !project2?.targetId && !project2?.editorFolder;
     }
     get localFolderPicker() {
       return this.api.native && this.host?.localFolderPicker === true && !!this.api.localProjectFolder;
     }
     setDefaultFolder(projectId) {
-      const project = this.data?.projects.find((entry) => entry.id === projectId);
-      if (!project || !this.canWrite) return;
+      const project2 = this.data?.projects.find((entry) => entry.id === projectId);
+      if (!project2 || !this.canWrite) return;
       if (this.serverConversationMode()) {
-        if (this.conversation && this.projectId === projectId && (project.serverId || this.linkedServer(project)?.canBind || project.editorFolder?.deviceRoot)) this.chatFolderDialog();
+        if (this.conversation && this.projectId === projectId && (project2.serverId || this.linkedServer(project2)?.canBind || project2.editorFolder?.deviceRoot)) this.chatFolderDialog();
         else this.openHome();
         return;
       }
-      if (project.editorFolder || project.serverId || project.targetId) {
+      if (project2.editorFolder || project2.serverId || project2.targetId) {
         if (this.api.native && this.api.openProjectFolder)
           void this.api.openProjectFolder(projectId).catch((error) => this.toast(this.errorMessage(error), true));
-        else if (project.targetId && this.operator && this.canManageProject(project))
-          this.projectDialog(project, "execution");
+        else if (project2.targetId && this.operator && this.canManageProject(project2))
+          this.projectDialog(project2, "execution");
         return;
       }
-      if (this.data?.workbenchFeatures?.serverExplorer && this.canBindDefaultFolder(project))
+      if (this.data?.workbenchFeatures?.serverExplorer && this.canBindDefaultFolder(project2))
         void this.workbench.openFolderPicker({ projectId });
-      else if (this.localFolderPicker) this.localFolderDialog(project);
-      else if (this.operator && this.canManageProject(project)) void this.workbench.openFolderPicker({ projectId });
+      else if (this.localFolderPicker) this.localFolderDialog(project2);
+      else if (this.operator && this.canManageProject(project2)) void this.workbench.openFolderPicker({ projectId });
     }
-    localFolderDialog(project) {
+    localFolderDialog(project2) {
       const transfer = this.api.localProjectFolder;
       if (!transfer || !this.localFolderPicker) return;
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.t("Cartella da collegare"), project.name, "local-project-folder-dialog");
+      const { dialog, body } = this.modal(this.t("Cartella da collegare"), project2.name, "local-project-folder-dialog");
       const status = this.el("code", "native-binding-path", this.english ? "Reading folder\u2026" : "Lettura cartella\u2026");
       const error = this.el("p", "form-error");
       error.hidden = true;
@@ -22399,7 +23212,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         choose.disabled = create.disabled = open.disabled = true;
         try {
           error.hidden = true;
-          const selected = await transfer(project.id, action2);
+          const selected = await transfer(project2.id, action2);
           if (!current()) return;
           folder = selected;
           status.textContent = folder ?? (this.english ? "Select a folder on this PC." : "Scegli una cartella su questo PC.");
@@ -22431,18 +23244,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         error,
         this.info(this.english ? "The folder is saved in this installation of VS Code. File tools require an authorized runner on this machine." : "La cartella \xE8 salvata in questa installazione di VS Code. Gli strumenti sui file richiedono un runner autorizzato su questa macchina.")
       );
-      if (this.operator && this.canManageProject(project)) body.append(this.button(this.english ? "Choose a server folder" : "Scegli una cartella sul server", () => {
+      if (this.operator && this.canManageProject(project2)) body.append(this.button(this.english ? "Choose a server folder" : "Scegli una cartella sul server", () => {
         dialog.close();
-        void this.workbench.openFolderPicker({ projectId: project.id });
+        void this.workbench.openFolderPicker({ projectId: project2.id });
       }, { icon: "remote", className: "button subtle" }));
       void operation("get");
     }
     projectVisibilityField(value = "private") {
       return this.select([{ value: "private", label: this.t("Privato") }, { value: "team", label: this.t("Team") }], value);
     }
-    projectVisibilityDialog(project) {
-      const { dialog, body } = this.modal(this.t("Visibilit\xE0"), project.name);
-      const form = this.el("form"), selection = this.projectVisibilityField(project.visibility);
+    projectVisibilityDialog(project2) {
+      const { dialog, body } = this.modal(this.t("Visibilit\xE0"), project2.name);
+      const form = this.el("form"), selection = this.projectVisibilityField(project2.visibility);
       const error = this.el("p", "form-error");
       error.hidden = true;
       const save = this.el("button", "button primary full", this.t("Salva visibilit\xE0"));
@@ -22457,10 +23270,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(save, error, async () => {
-          await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}/visibility`, {
+          await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project2.id)}/visibility`, {
             visibility: selection.value,
-            expectedVisibility: project.visibility ?? "private",
-            expectedMembershipRevision: project.membershipRevision ?? 0
+            expectedVisibility: project2.visibility ?? "private",
+            expectedMembershipRevision: project2.membershipRevision ?? 0
           });
           if (!dialog.isConnected) return;
           dialog.close();
@@ -22469,11 +23282,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     confirmProjectDeletion(projectId) {
-      const project = this.data?.projects.find((entry) => entry.id === projectId);
-      if (!project || !this.canManageProject(project)) return;
+      const project2 = this.data?.projects.find((entry) => entry.id === projectId);
+      if (!project2 || !this.canManageProject(project2)) return;
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
-        this.t`Rimuovere “${project.name}” da YED1Z?`,
+        this.t`Rimuovere “${project2.name}” da YED1Z?`,
         this.t("Il team perder\xE0 chat, missioni, allegati e conoscenze di questo progetto. I file e il repository Git restano nella loro posizione."),
         "project-delete-dialog"
       );
@@ -22497,8 +23310,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       cancel.focus();
     }
     renameProject(projectId) {
-      const project = this.data?.projects.find((entry) => entry.id === projectId);
-      if (!project || !this.canManageProject(project)) return;
+      const project2 = this.data?.projects.find((entry) => entry.id === projectId);
+      if (!project2 || !this.canManageProject(project2)) return;
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
         this.t("Rinomina in YED1Z"),
@@ -22507,7 +23320,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
       dialog.dataset.renamingProject = projectId;
       const form = this.el("form");
-      const name = this.input("text", project.name);
+      const name = this.input("text", project2.name);
       name.name = "name";
       name.required = true;
       name.maxLength = 120;
@@ -22516,7 +23329,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const save = this.el("button", "button primary", this.t("Salva"));
       save.type = "submit";
       const update = () => {
-        save.disabled = !name.value.trim() || name.value.trim() === project.name;
+        save.disabled = !name.value.trim() || name.value.trim() === project2.name;
       };
       update();
       name.addEventListener("input", update);
@@ -22569,16 +23382,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     chatJourneyThread() {
       return this.serverConversationMode() && !!this.teamThread && (this.teamThread === this.conversationId || this.teamThread === this.conversation?.journeySourceThreadId);
     }
-    renderProjectJourney(page, project) {
+    renderProjectJourney(page, project2) {
       const data = this.data;
       const singleThread = this.chatJourneyThread();
-      const key = JSON.stringify([this.identityEpoch, data.user.id, project.id, project.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread, singleThread && this.conversationId]);
+      const key = JSON.stringify([this.identityEpoch, data.user.id, project2.id, project2.name, this.managesProject, this.english, data.user.role, singleThread && this.teamThread, singleThread && this.conversationId]);
       if (this.teamJourney?.key !== key) {
         const epoch = this.identityEpoch;
         const thread = singleThread ? this.teamThread : void 0, origin = this.conversationId;
-        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project.id && (!thread || this.view === "journey" && this.conversationId === origin && this.teamThread === thread);
+        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project2.id && (!thread || this.view === "journey" && this.conversationId === origin && this.teamThread === thread);
         this.teamJourney?.panel.dispose();
-        const panel2 = new ProjectJourney(this.document, this.api, project, this.english, {
+        const panel2 = new ProjectJourney(this.document, this.api, project2, this.english, {
           ownerId: data.user.id,
           viewer: !this.canWrite,
           canManage: this.managesProject,
@@ -22589,18 +23402,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           people: this.serverConversationMode() ? void 0 : () => this.projectPeopleDialog(),
           serverLabel: this.serverConversationMode() ? this.activeServerEntry()?.label : void 0,
           copyLink: (id) => this.shareJourneyLink(
-            new URLSearchParams({ project: project.id, view: "journey", thread: id }),
+            new URLSearchParams({ project: project2.id, view: "journey", thread: id }),
             this.english ? "Discussion link" : "Collegamento alla discussione",
             this.english ? "People with access can open this discussion." : "Chi ha accesso pu\xF2 aprire questa discussione."
           ),
-          publish: (thread2) => this.shareHandoffDialog(project, thread2),
+          publish: (thread2) => this.shareHandoffDialog(project2, thread2),
           myChat: (id) => {
-            if (current()) void this.openChatShortcut(project, id);
+            if (current()) void this.openChatShortcut(project2, id);
           },
           myRun: async (id) => {
             try {
               const run = this.data?.runs.find((run2) => run2.id === id) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(id));
-              if (current() && run.id === id && run.projectId === project.id && run.conversationId === this.teamThread) {
+              if (current() && run.id === id && run.projectId === project2.id && run.conversationId === this.teamThread) {
                 if (!this.data.runs.some((item) => item.id === id)) this.data.runs.push(run);
                 this.openRun(run, "journey");
               }
@@ -22611,7 +23424,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           continued: async (conversation) => {
             await this.refresh();
             if (!current()) return;
-            const chat = this.data?.conversations.find((c2) => c2.id === conversation.id && c2.projectId === project.id);
+            const chat = this.data?.conversations.find((c2) => c2.id === conversation.id && c2.projectId === project2.id);
             if (chat) {
               this.selectConversation(chat);
               this.q("#message-input").focus();
@@ -22627,26 +23440,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       panel.select(this.teamThread);
     }
     projectPeopleDialog() {
-      const project = this.project;
-      if (!project || !this.data?.workbenchFeatures?.projectDevelopers) return;
+      const project2 = this.project;
+      if (!project2 || !this.data?.workbenchFeatures?.projectDevelopers) return;
       const title = this.managesProject ? this.english ? "Add developer" : "Aggiungi developer" : this.english ? "Project team" : "Team del progetto";
-      const { dialog, body } = this.modal(title, project.name);
-      dialog.dataset.teamProject = project.id;
-      editProjectDevelopers(body, this.api, project.id, this.english, () => this.refresh());
+      const { dialog, body } = this.modal(title, project2.name);
+      dialog.dataset.teamProject = project2.id;
+      editProjectDevelopers(body, this.api, project2.id, this.english, () => this.refresh());
     }
-    async editHandoff(project, chat, origin) {
+    async editHandoff(project2, chat, origin) {
       try {
-        const { thread } = await this.api.request("GET", "/api/projects/" + encodeURIComponent(project.id) + "/journey/" + encodeURIComponent(chat.id) + "?limit=1");
-        if (this.canRestoreConversationOptions(origin) && thread.id === chat.id) this.shareHandoffDialog(project, thread, origin);
+        const { thread } = await this.api.request("GET", "/api/projects/" + encodeURIComponent(project2.id) + "/journey/" + encodeURIComponent(chat.id) + "?limit=1");
+        if (this.canRestoreConversationOptions(origin) && thread.id === chat.id) this.shareHandoffDialog(project2, thread, origin);
       } catch (e) {
         if (this.canRestoreConversationOptions(origin)) this.showBanner(this.errorMessage(e), true);
       }
     }
-    shareHandoffDialog(project, thread, origin) {
+    shareHandoffDialog(project2, thread, origin) {
       const { say, el, button } = peopleControls(this.document, this.english);
-      const { dialog, body } = this.modal(say("Condividi un passaggio", "Share a handoff"), project.name);
+      const { dialog, body } = this.modal(say("Condividi un passaggio", "Share a handoff"), project2.name);
       if (origin) this.enableConversationBack(dialog, origin);
-      dialog.dataset.teamProject = project.id;
+      dialog.dataset.teamProject = project2.id;
       const title = this.input("text", thread.sharedTitle ?? "");
       title.maxLength = 200;
       const handoff = el("textarea");
@@ -22658,8 +23471,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const submit = el("button", "button primary", say("Pubblica passaggio", "Publish handoff"));
       submit.type = "submit";
       const update = async (withdraw) => {
-        await this.api.request("PUT", "/api/projects/" + encodeURIComponent(project.id) + "/journey/" + encodeURIComponent(thread.id) + "/share", { title: withdraw ? "" : title.value.trim(), handoff: withdraw ? "" : handoff.value.trim() });
-        if (!dialog.isConnected || this.project?.id !== project.id) return;
+        await this.api.request("PUT", "/api/projects/" + encodeURIComponent(project2.id) + "/journey/" + encodeURIComponent(thread.id) + "/share", { title: withdraw ? "" : title.value.trim(), handoff: withdraw ? "" : handoff.value.trim() });
+        if (!dialog.isConnected || this.project?.id !== project2.id) return;
         dialog.close();
         this.openProjectJourney(thread.id);
         this.teamJourney?.panel.refresh();
@@ -22687,10 +23500,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(form);
       title.focus();
     }
-    shareMessage(project, conversation, message) {
+    shareMessage(project2, conversation, message) {
       const { say, el } = peopleControls(this.document, this.english);
       const { dialog, body } = this.modal(say("Condividi nella discussione", "Share in discussion"), shortConversationTitle(conversation.title));
-      dialog.dataset.teamProject = project.id;
+      dialog.dataset.teamProject = project2.id;
       const form = el("form"), text = el("textarea");
       text.rows = 6;
       text.value = message.text;
@@ -22716,8 +23529,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         e.preventDefault();
         if (submit.disabled) return;
         void this.formAction(submit, error, async () => {
-          await this.api.request("POST", "/api/projects/" + encodeURIComponent(project.id) + "/journey/" + encodeURIComponent(conversation.id) + "/notes", { text: text.value.trim(), clientId: requestId });
-          if (dialog.isConnected && this.project?.id === project.id) {
+          await this.api.request("POST", "/api/projects/" + encodeURIComponent(project2.id) + "/journey/" + encodeURIComponent(conversation.id) + "/notes", { text: text.value.trim(), clientId: requestId });
+          if (dialog.isConnected && this.project?.id === project2.id) {
             dialog.close();
             this.openProjectJourney(conversation.id);
             this.teamJourney?.panel.refresh();
@@ -22740,17 +23553,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const scope = JSON.stringify([this.identityEpoch, userId, id, choice, this.workbench.preparationKey, root, this.data.user.role]);
         const directory = repository ?? (this.workspacePanel?.home?.scope === scope ? this.workspacePanel.home.directory : void 0) ?? root;
         const matches = !root || !this.operator ? [] : this.data.projects.filter((p) => p.ownerId === userId && (choice ? !p.targetId && !p.serverId && this.historyDevice && p.editorFolder?.deviceRoot && p.editorFolder.device === this.historyDevice && p.editorFolder.path === root : server?.canBind && p.serverId === id && p.targetId === server.targetId && p.serverDirectory && p.serverDirectory.path === directory && (!server.observation || p.serverDirectory.machineIdentity === server.observation.machineIdentity)));
-        const project = matches.length === 1 ? matches[0] : void 0;
-        const execution = project && this.data.executionContexts?.find((item) => item.projectId === project.id);
+        const project2 = matches.length === 1 ? matches[0] : void 0;
+        const execution = project2 && this.data.executionContexts?.find((item) => item.projectId === project2.id);
         const candidatesEnabled = this.data.workbenchFeatures?.releaseCandidates;
-        const key = JSON.stringify(["home", scope, directory, language, serverLabel, project?.id, project?.workspace, project?.releaseProfile, execution, candidatesEnabled]);
+        const key = JSON.stringify(["home", scope, directory, language, serverLabel, project2?.id, project2?.workspace, project2?.releaseProfile, execution, candidatesEnabled]);
         if (this.workspacePanel?.key !== key) {
           this.workspacePanel?.desktopGit?.dispose();
           const desktopGit = choice && this.operator && this.api.native && this.api.desktopRepositories ? desktopGitView(this.document, this.api, { userId, path: choice.path, choiceId: choice.id }, language, () => {
             if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
           }) : void 0;
           const notice = restricted ? this.t(restrictedRootMessage) : !this.operator ? this.english ? "Git status requires an operator account." : "Per consultare lo stato Git serve il ruolo operatore." : !root && !choice ? this.english ? "Choose an accessible folder." : "Scegli una cartella accessibile." : void 0;
-          const inspection = !notice && !project && server && directory ? "/api/workbench/servers/" + encodeURIComponent(id) + "/git?" + new URLSearchParams({ path: directory, version: String(server.version) }) : void 0;
+          const inspection = !notice && !project2 && server && directory ? "/api/workbench/servers/" + encodeURIComponent(id) + "/git?" + new URLSearchParams({ path: directory, version: String(server.version) }) : void 0;
           const element = workspaceGitPanel(this.document, this.api, {
             home: {
               kind: id === "desktop" ? "desktop" : server?.kind ?? "local",
@@ -22763,7 +23576,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                   this.prepareWorkspace(this.q("#page-view"), root);
               } : void 0
             },
-            project,
+            project: project2,
             execution,
             language,
             serverLabel,
@@ -22772,7 +23585,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             onOpenServers: server ? () => this.setView("servers") : void 0,
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
-          const candidates = project && candidatesEnabled ? releaseCandidatesPanel(this.document, this.api, project, this.english, false) : void 0;
+          const candidates = project2 && candidatesEnabled ? releaseCandidatesPanel(this.document, this.api, project2, this.english, false) : void 0;
           if (candidates) element.append(candidates);
           const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates?.ready]);
           this.workspacePanel = { key, home: { scope, directory }, element, desktopGit, ready };
@@ -22782,7 +23595,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       if (this.project) {
-        const project = this.project;
+        const project2 = this.project;
         const location = this.chatWorkspace();
         const chat = this.conversation;
         if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
@@ -22799,25 +23612,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         } : void 0;
         if (!this.data.workbenchFeatures?.workspaceGit) {
           page?.replaceChildren(
-            this.pageIntro(this.t("Cartella e Git"), [project.name, chatOptions?.chatPath ?? (project.workspace || project.targetId)].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
+            this.pageIntro(this.t("Cartella e Git"), [project2.name, chatOptions?.chatPath ?? (project2.workspace || project2.targetId)].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
             this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
           );
           if (page && !chatOptions?.scoped) this.renderEditorWorkspace(page);
           return;
         }
-        const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
-        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : void 0);
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
+        const execution = this.data.executionContexts?.find((item) => item.projectId === project2.id);
+        const serverLabel = project2.serverId && this.serverLabels.registration(project2.serverId) || (project2.targetId ? this.serverLabels.target(project2.targetId) : project2.editorFolder ? this.serverLabels.editorLabel(project2.editorFolder) : void 0);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project2.id, project2.targetId, project2.workspace, project2.workspaceIsolation, project2.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project2.ownerId, execution, serverLabel, chatOptions]);
         if (this.workspacePanel?.key !== key) {
           this.workspacePanel?.desktopGit?.dispose();
           const userId = this.data.user.id;
-          const desktopGit = chatOptions?.chatPath && chatOptions.expectedWorkspace && this.operator && this.api.desktopRepositories && this.usesEditorWorkspace && project.editorFolder?.deviceRoot && project.ownerId === userId && chat?.ownerId === userId ? desktopGitView(this.document, this.api, { userId, path: chatOptions.chatPath, conversationId: chat.id }, language, () => {
+          const desktopGit = chatOptions?.chatPath && chatOptions.expectedWorkspace && this.operator && this.api.desktopRepositories && this.usesEditorWorkspace && project2.editorFolder?.deviceRoot && project2.ownerId === userId && chat?.ownerId === userId ? desktopGitView(this.document, this.api, { userId, path: chatOptions.chatPath, conversationId: chat.id }, language, () => {
             if (this.view !== "workspace") this.goToView("workspace");
             else if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
           }) : void 0;
           const element = workspaceGitPanel(this.document, this.api, {
             gitAccount: this.gitIdentity.button("panel"),
-            project,
+            project: project2,
             language,
             execution,
             serverLabel,
@@ -22826,7 +23639,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             onOpenServers: () => this.setView("servers"),
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
-          const candidates = !chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates ? releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()) : void 0;
+          const candidates = !chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates ? releaseCandidatesPanel(this.document, this.api, project2, this.english, this.operator && this.canConfigureTeam()) : void 0;
           if (candidates) element.append(candidates);
           const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates?.ready]);
           this.workspacePanel = { key, element, desktopGit, ready };
@@ -22936,16 +23749,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderEditorWorkspace(page) {
       if (!this.api.native) return;
-      const project = this.project;
-      const execution = this.data?.executionContexts?.find((item) => item.projectId === project?.id);
+      const project2 = this.project;
+      const execution = this.data?.executionContexts?.find((item) => item.projectId === project2?.id);
       const epoch = this.identityEpoch;
-      const key = JSON.stringify([epoch, project?.id, project?.name, execution, this.host, this.english, this.editorWorkspaceEnabled, this.editorProjectMatch]);
+      const key = JSON.stringify([epoch, project2?.id, project2?.name, execution, this.host, this.english, this.editorWorkspaceEnabled, this.editorProjectMatch]);
       if (this.editorPanel?.key !== key) {
         const previous = this.editorPanel?.element;
         const element = this.el("details", "editor-workspace-section");
         element.open = previous?.open ?? false;
         element.append(this.el("summary", "", this.t("Integrazione con VS Code")), nativeWorkspacePanel(this.document, this.api, {
-          project,
+          project: project2,
           execution,
           host: this.host,
           english: this.english,
@@ -23028,9 +23841,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return Array.from(new Map([...events, ...liveEvents].map((event) => [event.id, event])).values()).sort((a, b) => a.id - b.id);
     }
     renderJourney(page, expandedActions) {
-      const project = this.project;
-      if (this.data?.workbenchFeatures?.projectJourney && project && this.teamRun) {
-        const run = this.data.runs.find((r) => r.id === this.teamRun && r.projectId === project.id);
+      const project2 = this.project;
+      if (this.data?.workbenchFeatures?.projectJourney && project2 && this.teamRun) {
+        const run = this.data.runs.find((r) => r.id === this.teamRun && r.projectId === project2.id);
         const content2 = this.el("div", "journey-run-page");
         if (run) {
           const inspect2 = this.el("section", "journey-inspector");
@@ -23040,8 +23853,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         page.append(content2);
         return;
       }
-      page.append(this.pageIntro(project?.name ?? this.t("Percorso di lavoro"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO")));
-      if (!project || !this.data) return;
+      page.append(this.pageIntro(project2?.name ?? this.t("Percorso di lavoro"), this.t("Missioni, rami e risultati dello stesso progetto."), this.t("PERCORSO")));
+      if (!project2 || !this.data) return;
       const columns = this.el("div", "journey-layout");
       const index = this.el("aside", "journey-index");
       index.setAttribute("aria-label", this.t("Cronologia del progetto"));
@@ -23054,7 +23867,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       index.append(filter);
       const query = this.journeyQuery.trim().toLocaleLowerCase();
-      const conversations = this.data.conversations.filter((item) => item.projectId === project.id && (!this.serverConversationMode() || item.id === this.conversationId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const conversations = this.data.conversations.filter((item) => item.projectId === project2.id && (!this.serverConversationMode() || item.id === this.conversationId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       const runs = this.data.runs.filter((item) => this.belongsToWork(item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const activeRun = this.currentRun;
       for (const conversation of conversations) {
@@ -24082,8 +24895,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderKnowledgeSearch(panel, this.project);
       }
     }
-    renderKnowledgeSearch(page, project) {
-      const path = `/api/projects/${encodeURIComponent(project.id)}`;
+    renderKnowledgeSearch(page, project2) {
+      const path = `/api/projects/${encodeURIComponent(project2.id)}`;
       const form = this.el("form", "page-toolbar");
       const input = this.input("search", this.searchQuery, this.t("Parole chiave\u2026"));
       input.id = "memory-search";
@@ -24106,20 +24919,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const knowledgeEpoch = this.knowledgeEpoch;
         void this.perform(submit, async () => {
           const value = await this.api.request("POST", `${path}/knowledge/search`, { query });
-          if (this.projectId === project.id && this.identityEpoch === epoch && this.knowledgeEpoch === knowledgeEpoch) {
-            this.searchResults = { projectId: project.id, value };
+          if (this.projectId === project2.id && this.identityEpoch === epoch && this.knowledgeEpoch === knowledgeEpoch) {
+            this.searchResults = { projectId: project2.id, value };
             this.renderPage();
           }
         });
       });
-      const embedding = this.route(project.routes.embedding);
+      const embedding = this.route(project2.routes.embedding);
       if (embedding) form.append(this.button("", async () => {
         const result2 = await this.api.request("POST", `${path}/reindex`, {});
         this.toast(this.t`${result2.indexed} voci indicizzate · ${result2.skipped} saltate.`);
         await this.refresh();
       }, { className: "button subtle", title: this.t("Aggiorna indice vettoriale"), icon: "refresh", disabled: !this.canWrite }));
       else page.append(this.info(this.t("Ricerca lessicale. Puoi scegliere un modello di embedding nelle impostazioni del progetto.")));
-      if (this.searchResults?.projectId !== project.id) return;
+      if (this.searchResults?.projectId !== project2.id) return;
       const { results, report } = this.searchResults.value;
       page.append(this.el("p", "search-count", this.t`${results.length} risultati · ${report.scannedSources} fonti esaminate · ${report.usedChars}/${report.maxChars} caratteri`));
       if (report.truncated) page.append(this.el("p", "fine-print", this.t("Il limite della ricerca ha escluso altre fonti o passaggi.")));
@@ -24129,7 +24942,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const kind = item.kind === "memory" ? this.t("Memoria") : this.t("Allegato");
         card.append(this.el("h3", "", item.title), this.el("div", "body", item.text), this.el("p", "provenance", this.t`${kind} · ${item.method} · ${citation.revision === void 0 ? "" : this.t`revisione ${citation.revision} · `}${citation.scope === "project" ? "progetto" : "privata"} · caratteri ${citation.start}–${citation.end}`));
         if (item.signals?.matchingTerms.length) card.append(this.el("p", "fine-print", this.t`Termini corrispondenti · ${item.signals.matchingTerms.join(", ")}`));
-        card.append(this.button(this.t("Apri fonte citata"), () => this.openKnowledgeSource(project.id, citation), { className: "text-button", icon: "file" }));
+        card.append(this.button(this.t("Apri fonte citata"), () => this.openKnowledgeSource(project2.id, citation), { className: "text-button", icon: "file" }));
         page.append(card);
       }
       if (!results.length) page.append(this.el("p", "empty", this.t("Nessuna fonte pertinente trovata.")));
@@ -24209,12 +25022,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return !!this.project && this.operator && (this.project.ownerId === this.data.user.id || this.data.user.role === "admin");
     }
     async assignRole(role, routeId) {
-      const project = this.project;
-      if (!project || !this.canConfigureTeam()) return;
+      const project2 = this.project;
+      if (!project2 || !this.canConfigureTeam()) return;
       const epoch = this.identityEpoch;
-      await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { routes: { [role]: routeId } });
-      if (epoch !== this.identityEpoch || project.id !== this.projectId) return;
-      this.roleEdits.delete(project.id + ":" + role);
+      await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project2.id), { routes: { [role]: routeId } });
+      if (epoch !== this.identityEpoch || project2.id !== this.projectId) return;
+      this.roleEdits.delete(project2.id + ":" + role);
       await this.refresh();
       this.toast(this.t("Assegnazione del progetto salvata."));
     }
@@ -24499,10 +25312,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       return modelChoices(this.data, routes, () => true);
     }
-    editTaskModelPool(project) {
+    editTaskModelPool(project2) {
       if (!this.canConfigureTeam() || !this.data?.workbenchFeatures?.taskModelPool) return;
-      const { dialog, body } = this.modal(this.t("Modelli per task"), project.name, "task-model-dialog");
-      const pool = taskModelPoolEditor(this.document, { ...project.teamDefaults?.taskModelPool, ...project.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project.targetId), modelDirectory(this.data, this.english));
+      const { dialog, body } = this.modal(this.t("Modelli per task"), project2.name, "task-model-dialog");
+      const pool = taskModelPoolEditor(this.document, { ...project2.teamDefaults?.taskModelPool, ...project2.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, project2.targetId), modelDirectory(this.data, this.english));
       pool.root.open = true;
       pool.root.querySelector("summary").hidden = true;
       const form = this.el("form", "task-model-form");
@@ -24513,7 +25326,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       error.setAttribute("role", "alert");
       form.append(pool.root);
       const guidance = this.el("input");
-      const guided = project.teamModelGuidance ?? !!project.teamDefaults;
+      const guided = project2.teamModelGuidance ?? !!project2.teamDefaults;
       guidance.type = "checkbox";
       guidance.checked = guided;
       if (this.data.workbenchFeatures.teamModelGuidance) {
@@ -24530,10 +25343,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const controls = this.el("div", "project-heading-actions task-pool-actions");
       controls.append(save);
-      if (project.teamDefaults && (project.taskModelPool || !guided)) {
+      if (project2.teamDefaults && (project2.taskModelPool || !guided)) {
         const reset = this.button(this.english ? "Restore balanced profile" : "Ripristina bilanciato", () => {
           void this.formAction(reset, error, async () => {
-            await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project.id), { taskModelPool: {}, teamModelGuidance: true });
+            await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(project2.id), { taskModelPool: {}, teamModelGuidance: true });
             await this.refresh();
             dialog.close();
           });
@@ -24549,7 +25362,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const taskModelPool = pool.changes();
           const guidanceChanged = guidance.checked !== guided;
           if (taskModelPool || guidanceChanged) {
-            await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project.id)}`, {
+            await this.api.request("PATCH", `/api/projects/${encodeURIComponent(project2.id)}`, {
               ...taskModelPool ? { taskModelPool } : {},
               ...guidanceChanged ? { teamModelGuidance: guidance.checked } : {}
             });
@@ -24561,8 +25374,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       (pool.root.querySelector("input:enabled") ?? save).focus();
     }
     renderAgents(view) {
-      const project = this.project;
-      if (!project) {
+      const project2 = this.project;
+      if (!project2) {
         this.projectRequired(view);
         return;
       }
@@ -24570,26 +25383,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const canConfigurePool = this.canConfigureTeam() && this.data?.workbenchFeatures?.taskModelPool === true;
       const actions = [];
       if (!dynamicTeam && canConfigurePool) {
-        actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project), { icon: "chip" }));
+        actions.push(this.button(this.t("Modelli per task"), () => this.editTaskModelPool(project2), { icon: "chip" }));
       }
       actions.push(this.button(this.t("Guida alla squadra"), () => this.openGuide("agents"), { icon: "book", className: "button subtle" }));
       const page = this.serverConversationMode() ? this.projectPage(view, this.t("Agenti"), this.t("La configurazione della squadra \xE8 condivisa. Le missioni elencate appartengono a questa chat."), ...actions) : this.projectPage(view, this.t("Agenti del progetto"), this.t("Scegli il modello per ciascun ruolo. Il coordinator assegna gli account durante la missione."), ...actions);
       if (dynamicTeam) {
-        const key = [this.identityEpoch, project.id, project.updatedAt, JSON.stringify(project.teamDefaults), this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(":");
+        const key = [this.identityEpoch, project2.id, project2.updatedAt, JSON.stringify(project2.teamDefaults), this.canConfigureTeam(), canConfigurePool, this.document.documentElement.lang, this.serverConversationMode() && this.routingKey].join(":");
         if (this.teamProfileView?.key !== key) {
           const epoch = this.identityEpoch;
           this.teamProfileView = { key, element: teamProfilePanel({
             api: this.api,
             ui: this.viewControls(),
-            project,
+            project: project2,
             models: this.data.models,
             directory: modelDirectory(this.data, this.english),
             accountLabel: (id) => this.account(id)?.label,
             canManage: this.canConfigureTeam(),
-            current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((p) => p.id === project.id),
+            current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((p) => p.id === project2.id),
             saved: () => this.refresh(),
             modal: this.modal.bind(this),
-            editModels: canConfigurePool ? () => this.editTaskModelPool(project) : void 0,
+            editModels: canConfigurePool ? () => this.editTaskModelPool(project2) : void 0,
             canUse: (model, authority) => this.usableRoute(model, authority === "write") && this.routeCompatible(model) && this.account(model.accountId)?.accessPolicy?.permissions.orchestrate !== false,
             unavailableReason: (model) => {
               const account = this.account(model.accountId);
@@ -24617,25 +25430,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const title = this.el("h3");
         title.append(this.icon(icon), this.document.createTextNode(this.roleLabels[role]));
         card.append(title, this.el("p", "", this.t(description)));
-        const model = this.route(project.routes[role]);
-        const auto = this.route(project.teamDefaults?.routes[role]);
+        const model = this.route(project2.routes[role]);
+        const auto = this.route(project2.teamDefaults?.routes[role]);
         if (model || auto) card.append(this.el("strong", "agent-model", model?.label ?? auto.label));
         else card.append(this.el("span", "agent-unassigned", this.t("Nessun modello assegnato")));
         if (role === "coder" || role === "researcher") {
-          const authorized = new Set(project.taskModelPool?.[role] ?? project.teamDefaults?.taskModelPool[role]);
-          const listed = this.taskPoolChoices(role, project.targetId).filter((choice) => choice.ids.some((id) => authorized.has(id))).map((choice) => choice.label);
+          const authorized = new Set(project2.taskModelPool?.[role] ?? project2.teamDefaults?.taskModelPool[role]);
+          const listed = this.taskPoolChoices(role, project2.targetId).filter((choice) => choice.ids.some((id) => authorized.has(id))).map((choice) => choice.label);
           if (listed.length) card.append(this.el("p", "fine-print", this.t`Modelli per task · ${listed.join(", ")}`));
         }
         if (this.canConfigureTeam()) {
           const choices = this.data.models.filter((m) => this.account(m.accountId)?.accessPolicy?.permissions.orchestrate !== false && this.provider(m.providerId)?.enabled && this.account(m.accountId)?.status !== "error" && !m.archived && m.discoveryStatus !== "missing" && this.usableRoute(m, role === "coder", role === "primary") && this.routeCompatible(m) && (role !== "coder" || this.isolatedMission(m) || ["codex", "antigravity"].includes(this.provider(m.providerId)?.kind ?? "") || m.capabilities.includes("tools")));
-          const editKey = project.id + ":" + role;
+          const editKey = project2.id + ":" + role;
           const pending = this.roleEdits.get(editKey);
           const selected = pending === "" || choices.some((m) => m.id === pending) ? pending : model?.id;
           const automatic = auto ? this.english ? "Automatic \xB7 Balanced" : "Automatico \xB7 Bilanciato" : this.t("Seleziona modello");
           const pick = this.select([{ value: "", label: automatic }, ...this.groupedOptions(choices, selected)], selected);
           pick.id = "agent-pick-" + role;
           pick.setAttribute("aria-label", this.roleLabels[role]);
-          const unchanged = () => !pick.value && !auto || pick.value === (project.routes[role] ?? "");
+          const unchanged = () => !pick.value && !auto || pick.value === (project2.routes[role] ?? "");
           const save = this.button(this.t("Assegna"), () => this.assignRole(role, pick.value), { className: "button small", disabled: unchanged() });
           pick.addEventListener("change", () => {
             this.roleEdits.set(editKey, pick.value);
@@ -25252,8 +26065,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return element;
     }
     renderReleases(view) {
-      const project = this.project;
-      if (!project) {
+      const project2 = this.project;
+      if (!project2) {
         this.projectRequired(view);
         return;
       }
@@ -25298,7 +26111,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         list.append(card);
       }
       if (!runs.length) list.append(this.el("p", "empty", this.serverConversationMode() ? this.t("Nessuna missione in questa chat.") : this.t("Le missioni del progetto compariranno qui con i risultati e le verifiche.")));
-      page.append(list, this.info(project.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
+      page.append(list, this.info(project2.deploymentRecipeId ? this.t`Ricetta di rilascio configurata: ${project2.deploymentRecipeId}. Il rilascio richiede verifiche riuscite e un’autorizzazione esplicita.` : this.t("Nessuna ricetta di rilascio configurata per questo progetto. Puoi preparare e verificare il lavoro; l\u2019operatore deve definire un percorso di deploy e controllo dell\u2019esito.")));
     }
     table(headers, rows) {
       const wrapper = this.el("div", "table-wrap");
@@ -25402,6 +26215,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       token.focus();
     }
     clearPrivateView() {
+      this.media.watch();
+      this.mediaChoice = void 0;
       if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, "", "#view=home");
       this.preparation.reset();
       this.workspacePanel?.desktopGit?.dispose();
@@ -25561,29 +26376,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const host = this.host;
       return this.api.native && host?.trusted && !host.remoteName && host.localServerRoot ? host.localDevice : void 0;
     }
-    archiveServer(project) {
-      if (!project || !this.data || !this.serverConversationMode()) return;
-      return archivedProjectServer(project, this.data.registeredServers ?? [], this.historyDevice, this.data.editorArchiveDevices?.[project.id]);
+    archiveServer(project2) {
+      if (!project2 || !this.data || !this.serverConversationMode()) return;
+      return archivedProjectServer(project2, this.data.registeredServers ?? [], this.historyDevice, this.data.editorArchiveDevices?.[project2.id]);
     }
     hasMachineArchive(serverId) {
       if (!serverId || !this.data) return false;
       const entry = this.serverEntry(serverId), data = this.data;
-      return !!entry?.canOpen && data.projects.some((project) => entry.ids.includes(this.archiveServer(project) ?? "") && ((data.chatArchive?.totals[project.id] ?? 0) > 0 || data.conversations.some((chat) => chat.projectId === project.id)));
+      return !!entry?.canOpen && data.projects.some((project2) => entry.ids.includes(this.archiveServer(project2) ?? "") && ((data.chatArchive?.totals[project2.id] ?? 0) > 0 || data.conversations.some((chat) => chat.projectId === project2.id)));
     }
-    serverIdForProject(project) {
-      if (!project) return "";
-      const registration = this.linkedServer(project);
+    serverIdForProject(project2) {
+      if (!project2) return "";
+      const registration = this.linkedServer(project2);
       if (registration?.canBrowse && registration.state !== "archived") return registration.id;
-      if (!project.serverId && !project.targetId && this.historyDevice && project.editorFolder?.device === this.historyDevice) return "desktop";
-      return this.archiveServer(project) ?? "";
+      if (!project2.serverId && !project2.targetId && this.historyDevice && project2.editorFolder?.device === this.historyDevice) return "desktop";
+      return this.archiveServer(project2) ?? "";
     }
     serverIdForConversation(conversation) {
       if (!conversation) return "";
       const id = conversation.serverId ?? conversation.serverScope?.serverId;
-      const project = this.data?.projects.find((project2) => project2.id === conversation.projectId);
-      if (!id) return this.serverIdForProject(project);
+      const project2 = this.data?.projects.find((project3) => project3.id === conversation.projectId);
+      if (!id) return this.serverIdForProject(project2);
       if (this.data?.registeredServers?.some((server) => server.id === id && server.canBrowse && server.state !== "archived")) return id;
-      return project?.serverId === id ? this.archiveServer(project) ?? "" : "";
+      return project2?.serverId === id ? this.archiveServer(project2) ?? "" : "";
     }
     serverEntries() {
       return this.serverGroups().map((group) => {
@@ -25882,13 +26697,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (machines.length && !server.value) server.focus();
       else name.focus();
     }
-    projectDialog(project, focus, suggestedTarget) {
+    projectDialog(project2, focus, suggestedTarget) {
       if (this.serverConversationMode()) {
-        if (project && focus === "execution") this.goToView("workspace");
+        if (project2 && focus === "execution") this.goToView("workspace");
         else this.openHome();
         return;
       }
-      if (!project && this.data?.registeredServers) {
+      if (!project2 && this.data?.registeredServers) {
         const requested = suggestedTarget && (this.data.registeredServers.find((server2) => server2.id === "configured:" + suggestedTarget) ?? this.data.registeredServers.find((server2) => server2.targetId === suggestedTarget))?.id;
         if (suggestedTarget && !requested) {
           this.toast(this.t("Il server selezionato non \xE8 disponibile."), true);
@@ -25899,36 +26714,36 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (!this.data || !this.canWrite) return;
       const { dialog, body } = this.modal(
-        project ? this.t("Impostazioni del progetto") : this.t("Nuovo progetto"),
-        project?.name ?? "",
-        project ? "" : "project-create-dialog"
+        project2 ? this.t("Impostazioni del progetto") : this.t("Nuovo progetto"),
+        project2?.name ?? "",
+        project2 ? "" : "project-create-dialog"
       );
       const dialogEpoch = this.identityEpoch, dialogProjectId = this.projectId;
-      const form = this.el("form", project ? "" : "project-create-form");
-      const fields = project ? form : this.el("div", "project-create-fields");
-      const basics = project ? form : this.el("div", "project-create-basics");
-      const settings = project ? form : this.el("div", "project-create-section");
-      const name = this.input("text", project?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
+      const form = this.el("form", project2 ? "" : "project-create-form");
+      const fields = project2 ? form : this.el("div", "project-create-fields");
+      const basics = project2 ? form : this.el("div", "project-create-basics");
+      const settings = project2 ? form : this.el("div", "project-create-section");
+      const name = this.input("text", project2?.name ?? "", this.t("Per esempio: AIR3, Portale clienti, Nuova API"));
       name.required = true;
       name.maxLength = 100;
       const description = this.el("textarea");
-      description.value = project?.description ?? "";
+      description.value = project2?.description ?? "";
       description.rows = 3;
       description.placeholder = this.t("Scopo, convenzioni e criteri di riuscita del progetto");
       const primaryModels = this.data.models.filter((item) => this.usableRoute(item) && !this.provider(item.providerId)?.claudeSubscription);
-      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(primaryModels, project?.routes.primary)];
-      const primary = this.select(options, project?.routes.primary ?? this.routeId);
+      const options = [{ value: "", label: this.t("Scegli al primo messaggio") }, ...this.groupedOptions(primaryModels, project2?.routes.primary)];
+      const primary = this.select(options, project2?.routes.primary ?? this.routeId);
       basics.append(this.field(this.t("Nome in YED1Z"), name));
-      const visibility = !project && this.data.projectVisibility ? this.projectVisibilityField() : void 0;
+      const visibility = !project2 && this.data.projectVisibility ? this.projectVisibilityField() : void 0;
       if (visibility) basics.append(this.field(this.t("Visibilit\xE0"), visibility));
-      if (!project) fields.append(basics);
+      if (!project2) fields.append(basics);
       settings.append(this.field(this.t("Orchestratore primario (chat & pianificazione)"), primary));
       let editorChoice;
       const editorPath = this.el("p", "fine-print");
       let choosingFolder = false;
       let showEditorChoice = () => {
       };
-      if (!project && this.operator && this.data.workbenchFeatures?.editorSessions && this.api.chooseEditorProjectFolder && this.host?.trusted !== false && this.host?.workspaceHost !== false) {
+      if (!project2 && this.operator && this.data.workbenchFeatures?.editorSessions && this.api.chooseEditorProjectFolder && this.host?.trusted !== false && this.host?.workspaceHost !== false) {
         const recommended = this.editorHostFolder();
         const remote = !!this.host?.remoteName;
         const host = this.host?.machine;
@@ -25992,48 +26807,48 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         showEditorChoice();
         field2.append(folderLabel, editorPath, choices, folderError);
         fields.append(field2);
-      } else if (project?.editorFolder && !project.targetId) {
-        form.append(this.info(project.editorFolder.host + " \xB7 " + project.editorFolder.path));
+      } else if (project2?.editorFolder && !project2.targetId) {
+        form.append(this.info(project2.editorFolder.host + " \xB7 " + project2.editorFolder.path));
       }
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
       for (const [role, label2] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
         const candidates = this.data.models.filter((item) => role === "embedding" ? item.enabled && item.capabilities.includes("embedding") : this.usableRoute(item, role === "coder", false));
-        const choices = this.groupedOptions(candidates, project?.routes[role]);
-        const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project?.routes[role] ?? "");
+        const choices = this.groupedOptions(candidates, project2?.routes[role]);
+        const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project2?.routes[role] ?? "");
         roleInputs[role] = input;
         roles.append(this.field(label2, input));
       }
       const teamModels = this.el("div", "project-create-team-models");
       teamModels.append(this.el("div", "field-label", this.t("Squadra e modelli specializzati")), roles);
-      if (project) settings.append(...teamModels.childNodes);
+      if (project2) settings.append(...teamModels.childNodes);
       else settings.append(teamModels);
       let routing;
-      settings.append(this.routingEditor(project?.routing ?? { strategy: "pinned", fallbackRouteIds: [] }, (value) => {
+      settings.append(this.routingEditor(project2?.routing ?? { strategy: "pinned", fallbackRouteIds: [] }, (value) => {
         routing = value;
       }));
       const server = this.el("details", "advanced");
       server.append(this.el("summary", "", this.t("Server e cartella")));
       server.open = focus === "execution";
-      const advanced = project ? server : this.el("div", "project-create-section");
-      (project ? advanced : settings).append(this.field(this.t("Obiettivo e convenzioni"), description));
-      const executionOptions = project ? advanced : this.el("details", "advanced project-create-execution");
-      if (!project) executionOptions.append(this.el("summary", "", this.t("Verifiche e rilascio")));
-      const newPersonal = !project && !!this.data.workspaces && this.operator;
-      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.serverLabels.target(item.id) ?? this.serverLabels.node(item.nodeId) ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project?.targetId ?? "");
+      const advanced = project2 ? server : this.el("div", "project-create-section");
+      (project2 ? advanced : settings).append(this.field(this.t("Obiettivo e convenzioni"), description));
+      const executionOptions = project2 ? advanced : this.el("details", "advanced project-create-execution");
+      if (!project2) executionOptions.append(this.el("summary", "", this.t("Verifiche e rilascio")));
+      const newPersonal = !project2 && !!this.data.workspaces && this.operator;
+      const target = this.select([{ value: "", label: newPersonal ? this.english ? "Personal chat workspace" : "Workspace personale per la chat" : this.t("Nessuna esecuzione su filesystem") }, ...this.data.targets.map((item) => ({ value: item.id, label: (this.serverLabels.target(item.id) ?? this.serverLabels.node(item.nodeId) ?? item.label) + (item.kind === "ssh" ? " \xB7 SSH" : " \xB7 coordinator") }))], suggestedTarget ?? project2?.targetId ?? "");
       if (newPersonal) {
         const choice = this.field(this.english ? "Workspace for this project" : "Workspace di questo progetto", target, this.english ? "Select a server to create an isolated project directory in your personal workspace." : "Scegli un server per creare una cartella isolata per il progetto nel tuo workspace personale.");
         advanced.append(choice);
       }
-      const workspace = this.input("text", suggestedTarget && suggestedTarget !== project?.targetId ? "" : project?.workspace ?? "", this.t("Percorso relativo alla radice autorizzata"));
+      const workspace = this.input("text", suggestedTarget && suggestedTarget !== project2?.targetId ? "" : project2?.workspace ?? "", this.t("Percorso relativo alla radice autorizzata"));
       let pickedWorkspace;
       let savedProject;
       const pickedPath = this.el("p", "fine-print");
       if (this.operator && this.data.workbenchFeatures?.serverExplorer) {
         const picker = () => ({
           serverId: target.value ? "configured:" + target.value : void 0,
-          createForProjectId: project?.id,
-          initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path : project?.targetId === target.value ? this.data?.executionContexts?.find((context) => context.projectId === project?.id)?.directory : void 0,
+          createForProjectId: project2?.id,
+          initialPath: pickedWorkspace?.targetId === target.value ? pickedWorkspace?.path : project2?.targetId === target.value ? this.data?.executionContexts?.find((context) => context.projectId === project2?.id)?.directory : void 0,
           onSelect: (selection) => {
             editorChoice = void 0;
             showEditorChoice();
@@ -26056,16 +26871,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           showEditorChoice();
         });
       }
-      const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project?.workspaceIsolation ?? "shared");
+      const isolation = this.select([{ value: "shared", label: this.t("Workspace del progetto") }, { value: "git-worktree", label: this.t("Checkout Git separato per missione") }], project2?.workspaceIsolation ?? "shared");
       if (this.operator && !newPersonal) advanced.append(this.field(this.t("Macchina di esecuzione"), target, this.t("La macchina che esegue i tool pu\xF2 essere diversa da quella che fornisce inferenza.")));
       if (this.operator) {
         advanced.append(this.field(this.t("Cartella relativa sul server"), workspace, this.data.workspaces ? this.english ? "Leave empty for a new personal directory on the selected server. An administrator can bind an existing checkout." : "Lascia vuoto per creare una cartella personale sul server selezionato. Un amministratore pu\xF2 collegare un checkout esistente." : this.t("Percorso relativo alla radice configurata dall\u2019operatore. Vuoto = radice del target.")));
         executionOptions.append(this.field(this.t("Isolamento Git"), isolation, this.english ? "The separate checkout requires a Git repository on the execution server." : "Il checkout separato richiede un repository Git sul server di esecuzione."));
-      } else if (project?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
-      const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project?.id);
+      } else if (project2?.targetId) advanced.append(this.info(this.t("La destinazione di esecuzione e le verifiche di questo progetto sono gestite da un operatore.")));
+      const currentExecution = this.data.executionContexts?.find((item) => item.projectId === project2?.id);
       if (currentExecution?.directory) advanced.append(this.info((this.english ? "Currently configured directory: " : "Cartella attualmente configurata: ") + currentExecution.directory));
       const recipes = this.el("div");
-      const deployments = this.select([{ value: "", label: this.t("Nessun rilascio configurato") }], project?.deploymentRecipeId ?? "");
+      const deployments = this.select([{ value: "", label: this.t("Nessun rilascio configurato") }], project2?.deploymentRecipeId ?? "");
       const renderRecipes = () => {
         recipes.replaceChildren();
         const targetConfig = this.data.targets.find((item) => item.id === target.value);
@@ -26074,7 +26889,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const label2 = this.el("label", "row fine-print");
           const checkbox = this.input("checkbox");
           checkbox.value = recipe.id;
-          checkbox.checked = target.value === project?.targetId && project.verifyRecipeIds.includes(recipe.id);
+          checkbox.checked = target.value === project2?.targetId && project2.verifyRecipeIds.includes(recipe.id);
           checkbox.disabled = !this.operator;
           label2.append(checkbox, this.document.createTextNode(recipe.label));
           recipes.append(label2);
@@ -26088,7 +26903,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           option.value = recipe.id;
           deployments.append(option);
         }
-        deployments.value = target.value === project?.targetId ? project.deploymentRecipeId ?? "" : "";
+        deployments.value = target.value === project2?.targetId ? project2.deploymentRecipeId ?? "" : "";
         deployments.disabled = !this.operator;
       };
       const refreshTarget = () => {
@@ -26110,19 +26925,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         refreshTarget();
       });
       refreshTarget();
-      if (this.operator || project?.verifyRecipeIds.length || project?.deploymentRecipeId) {
+      if (this.operator || project2?.verifyRecipeIds.length || project2?.deploymentRecipeId) {
         executionOptions.append(this.el("p", "field-label", this.t("Verifiche obbligatorie")), recipes, this.field(this.t("Ricetta di rilascio"), deployments));
       }
-      const releaseEditor = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.releaseCandidates ? releaseProfileEditor(this.document, this.english, project, this.data.projects) : void 0;
+      const releaseEditor = this.operator && (!project2 || this.canConfigureTeam()) && this.data.workbenchFeatures?.releaseCandidates ? releaseProfileEditor(this.document, this.english, project2, this.data.projects) : void 0;
       if (releaseEditor) executionOptions.append(releaseEditor.root);
-      const people = !project && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
+      const people = !project2 && this.data.workbenchFeatures?.projectDevelopers ? creationDevelopers(this.document, this.api, this.english) : void 0;
       if (people) settings.append(people.root);
-      const pool = this.operator && (!project || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, { ...project?.teamDefaults?.taskModelPool, ...project?.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
+      const pool = this.operator && (!project2 || this.canConfigureTeam()) && this.data.workbenchFeatures?.taskModelPool ? taskModelPoolEditor(this.document, { ...project2?.teamDefaults?.taskModelPool, ...project2?.taskModelPool }, this.document.documentElement.lang === "en", (role) => this.taskPoolChoices(role, target.value), modelDirectory(this.data, this.english)) : void 0;
       if (pool) {
         settings.append(pool.root);
         target.addEventListener("change", pool.refresh);
       }
-      if (!project) {
+      if (!project2) {
         if (executionOptions.childElementCount > 1) advanced.append(executionOptions);
         if (advanced.childElementCount) {
           server.append(advanced);
@@ -26133,13 +26948,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         fields.append(settingsSection);
       } else if (focus === "execution") form.prepend(server);
       else form.append(server);
-      const submit = this.el("button", "button primary full", project ? this.t("Salva impostazioni") : this.t("Crea progetto"));
+      const submit = this.el("button", "button primary full", project2 ? this.t("Salva impostazioni") : this.t("Crea progetto"));
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const actions = project ? form : this.el("div", "project-create-actions");
+      const actions = project2 ? form : this.el("div", "project-create-actions");
       actions.append(error, submit);
-      if (!project) form.append(fields, actions);
+      if (!project2) form.append(fields, actions);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -26171,10 +26986,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             value.workspace = workspace.value.trim();
             value.verifyRecipeIds = Array.from(recipes.querySelectorAll("input:checked")).map((item) => item.value);
             value.deploymentRecipeId = deployments.value;
-            if (project?.workspaceIsolation !== void 0 || isolation.value !== "shared") value.workspaceIsolation = isolation.value;
+            if (project2?.workspaceIsolation !== void 0 || isolation.value !== "shared") value.workspaceIsolation = isolation.value;
           }
           if (people?.ids().length) value.memberIds = people.ids();
-          const existing = savedProject ?? project;
+          const existing = savedProject ?? project2;
           if (!existing && visibility) value.visibility = visibility.value;
           if (!existing && selectedEditor && !selectedEditor.binding) {
             value.editorFolderChoice = selectedEditor.id;
@@ -26213,14 +27028,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.saveDraft();
           this.projectId = saved.id;
           this.routeId = saved.routes.primary ?? this.routeId;
-          if (!project && saved.targetId && this.editorWorkspaceEnabled && (selection?.path ?? "") !== this.editorHostFolder()?.path)
+          if (!project2 && saved.targetId && this.editorWorkspaceEnabled && (selection?.path ?? "") !== this.editorHostFolder()?.path)
             this.savedWorkspaceSelections.add(saved.id);
           if (changed) {
             this.conversationId = "";
             this.runId = "";
             this.taskId = "";
           }
-          const chooseConversation = !project && this.choosingHome;
+          const chooseConversation = !project2 && this.choosingHome;
           if (chooseConversation) this.homePhase = "conversation";
           await this.refresh();
           if (this.disposed || this.identityEpoch !== dialogEpoch || !dialog.isConnected || !dialog.open) return;
@@ -26230,7 +27045,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.q("#native-start-title").focus({ preventScroll: true });
           } else {
             if (changed) this.restoreDraft();
-            if (!project) this.setView("control");
+            if (!project2) this.setView("control");
           }
           this.updateComposer();
         });
@@ -26404,7 +27219,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           accessDialog?.close();
           return;
         }
-        const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
+        const scope = this.routingKey, epoch = this.identityEpoch, project2 = this.project;
         selectionPending = true;
         void this.formAction(button, feedback, async () => {
           if ((accountId || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false) && !activate) {
@@ -26431,7 +27246,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else {
             if (defaultCheck.checked && !this.provider(model.providerId)?.claudeSubscription && this.project && this.canWrite) {
               const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
-              if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
+              if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project2?.id !== saved.id) return;
               this.project.routes.primary = saved.routes.primary;
               this.project.routing = saved.routing;
             }
@@ -26673,7 +27488,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
         });
         const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
-        const modelCount = choices.length + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
+        const generators = !task && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];
+        const modelCount = choices.length + generators.length + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
+        if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
         if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
@@ -26714,7 +27531,47 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           list.append(option);
         }
+        let mediaGroup;
+        if (generators.length) {
+          const { group, heading } = pickerGroup({ id: "media:local", title: mediaTitle(this.english), order: 1 });
+          heading.append(this.inferenceBadge("local"));
+          const hint = this.t("La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.");
+          group.append(this.el("p", "media-hint fine-print", hint));
+          for (const model of generators) {
+            const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
+            const option = this.el("button", "model-option" + (selected ? " selected" : ""));
+            option.type = "button";
+            option.disabled = selectionPending || this.sending;
+            option.dataset.modelKey = "media:" + model.id;
+            option.dataset.mediaModelId = model.id;
+            option.setAttribute("aria-pressed", String(selected));
+            const text = this.el("span", "model-choice-text");
+            text.append(
+              this.el("strong", "model-choice-name", model.name),
+              this.el("small", "model-choice-detail", mediaDetails(model, this.english))
+            );
+            option.append(text);
+            if (selected) {
+              const check = this.el("span", "check");
+              check.append(this.icon("check"));
+              option.append(check);
+            }
+            option.addEventListener("click", () => {
+              if (!current() || option.disabled || selectionPending || this.sending) return;
+              this.mediaChoice = selected ? void 0 : { key: this.routingKey, id: model.id };
+              dialog.close();
+              this.updateComposer();
+              this.q("#message-input").focus();
+            });
+            group.append(option);
+          }
+          mediaGroup = group;
+        }
         for (const { section, items } of directory.group(choices, (choice) => choice.model)) {
+          if (mediaGroup && section.order > 1) {
+            list.append(mediaGroup);
+            mediaGroup = void 0;
+          }
           const { group, heading } = pickerGroup(section);
           const sectionOrigins = new Set(items.flatMap((item) => [...item.origins]));
           if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value));
@@ -26829,6 +27686,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           this.appendSwitchNotice(group);
         }
+        if (mediaGroup) list.append(mediaGroup);
         for (const group of teamCloud) {
           const { group: section, heading } = pickerGroup({ id: group.id, title: group.label, order: 0 });
           heading.append(this.inferenceBadge("cloud"));
@@ -26851,7 +27709,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           section.append(this.claudeHandoffAction(() => dialog.close()));
           list.append(section);
         }
-        if (!choices.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
           if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(" ", this.button(this.t("Configura workspace"), () => {
@@ -26912,6 +27770,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       defaultCheck.addEventListener("change", render);
       render();
       search.focus();
+      if (hasRouting && !providerFilter && this.canWrite && !this.readingSharedChat) {
+        const currentChat = this.conversationId ? "?conversationId=" + encodeURIComponent(this.conversationId) : "";
+        void this.api.request("GET", "/api/media" + currentChat).then(({ models }) => {
+          if (!current() || !this.data || !Array.isArray(models) || JSON.stringify(this.data.mediaModels ?? []) === JSON.stringify(models)) return;
+          this.data.mediaModels = models;
+          this.updateComposer();
+          render();
+        }, () => {
+        });
+      }
     }
     matchesClaudeHandoff(words) {
       const text = ["Claude Code", ...claudeSubscriptionModels.map((model) => model.label)].join(" ").toLowerCase();
@@ -27509,7 +28377,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return conversation;
         }
         this.saveDraft();
-        const needsBinding = !!context && !this.data.projects.some((project) => project.id === context.id);
+        const needsBinding = !!context && !this.data.projects.some((project2) => project2.id === context.id);
         if (context && needsBinding) this.data.projects.push(context);
         this.projectId = conversation.projectId;
         this.conversationId = conversation.id;
@@ -27611,6 +28479,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
       const settings = this.turnSettings(intent);
+      const media = this.mediaChoice?.key === this.routingKey ? this.mediaChoice : void 0;
       const approval = this.currentApproval, background = this.nextBackground;
       const { routeId, routing } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
@@ -27639,6 +28508,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!viewing()) return;
             this.conversationId = conversation.id;
             thread = conversation.id;
+            if (media && this.mediaChoice === media) media.key = this.routingKey;
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) {
               if (approval.automatic) {
                 this.saveChatApproval(this.approvalStorageKey(), approval.destination);
@@ -27646,7 +28516,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               } else approval.key = this.routingKey;
             }
           }
-          const request = { ...settings, text, mode: requestMode, attachmentIds, ...workspaceIsolation ? { workspaceIsolation } : {}, ...parentRunId ? { parentRunId } : {} };
+          const request = {
+            ...settings,
+            text,
+            mode: requestMode,
+            attachmentIds,
+            ...media && intent.kind !== "service" && intent.mode === "chat" ? { mediaModelId: media.id } : {},
+            ...workspaceIsolation ? { workspaceIsolation } : {},
+            ...parentRunId ? { parentRunId } : {}
+          };
           const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
           const waiting = !!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length;
           if (this.queueAvailable && thread === originalThread)
@@ -27656,6 +28534,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (epoch !== this.identityEpoch) return;
         if ((run || submission) && this.nextApproval === approval) this.nextApproval = void 0;
+        if (this.mediaChoice === media) this.mediaChoice = void 0;
         if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
         if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
@@ -27919,9 +28798,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       text.focus();
     }
     releaseDialog(run) {
-      const project = this.data.projects.find((item) => item.id === run.projectId);
-      const target = this.data.targets.find((item) => item.id === (run.spec?.targetId ?? project?.targetId));
-      const recipe = run.spec?.deploymentRecipeId ?? project?.deploymentRecipeId;
+      const project2 = this.data.projects.find((item) => item.id === run.projectId);
+      const target = this.data.targets.find((item) => item.id === (run.spec?.targetId ?? project2?.targetId));
+      const recipe = run.spec?.deploymentRecipeId ?? project2?.deploymentRecipeId;
       const { dialog, body } = this.modal(this.t("Rilascio in produzione"), this.t("Approvi questa consegna e la ricetta configurata, con le evidenze registrate."));
       body.append(this.el("h3", "", run.goal), this.el("p", "fine-print", this.t`Target ${target?.label ?? this.t("non configurato")} · Ricetta ${recipe ?? this.t("non configurata")}`));
       if (run.verification?.digest) body.append(this.el("p", "fine-print", "Revisione verificata"), this.el("code", "release-digest", run.verification.digest));
@@ -27947,7 +28826,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const scope = this.uploadScope(destination, edit);
       const selectedFiles = () => edit?.files ?? this.selectedAttachments;
       const key = this.routingKey;
-      const valid = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!edit || edit.current() && !edit.busy) && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
+      const valid2 = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!edit || edit.current() && !edit.busy) && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
       const { dialog, body } = this.modal(
         scope.attach ? this.t("Allega file") : this.t("Carica file"),
         scope.attach ? "" : this.t("I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro."),
@@ -27958,7 +28837,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const full = scope.attach && selectedFiles().length >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
-        if (!valid()) return;
+        if (!valid2()) return;
         const input = edit?.fileInput ?? this.q("#file-input");
         input.onchange = () => {
           const files2 = Array.from(input.files ?? []);
@@ -27970,7 +28849,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }, { className: "button primary full", icon: "upload", disabled: full }));
       if (scope.attach && this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
-        if (!valid()) return;
+        if (!valid2()) return;
         const id = this.win.crypto.randomUUID();
         this.requestedSelection = { id, key, epoch: scope.epoch, edit };
         if (edit) {
@@ -27999,11 +28878,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!scope.attach) return;
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
       const files = this.chatFiles().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      for (const project of [false, true]) {
-        const group = files.filter((file) => file.attachmentScope === "project" === project && file.conversationId !== "new");
+      for (const project2 of [false, true]) {
+        const group = files.filter((file) => file.attachmentScope === "project" === project2 && file.conversationId !== "new");
         if (!group.length) continue;
         const existing = this.el("details", "attachment-library");
-        existing.append(this.el("summary", "", this.t(project ? "File del progetto" : "File di questa chat")));
+        existing.append(this.el("summary", "", this.t(project2 ? "File del progetto" : "File di questa chat")));
         const list = this.el("div", "attachment-library-list");
         const seen = /* @__PURE__ */ new Set();
         for (const file of group) {
@@ -28012,7 +28891,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           seen.add(identity);
           const selected = () => selectedFiles().some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
           list.append(this.button(file.name, () => {
-            if (!valid() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
+            if (!valid2() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
             const current = this.draftAttachments([file.id])[0];
             if (!current) {
               dialog.close();
@@ -28069,8 +28948,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
             const bytes = new Uint8Array(await file.arrayBuffer());
             let raw = "";
-            for (let offset = 0; offset < bytes.length; offset += 32768) {
-              raw += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+            for (let offset2 = 0; offset2 < bytes.length; offset2 += 32768) {
+              raw += String.fromCharCode(...bytes.subarray(offset2, offset2 + 32768));
             }
             await this.uploadAttachment(file.name, this.win.btoa(raw), scope, "base64");
           } else {
@@ -28095,7 +28974,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.toast(this.t("Scegli prima un progetto."), true);
         return;
       }
-      if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+      if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
       if (scope.edit && !scope.edit.current()) return;
       const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
       const key = `${scope.projectId}/${scope.conversationId || "new"}`;
@@ -28112,7 +28991,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ...destination,
           ...encoding && { encoding }
         });
-        if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project) => project.id === scope.projectId)) return;
+        if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
         if (scope.edit && !scope.edit.current()) return;
         if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== "attachment" || scope.edit && (!artifact.attachmentScope || !scope.conversationId) || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
         if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
@@ -28675,8 +29554,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const notice = this.el("div", "toast delivery-notice");
         notice.dataset.deliveryNotice = row.runId;
         notice.dataset.digest = row.digest;
-        const project = this.data?.projects.find((project2) => project2.id === row.projectId);
-        notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project?.name, row.goal].filter(Boolean).join(" \xB7 ")));
+        const project2 = this.data?.projects.find((project3) => project3.id === row.projectId);
+        notice.append(this.el("strong", "", this.t("Consegna verificata")), this.el("span", "", [project2?.name, row.goal].filter(Boolean).join(" \xB7 ")));
         const actions = this.el("div", "row");
         let failedReadMessage = "";
         const markDismissed = () => {

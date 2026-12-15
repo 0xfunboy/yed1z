@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T19:02:40+00:00",
-  "revision": "0811757a65c9e33071db75260106201cd9c98745",
-  "qualificationRevision": "0811757a65c9e33071db75260106201cd9c98745",
-  "sourceRevision": "0811757a65c9e33071db75260106201cd9c98745",
-  "sourceTree": "ba82b306f8c7123565552a125f9b47decc77aef9",
+  "generatedAt": "2026-12-15T22:27:02.375Z",
+  "revision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+  "qualificationRevision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+  "sourceRevision": "bd2e2c19126cd43bf3067eebe805596600b4f823",
+  "sourceTree": "225a439bcc272247ea7bbe3cc86a4a7095f832bf",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
+  "runtimeArtifactDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "3a3af55941fa63068cab54da78515befa97e35e42a886aaa10301dc8feb4ae19",
-  "vsixBytes": 1922343,
+  "vsixSha256": "02bbeaf6ce76276a0fabe1ef560985f596c46aeab72171eac0583e517b2a6ebf",
+  "vsixBytes": 1936768,
   "validation": {
     "tests": {
-      "tests": 1855,
-      "pass": 1855,
+      "tests": 1898,
+      "pass": 1898,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-local-media-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "0811757a65c9e33071db75260106201cd9c98745",
+    "head": "bd2e2c19126cd43bf3067eebe805596600b4f823",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
+    "release/evidence/yed1z-local-media-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-git-preview-2026-12-15",
-  "operationalIncrement": "Git senza chat, anteprime di immagini, caricamento a schermo intero e attesa del modello selezionato.",
+  "evidenceDirectory": "release/evidence/yed1z-local-media-2026-12-15",
+  "operationalIncrement": "Generatori locali dalla chat, catalogo dinamico e coda Dual Strix.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-git-preview-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-local-media-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
-    "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
-    "vsixSha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
-    "evidence": "release/evidence/yed1z-workbench-2026-12-15/validation.json"
+    "sourceRevision": "0811757a65c9e33071db75260106201cd9c98745",
+    "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
+    "vsixSha256": "3a3af55941fa63068cab54da78515befa97e35e42a886aaa10301dc8feb4ae19",
+    "evidence": "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
   },
   "limits": [
+    "Le prove del selettore e di ArtLocal usano un coordinatore isolato con modelli simulati. I test su EVO02 sono separati e descritti nel rapporto multimediale.",
     "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
     "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
     "Le prove della chat usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
@@ -128,18 +129,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "0811757a65c9e33071db75260106201cd9c98745",
+    "sourceCommit": "bd2e2c19126cd43bf3067eebe805596600b4f823",
     "status": "qualified",
-    "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
-    "commit": "f3e520d969127c210bf457f7567e3f006bd03470"
+    "runtimeArtifactDigest": "c9d0079c5289c2f06ed38f50a97216c2013796feba1d775b343cb13766867b93"
   },
   "ci": {
-    "status": "success",
-    "commit": "f3e520d969127c210bf457f7567e3f006bd03470",
-    "observedAt": "2026-12-15T19:02:40+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49621173820"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "git-home-image-preview-model-wait",
+  "qualificationScope": "local-media-chat-and-model-directory",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
