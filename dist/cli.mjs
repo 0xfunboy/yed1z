@@ -496,7 +496,7 @@ import { promisify } from "node:util";
 import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path3 from "node:path";
-var endpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
+var textEndpoints = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "jetski-webchannel.googleapis.com"];
 var inside = "/home/agent";
 var dataDir = inside + "/.gemini/antigravity-cli";
 var AntigravitySandboxUnavailable = class extends Error {
@@ -629,6 +629,7 @@ async function withAntigravityText(connection, signal, run2, action = "chat") {
       }) + "\n", { mode: 256 });
       profileMounts.push("--ro-bind", settings, dataDir + "/settings.json");
     }
+    const endpoints = action === "usage" ? [...textEndpoints, "www.googleapis.com"] : textEndpoints;
     for (const [i, host] of endpoints.entries()) {
       const server = createServer((client) => {
         track(client);
@@ -1211,7 +1212,12 @@ async function checkAntigravityUsage(connection, signal) {
         launch.command,
         launch.args,
         { cwd: launch.cwd, signal, encoding: "utf8", maxBuffer: 128 * 1024, killSignal: "SIGKILL" },
-        (error, stdout, stderr) => resolve(antigravityUsageResult(!error, stdout, stderr))
+        (error, stdout, stderr) => {
+          const check2 = antigravityUsageResult(!error, stdout, stderr);
+          if (check2.state !== "unknown") return resolve(check2);
+          const reason = !error ? "invalid-response" : /please sign in to view account usage/i.test(stderr) ? "sign-in-required" : /unknown (?:sub)?command\s+["']?usage\b|flag provided but not defined:\s*-+json\b/i.test(stderr) ? "unsupported" : "unavailable";
+          resolve({ state: "unknown", reason });
+        }
       );
       process2.stdin?.end();
     });
@@ -1304,6 +1310,52 @@ function claudeWebSearch(onActivity) {
     // SDK message. Only a matched, public result can ground the summary.
     receipt: (answer) => sources.size ? providerWebReceipt("Claude Code", sources.values(), answer) : void 0
   };
+}
+
+// src/adapters/claude-usage.ts
+var claudePeriods = {
+  five_hour: { name: "5 h", windowMinutes: 300 },
+  seven_day: { name: "7 d", windowMinutes: 10080 }
+};
+var percentage = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
+function claudeUsageQuota(response) {
+  if (response.rate_limits_available !== true) return;
+  const limits = record(response.rate_limits);
+  const buckets = /* @__PURE__ */ new Map();
+  const add = (value2, period, id2, label3) => {
+    const { utilization, utilization_precise: precise, resets_at: reset } = record(value2);
+    if (!percentage(utilization)) return;
+    const usedPercent = utilization < 100 && percentage(precise) && Math.abs(precise - utilization) < 1 ? precise : utilization;
+    if (reset != null && (typeof reset !== "string" || !/^\d{4}-\d{2}-\d{2}T/u.test(reset) || !Number.isFinite(Date.parse(reset)))) return;
+    const bucket = buckets.get(id2) ?? { id: id2, label: label3, windows: [] };
+    const window = claudePeriods[period];
+    if (bucket.windows.some((row) => row.windowMinutes === window.windowMinutes)) return;
+    bucket.windows.push({
+      ...window,
+      usedPercent,
+      remainingPercent: 100 - usedPercent,
+      ...typeof reset === "string" && { resetsAt: Date.parse(reset) / 1e3 }
+    });
+    buckets.set(id2, bucket);
+  };
+  add(limits.five_hour, "five_hour", "claude-subscription", "Claude");
+  add(limits.seven_day, "seven_day", "claude-subscription", "Claude");
+  add(limits.seven_day_opus, "seven_day", "claude-opus", "Claude Opus");
+  add(limits.seven_day_sonnet, "seven_day", "claude-sonnet", "Claude Sonnet");
+  add(limits.seven_day_oauth_apps, "seven_day", "claude-oauth-apps", "Claude OAuth");
+  if (Array.isArray(limits.model_scoped)) {
+    for (const raw of limits.model_scoped.slice(0, 32)) {
+      const name = record(raw).display_name;
+      if (typeof name !== "string") continue;
+      const match = /^(?:Claude )?(Opus|Sonnet|Haiku|Fable)(?: (\d{1,2}(?:\.\d{1,2})?))?$/iu.exec(name);
+      if (!match) continue;
+      const family = match[1][0].toUpperCase() + match[1].slice(1).toLowerCase();
+      const model = family + (match[2] ? " " + match[2] : "");
+      add(raw, "seven_day", "claude-" + model.toLowerCase().replace(/[ .]/gu, "-"), "Claude " + model);
+    }
+  }
+  if (!buckets.size) return;
+  return { state: "known", source: "official-runtime", observedAt: (/* @__PURE__ */ new Date()).toISOString(), buckets: [...buckets.values()] };
 }
 
 // src/adapters/activity-deadline.ts
@@ -4585,6 +4637,15 @@ function consoleKey(secret) {
     throw new AdapterError("Claude Code richiede una chiave personale Claude Console per l\u2019uso in YED1Z.", 401);
   return secret;
 }
+var usagePrivacy = {
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  DISABLE_BUG_COMMAND: "1",
+  CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
+  CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "1",
+  CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1",
+  CLAUDE_CODE_DISABLE_FAST_MODE: "1"
+};
 async function call(connection, auth2, args, signal, input, maxTokens, onLine) {
   signal.throwIfAborted();
   const cwd = await mkdtemp2(join(tmpdir2(), "yed1z-claude-"));
@@ -4605,7 +4666,7 @@ async function call(connection, auth2, args, signal, input, maxTokens, onLine) {
           ...credentials,
           CLAUDE_CODE_MAX_RETRIES: "0",
           DISABLE_AUTOUPDATER: "1",
-          ..."profileDirectory" in auth2 && { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+          ..."profileDirectory" in auth2 && (auth2.usageOnly ? usagePrivacy : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }),
           ...maxTokens && { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }
         }
       }, (error, stdout) => {
@@ -4741,35 +4802,55 @@ async function subscriptionProfile(connection, signal) {
   return { authentication, status: status2 };
 }
 var subscriptionSettings = JSON.stringify({ disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, disableClaudeAiConnectors: true });
-async function subscriptionCatalogue(connection, authentication, signal) {
-  const requestId = "yed1z-model-catalogue";
-  const input = JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } }) + "\n";
-  const stdout = await call(connection, authentication, [
-    "--print",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--no-session-persistence",
-    "--no-chrome",
-    "--tools",
-    "",
-    "--strict-mcp-config",
-    "--mcp-config",
-    '{"mcpServers":{}}',
-    "--setting-sources",
-    "",
-    "--settings",
-    subscriptionSettings,
-    "--permission-mode",
-    "dontAsk"
-  ], signal, input);
+async function subscriptionControl(connection, authentication, signal, request2) {
+  const requestId = request2.subtype === "initialize" ? "yed1z-model-catalogue" : "yed1z-usage";
+  const input = JSON.stringify({ type: "control_request", request_id: requestId, request: request2 }) + "\n";
+  const stdout = await call(
+    connection,
+    { ...authentication, usageOnly: request2.subtype === "get_usage" },
+    [
+      "--print",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--no-session-persistence",
+      "--no-chrome",
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--mcp-config",
+      '{"mcpServers":{}}',
+      "--setting-sources",
+      "",
+      "--settings",
+      subscriptionSettings,
+      "--permission-mode",
+      "dontAsk"
+    ],
+    signal,
+    input
+  );
   for (const line of stdout.split("\n").filter((line2) => line2.trim())) {
     const event = jsonResponse(line);
     const control = record(event.response);
     if (event.type !== "control_response" || control.request_id !== requestId || control.subtype !== "success") continue;
-    const rows = record(control.response).models;
+    return record(control.response);
+  }
+}
+async function inspectClaudeSubscriptionUsage(connection, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(8e3)]);
+  const { authentication, status: status2 } = await subscriptionProfile(connection, deadline);
+  if (typeof status2.loginExpiresAt === "string" && Date.parse(status2.loginExpiresAt) <= Date.now()) return;
+  const response = await subscriptionControl(connection, authentication, deadline, { subtype: "get_usage", skip_behaviors: true });
+  if (!response || response.subscription_type !== status2.subscriptionType) return;
+  return claudeUsageQuota(response);
+}
+async function subscriptionCatalogue(connection, authentication, signal) {
+  const response = await subscriptionControl(connection, authentication, signal, { subtype: "initialize" });
+  if (response) {
+    const rows = response.models;
     if (!Array.isArray(rows) || rows.length > 500) return;
     const models = /* @__PURE__ */ new Map();
     for (const raw of rows) {
@@ -4992,6 +5073,43 @@ async function completeClaude(request2, subscription) {
     ...search && { webResearch: search.receipt(answer) },
     finishReason: response.stop_reason === "max_tokens" ? "length" : "stop"
   };
+}
+
+// src/subscription-usage.ts
+function observedWindows(observation, observedAt, planWindows = false) {
+  return (observation.buckets ?? []).flatMap((bucket) => bucket.windows.map((window) => ({
+    label: bucket.label + " \xB7 " + window.name,
+    bucketId: bucket.id,
+    windowName: window.name,
+    windowMinutes: window.windowMinutes,
+    observedAt,
+    usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
+    ...planWindows ? { scope: "codex-included" } : {},
+    ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
+  })));
+}
+var windowKey = (window) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
+function statusUsage(account, provider, attempt, at) {
+  const stored = account.quota;
+  if (!provider.enabled || account.accessIssue || account.removedAt || account.status !== "ready" && account.status !== "cooldown" || !attempt || attempt.providerId !== provider.id || attempt.ownerId !== account.ownerId)
+    return { quota: stored };
+  const reading = { usageCheck: attempt.state, usageCheckedAt: new Date(attempt.at).toISOString() };
+  const sample = attempt.sample;
+  if (!sample || !provider.claudeSubscription || at - Date.parse(sample.observedAt) > 60 * 6e4)
+    return { quota: stored, ...reading };
+  if (!stored) return { quota: sample, ...reading };
+  const windows = new Map((stored.windows ?? []).map((w) => [windowKey(w), { ...w, observedAt: w.observedAt ?? stored.observedAt }]));
+  for (const w of sample.windows ?? []) {
+    const key2 = windowKey(w), old = windows.get(key2);
+    if (!old || Date.parse(old.observedAt) <= Date.parse(sample.observedAt))
+      windows.set(key2, { ...w, observedAt: sample.observedAt });
+  }
+  const quota = {
+    ...stored,
+    windows: [...windows.values()],
+    observedAt: Date.parse(sample.observedAt) > Date.parse(stored.observedAt) ? sample.observedAt : stored.observedAt
+  };
+  return { quota, ...reading };
 }
 
 // src/adapters/inference.ts
@@ -13239,7 +13357,7 @@ var Catalog = class {
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
   inspectingAccounts = /* @__PURE__ */ new Set();
-  antigravityUsageAttempts = /* @__PURE__ */ new Map();
+  usageAttempts = /* @__PURE__ */ new Map();
   shutdown;
   constructor(store, config2, scheduler, shutdown) {
     this.shutdown = shutdown;
@@ -13699,21 +13817,11 @@ var Catalog = class {
     if (retry !== void 0 && Number.isFinite(retry) && retry >= 0 && retry <= 366 * 864e5)
       q.cooldownUntil = new Date(observedAt + retry).toISOString();
     if (previous?.windows?.length || observation.buckets?.length) {
-      const reported = (observation.buckets ?? []).flatMap((bucket) => bucket.windows.map((window) => ({
-        label: `${bucket.label} \xB7 ${window.name}`,
-        bucketId: bucket.id,
-        windowName: window.name,
-        windowMinutes: window.windowMinutes,
-        observedAt: q.observedAt,
-        usedPercent: Math.min(100, Math.max(0, window.usedPercent)),
-        ...planWindows ? { scope: "codex-included" } : {},
-        ...window.resetsAt && window.resetsAt < 864e10 ? { resetAt: new Date(window.resetsAt * 1e3).toISOString() } : {}
-      })));
-      const key2 = (window) => JSON.stringify([window.bucketId ?? window.label, window.windowMinutes ?? window.windowName]);
-      const windows = new Map((previous?.windows ?? []).filter((window) => !window.resetAt || Date.parse(window.resetAt) > at).map((window) => [key2(window), { ...window, observedAt: window.observedAt ?? previous.observedAt }]));
+      const reported = observedWindows(observation, q.observedAt, planWindows);
+      const windows = new Map((previous?.windows ?? []).filter((window) => !window.resetAt || Date.parse(window.resetAt) > at).map((window) => [windowKey(window), { ...window, observedAt: window.observedAt ?? previous.observedAt }]));
       for (const window of reported) {
-        const old = windows.get(key2(window));
-        if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(key2(window), window);
+        const old = windows.get(windowKey(window));
+        if (!old || Date.parse(old.observedAt) <= observedAt) windows.set(windowKey(window), window);
       }
       if (windows.size) q.windows = [...windows.values()].slice(0, 256);
     }
@@ -13766,15 +13874,68 @@ var Catalog = class {
   catalogBusy(accountId) {
     return this.inspectingAccounts.has(accountId);
   }
+  usageForStatus(account, provider, at) {
+    const attempt = this.usageAttempts.get(account.id);
+    if (!attempt && this.canSampleUsage(provider, account) && account.status === "ready" && !account.accessIssue && provider.enabled)
+      return { quota: account.quota, usageCheck: "pending" };
+    return statusUsage(account, provider, attempt, at);
+  }
+  canSampleUsage(provider, account) {
+    return provider.kind === "antigravity" && this.config.isolatedAntigravityText === true && account.nativeProfile === "isolated" && effectiveAccessPolicy(provider, account).permissions.interactive || provider.kind === "claude-cli" && provider.claudeSubscription === true && account.status !== "unknown";
+  }
+  beginUsage(account) {
+    const last = this.usageAttempts.get(account.id);
+    const attempt = {
+      at: Date.now(),
+      providerId: account.providerId,
+      ownerId: account.ownerId,
+      state: "pending",
+      sample: last?.ownerId === account.ownerId && last.providerId === account.providerId ? last.sample : void 0
+    };
+    this.usageAttempts.set(account.id, attempt);
+    return attempt;
+  }
+  async observeClaudeUsage(provider, account, signal) {
+    const attempt = this.beginUsage(account);
+    try {
+      const sample = await inspectClaudeSubscriptionUsage(this.connection(provider, account), signal);
+      signal.throwIfAborted();
+      const current = this.store.get("account", account.id);
+      const source = this.store.get("provider", provider.id);
+      const owner = current && this.store.get("user", current.ownerId);
+      if (this.usageAttempts.get(account.id) !== attempt) return;
+      if (!source?.enabled || !source.claudeSubscription || !current || current.providerId !== provider.id || current.ownerId !== account.ownerId || current.accessIssue || !owner || owner.role === "viewer" || !this.canUseAccount(owner, current, false) || this.subscriptionDispatchDenial(source, current)) {
+        this.usageAttempts.delete(account.id);
+        return;
+      }
+      if (sample?.buckets?.length) {
+        attempt.sample = {
+          source: "provider",
+          observationSource: "official-runtime",
+          observedAt: sample.observedAt,
+          windows: observedWindows(sample, sample.observedAt)
+        };
+        attempt.state = "observed";
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error?.status === 401) {
+        delete attempt.sample;
+        attempt.state = "sign-in-required";
+      }
+    } finally {
+      if (attempt.state === "pending") attempt.state = "unavailable";
+    }
+  }
   async observeAntigravityUsage(provider, account, signal) {
-    const attempt = { at: Date.now() };
-    this.antigravityUsageAttempts.set(account.id, attempt);
+    const attempt = this.beginUsage(account);
     const order = this.credits.sampling();
     const check2 = await inspectAntigravityUsage(this.connection(provider, account), AbortSignal.any([signal, AbortSignal.timeout(12e3)])).catch(() => ({ state: "unknown" }));
+    attempt.state = check2.state === "quota-observed" ? "observed" : check2.state === "verification-required" ? "verification-required" : check2.reason ?? "unavailable";
     signal.throwIfAborted();
     const current = this.store.get("account", account.id);
     const owner = current && this.store.get("user", current.ownerId);
-    if (this.antigravityUsageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== "isolated" || !this.store.get("provider", provider.id)?.enabled || !owner || !["admin", "operator"].includes(owner.role) || !this.canUseAccount(owner, current)) return { state: "unknown" };
+    if (this.usageAttempts.get(account.id) !== attempt || !current || current.removedAt || current.nativeProfile !== "isolated" || current.ownerId !== account.ownerId || current.providerId !== provider.id || !this.store.get("provider", provider.id)?.enabled || !owner || !["admin", "operator"].includes(owner.role) || !this.canUseAccount(owner, current)) return { state: "unknown" };
     if (check2.state === "quota-observed") this.quota(current, check2.quota, order);
     return check2;
   }
@@ -13783,12 +13944,13 @@ var Catalog = class {
     const at = Date.now();
     const dueSince = (value2, interval) => !value2 || !Number.isFinite(Date.parse(value2)) || at - Date.parse(value2) >= interval;
     const eligible = this.store.all("account").flatMap((account) => {
-      const kind = this.store.get("provider", account.providerId)?.kind;
+      const provider = this.store.get("provider", account.providerId);
+      const kind = provider?.kind;
       const native = kind === "codex" || kind === "antigravity";
       const connected = account.status === "ready" || account.status === "cooldown" || !native && account.status === "unknown";
       if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
-      const quotaAt = this.antigravityUsageAttempts.get(account.id)?.at ?? 0;
-      const usageDue = kind === "antigravity" && this.config.isolatedAntigravityText === true && account.nativeProfile === "isolated" && at - quotaAt >= 4 * 6e4;
+      const quotaAt = this.usageAttempts.get(account.id)?.at ?? 0;
+      const usageDue = provider && this.canSampleUsage(provider, account) && at - quotaAt >= 4 * 6e4;
       const catalogAt = dueSince(account.catalogAttemptedAt, (kind === "codex" || kind === "claude-cli" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
       const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
       return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
@@ -13806,6 +13968,11 @@ var Catalog = class {
       try {
         if (native && await nativeAccountBusy(this.connection(provider, account))) continue;
         if (readUsage) {
+          if (!this.canUseAccount(owner, account, false) || this.subscriptionDispatchDenial(provider, account)) continue;
+          if (provider.claudeSubscription) {
+            await this.observeClaudeUsage(provider, account, signal);
+            return;
+          }
           const check2 = await this.observeAntigravityUsage(provider, account, signal);
           return check2.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
         }
@@ -13980,7 +14147,7 @@ var Catalog = class {
     if (current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : "unknown";
     delete current.quota;
-    this.antigravityUsageAttempts.delete(accountId);
+    this.usageAttempts.delete(accountId);
     delete current.suggestedLabel;
     for (const route of this.store.all("model").filter((route2) => route2.accountId === accountId)) this.store.remove("route-health", "route-health_" + route.id);
     this.store.put("account", current);

@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Quote di Claude Code e Antigravity in /status**
+
+Il candidato `01ff3cfde3fc` dai sorgenti `7e06fbae9084` ha superato 1838 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-provider-usage-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Scrivi `/status` per vedere le quote degli account accessibili. Il pannello mostra la percentuale residua per ciascuna finestra osservata e la data di rinnovo quando fornita. Le finestre di Antigravity sono distinte per gruppo di modelli.
+
 **15 dicembre 2026 · Ripresa dopo risposte non valide, Esplora file e Git**
 
 Il candidato `2a094ce90d95` dai sorgenti `dbcc24e14eb1` ha superato 1833 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-recovery-nav-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +14,7 @@ Se il modello restituisce una proposta malformata dopo la ripresa, il coordinato
 
 Il pannello principale segue l’attività selezionata. Esplora file lascia spazio alla consultazione della cartella, Git cerca anche i repository annidati nelle cartelle autorizzate e tornando alla chat si ritrovano la bozza e la risposta.
 
-Il runtime `2a094ce90d95` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Anche il runner SSH del server gestito è stato aggiornato.
+Il runtime `2a094ce90d95` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Anche il runner SSH del server gestito è stato aggiornato.
 
 Il collaudo con risposte simulate ha verificato la ripresa, due correzioni consecutive del formato e 130 ricevute distinte senza ripetere la scrittura iniziale. Il cambio tra Esplora file, Git, Terminale e Chat ha mantenuto la bozza e la risposta sia in Chromium a 1366 e 360 pixel sia in VS Code su Linux. Le verifiche sul servizio in uso sono riportate nel verbale.
 

@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T13:19:51+00:00",
-  "revision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
-  "qualificationRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
-  "sourceRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
-  "sourceTree": "84d80b3a114e26c6e90f541b7c4151a9afecd615",
+  "generatedAt": "2026-12-15T14:27:49.408Z",
+  "revision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+  "qualificationRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+  "sourceRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+  "sourceTree": "cc20ad28bc294c9242e8a8d287308ecc2e1bd042",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
+  "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "a366b344be4aaf2eb12bfed1e709a97c6a517ac209ffe77767c469cd4d78b238",
-  "vsixBytes": 1911127,
+  "vsixSha256": "62000192bd266443ac0f1ab374840f77fc3390246a31abcabc096b45038ed310",
+  "vsixBytes": 1911597,
   "validation": {
     "tests": {
-      "tests": 1833,
-      "pass": 1833,
+      "tests": 1838,
+      "pass": 1838,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+    "head": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
+    "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-recovery-nav-2026-12-15",
-  "operationalIncrement": "Recupero dei turni interrotti dopo risposte di formato errato, cambio del pannello con le icone di navigazione e ricerca di repository Git nelle sottocartelle.",
+  "evidenceDirectory": "release/evidence/yed1z-provider-usage-2026-12-15",
+  "operationalIncrement": "Quote di Claude Code e Antigravity nel pannello /status su web e VS Code.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "92afc1e0158d8969179464e5c6916b3423465af1",
-    "runtimeArtifactDigest": "4eb6085cdac1c935e8a8a64b68df0966a0f12a20955b58403448d19d30408e18",
-    "vsixSha256": "56c80724dc57d0ff96a5fc527d215c3bf235979693a2aba0461df2b9ba1d31d1",
-    "evidence": "release/evidence/yed1z-long-chat-2026-12-15/validation.json"
+    "sourceRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+    "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
+    "vsixSha256": "a366b344be4aaf2eb12bfed1e709a97c6a517ac209ffe77767c469cd4d78b238",
+    "evidence": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
   },
   "limits": [
+    "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
+    "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
     "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
     "La prova di navigazione verifica due repository temporanei, uno annidato a otto livelli di profondità dopo 1.024 cartelle intermedie. La scansione rispetta il perimetro di accesso del server e della cartella.",
     "Restano in vigore quote dei provider, controlli di inattività, approvazioni ed esiti da verificare. I turni interrotti attendono la scelta esplicita di riprendere.",
@@ -123,18 +125,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
+    "sourceCommit": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
     "status": "qualified",
-    "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
-    "commit": "e8eb4df4e616db28d69344d8ceee07bfefcc51b7"
+    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41"
   },
   "ci": {
-    "status": "success",
-    "commit": "e8eb4df4e616db28d69344d8ceee07bfefcc51b7",
-    "observedAt": "2026-12-15T13:19:51+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49548691330"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "resume-format-recovery-and-workbench-navigation",
+  "qualificationScope": "claude-and-antigravity-usage-in-chat-status",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

@@ -15161,7 +15161,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         grid.append(row);
       }
-      for (const w2 of q2?.windows ?? []) {
+      const windows = [...q2?.windows ?? []];
+      if (account.kind === "antigravity" || account.kind === "claude-cli") {
+        const groups2 = [...new Set(windows.map((w2) => w2.bucketId))];
+        windows.sort((a, b) => groups2.indexOf(a.bucketId) - groups2.indexOf(b.bucketId) || (a.windowMinutes ?? 0) - (b.windowMinutes ?? 0));
+      }
+      for (const w2 of windows) {
         const used = w2.usedPercent;
         const left = typeof used === "number" && used >= 0 && used <= 100 ? 100 - used : void 0;
         const value = left === void 0 ? t("Quota ignota", "Unknown quota") : (left > 0 && left < 0.1 ? "<" + fmt.format(0.1) : fmt.format(left)) + "% " + remaining;
@@ -15182,12 +15187,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (value !== void 0) windowCard(label2, fmt.format(value), until ?? q2.resetAt, q2.observedAt);
         }
       }
+      const check = account.usageCheck;
       if (grid.childElementCount) block.append(grid);
-      else if (!account.local) block.append(note(t("Quota non comunicata dal provider", "Quota not reported by the provider")));
+      if (check === "verification-required") block.append(note(t("Completa la verifica di Google in Connessioni.", "Complete Google verification in Connections.")));
+      else if (check === "sign-in-required") block.append(note(t("Verifica l\u2019accesso al profilo in Connessioni.", "Check account access in Connections.")));
+      else if (check === "unsupported") block.append(note(t("Aggiorna la CLI sul coordinatore per leggere le quote.", "Update the coordinator CLI to read usage limits.")));
+      else if (check === "unavailable" || check === "invalid-response")
+        block.append(note(grid.childElementCount ? t("Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.", "Refresh failed. Showing the last available data.") : t("Lettura quote non riuscita. Il coordinatore riprover\xE0 automaticamente.", "Usage check failed. The coordinator will retry automatically.")));
+      else if (!grid.childElementCount && !account.local) block.append(note(check === "pending" ? t("In attesa delle quote del profilo\u2026", "Waiting for account usage\u2026") : t("Quota non comunicata dal provider", "Quota not reported by the provider")));
       if (q2?.cooldownUntil && Date.parse(q2.cooldownUntil) > now)
         block.append(note(t("Nuovo tentativo dal ", "Retry from ") + when(q2.cooldownUntil)));
-      if (q2?.observedAt && grid.childElementCount && account.quotaFresh)
-        block.append(note(t("Quota rilevata alle ", "Quota observed at ") + time.format(Date.parse(q2.observedAt))));
+      if (q2?.observedAt && grid.childElementCount && account.quotaFresh) {
+        if (check === "observed" && account.usageCheckedAt) {
+          const command = account.kind === "claude-cli" ? "/usage" : "agy usage";
+          block.append(note(command + t(" \xB7 consultato alle ", " \xB7 checked at ") + time.format(Date.parse(account.usageCheckedAt))));
+        } else block.append(note(t("Quota rilevata alle ", "Quota observed at ") + time.format(Date.parse(q2.observedAt))));
+      }
       return block;
     }
     const chatName = (id) => id === context.conversationId ? t("Questa chat", "This chat") : context.chatTitle?.(id) || t("Un\u2019altra tua chat", "Another of your chats");
