@@ -627,6 +627,9 @@ export class Orchestrator {
         const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project)
             : this.config.targets.find(t => t.id === project.targetId);
         if (!target) return;
+        return this.targetDefinitionDigest(project,target);
+    }
+    targetDefinitionDigest(project: Project, target: ExecutionTarget): string {
         return sha256(JSON.stringify({ target, workspace: project.workspace ?? '.', verifyRecipeIds: project.verifyRecipeIds, deploymentRecipeId: project.deploymentRecipeId, releaseProfile:project.releaseProfile }));
     }
     runSpec(project: Project): RunSpec {

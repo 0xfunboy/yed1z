@@ -2021,3 +2021,40 @@ for (const provider of ['primary-provider','alternate-provider']) test('multi-da
         assert.equal(stopped.budget.callsUsed,1);
     }finally{t.mock.timers.reset();}
 });
+
+for(const tag of ['local','cloud'] as const) test('chat resume repairs repeated argument format errors after a write on '+tag,async t=>{
+    let calls=0;
+    const f=await fixture(t,{
+        providers:[{id:'test',label:'Fixture',kind:'openai-compatible',enabled:true,baseUrl:'http://127.0.0.1:1/v1',
+            tag,nodeIds:[],resourceGroupIds:[],models:[{model:'test',label:'Fixture',contextWindow:32768,
+                capabilities:['chat','tools'],harnessToolTransport:'json-proposals'}]}],
+        complete:async request=>{
+            const n=++calls;
+            if(n===2) throw new AdapterError('Stream failed',200,undefined,'incomplete_stream');
+            if(n===1 || n===6) return answer(JSON.stringify({tool:'write_file',arguments:{path:'note.txt',content:'saved'}}));
+            if(n===3) return answer(JSON.stringify({tool:'read_turn_evidence',arguments:{}}));
+            if([4,5,8,9].includes(n)) return answer('{"tool":"read_turn_evidence","arguments":"bad"}');
+            if(n===7) return answer(JSON.stringify({tool:'read_file',arguments:{path:'note.txt'}}));
+            assert.match(JSON.stringify(request.messages),/Change approach/);
+            return answer('{"answer":"Lavoro concluso."}');
+        }
+    });
+    const routeId=f.routes.test.id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Scrivi il file note.txt e descrivi il risultato.',permissions:{write:true,commands:false,deploy:false}});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'interrupted');
+    const before=f.app.store.require<Conversation>('conversation',chat.id);
+    const result=await f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt,permissions:{write:true}});
+    assert.equal(result.status,200,result.data.error);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.deepEqual(done.operations,run.operations);
+    assert.equal(done.operations?.length,1);
+    assert.equal(done.budget.callsUsed,10);
+    assert.equal(done.tasks[0].actions?.length,3);
+    const after=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.deepEqual(after.messages.map(m=>m.id),before.messages.map(m=>m.id));
+    assert.equal(after.messages.at(-1)?.text,'Lavoro concluso.');
+    assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
+});

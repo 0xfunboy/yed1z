@@ -7,6 +7,7 @@ import { assert, now } from '../util.ts';
 import { turnAttachments } from '../attachment-scope.ts';
 import { validateDiffAttachment } from '../turn-evidence.ts';
 import { assertRunAuthority } from './authority.ts';
+import { priorRunnerInstalls } from '../workbench-provision.ts';
 
 export interface ResumeOptions {
     permissions?: Record<string,unknown>;
@@ -48,6 +49,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     const files=turnAttachments(store,actor,thread,source.attachmentIds ?? []);
     for(const file of files) if(file.diffSelection) validateDiffAttachment(store,file.diffSelection,thread,run);
     const old=spec.editorWorkspace;
+    let previousDefinitionDigest:string|undefined;
     let automatic:string|undefined;
     if(old?.sessionId) {
         assert(editor && !project.targetId && JSON.stringify(thread.editorChatFolder)===JSON.stringify(spec.editorChatFolder),
@@ -67,6 +69,21 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         const destination=app.assertRunScope(actor,project,run);
         if(!old) assert(destination.targetId===spec.targetId && destination.workspace===spec.workspace,
             409,'WORKSPACE_CHANGED','Riprendi dalla cartella originale della chat.');
+        // A managed SSH update installs a new content-addressed runner path.
+        // Recompute the entire signed-off configuration for both versions,
+        // never accepting a change of workspace, journal, permissions or host.
+        if (!old && !spec.terminal && spec.serverId && spec.definitionDigest && spec.resource && spec.targetId) {
+            const target=app.config.targets.find(item=>item.id===spec.targetId);
+            const captured={...destination,releaseProfile:spec.releaseProfile,verifyRecipeIds:spec.verifyRecipeIds,
+                deploymentRecipeId:spec.deploymentRecipeId};
+            const current=app.definitionDigest(captured);
+            if (current && current!==spec.definitionDigest && target && target.resourceMachineId===spec.resource.machineId &&
+                priorRunnerInstalls(store,spec.serverId,target).some(previous=>
+                    app.targetDefinitionDigest(captured,previous)===spec.definitionDigest)) {
+                previousDefinitionDigest=spec.definitionDigest;
+                spec.definitionDigest=current;
+            }
+        }
     }
     app.effectiveProject(actor,run);
     if (task?.context) app.assertCurrentInputs(actor,thread,task.context,run);
@@ -129,6 +146,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     }
     app.emit(run,'run.updated',run.phase,{status:run.status});
     app.emit(run,'chat.resumed',run.phase,{actorId:actor.id,afterActions:task?.chatResume?.actionCount ?? 0,
+        ...(previousDefinitionDigest && {previousDefinitionDigest,definitionDigest:spec.definitionDigest}),
         budgetRenewed:renew,previousBudget:previous},task?.id);
     app.launch(actor,run);
 }

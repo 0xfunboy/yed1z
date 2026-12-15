@@ -81,7 +81,7 @@ const isFolderTool = (view: string | null): view is FolderTool => sharedFolderTo
 type HomePhase = 'project' | 'conversation' | 'done';
 type ConversationMenuPosition = { context: string; selector: string; scrollTop: number };
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
-const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'terminal', 'infrastructure', 'servers', 'manual', 'settings'];
+const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'explorer', 'terminal', 'infrastructure', 'servers', 'manual', 'settings'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
 interface ServerChoice extends ServerRootChoice { status: string; }
@@ -299,7 +299,10 @@ export class ControlRoom {
     this.installIcons(); this.bind();
     this.workbench = mountWorkbench(root, api, {
       gitAccount: () => this.gitIdentity.button('sidebar'),
-      navigate: view => { if (views.includes(view as View)) this.goToView(view as View); },
+      navigate: view => {
+        if (views.includes(view as View)) this.goToView(view as View);
+        return this.view === view;
+      },
       refresh: () => this.refresh(),
       onFilePreviewChange: previewing => {
         this.previewingFile = previewing;
@@ -406,7 +409,7 @@ export class ControlRoom {
         this.updateComposer();
       }
       this.syncEditorWorkspace();
-      if (this.view === 'workspace') this.renderPage();
+      if (this.view === 'workspace') { this.renderPage(); this.updateWorkbench(); }
     }));
     if (api.onConfigured) this.disposers.push(api.onConfigured(() => { this.beginStartup(); this.clearPrivateView(); void this.refresh(true); }));
     void this.refresh(true);
@@ -1499,7 +1502,7 @@ export class ControlRoom {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
     // Resolve a chat link before rendering any tool. A saved position can refer to
     // a different conversation on the same machine, even with the same project ID.
-    if (this.serverConversationMode() && (hash.has('server') || hash.has('conversation')) && isFolderTool(hash.get('view')) && !hash.has('run')) {
+    if (this.serverConversationMode() && (hash.has('server') || hash.has('conversation')) && (isFolderTool(hash.get('view')) || hash.get('view') === 'explorer' || hash.get('view') === 'terminal') && !hash.has('run')) {
       this.view = 'control';
       return;
     }
@@ -1550,19 +1553,24 @@ export class ControlRoom {
       return;
     }
     if (!provider && view === 'control' && this.data?.user.id === 'guest') return;
-    if (this.serverConversationMode() && isFolderTool(view) && !provider && !hash.has('server') && hash.has('conversation') && !hash.has('run')) {
+    const area = view === 'explorer' || view === 'terminal';
+    if (this.serverConversationMode() && (area || isFolderTool(view)) && !provider && !hash.has('server') && hash.has('conversation') && !hash.has('run')) {
       const thread = this.data?.conversations.find(chat => chat.id === hash.get('conversation'));
       const project = this.data?.projects.find(item => item.id === hash.get('project'));
       const serverId = this.serverIdForConversation(thread) || this.serverIdForProject(project);
       if (!serverId) { this.openHome(false); return; }
       hash.set('server', serverId);
     }
-    if (this.serverConversationMode() && (view === 'control' || isFolderTool(view)) && hash.has('server') && !provider) {
+    if (this.serverConversationMode() && (view === 'control' || area || isFolderTool(view)) && hash.has('server') && !provider) {
       const serverId = hash.get('server')!;
       const dest = this.serverEntries().find(entry=>entry.ids.includes(serverId));
       if (!dest?.canOpen) { this.openHome(false); return; }
       const conversationId = hash.get('conversation');
-      if (!conversationId) { this.selectHomeServer(serverId,false); return; }
+      if (!conversationId) {
+        this.selectHomeServer(serverId,false);
+        if (area || view === 'workspace') this.goToView(view);
+        return;
+      }
       const open = (thread: Conversation) => {
         const actual = this.serverIdForConversation(thread);
         if (thread.id !== conversationId || !dest.ids.includes(actual) ||
@@ -1573,7 +1581,7 @@ export class ControlRoom {
           return;
         }
         this.selectConversation(thread);
-        if (isFolderTool(view) && this.conversationId === conversationId) this.goToView(view);
+        if ((area || isFolderTool(view)) && this.conversationId === conversationId) this.goToView(view);
       };
       const thread = this.data?.conversations.find(chat=>chat.id === conversationId);
       if (thread) {
@@ -1628,7 +1636,7 @@ export class ControlRoom {
     }
     if (!provider && view==='infrastructure'){this.setView('infrastructure');return;}
     if (!provider && view === 'control') { if (this.enterChatFromHome()) this.setView('control', false); return; }
-    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'terminal', 'servers', 'manual', 'settings'].includes(view)) {
+    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'explorer', 'terminal', 'servers', 'manual', 'settings'].includes(view)) {
       const requestedProject = hash.get('project');
       if (requestedProject && projectViews.has(view as View)) {
         if (!this.data?.projects.some(project => project.id === requestedProject)) {
@@ -4200,6 +4208,15 @@ export class ControlRoom {
 
   private progress(percent?: number): HTMLElement { const meter = this.el('div', 'meter'); if (percent !== undefined && Number.isFinite(percent)) { const fill = this.el('div', `meter-fill ${percent >= 90 ? 'hot' : ''}`); fill.style.width = `${Math.max(0, Math.min(100, percent))}%`; meter.append(fill); } return meter; }
   private goToView(view: View, menu?: ConversationMenuPosition): void {
+    // An activity is a destination in its own right, even before a first chat.
+    if (view === 'control' && this.viewTrail.at(-1)?.view === 'control' && !this.viewTrail.at(-1)?.menu &&
+        ['explorer','workspace','terminal'].includes(this.view)) { this.navigateBack(); return; }
+    if (this.serverConversationMode() && this.choosingHome && this.homeServerId &&
+        (view === 'control' || view === 'workspace' || view === 'explorer' || view === 'terminal')) {
+      this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:view === 'control' ? 'home' : view,server:this.homeServerId}));
+      this.setView(view);
+      return;
+    }
     if (projectViews.has(view) && !this.project && !(view === 'control' && this.readingSharedChat)) return;
     if (view === 'control' && !this.enterChatFromHome()) return;
     if (view === 'manual') {
@@ -4210,7 +4227,7 @@ export class ControlRoom {
     if (this.serverConversationMode() && isFolderTool(view)) {
       const chat = this.conversation;
       if (!chat || !this.canWrite || this.readingSharedChat || chat.projectId !== this.projectId ||
-          !this.chatWorkspace()?.path || view === 'agents' && !this.operator) {
+          !this.chatWorkspace(view)?.path || view === 'agents' && !this.operator) {
         this.toast(this.t('Apri prima una conversazione'));
         return;
       }
@@ -4221,9 +4238,10 @@ export class ControlRoom {
       this.openProjectJourney('', menu);
     } else {
       const hash = new URLSearchParams({ view });
-      if (view === 'control' && this.threadServerId) hash.set('server',this.threadServerId);
+      const activity = view === 'control' || view === 'explorer' || view === 'terminal';
+      if (activity && this.threadServerId) hash.set('server',this.threadServerId);
       else if (this.project) hash.set('project',this.project.id);
-      if (view === 'control' && this.conversationId) hash.set('conversation', this.conversationId);
+      if (activity && this.conversationId) hash.set('conversation', this.conversationId);
       this.win.history.replaceState(this.win.history.state, '', '#' + hash);
       this.setView(view, true, menu);
     }
@@ -4235,7 +4253,7 @@ export class ControlRoom {
   }
 
   private navigateBack(): void {
-    if (this.view === 'control' && !this.choosingHome && this.workbench.closeFilePreview()) return;
+    if ((this.view === 'control' || this.view === 'explorer') && this.workbench.closeFilePreview()) return;
     const ownThread = this.chatJourneyThread();
     if (this.view === 'journey' && (this.teamRun || this.teamThread) && !ownThread) {
       this.openProjectJourney(this.teamRun ? this.teamThread : '');
@@ -4249,10 +4267,11 @@ export class ControlRoom {
       this.homePhase = previous.homePhase;
       this.setView(previous.view, true, false);
       const home = this.choosingHome && previous.view === 'control';
-      const scoped = this.serverConversationMode() && !home && this.conversationId && projectViews.has(previous.view);
+      const scoped = this.serverConversationMode() && !home && this.conversationId &&
+        (projectViews.has(previous.view) || previous.view === 'explorer' || previous.view === 'terminal');
       const hash = scoped ? this.chatLink(previous.view) : new URLSearchParams({view:home ? 'home' : previous.view});
       if (!scoped) {
-        if (home && this.serverConversationMode() && this.homeServerId) hash.set('server',this.homeServerId);
+        if (this.choosingHome && this.serverConversationMode() && this.homeServerId) hash.set('server',this.homeServerId);
         else if (this.projectId) hash.set('project', this.projectId);
         if (previous.view === 'control' && this.conversationId && !home) hash.set('conversation', this.conversationId);
       }
@@ -4276,7 +4295,8 @@ export class ControlRoom {
   }
 
   private setView(view: View, savePosition = true, remember: boolean | ConversationMenuPosition = true): void {
-    if (view !== 'control' && projectViews.has(view) && !this.project) return;
+    if (view !== 'control' && projectViews.has(view) && !this.project &&
+        !(view === 'workspace' && this.choosingHome && this.homeServerId)) return;
     if (view !== this.view && remember && this.data) {
       this.viewTrail.push({ view: this.view, projectId: this.projectId, homePhase: this.homePhase,
         menu: typeof remember === 'object' ? remember : undefined });
@@ -4314,7 +4334,7 @@ export class ControlRoom {
       desktopPath ? this.workspacePanel?.desktopGit : undefined);
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
+    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.choosingHome ? 'Git' : this.t('Cartella e Git'), explorer: this.english ? 'Explorer' : 'Esplora file', terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
     const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -4595,8 +4615,8 @@ export class ControlRoom {
     return { kind: location.kind, text: `${label} · ${location.server}`, path: location.path, machine: location.server };
   }
 
-  private chatWorkspace(): ChatWorkspace | undefined {
-    if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(this.view)) return;
+  private chatWorkspace(view = this.view): ChatWorkspace | undefined {
+    if (!this.serverConversationMode() || this.choosingHome || !projectViews.has(view)) return;
     const chat = this.conversation, project = this.project;
     const unavailable = (notice: string, machine?: string): ChatWorkspace => ({kind:'missing', notice, machine, blocked:true});
     if (this.conversationId && (!chat || project && chat.projectId !== project.id))
@@ -5110,8 +5130,9 @@ export class ControlRoom {
       this.renderProjectJourney(page,this.project);return;
     }
     if (this.view === 'settings') { this.renderSettings(page); return; }
-    if (this.view === 'terminal') {
-      if (page.firstElementChild !== this.workbench.terminalView) page.replaceChildren(this.workbench.terminalView);
+    if (this.view === 'terminal' || this.view === 'explorer') {
+      const area = this.view === 'terminal' ? this.workbench.terminalView : this.workbench.explorerView;
+      if (page.firstElementChild !== area) page.replaceChildren(area);
       return;
     }
     if (this.view === 'servers') {
@@ -5129,6 +5150,26 @@ export class ControlRoom {
       }
       if (page.firstElementChild !== this.serversPage.element) page.replaceChildren(this.serversPage.element);
       if (!guest) this.workbench.showServerRegistry();
+      return;
+    }
+    if (this.view === 'workspace' && this.choosingHome && this.homeServerId) {
+      const choice = this.homeServerId === 'desktop' ? this.desktopChoice : undefined;
+      const key = JSON.stringify(['home',this.identityEpoch,this.homeServerId,choice,this.operator,language]);
+      if (this.workspacePanel?.key !== key) {
+        const desktopGit = choice && this.operator && this.api.desktopRepositories
+          ? desktopGitView(this.document,this.api,{userId:this.data.user.id,path:choice.path,choiceId:choice.id},language,()=>{
+              if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
+            }) : undefined;
+        const element = this.el('section',desktopGit ? 'workspace-git' : 'wb-activity-empty');
+        if (desktopGit) element.append(desktopGit.status);
+        else {
+          element.id = 'wb-git-empty';
+          element.append(this.icon('git'),this.el('p','',this.english ?
+            'Select a repository in the sidebar.' : 'Scegli un repository dalla barra laterale.'));
+        }
+        this.workspacePanel = {key,element,desktopGit};
+      }
+      if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
       return;
     }
     if (this.view === 'workspace' && this.project) {
@@ -7478,7 +7519,9 @@ export class ControlRoom {
         host.localDevice !== this.host.localDevice || host.localUserHome !== this.host.localUserHome ||
         host.localServerRoot !== this.host.localServerRoot) return;
     this.desktopChoice = choice;
-    this.renderHome(); this.workingFolderPickerRender?.(); this.updateWorkbench();
+    this.renderHome(); this.workingFolderPickerRender?.();
+    if (this.view === 'workspace' && this.choosingHome) this.renderPage();
+    this.updateWorkbench();
   }
 
   private enterDesktop(): void {

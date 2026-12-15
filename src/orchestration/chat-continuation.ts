@@ -9,7 +9,7 @@ import { reviewEvidenceTool } from './review-context.ts';
 
 export const resumeEvidenceTool:ToolDefinition = {
     ...reviewEvidenceTool,
-    description:'Discover recorded receipts before this interruption with {}. Follow nextCursor with {cursor} or read a recorded result with {evidenceId}. Historical observations may be partial or stale. No command is executed.'
+    description:'Optional lookup of earlier results. Read one known receipt with {"evidenceId":"..."} or request the first index page with {}. Pass nextCursor unchanged as a string in {"cursor":"16"} for the next page. Never combine selectors. No command is executed.'
 };
 
 type RecordedRead = {tool:string; args:Record<string,unknown>; observation?:WorkspaceFileObservation; searchedFile?:string};
@@ -57,7 +57,10 @@ export function chatContinuation(run:Run, task:AgentTask, scope:Pick<ActionScope
             409,'CHAT_RESUME','Una ricevuta non appartiene più a questo turno o alla destinazione corrente.');
         return proof;
     });
-    const index = receipts.map(proof=>{
+    // Keep every proof addressable but never make a receipt index index
+    // itself on the next resume. The page offsets of original work stay stable.
+    const work = receipts.filter(proof=>!proof.details?.chatEvidenceIndex);
+    const index = work.map(proof=>{
         const entry=steps.get(proof.id);
         const op=typeof proof.details?.operationId==='string' ? statuses.get(proof.details.operationId) : undefined;
         const invocation=entry?.action.invocation ?? entry?.action.terminal?.command ?? op?.label;
@@ -73,13 +76,13 @@ export function chatContinuation(run:Run, task:AgentTask, scope:Pick<ActionScope
         partialAnswer:draft && draft.length>2400 ? draft.slice(0,600)+'\n[…]\n'+draft.slice(-1800) : draft,
         // Select newest results first and preserve effects even in long tasks.
         observations:index.flatMap((item,i)=>i>=index.length-12 || item.effect ? [{...item,
-            ...(i>=index.length-6 && {recordedResult:currentReceiptDetails(receipts[i]!,900)})}] : []).slice(-40)
+            ...(i>=index.length-6 && {recordedResult:currentReceiptDetails(work[i]!,900)})}] : []).slice(-40)
     };
     return {
         receipts,context,byId,
         // A rejected proposal is not an executed tool. It must not extend
         // the registry of a text or web turn with no actual observations.
-        hasObservations:receipts.some(proof=>!proof.details?.actionRejected),
+        hasObservations:work.some(proof=>!proof.details?.actionRejected),
         priorEffect:(proposal:PreparedAction)=>proposal.effect && (effects.get(proposal.digest) ?? effects.get(proposal.legacyDigest)),
         query(args:Record<string,unknown>) {
             if (args.evidenceId!==undefined) {
@@ -87,7 +90,8 @@ export function chatContinuation(run:Run, task:AgentTask, scope:Pick<ActionScope
                 assert(proof,404,'TURN_EVIDENCE','Ricevuta non disponibile in questo turno.');
                 return currentReceiptDetails(proof,2200);
             }
-            const start = args.cursor===undefined ? 0 : Number(args.cursor);
+            const start = args.cursor===undefined ? 0 :
+                typeof args.cursor==='string' && /^(?:0|[1-9]\d*)$/.test(args.cursor) ? Number(args.cursor) : NaN;
             assert(Number.isSafeInteger(start) && start>=0 && start<index.length,404,'TURN_EVIDENCE','Pagina di ricevute non disponibile.');
             const end = start+16;
             return {total:index.length,receipts:index.slice(start,end),nextCursor:end<index.length ? String(end) : undefined};

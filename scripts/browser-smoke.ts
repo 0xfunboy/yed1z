@@ -552,7 +552,11 @@ try {
                     await ui.locator('.wb-tree-row').filter({hasText:'guide.txt'}).click();
                     await ui.getByRole('dialog').getByText('Selected server file').waitFor();
                     await ui.keyboard.press('Escape');
-                } else await ui.keyboard.press('Escape');
+                }
+                await ui.locator('#page-view #wb-explorer-empty').waitFor();
+                assert.equal(await ui.locator('#native-start').isVisible(),false);
+                await ui.locator((width > 720 ? '#wb-activitybar' : '#wb-mobile-activities')+' [data-activity="conversations"]').click();
+                if (width <= 720) await ui.keyboard.press('Escape');
                 const creation=ui.waitForResponse((response:any)=>response.url().endsWith('/conversations') && response.request().method()==='POST');
                 await ui.locator('#home-new-conversation').click();
                 const receipt=await creation;
@@ -664,12 +668,15 @@ try {
                     const draft=ui.locator('#message-input');
                     await draft.fill('Bozza del server');
                     await ui.locator('#wb-activitybar [data-activity="explorer"]').click();
+                    await ui.locator('#page-view #wb-explorer-empty').waitFor();
+                    assert.equal(await ui.locator('#control-view').isVisible(),false);
                     const search=ui.locator('.wb-explorer-list input[type="search"]');
                     await search.fill('guide');
                     const file=ui.locator('.wb-tree-row').filter({hasText:'guide.txt'});
                     await file.click();
                     await ui.locator('#wb-file-editor').getByText('Selected server file').waitFor();
                     await ui.locator('#wb-document-tabs').getByRole('tab',{name:'Chat',exact:true}).click();
+                    await ui.locator('#control-view').waitFor();
                     assert.equal(await draft.inputValue(),'Bozza del server');
                 }
                 await ui.locator('#view-back').click();
@@ -1021,10 +1028,10 @@ try {
                 await server.press('Enter');
                 await ui.locator('#native-start #home-new-conversation').waitFor();
                 for (const bar of ['#wb-activitybar','#wb-mobile-activities']) {
-                    for (const activity of ['explorer','terminal','conversations']) {
+                    for (const activity of ['explorer','git','terminal','conversations']) {
                         assert.ok(await ui.locator(`${bar} [data-activity="${activity}"]`).isEnabled());
                     }
-                    assert.equal(await ui.locator(`${bar} [data-activity="git"]`).getAttribute('title'),'Apri prima una conversazione');
+                    assert.equal(await ui.locator(`${bar} [data-activity="git"]`).getAttribute('title'),'Git');
                 }
                 assert.ok(await ui.locator('#wb-toggle-sidebar').isEnabled());
                 await layout(ui,`activity-rail-selected-${width}`);

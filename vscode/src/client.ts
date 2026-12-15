@@ -38,6 +38,12 @@ export function apiPath(raw:unknown):string{
       k==='selected' && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)!));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
+    const repositories = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/repositories$/.test(url.pathname)
+      && uniqueKeys && fields.every(field => {
+        const value = params.get(field)!;
+        return field === 'cursor' && /^git_[a-f0-9]{32}$/.test(value) ||
+          field === 'root' && value.startsWith('/') && value.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value) && !value.split('/').includes('..');
+      });
     const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname)
       && uniqueKeys && !!params.get('q') && fields.every(field => field === 'q' && params.get(field)!.length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)!) ||
         field === 'view' && params.get(field) === 'explorer' ||
@@ -68,7 +74,7 @@ export function apiPath(raw:unknown):string{
     });
     const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields.length===1 &&
       fields[0]==='before' && /^[1-9]\d{0,14}$/.test(params.get('before')??'');
-    if (!filesQuery && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
+    if (!filesQuery && !repositories && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error('Parametri API non consentiti.');
   }
   return url.pathname+url.search;
 }

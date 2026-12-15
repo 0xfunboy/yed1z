@@ -533,3 +533,39 @@ test('server chat filename observations and pages match Explorer on the selected
     assert.throws(()=>f.workbench.inspectConversationTool(actor,{...project,targetId:local.id,serverId:found.serverId},
         'find_files',{query:needle},wrong),{code:'WORKSPACE_CHANGED'});
 });
+
+test('Git pages continue to nested checkouts within the chosen folder, including delegated scans without exposing cursors',async t=>{
+    const f=await fixture(t); await f.grant({memberIds:[f.viewer.user.id]});
+    const endpoint='/api/workbench/servers/configured%3Alocal/repositories';
+    const base=path.join(f.root,'repo'), route=endpoint+'?root='+encodeURIComponent(base);
+    const add=(...parts:string[])=>mkdir(path.join(...parts,'.git'),{recursive:true});
+    await add(f.root,'empty');
+    await add(base);
+    await add(base,'.ssh','secret');
+    await add(base,'vendor','a','b','c','d','e','f','nested');
+    await symlink(path.join(f.root,'empty'),path.join(base,'alias'));
+    for (let n=0;n<260;n++) await add(base,'team',String(n).padStart(3,'0'));
+    const first=await f.api<WorkbenchScan>(f.owner.token,route);
+    assert.equal(first.status,200);
+    assert.equal(first.data.rootPath,base);
+    assert.match(first.data.nextCursor!,/^git_[a-f0-9]{32}$/);
+    const cursor=first.data.nextCursor!;
+    const next=route+'&cursor='+cursor;
+    assert.equal((await f.api(f.viewer.token,next)).status,409);
+    assert.equal((await f.api(f.owner.token,endpoint+'?cursor='+cursor)).status,409);
+    const repositories:string[]=[];
+    let page=first.data;
+    for(;;) {
+        assert.equal(page.truncated,false);
+        repositories.push(...page.entries.map(entry=>entry.path));
+        if(!page.nextCursor) break;
+        page=(await f.api<WorkbenchScan>(f.owner.token,route+'&cursor='+page.nextCursor)).data;
+    }
+    assert.equal((await f.api(f.owner.token,next)).status,409);
+    assert.equal(repositories.length,262);
+    assert.equal(new Set(repositories).size,262);
+    assert.equal(repositories[0],base);
+    assert.equal(repositories.at(-1),path.join(base,'vendor/a/b/c/d/e/f/nested'));
+    assert.equal((await f.api(f.owner.token,endpoint+'?root='+encodeURIComponent(f.directory))).status,403);
+    assert.equal((await f.api(f.owner.token,endpoint+'?root='+encodeURIComponent(path.join(base,'.ssh')))).status,403);
+});

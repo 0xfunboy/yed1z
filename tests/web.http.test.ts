@@ -65,6 +65,40 @@ async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', 
   return { app, root, dom, client, button, submit, identity, requests, origin };
 }
 
+test('activity rail follows the selected server and conversation through Explorer, Git, terminal and back',async t=>{
+  const f = await realUi(t,'admin');
+  const activate = (activity:string,view:string,selector:string) => {
+    f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="'+activity+'"]')!.click();
+    assert.equal(f.root.querySelector('#wb-activitybar [aria-pressed=true]')?.getAttribute('data-activity'),activity);
+    assert.ok(f.root.querySelector(selector),selector);
+    assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,view!=='control');
+    const hash = new URLSearchParams(f.dom.window.location.hash.slice(1));
+    assert.equal(hash.get('server'),'configured:local');
+    assert.equal(hash.get('view'),view);
+    assert.equal(hash.get('conversation'),chat);
+  };
+  let chat:string|null = null;
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  activate('git','workspace','#page-view #wb-git-empty');
+  activate('conversations','home','#home-new-conversation');
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(()=>f.dom.window.location.hash.includes('conversation='),'Server conversation did not open');
+  chat = new URLSearchParams(f.dom.window.location.hash.slice(1)).get('conversation');
+  const draft = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value = 'Bozza da conservare';
+  draft.dispatchEvent(new f.dom.window.Event('input'));
+  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  activate('git','workspace','#page-view .workspace-git');
+  activate('terminal','terminal','#page-view .wb-terminal-page');
+  activate('git','workspace','#page-view .workspace-git');
+  activate('explorer','explorer','#page-view #wb-explorer-empty');
+  await f.client.refresh();
+  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  activate('conversations','control','#control-view #message-input');
+  assert.equal(f.root.querySelector<HTMLTextAreaElement>('#message-input')!.value,'Bozza da conservare');
+});
+
 test('the chat folder picker selects a real server subfolder and returns to the root over HTTP',async t=>{
   const f=await realUi(t,'admin');
   const base=f.app.config.targets[0]!.workspaceRoot,child=path.join(base,'review');
@@ -263,6 +297,8 @@ test('a restricted starting folder keeps history, suppresses file actions, and p
   assert.equal(new URLSearchParams(f.dom.window.location.hash.slice(1)).get('server'),id);
   const back = f.root.querySelector<HTMLButtonElement>('#view-back')!;
   assert.equal(back.disabled,false);
+  back.click();
+  assert.ok(f.root.querySelector('#native-start [data-server-root-access="restricted"]'));
   back.click();
   assert.ok(select('configured:available')); assert.equal(select(id),null);
   select('configured:available')!.click();
@@ -769,8 +805,10 @@ test('server Explorer creates entries, pauses conversation creation during previ
   await eventually(() => !!findButton('created.txt', explorer), 'New file missing in Explorer');
   assert.equal((await stat(path.join(rootPath,'created.txt'))).size, 0);
   findButton('created.txt', explorer)!.click();
-  const newConversation = () => f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!;
-  await eventually(() => newConversation().disabled, 'Home can still open a conversation during a file preview');
+  assert.ok(f.root.querySelector<HTMLElement>('#native-start')!.hidden);
+  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  const newConversation = () => f.root.querySelector<HTMLButtonElement>('#new-conversation')!;
+  await eventually(() => newConversation().disabled, 'Sidebar can still open a conversation during a file preview');
   newConversation().click();
   assert.equal(f.app.store.all<Conversation>('conversation').length,0);
   f.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();

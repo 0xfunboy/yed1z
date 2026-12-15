@@ -7,7 +7,7 @@ export interface WorkspacePosition {
   conversationId?: string;
   runId?: string;
   taskId?: string;
-  view: 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases' | 'models' | 'agents' | 'workspace' | 'servers' | 'terminal' | 'manual' | 'settings';
+  view: 'control' | 'journey' | 'infrastructure' | 'knowledge' | 'connections' | 'releases' | 'models' | 'agents' | 'workspace' | 'servers' | 'explorer' | 'terminal' | 'manual' | 'settings';
   updatedAt?: string;
 }
 

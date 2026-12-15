@@ -56,8 +56,8 @@ export interface ClientApi {
   openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
   desktopPty?<T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest): Promise<T>;
   onDesktopTerminal?(handler: (event: RunEvent) => void): () => void;
-  desktopRepositories?(target: DesktopTerminalTarget): Promise<DesktopRepositories>;
-  openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action']): Promise<void>;
+  desktopRepositories?(target: DesktopTerminalTarget, cursor?: string): Promise<DesktopRepositories>;
+  openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action'], relativePath: string): Promise<void>;
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
@@ -276,8 +276,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openDesktopTerminal: target => hostRequest<void>({ type: 'openDesktopTerminal', target }),
     desktopPty: <T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest) => hostRequest<T>({ ...request, type:'desktopPty', target }),
     onDesktopTerminal(handler) { terminalEvents.add(handler); return () => terminalEvents.delete(handler); },
-    desktopRepositories: target => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan'}),
-    openDesktopRepository: (target, repositoryId, action) => hostRequest<void>({type:'desktopGit', target, repositoryId, action}),
+    desktopRepositories: (target,cursor) => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan',cursor}),
+    openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest<void>({type:'desktopGit', target, repositoryId, action, relativePath}),
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),

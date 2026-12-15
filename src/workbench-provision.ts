@@ -21,6 +21,25 @@ interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConf
 export type ProvisionTransport=(alias:string,nodePath:string,program:string,input:unknown,signal:AbortSignal,sshPort?:number)=>Promise<unknown>;
 const recordKind='workbench-provision',targetKind='workbench-target';
 
+/** Only the installed bundle path may differ. Both installations must be
+ * attested for this server and machine, including the active target policy. */
+export function priorRunnerInstalls(store:Store, serverId:string, target:ExecutionTarget):ExecutionTarget[] {
+    const path=target.remoteRunner;
+    const suffix=/\/installs\/[a-f0-9]{64}\/runner\.mjs$/;
+    if (target.kind!=='ssh' || !path || !suffix.test(path) || !target.resourceMachineId) return [];
+    const saved=store.get<DurableTarget>(targetKind,'target:'+target.id);
+    if (!saved?.machineIdentity || JSON.stringify(saved.target)!==JSON.stringify(target)) return [];
+    const pathFor=(digest:string)=>path.replace(suffix, '/installs/'+digest+'/runner.mjs');
+    if (path!==pathFor(saved.runnerDigest)) return [];
+    const records=store.all<ProvisionRecord>(recordKind).filter(record=>
+        record.status==='installed' && record.serverId===serverId && record.machineIdentity===saved.machineIdentity &&
+        record.target.id===target.id && /^[a-f0-9]{64}$/.test(record.runnerDigest) &&
+        record.target.remoteRunner===pathFor(record.runnerDigest) &&
+        JSON.stringify({...record.target,remoteRunner:target.remoteRunner})===JSON.stringify(target));
+    if (!records.some(record=>record.refresh && record.runnerDigest===saved.runnerDigest)) return [];
+    return records.filter(record=>record.runnerDigest!==saved.runnerDigest).map(record=>record.target);
+}
+
 // A non-interactive SSH session may omit the user's bin directory. Find an
 // executable that can run the probe, which verifies the exact Node version.
 // A real probe failure is final. Installation always uses its attested path.

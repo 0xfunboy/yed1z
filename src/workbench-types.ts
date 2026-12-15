@@ -32,6 +32,7 @@ export interface DirectoryListing {
 }
 export interface WorkspaceFile { path: string; content: string; sha256: string; bytes: number; }
 export interface WorkbenchScan {
+    nextCursor?: string;
     rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean;
     /** Older runners do not report all skipped visible directories. */
     coverageVerified?: true;
@@ -49,6 +50,7 @@ export interface DesktopRepository {
     behind?: number;
 }
 export interface DesktopRepositories {
+    nextCursor?: string;
     rootPath: string;
     entries: DesktopRepository[];
     gitAvailable: boolean;

@@ -7,7 +7,7 @@ import { executeWorkbenchRead, workbenchProtectedPath } from '../../src/executio
 import { Workspace } from '../../src/execution/workspace.ts';
 import type { DirectoryListing, WorkbenchScan } from '../../src/workbench-types.ts';
 
-function portablePath(value: string) {
+export function portablePath(value: string) {
     return value.length <= 4096 && !workbenchProtectedPath(value) && value.split('/').every(part =>
         part && part !== '.' && part !== '..' && !/[:\\\p{Cc}]/u.test(part) &&
         (process.platform !== 'win32' || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));

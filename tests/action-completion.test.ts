@@ -22,6 +22,18 @@ test('workspace completion requires a successful mutation receipt with current r
         assert.deepEqual(workspaceCompletion(run,task,[{...receipt,...changes}]).completed,[]);
 });
 
+test('only revalidated chat checkpoint writes can complete delivery across inference attempts',()=>{
+    const resumed={...task,chatResume:{actionCount:1,evidenceCount:1},attempts:[{id:'attempt'},{id:'next'}]} as AgentTask;
+    const chat={...run,mode:'chat',operations:[{...run.operations![0],attemptId:'attempt'}]} as Run;
+    const checkpoint=new Map([[receipt.id,receipt]]);
+    assert.deepEqual(workspaceCompletion(chat,resumed,[receipt],checkpoint).completed,[receipt.id]);
+    assert.deepEqual(workspaceCompletion(chat,resumed,[receipt]).completed,[]);
+    assert.deepEqual(workspaceCompletion({...chat,mode:'mission'},resumed,[receipt],checkpoint).completed,[]);
+    assert.deepEqual(workspaceCompletion(chat,resumed,[{...receipt}],checkpoint).completed,[]);
+    chat.operations![0].attemptId='other';
+    assert.deepEqual(workspaceCompletion(chat,resumed,[receipt],checkpoint).completed,[]);
+});
+
 test('completion repair is forbidden after a dispatched, denied, failed, uncertain or completed effect',()=>{
     assert.equal(workspaceCompletion({...run,operations:[]},task,[]).mayRepair,true);
     for(const state of ['dispatched','awaiting_approval','running','succeeded','failed','denied','uncertain'] as const)

@@ -3,12 +3,37 @@ import assert from 'node:assert/strict';
 import type { AgentTask, Evidence, Project, Run, RunOperation } from '../src/contracts.ts';
 import { compileContext } from '../src/context.ts';
 import { toolDefinitions } from '../src/execution/index.ts';
+import type { ExecutionTarget } from '../src/execution/index.ts';
+import type { Store } from '../src/store.ts';
+import { priorRunnerInstalls } from '../src/workbench-provision.ts';
 import { prepareActionBatch, type ActionScope } from '../src/orchestration/action-kernel.ts';
 import { chatContinuation, recordedRead, resumeEvidenceTool } from '../src/orchestration/chat-continuation.ts';
 
 const scope:ActionScope={runId:'r',taskId:'t',ownerId:'owner',routeId:'route',providerId:'provider',accountId:'account',
     serverId:'server',targetId:'runner',workspace:'team',transport:'native-tools'};
 const destination={targetId:scope.targetId,workspace:scope.workspace};
+
+test('resume accepts only an attested bundle refresh on the exact same SSH destination',()=>{
+    const install=(digit:string)=>({
+        status:'installed',serverId:'s',refresh:true,machineIdentity:'machine',runnerDigest:digit.repeat(64),
+        target:{kind:'ssh',id:'t',resourceMachineId:'ssh-1',sshHost:'host',workspaceRoot:'/team',remoteConfig:'/runner/config.json',
+            remoteRunner:'/runner/installs/'+digit.repeat(64)+'/runner.mjs',nodeId:'node',commands:[]} satisfies ExecutionTarget
+    });
+    const before=install('a'), after=install('b');
+    const prior=(old=before,current=after,target:ExecutionTarget=after.target)=>{
+        const store={get:()=>after,all:()=>[old,current]} as unknown as Store;
+        return priorRunnerInstalls(store,'s',target);
+    };
+    assert.deepEqual(prior(),[before.target]);
+    for (const change of [{status:'preview'},{machineIdentity:'other'},{serverId:'other'},{runnerDigest:'d'.repeat(64)}]) {
+        assert.deepEqual(prior({...before,...change}),[]);
+        assert.deepEqual(prior(before,{...after,...change}),[]);
+    }
+    for (const change of [{sshHost:'other'},{workspaceRoot:'/other'},{remoteConfig:'/other.json'},{resourceMachineId:'ssh-2'}])
+        assert.deepEqual(prior({...before,target:{...before.target,...change}}),[]);
+    assert.deepEqual(prior(before,{...after,refresh:false}),[]);
+    assert.deepEqual(prior(before,after,{...after.target,sshPort:2222}),[]);
+});
 const tools=toolDefinitions({id:'runner',kind:'local',nodeId:'node',workspaceRoot:'/workspace',commands:[]});
 function fixture() {
     const run={id:'r',mode:'chat',projectId:'p',ownerId:'owner',spec:{serverId:'server'},operations:[]} as unknown as Run;
@@ -79,4 +104,16 @@ test('effect identity survives repeated call IDs and transport changes without s
         assert.equal(resume.priorEffect(changed),undefined);
         assert.equal(resume.priorEffect(make('read_file',{path:'one.txt'},'native-tools')),undefined);
     }
+});
+
+test('chat resume does not bury the last real operation under pages of its own receipt index',()=>{
+    const {proofs,restore}=fixture();
+    for(const proof of proofs.slice(-20)) proof.details={chatEvidenceIndex:true};
+    const resume=restore();
+    assert.equal(resume.context.lastReceipt?.step,107);
+    assert.equal(resume.context.evidenceCount,127);
+    const last=resume.query({cursor:'96'});
+    assert.ok('receipts' in last && last.total===107 && last.receipts.length===11 && !last.nextCursor);
+    assert.equal(resume.receipts.length,127);
+    for(const cursor of [' ', '0x10', '1e1', -1]) assert.throws(()=>resume.query({cursor}),{code:'TURN_EVIDENCE'});
 });

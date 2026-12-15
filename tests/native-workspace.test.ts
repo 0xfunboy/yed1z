@@ -310,8 +310,16 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
       return structuredClone(chat) as T;
     }
   }
-  const api = new DesktopApi();
-  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,serverConversations:true,editorWorkspace:true,editorSessions:true};
+  const api = new DesktopApi(), scans:unknown[] = [];
+  Object.assign(api, {
+    desktopRepositories:async (scope:unknown) => {
+      scans.push(scope);
+      return {rootPath:path,gitAvailable:true,truncated:false,entries:[
+        {id:'a',name:'app',relativePath:'app',action:'sourceControl',branch:'stable',changedFiles:0}
+      ]};
+    }
+  });
+  api.state.workbenchFeatures = {workspaceGit:true,catalogRefresh:true,serverConversations:true,editorWorkspace:true,editorSessions:true,turnWorkspaceBinding:true};
   const project = api.state.projects[0]!;
   delete project.targetId; delete project.workspace;
   project.editorFolder = {host:'PC-WORK',path:root,device,deviceRoot:true};
@@ -328,22 +336,39 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   assert.equal(f.root.querySelector(dialog),null);
   assert.equal(f.root.querySelector('.desktop-current-folder code')?.textContent,path);
   f.click('#wb-activitybar [data-activity="explorer"]');
+  assert.ok(f.root.querySelector('#page-view #wb-explorer-empty'));
+  assert.ok(f.root.querySelector<HTMLElement>('#native-start')!.hidden);
   f.buttonText('Apri',f.root.querySelector('#wb-context-panel')!).click();
   assert.deepEqual(api.opened,[path]);
   f.click('#wb-context-panel .wb-editor-terminal');
   await f.flush();
   assert.deepEqual(api.terminals,[{userId:api.state.user.id,path,choiceId:'choice'}]);
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
+  f.click('#wb-activitybar [data-activity="git"]'); await f.flush();
+  assert.deepEqual(scans,[{userId:api.state.user.id,path,choiceId:'choice'}]);
+  assert.ok(f.root.querySelector('#page-view .desktop-git-details'));
+  assert.ok(f.root.querySelector('#wb-context-panel .wb-repository'));
   assert.equal(api.calls.some(call=>call.method==='POST' && ['/api/projects','/api/conversations','/api/conversations/editor'].includes(call.path)),false);
+  f.click('#wb-activitybar [data-activity="conversations"]');
+  assert.equal(f.root.querySelector<HTMLElement>('#native-start')!.hidden,false);
   f.click('#home-new-conversation'); await f.flush();
   assert.deepEqual(api.calls.find(call=>call.path==='/api/conversations/editor')?.body,{projectId:project.id,desktopChoice:'choice'});
   assert.equal(api.state.conversations[0]?.editorChatFolder,undefined);
+  f.click('#wb-activitybar [data-activity="explorer"]');
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
+  assert.ok(f.root.querySelector<HTMLElement>('#control-view')!.hidden);
+  f.click('#wb-activitybar [data-activity="git"]'); await f.flush();
+  assert.deepEqual(scans[1],{userId:api.state.user.id,path,conversationId:'new-local-chat-1'});
+  assert.ok(f.root.querySelector('#page-view .desktop-git-details'));
+  assert.equal(f.root.querySelector('#page-view #wb-explorer-empty'),null);
   f.click('#wb-activitybar [data-activity="terminal"]');
   assert.equal(f.root.querySelector('#wb-context-panel .wb-terminal-sidebar-path')?.textContent,path);
   f.click('#wb-context-panel .wb-terminal-native-open');
   await f.flush();
   assert.deepEqual(api.terminals[1],{userId:api.state.user.id,path,conversationId:'new-local-chat-1'});
+  assert.ok(f.root.querySelector('#page-view .wb-terminal-page'));
+  f.click('#wb-activitybar [data-activity="conversations"]');
+  assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
   assert.equal(api.calls.some(call=>call.path.startsWith('/api/workbench/terminals')),false);
   f.click('#chat-options');
   f.buttonText('Elimina conversazione').click();
@@ -738,8 +763,10 @@ test('Windows Git shows repositories in the active desktop chat without requirin
   const scans:unknown[] = [], opens:unknown[] = [];
   const target = {userId:'u1',path:api.folder.path,conversationId:'c1'};
   Object.assign(api,{
-    desktopRepositories:async (scope:unknown) => {
-      scans.push(scope);
+    desktopRepositories:async (scope:unknown,cursor?:string) => {
+      scans.push([scope,cursor]);
+      if (!cursor) return {rootPath:api.folder.path,gitAvailable:true,truncated:false,entries:[],nextCursor:'first'};
+      assert.equal(cursor,'first');
       return {rootPath:api.folder.path,gitAvailable:true,truncated:false,entries:[
         {id:'a',name:'app',relativePath:'app',action:'sourceControl',branch:'main',changedFiles:0},
         {id:'b',name:'lib',relativePath:'other/lib',action:'openFolder',branch:'feature/test'}
@@ -749,7 +776,7 @@ test('Windows Git shows repositories in the active desktop chat without requirin
   });
   const f = await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
   f.click('[data-activity="git"]'); await f.flush();
-  assert.deepEqual(scans,[target]);
+  assert.deepEqual(scans,[[target,undefined],[target,'first']]);
   assert.doesNotMatch(f.root.textContent!,/Nessun server accessibile/);
   const card = f.root.querySelector('.workspace-git .desktop-git-details')!;
   assert.match(card.textContent!,/Nessuna modifica/);
@@ -760,9 +787,9 @@ test('Windows Git shows repositories in the active desktop chat without requirin
   f.click('.wb-repository button');
   assert.match(card.textContent!,/feature\/test/);
   f.click('.desktop-git-details > button'); await f.flush();
-  assert.deepEqual(opens,[[target,'b','openFolder']]);
+  assert.deepEqual(opens,[[target,'b','openFolder','other/lib']]);
   f.click('[aria-label="Aggiorna repository"]'); await f.flush();
-  assert.deepEqual(scans,[target,target]);
+  assert.deepEqual(scans,[[target,undefined],[target,'first'],[target,undefined],[target,'first']]);
   assert.equal(card.querySelector('select')?.value,'b');
   assert.equal(api.calls.some(c=>c.path.endsWith('/git/state') || c.path.includes('/repositories')),false);
 });

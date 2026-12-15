@@ -97,12 +97,17 @@ export function partialDeliveryMessage(result:ReturnType<typeof assessWorkspaceD
 }
 
 /** Completion is an observation of the coordinator ledger, never a model claim. */
-export function workspaceCompletion(run: Run, task: AgentTask, receipts: readonly Evidence[]) {
+export function workspaceCompletion(run: Run, task: AgentTask, receipts: readonly Evidence[], resumed?:ReadonlyMap<string,Evidence>) {
     const attemptId = task.attempts?.at(-1)?.id;
+    // Explicit continuation creates a fresh inference attempt, not a fresh
+    // delivery. Only the coordinator's revalidated checkpoint can bridge it.
+    const attempts = new Set(task.attempts?.map(a=>a.id));
     const current = receipts.filter(receipt => {
         const action = receipt.details?.action as Record<string, unknown> | undefined;
+        const fromCheckpoint = run.mode==='chat' && task.chatResume && resumed?.get(receipt.id)===receipt &&
+            typeof action?.attemptId==='string' && attempts.has(action.attemptId);
         return receipt.kind === 'tool' && receipt.runId === run.id && receipt.projectId === run.projectId && receipt.taskId === task.id &&
-            action?.runId === run.id && action.taskId === task.id && action.ownerId === run.ownerId && action.attemptId === attemptId &&
+            action?.runId === run.id && action.taskId === task.id && action.ownerId === run.ownerId && (action.attemptId === attemptId || fromCheckpoint) &&
             action.serverId === run.spec?.serverId && action.targetId === run.spec?.targetId &&
             (action.workspace ?? '.') === (run.spec?.workspace ?? '.');
     });
@@ -112,7 +117,9 @@ export function workspaceCompletion(run: Run, task: AgentTask, receipts: readonl
         if (!receipt.ok || receipt.details?.denied || receipt.details?.actionRejected) return false;
         const operationId = receipt.details?.operationId ?? receipt.details?.confirmedOperationId;
         const operation = effects.find(item => item.id === operationId);
-        return !!operation && (operation.state === 'succeeded' || operation.reconciliation?.outcome === 'applied') &&
+        const origin=receipt.details?.action as {attemptId?:string};
+        return !!operation && (origin.attemptId===attemptId || origin.attemptId===operation.attemptId) &&
+            (operation.state === 'succeeded' || operation.reconciliation?.outcome === 'applied') &&
             (writes.has(receipt.title) || Array.isArray(receipt.details?.fileChanges) && receipt.details.fileChanges.length > 0);
     });
     return {

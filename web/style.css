@@ -4925,6 +4925,22 @@ button.activity-compact-model:hover { color:var(--text); }
 :root[data-theme] .workbench-shell:not(.team-open) .control-room { grid-template-columns: minmax(0,1fr); }
 :root[data-theme] .workbench-shell:not(.team-open) .team-panel { display: none; }
 :root[data-theme] .workbench-shell :is(#close-navigation, #close-team) { display: inline-flex; }
+.wb-explorer-page { display: flex; flex-direction: column; block-size: 100%; min-width: 0; }
+:root[data-theme] .control-room-shell #page-view:has(> .wb-explorer-page) { padding: 0; }
+.wb-activity-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--room-gap);
+  flex: 1;
+  min-height: 100%;
+  padding: var(--room-gutter);
+  color: var(--muted);
+  text-align: center;
+}
+.wb-explorer-page > .wb-activity-empty { min-height: 0; }
+.wb-activity-empty > .icon { width: 28px; height: 28px; }
+.wb-activity-empty > p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .wb-document-tabs { flex: 0 0 auto; display: flex; min-height: 35px; overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--line); }
 .wb-file-tab { display: flex; flex-shrink: 0; border-right: 1px solid var(--line); }
 .wb-document-tabs .wb-button[role="tab"] { border-radius: 0; border-top: 1px solid transparent; white-space: nowrap; }

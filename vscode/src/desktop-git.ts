@@ -4,7 +4,7 @@ import type * as vscode from 'vscode';
 import { directoryIdentity, executeWorkbenchRead } from '../../src/execution/workbench-fs.ts';
 import { Workspace, sha256 } from '../../src/execution/workspace.ts';
 import type { DesktopRepositories, DesktopRepository, WorkbenchScan } from '../../src/workbench-types.ts';
-import { assertDesktopRoot } from './desktop-files.ts';
+import { assertDesktopRoot, portablePath } from './desktop-files.ts';
 
 // The built-in vscode.git API v1. Only the small public subset used here is required.
 type Change = {uri: vscode.Uri};
@@ -38,7 +38,7 @@ async function headReference(directory: string, signal: AbortSignal) {
 
 export async function desktopGit(
     host: typeof vscode, root: string, action: unknown, repositoryId: unknown,
-    current: () => boolean
+    current: () => boolean, location?: unknown
 ): Promise<DesktopRepositories | void> {
     if (action !== 'scan' && (action !== 'sourceControl' && action !== 'openFolder' ||
         typeof repositoryId !== 'string' || !/^[a-f0-9]{64}$/u.test(repositoryId))) throw new Error('Richiesta Git non valida.');
@@ -48,11 +48,23 @@ export async function desktopGit(
     check();
     await assertDesktopRoot(root);
     const signal = AbortSignal.timeout(15_000);
-    const scan = await executeWorkbenchRead({
-        target:{id:'desktop',nodeId:'editor',kind:'local',workspaceRoot:root,commands:[]}, signal,
-        approve:async () => false, operation:{kind:'scan-workbench',repositories:true},
-    });
-    const result = scan.data as WorkbenchScan;
+    if (location !== undefined && (typeof location !== 'string' || location !== '.' && !portablePath(location)))
+        throw new Error('Percorso Git non valido.');
+    let result: WorkbenchScan;
+    if (action !== 'scan' && location !== undefined) {
+        // A selected checkout can be thousands of directories from the root.
+        // Revalidate that directory and the original identity, never run a new
+        // full scan or accept the webview's path as authority.
+        const directory = await new Workspace(root,signal).resolve(location);
+        result = {rootPath:root,truncated:false,entries:[{path:directory,kind:'directory',name:path.basename(directory)}]};
+    } else {
+        const scan = await executeWorkbenchRead({
+            target:{id:'desktop',nodeId:'editor',kind:'local',workspaceRoot:root,commands:[]}, signal,
+            approve:async () => false, operation:{kind:'scan-workbench',repositories:true,cursor:location},
+        });
+        result = scan.data as WorkbenchScan;
+    }
+    check();
     if (result.rootPath !== root) throw new Error('La cartella è cambiata. Aggiorna i repository.');
     let git: GitApi | undefined;
     try {
@@ -109,5 +121,5 @@ export async function desktopGit(
     }
     check();
     if (action !== 'scan') throw new Error('Il repository è cambiato. Aggiorna e selezionalo di nuovo.');
-    return {rootPath:root,entries,truncated,gitAvailable:!!git};
+    return {rootPath:root,entries,truncated,gitAvailable:!!git,nextCursor:result.nextCursor};
 }

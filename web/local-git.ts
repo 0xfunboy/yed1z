@@ -1,3 +1,4 @@
+import { collectRepositories } from './repository-pages.ts';
 import type { DesktopRepositories, DesktopRepository } from '../src/workbench-types.ts';
 import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Language } from './language.ts';
@@ -66,8 +67,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             if (summary) row.append(el('small','',summary));
             tree.append(row);
         }
-        if (!tree.childElementCount) tree.append(el('p','wb-help',query ? t('Nessun repository corrisponde alla ricerca.','No repositories match.') : empty));
-        if (result.truncated) tree.append(el('p','wb-help',partial));
+        if (!tree.childElementCount && !result.nextCursor) tree.append(el('p','wb-help',query ? t('Nessun repository corrisponde alla ricerca.','No repositories match.') : empty));
+        if (result.nextCursor) tree.append(el('p','wb-help',t('Ricerca in corso…','Searching…')));
+        else if (result.truncated) tree.append(el('p','wb-help',partial));
     }
     function select(repo: DesktopRepository) {
         if (!result) return;
@@ -117,7 +119,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
                 open.disabled = true;
                 feedback.textContent = '';
                 try {
-                    await api.openDesktopRepository!(target,repo.id,repo.action);
+                    await api.openDesktopRepository!(target,repo.id,repo.action,repo.relativePath);
                     if (scm && open.isConnected) await load();
                 } catch (error) {
                     if (open.isConnected) feedback.textContent = error instanceof Error ? error.message : unavailable;
@@ -125,11 +127,10 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             });
             details.append(open);
         }
-        if (result.truncated) details.append(note(partial));
     }
-    const empty = t('Nessun repository trovato nella cartella della chat.','No repositories found in the chat folder.');
+    const empty = t('Nessun repository trovato nella cartella selezionata.','No repositories found in the selected folder.');
     const unavailable = t('Git locale non disponibile. Riapri la chat su Questo PC.','Local Git unavailable. Reopen this chat on this computer.');
-    const partial = t('Ricerca parziale. Scegli una cartella più specifica per trovare altri repository.','Partial search. Choose a more specific folder to find other repositories.');
+    const partial = t('Alcune cartelle sono cambiate o non sono leggibili.','Some folders changed or could not be read.');
     async function load() {
         if (reload.disabled) return;
         refresh.disabled = reload.disabled = true;
@@ -139,16 +140,25 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         tree.replaceChildren(el('p','wb-help',loading));
         details.replaceChildren(note(loading));
         try {
-            const snapshot = await api.desktopRepositories?.(target);
-            if (!snapshot || snapshot.rootPath !== target.path) throw new Error(unavailable);
-            result = snapshot;
-            const repo = result.entries.find(item=>item.id===selected) ?? result.entries[0];
-            list();
-            if (repo) select(repo);
-            else details.replaceChildren(note(empty),...(result.truncated ? [note(partial)] : []));
+            let previousCount = 0;
+            await collectRepositories(async cursor=>{
+                const page = await api.desktopRepositories?.(target,cursor);
+                if (!page || page.rootPath !== target.path) throw new Error(unavailable);
+                return page;
+            },()=>tree.isConnected || status.isConnected,snapshot=>{
+                result = snapshot;
+                if (previousCount === result.entries.length && previousCount && result.nextCursor) return;
+                previousCount = result.entries.length;
+                list();
+                const repo = result.entries.find(item=>item.id===selected) ??
+                    (selected && result.nextCursor ? undefined : result.entries[0]);
+                if (repo) select(repo);
+                else if (!result.nextCursor) details.replaceChildren(note(empty));
+            },unavailable);
         } catch (error) {
             const message = error instanceof Error ? error.message : unavailable;
-            tree.replaceChildren(el('p','wb-error',message));
+            tree.querySelectorAll('.wb-help').forEach(node=>node.remove());
+            tree.append(el('p','wb-error',message));
             details.replaceChildren(note(message));
         } finally {refresh.disabled = reload.disabled = false;}
     }

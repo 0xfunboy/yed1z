@@ -38,7 +38,7 @@ Lo storico conserva anche le conversazioni avviate prima della navigazione per s
 
 ### Consultare Git e collegare il profilo GitHub
 
-In una finestra attendibile di VS Code, apri la tua chat su **Questo PC** e scegli **Git**. Se lavori in una cartella come `Repos`, seleziona un repository nell’elenco o in **Cartella e Git**. La cartella della chat resta invariata. Per i repository aperti in VS Code puoi controllare ramo, commit, file modificati e scostamento dall’ultimo fetch, quando disponibili. Per gli altri puoi già vedere il ramo se leggibile. Apri **Controllo codice sorgente** o la cartella in una nuova finestra per lavorarci. Se la ricerca è parziale, scegli una cartella più specifica.
+In una finestra attendibile di VS Code, apri la tua chat su **Questo PC** e scegli **Git**. Se lavori in una cartella come `Repos`, seleziona un repository nell’elenco o in **Cartella e Git**. La cartella della chat resta invariata. Per i repository aperti in VS Code puoi controllare ramo, commit, file modificati e scostamento dall’ultimo fetch, quando disponibili. Per gli altri puoi già vedere il ramo se leggibile. Apri **Controllo codice sorgente** o la cartella in una nuova finestra per lavorarci. Su PC e server la ricerca parte dalla cartella selezionata e continua automaticamente nelle sottocartelle, anche dentro altri repository. Puoi consultare i risultati mentre arrivano. I percorsi protetti e i collegamenti simbolici restano esclusi.
 
 Come operatore o amministratore puoi scegliere **Collega GitHub** nella sezione Git. Il modello riceve il tuo nome GitHub nei turni delle tue chat private. Il collegamento lascia invariati autore dei commit e permessi di sincronizzazione.
 
@@ -116,7 +116,7 @@ Le chat esistenti adottano i nuovi valori al prossimo invio o quando scegli **Ri
 
 Dopo otto cicli consecutivi senza nuovi risultati, o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi del lavoro verificato e delle parti ancora aperte. Le missioni conservano i limiti dei singoli ruoli.
 
-Se l’ultimo turno si interrompe, controlla i passaggi e i file interessati. **Riprendi turno** continua nello stesso messaggio a partire dall’ultimo passaggio salvato. Puoi riaprire le risposte parziali e consultare i risultati precedenti. Il modello riceve un riepilogo e può recuperare le ricevute. La bozza resta separata. Se la chat è ancora bloccata, **Chiudi turno** la libera e conserva lo storico.
+Se l’ultimo turno si interrompe, controlla i passaggi e i file interessati. **Riprendi turno** continua nello stesso messaggio a partire dall’ultimo passaggio salvato. Puoi riaprire le risposte parziali e consultare i risultati precedenti. Il modello riceve un riepilogo e può recuperare le ricevute. Se propone un’azione con un formato errato durante la ripresa, YED1Z gli concede fino a due correzioni consecutive. Una nuova azione riuscita rinnova i tentativi disponibili. La bozza resta separata. Se la chat è ancora bloccata, **Chiudi turno** la libera e conserva lo storico.
 
 La ripresa usa prima il budget residuo. Se è esaurito, il pulsante autorizza una nuova disponibilità entro i limiti della chat. Le chiamate già effettuate restano conteggiate. Se vedi **Verifica esito**, controlla prima sulla macchina cosa è successo. Per una cartella locale di VS Code, riprendi dalla stessa macchina e cartella. Per un turno meno recente, quando disponibile, **Prepara continuazione** crea una bozza da controllare e inviare separatamente.
 

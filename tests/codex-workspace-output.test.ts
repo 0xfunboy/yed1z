@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareWorkspaceText, codexWorkspaceReply, codexWorkspaceSchema, decodeCodexWorkspaceReply, workspaceTextReply } from '../src/orchestration/text-workspace-tools.ts';
 import { searchWebTool, webSourceTool } from '../src/orchestration/route-web-research.ts';
+import { resumeEvidenceTool } from '../src/orchestration/chat-continuation.ts';
 import { toolDefinitions } from '../src/execution/index.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
 
@@ -141,7 +142,7 @@ test('Codex requests typed read arguments only, including pagination, host alias
     }
     for (const [tool,args] of [['list_files',{other:true}],['read_file',{path:'a',startLine:0}],
         ['find_files',{query:'x'}],['rpc_health',{resource:'not-offered'}],['disk_usage',{resource:'extra'}],
-        ['write_file',{path:'x',content:'y'}]] as const) {
+        ['write_file',{path:'x',content:7}]] as const) {
         assert.throws(()=>validate({tool,arguments:args,publicUpdate:'Check.'}));
     }
 });
@@ -194,4 +195,26 @@ test('final-only instructions and schemas offer a single answer and reject new c
         assert.throws(()=>check({tool:'read_file',arguments:{path:'main.ts'},publicUpdate:'Check.'}));
         assert.throws(()=>check({tool:'read_file',arguments_json:'{}'}));
     }
+});
+
+test('Codex resume uses typed receipt, patch and command variants without nested JSON strings',()=>{
+    const inventory=[resumeEvidenceTool,...toolDefinitions({id:'target',kind:'local',nodeId:'node',workspaceRoot:'/workspace',
+        commandSandbox:'linux-bwrap-v1',commands:[{id:'verify',label:'Verify',argv:['verify']}]},false,true,true,true,true)];
+    const parameters=codexWorkspaceSchema(inventory,false,true);
+    const valid=(tool:string,args:unknown)=>{
+        const value={tool,arguments:args,publicUpdate:'Check.'};
+        validateActionArguments({name:'proposal',parameters},{response:value});
+        const decoded=JSON.parse(codexWorkspaceReply(wrap(value),inventory,false)!);
+        assert.deepEqual(validateActionArguments(inventory.find(t=>t.name===tool)!,decoded.arguments),args);
+        assert.throws(()=>validateActionArguments({name:'proposal',parameters},{response:{tool,arguments_json:JSON.stringify(args)}}));
+    };
+    for(const args of [{},{cursor:'16'},{cursor:'32'},{evidenceId:'ev_valid'}]) valid('read_turn_evidence',args);
+    valid('apply_patch',{path:'x',expectedSha256:'c'.repeat(64),edits:[{before:'  test\r\n',after:'  revised "test"\n'}]});
+    valid('write_file',{path:'notes.md',content:'  text\n'});
+    valid('create_directory',{path:'output'});
+    valid('run_command',{recipeId:'verify'});
+    valid('run_command',{executable:'node',args:['--version'],cwd:'.'});
+    for(const [tool,args] of [['read_turn_evidence',{cursor:16}],['read_turn_evidence',{cursor:'16',evidenceId:'ev_other'}],
+        ['run_command',{recipeId:'verify',executable:'node',args:[]}],['write_file',{path:'x'}],['apply_patch',{path:'x',edits:[]}]] as const)
+        assert.throws(()=>validateActionArguments({name:'proposal',parameters},{response:{tool,arguments:args,publicUpdate:'Check.'}}));
 });

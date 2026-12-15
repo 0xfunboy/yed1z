@@ -205,7 +205,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           const target = message.target as {userId:string; choiceId?:string};
           data = message.type === 'desktopGit'
             ? await desktopGit(vscode,root,message.action,message.repositoryId,()=>this.view===view &&
-              this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId))
+              this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId),
+              message.action === 'scan' ? message.cursor : message.relativePath)
             : await desktopFiles(root,message.action,message.relativePath,message.cursor);
         }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});

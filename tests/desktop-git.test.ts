@@ -100,3 +100,30 @@ test('desktop Git keeps discovery available without VS Code Git and never follow
     assert.ok(scan.entries.every(entry=>entry.action==='openFolder'));
     assert.deepEqual(f.commands,[]);
 });
+
+test('desktop Git can open a late checkout after paged discovery, revalidating its identity and root',async t=>{
+    const f = await fixture(t);
+    const invoke = (action:string,id?:string,location?:string) =>
+        desktopGit(f.host as unknown as Parameters<typeof desktopGit>[0],f.root,action,id,()=>true,location);
+    for(let n=0;n<136;n++)await mkdir(join(f.root,'repos',String(n),'.git'),{recursive:true});
+    let cursor:string|undefined, count=0;
+    do {
+        const page = await invoke('scan',undefined,cursor);
+        assert.ok(page);
+        assert.equal(page.truncated,false);
+        count+=page.entries.length;
+        const late=page.entries.find(entry=>entry.relativePath==='team/two');
+        if (late) {
+            assert.ok(cursor);
+            await assert.rejects(invoke(late.action,late.id,'../private'),/non valido/);
+            await assert.rejects(invoke(late.action,late.id,'link'),/Symlinks/);
+            await assert.rejects(invoke(late.action,late.id,'one'),/cambiato/);
+            await invoke(late.action,late.id,late.relativePath);
+        }
+        cursor=page.nextCursor;
+    } while (cursor);
+    assert.equal(count,139);
+    assert.deepEqual(f.opened,[f.other]);
+    await assert.rejects(invoke('scan',undefined,'../private'));
+    await assert.rejects(invoke('scan',undefined,'.ssh/secret'));
+});

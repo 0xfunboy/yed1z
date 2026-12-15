@@ -18,7 +18,7 @@ function setup(t: any, handler?: (method: string, path: string, body?: any) => u
   const calls: Array<{method:string;path:string;body:any}> = [], copied: string[] = [], navigated: string[] = [];
   const api: ClientApi = { native: false, subscribe: () => () => {}, copyText: text => copied.push(text), async request(method,path,body) { calls.push({method,path,body}); return await handler?.(method,path,body) as any; } };
   const view = mountWorkbench(root, api, {
-    navigate: path => navigated.push(path), refresh() {},
+    navigate: path => { navigated.push(path); return true; }, refresh() {},
     profile: { openPersonalViews() {}, signOut() {}, roleLabel: role => role },
   });
   const state = fixture(); state.workbenchFeatures = { workspaceGit:true, catalogRefresh:true, serverExplorer:true } as any;
@@ -287,14 +287,14 @@ test('workbench discards stale file previews after another selection or navigati
   responses[0]!.resolve(preview('README.md'));
   await tick();
   assert.equal(f.root.querySelector('.wb-code')?.textContent, other.name);
-  assert.deepEqual(f.navigated, ['control']);
+  assert.deepEqual(f.navigated, ['explorer']);
 
   f.button('README.md').click();
   f.view.update(f.state, f.state.projects[0], 'settings');
   responses[2]!.resolve(preview('README.md'));
   await tick();
   assert.equal(f.root.querySelector('.wb-code'), null);
-  assert.deepEqual(f.navigated, ['control']);
+  assert.deepEqual(f.navigated, ['explorer']);
 });
 
 test('workbench clear drops file content and rejects late directory data from previous identity',async t=>{
@@ -420,7 +420,7 @@ test('SSH aliases needing coordinator review remain selectable as pending metada
 });
 
 test('choosing another conversation shows chat while retaining file tabs in the same project',async t=>{
-  const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'read me',sha256:'a'.repeat(64),bytes:7}:listing);await tick();f.view.update(f.state,f.state.projects[0],'control','one');f.button('README.md').click();await tick();assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'file');f.view.update(f.state,f.state.projects[0],'control','two');assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'chat');assert.match(f.root.querySelector('#wb-document-tabs')?.textContent??'',/README.md/);
+  const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'read me',sha256:'a'.repeat(64),bytes:7}:listing);await tick();f.view.update(f.state,f.state.projects[0],'explorer','one');f.button('README.md').click();await tick();assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'file');f.view.update(f.state,f.state.projects[0],'control','two');assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'chat');assert.match(f.root.querySelector('#wb-document-tabs')?.textContent??'',/README.md/);
 });
 
 
@@ -502,4 +502,35 @@ test('opening files after losing the selected registration cannot fall through t
   assert.ok(registryReads>=2);
   assert.equal(f.calls.some(call=>call.path.startsWith('/api/workbench/servers/')),false);
   assert.equal(f.root.querySelector('dialog')?.textContent?.includes(other.label),false);
+});
+
+test('Git follows server pages from the selected home folder and opens the chosen repository without a chat', async t=>{
+  const selected='/home/dev/team';
+  const repo=selected+'/app';
+  const pages:string[]=[];
+  const f=setup(t,(_,pathname)=>{
+    if(pathname==='/api/workbench/servers') return servers;
+    const url=new URL(pathname,'http://example.test');
+    if(url.pathname.endsWith('/repositories')) {
+      pages.push(pathname);
+      const next=url.searchParams.has('cursor');
+      return {rootPath:selected,entries:next?[{name:'app',path:repo,kind:'directory'}]:[],truncated:false,
+        nextCursor:next?undefined:'git_'+'a'.repeat(32)};
+    }
+    return {rootPath:'/home/dev',path:repo,entries:[],omitted:0};
+  },true);
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.view.update(f.state,undefined,'control',undefined,{...servers.servers[0]!,defaultPath:selected,kind:'ssh',state:'verified',source:'manual'});
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="git"]')!.click();
+  await tick();
+  assert.equal(pages.length,2);
+  assert.ok(pages.every(url=>url.includes('?root=%2Fhome%2Fdev%2Fteam')));
+  assert.equal(f.root.querySelectorAll('.wb-repository').length,1);
+  assert.doesNotMatch(f.root.textContent!,/Ricerca in corso|Elenco parziale/);
+  f.button('app').click();
+  await tick();
+  const browse=f.calls.find(call=>call.path.startsWith('/api/workbench/servers/srv/tree?'));
+  assert.ok(browse);
+  assert.equal(new URLSearchParams(browse.path.split('?')[1]).get('path'),repo);
+  assert.ok(f.calls.every(call=>call.method==='GET'));
 });

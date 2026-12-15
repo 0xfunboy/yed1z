@@ -703,14 +703,36 @@ export class WorkbenchServers {
             this.assertVisibleFolder(user,target,path.posix.resolve(scope.absolute,requested),false,current);
         },signal);
     }
-    async repositories(user:User,serverId:string,signal:AbortSignal):Promise<WorkbenchScan> {
+    // The runner cursor may contain a private directory name. Hand the UI a
+    // short-lived, opaque handle instead and re-authorize every page.
+    private readonly repositoryPages = new Map<string,{scope:string;next:string;expires:number}>();
+    async repositories(user:User,serverId:string,signal:AbortSignal,root?:string,cursor?:string):Promise<WorkbenchScan> {
         const record = this.record(user,serverId), target = this.target(record), scope = this.root(record,target);
-        const data=await this.run<WorkbenchScan>(target, scope.workspace, {kind:'scan-workbench',repositories:true}, () => {
+        const directory = path.posix.resolve(scope.absolute,relative(scope.absolute,root ?? scope.absolute));
+        const workspace = relative(record.observation?.rootPath ?? target.workspaceRoot,directory);
+        assert(!workbenchProtectedPath(directory),403,'PROTECTED_PATH','Seleziona una cartella visibile.');
+        const key = JSON.stringify([user.id,serverId,record.version,target.id,directory]);
+        const pages = this.repositoryPages;
+        const previous = cursor ? pages.get(cursor) : undefined;
+        assert(!cursor || previous?.scope === key && previous.expires > Date.now(),
+            409,'CURSOR','La ricerca Git è scaduta. Aggiorna i repository.');
+        const data = await this.run<WorkbenchScan>(target,workspace,{kind:'scan-workbench',repositories:true,cursor:previous?.next},() => {
             const current = this.record(user,serverId);
-            assert(current.version===record.version && current.state!=='archived',409,'SERVER_CHANGED','Accesso al server cambiato.');
-            this.assertVisibleFolder(user,target,scope.absolute,false,current);
+            assert(current.version===record.version && current.state!=='archived' && this.target(current)===target,
+                409,'SERVER_CHANGED','Accesso al server cambiato.');
+            this.assertVisibleFolder(user,target,directory,false,current);
         },signal);
-        return this.filterPrivateEntries(user,target,data);
+        const visible = this.filterPrivateEntries(user,target,data);
+        if (cursor) pages.delete(cursor);
+        if (data.nextCursor) {
+            assert(typeof data.nextCursor === 'string' && data.nextCursor.length <= 4096 && data.nextCursor !== previous?.next,
+                409,'CURSOR','La ricerca Git non è avanzata. Aggiorna i repository.');
+            for (const [handle,page] of pages) if (page.expires <= Date.now()) pages.delete(handle);
+            if (pages.size >= 256) pages.delete(pages.keys().next().value!);
+            visible.nextCursor = id('git');
+            pages.set(visible.nextCursor,{scope:key,next:data.nextCursor,expires:Date.now()+120_000});
+        }
+        return visible;
     }
     async findServerFiles(user: User, serverId: string, proposed: string | undefined, query: string, signal: AbortSignal, view?: 'explorer'): Promise<WorkbenchScan> {
         const record = this.record(user,serverId), target = this.target(record), root = this.root(record,target).absolute;
