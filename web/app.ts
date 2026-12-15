@@ -1291,6 +1291,17 @@ export class ControlRoom {
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (loginUserId && data.user.id !== loginUserId) throw new Error('La sessione non corrisponde alla chiave inserita. Accedi di nuovo.');
         if (data.user.id === 'guest') { this.requireLogin(); return; }
+        // Long, simultaneous turns may no longer fit in the initial history
+        // page. Re-check access to each missing run before exposing controls.
+        const openIds = data.history?.runs.openIds?.slice(0,12) ?? [];
+        for (let i=0; i<openIds.length; i+=3) {
+          const batch = await Promise.all(openIds.slice(i,i+3).map(async id => {
+            const run = await this.api.request<Run>('GET','/api/runs/' + encodeURIComponent(id)).catch(() => undefined);
+            return run?.id === id ? run : undefined;
+          }));
+          if (this.disposed || epoch !== this.identityEpoch) return;
+          for (const run of batch) if (run) data.runs.push(run);
+        }
         const previousUser = this.data?.user.id;
         const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
         const incomingIds = new Set(data.chatArchive?.ids ?? data.conversations.map(c => c.id));
@@ -3623,6 +3634,7 @@ export class ControlRoom {
         const {dialog,body} = this.modal(this.english ? 'Model status' : 'Stato dei modelli','','chat-status-dialog');
         showChatStatus(dialog,body,this.api,{
           language:this.english ? 'en' : 'it', conversationId:this.conversationId,
+          limits:this.project?.chatLimits,
           modelId:this.openChat?.routeId || this.routeId,
           chatTitle:id => this.data?.conversations.find(c=>c.id===id && c.ownerId===this.data?.user.id)?.title,
           current:() => !this.disposed && epoch === this.identityEpoch && this.canWrite

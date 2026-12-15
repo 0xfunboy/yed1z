@@ -354,3 +354,29 @@ test('an interrupted provider keeps public progress with its reply and excludes 
     assert.deepEqual(message.reasoningSummary,progress);
     assert.doesNotMatch(JSON.stringify(message),/PRIVATE_REASONING/);
 });
+
+test('chat follow-up tool rounds allow shared route contention and respect explicit queue limits',async t=>{
+    const {RouteRouter}=await import('../src/routing.ts');
+    let calls=0;
+    const f=await fixture(t,{complete:async ()=>{
+        const n=++calls%6;
+        return n===0 ? answer('Verificato.') : {...answer(''),finishReason:'tool_calls',toolCalls:[
+            {id:'row-'+n,name:'read_file',arguments:JSON.stringify({path:'sample.txt',startLine:n,endLine:n})}]};
+    }});
+    await writeFile(path.join(f.workspace,'sample.txt'),'A\nB\nC\nD\nE');
+    const requests=t.mock.method(RouteRouter.prototype,'reserve');
+    const lookups=t.mock.method(f.app.store,'evidenceForRun');
+    for (const wait of [undefined,0,5000]) {
+        const run=f.app.orchestrator.start(f.owner,f.conversation.id,{mode:'chat',text:'Leggi il contenuto del file sample.txt nella cartella di lavoro e riassumi i dati',
+            routeId:f.route.id,routing:{strategy:'pinned',maxWaitMs:wait}});
+        await f.app.orchestrator.idle(run.id);
+        const done=f.app.store.require<Run>('run',run.id);
+        assert.equal(done.status,'succeeded',done.error);
+        assert.equal(done.tasks[0].actions?.length,5);
+        assert.deepEqual(requests.mock.calls.map(c=>c.arguments[0].maxWaitMs),[wait??8000,...Array(5).fill(wait??120000)]);
+        // No repeated scan of every old web receipt for each file.
+        assert(lookups.mock.calls.filter(c=>c.arguments[1]==='web').length<=4);
+        requests.mock.resetCalls();
+        lookups.mock.resetCalls();
+    }
+});

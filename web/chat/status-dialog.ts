@@ -1,4 +1,5 @@
 import type { ChatStatus, ChatStatusAccount, ChatStatusActivity, ChatStatusModel } from '../../src/chat-status-types.ts';
+import type { ChatLimits } from '../../src/team-contracts.ts';
 import { quotaWindowLabel } from '../../src/shared/account-routing-policy.ts';
 import type { ClientApi } from '../api.ts';
 import { createIcon } from '../ui/icons.ts';
@@ -7,6 +8,7 @@ interface StatusContext {
   language: 'it' | 'en';
   conversationId: string;
   modelId?: string;
+  limits?: ChatLimits;
   current(): boolean;
   chatTitle?(id: string): string | undefined;
 }
@@ -46,6 +48,27 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
   const error=el('div','status-error');
   error.setAttribute('role','alert');
   const list=el('div','status-list');
+  if (context.limits) {
+    const {maxDurationMs,maxModelCalls,maxOutputTokens}=context.limits;
+    const [unit,ms]=([['day',86_400_000],['hour',3_600_000],['minute',60_000]] as const)
+      .find(([,size])=>maxDurationMs%size===0) ?? ['second',1000];
+    const duration=new Intl.NumberFormat(context.language,{style:'unit',unit,unitDisplay:'long'}).format(maxDurationMs/ms);
+    const limits=el('section','status-chat-limits');
+    limits.append(el('h3','',t('Limiti per turno di chat','Limits per chat turn')));
+    const rows=el('dl');
+    for (const [label,value] of [
+      [t('Durata massima','Maximum duration'),duration],
+      [t('Chiamate al modello','Model calls'),fmt.format(maxModelCalls)],
+      [t('Token in uscita totali','Total output tokens'),fmt.format(maxOutputTokens)]
+    ]) {
+      const row=el('div');
+      row.append(el('dt','',label),el('dd','',value));
+      rows.append(row);
+    }
+    limits.append(rows,note(t('Le quote dei provider si applicano anche entro questi limiti.',
+      'Provider quotas also apply within these limits.')));
+    body.append(limits);
+  }
   body.append(error,list);
   let snapshot:ChatStatus|undefined;
   let filter:'all'|'cloud'|'local'='all';

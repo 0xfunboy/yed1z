@@ -23,7 +23,7 @@ import { accountsForModel } from '../model-accounts.ts';
 import { compatibleModelProfile, RouteRouter, type RouteReservation } from '../routing.ts';
 import { ATTACHMENT_IMAGE_TOKENS, compileContext, contextDependencies, estimateTokens, type ContextInput, type ContextMessage } from '../context.ts';
 import { MAX_BINARY_ATTACHMENT_BYTES } from '../shared/attachment-formats.ts';
-import { packRollingContext, requestTokens, toolSchemaTokens } from '../tool-context.ts';
+import { packRollingContext, requestTokens, toolSchemaTokens, type ReadArchive } from '../tool-context.ts';
 import { journeyContext } from '../project-journey.ts';
 import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
 import { ConnectionHealth } from '../connection-health.ts';
@@ -217,6 +217,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const preferredProvider = preferred && this.store.get<Provider>('provider', preferred.providerId);
             const pinned = task.accountSelection === 'pinned';
             const localQueue = preferredProvider?.tag === 'local' || preferredProvider?.tag === 'cluster' || preferredProvider?.kind === 'ollama';
+            // After a tool releases its lease, another chat may be using the
+            // same route. Allow the longer queue wait without holding a slot.
+            const continuingChat = isChat && (task.chatResume || !allowFallback || run.budget.callsUsed > 0);
             // The queue and a cold local launch can each outlast a short
             // chat. Reuse the bounded team allowance before acquiring a lease.
             if (isChat && localQueue) this.active.get(run.id)?.extendChatDeadline?.();
@@ -243,7 +246,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 creditTokens: Math.max(1, estimateTokens(task.instruction)),
                 minimumContextTokens: estimateTokens(task.instruction) + 1500 + imageTokens,
                 priority: run.mode === 'chat' ? 'interactive' : 'normal',
-                maxWaitMs: run.routing?.maxWaitMs ?? (localQueue ? LOCAL_QUEUE_MS : run.mode === 'chat' ? 8000 : 30000), signal: admissionSignal,
+                maxWaitMs: run.routing?.maxWaitMs ?? (localQueue || continuingChat ? LOCAL_QUEUE_MS : isChat ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
                     run.phase = wait.positionKnown === false
@@ -307,7 +310,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             webReadAttempted && (!webRecovery.failures.has('open_web_source') || (!serverObserved && !attemptedHostRead) || !!run.webQuery || /https?:\/\//iu.test(run.goal)) ||
             Boolean(run.webQuery) && observation.sourcesObserved && !observation.nativeSearchObserved;
         const needsWebPage = () => {
-            if(planning) return false;
+            if(planning || !pageObservationRequired && !webReadAttempted && !webReadDispatched && !run.webQuery) return false;
             const observation=observedWebCompletion(this.store,run);
             return !observation.pageObserved && requiresPage(observation);
         };
@@ -428,6 +431,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(hostTools().some(tool=>tool.name===name) && run.spec?.definitionDigest===this.definitionDigest(project),
                 403,'WORKSPACE_READ_REVOKED','Autorizzazione, visibilità o configurazione del server cambiata.');
         };
+        // A chat has one tool dispatcher. Its immutable source list can only
+        // change after a search or a page read. Parallel mission workers still
+        // resolve their shared list from the store on every registry check.
+        let chatSources:ReturnType<typeof turnWebSourceSnapshots>|undefined;
+        const webSources = () => isChat ? chatSources ??= turnWebSourceSnapshots(this.store,run)
+            : turnWebSourceSnapshots(this.store,run);
         const scopedTools = (snapshots?:ReturnType<typeof turnWebSourceSnapshots>) => {
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && (!isChat || canInspect || workspaceActions)
@@ -439,7 +448,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             const web = webAllowed && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))
                 ? [searchWebTool,...webSourceTool(run.webResearch?.query === run.webQuery ? run.webResearch?.evidenceId : undefined,
-                    snapshots ?? turnWebSourceSnapshots(this.store,run),repairEmptyWebCall,unavailablePages)]
+                    snapshots ?? webSources(),repairEmptyWebCall,unavailablePages)]
                     .filter(tool=>!webRecovery.suppressed(tool.name) && (!role || role.tools.includes(tool.name))) : [];
             const history = receiptDefinitions();
             return role && !isChat
@@ -816,6 +825,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const directoryRequest = selectedWriter && task.role === 'coder' ? simpleDirectoryRequest(run.goal) : undefined;
         let messages: Message[] = [...compiled.messages];
         let contextPrefixLength = compiled.messages.length;
+        let readArchive:ReadArchive|undefined;
         let output = '';
         const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
         let completeUsage = true;
@@ -833,6 +843,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let lastInvalidReceipts = initialReceipts;
         let lastInspectionError: string | undefined;
         const successfulReads: { tool:string; args:Record<string,unknown>|undefined; observation?:WorkspaceFileObservation }[] = [];
+        // Recheck each distinct scope on every dispatch. Ranges of one file
+        // share the same authorization, as do searches in the same directory.
+        // Directory listings also depend on every observed entry.
+        const readScopes = new Set<string>();
+        const rememberRead = (read:typeof successfulReads[number]) => {
+            const key = JSON.stringify([read.tool,read.tool==='read_file' ? read.args?.path : read.args?.directory ?? '.',
+                read.observation && sha256(JSON.stringify(read.observation))]);
+            if (readScopes.has(key)) return;
+            readScopes.add(key);
+            successfulReads.push(read);
+        };
         const lookup = serverReadTools ? run.spec?.workspaceLookup : undefined;
         const expectedFiles = workspaceInspection ? namedWorkspacePaths(run.goal) : [];
         const filesRead = new Set<string>();
@@ -867,13 +888,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 hostReadNames.add(proof.title);
                 if (proof.ok) {
                     serverObserved=true;
-                    successfulReads.push({tool:proof.title,args:undefined});
+                    rememberRead({tool:proof.title,args:undefined});
                 }
             }
             if (serverReadTools && proof.title==='run_command' && proof.ok) serverObserved=true;
             const read=recordedRead(proof);
             if (!read || !canInspect) continue;
-            successfulReads.push(read);
+            rememberRead(read);
             if (serverReadTools) serverObserved=true;
             if (read.tool==='read_file' && typeof read.args.path==='string') filesRead.add(relativePath(read.args.path));
             if (read.searchedFile && typeof read.args.directory==='string' && read.searchedFile===relativePath(read.args.directory))
@@ -1015,7 +1036,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             signal.throwIfAborted();
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
-            const snapshots = webAllowed ? turnWebSourceSnapshots(this.store,run) : [];
+            const snapshots = webAllowed ? webSources() : [];
             // Reserve the final call for a grounded answer. Repeated reads
             // may also end a loop early. Never spend an extra call, execute
             // a last-minute effect or skip finishReply's evidence checks.
@@ -1073,7 +1094,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         ? workspaceTextRequestTokens({connection,messages:value,tools},purpose,isChat,route.harnessToolTransport==='json-proposals')
                         : requestTokens(value,tools);
                     const minimum = Math.min(base, reserved);
-                    const packed = packRollingContext(frozenContextInput!, history, tools, window, minimum + imageTokens, measureTokens);
+                    const packed = packRollingContext(frozenContextInput!, history, tools, window, minimum + imageTokens, measureTokens, readArchive);
                     const extra = Math.min(reserved - minimum, packed.inputBudgetTokens - packed.inputTokens);
                     const maximum = minimum + extra;
                     if (extra > 0) {
@@ -1092,7 +1113,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                 prefixTokens:packed.context.report.estimatedTokens,omittedSources:packed.context.report.sources.filter(source=>!source.included).map(source=>source.id)},task.id);
                     }
                     task.context={...packed.context.report,requestTokens:packed.inputTokens + imageTokens,requestBudgetTokens:packed.inputBudgetTokens + imageTokens};
-                    messages=[...packed.context.messages,...history];
+                    if (isChat) readArchive=packed.archiveSummary;
+                    messages=[...packed.context.messages,...(isChat ? packed.retained : history)];
                     contextPrefixLength=packed.context.messages.length;
                     if (packed.reductions.length || packed.archived) this.emit(run, 'context.tools_compacted',
                         packed.archived ? 'Letture precedenti archiviate per proseguire nel contesto disponibile' : 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto',
@@ -1527,6 +1549,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di ricerca web revocato.');
                     }, publicUpdate);
+                    chatSources=undefined;
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1536,6 +1559,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di consultazione web revocato.');
                     },{current:offeredWebSnapshot,unavailable:localReader ? unavailablePages : undefined}, publicUpdate);
+                    chatSources=undefined;
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1667,7 +1691,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.assertCurrentInputs(user,conversation,task.context!,run);
                     assertHostTool(call.name);
                     hostReadNames.add(call.name);
-                    successfulReads.push({tool:call.name,args});
+                    rememberRead({tool:call.name,args});
                 }
                 if (operation && !executableUnavailable(resultTool)) mutatingToolCompleted = true;
                 const stopped = nativeCommand && operation && !resultTool.ok
@@ -1691,7 +1715,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const inspectionError = resultTool.ok ? '' : 'Consultazione non riuscita. ' + resultTool.output.slice(0,600);
                 if (inspectingFiles) {
                     if (resultTool.ok) {
-                        successfulReads.push({tool:call.name,args,observation});
+                        rememberRead({tool:call.name,args,observation});
                         if (call.name === 'search_files' && typeof args?.directory === 'string') {
                             const searched = (resultTool.data as {searchedFile?:unknown}|undefined)?.searchedFile;
                             if (typeof searched === 'string' && searched === relativePath(args.directory)) filesSearched.add(searched);

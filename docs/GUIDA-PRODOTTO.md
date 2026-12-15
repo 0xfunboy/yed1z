@@ -110,11 +110,15 @@ Il pannello rilegge lo stato del coordinatore ogni cinque secondi mentre è visi
 
 ### Proseguire un lavoro lungo
 
-In chat, con modelli locali e cloud, puoi superare 128 cicli di strumenti finché il budget della squadra lo consente. Dopo otto cicli consecutivi senza nuovi risultati, o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi del lavoro verificato e delle parti ancora aperte. Le missioni conservano i limiti dei singoli ruoli.
+Ogni turno di chat, con modelli locali o cloud, ha tre limiti predefiniti. Può durare fino a **7 giorni**, usare **32.768 chiamate** e generare **67.108.864 token in uscita** in totale. Scrivi `/status` per vedere i limiti del progetto. Un profilo personalizzato può abbassarli. La finestra di contesto resta quella del modello. Controlla costi e quote del provider prima di avviare attività lunghe.
+
+Le chat esistenti adottano i nuovi valori al prossimo invio o quando scegli **Riprendi turno**. La ripresa conserva i consumi e le ricevute. Il conteggio della durata riparte da zero. Per lavorare su una cartella locale lascia aperto e connesso VS Code. Le singole operazioni conservano le proprie scadenze e un modello inattivo può fermarsi prima.
+
+Dopo otto cicli consecutivi senza nuovi risultati, o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi del lavoro verificato e delle parti ancora aperte. Le missioni conservano i limiti dei singoli ruoli.
 
 Se l’ultimo turno si interrompe, controlla i passaggi e i file interessati. **Riprendi turno** continua nello stesso messaggio a partire dall’ultimo passaggio salvato. Puoi riaprire le risposte parziali e consultare i risultati precedenti. Il modello riceve un riepilogo e può recuperare le ricevute. La bozza resta separata. Se la chat è ancora bloccata, **Chiudi turno** la libera e conserva lo storico.
 
-La ripresa usa prima il budget residuo. Se è esaurito, il pulsante autorizza una nuova disponibilità entro i limiti della squadra. Le chiamate già effettuate restano conteggiate. Se vedi **Verifica esito**, controlla prima sulla macchina cosa è successo. Per una cartella locale di VS Code, riprendi dalla stessa macchina e cartella. Per un turno meno recente, quando disponibile, **Prepara continuazione** crea una bozza da controllare e inviare separatamente.
+La ripresa usa prima il budget residuo. Se è esaurito, il pulsante autorizza una nuova disponibilità entro i limiti della chat. Le chiamate già effettuate restano conteggiate. Se vedi **Verifica esito**, controlla prima sulla macchina cosa è successo. Per una cartella locale di VS Code, riprendi dalla stessa macchina e cartella. Per un turno meno recente, quando disponibile, **Prepara continuazione** crea una bozza da controllare e inviare separatamente.
 
 ### Controllare lo stato del server
 

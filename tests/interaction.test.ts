@@ -1808,7 +1808,8 @@ for (const transport of ['native', 'json']) test('direct '+transport+' chat keep
     const run=await f.done(accepted.data);
     assert.equal(run.status,'succeeded',run.error);
     assert.deepEqual(approvals,json?[129]:[]);
-    assert.equal(run.budget.maxModelCalls,512);
+    assert.equal(run.budget.maxModelCalls,32_768);
+    assert.equal(run.budget.maxDurationMs,604_800_000);
     assert.equal(run.budget.callsUsed,last+1);
     assert.equal(run.operations?.length,1);
     assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
@@ -1876,6 +1877,8 @@ for (const json of [false,true]) test('chat resume restores a legacy 128-call ch
     const before=f.app.store.require<Conversation>('conversation',chat.id);
     // Simulate the persisted ceiling from before long direct chats were supported.
     run.budget.maxModelCalls=128;
+    run.budget.maxOutputTokens=1_048_576;
+    delete run.budget.maxDurationMs;
     run.status='interrupted';
     run.errorCode='INFERENCE_INTERRUPTED';
     run.phase=run.error='Limite di 128 iterazioni tool raggiunto. Task incompleto.';
@@ -1889,7 +1892,9 @@ for (const json of [false,true]) test('chat resume restores a legacy 128-call ch
     assert.equal((await f.api(url,body)).status,409);
     const done=await f.done(run);
     assert.equal(done.status,'succeeded',done.error);
-    assert.equal(done.budget.maxModelCalls,512);
+    assert.equal(done.budget.maxModelCalls,32_768);
+    assert.equal(done.budget.maxOutputTokens,67_108_864);
+    assert.equal(done.budget.maxDurationMs,604_800_000);
     assert.equal(done.budget.callsUsed,131);
     assert.equal(done.permissions.commands,false);
     assert.equal(done.tasks.length,1);
@@ -1964,4 +1969,55 @@ test('chat resume waits for reconciliation and rechecks the workspace before dis
     assert.equal((await control(await f.done(run),'resume')).status,409);
     assert.equal(calls,2);
     assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'prima');
+});
+
+test('multi-day chat budgets apply to existing and new conversations for every user without changing past turns',async t=>{
+    const f=await fixture(t);
+    const expected={maxDurationMs:604_800_000,maxModelCalls:32_768,maxOutputTokens:67_108_864};
+    const teammate=f.app.store.createUser('Team member','operator');
+    f.app.store.put('project',{...f.project,memberIds:[teammate.user.id]});
+    for(const actor of [f.owner,teammate]){
+        const before=(await f.api('/api/conversations',{projectId:f.project.id},actor.token)).data;
+        const send=async (id:string)=>{
+            const r=await f.api('/api/conversations/'+id+'/messages',{text:'Descrivi il formato CSV.',mode:'chat'},actor.token);
+            assert.equal(r.status,202);
+            return f.done(r.data);
+        };
+        const historical=await send(before.id);
+        assert.equal(historical.status,'succeeded',historical.error);
+        assert.deepEqual(historical.budget,{...expected,callsUsed:1,outputTokensUsed:12});
+        delete historical.budget.maxDurationMs;
+        historical.budget.maxModelCalls=512;
+        historical.budget.maxOutputTokens=1_048_576;
+        f.app.store.put('run',historical);
+        const boot=(await f.api('/api/bootstrap?threads=index',undefined,actor.token)).data as Bootstrap;
+        assert.deepEqual(boot.projects.find(p=>p.id===f.project.id)?.chatLimits,expected);
+        const next=await send(before.id);
+        assert.equal(next.status,'succeeded',next.error);
+        assert.deepEqual(next.budget,{...expected,callsUsed:1,outputTokensUsed:12});
+        assert.deepEqual(f.app.store.require<Run>('run',historical.id).budget,historical.budget);
+    }
+});
+
+for (const provider of ['primary-provider','alternate-provider']) test('multi-day chat clock survives six days of progress and stops at seven on '+provider,async t=>{
+    const day=86_400_000;
+    const checks:boolean[]=[];
+    const f=await fixture(t,{workspace:false,complete:async request=>{
+        for(let i=0;i<7;i++){
+            request.onProgress?.();
+            t.mock.timers.tick(day);
+            checks.push(request.signal.aborted);
+        }
+        request.signal.throwIfAborted();
+        return answer('unexpected');
+    }});
+    const chat=await f.conversation();
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    try{
+        const run=f.app.orchestrator.start(f.owner.user,chat.id,{routeId:f.routes[provider].id,mode:'chat',text:'Spiega il formato CSV.'});
+        const stopped=await f.done(run);
+        assert.deepEqual(checks,[false,false,false,false,false,false,true],stopped.error);
+        assert.equal(stopped.status,'interrupted');
+        assert.equal(stopped.budget.callsUsed,1);
+    }finally{t.mock.timers.reset();}
 });

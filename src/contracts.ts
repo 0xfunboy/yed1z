@@ -292,6 +292,8 @@ export interface Project {
     visibility?: 'private' | 'team';
     inheritedMemberIds?: string[];
     teamProfile?: import('./team-contracts.ts').TeamProfile;
+    /** Effective next-turn ceilings, projected by the coordinator. */
+    chatLimits?: import('./team-contracts.ts').ChatLimits;
     releaseProfile?: import('./release-candidates.ts').ReleaseProfile;
     workspaceId?: string;
     membershipRevision?: number;
@@ -666,6 +668,8 @@ export interface Run {
     maxParallel: number;
     budget: {
         historyReads?: boolean;
+        /** Wall time per direct chat attempt. Absent on missions and older chat records. */
+        maxDurationMs?: number;
         maxModelCalls: number;
         maxOutputTokens: number;
         callsUsed: number;
@@ -972,7 +976,7 @@ export interface Bootstrap {
     memories: Memory[];
     artifacts: Artifact[];
     evidence: Evidence[];
-    history?: { runs: { total: number; nextCursor: string | null; hasMore: boolean }; evidence: { total: number; nextCursor: string | null; hasMore: boolean } };
+    history?: { runs: { total: number; nextCursor: string | null; hasMore: boolean; openIds?: string[] }; evidence: { total: number; nextCursor: string | null; hasMore: boolean } };
     targets: TargetSummary[];
     resourceUsage: Record<string, number>;
     routeAvailability?: import('./routing-types.ts').RouteAvailability[];

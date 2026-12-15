@@ -220,3 +220,39 @@ test('every bridge carries canonical observations without repeated escaping and 
         assert.deepEqual(source,original);
     }
 });
+
+test('multi-day chat retires each read once while keeping receipts, original arguments and cumulative coverage',()=>{
+    const input:ContextInput={project,goal:'Verify every module.',history:[],memories:[],retrieved:[],
+        instructions:'Retain the original objective.',contextWindow:8192,maxOutputTokens:2048};
+    let history:Message[]=[];
+    let archive:import('../src/tool-context.ts').ReadArchive|undefined;
+    const retired=new Set<string>();
+    const exchanges=1024;
+    for(let i=0;i<exchanges;i++){
+        const call={id:'call-'+i,name:i===2?'write_file':'read_file',arguments:JSON.stringify({path:'file-'+i})};
+        const output='Row '+i+': '+('reference '.repeat(60));
+        history.push({role:'assistant',content:'',toolCalls:[call]},{
+            role:'tool',toolCallId:call.id,content:JSON.stringify({ok:true,status:'succeeded',evidenceId:'ev-'+i,output})});
+        const packed=packRollingContext(input,history,[],8192,2048,undefined,archive);
+        history=packed.retained;
+        archive=packed.archiveSummary;
+        for(const id of packed.archived?.evidenceIds ?? []){
+            assert(!retired.has(id));
+            retired.add(id);
+        }
+        assert.equal(history.length/2+retired.size,i+1);
+        assert.equal(archive?.count ?? 0,retired.size);
+        assert.deepEqual(history.at(-2)?.toolCalls,[call]);
+        assert.equal(JSON.parse(history.at(-1)!.content).output,output);
+        if(archive){
+            const notices=packed.messages.filter(m=>m.content.startsWith('PARTIAL TOOL HISTORY.'));
+            assert.equal(notices.length,1);
+            assert(notices[0].content.includes(retired.size+' earlier read-only calls'));
+            assert.deepEqual(archive.recent.map(item=>item.evidenceId),[...retired].slice(-4));
+            assert(archive.recent.length<=4);
+        }
+    }
+    assert(!retired.has('ev-2'));
+    assert.equal(history[0].toolCalls?.[0]?.id,'call-2');
+    assert(retired.size>exchanges-40);
+});

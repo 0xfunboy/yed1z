@@ -11,6 +11,7 @@ import { AppError, assert, hash, id, now, str } from './util.ts';
 import { accessibleRun } from './run-access.ts';
 import { confirmedEditorStop } from './execution/editor-outcome.ts';
 import { contextPresentation, presentRun } from './run-presentation.ts';
+const openRunStatus = "json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')";
 type Entity = {
     id: string;
     ownerId?: string;
@@ -157,7 +158,7 @@ export class Store {
     conversationHasOpenRuns(conversation: Conversation): boolean {
         return !!this.db.prepare(`SELECT 1 FROM entities
             WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
-              AND (json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')
+              AND (${openRunStatus}
                    OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                               WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
             LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
@@ -251,7 +252,7 @@ export class Store {
         throw new AppError(404, 'NOT_FOUND', 'Elemento non trovato.'); if (x.projectId)
         this.projectFor(user, x.projectId); return x; }
     /** Keyset pages use immutable creation time + ID, not mutable updated time. ACL is rechecked on every page. */
-    listRuns(user: User, options: { projectId?: string; conversationId?: string; cursor?: string; limit?: number } = {}): HistoryPage<Run> {
+    listRuns(user: User, options: { projectId?: string; conversationId?: string; cursor?: string; limit?: number; bootstrapSelection?: string } = {}): HistoryPage<Run> & {openIds?: string[]} {
         if (options.conversationId) {
             const conversation = this.own<Conversation>(user, 'conversation', options.conversationId);
             assert(!options.projectId || conversation.projectId === options.projectId, 404, 'NOT_FOUND', 'Conversazione non trovata.');
@@ -266,7 +267,7 @@ export class Store {
         }
         return this.historyPage<Evidence>(user, 'evidence', options);
     }
-    private historyPage<T>(user: User, kind: 'run' | 'evidence', options: { projectId?: string; conversationId?: string; runId?: string; cursor?: string; limit?: number }): HistoryPage<T> {
+    private historyPage<T>(user: User, kind: 'run' | 'evidence', options: { projectId?: string; conversationId?: string; runId?: string; cursor?: string; limit?: number; bootstrapSelection?: string }): HistoryPage<T> & {openIds?: string[]} {
         if (options.projectId) this.projectFor(user, options.projectId);
         const limit = options.limit ?? (kind === 'run' ? 50 : 100);
         assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= (kind === 'run' ? 200 : 1000), 400, 'LIMIT', 'Dimensione pagina non valida.');
@@ -292,10 +293,34 @@ export class Store {
             filters.push(`(${created} < ? OR (${created} = ? AND e.id < ?))`);
             values.push(cursor[6], cursor[6], cursor[7]);
         }
-        const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(' AND ')} ORDER BY ${created} DESC,e.id DESC LIMIT ?`).all(...values, limit + 1);
-        const hasMore = rows.length > limit, visible = rows.slice(0, limit), last = visible.at(-1);
-        const nextCursor = hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null;
-        return { items: visible.map(row => {const value=JSON.parse(String(row.data));return (kind==='run' ? this.hydrateRun(value) : value) as T;}), nextCursor, total, hasMore };
+        // Both pages share one bootstrap response with the selected chat and
+        // the catalogue. A thousand 64k receipts alone exceed the editor's
+        // response limit. Advance only past whole items actually delivered.
+        const pageBytes = (kind === 'run' ? 6 : 2) * 1024 * 1024;
+        const rows = this.db.prepare(`SELECT e.id,e.data,${created} AS created FROM entities e WHERE ${filters.join(' AND ')} ORDER BY ${created} DESC,e.id DESC LIMIT ?`);
+        const items: T[] = [];
+        let bytes = 0, last: [string, string] | undefined, nextCursor: string | null = null;
+        for (const row of rows.iterate(...values, limit + 1)) {
+            const data = String(row.data);
+            bytes += Buffer.byteLength(data);
+            // A single large item must still make progress on its own page.
+            if (last && (items.length >= limit || bytes > pageBytes)) {
+                nextCursor = Buffer.from(JSON.stringify([...scope, ...last])).toString('base64url');
+                break;
+            }
+            const value = JSON.parse(data);
+            items.push((kind === 'run' ? this.hydrateRun(value) : value) as T);
+            last = [String(row.created), String(row.id)];
+        }
+        // Retain discoverability of open and resumable turns outside the
+        // bootstrap page, with the same ACL and without changing page order.
+        const page = { items, nextCursor, total, hasMore: nextCursor !== null };
+        if (kind !== 'run' || !nextCursor || !last || options.bootstrapSelection === undefined) return page;
+        const openIds = this.db.prepare(`SELECT e.id FROM entities e WHERE ${filters.join(' AND ')}
+            AND ${openRunStatus} AND (${created},e.id) < (?,?)
+            ORDER BY json_extract(e.data,'$.conversationId')=? DESC,e.updated DESC,e.id DESC LIMIT 12`)
+            .all(...values, ...last, options.bootstrapSelection).map(row => String(row.id));
+        return openIds.length ? {...page, openIds} : page;
     }
     private latestCheckpoint(conversationId: string): ContextCheckpoint | undefined {
         const row = this.db.prepare("SELECT data FROM entities WHERE kind='context-checkpoint' AND json_extract(data,'$.conversationId')=? ORDER BY CAST(json_extract(data,'$.revision') AS INTEGER) DESC LIMIT 1").get(conversationId);

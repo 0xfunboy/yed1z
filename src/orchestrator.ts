@@ -1,5 +1,6 @@
 import { turnAttachments } from './attachment-scope.ts';
 import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
+import { chatLimits } from './orchestration/chat-budget.ts';
 import { chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
@@ -448,8 +449,12 @@ export class Orchestrator {
             maxIterations, maxParallel: parallel, planRevision: 0,
             // One call ledger for the entire turn, including research, route
             // changes and retries. A follow-up never resets a running budget.
-            budget: { maxModelCalls: team.limits.maxModelCalls,
-                maxOutputTokens: team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
+            budget: {
+                ...(intent.mode === 'chat' ? chatLimits(team) : {
+                    maxModelCalls: team.limits.maxModelCalls, maxOutputTokens: team.limits.maxOutputTokens
+                }),
+                callsUsed: 0, outputTokensUsed: 0
+            },
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
                 commands: (workspaceActions || !serverReadTools && !workspaceInspection) && (!restrictedCommands || !!automaticTurn) && input.permissions?.commands === true,
                 deploy: !workspaceActions && !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
@@ -707,7 +712,9 @@ export class Orchestrator {
             matchesConfiguredModel(this.store.get<ModelRoute>('model',run.routeId),teamDefault));
         const terminal = run.spec?.terminal;
         const terminalBudget = terminal?.kind === 'recipe' ? 600_000 + Math.min(1_800_000, terminal.timeoutMs) : terminal?.kind === 'trash' ? 600_000 : 0;
-        const remaining = run.background ? Date.parse(run.background.deadlineAt)-started : runTeamProfile(this.store, run).limits.maxDurationMs;
+        const remaining = run.background ? Date.parse(run.background.deadlineAt)-started
+            : run.mode === 'chat' ? run.budget.maxDurationMs ?? chatLimits(run.spec?.teamProfile).maxDurationMs
+            : runTeamProfile(this.store, run).limits.maxDurationMs;
         assert(!run.background || remaining > 0, 409, 'MISSION_DEADLINE', 'Durata della missione terminata.');
         const longChatBudget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS);
         let chatBudget = run.spec?.workspaceActions || run.spec?.workspaceInspection ? remaining
@@ -715,7 +722,7 @@ export class Orchestrator {
         let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
         if (active && run.mode === 'chat' && chatBudget < remaining) {
             active.extendChatDeadline = (working = false) => {
-                // Generation or a tool loop can use the full team allowance, always measured from the initial dispatch.
+                // Progress lifts the startup guard. It never resets the chat clock.
                 const budget = working ? remaining : Math.min(remaining, longChatBudget);
                 if (budget <= chatBudget) return;
                 chatBudget = budget;

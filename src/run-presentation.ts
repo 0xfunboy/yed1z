@@ -1,5 +1,27 @@
-import type { AgentTask, Artifact, ContextReport, ContextSource, Memory, Run, User } from './contracts.ts';
+import type { AgentTask, Artifact, ChatMessageAction, ContextReport, ContextSource, Memory, Run, User } from './contracts.ts';
 import type { Store } from './store.ts';
+
+/** Older workspace observations already have an individually readable receipt.
+ * The action disclosure loads it on demand in both clients. Keep the recent
+ * tail inline, along with errors, interruptions and unbacked observations. */
+export function presentChatActions(actions: ChatMessageAction[]): ChatMessageAction[] {
+    const inlineFrom = actions.length - 128;
+    if (inlineFrom <= 0) return actions;
+    return actions.map((action, index) => {
+        if (index >= inlineFrom || !action.evidenceId || action.status !== 'succeeded' || !action.invocation) return action;
+        if (action.terminal) {
+            if (!action.terminal.output || action.terminal.interruption || !action.invocation.startsWith('run_command(')) return action;
+            const terminal = {...action.terminal};
+            delete terminal.output;
+            return {...action, terminal};
+        }
+        if (!action.output || !/^(?:read_file|search_files|list_files|find_files)\(/.test(action.invocation)) return action;
+        const projected = {...action};
+        delete projected.output;
+        delete projected.outputTruncated;
+        return projected;
+    });
+}
 
 /** Sharing a mission shares its goal, work and evidence, never the owner's
  * private chat or a private source merely referenced in its context report.
@@ -49,6 +71,7 @@ export function presentRun(store: Store, user: User, run: Run): Run {
         delete task.thinking;
         delete task.chatResume;
         delete task.contextDependencies;
+        if (run.mode === 'chat' && task.actions) task.actions = presentChatActions(task.actions);
         if (task.context) task.context = contextPresentation(store, user, run, task.context).report;
     }
     return projected;

@@ -3316,7 +3316,8 @@ test('one authorized server turn records each write and the following turn honor
   assert.equal(limited.budget.maxModelCalls,limits.maxModelCalls);
   assert.equal(limited.budget.callsUsed,limits.maxModelCalls);
   assert.equal(index,writes+1+limits.maxModelCalls);
-  assert.equal(f.app.store.require<Run>('run',run.id).budget.maxOutputTokens,1_048_576);
+  assert.equal(limited.budget.maxDurationMs,limits.maxDurationMs);
+  assert.equal(f.app.store.require<Run>('run',run.id).budget.maxOutputTokens,67_108_864);
 });
 
 test('an operator can explicitly authorize automatic chat writes without authorizing release', async t => {

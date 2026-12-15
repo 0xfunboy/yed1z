@@ -6,7 +6,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
-import type { Account, Conversation, Evidence, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
+import type { Account, ChatMessageAction, Conversation, Evidence, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
+import { GatewayClient, boundedJson } from '../vscode/src/client.ts';
 import { compileContext } from '../src/context.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest } from '../src/adapters/types.ts';
@@ -46,15 +47,17 @@ function browser(t: test.TestContext, f: Awaited<ReturnType<typeof fixture>>, to
     win.fetch = (uri: string, init: RequestInit) => fetch(new URL(uri, f.baseUrl), { ...init, headers: { ...init.headers, Authorization: 'Bearer ' + token } });
     win.EventSource = class { onopen: unknown; onmessage: unknown; onerror: unknown; close() {} };
     let api: ClientApi;
+    const pending = new Set<Promise<void>>();
     if (!native) api = createBrowserApi(win);
     else api = createNativeApi(win, { postMessage(value: any) {
         if (value.type !== 'api') return;
-        void f.request(value.method, value.path, value.body, token).then(result => {
+        const request = f.request(value.method, value.path, value.body, token).then(result => {
             win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'api.result', id: value.id, ok: result.status < 400, status: result.status, data: result.data } }));
-        });
+        }).finally(() => pending.delete(request));
+        pending.add(request);
     } });
     t.after(() => { api.dispose?.(); dom.window.close(); });
-    return { dom, win, api };
+    return { dom, win, api, settle: async () => { while (pending.size) await Promise.all(pending); } };
 }
 
 test('HTTP history reports bootstrap truncation and loads old runs, evidence and dossier with owner ACL', async t => {
@@ -79,6 +82,133 @@ test('HTTP history reports bootstrap truncation and loads old runs, evidence and
     assert.equal((await f.request('GET', '/api/evidence/e-0-0', undefined, f.viewer.token)).status, 404);
     assert.equal((await f.request('GET', '/api/runs?limit=0')).status, 400);
     assert.equal((await f.request('GET', '/api/runs?projectId=p&cursor=' + encodeURIComponent(bootstrap.history.runs.nextCursor))).status, 400);
+});
+
+test('multi-day history fits the editor, pages through every receipt and opens old actions in both clients', async t => {
+    const f = await fixture(t), ownerId = f.owner.user.id, r = run(ownerId, 'p', 0);
+    const actions: ChatMessageAction[] = [];
+    const output = 'è'.repeat(63_999) + '!';
+    f.app.store.transaction(() => {
+        for (let i = 0; i < 134; i++) {
+            const id = 'receipt-' + String(i).padStart(3, '0');
+            const terminal = {command:'npm test',cwd:'.',exitCode:0,output:'Test passed',outputTruncated:false};
+            const title = i === 1 ? 'run_command' : 'read_file';
+            const proof = { id, ownerId, projectId:'p', runId:r.id, taskId:'task', kind:'tool', title, ok:true, createdAt:r.createdAt,
+                ...(i === 1 ? {output:terminal.output, details:{execution:[{terminal}]}} : {output}) };
+            f.app.store.put('evidence',proof);
+            actions.push({id:'step-' + i, title, status:'succeeded', evidenceId:id, ...(i === 1
+                ? {invocation:'run_command(executable="npm", …)',terminal}
+                : {invocation:'read_file(path="sample.ts")',output:output.slice(0,2048),outputTruncated:true})});
+        }
+        actions.splice(2, 0, {title:'read_file',status:'succeeded',invocation:'read_file(path="legacy.ts")',output:'Historical output'});
+        r.tasks = [{ id:'task',runId:r.id,label:'Task',role:'primary',routeId:r.routeId,instruction:'',dependencies:[],status:'succeeded',
+            attempt:1, evidenceIds:actions.flatMap(action => action.evidenceId ?? []),actions }];
+        f.app.store.put('run',r);
+        f.app.store.put('conversation',{...f.conversation,messages:[...f.conversation.messages,
+            {id:'m2',role:'assistant',runId:r.id,status:'complete',text:'Done',actions,createdAt:now()}]});
+    });
+    const client = new GatewayClient(f.baseUrl,f.owner.token);
+    const get = async (path:string) => {
+        const response = await client.request('GET',path,undefined,AbortSignal.timeout(10_000));
+        assert.equal(response.status,200);
+        return await boundedJson(response) as any;
+    };
+    const bootstrap = await get('/api/bootstrap?threads=index&limit=1');
+    let page = {...bootstrap.history.evidence,items:bootstrap.evidence};
+    assert.ok(page.hasMore && page.nextCursor);
+    const seen: string[] = [];
+    for (;;) {
+        assert.equal(page.total,134);
+        assert.ok(page.items.length > 0 && seen.length < page.total);
+        seen.push(...page.items.map((proof:Evidence) => proof.id));
+        assert.equal(page.hasMore,!!page.nextCursor);
+        if (!page.nextCursor) break;
+        page = await get('/api/evidence?limit=1000&cursor=' + page.nextCursor);
+    }
+    assert.deepEqual(seen, r.tasks[0]!.evidenceIds.slice().reverse());
+    const chat = await get('/api/conversations/c/window');
+    for (const projected of [bootstrap.runs[0].tasks[0].actions,chat.messages.at(-1).actions]) {
+        assert.equal(projected.length,actions.length);
+        assert.equal(projected[0].output,undefined);
+        assert.equal(projected[1].terminal.output,undefined);
+        assert.equal(projected[1].terminal.command,'npm test');
+        assert.equal(projected[2].output,'Historical output');
+        assert.equal(projected.at(-1).output,actions.at(-1)!.output);
+    }
+    for (const native of [false,true]) {
+        const web = browser(t,f,f.owner.token,native,'#project=p&view=control&conversation=c');
+        const root = web.win.document.getElementById('root'), app = mountApp(root,web.api);
+        try {
+            await app.ready;
+            await eventually(() => !!root.querySelector('[data-message-id="m2"] details.trace-tool'));
+            const cards = root.querySelectorAll('[data-message-id="m2"] details.trace-tool');
+            assert.equal(cards.length,actions.length);
+            for (const i of [0,1]) {
+                cards[i].open = true;
+                await eventually(() => !!cards[i].querySelector('.trace-output'));
+                assert.equal(cards[i].querySelector('.trace-output').textContent,i === 1 ? 'Test passed' : output);
+            }
+        } finally { app.dispose(); }
+    }
+    assert.deepEqual(f.app.store.require<Run>('run',r.id).tasks[0]!.actions,actions);
+    assert.deepEqual(f.app.store.require<Conversation>('conversation','c').messages.at(-1)!.actions,actions);
+});
+
+test('a run larger than the page budget is delivered once between its neighbors', async t => {
+    const f = await fixture(t);
+    for (let i = 0; i < 3; i++) {
+        const r = run(f.owner.user.id,'p',i);
+        if (i === 1) r.tasks = [{ id:'task',runId:r.id,label:'Task',role:'primary',routeId:r.routeId,instruction:'',dependencies:[],
+            status:'succeeded',attempt:1,evidenceIds:[],output:'x'.repeat(6 * 1024 * 1024) }];
+        f.app.store.put('run',r);
+    }
+    const first = f.app.store.listRuns(f.owner.user);
+    assert.equal(first.total,3);
+    assert.deepEqual(first.items.map(item => item.id),['r0002']);
+    assert.ok(first.hasMore && first.nextCursor);
+    const second = f.app.store.listRuns(f.owner.user,{cursor:first.nextCursor});
+    assert.deepEqual(second.items.map(item => item.id),['r0001']);
+    assert.equal(second.items[0]!.tasks[0]!.output!.length,6 * 1024 * 1024);
+    assert.ok(second.hasMore && second.nextCursor);
+    const third = f.app.store.listRuns(f.owner.user,{cursor:second.nextCursor});
+    assert.deepEqual(third.items.map(item => item.id),['r0000']);
+    assert.equal(third.total,3);
+    assert.equal(third.hasMore,false);
+    assert.equal(third.nextCursor,null);
+});
+
+test('active and resumable chats outside the history page keep their controls, order and ACL', async t => {
+    const f = await fixture(t);
+    f.app.store.transaction(() => {
+        for (let i=0; i<215; i++) {
+            const r = run(i === 14 ? f.colleague.user.id : f.owner.user.id,'p',i);
+            if (i < 15) {
+                r.status = i === 0 ? 'executing' : 'interrupted';
+                r.phase = 'chat';
+            }
+            if (i > 0) r.conversationId = 'c' + i;
+            f.app.store.put('run',r);
+        }
+    });
+    const snapshot = (await f.request('GET','/api/bootstrap?threads=index&selected=c')).data;
+    assert.equal(snapshot.runs.length,200);
+    assert.equal(snapshot.history.runs.total,214);
+    const {openIds,nextCursor} = snapshot.history.runs;
+    assert.equal(openIds.length,12);
+    assert.equal(openIds[0],'r0000');
+    assert.ok(!openIds.includes('r0014'));
+    const next = (await f.request('GET','/api/runs?cursor=' + nextCursor)).data;
+    assert.equal(next.items.length,14);
+    assert.equal(next.items.at(-1).id,'r0000');
+    assert.ok(openIds.every((id:string) => next.items.some((r:Run)=>r.id === id)));
+    for (const native of [false,true]) {
+        const {win,api,settle} = browser(t,f,f.owner.token,native,'#project=p&view=control&conversation=c');
+        const root = win.document.getElementById('root'), app = mountApp(root,api);
+        try {
+            await app.ready;
+            await eventually(() => !!root.querySelector('[data-message-id="m1"]') && root.querySelector('#stop')?.hidden === false);
+        } finally { app.dispose(); await settle(); }
+    }
 });
 
 test('HTTP checkpoints require CAS and context manifests expose exact prompts only explicitly to their owner', async t => {

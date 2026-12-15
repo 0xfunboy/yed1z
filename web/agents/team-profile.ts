@@ -164,6 +164,8 @@ export function teamProfilePanel(options: Options): HTMLElement {
     captured.roles.forEach(addRole);
     form.append(roles, ui.button(t('Aggiungi ruolo', 'Add role'), () => addRole(), { className: 'button subtle full', icon: 'plus' }));
     const limits = ui.el('details', 'advanced team-limits'); limits.append(ui.el('summary', '', t('Dimensione della squadra e budget', 'Team size and budget')));
+    limits.append(ui.el('p','',t('Con un profilo personalizzato, i limiti di durata, chiamate e token valgono anche per i turni di chat del progetto.',
+      'With a custom profile, duration, call and token limits also apply to chat turns in this project.')));
     const fields = ui.el('div', 'team-limit-fields'); limits.append(fields);
     const values = new Map<keyof TeamProfile['limits'], HTMLInputElement>();
     for (const [key, label, min, max, divisor] of [

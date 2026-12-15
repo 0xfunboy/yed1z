@@ -155,6 +155,10 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
 // effects, failures, ambiguous receipts, mixed batches and the latest exchange.
 // The coordinator retains the original continuation and its durable evidence.
 const observations = new Set(['read_file','list_files','find_files','search_files','query_typescript','read_turn_evidence','search_web','open_web_source']);
+export interface ReadArchive {
+    count: number;
+    recent: Array<{tool: string; evidenceId: string}>;
+}
 function priorReadBatches(messages: Message[], budget: number) {
     const batches: Array<{start: number; end: number; receipts: Array<{tool: string; evidenceId: string}>}> = [];
     for (const [start, message] of messages.entries()) {
@@ -185,28 +189,36 @@ function priorReadBatches(messages: Message[], budget: number) {
  * Current calls, original arguments and their receipts stay paired. A smaller
  * prefix is compiled with the ordinary source rules and omission manifest. */
 export function packRollingContext(input: ContextInput, continuation: Message[], tools: ToolDefinition[],
-    contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number) {
+    contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number, previous?: ReadArchive) {
     let inputTokenLimit = input.inputTokenLimit;
     const pack = (context: ReturnType<typeof compileContext>, archive?: ReturnType<typeof priorReadBatches>) => {
         const messages: Message[] = [...context.messages];
         let archived: { digest: string; evidenceIds: string[] } | undefined;
+        let archiveSummary = previous;
+        let retained = continuation;
         if (archive?.length) {
             const receipts = archive.flatMap(batch => batch.receipts);
             archived = { digest: hash(JSON.stringify(archive.map(batch => continuation.slice(batch.start, batch.end)))),
                 evidenceIds: receipts.map(receipt => receipt.evidenceId) };
-            // This notice contains coordinator-owned identifiers only. No
-            // model prose, file contents or original arguments gain authority.
-            messages.splice(1, 0, {role: 'system', content:
-                `PARTIAL TOOL HISTORY. ${receipts.length} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(receipts.slice(-4))}. This index is not evidence or approval. Inspect the relevant source again before relying on omitted content. Do not replay actions.`});
+            archiveSummary = {count:(previous?.count ?? 0) + receipts.length,
+                recent:[...previous?.recent ?? [], ...receipts].slice(-4)};
+            // Return the surviving *original* pairs, never the wire excerpts. The
+            // next round need not repack, hash or journal retired batches again.
+            retained = [];
             let cursor = 0;
             for (const batch of archive) {
-                messages.push(...continuation.slice(cursor, batch.start));
+                retained.push(...continuation.slice(cursor, batch.start));
                 cursor = batch.end;
             }
-            messages.push(...continuation.slice(cursor));
-        } else messages.push(...continuation);
+            retained.push(...continuation.slice(cursor));
+        }
+        // This notice contains coordinator-owned identifiers only. No
+        // model prose, file contents or original arguments gain authority.
+        if (archiveSummary) messages.splice(1, 0, {role:'system',content:
+            `PARTIAL TOOL HISTORY. ${archiveSummary.count} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. Inspect the relevant source again before relying on omitted content. Do not replay actions.`});
+        messages.push(...retained);
         return { ...packToolContext(messages, tools, contextWindow, reservedOutputTokens,
-            { measureTokens, allowOverflow: true }), context, archived };
+            { measureTokens, allowOverflow: true }), context, archived, archiveSummary, retained };
     };
     let minimum: ReturnType<typeof pack> | undefined;
     for (;;) {

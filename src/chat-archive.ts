@@ -2,6 +2,7 @@ import type { ChatMessage, Conversation, ConversationVisibility, HistoryPage, Us
 import type { Store } from './store.ts';
 import { notifyProjectMembers } from './project-developers.ts';
 import { administratorProjectAccess } from './project-access.ts';
+import { presentChatActions } from './run-presentation.ts';
 import { AppError, assert, hash } from './util.ts';
 
 // Keep grants separate from the transcript. A finishing run can hold an earlier
@@ -25,6 +26,7 @@ const summary = `json_remove(c.data,'$.messages') AS metadata, json_array_length
 
 function ownerMessage(message: ChatMessage, ownerLabel?: string): ChatMessage {
     const {thinking: _legacyReasoning, ...visible} = message;
+    if (visible.runId && visible.actions) visible.actions = presentChatActions(visible.actions);
     if (visible.role === 'user' && !visible.authorLabel) visible.authorLabel = ownerLabel;
     return visible;
 }

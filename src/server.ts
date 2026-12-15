@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
 import { Catalog } from './catalog.ts';
 import { chatStatus } from './chat-status.ts';
+import { chatLimits } from './orchestration/chat-budget.ts';
 import { archiveIndex,conversationPage,legacyChats,messagePage,readableConversation,setConversationVisibility } from './chat-archive.ts';
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
@@ -385,8 +386,9 @@ export class Application {
         const planner = preferred && models.find(route => route.providerId === preferred.providerId && route.model === preferred.model &&
             route.enabled && !route.archived && route.capabilities.includes('tools') &&
             accounts.some(account => account.id === route.accountId && account.accessPolicy?.permissions.orchestrate !== false));
-        const archive=compact ? archiveIndex(this.store,user,limit,selected || this.store.get<{id:string;conversationId?:string}>('ui-position','position_'+user.id)?.conversationId) : undefined;
-        const runPage = this.store.listRuns(user, { limit: 200 }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
+        const selection = selected || this.store.get<{id:string;conversationId?:string}>('ui-position','position_'+user.id)?.conversationId || '';
+        const archive=compact ? archiveIndex(this.store,user,limit,selection) : undefined;
+        const runPage = this.store.listRuns(user, { limit: 200, bootstrapSelection:selection }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
         return {
             version: VERSION,
             cliAndLocalOnly: this.config.cliAndLocalOnly,
@@ -406,7 +408,8 @@ export class Application {
             editorArchiveDevices: this.workbench.editorArchiveDevices(user,projects),
             workspaces: visibleWorkspaces(projects,this.store),
             executionContexts: projects.map(project => projectExecutionContext(this.config, project, this.sshInspector.last(project.targetId ?? ''))),
-            projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,teamDefaults:projectDefaults(project,defaults),workspaceId:describeWorkspace(project).id}, models)),
+            projects: projects.map(project => personalProjectModels(this.catalog, user, {...project,chatLimits:chatLimits(project.teamProfile),
+                teamDefaults:projectDefaults(project,defaults),workspaceId:describeWorkspace(project).id}, models)),
             ...(archive && {chatArchive:archive.chatArchive}),
             conversations: (archive?.conversations ?? legacyChats(this.store,user))
                 .map(c => personalConversationModel(this.catalog, c, models)),
@@ -424,7 +427,7 @@ export class Application {
             resourceGroups: this.config.resourceGroups,
             telemetry: [...this.catalog.telemetry.values()].filter(value=>this.workbench.canBrowseNode(user,value.nodeId)),
             runs: runPage.items,
-            history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
+            history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore, openIds:runPage.openIds }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
             approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => {
                 if (!ids.has(a.projectId)) return false;
                 if (a.ownerId === user.id) return true;

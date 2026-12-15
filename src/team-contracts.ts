@@ -22,6 +22,7 @@ export interface TeamLimits {
     maxDurationMs: number;
     planRepairAttempts: number;
 }
+export type ChatLimits = Pick<TeamLimits, 'maxDurationMs' | 'maxModelCalls' | 'maxOutputTokens'>;
 export interface TeamProfile {
     id: string;
     projectId: string;

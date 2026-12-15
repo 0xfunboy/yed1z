@@ -2,7 +2,7 @@ import type { Conversation, Evidence, Run, User } from '../contracts.ts';
 import type { EditorWorkspaces } from '../editor-workspaces.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { chatCanResume, chatResumeNeedsBudget } from '../shared/chat-resume.ts';
-import { projectTeamProfile, runTeamProfile } from '../team-profile.ts';
+import { resumedChatBudget } from './chat-budget.ts';
 import { assert, now } from '../util.ts';
 import { turnAttachments } from '../attachment-scope.ts';
 import { validateDiffAttachment } from '../turn-evidence.ts';
@@ -11,25 +11,6 @@ import { assertRunAuthority } from './authority.ts';
 export interface ResumeOptions {
     permissions?: Record<string,unknown>;
     editorProof?: Record<string,unknown>;
-}
-
-/** An explicit continuation uses the unspent allowance first. Old chats may
- * have captured a 128-call ceiling below the effective team limit. Never reset
- * metered totals, bill a retry implicitly or grant more than a fresh request. */
-function resumeBudget(app:Orchestrator, run:Run) {
-    const b=run.budget;
-    const captured=runTeamProfile(app.store,run).limits;
-    const current=projectTeamProfile(app.store.require('project',run.projectId)).limits;
-    const calls=Math.min(current.maxModelCalls,captured.maxModelCalls);
-    const tokens=Math.min(current.maxOutputTokens,captured.maxOutputTokens);
-    const renew=chatResumeNeedsBudget(run);
-    const previous={...b};
-    if (b.callsUsed>=b.maxModelCalls) {
-        b.maxModelCalls=b.callsUsed<calls ? calls : b.callsUsed+calls;
-    } else b.maxModelCalls=Math.min(b.maxModelCalls,b.callsUsed+calls);
-    if (b.maxOutputTokens-b.outputTokensUsed<128) b.maxOutputTokens=b.outputTokensUsed+tokens;
-    else b.maxOutputTokens=Math.min(b.maxOutputTokens,b.outputTokensUsed+tokens);
-    return {previous,renew};
 }
 
 export function recordedTerminal(app:Orchestrator, run:Run) {
@@ -128,7 +109,8 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         delete task.control;
         delete task.endedAt;
     }
-    const {previous,renew}=resumeBudget(app,run);
+    const previous=run.budget, renew=chatResumeNeedsBudget(run);
+    run.budget=resumedChatBudget(run,project.teamProfile);
     run.status='queued';
     run.phase='Ripresa dal punto di interruzione';
     delete run.error;

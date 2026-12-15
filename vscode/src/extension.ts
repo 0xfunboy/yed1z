@@ -463,7 +463,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     const entered=await vscode.window.showInputBox({title:'YED1Z · Chiave personale',password:true,ignoreFocusOut:true,prompt:previous?'Lascia vuoto per conservare la chiave salvata.':'La chiave resta in VS Code SecretStorage.'});
     if(entered===undefined)return;const token=entered||previous;if(!token)return;
     try{
-      const response=await new GatewayClient(endpoint,token).request('GET','/api/bootstrap',undefined,AbortSignal.timeout(15_000));if(!response.ok)throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);await boundedJson(response);
+      const response=await new GatewayClient(endpoint,token).request('GET','/api/bootstrap?threads=index&limit=1',undefined,AbortSignal.timeout(15_000));if(!response.ok)throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);await boundedJson(response);
       this.editorSessions.dispose();this.abortAll();await this.context.secrets.store(keyName(endpoint),token);await this.context.globalState.update('yed1z.endpoint',endpoint);
       await this.context.globalState.update('yed1z.endpoints',[endpoint,...saved.filter(item => item !== endpoint)].slice(0, 25));
       await this.postHost();await this.post({type:'configured'});

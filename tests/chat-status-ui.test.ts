@@ -32,6 +32,7 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows
     }
   }
   const api=new StatusApi();api.native=native;
+  api.state.projects[0]!.chatLimits={maxDurationMs:604800000,maxModelCalls:32768,maxOutputTokens:67108864};
   api.state.conversations.push({...api.state.conversations[0],id:'c2',title:'Progetto <script>QA</script>',messages:[]});
   const ui=await setup(t,api);
   const input=ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
@@ -42,6 +43,8 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows
   assert.equal(input.value,'');
   const dialog=ui.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')!;
   assert.ok(dialog);
+  const limits=dialog.querySelector('.status-chat-limits')!;
+  assert.deepEqual([...limits.querySelectorAll('dd')].map(e=>e.textContent),['7 giorni','32.768','67.108.864']);
   assert.match(dialog.textContent!,/Questa chat · posizione 2/);
   assert.match(dialog.textContent!,/Chat di altri utenti · 3/);
   assert.match(dialog.textContent!,/Chat di altri utenti · 1/);
