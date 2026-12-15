@@ -3,6 +3,49 @@
   // <define:__YED1Z_MANUAL_API__>
   var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations da 1 a 32, maxParallel da 1 a 16 entro il limite della squadra, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "POST /api/conversations/:id/git/state": { description: "Verifica expectedWorkspace e legge il checkout della conversazione. In una sottocartella esclude profili, origini e ricevute della radice.", rc2: false }, "POST /api/conversations/:id/git/profile": { description: "Verifica expectedWorkspace e seleziona profileId nella cartella iniziale.", rc2: false }, "POST /api/conversations/:id/git/sync": { description: "Verifica expectedWorkspace e applica le azioni di sincronizzazione descritte sotto, solo nella cartella iniziale.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
+  // web/workbench/loading.ts
+  var ServerPreparation = class {
+    indicator;
+    active;
+    constructor(doc) {
+      this.indicator = doc.createElement("div");
+      this.indicator.id = "workbench-loading";
+      this.indicator.className = "boot workbench-loading";
+      this.indicator.setAttribute("role", "status");
+      this.indicator.hidden = true;
+    }
+    get ready() {
+      return this.active?.ready;
+    }
+    reset() {
+      this.active?.end();
+      this.active = void 0;
+      this.indicator.hidden = true;
+      this.indicator.textContent = "";
+    }
+    start(server, key, label2, startup, load) {
+      if (this.active?.key === key) return;
+      const show = !startup && (this.active?.server !== server || !this.indicator.hidden);
+      this.reset();
+      this.indicator.textContent = label2;
+      this.indicator.hidden = !show;
+      let resolve;
+      const promise = new Promise((done) => {
+        resolve = done;
+      });
+      const end = () => {
+        clearTimeout(timer);
+        if (this.active?.ready === promise) this.indicator.hidden = true;
+        resolve();
+      };
+      const timer = setTimeout(end, 6e3);
+      this.active = { server, key, ready: promise, end };
+      void Promise.resolve().then(() => {
+        if (this.active?.ready === promise) return Promise.allSettled(load());
+      }).then(end, end);
+    }
+  };
+
   // src/shared/turn-limits.ts
   var DEFAULT_REVIEW_CYCLES = 12;
   var MAX_REVIEW_CYCLES = 32;
@@ -4789,6 +4832,52 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderWebMarkdown(document2, text) {
     return renderBlocks(document2, text, { web: true });
   }
+  var streamingBlocks = /* @__PURE__ */ new WeakMap();
+  var singleBlock = /* @__PURE__ */ new Set(["paragraph", "heading", "blockquote", "list", "code", "table", "hr"]);
+  function updateStreamingMarkdown(body, text) {
+    const document2 = body.ownerDocument;
+    const content2 = document2.createDocumentFragment();
+    const previous = streamingBlocks.get(body);
+    let current = body.firstChild;
+    let blocks2;
+    try {
+      const parsed = w.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
+      const visible = parsed.filter((token) => token.type !== "space" && token.type !== "def");
+      let skip = 0;
+      if (!Object.keys(parsed.links).length && visible.every((token) => singleBlock.has(token.type))) {
+        blocks2 = visible.map(({ type, raw }) => ({ type, raw }));
+        if (previous && previous.length === body.childNodes.length) {
+          while (current && skip < blocks2.length && previous[skip]?.type === blocks2[skip].type && previous[skip].raw === blocks2[skip].raw) {
+            current = current.nextSibling;
+            skip++;
+          }
+        }
+      }
+      appendTokens(document2, content2, visible.slice(skip), { web: false });
+      if (!skip && !content2.childElementCount) return false;
+    } catch (error) {
+      if (error instanceof RangeError) return false;
+      throw error;
+    }
+    while (current && content2.firstChild?.isEqualNode(current)) {
+      current = current.nextSibling;
+      content2.firstChild.remove();
+    }
+    for (let node = current; node; node = node.nextSibling) {
+      if (node.nodeType !== 1) continue;
+      const element = node;
+      if (element.classList.contains("message-table-scroll") || element.querySelector(".message-table-scroll")) return false;
+    }
+    if (blocks2) streamingBlocks.set(body, blocks2);
+    else streamingBlocks.delete(body);
+    while (current) {
+      const next = current.nextSibling;
+      current.remove();
+      current = next;
+    }
+    if (content2.firstChild) body.append(content2);
+    return true;
+  }
   function renderBlocks(document2, text, mode) {
     const fragment = document2.createDocumentFragment();
     try {
@@ -7922,6 +8011,38 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       render(found);
     } while (found.nextCursor);
   }
+  var RepositoryScan = class {
+    done;
+    server;
+    root;
+    latest;
+    finishedAt;
+    publish;
+    constructor(api, server, root, current, changed) {
+      this.server = server;
+      this.root = root;
+      const endpoint2 = `/api/workbench/servers/${encodeURIComponent(server.id)}/repositories`;
+      this.done = collectRepositories((cursor) => {
+        const params = new URLSearchParams();
+        if (root && root !== server.rootPath) params.set("root", root);
+        if (cursor) params.set("cursor", cursor);
+        return api.request("GET", endpoint2 + (params.size ? "?" + params : ""));
+      }, current, (page) => {
+        this.latest = page;
+        this.publish?.(page);
+      }, changed).finally(() => {
+        this.finishedAt = Date.now();
+        this.publish = void 0;
+      });
+    }
+    matches(host, root) {
+      return host.id === this.server.id && host.version === this.server.version && root === this.root && (!this.finishedAt || Date.now() - this.finishedAt < 6e4);
+    }
+    display(publish) {
+      if (!this.finishedAt) this.publish = publish;
+      if (this.latest) publish(this.latest);
+    }
+  };
 
   // web/ui/workspace-heading.ts
   function workspaceHeading(doc, icon, title, actions) {
@@ -8070,8 +8191,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const empty = t("Nessun repository trovato nella cartella selezionata.", "No repositories found in the selected folder.");
     const unavailable = t("Git locale non disponibile. Riapri la chat su Questo PC.", "Local Git unavailable. Reopen this chat on this computer.");
     const partial = t("Alcune cartelle sono cambiate o non sono leggibili.", "Some folders changed or could not be read.");
+    let active = true, updatedAt = 0;
     async function load() {
-      if (reload.disabled) return;
+      if (reload.disabled || !active) return;
       refresh.disabled = reload.disabled = true;
       feedback.textContent = "";
       result2 = void 0;
@@ -8084,7 +8206,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const page = await api.desktopRepositories?.(target, cursor);
           if (!page || page.rootPath !== target.path) throw new Error(unavailable);
           return page;
-        }, () => tree.isConnected || status.isConnected, (snapshot) => {
+        }, () => active, (snapshot) => {
           result2 = snapshot;
           if (previousCount === result2.entries.length && previousCount && result2.nextCursor) return;
           previousCount = result2.entries.length;
@@ -8093,7 +8215,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (repo) select(repo);
           else if (!result2.nextCursor) details.replaceChildren(note(empty));
         }, unavailable);
+        updatedAt = Date.now();
       } catch (error) {
+        if (!active) return;
         const message = error instanceof Error ? error.message : unavailable;
         tree.querySelectorAll(".wb-help").forEach((node) => node.remove());
         tree.append(el("p", "wb-error", message));
@@ -8105,8 +8229,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     filter.addEventListener("input", list);
     refresh.addEventListener("click", load);
     reload.addEventListener("click", load);
-    void load();
-    return { target, status, toolbar, tree, load };
+    const ready = load();
+    return {
+      target,
+      status,
+      toolbar,
+      tree,
+      load,
+      ready,
+      refreshIfStale() {
+        if (Date.now() - updatedAt >= 6e4) void load();
+      },
+      dispose() {
+        active = false;
+      }
+    };
   }
 
   // web/workspace-git.ts
@@ -8484,10 +8621,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderExecution();
     info.append(repositoryHeading(), message(t("Lettura del workspace\u2026", "Reading workspace\u2026")));
-    void load().catch((error) => {
+    const ready = load().catch((error) => {
       feedback.textContent = error instanceof Error ? error.message : t("Workspace non disponibile.", "Workspace unavailable.");
     });
-    return panel;
+    return Object.assign(panel, { ready });
   }
 
   // src/shared/git-identity.ts
@@ -8863,8 +9000,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     );
     more.hidden = true;
     root.append(heading, cards, more, status);
-    void load(false);
-    return root;
+    return Object.assign(root, { ready: load(false) });
   }
 
   // src/shared/conversation-title.ts
@@ -9859,6 +9995,198 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return typeof value === "string" && value.length > 0 && value.length <= 120 && value === value.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value) && !value.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value);
   }
 
+  // web/workbench/folder-view.ts
+  function folderView(host, options) {
+    const { t, navigate } = options;
+    const doc = host.ownerDocument;
+    const element = (tag, name) => {
+      const node = doc.createElement(tag);
+      node.className = name;
+      return node;
+    };
+    const button = (label2, icon, action) => {
+      const node = element("button", icon ? "wb-button wb-icon-button" : "wb-button");
+      node.type = "button";
+      node.title = label2;
+      node.setAttribute("aria-label", label2);
+      if (icon) node.append(createIcon(doc, icon));
+      else node.textContent = label2;
+      node.addEventListener("click", action);
+      return node;
+    };
+    const header = element("div", "wb-folder-header");
+    const crumbs = element("nav", "wb-folder-breadcrumbs");
+    crumbs.setAttribute("aria-label", t("Percorso della cartella", "Folder path"));
+    const search = element("input", "wb-folder-search");
+    search.type = "search";
+    search.placeholder = t("Cerca per nome\u2026", "Find by name\u2026");
+    search.setAttribute("aria-label", t("Cerca file per nome", "Find files by name"));
+    search.addEventListener("input", () => options.search(search.value));
+    const grid = element("div", "wb-folder-grid");
+    const count2 = element("span", "wb-folder-count");
+    count2.setAttribute("role", "status");
+    let key = "", shown = 0, pendingFocus = false, focusOnReturn = "";
+    const up = () => navigate(key.split("/").slice(0, -1).join("/"));
+    const parent = button(t("Cartella superiore", "Parent folder"), "up", up);
+    const refresh = button(t("Aggiorna cartella", "Refresh folder"), "refresh", options.refresh);
+    header.append(parent, crumbs, count2, refresh, search);
+    const content2 = element("div", "wb-folder-content");
+    content2.tabIndex = -1;
+    content2.append(grid);
+    host.replaceChildren(header, content2);
+    grid.addEventListener("keydown", (event) => {
+      const active = event.target.closest(".wb-folder-tile");
+      if (!active || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Backspace"].includes(event.key)) return;
+      if (event.key === "Backspace" || event.altKey && event.key === "ArrowUp") {
+        if (!parent.disabled) {
+          event.preventDefault();
+          up();
+        }
+        return;
+      }
+      const columns = Math.max(1, doc.defaultView.getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+      const index = Array.prototype.indexOf.call(grid.children, active);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? grid.children.length - 1 : index + (event.key === "ArrowUp" ? -columns : event.key === "ArrowDown" ? columns : event.key === "ArrowLeft" ? -1 : 1);
+      event.preventDefault();
+      grid.children[Math.min(grid.children.length - 1, Math.max(0, next))].focus();
+    });
+    grid.addEventListener("focusin", (event) => {
+      const target = event.target;
+      if (target.tabIndex !== -1) return;
+      const previous = grid.querySelector('[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      target.tabIndex = 0;
+    });
+    const start = (relative, root, query = "") => {
+      pendingFocus = grid.contains(doc.activeElement) || crumbs.contains(doc.activeElement) || parent === doc.activeElement;
+      focusOnReturn = key.split("/").slice(0, -1).join("/") === relative ? key.split("/").at(-1) : "";
+      key = relative;
+      shown = 0;
+      count2.textContent = "";
+      crumbs.replaceChildren();
+      const parts = key ? key.split("/") : [];
+      const rootName = root.split(/[/\\]/u).filter(Boolean).at(-1) ?? (root || t("Cartella", "Folder"));
+      [rootName, ...parts].forEach((name, i) => {
+        const item = button(name, void 0, () => navigate(parts.slice(0, i).join("/")));
+        if (i === 0) item.title = root;
+        if (i === parts.length) item.setAttribute("aria-current", "page");
+        if (i) crumbs.append(createIcon(doc, "chevron"));
+        crumbs.append(item);
+      });
+      crumbs.scrollLeft = crumbs.scrollWidth;
+      parent.disabled = !key;
+      if (search.value !== query) search.value = query;
+      grid.replaceChildren();
+      content2.replaceChildren(grid);
+      content2.scrollTop = 0;
+      content2.setAttribute("aria-busy", "true");
+    };
+    const show = (result2, searchMode = false, more = false) => {
+      const fragment = doc.createDocumentFragment();
+      let returnTarget;
+      for (const entry of result2.entries) {
+        const tile = options.entry(entry);
+        tile.classList.add("wb-folder-tile");
+        tile.dataset.kind = entry.kind;
+        tile.tabIndex = shown++ === 0 ? 0 : -1;
+        if (entry.name === focusOnReturn) returnTarget = tile;
+        if (searchMode) {
+          const relative = entry.path.slice(result2.rootPath.length).replace(/^[/\\]/u, "");
+          const directory = relative.slice(0, -entry.name.length).replace(/[/\\]$/u, "");
+          if (directory) {
+            const label2 = element("small", "wb-folder-location");
+            label2.textContent = directory;
+            tile.append(label2);
+            tile.setAttribute("aria-label", tile.getAttribute("aria-label") + " \xB7 " + directory);
+          }
+        }
+        fragment.append(tile);
+      }
+      grid.append(fragment);
+      content2.querySelector(".wb-help")?.remove();
+      content2.setAttribute("aria-busy", String(more));
+      count2.textContent = shown + " " + (shown === 1 ? t("elemento", "item") : t("elementi", "items"));
+      if (!shown && !more) {
+        const note = element("p", "wb-help");
+        note.id = "wb-explorer-empty";
+        note.textContent = searchMode ? t("Nessun file trovato", "No files found") : t("Cartella vuota.", "Empty folder.");
+        content2.append(note);
+      }
+      if (pendingFocus) {
+        (returnTarget ?? grid.firstElementChild ?? content2).focus();
+        pendingFocus = false;
+      }
+    };
+    const message = (text, retry) => {
+      content2.querySelector(".wb-error")?.remove();
+      const note = element("p", retry ? "wb-error" : "wb-help");
+      note.textContent = text;
+      if (retry) {
+        note.setAttribute("role", "alert");
+        note.append(button(t("Riprova", "Retry"), void 0, retry));
+        content2.setAttribute("aria-busy", "false");
+      }
+      if (retry) content2.prepend(note);
+      else content2.append(note);
+    };
+    return { start, show, search, message, content: content2 };
+  }
+
+  // web/workbench/folder-pages.ts
+  var FolderPages = class {
+    folders = /* @__PURE__ */ new Map();
+    invalidPage;
+    constructor(invalidPage) {
+      this.invalidPage = invalidPage;
+    }
+    clear() {
+      this.folders.clear();
+    }
+    async load(key, read, current, render, ready) {
+      let folder = this.folders.get(key);
+      if (!folder) {
+        folder = { cursors: /* @__PURE__ */ new Set() };
+        this.folders.set(key, folder);
+      }
+      const active = folder;
+      let last, shown = 0;
+      const valid = () => current() && this.folders.get(key) === active;
+      const yieldToInput = () => new Promise((resolve) => setTimeout(resolve, 0));
+      while (valid()) {
+        if (!active.page || active.page === last) {
+          const previous = active.page, cursor = previous?.nextCursor;
+          active.pending ??= read(key, cursor).then((page) => {
+            if (previous && (page.rootPath !== previous.rootPath || page.path !== previous.path || page.serverId !== previous.serverId) || page.nextCursor && active.cursors.has(page.nextCursor)) {
+              throw new Error(this.invalidPage());
+            }
+            if (page.nextCursor) active.cursors.add(page.nextCursor);
+            active.page = previous ? { ...page, entries: previous.entries.concat(page.entries) } : page;
+            return active.page;
+          }).finally(() => {
+            active.pending = void 0;
+          });
+          await active.pending;
+        }
+        if (!valid()) return;
+        last = active.page;
+        if (render) {
+          do {
+            const end = Math.min(shown + 96, last.entries.length);
+            render({ ...last, entries: last.entries.slice(shown, end) }, shown > 0, end < last.entries.length || !!last.nextCursor);
+            shown = end;
+            if (end < last.entries.length) {
+              await yieldToInput();
+              if (!valid()) return;
+            }
+          } while (shown < last.entries.length);
+        }
+        ready?.();
+        if (!last.nextCursor) return;
+        await yieldToInput();
+      }
+    }
+  };
+
   // web/workbench/terminal-emulator.ts
   var DEFAULT_STYLE = {
     fg: "",
@@ -10488,6 +10816,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let activeCanOpen = false;
     let activeServerPath;
     let listRevision = 0;
+    let listing;
     let selectionRevision = 0;
     let openingRevision;
     let sidebarContainer;
@@ -11052,9 +11381,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         scheduleRender();
       }
     }
-    async function refreshList() {
+    function refreshList(prepare = false) {
+      if (listing?.revision === listRevision) {
+        listing.prepare ||= prepare;
+        return listing.done;
+      }
+      const task = { revision: ++listRevision, prepare, done: Promise.resolve() };
+      listing = task;
+      task.done = readList(task).finally(() => {
+        if (listing === task) listing = void 0;
+      });
+      return task.done;
+    }
+    async function readList(task) {
       if (!activeCanOpen || !activeServer || !activeServerPath || openingRevision === selectionRevision) return;
-      const request = ++listRevision;
+      const request = task.revision;
       try {
         const result2 = activeDesktop ? await api.desktopPty(activeDesktop, { action: "list" }) : await api.request("GET", "/api/workbench/terminals");
         if (disposed || request !== listRevision) return;
@@ -11067,13 +11408,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (!existing) sessions.set(item.id, liveSession(item));
           else if (existing.session.status !== "closed") existing.session = item;
         }
-        if (!activeEntry()) {
+        if (!activeEntry() || task.prepare && activeEntry()?.session.status === "closed") {
           const match = result2.sessions.findLast((item) => item.status === "running" && item.serverId === activeServer?.id && item.cwd === activeServerPath);
           bind(match?.id ?? "");
         }
         viewError = "";
         scheduleRender();
         if (activeId) await syncSnapshot(activeId);
+        else if (task.prepare) await openSession(activeServer.id, activeServerPath, void 0, void 0, true);
       } catch (reason) {
         if (disposed || request !== listRevision) return;
         viewError = reason instanceof Error ? reason.message : String(reason);
@@ -11081,11 +11423,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         scheduleRender();
       }
     }
-    async function openSession(serverId, path = activeServerPath, _serverLabel, relativePath) {
+    async function openSession(serverId, path = activeServerPath, _serverLabel, relativePath, prepare = false) {
       if (!path || !inContext(serverId, path) || openingRevision === selectionRevision) return;
       sessionsMenu.open = false;
       viewError = "";
-      openTerminalView();
+      if (!prepare) openTerminalView();
       if (!inContext(serverId, path)) return;
       ++listRevision;
       bind("");
@@ -11094,7 +11436,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       openingRevision = selection;
       const { cols, rows } = measureGrid();
       try {
-        const created = activeDesktop ? await api.desktopPty(activeDesktop, { action: "open", relativePath, cols, rows }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, { path, cols, rows });
+        const reuse = prepare ? { reuse: true } : {};
+        const created = activeDesktop ? await api.desktopPty(activeDesktop, { action: "open", relativePath, cols, rows, ...reuse }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(serverId)}/terminals`, { path, cols, rows, ...reuse });
         if (disposed || selection !== selectionRevision) return;
         const expected = activeDesktop && relativePath && relativePath !== "." ? [path.replace(/[\\/]$/, ""), ...relativePath.split("/")].join(/^[A-Za-z]:\\/.test(path) ? "\\" : "/") : path;
         if (created.serverId !== serverId || created.cwd !== expected || !inContext(serverId, created.cwd)) {
@@ -11104,7 +11447,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         bind(created.id);
         scheduleRender();
         await syncSnapshot(created.id);
-        if (visible && activeId === created.id) ime.focus({ preventScroll: true });
+        if (visible && activeId === created.id) {
+          scheduleResize();
+          if (!prepare) ime.focus({ preventScroll: true });
+        }
       } catch (reason) {
         if (disposed || selection !== selectionRevision) return;
         viewError = reason instanceof Error ? reason.message : String(reason);
@@ -11209,6 +11555,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!activeDesktop) handleEvent(event);
       },
       syncVisible(isVisible, server, canOpen = false, activePath) {
+        const wasVisible = visible, previous = selectionRevision;
         if (visible && !isVisible) {
           ++selectionRevision;
           ++listRevision;
@@ -11218,14 +11565,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         visible = isVisible;
         setContext(server, canOpen, activePath);
-        if (visible && activeCanOpen) {
+        if (visible && activeCanOpen && (!wasVisible || previous !== selectionRevision)) {
           if (activeEntry()) void syncSnapshot(activeId);
           else void refreshList();
           scheduleResize();
         }
-        scheduleRender();
+        if (visible || wasVisible || sidebarContainer?.isConnected) scheduleRender();
       },
       refreshList,
+      prepare: () => refreshList(true),
       resetUser() {
         ++listRevision;
         sessions.clear();
@@ -11303,18 +11651,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let resumeExplorerSearch;
     let directory;
     const expandedFolders = /* @__PURE__ */ new Set();
-    const treePages = /* @__PURE__ */ new Map();
+    const treePages = new FolderPages(() => t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
+    let folderKey = "", folderScope = "";
     let currentFile, currentConversationId;
     const fileDialogs = /* @__PURE__ */ new Set();
     const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
     const files = /* @__PURE__ */ new Map();
     const tabs = q2("#wb-document-tabs"), editor = q2("#wb-file-editor");
     const explorerView = el("section", void 0, "wb-explorer-page");
-    const empty = el("div", void 0, "wb-activity-empty");
-    empty.id = "wb-explorer-empty";
-    const emptyHint = el("p");
-    empty.append(svg("explorer"), emptyHint);
-    explorerView.append(empty);
+    const folders = el("section", void 0, "wb-folder-view");
+    explorerView.append(folders);
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
     let contextMenuState;
     const closeSidebarContext = () => {
@@ -11852,6 +12198,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ++paneRevision;
       resumeExplorerSearch = void 0;
       closeSidebarContext();
+      if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
       if (shell.dataset.wbActivity !== layout.activity) q2(".sidebar-content").scrollTop = 0;
       shell.dataset.wbActivity = layout.activity;
       for (const node of root.querySelectorAll("button[data-activity]")) {
@@ -11863,7 +12210,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       q2("#wb-conversations").hidden = !isNavigation;
       panel.hidden = isNavigation;
       panel.replaceChildren();
-      if (isNavigation || !shell.classList.contains("sidebar-open")) return;
+      if (isNavigation || !shell.classList.contains("sidebar-open") && currentView !== "explorer") return;
       if (!data) {
         info(panel, t("Accedi per continuare.", "Sign in to continue."));
         return;
@@ -11874,6 +12221,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if ((layout.activity === "explorer" || layout.activity === "git") && restrictedServerPath(fileServer, serverRoot)) {
         panel.append(restrictedRootNotice());
+        if (layout.activity === "explorer") folders.replaceChildren(restrictedRootNotice());
         return;
       }
       if (layout.activity === "explorer" && fileServer?.canBrowse) {
@@ -11886,7 +12234,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (api.desktopFiles && desktopTerminal?.path === path) {
           panel.append(explorerToolbar(desktopTerminal, path));
           void renderProjectFiles();
-        } else panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
+        } else {
+          panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
+          folders.replaceChildren(editorExplorer(path, () => api.openDesktopRoot(path)));
+        }
         return;
       }
       if (layout.activity === "git" && (fileServer || desktopTerminal || project)) {
@@ -11930,13 +12281,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       panel.append(toolbar);
       void renderProjectFiles();
     }
-    async function renderProjectFiles() {
-      const captured = epoch, revision = paneRevision, request = ++fileRequest, selected = project;
-      resumeExplorerSearch = void 0;
+    function explorerSource() {
+      const selected = project;
       const server = fileServer, desktop = !server && api.desktopFiles ? desktopTerminal : void 0;
       const rootPath = desktop?.path ?? serverRoot, target = desktop ?? server;
-      if (!selected && !target) return;
-      const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
+      if (!data || restrictedServerPath(server, rootPath) || server && !server.canBrowse || !target && (serverMode() || !selected?.targetId || !(projectExecution()?.configured || selected.workspace))) return;
       const base = desktop ? "" : server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected.id)}/files`;
       const readDesktop = async (target2, action, path, cursor) => {
         const result2 = await api.desktopFiles(target2, action, path, cursor);
@@ -11944,15 +12293,45 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           throw new Error(t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
         return result2;
       };
+      const fetchPage = async (key = "", cursor) => {
+        if (desktop) return readDesktop(desktop, "list", key, cursor);
+        const path = server && rootPath ? key ? rootPath.replace(/\/$/, "") + "/" + key : rootPath : key;
+        const result2 = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, view: "explorer", ...cursor ? { cursor } : {} }));
+        if (server && (result2.serverId !== server.id || rootPath && result2.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
+        return rootPath && server ? { ...result2, rootPath } : result2;
+      };
+      return { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage };
+    }
+    function preloadExplorer() {
+      const source = explorerSource();
+      if (!source) return Promise.resolve();
+      return new Promise((ready, reject) => {
+        void treePages.load("", source.fetchPage, () => !disposed, void 0, ready).then(ready, reject);
+      });
+    }
+    async function renderProjectFiles() {
+      const captured = epoch, revision = paneRevision, request = ++fileRequest;
+      resumeExplorerSearch = void 0;
+      const source = explorerSource();
+      if (!source) return;
+      const { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage } = source;
+      const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
+      if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
       const openFile = (entry) => {
         if (!validPane()) return;
+        const report = (reason) => {
+          if (!validPane()) return;
+          error(panel, reason);
+          grid.message(reason instanceof Error ? reason.message : String(reason), () => openFile(entry));
+        };
         if (!desktop) {
-          void openProjectFile(entry);
+          void openProjectFile(entry, report);
           return;
         }
         panel.querySelector(".wb-error")?.remove();
+        const request2 = ++previewRequest;
         void api.desktopFiles(desktop, "open", relativePath(entry.path, desktop.path)).catch((reason) => {
-          if (validPane()) error(panel, reason);
+          if (request2 === previewRequest) report(reason);
         });
       };
       const listing = el("div", void 0, "wb-explorer-list");
@@ -11987,19 +12366,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       }
       listing.append(search, tree);
-      const fetchPage = async (key = "", cursor) => {
-        if (desktop) return readDesktop(desktop, "list", key, cursor);
-        const path = server && rootPath ? key ? rootPath.replace(/\/$/, "") + "/" + key : rootPath : key;
-        const result2 = await api.request("GET", base + (server ? "/tree?" : "?") + new URLSearchParams({ path, view: "explorer", ...cursor ? { cursor } : {} }));
-        if (server && (result2.serverId !== server.id || rootPath && result2.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
-        return rootPath && server ? { ...result2, rootPath } : result2;
-      };
       const actions = (entry) => {
-        const baseRoot = directory?.rootPath ?? rootPath ?? "";
+        const baseRoot2 = directory?.rootPath ?? rootPath ?? "";
         const result2 = [];
         if (target && entry.kind === "directory" && (desktop || canCreateFolder(server))) {
           const refreshBranch = () => {
-            const rel = relativePath(entry.path, baseRoot);
+            const rel = relativePath(entry.path, baseRoot2);
             if (rel) expandedFolders.add(rel);
             directory = void 0;
             treePages.clear();
@@ -12017,7 +12389,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             void copy(entry.path);
           } },
           { icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
-            void copy(relativePath(entry.path, baseRoot) || ".");
+            void copy(relativePath(entry.path, baseRoot2) || ".");
           } }
         );
         if (desktop) {
@@ -12032,7 +12404,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
           });
         } else if (server && canUseTerminal(server)) {
-          const termPath = entry.kind === "directory" ? entry.path : entry.path.split("/").slice(0, -1).join("/") || baseRoot || "/";
+          const termPath = entry.kind === "directory" ? entry.path : entry.path.split("/").slice(0, -1).join("/") || baseRoot2 || "/";
           result2.push({
             icon: "terminal",
             group: "open",
@@ -12049,123 +12421,196 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         return result2;
       };
-      let searchRevision = 0, timer;
-      const loadBranch = async (container, key, page) => {
-        const resultRevision = searchRevision;
-        if (!validPane() || !container.isConnected) return;
-        if (!page) {
-          container.replaceChildren();
-          info(container, t("Lettura cartella\u2026", "Reading folder\u2026"));
-          try {
-            page = treePages.get(key) ?? await fetchPage(key);
-          } catch (reason) {
-            if (validPane() && container.isConnected && resultRevision === searchRevision) {
-              container.replaceChildren();
-              error(container, reason);
-              container.append(button(t("Riprova", "Retry"), () => {
-                void loadBranch(container, key);
-              }));
-            }
-            return;
+      let searchRevision = 0, folderRevision = 0, timer;
+      const refresh = () => {
+        if (!validPane()) return;
+        treePages.clear();
+        void renderProjectFiles();
+      };
+      const grid = folderView(folders, {
+        t,
+        navigate: chooseFolder,
+        refresh,
+        search(value) {
+          search.value = value;
+          search.dispatchEvent(new win.Event("input"));
+        },
+        entry: (entry) => entryButton(entry, openEntry, actions)
+      });
+      const baseRoot = () => directory?.rootPath ?? rootPath ?? projectPath();
+      if (target) grid.content.addEventListener("contextmenu", (event) => {
+        if (!validPane() || event.defaultPrevented || search.value.trim().length >= 2 || event.target.closest("button")) return;
+        event.preventDefault();
+        const root2 = baseRoot();
+        const path = folderKey ? desktop && root2.includes("\\") ? root2.replace(/\\$/u, "") + "\\" + folderKey.replaceAll("/", "\\") : root2.replace(/\/$/u, "") + "/" + folderKey : root2;
+        contextMenu(grid.content, rootActions(target, path, refresh), event.clientX, event.clientY);
+      });
+      const partialMessage = (result2) => !desktop && result2.omitted ? t(
+        "Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.",
+        "Partial listing. Update the server runner to see all names."
+      ) : void 0;
+      function openEntry(entry) {
+        if (!validPane()) return;
+        if (entry.kind === "file") openFile(entry);
+        else chooseFolder(relativePath(entry.path, baseRoot()));
+      }
+      function chooseFolder(key) {
+        if (!validPane()) return;
+        if (currentFile) showFile(void 0);
+        else ++previewRequest;
+        const reset = !!search.value;
+        search.value = "";
+        if (reset) {
+          ++searchRevision;
+          searching = false;
+          resumeExplorerSearch = void 0;
+        }
+        folderKey = key;
+        const parts = key ? key.split("/") : [];
+        for (let i = 1; i <= parts.length; i++) expandedFolders.add(parts.slice(0, i).join("/"));
+        if (reset) void loadBranch(tree, "");
+        else {
+          tree.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          const branch = doc.getElementById("wb-folder-" + encodeURIComponent(key));
+          if (branch && tree.contains(branch)) {
+            branch.previousElementSibling?.setAttribute("aria-expanded", "true");
+            branch.previousElementSibling?.setAttribute("aria-current", "page");
+            branch.hidden = false;
+            if (!branch.childNodes.length) void loadBranch(branch, key);
           }
         }
-        if (!validPane() || !container.isConnected || resultRevision !== searchRevision) return;
-        const result2 = page;
-        treePages.set(key, result2);
-        if (!key) directory = result2;
-        const partialNotice = !desktop && result2.omitted ? t(
-          "Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.",
-          "Partial listing. Update the server runner to see all names."
-        ) : void 0;
-        renderTree(container, result2, (entry) => {
-          if (entry.kind === "file") openFile(entry);
-        }, actions, partialNotice, (entry, row) => {
-          const child = el("div", void 0, "wb-tree-group");
-          child.setAttribute("role", "group");
-          const relative = relativePath(entry.path, result2.rootPath);
-          child.id = "wb-folder-" + encodeURIComponent(relative);
-          row.setAttribute("aria-controls", child.id);
-          const toggle = (open) => {
-            row.setAttribute("aria-expanded", String(open));
-            child.hidden = !open;
-            if (open) {
-              expandedFolders.add(relative);
-              if (!child.childNodes.length) void loadBranch(child, relative);
-            } else expandedFolders.delete(relative);
-          };
-          row.addEventListener("click", () => toggle(child.hidden));
-          row.addEventListener("keydown", (event) => {
-            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-              event.preventDefault();
-              if (event.key === "ArrowRight" && !child.hidden) child.querySelector(".wb-tree-row")?.focus();
-              else if (event.key === "ArrowLeft" && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
-              else toggle(event.key === "ArrowRight");
-            }
+        void loadGrid();
+      }
+      async function loadGrid() {
+        const currentFolder = ++folderRevision;
+        const current = () => validPane() && currentFolder === folderRevision;
+        grid.start(folderKey, baseRoot());
+        try {
+          await treePages.load(folderKey, fetchPage, current, (result2, _2, more) => {
+            grid.show(result2, false, more);
+            const partial = partialMessage(result2);
+            if (!more && partial) grid.message(partial);
           });
-          row.append(svg("chevron"));
-          row.lastElementChild.classList.add("wb-tree-chevron");
-          child.hidden = !expandedFolders.has(relative);
-          row.setAttribute("aria-expanded", String(!child.hidden));
-          row.after(child);
-          if (!child.hidden) void loadBranch(child, relative);
-        });
-        if (result2.nextCursor) {
-          const more = button(t("Carica altri file", "Load more files"), () => {
-            more.disabled = true;
-            void fetchPage(key, result2.nextCursor).then((next) => {
-              if (validPane() && container.isConnected && resultRevision === searchRevision) void loadBranch(container, key, { ...next, entries: [...result2.entries, ...next.entries] });
-            }).catch((reason) => {
-              if (validPane() && container.isConnected && resultRevision === searchRevision) {
-                error(container, reason);
-                more.disabled = false;
-              }
-            });
+        } catch (reason) {
+          if (current()) grid.message(reason instanceof Error ? reason.message : String(reason), refresh);
+        }
+      }
+      const loadBranch = async (container, key) => {
+        const resultRevision = searchRevision;
+        const current = () => validPane() && container.isConnected && resultRevision === searchRevision;
+        if (!current()) return;
+        container.replaceChildren();
+        info(container, t("Lettura cartella\u2026", "Reading folder\u2026"));
+        let shown = 0;
+        try {
+          await treePages.load(key, fetchPage, current, (result2, append2, more) => {
+            if (!key) directory = result2;
+            shown += result2.entries.length;
+            renderTree(
+              container,
+              result2,
+              (entry) => {
+                if (entry.kind === "file") openFile(entry);
+              },
+              actions,
+              !more ? partialMessage(result2) : void 0,
+              (entry, row) => {
+                const child = el("div", void 0, "wb-tree-group");
+                child.setAttribute("role", "group");
+                const relative = relativePath(entry.path, result2.rootPath);
+                child.id = "wb-folder-" + encodeURIComponent(relative);
+                row.setAttribute("aria-controls", child.id);
+                if (relative === folderKey) row.setAttribute("aria-current", "page");
+                const toggle = (open) => {
+                  row.setAttribute("aria-expanded", String(open));
+                  child.hidden = !open;
+                  if (open) chooseFolder(relative);
+                  else {
+                    expandedFolders.delete(relative);
+                    if (folderKey === relative || folderKey.startsWith(relative + "/")) chooseFolder(key);
+                  }
+                };
+                row.addEventListener("click", () => toggle(child.hidden));
+                row.addEventListener("keydown", (event) => {
+                  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    if (event.key === "ArrowRight" && !child.hidden) child.querySelector(".wb-tree-row")?.focus();
+                    else if (event.key === "ArrowLeft" && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
+                    else toggle(event.key === "ArrowRight");
+                  }
+                });
+                row.append(svg("chevron"));
+                row.lastElementChild.classList.add("wb-tree-chevron");
+                child.hidden = !expandedFolders.has(relative);
+                row.setAttribute("aria-expanded", String(!child.hidden));
+                row.after(child);
+                if (!child.hidden) void loadBranch(child, relative);
+              },
+              append2
+            );
           });
-          container.append(more);
+        } catch (reason) {
+          if (current()) {
+            if (!shown) container.replaceChildren();
+            error(container, reason);
+            container.append(button(t("Riprova", "Retry"), refresh));
+          }
         }
       };
+      let searching = false;
       search.addEventListener("input", () => {
         clearTimeout(timer);
         resumeExplorerSearch = void 0;
-        const query = search.value.trim(), searchId = ++searchRevision;
-        if (query.length < 2) {
+        const query = search.value.trim();
+        if (query.length < 2 && !searching) {
+          grid.search.value = search.value;
+          return;
+        }
+        const searchId = ++searchRevision;
+        searching = query.length >= 2;
+        ++folderRevision;
+        if (!searching) {
           void loadBranch(tree, "");
+          void loadGrid();
+          grid.search.value = search.value;
           return;
         }
         tree.replaceChildren();
         info(tree, t("Ricerca dei file\u2026", "Searching files\u2026"));
+        grid.start("", baseRoot(), search.value);
         const current = () => validPane() && searchId === searchRevision;
         const searchFiles = async () => {
           if (!current()) return;
           try {
             const result2 = desktop ? await readDesktop(desktop, "find", query) : await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...server && rootPath ? { path: rootPath } : {} }));
             if (!current()) return;
-            renderTree(tree, { ...result2, path: result2.rootPath, omitted: 0 }, (entry) => {
-              if (entry.kind === "file") openFile(entry);
-              else {
-                const segments = relativePath(entry.path, result2.rootPath).split("/");
-                for (let count2 = 1; count2 <= segments.length; count2++) expandedFolders.add(segments.slice(0, count2).join("/"));
-                search.value = "";
-                search.dispatchEvent(new win.Event("input"));
-              }
-            }, actions);
+            const results = { ...result2, path: result2.rootPath, omitted: 0, nextCursor: void 0 };
+            renderTree(tree, results, openEntry, actions);
+            grid.show(results, true);
             for (const row of tree.querySelectorAll(".wb-tree-row")) {
               const path = relativePath(row.dataset.path ?? "", result2.rootPath);
               const parent = path.split("/").slice(0, -1).join("/");
               if (parent) row.append(el("small", parent, "wb-search-parent"));
             }
             if (!result2.entries.length) tree.replaceChildren(el("p", t("Nessun file trovato", "No files found"), "wb-help"));
-            if ("truncated" in result2 && result2.truncated) info(tree, t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name."));
+            if ("truncated" in result2 && result2.truncated) {
+              const partial = t("Ricerca parziale. Prova con un nome pi\xF9 preciso.", "Partial search. Try a more specific name.");
+              info(tree, partial);
+              grid.message(partial);
+            }
           } catch (reason) {
             if (current()) {
               tree.replaceChildren();
               error(tree, reason);
+              grid.message(reason instanceof Error ? reason.message : String(reason), () => {
+                void searchFiles();
+              });
             }
           }
         };
         timer = setTimeout(() => {
           if (!current()) return;
-          if (shell.classList.contains("sidebar-open")) void searchFiles();
+          if (shell.classList.contains("sidebar-open") || currentView === "explorer") void searchFiles();
           else resumeExplorerSearch = () => {
             void searchFiles();
           };
@@ -12182,10 +12627,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!validPane() || !modal.isConnected) return;
             files.delete(entry.path);
             if (currentFile === entry.path || currentFile?.startsWith(entry.path + "/")) showFile(void 0);
-            treePages.clear();
-            search.value = "";
-            ++searchRevision;
-            void loadBranch(tree, "");
+            if (folderKey === relative || folderKey.startsWith(relative + "/")) folderKey = relative.split("/").slice(0, -1).join("/");
+            refresh();
             body.replaceChildren(
               el("p", t("Spostato nel cestino", "Moved to trash")),
               el("code", result2.trashPath),
@@ -12214,7 +12657,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (validPane() && modal.isConnected) error(body, reason);
         }
       }
-      await loadBranch(tree, "");
+      await Promise.all([loadBranch(tree, ""), loadGrid()]);
+    }
+    let preparationKey = "";
+    let terminalPreparation;
+    let repositoryScan;
+    function scanRepositories(host, publish, force = false) {
+      const root2 = host.id === fileServer?.id ? serverRoot : host.defaultPath;
+      if (force || !repositoryScan?.matches(host, root2)) {
+        const scan = new RepositoryScan(
+          api,
+          host,
+          root2,
+          () => repositoryScan === scan,
+          t("Server cambiato. Aggiorna i repository.", "Server changed. Refresh repositories.")
+        );
+        repositoryScan = scan;
+        void scan.done.catch(() => {
+          if (repositoryScan === scan) repositoryScan = void 0;
+        });
+      }
+      if (publish) repositoryScan.display(publish);
+      return repositoryScan.done;
     }
     async function renderRepositories() {
       const captured = epoch, revision = paneRevision, selectedProject = project;
@@ -12239,7 +12703,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       filter.setAttribute("aria-label", t("Cerca repository", "Find repositories"));
       const toolbar = el("div", void 0, "wb-panel-toolbar wb-repository-toolbar");
       const refresh = iconButton(t("Aggiorna repository", "Refresh repositories"), () => {
-        void load();
+        void load(true);
       }, "refresh");
       refresh.disabled = true;
       toolbar.append(select, filter, refresh);
@@ -12297,7 +12761,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           "Some folders changed or could not be read. Check the runner version as well."
         ));
       };
-      async function load() {
+      async function load(force = false) {
         const id = select.value, request = ++sequence2, host = list?.servers.find((s) => s.id === id);
         found = void 0;
         tree.replaceChildren();
@@ -12305,17 +12769,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!host) return;
         info(tree, t("Cerco i repository sul server\u2026", "Finding repositories on the server\u2026"));
         try {
-          const root2 = id === fileServer?.id ? serverRoot : host.defaultPath;
-          const endpoint2 = `/api/workbench/servers/${encodeURIComponent(id)}/repositories`;
-          await collectRepositories((cursor) => {
-            const params = new URLSearchParams();
-            if (root2 && root2 !== host.rootPath) params.set("root", root2);
-            if (cursor) params.set("cursor", cursor);
-            return api.request("GET", endpoint2 + (params.size ? "?" + params : ""));
-          }, () => current() && request === sequence2, (result2) => {
+          await scanRepositories(host, (result2) => {
+            if (!current() || request !== sequence2) return;
             found = result2;
             render();
-          }, t("Server cambiato. Aggiorna i repository.", "Server changed. Refresh repositories."));
+          }, force);
         } catch (reason) {
           if (current() && request === sequence2) {
             tree.replaceChildren();
@@ -12326,7 +12784,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
       try {
-        list = await getServers();
+        list = serverMode() && fileServer ? { servers: [fileServer], canManage: fileServer.canManage, sshSource: "coordinator" } : await getServers();
         if (!current()) return;
         const servers = list.servers.filter((server) => server.canBrowse && !restrictedServerPath(server, server.id === fileServer?.id ? serverRoot : void 0) && (!serverMode() || server.id === fileServer?.id));
         const directory2 = serverNames({ registeredServers: list.servers }, doc.documentElement.lang);
@@ -12353,36 +12811,47 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (current()) error(tree, reason);
       }
     }
-    function renderTree(parent, result2, open, actions, partialNotice, directoryRow) {
-      parent.replaceChildren();
+    function entryButton(entry, open, actions) {
+      const folder = entry.kind === "directory", restriction = entry.restriction;
+      const row = button(entry.name, () => {
+        if (!restriction) open(entry);
+      }, folder ? "folder" : "file");
+      row.dataset.path = entry.path;
+      let description = folder ? t("cartella", "folder") : "file";
+      if (restriction) {
+        const marker = svg(restriction === "protected" ? "lock" : restriction === "symlink" ? "link" : "info");
+        marker.classList.add("wb-tree-restriction");
+        row.append(marker);
+        row.setAttribute("aria-disabled", "true");
+        description = restriction === "symlink" ? t("collegamento simbolico", "symbolic link") : restriction === "special" ? t("file speciale", "special file") : folder ? t("cartella protetta", "protected folder") : t("file protetto", "protected file");
+        description += t(" \xB7 solo copia percorso", " \xB7 copy path only");
+      }
+      row.title = restriction ? entry.path + "\n" + description : entry.path;
+      row.setAttribute("aria-label", entry.name + " \xB7 " + description);
+      const context = (x2, y2) => {
+        const items = actions(entry);
+        contextMenu(row, restriction ? items.filter((item) => item.group === "copy") : items, x2, y2);
+      };
+      row.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        context(event.clientX, event.clientY);
+      });
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
+          event.preventDefault();
+          context();
+        }
+      });
+      return row;
+    }
+    function renderTree(parent, result2, open, actions, partialNotice, directoryRow, append2 = false) {
+      if (!append2) parent.replaceChildren();
       for (const entry of result2.entries) {
         const folder = entry.kind === "directory", restriction = entry.restriction;
-        const row = button(entry.name, () => {
-          if (!restriction) open(entry);
-        }, folder ? "folder" : "file");
+        const row = entryButton(entry, open, actions);
         row.classList.add("wb-tree-row");
-        row.dataset.path = entry.path;
         row.setAttribute("role", "treeitem");
         row.tabIndex = parent.children.length ? -1 : 0;
-        let description = folder ? t("cartella", "folder") : "file";
-        if (restriction) {
-          const marker = svg(restriction === "protected" ? "lock" : restriction === "symlink" ? "link" : "info");
-          marker.classList.add("wb-tree-restriction");
-          row.append(marker);
-          row.setAttribute("aria-disabled", "true");
-          description = restriction === "symlink" ? t("collegamento simbolico", "symbolic link") : restriction === "special" ? t("file speciale", "special file") : folder ? t("cartella protetta", "protected folder") : t("file protetto", "protected file");
-          description += t(" \xB7 solo copia percorso", " \xB7 copy path only");
-        }
-        row.title = restriction ? entry.path + "\n" + description : entry.path;
-        row.setAttribute("aria-label", entry.name + " \xB7 " + description);
-        const context = (x2, y2) => {
-          const items = actions(entry);
-          contextMenu(row, restriction ? items.filter((item) => item.group === "copy") : items, x2, y2);
-        };
-        row.addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          context(event.clientX, event.clientY);
-        });
         row.addEventListener("keydown", (event) => {
           const tree = parent.closest('[role="tree"]') ?? parent;
           const rows = [...tree.querySelectorAll(".wb-tree-row")].filter((item) => !item.closest("[hidden]")), at2 = rows.indexOf(row);
@@ -12401,10 +12870,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             event.preventDefault();
             open(entry);
           }
-          if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
-            event.preventDefault();
-            context();
-          }
         });
         parent.append(row);
         if (directoryRow && folder && !restriction) directoryRow(entry, row);
@@ -12412,7 +12877,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (partialNotice) info(parent, partialNotice);
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
-    async function openProjectFile(entry) {
+    async function openProjectFile(entry, report) {
       const selected = project, server = fileServer;
       if (!selected && !server) return;
       const captured = epoch, revision = paneRevision, request = ++previewRequest;
@@ -12437,7 +12902,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         showFile(entry.path);
         if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
       } catch (reason) {
-        if (current()) error(panel, reason);
+        if (current()) report(reason);
       }
     }
     function showFile(path) {
@@ -12446,7 +12911,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const conversation = q2(".conversation");
       conversation.dataset.document = path ? "file" : "chat";
       updatePreview();
-      empty.hidden = !!path;
+      folders.hidden = !!path;
       tabs.replaceChildren();
       tabs.hidden = !files.size;
       editor.replaceChildren();
@@ -13532,6 +13997,43 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         toggleSidebar();
       }
     };
+    function clearContext(preserve = false) {
+      ++epoch;
+      ++paneRevision;
+      if (!preserve) {
+        repositoryScan = void 0;
+        preparationKey = "";
+        terminalPreparation = void 0;
+        terminal.resetUser();
+        treePages.clear();
+      }
+      resumeExplorerSearch = void 0;
+      contextMenuState?.close();
+      clearServerList();
+      for (const modal of dialogs) {
+        if (typeof modal.close === "function") modal.close();
+        modal.remove();
+      }
+      dialogs.clear();
+      data = void 0;
+      project = void 0;
+      fileServer = void 0;
+      serverRoot = void 0;
+      selectedDesktopRoot = void 0;
+      desktopTerminal = void 0;
+      desktopGit = void 0;
+      directory = void 0;
+      expandedFolders.clear();
+      folderKey = folderScope = "";
+      folders.replaceChildren();
+      files.clear();
+      identity = "";
+      currentConversationId = void 0;
+      q2("#wb-profile-menu")?.remove();
+      panel.replaceChildren();
+      showFile(void 0);
+      renderStatus();
+    }
     root.addEventListener("keydown", keyboard);
     applyLayout();
     renderChrome();
@@ -13540,6 +14042,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       showServerRegistry,
       terminalView: terminal.element,
       explorerView,
+      preloadExplorer,
+      get preparationKey() {
+        return preparationKey;
+      },
+      async prepareServer() {
+        if (!preparationKey || disposed || restrictedServerPath(fileServer, serverRoot)) return;
+        await Promise.allSettled([
+          preloadExplorer(),
+          fileServer?.canBrowse ? scanRepositories(fileServer) : desktopGit?.ready,
+          terminalPreparation ??= terminal.prepare()
+        ]);
+      },
       resetLayout() {
         Object.assign(layout, { sidebar: 260, inspector: 300 });
         applyLayout();
@@ -13568,14 +14082,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
         }
         const grants = selectedServer && next.projects.filter((item) => item.targetId).map((item) => [item.id, item.targetId, item.workspace, item.membershipRevision]);
-        const nextIdentity = JSON.stringify([grants, desktopRoot, nativeTarget, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, selectedServer?.rootAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const nextIdentity = JSON.stringify([grants, desktopRoot, nativeTarget, selectedServer?.id, selectedServer?.version, selectedServer?.canBrowse, selectedServer?.canBind, selectedServer?.rootAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer, rootPath) ? JSON.stringify([next.user.id, next.user.role, grants, selectedServer.id, selectedServer.targetId, selectedServer.version, selectedServer.canBind, selectedServer.rootAccess, rootPath]) : "";
         if (identity && identity !== nextIdentity) {
-          this.clear();
+          clearContext(!!nextScope && folderScope === nextScope);
         }
+        folderScope = nextScope;
         if (identity !== nextIdentity) desktopTerminal = nativeTarget;
         const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
         if (!changed && desktopGit && currentView !== view && view === "workspace" && (desktopGit.target.conversationId ?? "") === (conversationId ?? ""))
-          void desktopGit.load();
+          desktopGit.refreshIfStale();
+        preparationKey = next.workbenchFeatures?.serverConversations ? nextScope || (nativeTarget ? JSON.stringify([next.user.role, nativeTarget]) : "") : "";
         identity = nextIdentity;
         desktopGit = nextDesktopGit;
         const previousView = currentView;
@@ -13596,7 +14113,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== void 0 && layout.activity !== area;
         if (view === "explorer") {
           if (tabs.parentNode !== explorerView) explorerView.prepend(tabs, editor);
-          emptyHint.textContent = t("Scegli un file dalla barra laterale.", "Choose a file in the sidebar.");
+          folders.setAttribute("aria-label", activityLabel("explorer"));
         } else if (tabs.parentNode === explorerView) q2(".conversation").prepend(tabs, editor);
         if (areaChanged) layout.activity = area;
         if (previousView !== currentView || currentConversationId !== conversationId) {
@@ -13616,33 +14133,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       },
       clear() {
-        ++epoch;
-        ++paneRevision;
-        resumeExplorerSearch = void 0;
-        contextMenuState?.close();
-        clearServerList();
-        for (const modal of dialogs) {
-          if (typeof modal.close === "function") modal.close();
-          modal.remove();
-        }
-        dialogs.clear();
-        data = void 0;
-        project = void 0;
-        fileServer = void 0;
-        serverRoot = void 0;
-        selectedDesktopRoot = void 0;
-        desktopTerminal = void 0;
-        desktopGit = void 0;
-        directory = void 0;
-        treePages.clear();
-        expandedFolders.clear();
-        files.clear();
-        identity = "";
-        currentConversationId = void 0;
-        q2("#wb-profile-menu")?.remove();
-        panel.replaceChildren();
-        showFile(void 0);
-        renderStatus();
+        clearContext();
       },
       dispose() {
         this.clear();
@@ -13674,7 +14165,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const list = rootActions(fileServer, path, () => {
           directory = void 0;
           treePages.clear();
-          if (layout.activity === "explorer" && shell.classList.contains("sidebar-open")) void renderProjectFiles();
+          if (layout.activity === "explorer" && (currentView === "explorer" || shell.classList.contains("sidebar-open"))) void renderProjectFiles();
         });
         list.push({ icon: "explorer", group: "open", label: t("Esplora file", "Explore files"), action: () => activate("explorer") });
         contextMenu(anchor, list, x2, y2);
@@ -14275,21 +14766,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function updateStreamingAnswer(article2, message) {
     if (!article2.hasAttribute("data-turn-pending") || message.routingNotice || message.attachmentIds?.length || message.text.includes("![") || message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL) return false;
     const body = article2.querySelector(":scope > .message-body");
-    if (!body || body.querySelector(".message-table-scroll")) return false;
-    const content2 = renderMarkdown(article2.ownerDocument, message.text);
-    if (!content2.childElementCount || content2.querySelector(".message-table-scroll")) return false;
-    let current = body.firstChild;
-    while (current && content2.firstChild?.isEqualNode(current)) {
-      current = current.nextSibling;
-      content2.firstChild.remove();
-    }
-    while (current) {
-      const next = current.nextSibling;
-      current.remove();
-      current = next;
-    }
-    if (content2.firstChild) body.append(content2);
-    return true;
+    return !!body && updateStreamingMarkdown(body, message.text);
   }
   function incompleteGeneration(code) {
     return code === "MODEL_IDLE_TIMEOUT" || code === "MODEL_STREAM_INCOMPLETE" || code === "OUTPUT_LIMIT";
@@ -16373,6 +16850,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     updateShellLanguage;
     root;
     boot;
+    preparation;
     interface;
     api;
     document;
@@ -16533,7 +17011,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
       for (const select of this.interface.querySelectorAll("select")) prepareSelectLabel(select);
       this.beginStartup();
-      root.replaceChildren(this.boot, this.interface);
+      this.preparation = new ServerPreparation(this.document);
+      this.disposers.push(() => {
+        this.preparation.reset();
+        this.workspacePanel?.desktopGit?.dispose();
+      });
+      root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
         const c2 = findConversation(id);
@@ -17146,11 +17629,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get conversationRuns() {
       return this.data?.runs.filter((item) => item.conversationId === this.conversationId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) ?? [];
     }
+    // Composer validation and incoming deltas only need one run. Avoid copying
+    // and sorting the conversation's entire history on each input event.
+    latestRun(openMode) {
+      let result2;
+      for (const run of this.data?.runs ?? []) {
+        if (run.conversationId !== this.conversationId || openMode && (run.mode !== openMode || closedRunStatuses.has(run.status))) continue;
+        if (!result2 || run.createdAt.localeCompare(result2.createdAt) > 0) result2 = run;
+      }
+      return result2;
+    }
     get activeMission() {
-      return this.conversationRuns.find((run) => run.mode === "mission" && !closedRunStatuses.has(run.status));
+      return this.latestRun("mission");
     }
     get openChat() {
-      return this.conversationRuns.find((run) => run.mode === "chat" && !closedRunStatuses.has(run.status));
+      return this.latestRun("chat");
     }
     // An interrupted turn still reserves the conversation but cannot drain a queue.
     get stoppedChat() {
@@ -17162,7 +17655,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return run?.mode === "chat" && !activeRunStatuses.has(run.status) ? void 0 : run;
     }
     get currentRun() {
-      return this.data?.runs.find((item) => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.conversationRuns[0];
+      return this.data?.runs.find((item) => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.latestRun();
     }
     get drawerMission() {
       const run = this.currentRun;
@@ -17672,13 +18165,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     threadLimit = 24;
     async refreshThreads(acceptedThread) {
       const epoch = this.identityEpoch;
+      const accepted = this.api.windowedHistory && acceptedThread && acceptedThread === this.conversationId ? { id: acceptedThread, latest: this.api.request("GET", "/api/conversations/" + encodeURIComponent(acceptedThread) + "/window").catch(() => void 0) } : void 0;
       if (this.loading) await this.loading;
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (this.refreshTimer) {
         clearTimeout(this.refreshTimer);
         this.refreshTimer = void 0;
       }
-      await this.refresh(false, void 0, acceptedThread);
+      await this.refresh(false, void 0, accepted);
     }
     get bootstrapPath() {
       if (!this.api.windowedHistory) return "/api/bootstrap";
@@ -17687,7 +18181,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (selected && /^[a-zA-Z0-9_-]{1,200}$/.test(selected)) params.set("selected", selected);
       return "/api/bootstrap?" + params;
     }
-    async refresh(initial = false, loginUserId, acceptedThread) {
+    async refresh(initial = false, loginUserId, accepted) {
       if (this.disposed) return;
       if (this.loading) return this.loading;
       const epoch = this.identityEpoch;
@@ -17695,7 +18189,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const gitSnapshot = this.gitIdentity.revision;
       this.loading = (async () => {
         try {
-          const latest = this.api.windowedHistory && acceptedThread && acceptedThread === this.conversationId ? this.api.request("GET", "/api/conversations/" + encodeURIComponent(acceptedThread) + "/window").catch(() => void 0) : void 0;
           const data = await this.api.request("GET", this.bootstrapPath);
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (loginUserId && data.user.id !== loginUserId) throw new Error("La sessione non corrisponde alla chiave inserita. Accedi di nuovo.");
@@ -17793,14 +18286,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (!this.appearanceWrites && appearanceRevision === this.appearanceRevision && data.user.appearance) this.appearance.update(data.user.appearance);
           if (previousUser !== data.user.id) {
             this.q("#mode-select").value = ["admin", "operator"].includes(data.user.role) ? "auto" : "chat";
-            await this.restoreDesktopWorkspace();
+            const [position] = await Promise.all([
+              this.api.request("GET", "/api/me/position").catch(() => void 0),
+              this.restoreDesktopWorkspace()
+            ]);
             if (this.disposed || epoch !== this.identityEpoch) return;
-            try {
-              this.remotePosition = await this.api.request("GET", "/api/me/position");
-            } catch {
-              this.remotePosition = void 0;
-            }
-            if (this.disposed || epoch !== this.identityEpoch) return;
+            this.remotePosition = position;
             this.initDraftSync();
             this.restorePosition();
             const hash = new URLSearchParams(this.win.location.hash.slice(1));
@@ -17853,7 +18344,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else this.chooseConversation();
           const selectedChat = this.conversation;
           if (selectedChat?.messageWindow?.before && !selectedChat.messages.length) {
-            await this.readPage(selectedChat, selectedChat.id === acceptedThread ? latest : void 0).catch(() => {
+            await this.readPage(selectedChat, selectedChat.id === accepted?.id ? accepted.latest : void 0).catch(() => {
             });
           }
           if (this.disposed || epoch !== this.identityEpoch) return;
@@ -17892,6 +18383,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           if (previousUser !== data.user.id) this.applyShortcut();
           if (initial && data.demo) this.showBanner(this.t("MODALIT\xC0 DEMO \xB7 Dati di esempio dichiarati. Nessuna connessione ai nodi reali."));
+          if (!this.boot.hidden && this.preparation.ready) {
+            await this.preparation.ready;
+            if (this.disposed || epoch !== this.identityEpoch) return;
+          }
           this.finishStartup();
         } catch (error) {
           if (this.disposed || epoch !== this.identityEpoch) return;
@@ -18239,6 +18734,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.searchResults = void 0;
         this.agentRunFilter = "recent";
         this.missionLimit = 6;
+        this.workspacePanel?.desktopGit?.dispose();
         this.workspacePanel = void 0;
       }
       if (fromStart || this.conversationId !== conversation.id) this.dismissVisibleDeliveryNotices();
@@ -18964,10 +19460,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.choosingHome ? this.homeServerId : this.serverIdForConversation(this.conversation) || this.serverIdForProject(this.project);
     }
     get threadPageKey() {
+      return this.historyPageKey(this.conversationScope);
+    }
+    historyPageKey(scope) {
       const serverId = this.threadServerId;
       return [
         serverId ? "server:" + serverId : this.projectId,
-        this.conversationScope,
+        scope,
         this.historySearch.value.trim(),
         this.historyArchived ? "archive" : "active",
         serverId === "desktop" ? this.historyDevice : ""
@@ -19184,25 +19683,30 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
     }
-    async loadConversationPage(append2 = false, refresh = false) {
+    async loadConversationPage(append2 = false, refresh = false, scope = this.conversationScope) {
       const serverId = this.threadServerId;
       if (!serverId && this.serverConversationMode()) return;
       if (!this.data || this.data.user.id === "guest" || !serverId && (!this.projectId || !this.api.windowedHistory || !this.data.workbenchFeatures?.conversationPaging || !this.conversationPagingAvailable)) return;
-      const key = this.threadPageKey, projectId = this.projectId, query = this.historySearch.value.trim();
+      const key = this.historyPageKey(scope), projectId = this.projectId, query = this.historySearch.value.trim();
       let page = this.conversationPages.get(key);
-      if (page?.loading || !append2 && page && !refresh || append2 && page && !page.nextCursor && !page.error) return;
+      if (page?.loading) return page.ready;
+      if (!append2 && page && !refresh || append2 && page && !page.nextCursor && !page.error) return;
       page ??= { items: [], nextCursor: null, total: 0, loading: false };
       this.conversationPages.set(key, page);
       page.loading = true;
       page.error = void 0;
-      const epoch = this.identityEpoch, params = new URLSearchParams({ limit: "24", scope: this.conversationScope });
+      let done;
+      page.ready = new Promise((resolve) => {
+        done = resolve;
+      });
+      const epoch = this.identityEpoch, params = new URLSearchParams({ limit: "24", scope });
       if (!serverId) params.set("projectId", projectId);
       if (serverId === "desktop" && this.historyDevice) params.set("device", this.historyDevice);
       const archived = !!serverId && this.historyArchived;
       if (archived) params.set("archived", "1");
       if (query) params.set("q", query);
       if (append2 && page.nextCursor) params.set("cursor", page.nextCursor);
-      this.renderHistory(false);
+      if (scope === this.conversationScope) this.renderHistory(false);
       try {
         const path = serverId ? "/api/workbench/servers/" + encodeURIComponent(serverId) + "/conversations" : "/api/conversations";
         const result2 = await this.api.request("GET", path + "?" + params);
@@ -19240,6 +19744,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else page.error = this.errorMessage(error);
       } finally {
         page.loading = false;
+        done();
         if (!this.disposed && epoch === this.identityEpoch && key === this.threadPageKey) this.renderHistory(false);
       }
     }
@@ -19800,7 +20305,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const reauthAccountId = this.antigravityRecoveryAccount(message, run);
           const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
           const turnReceipts = run && evidenceByRun.get(run.id);
-          const activityKey = run ? [
+          const activityKey = run && (message.role === "assistant" || run.mode === "mission") ? [
             run.operations?.map((op) => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
             run.worktree?.reviewArtifactId,
             run.worktree?.changedFiles,
@@ -19845,14 +20350,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             workspaceLabel,
             resume,
             resume && run?.updatedAt,
-            this.readingSharedChat,
-            message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
+            reader,
+            message.role === "assistant" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
             run?.mode,
             run?.status,
             turnMetrics,
-            run?.phase,
             run?.error,
             run?.errorCode,
             reauthAccountId,
@@ -21112,6 +21616,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : void 0,
         desktopPath ? this.workspacePanel?.desktopGit : void 0
       );
+      if (!id || !this.serverConversationMode() || !server && !desktopPath) {
+        this.preparation.reset();
+        return;
+      }
+      const scope = this.workbench.preparationKey;
+      const key = JSON.stringify([this.identityEpoch, id, scope, this.conversationId, this.historyDevice]);
+      const label2 = server?.label ?? this.t("Questo PC");
+      this.preparation.start(id, key, this.english ? "Opening " + label2 + "\u2026" : "Apertura di " + label2 + "\u2026", !this.boot.hidden, () => {
+        const work = [this.loadConversationPage(false, false, "mine"), this.loadConversationPage(false, false, "team")];
+        if (scope) {
+          if (!this.readingSharedChat) this.prepareWorkspace();
+          if (this.workspacePanel?.ready) work.push(this.workspacePanel.ready);
+          work.push(this.workbench.prepareServer());
+        }
+        return work;
+      });
     }
     syncView() {
       const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
@@ -21164,6 +21684,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.showLogin();
         return;
       }
+      this.workspacePanel?.desktopGit?.dispose();
+      this.workspacePanel = void 0;
       if (!this.choosingHome) {
         this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
         this.saveDraft();
@@ -22029,6 +22551,83 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(form);
       text.focus();
     }
+    prepareWorkspace(page) {
+      if (!this.data) return;
+      const language = this.document.documentElement.lang === "en" ? "en" : "it";
+      if (this.choosingHome && this.homeServerId) {
+        const choice = this.homeServerId === "desktop" ? this.desktopChoice : void 0;
+        const key = JSON.stringify(["home", this.identityEpoch, this.homeServerId, choice, this.operator, language]);
+        if (this.workspacePanel?.key !== key) {
+          this.workspacePanel?.desktopGit?.dispose();
+          const desktopGit = choice && this.operator && this.api.desktopRepositories ? desktopGitView(this.document, this.api, { userId: this.data.user.id, path: choice.path, choiceId: choice.id }, language, () => {
+            if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
+          }) : void 0;
+          const element = this.el("section", desktopGit ? "workspace-git" : "wb-activity-empty");
+          if (desktopGit) element.append(desktopGit.status);
+          else {
+            element.id = "wb-git-empty";
+            element.append(this.icon("git"), this.el("p", "", this.english ? "Select a repository in the sidebar." : "Scegli un repository dalla barra laterale."));
+          }
+          this.workspacePanel = { key, element, desktopGit, ready: desktopGit?.ready };
+        }
+        if (page && page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+        return;
+      }
+      if (this.project) {
+        const project = this.project;
+        const location = this.chatWorkspace();
+        const chat = this.conversation;
+        if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
+          this.workspacePanel?.desktopGit?.dispose();
+          this.workspacePanel = void 0;
+          page?.replaceChildren(this.info(location?.notice ?? this.t("Apri prima una conversazione")));
+          return;
+        }
+        const chatOptions = this.serverConversationMode() && chat ? {
+          conversationId: chat.id,
+          chatPath: location?.path,
+          expectedWorkspace: this.turnWorkspace(),
+          scoped: !!(chat.serverScope || chat.editorChatFolder)
+        } : void 0;
+        if (!this.data.workbenchFeatures?.workspaceGit) {
+          page?.replaceChildren(
+            this.pageIntro(this.t("Cartella e Git"), [project.name, chatOptions?.chatPath ?? (project.workspace || project.targetId)].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
+            this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
+          );
+          if (page && !chatOptions?.scoped) this.renderEditorWorkspace(page);
+          return;
+        }
+        const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
+        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : void 0);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
+        if (this.workspacePanel?.key !== key) {
+          this.workspacePanel?.desktopGit?.dispose();
+          const userId = this.data.user.id;
+          const desktopGit = chatOptions?.chatPath && chatOptions.expectedWorkspace && this.operator && this.api.desktopRepositories && this.usesEditorWorkspace && project.editorFolder?.deviceRoot && project.ownerId === userId && chat?.ownerId === userId ? desktopGitView(this.document, this.api, { userId, path: chatOptions.chatPath, conversationId: chat.id }, language, () => {
+            if (this.view !== "workspace") this.goToView("workspace");
+            else if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
+          }) : void 0;
+          const element = workspaceGitPanel(this.document, this.api, {
+            gitAccount: this.gitIdentity.button("panel"),
+            project,
+            language,
+            execution,
+            serverLabel,
+            desktopGit,
+            ...chatOptions,
+            onOpenServers: () => this.setView("servers"),
+            onBrowseRepositories: () => this.workbench.openRepositories()
+          });
+          const candidates = !chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates ? releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()) : void 0;
+          if (candidates) element.append(candidates);
+          const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates?.ready]);
+          this.workspacePanel = { key, element, desktopGit, ready };
+        }
+        if (page && page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
+        if (page && !chatOptions?.scoped) this.renderEditorWorkspace(page);
+        return;
+      }
+    }
     renderPage() {
       const page = this.q("#page-view");
       if (this.view === "control" || !this.data) return;
@@ -22086,72 +22685,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!guest) this.workbench.showServerRegistry();
         return;
       }
-      if (this.view === "workspace" && this.choosingHome && this.homeServerId) {
-        const choice = this.homeServerId === "desktop" ? this.desktopChoice : void 0;
-        const key = JSON.stringify(["home", this.identityEpoch, this.homeServerId, choice, this.operator, language]);
-        if (this.workspacePanel?.key !== key) {
-          const desktopGit = choice && this.operator && this.api.desktopRepositories ? desktopGitView(this.document, this.api, { userId: this.data.user.id, path: choice.path, choiceId: choice.id }, language, () => {
-            if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
-          }) : void 0;
-          const element = this.el("section", desktopGit ? "workspace-git" : "wb-activity-empty");
-          if (desktopGit) element.append(desktopGit.status);
-          else {
-            element.id = "wb-git-empty";
-            element.append(this.icon("git"), this.el("p", "", this.english ? "Select a repository in the sidebar." : "Scegli un repository dalla barra laterale."));
-          }
-          this.workspacePanel = { key, element, desktopGit };
-        }
-        if (page.firstElementChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
-        return;
-      }
-      if (this.view === "workspace" && this.project) {
-        const project = this.project;
-        const location = this.chatWorkspace();
-        const chat = this.conversation;
-        if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
-          this.workspacePanel = void 0;
-          page.replaceChildren(this.info(location?.notice ?? this.t("Apri prima una conversazione")));
-          return;
-        }
-        const chatOptions = this.serverConversationMode() && chat ? {
-          conversationId: chat.id,
-          chatPath: location?.path,
-          expectedWorkspace: this.turnWorkspace(),
-          scoped: !!(chat.serverScope || chat.editorChatFolder)
-        } : void 0;
-        if (!this.data.workbenchFeatures?.workspaceGit) {
-          page.replaceChildren(
-            this.pageIntro(this.t("Cartella e Git"), [project.name, chatOptions?.chatPath ?? (project.workspace || project.targetId)].filter(Boolean).join(" \xB7 "), this.t("Cartella di lavoro")),
-            this.info(this.t("Aggiorna il coordinator per gestire profili personali e sincronizzazione Git dal pannello."))
-          );
-          if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
-          return;
-        }
-        const execution = this.data.executionContexts?.find((item) => item.projectId === project.id);
-        const serverLabel = project.serverId && this.serverLabels.registration(project.serverId) || (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : void 0);
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
-        if (this.workspacePanel?.key !== key) {
-          const userId = this.data.user.id;
-          const desktopGit = chatOptions?.chatPath && chatOptions.expectedWorkspace && this.operator && this.api.desktopRepositories && this.usesEditorWorkspace && project.editorFolder?.deviceRoot && project.ownerId === userId && chat?.ownerId === userId ? desktopGitView(this.document, this.api, { userId, path: chatOptions.chatPath, conversationId: chat.id }, language, () => {
-            if (this.view !== "workspace") this.goToView("workspace");
-            else if (this.win.innerWidth <= 720) this.setPanelOpen("sidebar", false);
-          }) : void 0;
-          const element = workspaceGitPanel(this.document, this.api, {
-            gitAccount: this.gitIdentity.button("panel"),
-            project,
-            language,
-            execution,
-            serverLabel,
-            desktopGit,
-            ...chatOptions,
-            onOpenServers: () => this.setView("servers"),
-            onBrowseRepositories: () => this.workbench.openRepositories()
-          });
-          if (!chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document, this.api, project, this.english, this.operator && this.canConfigureTeam()));
-          this.workspacePanel = { key, element, desktopGit };
-        }
-        if (page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
-        if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
+      if (this.view === "workspace" && (this.project || this.choosingHome && this.homeServerId)) {
+        this.prepareWorkspace(page);
         return;
       }
       const active = this.document.activeElement;
@@ -24661,6 +25196,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     clearPrivateView() {
       if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, "", "#view=home");
+      this.preparation.reset();
+      this.workspacePanel?.desktopGit?.dispose();
       this.workbench.clear();
       this.q("#shell").classList.remove("sidebar-open", "team-open");
       this.panelTriggers = {};
@@ -24882,6 +25419,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!entry?.canOpen) {
         this.openHome(writeHash);
         return;
+      }
+      if (serverId !== this.threadServerId) {
+        for (const key of this.conversationPages.keys()) {
+          if (key.startsWith("server:" + serverId + "\0")) this.conversationPages.delete(key);
+        }
+        this.workspacePanel?.desktopGit?.dispose();
+        this.workspacePanel = void 0;
       }
       if (!this.choosingHome) {
         this.projectSelections.set(this.projectId, { conversationId: this.conversationId, runId: this.runId, taskId: this.taskId });
@@ -26758,7 +27302,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return conversation;
         }
         this.saveDraft();
-        if (context && !this.data.projects.some((project) => project.id === context.id)) this.data.projects.push(context);
+        const needsBinding = !!context && !this.data.projects.some((project) => project.id === context.id);
+        if (context && needsBinding) this.data.projects.push(context);
         this.projectId = conversation.projectId;
         this.conversationId = conversation.id;
         this.runId = "";
@@ -26768,14 +27313,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.conversationScope = "mine";
         this.homePhase = "done";
         this.dismissVisibleDeliveryNotices();
+        if (!this.data.conversations.some((chat) => chat.id === conversation.id)) this.data.conversations.unshift(conversation);
         this.updateThreadPagesForCreation(conversation);
-        this.restoreDraft(false);
+        const open = () => {
+          this.restoreDraft();
+          this.setView("control");
+          this.render();
+          this.q("#message-input").focus({ preventScroll: true });
+        };
+        if (needsBinding) this.restoreDraft(false);
+        else open();
         await this.refresh();
-        if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id) return conversation;
-        this.restoreDraft();
-        this.setView("control");
-        this.updateComposer();
-        this.q("#message-input").focus();
+        if (this.disposed || epoch !== this.identityEpoch || this.projectId !== conversation.projectId || this.conversationId !== conversation.id || this.view !== (needsBinding ? previousView : "control")) return conversation;
+        if (needsBinding) open();
         if (homePhase !== "done" || server) {
           const location = server ? { server: server.id } : { project: conversation.projectId };
           this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", ...location, conversation: conversation.id }));

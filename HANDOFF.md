@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Caricamento del server, Esplora file e chat**
+
+Il candidato `029c3bf30442` dai sorgenti `891a4d1f5b39` ha superato 1846 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-workbench-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Selezionando una macchina, YED1Z prepara le conversazioni, la cartella iniziale e i repository Git e apre o riprende la sessione del terminale quando il profilo lo consente. Da **Esplora file** puoi usare la griglia centrale per navigare tra le cartelle e aprire i file.
+
 **15 dicembre 2026 · Quote di Claude Code e Antigravity in /status**
 
 Il candidato `01ff3cfde3fc` dai sorgenti `7e06fbae9084` ha superato 1838 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-provider-usage-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Scrivi `/status` per vedere le quote degli account accessibili. Il pannello mostra la percentuale residua per ciascuna finestra osservata e la data di rinnovo quando fornita. Le finestre di Antigravity sono distinte per gruppo di modelli.
 
-Il runtime `01ff3cfde3fc` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `01ff3cfde3fc` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In Chromium a 1366 e 360 pixel e in VS Code su Linux, le prove con dati simulati hanno verificato due finestre di Claude Code e quattro di Antigravity anche dopo il ricaricamento. I filtri separano cloud e modelli locali. Le prove hanno mantenuto esclusi gli account rimossi. In una prova separata con i profili autorizzati, Chromium ha mostrato le sei finestre restituite dalle CLI e le barre della quota residua hanno coinciso con i valori dell’API a entrambe le larghezze.
 

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Caricamento del server ed Esplora file](evidence/yed1z-workbench-2026-12-15/validation.json) | Conversazioni, griglia, Git e terminale su web e VS Code. |
 | [Quote di Claude Code e Antigravity](evidence/yed1z-provider-usage-2026-12-15/validation.json) | Finestre di utilizzo e rinnovi nel pannello `/status` su web e VS Code. |
 | [Ripresa, Esplora file e Git](evidence/yed1z-recovery-nav-2026-12-15/validation.json) | Recupero del formato dopo la ripresa, navigazione tra i pannelli e rilevamento dei repository annidati. |
 | [Turni di chat fino a sette giorni](evidence/yed1z-long-chat-2026-12-15/validation.json) | Budget separati per chat e missioni, limiti in /status e verifica dei timer all’avvio e alla ripresa. |

@@ -5592,10 +5592,13 @@ var DesktopTerminals = class {
       }
     }, IDLE_TIMEOUT).unref();
   }
-  open(endpoint2, target2, cwd, cols, rows) {
+  open(endpoint2, target2, cwd, cols, rows, standby) {
     const records = [...this.sessions.values()];
-    if (records.filter((item2) => item2.session.status === "running").length >= MAX_RUNNING)
-      throw new Error("Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.");
+    if (records.filter((item2) => item2.session.status === "running").length >= MAX_RUNNING) {
+      const idle = records.find((item2) => item2.standby && item2.endpoint === endpoint2 && item2.target.userId === target2.userId && item2.session.status === "running");
+      if (!idle) throw new Error("Puoi aprire fino a quattro terminali su Questo PC. Chiudine uno per continuare.");
+      this.drop(idle);
+    }
     const closed = records.filter((item2) => item2.session.status === "closed");
     if (closed.length >= MAX_RUNNING) this.drop(closed[0]);
     const pty = launch(cwd, cols, rows);
@@ -5612,7 +5615,7 @@ var DesktopTerminals = class {
       createdAt: now2,
       updatedAt: now2
     };
-    const item = { session, endpoint: endpoint2, target: target2, process: pty, checkedAt: Date.now(), buffer: "", pending: "", seq: 0, listeners: [] };
+    const item = { standby, session, endpoint: endpoint2, target: target2, process: pty, checkedAt: Date.now(), buffer: "", pending: "", seq: 0, listeners: [] };
     this.sessions.set(session.id, item);
     this.idle(item);
     item.listeners.push(pty.onData((data) => {
@@ -5678,7 +5681,11 @@ var DesktopTerminals = class {
     if (action === "open") {
       const cwd = await childDirectory(await authorize(), message.relativePath);
       check2();
-      return this.open(endpoint2, target2, cwd, size(message.cols, 10, 400, 100), size(message.rows, 4, 200, 30));
+      if (message.reuse === true) {
+        const running = [...this.sessions.values()].findLast((item2) => matches2(item2) && item2.session.status === "running" && item2.session.cwd === cwd);
+        if (running) return { ...running.session };
+      }
+      return this.open(endpoint2, target2, cwd, size(message.cols, 10, 400, 100), size(message.rows, 4, 200, 30), message.reuse === true);
     }
     const item = typeof message.sessionId === "string" && this.sessions.get(message.sessionId);
     if (!item || !matches2(item)) throw new Error("Sessione terminale non disponibile per questa cartella.");
@@ -5699,12 +5706,14 @@ var DesktopTerminals = class {
     if (action === "input") {
       if (typeof message.data !== "string" || !message.data || Buffer.byteLength(message.data) > 16384)
         throw new Error("Input terminale non valido o troppo grande.");
+      item.standby = false;
       item.process.write(message.data);
       this.idle(item);
       return;
     }
     if (action === "resize") {
       const cols = size(message.cols, 10, 400, item.session.cols), rows = size(message.rows, 4, 200, item.session.rows);
+      item.standby = false;
       item.process.resize(cols, rows);
       Object.assign(item.session, { cols, rows, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
       this.idle(item);

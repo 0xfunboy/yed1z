@@ -5493,6 +5493,28 @@ button.activity-compact-model:hover { color:var(--text); }
   :root[data-theme] .messages > .message.user { width: calc(100% - 12px); }
 }
 
+/* Server transitions leave navigation available while the new panes load. */
+.workbench-loading {
+  position: fixed;
+  inset-block-start: 16%;
+  inset-inline: 0;
+  margin-inline: auto;
+  z-index: 110;
+  width: fit-content;
+  max-width: min(90vw, 32rem);
+  min-height: 0;
+  grid-auto-flow: column;
+  align-items: center;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 22%);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.workbench-loading[role="status"]::before { width: 18px; height: 18px; }
+
 .product-manual { color:var(--text); margin-inline:auto; width:100%; max-width:1280px; container-type:inline-size; }
 .guide-header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:var(--room-group-gap) var(--room-section-gap); }
 .guide-header > div { flex:1 1 20rem; min-width:0; overflow-wrap:anywhere; }
@@ -8000,7 +8022,20 @@ code.chat-folder-path {
   font-size: 12px; line-height: 1.35;
   direction: ltr; unicode-bidi: isolate;
 }
-.workspace-context[data-chat-workspace] #workspace-context-name { font-family: var(--mono); }
+.workspace-context[data-chat-workspace] #workspace-context-name {
+  font-family: var(--mono);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container workspace-header (width > 600px) {
+  .topbar-context:has(.workspace-context[data-chat-workspace]:not([hidden])) {
+    flex-basis: 0;
+    min-inline-size: 0;
+  }
+}
 .workspace-context[data-chat-workspace][data-kind=missing] #workspace-context-name { font-family: inherit; color: var(--workspace-color); }
 @container workspace-header (max-width: 600px) {
   .topbar:has(.workspace-context[data-chat-workspace]:not([hidden])) .topbar-context { display: contents; }
@@ -8020,13 +8055,6 @@ code.chat-folder-path {
     overflow-wrap: anywhere;
   }
   .workspace-context[data-chat-workspace] #workspace-context-machine { max-inline-size: 54%; }
-  .workspace-context[data-chat-workspace] #workspace-context-name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 /* Keep the machine and page title together under the navigation controls on small screens. */
 @media (max-width: 440px) {
@@ -8632,4 +8660,120 @@ code.chat-folder-path {
 @container status-pane (min-width: 500px) {
   .status-windows { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .status-window:only-child { grid-column: 1 / -1; }
+}
+
+.wb-folder-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+.wb-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-block-end: 1px solid var(--line);
+}
+.wb-folder-breadcrumbs {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.wb-folder-breadcrumbs .wb-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  max-width: none;
+  color: var(--muted);
+}
+.wb-folder-breadcrumbs [aria-current] { color: var(--text); font-weight: 600; }
+.wb-folder-breadcrumbs > .icon { flex: 0 0 13px; inline-size: 13px; color: var(--muted); }
+.wb-folder-header .wb-icon-button { flex: none; }
+.wb-folder-count { color: var(--muted); font-size: 12px; }
+.wb-folder-header .wb-folder-search { inline-size: min(220px,32%); min-inline-size: 0; font-size: 13px; }
+.sidebar-open .wb-folder-header .wb-folder-search { display: none; }
+.wb-folder-content {
+  flex: 1;
+  overflow: auto;
+  min-block-size: 0;
+  padding: clamp(8px,2.4cqi,24px);
+}
+.wb-folder-content > p { text-align: center; padding: 1em; overflow-wrap: anywhere; }
+.wb-folder-content .wb-error .wb-button { margin-inline-start: 10px; }
+.wb-folder-grid {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: repeat(auto-fill,minmax(min(126px,100%),1fr));
+  gap: 6px;
+}
+.wb-folder-grid .wb-folder-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 10px 6px;
+  gap: 7px;
+  border-radius: 0;
+  line-height: 1.4;
+  font-size: 13px;
+  text-align: center;
+}
+.wb-folder-tile:is(:hover,:focus-visible) { border-color: var(--line); background: var(--hover); }
+.wb-folder-tile .icon:first-child {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  stroke-width: 1.15;
+  color: var(--muted);
+}
+.wb-folder-tile[data-kind="directory"] .icon:first-child {
+  fill: color-mix(in srgb,var(--accent) 18%,transparent);
+  color: var(--accent);
+}
+.wb-folder-tile[aria-disabled] .icon:first-child { color:var(--muted); fill:transparent; }
+.wb-folder-tile .wb-tree-restriction {
+  position: absolute;
+  inset-block-start: 37px;
+  inset-inline-start: calc(50% + 9px);
+  color: var(--muted);
+  background: var(--bg);
+}
+.wb-folder-tile > :is(span,small) {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.wb-folder-tile > small { -webkit-line-clamp: 1; color: var(--muted); }
+.wb-tree-row[aria-current="page"] { color: var(--accent); background: var(--hover); }
+.wb-folder-content[aria-busy="true"]::after {
+  content: "";
+  display: block;
+  width: 17px;
+  height: 17px;
+  margin: 20px auto;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: folder-progress 1s linear infinite;
+}
+@keyframes folder-progress { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wb-folder-content[aria-busy="true"]::after { animation: none; } }
+@container (max-width: 480px) {
+  .wb-folder-header { flex-wrap: wrap; padding: 6px 8px; }
+  .wb-folder-header .wb-folder-search { inline-size: 100%; }
+  .wb-folder-count { display: none; }
+  .wb-folder-grid { grid-template-columns: repeat(auto-fill,minmax(min(102px,100%),1fr)); gap: 4px; }
+  .wb-folder-tile .icon:first-child { width: 36px; height: 36px; flex-basis: 36px; }
 }

@@ -44372,7 +44372,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
     }
     if (parts[4] === "terminals" && method === "POST") {
       const input = await body(req);
-      json(res, 201, context.terminals.open(user, serverId, input));
+      json(res, 201, await context.terminals.open(user, serverId, input));
       return true;
     }
   }
@@ -44694,12 +44694,23 @@ var WorkbenchTerminals = class {
     assert(["admin", "operator"].includes(actor.role), 403, "OPERATOR_REQUIRED", "Terminale riservato agli operatori.");
     return [...this.sessions.values()].filter((item) => item.ownerId === actor.id).map((item) => ({ ...item.session })).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
-  open(user, serverId, rawBody) {
+  async open(user, serverId, rawBody) {
+    try {
+      return this.acquire(user, serverId, rawBody);
+    } catch (error) {
+      if (!(error instanceof AppError) || !["TERMINAL_LIMIT", "TERMINAL_CAPACITY"].includes(error.code)) throw error;
+      const idle = [...this.sessions.values()].find((item) => item.ownerId === user.id && item.standby && item.session.status === "running");
+      if (!idle) throw error;
+      await this.remove(user, idle.session.id);
+      return this.acquire(user, serverId, rawBody);
+    }
+  }
+  acquire(user, serverId, rawBody) {
     assert(!this.closingAll, 503, "SERVER_CLOSING", "Il servizio \xE8 in fase di chiusura.");
     this.pruneClosed();
     const input = object(rawBody ?? {});
     assert(
-      Object.keys(input).every((key3) => ["path", "cols", "rows"].includes(key3)),
+      Object.keys(input).every((key3) => ["path", "cols", "rows"].includes(key3) || key3 === "reuse" && input.reuse === true),
       400,
       "TERMINAL_INPUT",
       "Parametri terminale non validi."
@@ -44708,6 +44719,10 @@ var WorkbenchTerminals = class {
     const cols = clampCols(input.cols, 100);
     const rows = clampRows(input.rows, 30);
     const destination = this.workbench.terminalTarget(user, serverId, requestedPath);
+    if (input.reuse === true) {
+      const existing = [...this.sessions.values()].findLast((item2) => item2.ownerId === user.id && item2.session.serverId === destination.serverId && item2.session.cwd === destination.cwd && !item2.closing && item2.session.status === "running");
+      if (existing) return { ...existing.session };
+    }
     assert(this.runningCount(user.id) < MAX_SESSIONS_PER_USER, 429, "TERMINAL_LIMIT", `Limite di ${MAX_SESSIONS_PER_USER} terminali aperti raggiunto.`);
     assert(this.runningCount() < MAX_GLOBAL_SESSIONS, 429, "TERMINAL_CAPACITY", "Troppi terminali aperti sul coordinator. Chiudine uno prima di aprirne un altro.");
     const argv = ["-u", "-c", PTY_HELPER, String(cols), String(rows), destination.target.kind, destination.cwd];
@@ -44756,6 +44771,7 @@ var WorkbenchTerminals = class {
       updatedAt: timestamp2
     };
     const item = {
+      standby: input.reuse === true,
       session,
       ownerId: user.id,
       child,
@@ -44825,6 +44841,7 @@ var WorkbenchTerminals = class {
     if (!item.child.stdin || item.child.stdin.destroyed) {
       throw new AppError(409, "TERMINAL_CLOSED", "La sessione terminale \xE8 chiusa.");
     }
+    item.standby = false;
     item.child.stdin.write(rawData, "utf8");
   }
   resize(user, sessionId, rawCols, rawRows) {
@@ -44832,6 +44849,7 @@ var WorkbenchTerminals = class {
     const cols = clampCols(rawCols, item.session.cols);
     const rows = clampRows(rawRows, item.session.rows);
     assert(item.session.status === "running", 409, "TERMINAL_CLOSED", "La sessione terminale \xE8 chiusa.");
+    item.standby = false;
     item.session.cols = cols;
     item.session.rows = rows;
     item.session.updatedAt = now();

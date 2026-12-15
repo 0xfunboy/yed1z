@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T14:34:25+00:00",
-  "revision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
-  "qualificationRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
-  "sourceRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
-  "sourceTree": "cc20ad28bc294c9242e8a8d287308ecc2e1bd042",
+  "generatedAt": "2026-12-15T17:56:17.015Z",
+  "revision": "891a4d1f5b397da059fd136384806b410be7af6f",
+  "qualificationRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
+  "sourceRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
+  "sourceTree": "61d99ccd080cc2d3b5fbb3576acb4e9f59bc70b0",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
+  "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "62000192bd266443ac0f1ab374840f77fc3390246a31abcabc096b45038ed310",
-  "vsixBytes": 1911597,
+  "vsixSha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
+  "vsixBytes": 1918332,
   "validation": {
     "tests": {
-      "tests": 1838,
-      "pass": 1838,
+      "tests": 1846,
+      "pass": 1846,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-workbench-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+    "head": "891a4d1f5b397da059fd136384806b410be7af6f",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
+    "release/evidence/yed1z-workbench-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-provider-usage-2026-12-15",
-  "operationalIncrement": "Quote di Claude Code e Antigravity nel pannello /status su web e VS Code.",
+  "evidenceDirectory": "release/evidence/yed1z-workbench-2026-12-15",
+  "operationalIncrement": "Caricamento delle sezioni per server, griglia di Esplora file e reattività della chat su web e VS Code.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-workbench-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "dbcc24e14eb171fb5efb6b4eb2b5859c1c4cc3e2",
-    "runtimeArtifactDigest": "2a094ce90d9505d15f9107ee6204aa606b58c5ab06edf67cf2b4ff083079d648",
-    "vsixSha256": "a366b344be4aaf2eb12bfed1e709a97c6a517ac209ffe77767c469cd4d78b238",
-    "evidence": "release/evidence/yed1z-recovery-nav-2026-12-15/validation.json"
+    "sourceRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
+    "vsixSha256": "62000192bd266443ac0f1ab374840f77fc3390246a31abcabc096b45038ed310",
+    "evidence": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
   },
   "limits": [
+    "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
+    "Le prove della chat usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
     "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
     "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
     "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
@@ -125,18 +127,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
+    "sourceCommit": "891a4d1f5b397da059fd136384806b410be7af6f",
     "status": "qualified",
-    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
-    "commit": "040b5a010c2e07f49228fd5ee6596a5d0928a408"
+    "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9"
   },
   "ci": {
-    "status": "success",
-    "commit": "040b5a010c2e07f49228fd5ee6596a5d0928a408",
-    "observedAt": "2026-12-15T14:34:25+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49563196518"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "claude-and-antigravity-usage-in-chat-status",
+  "qualificationScope": "server-preload-explorer-grid-chat-responsiveness",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
