@@ -2,6 +2,7 @@ import type { Artifact, ChatMessage, Evidence, Run } from '../contracts.ts';
 import type { ContextProvenance, ContextWorkspaceIdentity } from '../context.ts';
 import type { Retrieved } from '../knowledge.ts';
 import type { Store } from '../store.ts';
+import { privateGitIdentity } from '../git-identity.ts';
 
 /** Use the immutable run destination, never the mutable project binding or an inference host. */
 export function recordedContextWorkspace(run: Run): ContextWorkspaceIdentity | undefined {
@@ -64,5 +65,5 @@ export function runContextProvenance(store: Store, run: Run, retrieved: readonly
             observedToolCount: evidence.length, receipts: evidence.slice(-8).map(proof => ({ id: proof.id, tool: proof.title, ok: proof.ok,
                 ...(proof.details?.denied === true ? { denied: true } : {}) })), omittedReceipts: Math.max(0, evidence.length - 8) };
     }
-    return { runId: run.id, workspace: recordedContextWorkspace(run), sources, historyRuns };
+    return { runId: run.id, workspace: recordedContextWorkspace(run), gitIdentity: privateGitIdentity(store,run), sources, historyRuns };
 }

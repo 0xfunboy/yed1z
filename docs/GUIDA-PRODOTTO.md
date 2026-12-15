@@ -36,6 +36,16 @@ Sul server parti dalla radice autorizzata. Apri **Cartella della chat → Cambia
 
 Lo storico conserva anche le conversazioni avviate prima della navigazione per server. Quelle senza una macchina associabile si ritrovano nell’archivio. Nelle API e negli strumenti di amministrazione si incontra ancora `projectId` come riferimento per dati e permessi storici. [Server e cartelle](https://yed1z.ai/control#view=manual&topic=server-folders)
 
+### Consultare Git e collegare il profilo GitHub
+
+In una finestra attendibile di VS Code, apri la tua chat su **Questo PC** e scegli **Git**. Se lavori in una cartella come `Repos`, seleziona un repository nell’elenco o in **Cartella e Git**. La cartella della chat resta invariata. Per i repository aperti in VS Code puoi controllare ramo, commit, file modificati e scostamento dall’ultimo fetch, quando disponibili. Per gli altri puoi già vedere il ramo se leggibile. Apri **Controllo codice sorgente** o la cartella in una nuova finestra per lavorarci. Se la ricerca è parziale, scegli una cartella più specifica.
+
+Come operatore o amministratore puoi scegliere **Collega GitHub** nella sezione Git. Il modello riceve il tuo nome GitHub nei turni delle tue chat private. Il collegamento lascia invariati autore dei commit e permessi di sincronizzazione.
+
+- In VS Code, se hai un unico account GitHub e hai già concesso l’accesso a YED1Z, il collegamento può avvenire automaticamente. Altrimenti scegli **Continua con VS Code** e conferma l’account. Il token resta nell’editor.
+- Nella webapp su HTTPS o localhost inserisci un token personale GitHub nel campo dedicato e scegli **Verifica e collega**. YED1Z lo usa una sola volta e lo scarta.
+- Per disattivare anche il collegamento automatico apri il nome GitHub e scegli **Scollega profilo**. Per pull e push usa le credenziali di VS Code o un account di sincronizzazione del server.
+
 <a id="accesso"></a>
 ## Lavorare con altri utenti
 
@@ -87,6 +97,12 @@ Per regolare il ragionamento in Web e VS Code, scegli un modello locale specific
 - **Contesto.** Allega i documenti pertinenti, seleziona un estratto autorizzato o richiama una verifica precedente. Il turno usa una porzione della storia compatibile con la finestra del modello. Per un dato che può essere cambiato, chiedi una nuova osservazione. Il menu della conversazione permette di creare un ramo da un messaggio preciso. [Contesto](https://yed1z.ai/control#view=manual&topic=context)
 - **Rendere visibile il lavoro.** Per approfondire una risposta cerca fonti web, strumenti invocati, esito, file creati o modificati e diff disponibili. In **Passaggi** ogni azione ha un numero. Sotto lo stesso numero trovi la spiegazione, la chiamata e lo stato. Quando il modello non invia un aggiornamento pubblico, YED1Z descrive l’operazione dai dati disponibili. Passa sul testo per controllarne l’origine. Apri la riga per vedere il riquadro con le righe lette, il numero di voci o il codice di uscita del comando. Se il modello propone più azioni insieme, puoi leggere la spiegazione pubblica associata a ciascuna. Se la ricevuta contiene altro testo, scegli **Mostra output registrato**. Quando vedi il risultato completo, «Output parziale» scompare. Se lo strumento ha registrato solo un estratto, l’avviso rimane nella riga aperta. Nello storico i dati assenti restano omessi. Il ragionamento interno privato resta escluso.
 - **Recuperare una risposta.** Dopo ogni nuova lettura riuscita, YED1Z può chiedere al modello di correggere una risposta malformata entro il budget del turno. Se l’errore si ripete durante una consultazione, può chiedere una risposta conclusiva basata sui risultati verificati, con gli strumenti disattivati. Se il formato rimane errato, scegli **Recupera domanda** per riportare il testo nella bozza. Controlla i passaggi prima di inviarla.
+
+### Proseguire un lavoro lungo
+
+In chat, con modelli locali e cloud, puoi superare 128 cicli di strumenti finché il budget della squadra lo consente. Dopo otto cicli consecutivi senza nuovi risultati, o all’ultima chiamata disponibile, YED1Z chiede al modello una sintesi del lavoro verificato e delle parti ancora aperte. Le missioni conservano i limiti dei singoli ruoli.
+
+Se il turno si ferma per un limite esplicito, **Prepara continuazione** crea una bozza per riprendere solo ciò che manca. Controlla prima i passaggi e le modifiche, poi completa la bozza e inviala. Se hai già una bozza, puoi mantenerla o sostituirla. Nessuna azione viene ripetuta automaticamente.
 
 ### Controllare lo stato del server
 

@@ -1,3 +1,12 @@
+export interface GitIdentity {
+    login: string;
+    source: 'vscode' | 'github';
+    linkedAt: string;
+}
+export interface GitIdentityState {
+    identity?: GitIdentity;
+    autoLinkDisabled?: boolean;
+}
 export interface GitProfile {
     id: string;
     ownerId: string;

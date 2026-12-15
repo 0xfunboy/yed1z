@@ -65,6 +65,8 @@ import { accountUsage } from './usage.ts';
 import { AppError,assert,hash,id,integer,now,object,safeError,str,textList } from './util.ts';
 import { VERSION } from './version.ts';
 import { WorkspaceGit } from './workspace-git.ts';
+import { personalGitIdentity, updateGitIdentity } from './git-identity.ts';
+import { verifyGitHubLogin } from './server/git-identity.ts';
 import { configuredWebSearchProvider, searchWeb } from './web-search.ts';
 
 const webCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -396,6 +398,7 @@ export class Application {
             projectVisibility: this.config.workspaceTeamUserIds?.includes(user.id) === true,
             pendingDeliveries: pendingDeliveries(this.store,user,ids),
             followupQueues: this.followups.summaries(user, ids),
+            gitIdentity: personalGitIdentity(this.store,user),
             workbenchFeatures: { turnWorkspaceBinding:true, contextCompaction:true, automaticCompactionPercent:AUTO_COMPACTION_PERCENT, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             registeredServers: this.workbench.list(user).servers,
@@ -801,6 +804,14 @@ export class Application {
             res.setHeader('Cache-Control','private, no-store');
             const signal = AbortSignal.any([this.shutdown.signal,AbortSignal.timeout(90000)]);
             json(res,200,await this.conversationGit(user,key,segments[4],await body(req),signal));
+            return;
+        }
+        if (segments[1] === 'git-profiles' && segments.length === 3 && key === 'identity') {
+            const hasBody = Number(req.headers['content-length']) > 0 || !!req.headers['transfer-encoding'];
+            const input = method === 'POST' || (method === 'DELETE' && hasBody) ? await body(req) : {};
+            const result = await updateGitIdentity(this.store, () => this.user(req).user, method, input,
+                !isGuest && !session && /^Bearer /u.test(req.headers.authorization ?? ''), token => verifyGitHubLogin(token,this.shutdown.signal));
+            json(res,200,result);
             return;
         }
         if (segments[1] === 'git-profiles' || (segments[1] === 'projects' && segments[3] === 'git')) {

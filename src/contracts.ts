@@ -924,6 +924,7 @@ export interface FollowupQueueView {
     paused?: string;
 }
 export interface Bootstrap {
+    gitIdentity?: import('./git-contracts.ts').GitIdentityState;
     followupQueues?: Record<string, FollowupQueueView>;
     cliAndLocalOnly?: boolean;
     includedUsageOnly?: boolean;
@@ -1001,6 +1002,6 @@ export interface ConversationDeliveries {
     unavailableCount: number;
 }
 
-export type { GitCheckout, GitProfile, GitSyncReceipt, WorkspaceGitState } from './git-contracts.ts';
+export type { GitCheckout, GitIdentity, GitIdentityState, GitProfile, GitSyncReceipt, WorkspaceGitState } from './git-contracts.ts';
 
 export type { WorkbenchServer, WorkbenchServersView, ServerAttestation, DirectoryListing, WorkspaceFile, WorkspaceEditorProposal, WorkspaceBindingPreview, SshImportPreview } from './workbench-types.ts';

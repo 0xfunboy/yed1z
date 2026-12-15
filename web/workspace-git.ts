@@ -1,12 +1,14 @@
 import type { ClientApi } from './api.ts';
 import type { Project, GitProfile, WorkspaceGitState, ProjectExecutionContext } from '../src/contracts.ts';
+import type { DesktopGitView } from './local-git.ts';
 import type { Language } from './language.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { createIcon } from './ui/icons.ts';
 import { workspaceHeading, type WorkspaceAction } from './ui/workspace-heading.ts';
 
 type Options = {project?: Project; language: Language;
-    conversationId?: string; chatPath?: string; expectedWorkspace?: string; scoped?: boolean;
+    gitAccount?: HTMLButtonElement;
+    desktopGit?: DesktopGitView; conversationId?: string; chatPath?: string; expectedWorkspace?: string; scoped?: boolean;
     execution?: ProjectExecutionContext; serverLabel?: string; onOpenServers?: () => void; onBrowseRepositories?: () => void};
 type Observation = {head: string; remoteHead: string; repository: string; branch: string; profileId: string};
 /** The panel stays mounted while editing, even when unrelated telemetry updates. */
@@ -25,6 +27,7 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     overview.append(execution,info);
     feedback.setAttribute('role','status'); feedback.setAttribute('aria-live','polite');
     panel.append(overview,feedback);
+    if (options.gitAccount) panel.append(options.gitAccount);
     const project=options.project;
     const chat = options.conversationId !== undefined || options.chatPath !== undefined ||
         options.expectedWorkspace !== undefined || options.scoped !== undefined;
@@ -52,16 +55,20 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
     function renderExecution(){
         execution.hidden=!project;if(!project)return;
         const context=options.execution?.projectId===project.id ? options.execution : undefined, target=context?.target;
-        const heading=workspaceHeading(doc,'server',t('Server e cartella di lavoro','Execution server and working folder'),
-            options.onOpenServers ? [[button(t('Apri server','Open servers'),options.onOpenServers),'arrow']] : []);
+        const local = !!options.desktopGit;
+        const heading=workspaceHeading(doc,local ? 'remote' : 'server',local
+            ? t('PC e cartella di lavoro','Computer and working folder')
+            : t('Server e cartella di lavoro','Execution server and working folder'),
+            !local && options.onOpenServers ? [[button(t('Apri server','Open servers'),options.onOpenServers),'arrow']] : []);
         const list=el('dl',undefined,'git-details');
         function metric(label:string,value:string,cls?:string){const box=el('div'),valueNode=el('dd',value,cls);valueNode.title=value;box.append(el('dt',label),valueNode);list.append(box);}
         const label = options.serverLabel ?? (target ? [target.label,target.host].filter(Boolean).join(' · ')
             : !context ? project.targetId : undefined);
-        metric('Server',label ?? t('Non configurato','Not configured'));
+        metric(local ? 'Computer' : 'Server',label ?? t('Non configurato','Not configured'));
         if(chat)metric(t('Cartella della chat','Chat folder'),options.chatPath || '—','git-path');
         else metric(t('Cartella configurata','Configured directory'),context?.directory ?? context?.relativeDirectory ?? project.workspace ?? (project.targetId ? '.' : t('Non configurata','Not configured')),'git-path');
-        if(target?.kind==='local')metric(t('Collegamento','Connection'),t('Esecuzione sul coordinator','Execution on the coordinator'));
+        if(local)metric(t('Collegamento','Connection'),'VS Code');
+        else if(target?.kind==='local')metric(t('Collegamento','Connection'),t('Esecuzione sul coordinator','Execution on the coordinator'));
         else if(target?.kind==='ssh'){
             const observation=context?.inspection?.targetId===target.id ? context.inspection : undefined;
             const status=!observation ? t('SSH non ancora verificato','SSH has not been checked yet') :
@@ -152,6 +159,12 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
             return;
         }
         if(chat && !project.targetId){
+            const local = options.desktopGit;
+            if (api.native && local && local.target.conversationId===options.conversationId &&
+                local.target.path===options.chatPath && local.target.userId===project.ownerId && project.editorFolder?.deviceRoot) {
+                info.replaceWith(local.status);
+                return;
+            }
             info.replaceChildren(repositoryHeading(),message(t('Per questa cartella usa il controllo del codice sorgente di VS Code.','Use VS Code Source Control for this folder.')));
             return;
         }

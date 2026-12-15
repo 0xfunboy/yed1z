@@ -39,7 +39,7 @@ import { confirmReviewReads, observedRead } from './review-evidence.ts';
 import { queryReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool } from './review-context.ts';
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments, parseReview } from './structured-output.ts';
-import { SYSTEM, CHAT_ANSWER_STYLE, uncertainCodes, MAX_QUOTA_RESELECTIONS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
+import { SYSTEM, CHAT_ANSWER_STYLE, uncertainCodes, MAX_QUOTA_RESELECTIONS, MAX_STALE_CHAT_ROUNDS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
 import { confirmedEditorStop } from '../execution/editor-outcome.ts';
 import { DEFAULT_TOOL_ROUNDS } from '../shared/turn-limits.ts';
 import { authorizeNativeAction } from './authority.ts';
@@ -354,14 +354,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             reservation = await selectRoute(selectedId, false);
         }
         let { route, provider, account, connection, secret } = reservation;
-        const handoffFor = (routeId:string) => {
-            const handoff = run.mode==='chat' || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
-            if (handoff && run.mode==='chat' && !workspaceInspection && !run.budget.historyReads) {
-                run.budget.maxModelCalls = Math.min(run.budget.maxModelCalls + 2, runTeamProfile(this.store, run).limits.maxModelCalls);
-                run.budget.historyReads=true;
-            }
-            return handoff;
-        };
+        const handoffFor = (routeId:string) => isChat || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
         let handoff = handoffFor(route.id);
         const useWorkspaceText = () => {
             if(route.harnessToolTransport==='json-proposals') return true;
@@ -895,7 +888,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let unavailableRetry = false;
         let stalledLookups = 0;
         const preflightRejections = new Set<string>();
-        const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ?? DEFAULT_TOOL_ROUNDS;
+        // A primary chat is governed by the team's call ledger, not the
+        // default per-role limit of a mission. Only the opening round may
+        // contain a coordinator action without an inference (e.g. diagnostics).
+        const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ??
+            (isChat ? run.budget.maxModelCalls + 1 : DEFAULT_TOOL_ROUNDS);
+        const observations = new Set<string>();
+        let staleRounds = 0;
         const anotherRound = (round:number) => round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls;
         // A final answer can salvage verified observations, never a pending change,
         // a rejected authorization, or an unfinished read. Existing completion
@@ -958,7 +957,21 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assertRoundAuthorized(round);
             if (!reservation) reservation = await selectRoute(route.id, false);
             const snapshots = webAllowed ? turnWebSourceSnapshots(this.store,run) : [];
-            const registry = synthesisOnly ? [] : effectiveTools(snapshots);
+            // Reserve the final call for a grounded answer. Repeated reads
+            // may also end a loop early. Never spend an extra call, execute
+            // a last-minute effect or skip finishReply's evidence checks.
+            const closing = isChat && !lookup && !synthesisOnly && round > 0 && task.actions?.length
+                ? staleRounds >= MAX_STALE_CHAT_ROUNDS ? 'TOOL_LIMIT'
+                    : run.budget.callsUsed + 1 === run.budget.maxModelCalls ? 'BUDGET' : undefined
+                : undefined;
+            if (closing) {
+                const cause = closing === 'BUDGET' ? 'Last available model call.' : 'Recent tools produced no new observations.';
+                messages.push({role:'system',content:cause+' Final answer only. Use verified receipts, list any unverified or unfinished work and explain what is needed to continue. Do not propose or repeat any actions.'});
+                this.emit(run,'tool.final_answer',closing === 'BUDGET'
+                    ? 'Ultima chiamata disponibile. Preparo il riepilogo delle operazioni verificate.'
+                    : 'Le operazioni ripetute non hanno fornito nuovi risultati. Preparo il riepilogo.', {round,reason:closing},task.id);
+            }
+            const registry = synthesisOnly || closing ? [] : effectiveTools(snapshots);
             const offeredWebSnapshot=snapshots.find(item=>item.evidenceId===run.webResearch?.evidenceId && item.query===run.webQuery);
             const localReader = localToolProtocol(provider) && registry.some(tool=>tool.name==='open_web_source');
             const nativeReader = localReader && !workspaceTextTools;
@@ -1053,7 +1066,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             ...(!offset && !discard ? {routeId:task.routeId, inference:task.inference, routingNotice:previewMessage.routingNotice} : {}),
                         },task.id);
                     });
-                    const deliver = (delta: string) => { if (canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const deliver = (delta: string) => { if (closing || canInspect || workspaceChangeRequired || bufferWebCompletion || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
                     const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
@@ -1170,7 +1183,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 showSummary(summaries);
             }
             const allowFinalText = !synthesisOnly && isChat && provider.kind!=='codex' && route.harnessToolTransport!=='json-proposals';
-            const checkPrintedCalls = localToolProtocol(provider) || isChat && tools.length && canInspect;
+            const checkPrintedCalls = !!closing || localToolProtocol(provider) || isChat && tools.length && canInspect;
             let reply = initialCalls.length ? {text:'',calls:initialCalls,recovered:true,malformed:false}
                 : synthesisOnly && result.toolCalls.length ? {text:'',calls:[],recovered:false,malformed:true}
                 : workspaceTextTools ? workspaceTextReply(answer,tools,responsePurpose(),allowFinalText)
@@ -1202,9 +1215,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!initialCalls.length) this.emit(run,'inference.protocol_observed','Formato della risposta del modello osservato',{
                 transport:workspaceTextTools ? 'json-proposals' : 'native-tools',
                 format:reply.malformed ? 'malformed' : 'valid',proposalCount:reply.calls.length,
-                ...(reply.malformed && {formatIssue:formatIssue ?? 'invalid_envelope'}), ...(synthesisOnly ? {synthesisOnly:true} : {}),
+                ...(reply.malformed && {formatIssue:formatIssue ?? 'invalid_envelope'}), ...(synthesisOnly || closing ? {synthesisOnly:true} : {}),
                 finalAnswerOnly:!reply.malformed && !reply.calls.length && !!reply.text.trim(),
             },task.id);
+            if (closing && (reply.calls.length || reply.malformed || !reply.text.trim())) {
+                throw new AppError(409,closing,closing === 'BUDGET'
+                    ? 'Raggiunto il limite di chiamate del team. Le operazioni registrate restano disponibili nei passaggi.'
+                    : 'Gli strumenti hanno restituito gli stessi risultati più volte. Controlla i passaggi prima di continuare.');
+            }
             // Keep presentation separate from authorization, tool arguments and model history.
             // If the coordinator substitutes a lookup it receives a different call ID.
             // Only a labelled, user-facing annotation on a native call is eligible.
@@ -1403,7 +1421,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
                 const gap = inspectionGap();
                 if (gap) {
-                    if (!synthesisOnly && !requestedReadRepair && anotherRound(round)) {
+                    if (!closing && !synthesisOnly && !requestedReadRepair && anotherRound(round)) {
                         const {missing} = gap;
                         requestedReadRepair = true;
                         output = '';
@@ -1420,9 +1438,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(tools.length, 409, 'TOOLS', 'Il modello ha richiesto tool per un passaggio senza strumenti autorizzati.');
             if (isChat) this.active.get(run.id)?.extendChatDeadline?.(true);
             task.actions = task.actions ?? [];
+            const previousObservationCount = observations.size;
             for (const preparedAction of preparedActions) {
                 const {call, arguments:args} = preparedAction;
                 const publicUpdate = notes.get(call.id);
+                if (isChat) observations.add(preparedAction.digest);
                 signal.throwIfAborted();
                 // A role may shrink while the already-dispatched response is in flight.
                 // Preserve that response, but do not execute effects outside its new limit.
@@ -1612,8 +1632,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         if (call.name==='read_file' && typeof args?.path==='string') filesRead.add(relativePath(args.path));
                     } else lastInspectionError = inspectionError;
                 }
+                const outputSha256 = sha256(resultTool.output);
+                if (isChat) observations.add(preparedAction.digest + outputSha256);
                 const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...((lookup || host) && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
-                    outputSha256: sha256(resultTool.output), originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
+                    outputSha256, originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
                 if (host && !operation && !resultTool.denied) attemptedHostRead=true;
                 if (isChat && run.spec?.serverId && resultTool.ok && !completed &&
@@ -1664,6 +1686,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         instruction:'Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary.'}),
                     output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
             }
+            if (isChat) staleRounds = observations.size === previousObservationCount ? staleRounds + 1 : 0;
         }
         throw new AppError(409, 'TOOL_LIMIT', `Limite di ${maximumRounds} iterazioni tool raggiunto; task incompleto.`);
     }
@@ -1695,9 +1718,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         // user's next message. Keep the existing review gate after effects.
         const failedBeforeDispatch = run.mode==='chat' && !run.operations?.length && !mutatingToolCompleted &&
             ['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT_LIMIT'].includes(code);
+        // A known limit is not a lost execution acknowledgement. A pending
+        // or uncertain operation still requires the existing review gate.
+        const settledLimit = run.mode==='chat' && (code==='BUDGET' || code==='TOOL_LIMIT') &&
+            (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied','reconciled'].includes(op.state));
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
-        if (!signal.aborted && !parked && !reportedToolError && !failedBeforeDispatch && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
+        if (!signal.aborted && !parked && !reportedToolError && !failedBeforeDispatch && !settledLimit && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
             error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
         }
         task.status = parked || signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';

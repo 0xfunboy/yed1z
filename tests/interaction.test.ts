@@ -1766,3 +1766,85 @@ for (const failure of ['idle','truncated','output limit'] as const) {
         assert.equal(calls,2);
     });
 }
+
+for (const transport of ['native', 'json']) test('direct '+transport+' chat keeps receipts and continues past 128 tool rounds', async t => {
+    const json = transport === 'json';
+    const last = 130;
+    const writeRound = json ? 129 : 1;
+    const approvals: number[] = [];
+    let call = 0;
+    const f = await fixture(t, {
+        providers: [{id:'test',label:'Fixture',kind:'openai-compatible',enabled:true,baseUrl:'http://127.0.0.1:1/v1',
+            tag:json?'local':'cloud',nodeIds:[],resourceGroupIds:[],models:[{model:'test',label:'Fixture',contextWindow:32768,
+                capabilities:['chat','tools'],...(json && {harnessToolTransport:'json-proposals'})}]}],
+        complete: async request => {
+            call++;
+            assert.equal(!!request.tools?.length,!json);
+            if (call > last) {
+                const wire = JSON.stringify(request.messages);
+                assert.match(wire,/PARTIAL TOOL HISTORY/);
+                assert.match(wire,/row-130-done/);
+                return answer(json ? '{"answer":"row-130-done"}' : 'row-130-done');
+            }
+            const tool = call===writeRound ? 'write_file' : 'read_file';
+            const args = call===writeRound ? {path:'note.txt',content:'saved'} : {path:'sample.txt',startLine:call,endLine:call};
+            request.onToolDelta?.({index:0,id:'round-'+call,function:{name:tool}});
+            return json ? answer(JSON.stringify({tool,arguments:args})) :
+                answer('',[{id:'round-'+call,name:tool,arguments:JSON.stringify(args)}]);
+        }
+    });
+    const routeId = f.routes.test.id;
+    f.app.store.events.on('event', event => {
+        if (event.type !== 'approval.created') return;
+        approvals.push(call);
+        setImmediate(()=>f.app.orchestrator.decide(f.owner.user,String(event.data?.approvalId),true));
+    });
+    await writeFile(path.join(f.workspace,'sample.txt'),Array.from({length:last},(_,i)=>'row-'+(i+1)+'-done').join('\n'));
+    const opened = await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId});
+    assert.equal(opened.status,201);
+    const chat = opened.data.conversation as Conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId,text:'Prepara una nota, poi controlla il contenuto della cartella e riporta il risultato.',permissions:{write:!json,commands:false,deploy:false}});
+    assert.equal(accepted.status,202);
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(approvals,json?[129]:[]);
+    assert.equal(run.budget.maxModelCalls,512);
+    assert.equal(run.budget.callsUsed,last+1);
+    assert.equal(run.operations?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
+    const saved=(await f.api('/api/conversations/'+chat.id)).data as Conversation;
+    const reply=saved.messages.at(-1)!;
+    assert.equal(reply.text,'row-130-done');
+    assert.equal(reply.actions?.length,last);
+    assert.equal(new Set(reply.actions?.map(a=>a.evidenceId)).size,last);
+    assert.ok(reply.actions?.every(a=>a.status==='succeeded' && a.evidenceId));
+});
+
+for (const refused of [false,true]) test('a repeating chat closes from receipts and never executes a final proposal, refused='+refused,async t=>{
+    let calls = 0, closed = false;
+    const f = await fixture(t,{complete:async request=>{
+        calls++;
+        if (closed) return answer('Nuovo turno.');
+        if (!request.tools?.length) {
+            closed = true;
+            assert.match(JSON.stringify(request.messages),/Recent tools produced no new observations/);
+            return refused ? answer('',[{id:'effect',name:'write_file',arguments:'{"path":"note.txt","content":"unexpected"}'}]) : answer('Nota verificata.');
+        }
+        assert.ok(calls<20);
+        if (calls===1) return answer('',[{id:'write',name:'write_file',arguments:'{"path":"note.txt","content":"saved"}'}]);
+        return answer('',[{id:'read-'+calls,name:'read_file',arguments:'{"path":"note.txt"}'}]);
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const opened=await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId});
+    const chat=opened.data.conversation as Conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId,text:'Prepara una nota, poi controlla il contenuto della cartella e riporta il risultato.',permissions:{write:true,commands:false,deploy:false}});
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,refused?'failed':'succeeded',run.error);
+    assert.equal(run.errorCode,refused?'TOOL_LIMIT':undefined);
+    assert.equal(calls,11);
+    assert.equal(run.operations?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'note.txt'),'utf8'),'saved');
+    const followup=await f.send(chat,{mode:'chat',routeId,text:'Riassumi le osservazioni precedenti.'});
+    assert.equal(followup.status,202);
+    assert.equal((await f.done(followup.data)).status,'succeeded');
+});

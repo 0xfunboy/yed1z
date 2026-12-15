@@ -13,6 +13,16 @@ function portablePath(value: string) {
         (process.platform !== 'win32' || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
 }
 
+export async function assertDesktopRoot(root: string) {
+    if (workbenchProtectedPath(root) || root !== await realpath(root) || root === path.parse(root).root)
+        throw new Error('Scegli una cartella di lavoro valida.');
+    if (process.platform === 'win32') {
+        const fromProfile = path.relative(await realpath(homedir()),root);
+        if (fromProfile === '..' || fromProfile.startsWith('..\\') || path.isAbsolute(fromProfile))
+            throw new Error('Seleziona una cartella nel tuo profilo di Windows.');
+    }
+}
+
 /** The extension has already verified the operator and the native folder selection or chat.
  * The webview supplies only portable paths inside that selection, never a root or file contents. */
 export async function desktopFiles(root: string, action: unknown, relativePath: unknown, cursor?: unknown):
@@ -22,13 +32,7 @@ export async function desktopFiles(root: string, action: unknown, relativePath: 
         throw new Error('Richiesta Explorer non valida.');
     if (action !== 'find' && !(action === 'list' && (relativePath === '' || relativePath === '.')) && !portablePath(relativePath))
         throw new Error('Percorso non consentito per questa cartella.');
-    if (workbenchProtectedPath(root) || root !== await realpath(root) || root === path.parse(root).root)
-        throw new Error('Scegli una cartella di lavoro valida.');
-    if (process.platform === 'win32') {
-        const fromProfile = path.relative(await realpath(homedir()),root);
-        if (fromProfile === '..' || fromProfile.startsWith('..\\') || path.isAbsolute(fromProfile))
-            throw new Error('Seleziona una cartella nel tuo profilo di Windows.');
-    }
+    await assertDesktopRoot(root);
 
     const signal = AbortSignal.timeout(15_000);
     if (action === 'list' || action === 'find') {

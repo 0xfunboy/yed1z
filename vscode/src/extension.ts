@@ -10,8 +10,10 @@ import { chooseEditorFolder, chooseLocalProjectFolder, currentEditorFolder, edit
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
 import { EditorSessions } from './editor-session.ts';
+import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles } from './desktop-files.ts';
+import { desktopGit } from './desktop-git.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
@@ -38,6 +40,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if (activeEditor) context.subscriptions.push(activeEditor);
     const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => { void this.postHost(); });
     if (trust) context.subscriptions.push(trust);
+    const github = vscode.authentication?.onDidChangeSessions?.(event => {
+      if (event.provider.id === 'github') void this.post({type:'github-session-changed'});
+    });
+    if (github) context.subscriptions.push(github);
     const secretChanges = context.secrets.onDidChange?.(event => {
       if (event.key === keyName(this.endpoint())) { this.terminals.dispose(); this.editorSessions.dispose(); }
     });
@@ -187,14 +193,21 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if ((message.type === 'desktopPty' || message.type === 'desktopFiles') && typeof message.id === 'string' && message.id.length <= 120) {
+    if ((message.type === 'desktopPty' || message.type === 'desktopFiles' || message.type === 'desktopGit') && typeof message.id === 'string' && message.id.length <= 120) {
       const view = this.view;
       try {
         const client = await this.client();
         if (!view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
-        const data = message.type === 'desktopPty'
-          ? await this.terminals.request(client,message.target,message.action,message)
-          : await desktopFiles(await this.editorSessions.authorizeDesktopTarget(client,message.target),message.action,message.relativePath,message.cursor);
+        let data: unknown;
+        if (message.type === 'desktopPty') data = await this.terminals.request(client,message.target,message.action,message);
+        else {
+          const root = await this.editorSessions.authorizeDesktopTarget(client,message.target);
+          const target = message.target as {userId:string; choiceId?:string};
+          data = message.type === 'desktopGit'
+            ? await desktopGit(vscode,root,message.action,message.repositoryId,()=>this.view===view &&
+              this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId))
+            : await desktopFiles(root,message.action,message.relativePath,message.cursor);
+        }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
@@ -301,6 +314,14 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       let body=message.body;
       let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
+      if (method === 'POST' && endpointPath === '/api/git-profiles/identity') {
+        body = await editorGitHubIdentity(body, client.endpoint, this.context.globalState, controller.signal);
+        controller.signal.throwIfAborted();
+        if (!body) {
+          await this.post({type:'api.result',id,ok:true,status:200,data:{skipped:true}});
+          return;
+        }
+      }
       if (method === 'POST' && endpointPath === '/api/conversations/editor') {
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Scelta cartella non valida.');
         const {desktopChoice,projectId,...conversation} = body as Record<string,unknown>;

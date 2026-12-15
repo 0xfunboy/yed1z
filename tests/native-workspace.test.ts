@@ -731,3 +731,38 @@ test('existing project on an authorized registered server offers chat scope and 
   assert.ok(f.buttonText('Cambia cartella',dialog));
   assert.equal(project.serverId,undefined);
 });
+
+test('Windows Git shows repositories in the active desktop chat without requiring a registered server',async t=>{
+  const api = new WindowsChatApi();
+  Object.assign(api.state.workbenchFeatures!,{workspaceGit:true,serverConversations:true});
+  const scans:unknown[] = [], opens:unknown[] = [];
+  const target = {userId:'u1',path:api.folder.path,conversationId:'c1'};
+  Object.assign(api,{
+    desktopRepositories:async (scope:unknown) => {
+      scans.push(scope);
+      return {rootPath:api.folder.path,gitAvailable:true,truncated:false,entries:[
+        {id:'a',name:'app',relativePath:'app',action:'sourceControl',branch:'main',changedFiles:0},
+        {id:'b',name:'lib',relativePath:'other/lib',action:'openFolder',branch:'feature/test'}
+      ]};
+    },
+    openDesktopRepository:async (...args:unknown[])=>{opens.push(args);}
+  });
+  const f = await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  f.click('[data-activity="git"]'); await f.flush();
+  assert.deepEqual(scans,[target]);
+  assert.doesNotMatch(f.root.textContent!,/Nessun server accessibile/);
+  const card = f.root.querySelector('.workspace-git .desktop-git-details')!;
+  assert.match(card.textContent!,/Nessuna modifica/);
+  assert.equal(f.root.querySelectorAll('.wb-repositories .wb-repository').length,2);
+  const query = f.root.querySelector<HTMLInputElement>('.wb-repository-toolbar input')!;
+  query.value='LIB'; query.dispatchEvent(new f.dom.window.Event('input'));
+  assert.equal(f.root.querySelectorAll('.wb-repositories .wb-repository').length,1);
+  f.click('.wb-repository button');
+  assert.match(card.textContent!,/feature\/test/);
+  f.click('.desktop-git-details > button'); await f.flush();
+  assert.deepEqual(opens,[[target,'b','openFolder']]);
+  f.click('[aria-label="Aggiorna repository"]'); await f.flush();
+  assert.deepEqual(scans,[target,target]);
+  assert.equal(card.querySelector('select')?.value,'b');
+  assert.equal(api.calls.some(c=>c.path.endsWith('/git/state') || c.path.includes('/repositories')),false);
+});

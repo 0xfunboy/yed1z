@@ -740,3 +740,23 @@ for (const native of [false,true]) test('incomplete model replies offer editable
   assert.equal(ui.root.querySelector('dialog[open]'),null);
   assert.equal(api.calls.some(c=>c.method==='POST' && c.path.endsWith('/messages')),false);
 });
+
+for (const errorCode of ['TOOL_LIMIT','BUDGET','INFERENCE_INTERRUPTED']) test('chat limit drafts a continuation without replay for '+errorCode, async t => {
+  const api = new FixtureApi();
+  api.native = errorCode !== 'BUDGET';
+  const error = errorCode === 'INFERENCE_INTERRUPTED' ? 'Verifica prima di riprendere. Limite di 128 iterazioni tool raggiunto; task incompleto.' : 'Budget esaurito.';
+  const run = {...runFixture('failed'),mode:'chat' as const,errorCode,error,webQuery:'query precedente'};
+  api.state.runs = [run];
+  const [request, reply] = api.state.conversations[0]!.messages;
+  Object.assign(request!,{runId:run.id,text:'Esegui azione iniziale'});
+  Object.assign(reply!,{runId:run.id,status:'error',text:''});
+  const ui = await setup(t, api);
+  const notice = ui.root.querySelector<HTMLElement>('.chat-failure')!;
+  assert.match(notice.textContent!, /Limite del turno raggiunto/);
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  ui.buttonText('Prepara continuazione',notice).click();
+  assert.match(input.value,/Completa solo ciò che manca/);
+  assert.doesNotMatch(input.value,/query precedente|Esegui azione iniziale/);
+  assert.equal(ui.root.querySelector('dialog[open]'),null);
+  assert.equal(api.calls.some(c=>c.method==='POST' && c.path.endsWith('/messages')),false);
+});

@@ -38,7 +38,9 @@ type RoutingDraft = RoutingPreferencesInput & Pick<RoutingPreferences, 'strategy
 import { renderManual } from './manual.ts';
 import { rememberClusterReading } from './cluster-reading.ts';
 import { renderAccountRoutingSettings } from './account-routing-settings.ts';
+import { desktopGitView, type DesktopGitView } from './local-git.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
+import { GitIdentityControl } from './git-identity.ts';
 import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidates.ts';
 import { MAX_TITLE_LENGTH, MAX_TITLE_WORDS, branchTitle, shortConversationTitle, titleWordCount, validConversationTitle } from '../src/shared/conversation-title.ts';
 import { ConversationHistory } from './conversation-history.ts';
@@ -57,7 +59,7 @@ import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workb
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
-import { missionActivity, recoverInComposer, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
+import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, updateStreamingAnswer } from './chat/message-view.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
@@ -188,7 +190,7 @@ export class ControlRoom {
   private catalogQuery = '';
   private catalogFamily = '';
   private serversPage?: { key: string; element: HTMLElement };
-  private workspacePanel?: { key: string; element: HTMLElement };
+  private workspacePanel?: { key: string; element: HTMLElement; desktopGit?: DesktopGitView };
   private editorPanel?: { key: string; element: HTMLDetailsElement };
   private settingsPanel?: { key: string; element: HTMLElement };
   private manualKey = '';
@@ -230,6 +232,7 @@ export class ControlRoom {
   private readonly liveAnswers = new LiveAnswers();
   private readonly messageHistory: MessageHistory;
   private readonly workbench: Workbench;
+  private readonly gitIdentity: GitIdentityControl;
   private conversationPages = new Map<string, { items: Conversation[]; nextCursor: string | null; total: number; loading: boolean; error?: string }>();
   private conversationPagingAvailable = true;
   private conversationScope: ConversationScope = 'mine';
@@ -248,6 +251,9 @@ export class ControlRoom {
     this.root = root; this.api = api;
     this.document = root.ownerDocument; this.win = this.document.defaultView!;
     this.t = translator(this.document);
+    this.gitIdentity = new GitIdentityControl(root,api);
+    this.disposers.push(() => this.gitIdentity.update(undefined));
+    if (api.onGitHubSessionChange) this.disposers.push(api.onGitHubSessionChange(() => this.gitIdentity.checkSession()));
     this.messageHistory = new MessageHistory(api, {
       current: id => this.data?.conversations.find(chat => chat.id === id),
       error: (id, error) => { if (!this.disposed && this.conversationId === id) this.showBanner(this.errorMessage(error), true); },
@@ -276,6 +282,7 @@ export class ControlRoom {
     });
     this.installIcons(); this.bind();
     this.workbench = mountWorkbench(root, api, {
+      gitAccount: () => this.gitIdentity.button('sidebar'),
       navigate: view => { if (views.includes(view as View)) this.goToView(view as View); },
       refresh: () => this.refresh(),
       onFilePreviewChange: previewing => {
@@ -366,6 +373,7 @@ export class ControlRoom {
         this.root.querySelector<HTMLDialogElement>('.desktop-workspace-dialog[open]')?.close();
       }
       this.host = host;
+      this.gitIdentity.hostChanged(host.trusted === true);
       this.renderWorkspaceContext();
       if (this.data) {
         if (changed) void this.restoreDesktopWorkspace();
@@ -1246,6 +1254,7 @@ export class ControlRoom {
     if (this.loading) return this.loading;
     const epoch = this.identityEpoch;
     const appearanceRevision = this.appearanceRevision;
+    const gitSnapshot = this.gitIdentity.revision;
     this.loading = (async () => {
       try {
         // A newly accepted turn changes the last page. Fetch it alongside the
@@ -1316,6 +1325,7 @@ export class ControlRoom {
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
         this.data = data;
+        this.gitIdentity.update(data.user.id,this.operator ? data.gitIdentity : undefined,gitSnapshot);
         const lostToolChat = removedSelection && this.serverConversationMode() && isFolderTool(this.view) && !this.teamRun;
         if (lostSelection || lostToolChat) {
           for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
@@ -3416,26 +3426,36 @@ export class ControlRoom {
 
   private recoverChatRequest(original: ChatMessage, run?: Run): void {
     const input = this.q<HTMLTextAreaElement>('#message-input');
+    const continuation = reachedChatLimit(run);
     const key = this.routingKey, epoch = this.identityEpoch;
     const restore = () => {
       if (this.disposed || epoch !== this.identityEpoch || key !== this.routingKey || this.readingSharedChat) return;
-      input.value = original.text;
+      input.value = continuation ? (this.english
+        ? 'Continue the previous task. Check the recorded results and existing changes first. Complete only the remaining work, without repeating completed actions.'
+        : 'Riprendi il lavoro precedente. Controlla prima i risultati registrati e le modifiche già presenti. Completa solo ciò che manca, senza ripetere le azioni già eseguite.') : original.text;
+      if (continuation && this.conversation?.messages.findLast(m => m.role === 'user')?.id !== original.id) {
+        const excerpt = original.text.trim().replace(/\s+/gu,' ');
+        input.value += '\n\n' + (this.english ? 'Original request starting with “' : 'Richiesta che iniziava con «') +
+          excerpt.slice(0,200) + (excerpt.length > 200 ? '…' : '') + (this.english ? '”' : '»');
+      }
       // Older turns could request a search with a button. Keep its recorded query
       // visible and editable when the recovered wording alone would lose it.
-      const query = run?.webQuery;
+      const query = continuation ? undefined : run?.webQuery;
       if (query && webSearchQuery(original.text, undefined, this.conversation?.messages) !== query) {
         const directive = this.english ? `Search the web for ${query}` : `Cerca sul web: ${query}`;
         const recovered = original.text.trim().replace(/[?!.]+$/u, '') === query ? directive : directive + '\n\n' + original.text;
         if (webSearchQuery(recovered) === query) input.value = recovered;
       }
-      this.selectedAttachments = this.draftAttachments(original.attachmentIds);
+      this.selectedAttachments = continuation ? [] : this.draftAttachments(original.attachmentIds);
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
-      if (recoverInComposer(run?.errorCode)) input.focus();
+      if (continuation || recoverInComposer(run?.errorCode)) input.focus();
       else this.modelDialog();
     };
     if (input.value.trim() || this.selectedAttachments.length) {
-      const {dialog,body}=this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
+      const {dialog,body}=continuation
+        ? this.modal(this.english ? 'Draft a continuation' : 'Prepara continuazione',this.english ? 'Replace the current draft with a continuation?' : 'Vuoi sostituire la bozza aperta con una richiesta di continuazione?')
+        : this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
       body.append(this.button(this.t('Mantieni bozza'),()=>dialog.close()),
         this.button(this.t('Sostituisci bozza'),()=>{dialog.close();restore();},{className:'button primary'}));
     } else {
@@ -4111,7 +4131,8 @@ export class ControlRoom {
     const desktopPath = id === 'desktop'
       ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined;
     this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,desktopPath,
-      desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : undefined);
+      desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : undefined,
+      desktopPath ? this.workspacePanel?.desktopGit : undefined);
   }
   private syncView(): void {
     const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), agents: this.t('Agenti'), workspace: this.t('Cartella e Git'), terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
@@ -4955,12 +4976,20 @@ export class ControlRoom {
         (project.targetId ? this.serverLabels.target(project.targetId) : project.editorFolder ? this.serverLabels.editorLabel(project.editorFolder) : undefined);
       const key = JSON.stringify([this.identityEpoch, this.data.user.id, project.id, project.targetId, project.workspace, project.workspaceIsolation, project.releaseProfile, this.data.workbenchFeatures.releaseCandidates, language, this.data.user.role, project.ownerId, execution, serverLabel, chatOptions]);
       if (this.workspacePanel?.key !== key) {
+        const userId = this.data.user.id;
+        const desktopGit = chatOptions?.chatPath && chatOptions.expectedWorkspace && this.operator && this.api.desktopRepositories &&
+          this.usesEditorWorkspace && project.editorFolder?.deviceRoot && project.ownerId===userId && chat?.ownerId===userId
+          ? desktopGitView(this.document,this.api,{userId,path:chatOptions.chatPath,conversationId:chat.id},language,()=>{
+              if (this.view !== 'workspace') this.goToView('workspace');
+              else if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
+            }) : undefined;
         const element = workspaceGitPanel(this.document, this.api, {
-          project, language, execution, serverLabel, ...chatOptions,
+          gitAccount:this.gitIdentity.button('panel'),
+          project, language, execution, serverLabel, desktopGit, ...chatOptions,
           onOpenServers: () => this.setView('servers'), onBrowseRepositories: () => this.workbench.openRepositories()
         });
         if(!chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates) element.append(releaseCandidatesPanel(this.document,this.api,project,this.english,this.operator && this.canConfigureTeam()));
-        this.workspacePanel = { key, element };
+        this.workspacePanel = { key, element, desktopGit };
       }
       if (page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
       if (!chatOptions?.scoped) this.renderEditorWorkspace(page);
@@ -7101,6 +7130,7 @@ export class ControlRoom {
     this.conversationPages.clear(); this.projectSelections.clear(); clearTimeout(this.threadSearchTimer); this.conversationPagingAvailable = true;
     this.conversationScope = 'mine';
     this.historyArchived = false;
+    this.gitIdentity.update(undefined);
     this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];

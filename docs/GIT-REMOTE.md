@@ -1,6 +1,8 @@
 # Git sui server di esecuzione
 
-Web e VS Code usano gli stessi endpoint Git del progetto. Il server e la cartella provengono dal progetto e dal registro del coordinator: il browser non invia un host SSH o un comando da eseguire.
+Per i server registrati, web e VS Code usano gli stessi endpoint Git del progetto. Il server e la cartella provengono dal progetto e dal registro del coordinator: il browser non invia un host SSH o un comando da eseguire.
+
+Su **Questo PC** l’estensione consulta i repository della cartella della chat tramite VS Code. Il [profilo GitHub personale](GUIDA-PRODOTTO.md#consultare-git-e-collegare-il-profilo-github) identifica l’utente nelle chat private. Per autenticare i trasferimenti sui server configura il profilo HTTPS descritto qui sotto.
 
 ## Flusso operativo
 

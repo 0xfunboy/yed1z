@@ -71,6 +71,11 @@ function incompleteGeneration(code?:string): boolean {
   return code === 'MODEL_IDLE_TIMEOUT' || code === 'MODEL_STREAM_INCOMPLETE' || code === 'OUTPUT_LIMIT';
 }
 
+export function reachedChatLimit(run?: Run): boolean {
+  return run?.mode === 'chat' && (run.errorCode === 'TOOL_LIMIT' || run.errorCode === 'BUDGET' ||
+    (run.errorCode === 'INFERENCE_INTERRUPTED' && /Limite di \d+ iterazioni tool raggiunto/i.test(run.error ?? '')));
+}
+
 export function recoverInComposer(code?:string): boolean {
   return incompleteGeneration(code) ||
     code === 'TOOL_FORMAT' || code === 'ACTION_ARGUMENTS_INVALID' || code === 'WORKSPACE_NOT_INSPECTED' || code === 'WEB_SOURCE_NOT_OBSERVED' ||
@@ -245,8 +250,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
     const formatFailed = ui.run?.errorCode === 'TOOL_FORMAT' || ui.run?.errorCode === 'ACTION_ARGUMENTS_INVALID';
     const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
+    const limit = reachedChatLimit(ui.run);
     const notice = ui.el('div', 'chat-failure');
     const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
+      : limit ? (english ? 'Turn limit reached' : 'Limite del turno raggiunto')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : ui.run?.errorCode === 'MODEL_STREAM_INCOMPLETE' ? (english ? 'Incomplete model response' : 'Risposta incompleta del modello')
       : ui.run?.errorCode === 'MODEL_IDLE_TIMEOUT' ? (english ? 'Model stopped responding' : 'Il modello ha smesso di rispondere')
@@ -274,7 +281,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       link.target = '_blank'; link.rel = 'noopener noreferrer';
       next.append(link);
     }
-    if (ui.recover && !partial) {
+    if (ui.recover && limit) {
+      next.append(ui.button(english ? 'Draft a continuation' : 'Prepara continuazione',ui.recover,{className:'button small',icon:'edit'}));
+    } else if (ui.recover && !partial) {
       next.append(ui.button(ui.t(recoverInComposer(ui.run?.errorCode) ? 'Recupera domanda' : 'Scegli modello e recupera domanda'),
         ui.recover, {className:'button small',icon:terminalFailed ? 'terminal' : formatFailed || incompleteGeneration(ui.run?.errorCode) ? 'edit' : recoverInComposer(ui.run?.errorCode) ? 'search' : 'chip'}));
     }

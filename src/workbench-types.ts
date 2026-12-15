@@ -36,6 +36,24 @@ export interface WorkbenchScan {
     /** Older runners do not report all skipped visible directories. */
     coverageVerified?: true;
 }
+/** Local VS Code status only. Keep remote URLs, file names and credentials in the editor. */
+export interface DesktopRepository {
+    id: string;
+    name: string;
+    relativePath: string;
+    action: 'sourceControl' | 'openFolder';
+    branch?: string;
+    commit?: string;
+    changedFiles?: number;
+    ahead?: number;
+    behind?: number;
+}
+export interface DesktopRepositories {
+    rootPath: string;
+    entries: DesktopRepository[];
+    gitAvailable: boolean;
+    truncated: boolean;
+}
 /** Authorized, workspace-relative projection shared by tool results and durable turn evidence.
  * complete means that this call covers the full tool-readable result for the request. */
 export interface WorkspaceFileObservation {

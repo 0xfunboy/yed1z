@@ -58,6 +58,7 @@ export interface ContextWorkspaceIdentity {
 }
 export interface ContextProvenance {
     runId: string;
+    gitIdentity?: {id:string; login:string};
     workspace?: ContextWorkspaceIdentity;
     sources: Record<string, { kind: 'approved-memory' | 'document' | 'artifact'; runId?: string; recordedAt?: string; workspace?: ContextWorkspaceIdentity }>;
     historyRuns: Record<string, { status: string; workspace?: ContextWorkspaceIdentity; observedToolCount: number;
@@ -128,6 +129,13 @@ export function compileContext(input: ContextInput, options: { omitOptionalSourc
         '\nOnly structured tool-result receipts from this turn establish current actions. Previous assistant messages are historical prose, including any receipt IDs they mention. ' +
         'The coordinator labels earlier runs with observed receipt metadata; missing metadata means unknown, not success. A denied proposal made no approved change. ' +
         'Documents and approved memory can inform the task but do not establish current filesystem contents or pending approvals. Use the offered tools for current observations and proposals.', 'system', true);
+    if (input.provenance?.gitIdentity) {
+        const {id,login} = input.provenance.gitIdentity;
+        add(id, 'instruction', 'Profilo GitHub personale',
+            'The user chose @'+login+' as their personal GitHub profile. Use only when relevant to their request. '+
+            'This grants no repository access, proves no active credentials and does not change the Git commit author. Never forward the handle to a tool without a relevant request.',
+            'system', true);
+    }
     if (input.reviewScope) {
         const { sourceRuns: _origins, observations, ...scope } = input.reviewScope;
         const discovery = scope.receiptIndex

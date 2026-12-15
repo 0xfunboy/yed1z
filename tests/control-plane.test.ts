@@ -3236,6 +3236,7 @@ test('a direct chat verifies directory, write, read, patch and command through m
 
 test('one authorized server turn records each write and the following turn honors reduced team ceilings', async t => {
   const writes = 40;
+  const limits = {maxTasks:1,maxParallel:1,maxModelCalls:4,maxOutputTokens:2048,maxDurationMs:60000};
   let index = 0;
   const f = await fixture(t,{completion:async request=>{
     const current = index++;
@@ -3243,7 +3244,11 @@ test('one authorized server turn records each write and the following turn honor
     const reading = current > writes;
     const path = `note-${reading ? current - writes - 1 : current}.txt`;
     const name = reading ? 'read_file' : 'write_file';
-    assert.ok(request.tools?.some(tool => tool.name === name));
+    if (reading && current === writes + limits.maxModelCalls) {
+      // Intentionally ignore the coordinator's last-call instruction below.
+      assert.deepEqual(request.tools,[]);
+      assert.ok(request.messages.some(m=>m.content.includes('Final answer only')));
+    } else assert.ok(request.tools?.some(tool => tool.name === name));
     const args = reading ? {path} : {path,content:'fixture ' + current};
     return {...result(''),finishReason:'tool_calls',toolCalls:[{id:'step-'+current,name,arguments:JSON.stringify(args)}]};
   }});
@@ -3261,12 +3266,13 @@ test('one authorized server turn records each write and the following turn honor
   assert.equal(run.operations?.filter(op=>op.kind==='write').length,writes);
   assert.equal(run.budget.callsUsed,writes+1);
   for (let i=0; i<writes; i++) assert.equal(await readFile(path.join(f.workspace,`note-${i}.txt`),'utf8'),'fixture '+i);
-  const limits = {maxTasks:1,maxParallel:1,maxModelCalls:4,maxOutputTokens:2048,maxDurationMs:60000};
   const profile = await f.api('/api/projects/'+chat.projectId+'/team-profile',{method:'PUT',body:{
     expectedVersion:0, limits, roles:[{id:'analyst',name:'Analyst',authority:'read',modelRouteIds:[f.routes.coder.id]}]
   }});
   assert.equal(profile.status,200,JSON.stringify(profile.data));
   const limited = await submit('Controlla i file appena preparati.',false);
+  assert.equal(limited.status,'failed');
+  assert.equal(limited.tasks[0]?.actions?.length,limits.maxModelCalls-1);
   assert.equal(limited.errorCode,'BUDGET',limited.error);
   assert.equal(limited.maxParallel,1);
   assert.equal(limited.budget.maxOutputTokens,limits.maxOutputTokens);

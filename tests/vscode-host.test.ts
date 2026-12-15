@@ -24,6 +24,7 @@ async function host(t:test.TestContext, noLinuxSandbox=false){
   const folderListeners=new Set<()=>void>();
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},ExtensionKind:{UI:1,Workspace:2},
+    authentication:{},
     workspace:{isTrusted:true,
       getConfiguration:(section:string)=>({inspect:(key:string)=>({
         globalValue:state.get(section+'.'+key),workspaceValue:state.get('workspace.'+section+'.'+key)
@@ -295,6 +296,16 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(delivery.folder?.workspace,'Mio lavoro');
   assert.ok(delivery.folder?.directoryIdentity);
   const fromChoice={choiceId:choice.id},fromChat={conversationId:'first'};
+  const git=(target:Record<string,unknown>)=>h.send({type:'desktopGit',id:String(++index),action:'scan',
+    target:{userId:'ada',path:work,...target},path:home});
+  await mkdir(path.join(work,'nested','.git'),{recursive:true});
+  Object.assign(h.vscode.workspace,{getWorkspaceFolder:()=>undefined});
+  const snapshot = await git(fromChat);
+  assert.equal(snapshot.ok,true);
+  assert.equal((snapshot.data as {rootPath:string}).rootPath,work);
+  assert.deepEqual((snapshot.data as {entries:{relativePath:string}[]}).entries.map(entry=>entry.relativePath),['nested']);
+  assert.equal((await git({...fromChat,path:home})).ok,false);
+  assert.equal((await git({conversationId:'removed'})).ok,false);
   for (const target of [fromChoice,fromChat]) {
     assert.equal((await terminal(target)).ok,true);
     assert.equal(terminals.at(-1)?.cwd.fsPath,work);
@@ -306,6 +317,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   }
   role='viewer';
   assert.equal((await terminal(fromChat)).ok,false);
+  assert.equal((await git(fromChat)).ok,false);
   role='operator';
   assert.equal((await open(work)).ok,true);
   assert.equal(h.commandCalls.at(-1)?.command,'vscode.openFolder');
@@ -1160,4 +1172,45 @@ test('native image export validates the format and writes the original bytes', a
   h.receive({type:'saveFile',name:'image.gif',mime:'image/gif',content});
   await h.wait(() => h.posts.some(p => p.type === 'savedFile' && !p.ok));
   assert.equal(h.writtenBytes.length, 1);
+});
+
+test('GitHub login uses the granted VS Code identity and never forwards a session token or an untrusted login', async t => {
+  const h = await host(t);
+  const sent: unknown[] = [];
+  h.connect(await server(t,async(req,res)=>{
+    let body='';
+    for await(const chunk of req) body+=chunk;
+    sent.push(JSON.parse(body));
+    res.setHeader('content-type','application/json'); res.end('{}');
+  }));
+  const accounts = [{id:'42',label:'chosen-login'}];
+  const options: unknown[] = [];
+  Object.assign(h.vscode,{authentication:{
+    getAccounts:async()=>accounts,
+    getSession:async(provider:string,scopes:string[],opts:{account:typeof accounts[number]})=>{
+      options.push({provider,scopes,...opts});
+      return {account:opts.account,accessToken:'never-serialize-session'};
+    }
+  }});
+  const connect=(id:string,auto=true,expectedUserId='member01')=>h.send({
+    id,type:'api',method:'POST',path:'/api/git-profiles/identity',
+    body:{source:'vscode',auto,expectedUserId,login:'forged',token:'forged-token'}
+  });
+  assert.equal((await connect('auto')).ok,true);
+  assert.deepEqual(options,[{provider:'github',scopes:['read:user'],account:accounts[0],silent:true}]);
+  assert.deepEqual(sent,[{source:'vscode',auto:true,expectedUserId:'member01',login:'chosen-login'}]);
+  assert.deepEqual((await connect('other',true,'member02')).data,{skipped:true});
+  accounts.push({id:'55',label:'second-login'});
+  assert.deepEqual((await connect('multiple')).data,{skipped:true});
+  Object.assign(h.vscode.window,{showQuickPick:async()=>undefined});
+  assert.deepEqual((await connect('cancel',false)).data,{skipped:true});
+  assert.equal(options.length,1);
+  Object.assign(h.vscode.window,{showQuickPick:async(items:unknown[])=>items[1]});
+  assert.equal((await connect('choose',false)).ok,true);
+  assert.deepEqual(sent[1],{source:'vscode',auto:false,expectedUserId:'member01',login:'second-login'});
+  assert.deepEqual(options[1],{provider:'github',scopes:['read:user'],account:accounts[1],createIfNone:true});
+  h.vscode.workspace.isTrusted=false;
+  assert.equal((await connect('untrusted',false)).ok,false);
+  assert.equal(sent.length,2);
+  assert.doesNotMatch(JSON.stringify([sent,h.posts,[...h.state]]),/never-serialize-session|forged/);
 });

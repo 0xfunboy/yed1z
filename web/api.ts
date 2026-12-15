@@ -1,6 +1,6 @@
 import { gatewayTimeoutMs } from './transport-limits.ts';
 import type { ControlRoomLink, IdeSurface, IdeSurfaceAvailability, RunEvent } from '../src/contracts.ts';
-import type { DirectoryListing, EditorFolderHandoff, EditorProjectFolderChoice, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
+import type { DesktopRepositories, DesktopRepository, DirectoryListing, EditorFolderHandoff, EditorProjectFolderChoice, LocalProjectFolderAction, WorkspaceEditorProposal } from '../src/workbench-types.ts';
 import { translator, type Language } from './language.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from './download.ts';
 import type { ClaudeSubscriptionModel } from '../src/shared/team-models.ts';
@@ -44,6 +44,7 @@ export interface ClientApi {
   ideSurfaces?(): Promise<IdeSurfaceAvailability[]>;
   openIdeSurface?(surface: IdeSurface): Promise<void>;
   claudeHostStatus?(): Promise<ClaudeHostStatus>;
+  onGitHubSessionChange?(handler: () => void): () => void;
   openClaudeSignIn?(): Promise<void>;
   openClaudeSubscription?(model?: ClaudeSubscriptionModel, remoteControl?: boolean): Promise<boolean>;
   openCodexSubscription?(model: string): Promise<boolean>;
@@ -55,6 +56,8 @@ export interface ClientApi {
   openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
   desktopPty?<T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest): Promise<T>;
   onDesktopTerminal?(handler: (event: RunEvent) => void): () => void;
+  desktopRepositories?(target: DesktopTerminalTarget): Promise<DesktopRepositories>;
+  openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action']): Promise<void>;
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
@@ -185,6 +188,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
   const terminalEvents = new Set<(event: RunEvent) => void>();
   const selections = new Set<(selection: EditorSelection) => void>();
   const configured = new Set<() => void>();
+  const github = new Set<() => void>();
   const states = new Set<(connected: boolean) => void>();
   const hosts = new Set<(host: HostContext) => void>();
   let hostContext: HostContext | undefined;
@@ -202,6 +206,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     } else if (value.type === 'event' && value.event && typeof value.event.type === 'string') {
       for (const handler of events) handler(value.event as RunEvent);
       for (const handler of states) handler(true);
+    } else if (value.type === 'github-session-changed') {
+      for (const handler of github) handler();
     } else if (value.type === 'configured') {
       for (const handler of configured) handler();
     } else if (value.type === 'selection' && typeof value.name === 'string' && typeof value.content === 'string') {
@@ -270,6 +276,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openDesktopTerminal: target => hostRequest<void>({ type: 'openDesktopTerminal', target }),
     desktopPty: <T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest) => hostRequest<T>({ ...request, type:'desktopPty', target }),
     onDesktopTerminal(handler) { terminalEvents.add(handler); return () => terminalEvents.delete(handler); },
+    desktopRepositories: target => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan'}),
+    openDesktopRepository: (target, repositoryId, action) => hostRequest<void>({type:'desktopGit', target, repositoryId, action}),
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
@@ -281,11 +289,12 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     },
     onSelection(handler) { selections.add(handler); return () => selections.delete(handler); },
     onConfigured(handler) { configured.add(handler); return () => configured.delete(handler); },
+    onGitHubSessionChange(handler) { github.add(handler); return () => github.delete(handler); },
     onHost(handler) { hosts.add(handler); if (hostContext) handler(hostContext); else host.postMessage({ type: 'host-context' }); return () => hosts.delete(handler); },
     dispose() {
       win.removeEventListener('message', listener);
       for (const request of requests.values()) { clearTimeout(request.timeout); request.reject(new ApiError(t('La vista è stata chiusa.'), 499, 'closed')); }
-      requests.clear(); events.clear(); terminalEvents.clear(); selections.clear(); states.clear(); configured.clear(); hosts.clear();
+      requests.clear(); events.clear(); terminalEvents.clear(); selections.clear(); states.clear(); configured.clear(); hosts.clear(); github.clear();
       saving?.reject(new Error(t('La vista è stata chiusa.'))); saving = undefined;
       host.postMessage({ type: 'unsubscribe' });
     },

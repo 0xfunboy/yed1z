@@ -13,13 +13,14 @@ import { executeAgent } from './orchestration/agent-execution.ts';
 import { citesOpenedDocumentation, type NativeWebLookup } from './orchestration/route-web-research.ts';
 import { parseReview } from './orchestration/structured-output.ts';
 export { parsePlan, parseReview } from './orchestration/structured-output.ts';
-import { chatCallBudget, uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS } from './orchestration/policy.ts';
+import { uncertainCodes, LOCAL_QUEUE_MS, LONG_CHAT_HTTP_MS } from './orchestration/policy.ts';
 import { assertRunAuthority, currentActor } from './orchestration/authority.ts';
 import { availableTaskModels, offeredTaskModels, taskAccountSelection } from './task-model-pool.ts';
 import { accountsForModel, personalModelId, personalProjectModels, validateModelSelection } from './model-accounts.ts';
 import { validateReasoningSelection } from './model-reasoning.ts';
 import { saveRunWithNotice } from './delivery-notices.ts';
 import { assertCurrentJourneyInputs } from './project-journey.ts';
+import { assertCurrentGitIdentity } from './git-identity.ts';
 import type { Account, AgentTask, Approval, ChatMessage, Conversation, ConversationRewrite, Evidence, Metrics, ModelRoute, Project, Provider, Run, RunCheckpoint, RunOperation, RunSpec, TaskAttempt, User, RequestedMode, RoutingPreferencesInput } from './contracts.ts';
 import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
@@ -410,9 +411,6 @@ export class Orchestrator {
         assert(Number.isSafeInteger(maxIterations) && maxIterations >= 1 && maxIterations <= MAX_REVIEW_CYCLES, 400, 'TEAM_LIMIT', `I cicli di revisione devono essere compresi fra 1 e ${MAX_REVIEW_CYCLES}.`);
         const sourceMessageId = id('msg');
         const research = !lookup && !intent.service && !trash ? webSearchRequest(intent.terminal ? terminalFollowup(text)?.prefix ?? text : text, input.webSearch, conversation.messages) : undefined;
-        const chatReselections = routing?.strategy === 'auto'
-            ? routing.accountSelection && route ? accountsForModel(this.catalog, route, models).length - 1 : routing.fallbackRouteIds.length
-            : 0;
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
@@ -432,10 +430,9 @@ export class Orchestrator {
             mode: intent.mode, requestedMode: input.mode ?? 'auto', intent: intent.kind, routing,
             status: 'queued', phase: intent.reason, routeId: routeId || 'service', ...(reasoningEffort ? { reasoningEffort } : {}), tasks: [], iteration: 0,
             maxIterations, maxParallel: parallel, planRevision: 0,
-            budget: { maxModelCalls: intent.mode === 'chat' ? chatCallBudget({
-                    teamLimit:team.limits.maxModelCalls,
-                    research:!!research, alternatives:chatReselections,
-                }) : team.limits.maxModelCalls,
+            // One call ledger for the entire turn, including research, route
+            // changes and retries. A follow-up never resets a running budget.
+            budget: { maxModelCalls: team.limits.maxModelCalls,
                 maxOutputTokens: team.limits.maxOutputTokens, callsUsed: 0, outputTokensUsed: 0 },
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
                 commands: (workspaceActions || !serverReadTools && !workspaceInspection) && (!restrictedCommands || !!automaticTurn) && input.permissions?.commands === true,
@@ -1379,6 +1376,7 @@ export class Orchestrator {
         const guarded = dependencies.length ? {...report,sources:[...report.sources,...dependencies]} : report;
         this.knowledge.assertCurrentContext(current, conversation.projectId, guarded);
         assertCurrentJourneyInputs(this.store, current, conversation, guarded);
+        if (run) assertCurrentGitIdentity(this.store, run, guarded);
         return current;
     }
     /** Revalidate the current iteration at controller boundaries, outside the model/tool loop too. */
@@ -1956,14 +1954,6 @@ export class Orchestrator {
         }
         task.routeId = routeId;
         task.accountSelection = accountSelection ?? 'pinned';
-        if (run.mode === 'chat' && run.budget.callsUsed === 0) {
-            const selected = this.store.require<ModelRoute>('model', routeId);
-            const siblings = accountSelection === 'same-model' ? accountsForModel(this.catalog, selected, this.catalog.models(user)).length - 1 : 0;
-            run.budget.maxModelCalls = chatCallBudget({
-                teamLimit:runTeamProfile(this.store,run).limits.maxModelCalls,
-                research:!!run.webQuery, alternatives:siblings, historyReads:run.budget.historyReads,
-            });
-        }
         control?.initialAdmission?.abort();
         this.emit(run, 'task.model_changed', 'L’operatore ha selezionato il modello del task.', {routeId, accountSelection:task.accountSelection, actorId}, task.id);
         if (waiting) { delete run.background!.retryAt; run.background!.restartPending=true; }
