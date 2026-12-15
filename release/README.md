@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Git e immagini in Esplora file](evidence/yed1z-git-preview-2026-12-15/validation.json) | Caricamento, attesa del modello e Git senza chat su web e VS Code. |
 | [Caricamento del server ed Esplora file](evidence/yed1z-workbench-2026-12-15/validation.json) | Conversazioni, griglia, Git e terminale su web e VS Code. |
 | [Quote di Claude Code e Antigravity](evidence/yed1z-provider-usage-2026-12-15/validation.json) | Finestre di utilizzo e rinnovi nel pannello `/status` su web e VS Code. |
 | [Ripresa, Esplora file e Git](evidence/yed1z-recovery-nav-2026-12-15/validation.json) | Recupero del formato dopo la ripresa, navigazione tra i pannelli e rilevamento dei repository annidati. |

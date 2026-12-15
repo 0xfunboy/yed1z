@@ -364,10 +364,15 @@ var ATTACHMENT_ACCEPT = [
   ...Object.keys(ATTACHMENT_BINARY_MIME).map((extension) => "." + extension),
   ...new Set(Object.values(ATTACHMENT_BINARY_MIME))
 ].join(",");
-function rasterBytes(content, mime, limit = MAX_BINARY_ATTACHMENT_BYTES) {
+function canonicalBase64Bytes(content, limit) {
   if (!content || content.length > Math.ceil(limit / 3) * 4 || content.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return;
   const bytes = content.length / 4 * 3 - (content.endsWith("==") ? 2 : content.endsWith("=") ? 1 : 0);
   if (bytes > limit || btoa(atob(content.slice(-4))) !== content.slice(-4)) return;
+  return bytes;
+}
+function rasterBytes(content, mime, limit = MAX_BINARY_ATTACHMENT_BYTES) {
+  const bytes = canonicalBase64Bytes(content, limit);
+  if (!bytes) return;
   const header = atob(content.slice(0, 24));
   switch (mime) {
     case "image/png":
@@ -394,7 +399,7 @@ function gatewayUrl(raw) {
 function apiPath(raw) {
   if (typeof raw !== "string" || raw.length > 8192 || !raw.startsWith("/api/") || /[\\#\s]/.test(raw)) throw new Error("Percorso API non consentito.");
   const pathname = raw.split("?")[0];
-  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|folders|conversations|terminals|files\/find))?$/.test(pathname);
+  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|git|folders|conversations|terminals|files\/find))?$/.test(pathname);
   if (pathname.includes("%") && !configuredServer || pathname.split("/").some((part) => part === "." || part === "..")) throw new Error("Percorso API non consentito.");
   const url = new URL(raw, "https://yed1z.invalid");
   if (url.origin !== "https://yed1z.invalid" || !configuredServer && !/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname)) throw new Error("Percorso API non consentito.");
@@ -414,6 +419,8 @@ function apiPath(raw) {
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields2.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
+    const gitPath = params.get("path");
+    const gitInspection = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/git$/.test(url.pathname) && uniqueKeys && fields2.length === 2 && /^\d{1,15}$/.test(params.get("version") ?? "") && gitPath?.startsWith("/") && gitPath.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(gitPath) && !gitPath.split("/").includes("..");
     const repositories2 = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/repositories$/.test(url.pathname) && uniqueKeys && fields2.every((field) => {
       const value2 = params.get(field);
       return field === "cursor" && /^git_[a-f0-9]{32}$/.test(value2) || field === "root" && value2.startsWith("/") && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..");
@@ -441,7 +448,7 @@ function apiPath(raw) {
       return field === "limit" && /^\d{1,3}$/.test(value2) && Number(value2) > 0 && Number(value2) <= 100 || field === "cursor" && /^[a-zA-Z0-9_-]{1,1600}$/.test(value2);
     });
     const candidatePage = /^\/api\/projects\/[a-zA-Z0-9_-]+\/candidates$/.test(url.pathname) && fields2.length === 1 && fields2[0] === "before" && /^[1-9]\d{0,14}$/.test(params.get("before") ?? "");
-    if (!filesQuery && !repositories2 && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
+    if (!filesQuery && !gitInspection && !repositories2 && !fileSearch && !chatIndex && !messagePage && !conversationPage && !teamPage && !eventCursor && !sourceHash && !history && !journey && !candidatePage && !isDeliveryDownload(raw)) throw new Error("Parametri API non consentiti.");
   }
   return url.pathname + url.search;
 }
@@ -5732,6 +5739,51 @@ var import_node_fs8 = require("node:fs");
 var import_promises24 = require("node:fs/promises");
 var import_node_os15 = require("node:os");
 var import_node_path22 = __toESM(require("node:path"), 1);
+
+// src/shared/explorer-image.ts
+var formats = {
+  png: "image/png",
+  apng: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jfif: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif"
+};
+function explorerImageMime(path23) {
+  const ext = attachmentExtension(path23);
+  return Object.hasOwn(formats, ext) ? formats[ext] : void 0;
+}
+var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
+function explorerImageBytes(content, mime) {
+  if (!["image/bmp", "image/x-icon", "image/avif"].includes(mime))
+    return rasterBytes(content, mime, MAX_PREVIEW_BYTES);
+  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
+  if (!bytes || bytes < 20) return;
+  const header = atob(content.slice(0, 24));
+  if (mime === "image/bmp" && bytes >= 26 && header.startsWith("BM")) return bytes;
+  if (mime === "image/x-icon" && bytes >= 22 && header.startsWith("\0\0\0") && header.slice(4, 6) !== "\0\0") return bytes;
+  if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
+}
+
+// src/workbench-image.ts
+function workspaceImage(path23, bytes) {
+  const imageMime = explorerImageMime(path23);
+  if (!bytes.length) return { path: path23, content: "", bytes: 0, sha256: hash(bytes) };
+  const content = bytes.toString("base64");
+  assert(
+    imageMime && explorerImageBytes(content, imageMime) === bytes.length,
+    415,
+    "IMAGE_FORMAT",
+    "Il contenuto non corrisponde al formato dell\u2019immagine."
+  );
+  return { path: path23, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
+}
+
+// vscode/src/desktop-files.ts
 function portablePath(value2) {
   return value2.length <= 4096 && !workbenchProtectedPath(value2) && value2.split("/").every((part) => part && part !== "." && part !== ".." && !/[:\\\p{Cc}]/u.test(part) && (process.platform !== "win32" || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
 }
@@ -5743,6 +5795,16 @@ async function assertDesktopRoot(root) {
     if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path22.default.isAbsolute(fromProfile))
       throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
   }
+}
+async function desktopImage(root, relativePath2) {
+  if (typeof relativePath2 !== "string" || !portablePath(relativePath2) || !explorerImageMime(relativePath2))
+    throw new Error("Percorso immagine non consentito per questa cartella.");
+  await assertDesktopRoot(root);
+  const workspace6 = new Workspace(root, AbortSignal.timeout(15e3));
+  const bytes = await workspace6.readOutput(relativePath2).catch(() => {
+    throw new Error("Immagine non leggibile. Scegli un file fino a 8 MiB senza collegamenti.");
+  });
+  return workspaceImage(relativePath2, bytes);
 }
 async function desktopFiles(root, action, relativePath2, cursor) {
   if (typeof relativePath2 !== "string" || cursor !== void 0 && (action !== "list" || typeof cursor !== "string" || !/^[a-zA-Z0-9_-]{1,2048}$/u.test(cursor)))
@@ -6134,14 +6196,20 @@ var CommandView = class {
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client, message.target);
           const target2 = message.target;
-          data = message.type === "desktopGit" ? await desktopGit(
-            vscode7,
-            root,
-            message.action,
-            message.repositoryId,
-            () => this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId),
-            message.action === "scan" ? message.cursor : message.relativePath
-          ) : await desktopFiles(root, message.action, message.relativePath, message.cursor);
+          const current = () => this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId);
+          if (message.type === "desktopGit") {
+            data = await desktopGit(
+              vscode7,
+              root,
+              message.action,
+              message.repositoryId,
+              current,
+              message.action === "scan" ? message.cursor : message.relativePath
+            );
+          } else if (message.action === "image") {
+            data = await desktopImage(root, message.relativePath);
+            if (!current()) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
+          } else data = await desktopFiles(root, message.action, message.relativePath, message.cursor);
         }
         if (this.view === view) await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {

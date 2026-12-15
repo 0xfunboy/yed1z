@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Git senza chat, anteprime e attesa del modello**
+
+Il candidato `5223331a6278` dai sorgenti `0811757a65c9` ha superato 1855 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-git-preview-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La sezione **Git** si apre direttamente sulla macchina scelta. In **Esplora file** puoi adattare le immagini alla finestra o vederle al 100%. Durante il caricamento l’indicatore al centro copre l’interfaccia. Per un modello specifico la prima scelta predefinita è **Attendi il modello**. **Account diverso** resta disponibile e le preferenze esplicite vengono conservate.
+
 **15 dicembre 2026 · Caricamento del server, Esplora file e chat**
 
 Il candidato `029c3bf30442` dai sorgenti `891a4d1f5b39` ha superato 1846 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-workbench-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Selezionando una macchina, YED1Z prepara le conversazioni, la cartella iniziale e i repository Git e apre o riprende la sessione del terminale quando il profilo lo consente. Da **Esplora file** puoi usare la griglia centrale per navigare tra le cartelle e aprire i file.
 
-Il runtime `029c3bf30442` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `029c3bf30442` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In Chromium a 1366 e 360 pixel e in VS Code su Linux, il collaudo ha rilevato la cartella iniziale, la ricerca Git su più pagine e il terminale già in funzione prima di aprire le sezioni. La navigazione ha conservato la bozza, la risposta e la stessa sessione di terminale. Le prove hanno usato cartelle temporanee e un coordinatore isolato.
 

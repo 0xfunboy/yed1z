@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T18:00:42+00:00",
-  "revision": "891a4d1f5b397da059fd136384806b410be7af6f",
-  "qualificationRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
-  "sourceRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
-  "sourceTree": "61d99ccd080cc2d3b5fbb3576acb4e9f59bc70b0",
+  "generatedAt": "2026-12-15T18:56:58.973Z",
+  "revision": "0811757a65c9e33071db75260106201cd9c98745",
+  "qualificationRevision": "0811757a65c9e33071db75260106201cd9c98745",
+  "sourceRevision": "0811757a65c9e33071db75260106201cd9c98745",
+  "sourceTree": "ba82b306f8c7123565552a125f9b47decc77aef9",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+  "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
-  "vsixBytes": 1918332,
+  "vsixSha256": "3a3af55941fa63068cab54da78515befa97e35e42a886aaa10301dc8feb4ae19",
+  "vsixBytes": 1922343,
   "validation": {
     "tests": {
-      "tests": 1846,
-      "pass": 1846,
+      "tests": 1855,
+      "pass": 1855,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-workbench-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "891a4d1f5b397da059fd136384806b410be7af6f",
+    "head": "0811757a65c9e33071db75260106201cd9c98745",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-workbench-2026-12-15/validation.json"
+    "release/evidence/yed1z-git-preview-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-workbench-2026-12-15",
-  "operationalIncrement": "Caricamento delle sezioni per server, griglia di Esplora file e reattività della chat su web e VS Code.",
+  "evidenceDirectory": "release/evidence/yed1z-git-preview-2026-12-15",
+  "operationalIncrement": "Git senza chat, anteprime di immagini, caricamento a schermo intero e attesa del modello selezionato.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-workbench-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-git-preview-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "7e06fbae9084a05d79b7838738e5b8bb75b681e6",
-    "runtimeArtifactDigest": "01ff3cfde3fc3b620fe1a373b534751aa9b2d67b929e120bbb058ca0d4461b41",
-    "vsixSha256": "62000192bd266443ac0f1ab374840f77fc3390246a31abcabc096b45038ed310",
-    "evidence": "release/evidence/yed1z-provider-usage-2026-12-15/validation.json"
+    "sourceRevision": "891a4d1f5b397da059fd136384806b410be7af6f",
+    "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
+    "vsixSha256": "c83d74576c04b3e282f6fdb07c5223877e2df16fc63eb63d31420f9492943e09",
+    "evidence": "release/evidence/yed1z-workbench-2026-12-15/validation.json"
   },
   "limits": [
+    "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
     "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
     "Le prove della chat usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
     "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
@@ -127,18 +128,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "891a4d1f5b397da059fd136384806b410be7af6f",
+    "sourceCommit": "0811757a65c9e33071db75260106201cd9c98745",
     "status": "qualified",
-    "runtimeArtifactDigest": "029c3bf3044231f9f3cebfcbb1e6042aba6e5835ca7553214fd94c00507ba0a9",
-    "commit": "e3666d8efce1f20ba44ecb44a3403d37a21a7d7e"
+    "runtimeArtifactDigest": "5223331a6278790fde498ab6e429066b2e9bd065b08ae6eac66f52ee361360bb"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "e3666d8efce1f20ba44ecb44a3403d37a21a7d7e",
-    "observedAt": "2026-12-15T18:00:42+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49608647690"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "server-preload-explorer-grid-chat-responsiveness",
+  "qualificationScope": "git-home-image-preview-model-wait",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
