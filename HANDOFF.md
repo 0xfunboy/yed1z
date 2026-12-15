@@ -6,6 +6,10 @@ Il candidato `5223331a6278` dai sorgenti `0811757a65c9` ha superato 1855 test, 8
 
 La sezione **Git** si apre direttamente sulla macchina scelta. In **Esplora file** puoi adattare le immagini alla finestra o vederle al 100%. Durante il caricamento l’indicatore al centro copre l’interfaccia. Per un modello specifico la prima scelta predefinita è **Attendi il modello**. **Account diverso** resta disponibile e le preferenze esplicite vengono conservate.
 
+Il runtime `5223331a6278` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In Chromium a 1366 e 360 pixel e in VS Code su Linux ho verificato il caricamento su sfondo opaco, l’apertura di Git prima della chat e la visualizzazione di immagini. Il test di VS Code ha aperto sia un server configurato sia Questo PC con cartelle temporanee. Le prove della chat hanno usato un coordinatore isolato con modelli simulati.
+
 **15 dicembre 2026 · Caricamento del server, Esplora file e chat**
 
 Il candidato `029c3bf30442` dai sorgenti `891a4d1f5b39` ha superato 1846 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-workbench-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
