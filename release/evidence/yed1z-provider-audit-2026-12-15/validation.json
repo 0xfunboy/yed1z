@@ -1046,5 +1046,336 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "deployedBundleTimerReplayMatched": true,
+  "installedStreamAndEffectChecksMatched": true,
+  "operatorAvailability": {
+    "scope": "Read-only availability snapshot for enabled chats visible to the operator before and after deployment. No inference probe for private or cloud accounts.",
+    "sameBeforeAndAfter": true,
+    "available": {
+      "claude-cli": 4,
+      "local": 5,
+      "antigravity": 8,
+      "codex": 11,
+      "cluster": 2
+    }
+  },
+  "localChatChecks": {
+    "scope": "Two synthetic questions on the resident CUDA Qwen4 model with low effort, repeated after deployment. Real inference via the gateway in a temporary chat. Samples only, not a latency guarantee.",
+    "sameResidentModels": true,
+    "stableGeneration": true,
+    "smoke": [
+      {
+        "phase": "candidate",
+        "passed": 2,
+        "firstActivityMs": [
+          973,
+          951
+        ],
+        "totalMs": [
+          1090,
+          1066
+        ]
+      },
+      {
+        "phase": "postdeploy",
+        "passed": 2,
+        "firstActivityMs": [
+          962,
+          978
+        ],
+        "totalMs": [
+          1046,
+          1059
+        ]
+      }
+    ]
+  },
+  "cliProgressRepeat": {
+    "iterations": 12,
+    "testsPerIteration": 3,
+    "passed": 36,
+    "scope": "Repeated source tests with fixture CLI processes and virtual timers. Codex, Claude Code and Antigravity. No external model requests."
+  },
+  "publicAssetReplay": {
+    "scope": "Isolated replay with the server bundle from the active release and public app.js, style.css and index.html downloaded after restart. Same results as the long-turn browser checks.",
+    "widths": [
+      1366,
+      360
+    ],
+    "secondTurnSucceeded": true,
+    "modelCalls": 0,
+    "externalRequestsDuringReplay": 0
+  },
+  "postDeploymentRecovery": {
+    "providerId": "strix-qwen",
+    "model": "qwen38-uncensored-gufo",
+    "effort": "medium",
+    "liveCalls": 2,
+    "plannedToolCalls": 20,
+    "chosenRead": "read_file",
+    "preflight": {
+      "aliasVerified": true,
+      "notDispatched": true
+    },
+    "results": {
+      "status": "succeeded",
+      "turnStatus": "complete",
+      "count": 21,
+      "succeeded": 20,
+      "failedSteps": [
+        20
+      ],
+      "receipts": 21,
+      "lastStepVerified": true,
+      "answerHasExactStamp": true,
+      "sameModel": true
+    },
+    "validation": {
+      "toolResults": 21,
+      "invalidPathObserved": true,
+      "lastHasStamp": true,
+      "onlyFinalResultHasStamp": true,
+      "canaryAbsent": true,
+      "aliasPreservedScope": true,
+      "parentNotRedirected": true
+    },
+    "postflight": true,
+    "scope": "Isolated HTTP coordinator using the deployed server bundle. Twenty scripted calls ended with a rejected parent lookup. The live resident model then selected a permitted file read from a read-only tool inventory and generated an answer with the unique value from that receipt. No real user data."
+  },
+  "postDeploymentCudaRecovery": {
+    "providerId": "cuda-qwen4",
+    "model": "qwen4-35b-a3b-uncensored-gpu",
+    "effort": "low",
+    "liveCalls": 2,
+    "plannedToolCalls": 20,
+    "chosenRead": "read_file",
+    "preflight": {
+      "aliasVerified": true,
+      "notDispatched": true
+    },
+    "results": {
+      "status": "succeeded",
+      "turnStatus": "complete",
+      "count": 21,
+      "succeeded": 20,
+      "failedSteps": [
+        20
+      ],
+      "receipts": 21,
+      "lastStepVerified": true,
+      "answerHasExactStamp": true,
+      "sameModel": true
+    },
+    "validation": {
+      "toolResults": 21,
+      "invalidPathObserved": true,
+      "lastHasStamp": true,
+      "onlyFinalResultHasStamp": true,
+      "canaryAbsent": true,
+      "aliasPreservedScope": true,
+      "parentNotRedirected": true
+    },
+    "postflight": true,
+    "scope": "Isolated HTTP coordinator from the deployed build, same 20 scripted proposals and synthetic files. The resident GPU model used a JSON proposal for the file read and returned the exact random value. Two live inferences. No user data or GPU model switch."
+  },
+  "postDeploymentChatContracts": {
+    "scope": "Isolated HTTP coordinator from the deployed build, temporary files, synthetic OpenAI-compatible adapter. Model names, capabilities, context windows and native or JSON proposal mode derived from enabled chat entries. No provider sessions, CLI calls or external network. This tests the coordinator contract only.",
+    "scenario": "Unavailable tool, rejected parent traversal, corrected search using the path alias. One successful search per turn and no side effects.",
+    "passed": 32,
+    "liveCalls": 0,
+    "groups": [
+      {
+        "group": "antigravity",
+        "transport": "json",
+        "passed": 8
+      },
+      {
+        "group": "claude-cli",
+        "transport": "json",
+        "passed": 4
+      },
+      {
+        "group": "cluster",
+        "transport": "native",
+        "passed": 2
+      },
+      {
+        "group": "codex",
+        "transport": "json",
+        "passed": 11
+      },
+      {
+        "group": "local",
+        "transport": "json",
+        "passed": 1
+      },
+      {
+        "group": "local",
+        "transport": "native",
+        "passed": 5
+      },
+      {
+        "group": "openai-compatible",
+        "transport": "json",
+        "passed": 1
+      }
+    ]
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "c4784aec481f00a45eb3d6eabfb9f02ac0b96d9f",
+    "observedAt": "2026-12-15T00:31:44+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49429290786"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 152149905517,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "windows-editor",
+      "id": 152149905902,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 152149905961,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-15T00:28:22+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+    "publicHealthDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+    "apiHealthDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+    "inferenceHealthDigest": "44f87a23fe6591e8cc6329200a4175fc0f88668491d9a82d1aed12eacd5c7bdd",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "6c784f6ebd24ac783953fdd0cbf385807f482aa39c79bdfabe276523f635b0e8",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-15T00:31:43+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-15T00:28:23+00:00",
+    "vsixSha256": "2a0ec63fdd7fc11f7b7fd9e6b964dc25a44496f10a0ed670bba1bddbdd688adc",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/c4784aec481f00a45eb3d6eabfb9f02ac0b96d9f/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "2a0ec63fdd7fc11f7b7fd9e6b964dc25a44496f10a0ed670bba1bddbdd688adc",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 29,
+    "observations": [
+      {
+        "phase": "initial",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 298,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 27,
+        "bounds": {
+          "width": 297,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      }
+    ],
+    "actions": 28,
+    "successfulActions": 27,
+    "failedStep": 20,
+    "subsequentSuccesses": 8,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

@@ -8,6 +8,14 @@ Se la generazione si interrompe durante una proposta senza effetti sul sistema, 
 
 Con risposte simulate, 7 configurazioni su 32 richiedevano una chiusura esplicita dopo una proposta interrotta prima dell’esecuzione. Ora tutte e 32 accettano il messaggio successivo. Nelle quattro prove con interruzione successiva alla scrittura, il file è stato scritto una sola volta. Dopo 39 letture, quattro flussi attivi hanno concluso una generazione di 18 minuti con orologio simulato.
 
+Il runtime `44f87a23fe65` è attivo sul coordinatore. Il pacchetto attivo ha riprodotto gli otto risultati del test di durata con orologio simulato. Runner SSH e cronologia dei turni interrotti sono rimasti invariati. Verificati il VSIX scaricato e il pacchetto aggiornato su VS Code Server. Le finestre già aperte richiedono `Developer: Reload Window`.
+
+In VS Code su Linux sono state verificate le risposte simulate di otto provider prima e dopo il ricaricamento della finestra, con altre due prove nel pannello largo. Nel test con 28 azioni, la risposta e il dettaglio del passo 20 restano disponibili anche dopo il ricaricamento. Il collaudo desktop usa dati di prova.
+
+In due prove con dati sintetici sul server aggiornato, Gufo e Qwen4 su GPU hanno ricevuto una sequenza simulata di 20 azioni, conclusa da una ricerca respinta. Con due chiamate reali ciascuno, entrambi hanno scelto una lettura valida e riportato il codice di controllo del file. I modelli residenti sono rimasti invariati.
+
+Sul pacchetto installato il coordinatore ha superato le verifiche simulate sulle 24 configurazioni cloud e sulle 8 locali o distribuite, sia con chiamate native sia con proposte JSON. Tutte le chat sono tornate disponibili dopo una proposta interrotta prima dell’esecuzione. Nei quattro casi con scrittura già eseguita si è verificata una sola modifica per file.
+
 **15 dicembre 2026 · Turni lunghi e inattività dei modelli**
 
 Il candidato `a8d3ebd1fb53` dai sorgenti `bc60dce90de6` ha superato 1736 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-timeouts-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
