@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**15 dicembre 2026 · Ripresa del turno interrotto**
+
+Il candidato `35f9fd7a512e` dai sorgenti `491dd4597383` ha superato 1811 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-resume-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Se si interrompe l’ultimo turno, «Riprendi turno» continua il lavoro nello stesso messaggio e nello stesso task. Puoi riaprire i passaggi, le ricevute e le risposte parziali anche dopo aver ricaricato la chat. «Chiudi turno» conserva la cronologia e libera la chat senza ripetere le azioni. La bozza resta separata.
+
+La ripresa ricostruisce il contesto dai risultati salvati. Lo stato interno del modello non è recuperabile. Prima di procedere occorre verificare le operazioni con esito incerto. Se il budget è esaurito, la scelta esplicita di riprendere autorizza un nuovo margine entro i limiti del team e conserva i consumi già registrati.
+
 **15 dicembre 2026 · Stato dei modelli, output e allegati**
 
 Il candidato `76fa1eb20346` dai sorgenti `2243ab4bd265` ha superato 1798 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-status-2026-12-15/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
@@ -8,7 +16,7 @@ Il comando `/status` apre le quote comunicate dai provider accessibili, le code 
 
 La matita consente di aggiungere o rimuovere allegati e reinviare anche a testo invariato. La bozza resta separata. In Passaggi, «Mostra output completo» e «Nascondi output completo» alternano anteprima e testo registrato quando esiste altro testo disponibile. Il tema scuro usa un fondo antracite con pannelli più chiari.
 
-Il runtime `76fa1eb20346` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `76fa1eb20346` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 In VS Code su Linux ho verificato il comando /status e l’output del passo 130 prima e dopo il ricaricamento. Ho provato la modifica degli allegati nel pannello e il reinvio a 1366 e 360 pixel in Chromium. Le prove usano dati e risposte simulate, senza consumare quote di produzione.
 

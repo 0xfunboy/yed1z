@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-15T10:19:54+00:00",
-  "revision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
-  "qualificationRevision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
-  "sourceRevision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
-  "sourceTree": "e325e268d267d714dd73d2b43b2e023a9bd74fb5",
+  "generatedAt": "2026-12-15T12:14:03.089Z",
+  "revision": "491dd459738311a3b4aeb0896bded3dcadd78167",
+  "qualificationRevision": "491dd459738311a3b4aeb0896bded3dcadd78167",
+  "sourceRevision": "491dd459738311a3b4aeb0896bded3dcadd78167",
+  "sourceTree": "44b508ce061d2db4c43ecbc35f19410d9346ec40",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+  "runtimeArtifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "d1a74f43937f945eb671df5818f9571da0f1fc5052232da8c18a265cc0e479cd",
-  "vsixBytes": 1905387,
+  "vsixSha256": "e7046d27c0ceb7c80218ea5f6277a1b69c823f52f7c047160e1268279010e157",
+  "vsixBytes": 1907718,
   "validation": {
     "tests": {
-      "tests": 1798,
-      "pass": 1798,
+      "tests": 1811,
+      "pass": 1811,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-chat-status-2026-12-15/validation.json"
+    "detail": "release/evidence/yed1z-chat-resume-2026-12-15/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+    "head": "491dd459738311a3b4aeb0896bded3dcadd78167",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-chat-status-2026-12-15/validation.json"
+    "release/evidence/yed1z-chat-resume-2026-12-15/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-chat-status-2026-12-15",
-  "operationalIncrement": "Show observed quotas, current queues and recent calls in /status. Let users reveal and hide additional tool output, and change attachments when resending a request.",
+  "evidenceDirectory": "release/evidence/yed1z-chat-resume-2026-12-15",
+  "operationalIncrement": "Riprendi l’ultimo turno interrotto nello stesso messaggio conservando passaggi e ricevute, oppure chiudilo senza rieseguire le azioni.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-chat-status-2026-12-15/validation.json",
+  "verification": "release/evidence/yed1z-chat-resume-2026-12-15/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "697c2a715551f1d5de402e47c31a5519a7fb8df6",
-    "runtimeArtifactDigest": "c6f1c4b86323884f46e525c1bdae060f52bb9f411714ac9927080124f28f0131",
-    "vsixSha256": "1e6390ef189d6228d77060153d7d7f1b3212e7f7246ff0c0208d29c6f32f982e",
-    "evidence": "release/evidence/yed1z-git-continuity-2026-12-15/validation.json"
+    "sourceRevision": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+    "runtimeArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "vsixSha256": "d1a74f43937f945eb671df5818f9571da0f1fc5052232da8c18a265cc0e479cd",
+    "evidence": "release/evidence/yed1z-chat-status-2026-12-15/validation.json"
   },
   "limits": [
-    "Quota windows, queue positions and engine counts depend on provider and coordinator observations. External use is attributable only when the coordinator handled it.",
-    "Tests used isolated profiles, synthetic data and model responses. No external inference, personal login, paid request or model switch on the live cluster.",
-    "The browser exercised real HTTP and SQLite with two viewport widths. The desktop checks used a real Linux extension host and simulated file selection.",
-    "Rollback tested against a temporary SQLite database. Production checks recorded separately after publication."
+    "La ripresa ricostruisce il lavoro dai dati salvati del turno. Lo stato interno del modello non è recuperabile.",
+    "Un esito incerto richiede una verifica prima della ripresa. Esaurito il budget, solo una ripresa esplicita autorizza un nuovo margine entro i limiti del team.",
+    "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
+    "Il ripristino è stato verificato su un database SQLite temporaneo. Le verifiche di produzione sono separate."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "2243ab4bd2651e9e62fe70d3e42ad01d3a07c5a3",
+    "sourceCommit": "491dd459738311a3b4aeb0896bded3dcadd78167",
     "status": "qualified",
-    "runtimeArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
-    "commit": "1086d2e7f052f74d33bb9c5d7f474ac8a2f9fb47"
+    "runtimeArtifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "1086d2e7f052f74d33bb9c5d7f474ac8a2f9fb47",
-    "observedAt": "2026-12-15T10:19:54+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49516654298"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-status-output-and-attachments",
+  "qualificationScope": "chat-resume-and-close",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

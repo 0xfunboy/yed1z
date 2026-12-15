@@ -6227,14 +6227,18 @@ var CommandView = class {
         }
         if (endpointPath === "/api/workbench/editor") body = { ...input, editor: await editorFolder(false).catch(() => void 0) ?? null };
         const chat = /^\/api\/conversations\/([a-zA-Z0-9_-]+)\/(?:messages|rewrite)$/.exec(endpointPath);
-        if (chat && ("editorScope" in input || "editorAutomatic" in input || "automaticTurn" in input)) {
+        const resume = /^\/api\/runs\/[a-zA-Z0-9_-]+\/resume$/.test(endpointPath);
+        if ((chat || resume) && ("editorScope" in input || "editorAutomatic" in input || "automaticTurn" in input)) {
           const { editorProjectId, editorRootHint, editorAutomatic, automaticTurn: _turn, editorScope: _scope, ...message2 } = input;
           if (editorRootHint !== void 0 && (typeof editorRootHint !== "string" || editorRootHint !== currentEditorFolder()?.uri.fsPath))
             throw new Error("La cartella aperta in VS Code \xE8 cambiata. Controlla la destinazione prima di inviare di nuovo.");
           if (editorAutomatic !== void 0) {
             if (!("editorScope" in input) || typeof editorProjectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(editorProjectId) || message2.permissions?.commands !== true)
               throw new Error("I comandi automatici richiedono un progetto collegato e l\u2019autorizzazione per questo turno.");
-            const automatic = await this.editorSessions.prepareAutomatic(client, editorProjectId, chat[1], editorAutomatic);
+            const conversationId = chat?.[1] ?? message2.editorConversationId;
+            if (typeof conversationId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(conversationId))
+              throw new Error("Riapri la conversazione da riprendere.");
+            const automatic = await this.editorSessions.prepareAutomatic(client, editorProjectId, conversationId, editorAutomatic);
             finishAutomatic = automatic.finish;
             body = { ...message2, editorScope: automatic.proof };
           } else if ("editorScope" in input) {

@@ -6227,6 +6227,20 @@ body:has(.control-room-interface) { padding: 0; }
 .draft-version :is(p,textarea) { margin: 0; }
 .draft-version textarea { flex: 1 1 auto; inline-size: 100%; min-block-size: 6rem; resize: vertical; }
 :root[data-theme] .control-room-shell .composer-next { margin-block-end: 6px; padding: 5px 8px; }
+:root[data-theme] .control-room-shell .composer-next.has-turn-actions {
+  container: turn-control / inline-size;
+  max-height: none;
+  flex-flow: row wrap;
+  gap: 6px 12px;
+}
+:root[data-theme] .control-room-shell .composer-next.has-turn-actions > span {
+  flex: 1 1 200px; max-height: none; overflow: visible;
+}
+.chat-turn-actions { display: flex; gap: 6px; max-inline-size: 100%; }
+@container turn-control (max-width: 510px) {
+  .chat-turn-actions { inline-size: 100%; }
+  .chat-turn-actions .button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
 
 @container room-composer (max-width: 620px) {
   :root[data-theme] .control-room-shell .composer-tools {
@@ -7213,12 +7227,14 @@ fieldset.choice-panel {
   background: transparent;
 }
 .message-activity-panel > .turn-trace > summary,
-.message-evidence > .message-web-sources > summary {
+.message-evidence > .message-web-sources > summary,
+.message-evidence > .partial-answer > summary {
   padding: 7px var(--message-section-gutter); font-size: 12px;
 }
 .message-activity-panel > .turn-trace[open] > summary { border-block-end: 1px solid var(--message-section-border); }
 .message-evidence .turn-trace > summary:hover { background: var(--hover); }
 .message-evidence .turn-trace[open] > summary { background: var(--raised); }
+.message-evidence .partial-answer-text { overflow-wrap: anywhere; }
 .message-evidence > .turn-files > summary, .message-section-title {
   margin: 0; padding: 7px var(--message-section-gutter); background: var(--raised); font-size: 12px;
 }
@@ -7232,6 +7248,10 @@ fieldset.choice-panel {
   background: transparent;
 }
 .message-activity-panel > .chat-failure > :last-child { margin-block-end: 0; }
+.chat-failure-actions { container: recovery / inline-size; }
+@container recovery (max-width: 430px) {
+  .chat-failure-actions .chat-turn-resume { inline-size: 100%; justify-content: center; }
+}
 .messages .message > .message-attachments { margin-block-start: var(--message-section-gap); }
 .message-attachments > .response-metrics {
   margin: 0;

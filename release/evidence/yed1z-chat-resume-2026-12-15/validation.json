@@ -1,0 +1,580 @@
+{
+  "scope": "chat-resume-and-close",
+  "qualifiedAt": "2026-12-15T12:14:03.089Z",
+  "sourceRevision": "491dd459738311a3b4aeb0896bded3dcadd78167",
+  "sourceTree": "44b508ce061d2db4c43ecbc35f19410d9346ec40",
+  "sourceTests": {
+    "tests": 1811,
+    "pass": 1811,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+  "declaredLimits": [
+    "La ripresa ricostruisce il lavoro dai dati salvati del turno. Lo stato interno del modello non è recuperabile.",
+    "Un esito incerto richiede una verifica prima della ripresa. Esaurito il budget, solo una ripresa esplicita autorizza un nuovo margine entro i limiti del team.",
+    "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
+    "Il ripristino è stato verificato su un database SQLite temporaneo. Le verifiche di produzione sono separate."
+  ],
+  "chatResume": {
+    "artifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "ok": true,
+    "modelCalls": 0,
+    "sentMessages": 6,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 1366,
+            "height": 880,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "simulatedCalls": 21
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 360,
+            "height": 740,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "simulatedCalls": 21
+      }
+    ]
+  },
+  "longTurnUI": {
+    "desktop": {
+      "editor": "1.146.0",
+      "packageSha": "e7046d27c0ceb7c80218ea5f6277a1b69c823f52f7c047160e1268279010e157",
+      "artifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
+      "realDesktopWebview": true,
+      "assetsMatchInstalledVSIX": true,
+      "phase": "complete",
+      "reloadWindow": true,
+      "observations": [
+        {
+          "phase": "initial",
+          "statusVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 298,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        },
+        {
+          "phase": "reloaded",
+          "statusVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 297,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        }
+      ],
+      "resume": {
+        "boundary": 128,
+        "initialStatus": "interrupted",
+        "initialCode": "INFERENCE_INTERRUPTED",
+        "layout": {
+          "width": 298,
+          "height": 794,
+          "buttonsFit": true,
+          "separate": true,
+          "noOverflow": true
+        },
+        "liveStepsPreserved": true,
+        "checkpointInPrompt": true,
+        "draftPreserved": true,
+        "sameRun": true,
+        "sameTask": true,
+        "sameMessage": true,
+        "originalActionsIntact": true,
+        "newActions": 2,
+        "uniqueReceipts": 130,
+        "afterReload": true
+      },
+      "editVerified": true,
+      "recordedCalls": 132,
+      "turnStatus": "succeeded",
+      "actions": 130,
+      "successfulActions": 129,
+      "uniqueReceipts": 130,
+      "teamCallBudget": 512,
+      "failedStep": 20,
+      "subsequentSuccesses": 110,
+      "answerCommitted": true,
+      "outsideCanaryAbsent": true,
+      "simulatedCalls": 132,
+      "modelCalls": 0
+    }
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1907718,
+  "vsixSha256": "e7046d27c0ceb7c80218ea5f6277a1b69c823f52f7c047160e1268279010e157",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "76fa1eb20346d5576b69fb957532fb604fe8041f537cdd044afb2085da643bec",
+    "runtimeArtifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "direct native chat keeps receipts and continues past 128 tool rounds",
+    "direct json chat keeps receipts and continues past 128 tool rounds",
+    "chat resume restores a legacy 128-call checkpoint without replay on local JSON",
+    "chat resume restores a legacy 128-call checkpoint without replay on cloud native",
+    "chat resume preserves partial text in place and refuses to replace a newer turn",
+    "a late interruption admits an ordered checkpoint and only scoped previous receipts, including after repacking",
+    "resumed receipts must match run, owner, task and destination, independently of display text",
+    "effect identity survives repeated call IDs and transport changes without suppressing new work or reads",
+    "a settled limit only offers inline resume on the latest reply and refreshes after a conflict",
+    "a queued turn interrupted before its first reply can resume without manufacturing a reply",
+    "existing follow-ups remain editable and paused until the interrupted chat is closed",
+    "editor native consent automatic mode binds to one submitted turn, clears on completion and never trusts a webview proof",
+    "provider failure after a real tool side effect cannot replay that operation through a repair or fallback",
+    "interrupted chat requires explicit reconciliation and closure without replay in Web",
+    "explicit resume continues one reply, keeps actions and draft in Web",
+    "interrupted chat requires explicit reconciliation and closure without replay in VS Code",
+    "explicit resume continues one reply, keeps actions and draft in VS Code",
+    "automatic editor resume respects the original command permission true",
+    "automatic editor resume respects the original command permission false",
+    "chat resume waits for reconciliation and rechecks the workspace before dispatch"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-15T12:13:54.533Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "140c0d94cad109145deeb89a984befde7cfb612a916ce58f0159b6b1471eedea",
+      "style.css": "ef49d3f506293e2e68501a2e3f0edf366b71120de50349a5cc7af729b3a237a0",
+      "index.html": "d9bccf98038db09b9e215738b7738599ad3699047597966c343ec0506e7e91eb"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "e7046d27c0ceb7c80218ea5f6277a1b69c823f52f7c047160e1268279010e157",
+    "artifactDigest": "35f9fd7a512e130823be72563fc0724c8ebc854bcaf7e28c85cc349051fce73b",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

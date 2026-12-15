@@ -36,6 +36,18 @@
     ]);
   }
 
+  // src/shared/chat-resume.ts
+  function chatCanResume(run) {
+    if (run.mode !== "chat" || run.spec?.terminal?.kind === "trash") return false;
+    if (run.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
+    if (run.status === "paused" || run.status === "interrupted") return true;
+    return run.status === "failed" && ["TOOL_LIMIT", "BUDGET", "MODEL_STREAM_INCOMPLETE", "MODEL_IDLE_TIMEOUT", "OUTPUT_LIMIT", "INFERENCE_INTERRUPTED"].includes(run.errorCode ?? "");
+  }
+  function chatResumeNeedsBudget(run) {
+    const b = run.budget;
+    return b.callsUsed >= b.maxModelCalls || b.maxOutputTokens - b.outputTokensUsed < 128;
+  }
+
   // src/shared/conversation-archive.ts
   function archivedProjectServer(project, servers, device, mountDevice) {
     const folder = project.editorFolder;
@@ -6870,7 +6882,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Nel picker apri Se il modello \xE8 occupato: scegli account fisso, stesso modello con account automatici oppure alternative autorizzate. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "In the picker open When the model is busy: choose a fixed account, the same model with automatic accounts, or authorized alternatives. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
         c("Ogni nuovo contenuto del modello rinnova l\u2019attesa. Dopo un\u2019azione, la chat tollera fino a dieci minuti di inattivit\xE0. I limiti del team e dei singoli comandi restano validi. Se il turno si interrompe, controlla i passaggi prima di riprendere il lavoro rimasto.", "New model output renews the wait. After an action, chat allows up to ten minutes of inactivity. Team and command limits still apply. If the turn stops, check the steps before resuming the remaining work."),
         c("Con modelli locali e cloud la chat pu\xF2 superare 128 cicli di strumenti entro il budget della squadra. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, chat can go beyond 128 tool rounds within the team budget. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
-        c("Se il turno si ferma per un limite esplicito, scegli \xABPrepara continuazione\xBB. Controlla i passaggi e le modifiche, poi completa e invia la bozza. Puoi conservare una bozza esistente. YED1Z attende il tuo invio.", "If the turn stops at an explicit limit, choose \u201CDraft a continuation\u201D. Review the steps and changes, then edit and send the draft. You can keep an existing draft. YED1Z waits for you to send it."),
+        c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
+        c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Se un\u2019operazione \xE8 incerta, prima usa \xABVerifica esito\xBB. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. If an operation is uncertain, use \u201CVerify outcome\u201D first. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
         c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
@@ -14229,6 +14242,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function reachedChatLimit(run) {
     return run?.mode === "chat" && (run.errorCode === "TOOL_LIMIT" || run.errorCode === "BUDGET" || run.errorCode === "INFERENCE_INTERRUPTED" && /Limite di \d+ iterazioni tool raggiunto/i.test(run.error ?? ""));
   }
+  function resumeHint(run, english, editor = false) {
+    if (editor) return english ? "Resume from the original folder in VS Code." : "Riprendi dalla cartella originale in VS Code.";
+    if (chatResumeNeedsBudget(run)) return english ? "Resume with a new call budget. Completed steps stay here." : "Riprendi con un nuovo budget di chiamate. I passaggi gi\xE0 completati restano qui.";
+    return english ? "Resume from the last saved step." : "Riprendi dall\u2019ultimo passaggio salvato.";
+  }
+  function resumeButton(ui, english, action) {
+    return ui.button(
+      english ? "Resume turn" : "Riprendi turno",
+      action,
+      { className: "button small primary chat-turn-resume", icon: "play" }
+    );
+  }
   function recoverInComposer(code) {
     return incompleteGeneration(code) || code === "TOOL_FORMAT" || code === "ACTION_ARGUMENTS_INVALID" || code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
   }
@@ -14398,8 +14423,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const limit = reachedChatLimit(ui.run);
       const notice = ui.el("div", "chat-failure");
       const title = partial ? english ? "Partial delivery" : "Consegna parziale" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "Model stopped responding" : "Il modello ha smesso di rispondere" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === "editor") : partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
+      if (ui.resumeTurn && ui.run?.error) {
+        notice.append(ui.el("p", "", resumeHint(ui.run, english, ui.resumeTurn === "editor")));
+      }
       const next = ui.el("div", "row chat-failure-actions");
       if (antigravityVerification && ui.verifyAccount) {
         next.append(ui.button(english ? "Complete Google verification" : "Completa verifica Google", ui.verifyAccount, { className: "button small primary", icon: "login" }));
@@ -14410,7 +14438,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         link.rel = "noopener noreferrer";
         next.append(link);
       }
-      if (ui.recover && limit) {
+      if (ui.resumeTurn) {
+        if (ui.resumeTurn !== "editor") next.append(resumeButton(ui, english, ui.resumeTurn));
+      } else if (ui.recover && limit) {
         next.append(ui.button(english ? "Draft a continuation" : "Prepara continuazione", ui.recover, { className: "button small", icon: "edit" }));
       } else if (ui.recover && !partial) {
         next.append(ui.button(
@@ -14421,6 +14451,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (next.childElementCount) notice.append(next);
       activity.append(notice);
+    }
+    if (assistant && ui.privateTurn && !revoked && message.interruptions) {
+      for (const [index, fragment] of message.interruptions.entries()) {
+        if (!fragment.text.trim()) continue;
+        const partial = ui.el("details", "turn-trace message-section partial-answer");
+        partial.dataset.traceKey = "interruption-" + index + "-" + fragment.at;
+        const count2 = fragment.afterActions;
+        const title = english ? "Partial reply" + (count2 ? " after " + count2 + (count2 === 1 ? " action" : " actions") : "") : "Risposta parziale" + (count2 ? " dopo " + count2 + (count2 === 1 ? " azione" : " azioni") : "");
+        const body2 = ui.el("div", "partial-answer-text");
+        body2.append(renderMarkdown(ui.document, fragment.text));
+        partial.append(ui.el("summary", "", title + " \xB7 " + ui.time(fragment.at)), body2);
+        evidencePanel.append(partial);
+      }
     }
     if (evidencePanel.childElementCount) article2.append(evidencePanel);
     if (body.childElementCount) article2.append(body);
@@ -16291,6 +16334,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     temporaryApprovals = /* @__PURE__ */ new Map();
     inlineApprovalKey = "";
     composerBlockerKey = "";
+    changingTurns = /* @__PURE__ */ new Map();
     nextWorkspaceIsolation;
     nextBackground;
     customParallel = false;
@@ -17122,9 +17166,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get approvalPermissions() {
       return this.currentApproval?.permissions ?? { write: false, commands: false, deploy: false };
     }
-    automaticEditorFolder(intent) {
+    automaticEditorFolder(terminal) {
       const editor = this.project?.editorFolder;
-      if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId || intent.terminal?.kind === "trash" || this.nextBackground?.key === this.routingKey) return;
+      if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId || terminal?.kind === "trash" || this.nextBackground?.key === this.routingKey) return;
       const folder = this.conversation?.editorChatFolder;
       if (folder?.path && folder.directoryIdentity) return { path: folder.path, directoryIdentity: folder.directoryIdentity };
       if (!folder && !editor.deviceRoot && editor.path) return { path: editor.path };
@@ -19670,6 +19714,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ] : void 0;
           const currentTask = run?.mode === "chat" ? run.tasks.at(-1) : void 0;
           const previousAttempt = message.role === "assistant" && run?.mode === "chat" && lastTurnByRun.get(run.id) !== message.id;
+          const resume = run?.status === "failed" && message.role === "assistant" && message === conversation.messages.at(-1) ? this.chatResumeAvailability(run) : void 0;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
           const workspaceLabel = this.observedRunWorkspace(run);
           const workspace = run?.spec?.editorWorkspace ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
@@ -19686,6 +19731,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             inferenceOrigin(provider),
             workspace,
             workspaceLabel,
+            resume,
+            resume && run?.updatedAt,
+            this.readingSharedChat,
             message.role === "assistant" || run?.mode === "chat" ? activityKey : void 0,
             this.data?.workbenchFeatures?.runGrants,
             run?.sourceMessageId,
@@ -19703,7 +19751,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (rendered && rendered.key === key && rendered.text !== message.text && rendered.text?.trim() && message.status === "streaming" && message.text.startsWith(rendered.text) && updateStreamingAnswer(rendered.element, message)) {
             rendered.text = message.text;
           } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
-            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt, resume);
             if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
             rendered = { key, text: message.text, element, workspace };
             this.renderedMessages.set(message.id, rendered);
@@ -19851,7 +19899,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
-    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false) {
+    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false, resume) {
       const route = this.route(message.routeId), project = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
@@ -19892,6 +19940,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         recover,
         edit,
         verifyAccount,
+        privateTurn: chat?.ownerId === this.data?.user.id,
+        resumeTurn: resume === "ready" && run ? () => this.changeStoppedTurn(run, "resume") : resume === "editor" ? "editor" : void 0,
         loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat, message) : void 0,
         turnContext: turnContext ? () => {
           const report = this.data?.runs.find((item) => item.id === message.runId)?.tasks[0]?.context;
@@ -20116,6 +20166,50 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         restore();
       }
     }
+    chatResumeAvailability(run) {
+      const chat = this.conversation, last = chat?.messages.at(-1), task = run.tasks.at(-1);
+      if (!this.canWrite || !chat || chat.ownerId !== this.data?.user.id || run.ownerId !== chat.ownerId || chat.id !== run.conversationId || run.projectId !== this.projectId || !run.sourceMessageId || !run.spec || !chatCanResume(run) || last?.runId !== run.id || task && task.role !== "primary" || run.status === "failed" && (this.openChat || this.activeMission)) return;
+      if (last.id !== run.sourceMessageId && !(last.role === "assistant" && last.status === "error" && task)) return;
+      return run.spec.editorWorkspace?.sessionId && !this.api.native ? "editor" : "ready";
+    }
+    async changeStoppedTurn(run, action) {
+      const chat = this.conversation, current = this.data?.runs.find((item) => item.id === run.id);
+      if (!chat || chat.id !== run.conversationId || !current || current.updatedAt !== run.updatedAt || current.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current) || (action === "resume" ? this.chatResumeAvailability(current) !== "ready" : this.stoppedChat?.id !== run.id)) return;
+      const epoch = this.identityEpoch;
+      const signedIn = () => !this.disposed && epoch === this.identityEpoch;
+      const editor = this.api.native && !!current.spec?.editorWorkspace?.sessionId;
+      const approval = this.approvalPermissions;
+      const permissions = { write: current.permissions.write && approval.write, commands: current.permissions.commands && approval.commands };
+      const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current.spec?.terminal) : void 0;
+      const body = action === "cancel" ? this.controlRevision(current) : {
+        expectedUpdatedAt: current.updatedAt,
+        permissions,
+        ...editor ? {
+          editorScope: null,
+          editorProjectId: current.projectId,
+          editorConversationId: chat.id,
+          ...editorAutomatic ? { editorAutomatic } : {}
+        } : {}
+      };
+      this.changingTurns.set(chat.id, action);
+      this.updateComposer();
+      try {
+        if (action === "resume") {
+          this.liveAnswers.forget(chat, this.data);
+          for (const task of current.tasks) this.taskProgress.delete(task.id);
+        }
+        await this.api.request("POST", "/api/runs/" + encodeURIComponent(current.id) + "/" + action, body);
+        if (signedIn()) await this.refreshThreads(chat.id);
+      } catch (error) {
+        if (signedIn()) await this.refreshThreads(chat.id);
+        if (signedIn() && this.conversationId === chat.id) this.showBanner(this.errorMessage(error), true);
+      } finally {
+        if (signedIn()) {
+          this.changingTurns.delete(chat.id);
+          if (this.conversationId === chat.id) this.updateComposer();
+        }
+      }
+    }
     async changeQueuedChatModel(run) {
       const scope = this.routingKey, epoch = this.identityEpoch;
       const request = this.conversation?.messages.find((message) => message.id === run.sourceMessageId && message.role === "user");
@@ -20283,7 +20377,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.composerBlockerKey !== blockerKey) {
         next.replaceChildren();
         if (blocker) next.append(this.el("span", "", blocker.text));
-        if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
+        next.classList.toggle("has-turn-actions", !!blocker?.resume);
+        if (blocker?.action && blocker.turn) {
+          const actions = this.el("div", "chat-turn-actions");
+          if (blocker.resume) actions.append(resumeButton(this.viewControls(), this.english, blocker.resume));
+          actions.append(this.button(blocker.label, blocker.action, { className: "button small subtle chat-turn-close", icon: "close" }));
+          next.append(actions);
+        } else if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: "button small subtle" }));
       }
       this.composerBlockerKey = blockerKey;
     }
@@ -20406,6 +20506,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
+      const changing = this.changingTurns.get(this.conversationId);
+      if (changing) return { text: changing === "resume" ? this.english ? "Resuming turn\u2026" : "Ripresa del turno in corso\u2026" : this.english ? "Closing turn\u2026" : "Chiusura del turno in corso\u2026", label: "" };
       const stopped = this.stoppedChat;
       if (stopped && !guide && !this.readingSharedChat) {
         const operation = stopped.operations?.find((item) => item.state === "uncertain");
@@ -20421,11 +20523,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             action: () => this.reconcileDialog(stopped, operation)
           };
         }
+        const resume = this.chatResumeAvailability(stopped);
+        const canClose = this.canControlRun(stopped);
         return {
-          text: this.english ? "Close the previous turn to continue. No action will be repeated." : "Chiudi il turno precedente per continuare. Nessuna azione verr\xE0 ripetuta.",
+          turn: true,
+          text: resume ? resumeHint(stopped, this.english, resume === "editor") : this.english ? "Close the previous turn to continue. No action will be repeated." : "Chiudi il turno precedente per continuare. Nessuna azione verr\xE0 ripetuta.",
           label: this.english ? "Close turn" : "Chiudi turno",
-          key: JSON.stringify([stopped.id, stopped.updatedAt]),
-          action: this.canControlRun(stopped) ? () => this.runAction(stopped, "cancel") : void 0
+          key: JSON.stringify([stopped.id, stopped.updatedAt, resume, canClose]),
+          resume: resume === "ready" ? () => this.changeStoppedTurn(stopped, "resume") : void 0,
+          action: canClose ? () => this.changeStoppedTurn(stopped, "cancel") : void 0
         };
       }
       const workspace = this.chatWorkspace();
@@ -22336,7 +22442,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const dossier = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/dossier`);
         if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
       }, { className: "button small subtle", icon: "download" }));
-      if (this.canControlRun(run) && !closedRunStatuses.has(run.status)) {
+      if (this.canControlRun(run) && !closedRunStatuses.has(run.status) && !(run.mode === "chat" && ["paused", "interrupted"].includes(run.status))) {
         const paused = ["paused", "interrupted"].includes(run.status);
         buttons.append(this.button(paused ? this.t("Riprendi") : this.t("Pausa"), () => this.runAction(run, paused ? "resume" : "pause"), { className: "button small subtle", icon: paused ? "play" : "pause" }), this.button(this.t("Guida"), () => this.steerDialog(run), { className: "button small subtle", icon: "edit" }));
       }
@@ -24524,6 +24630,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderWorkingFolderTrigger();
       this.q("#manage-workspace").hidden = true;
       this.composerBlockerKey = "";
+      this.changingTurns.clear();
       this.q("#message-input").value = "";
       this.q("#history-search").value = "";
       this.q(".conversation").setAttribute("aria-label", this.t("Conversazione"));
@@ -26554,7 +26661,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const reasoningEffort = route && this.reasoningPreference(route);
       const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
       const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : void 0;
-      const editorAutomatic = this.automaticEditorFolder(intent);
+      const editorAutomatic = this.automaticEditorFolder(intent.terminal);
       const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : void 0;
       return {
         expectedWorkspace: this.turnWorkspace(),

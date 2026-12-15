@@ -14591,6 +14591,7 @@ function presentRun(store, user, run2) {
   if (projected.spec) delete projected.spec.omittedAttachmentIds;
   for (const task of projected.tasks ?? []) {
     delete task.thinking;
+    delete task.chatResume;
     delete task.contextDependencies;
     if (task.context) task.context = contextPresentation(store, user, run2, task.context).report;
   }

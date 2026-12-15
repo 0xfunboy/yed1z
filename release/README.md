@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Ripresa del turno interrotto](evidence/yed1z-chat-resume-2026-12-15/validation.json) | Ripresa e chiusura, rinnovo esplicito del budget e verifica delle ricevute su Web e VS Code. |
 | [Stato dei modelli, output e allegati](evidence/yed1z-chat-status-2026-12-15/validation.json) | Quote e code con /status, output espandibile e modifica degli allegati. |
 | [Git sul PC e continuità delle chat](evidence/yed1z-git-continuity-2026-12-15/validation.json) | Repository locali, identità GitHub nelle chat private e turni oltre 128 azioni. |
 | [Audit dei provider e recupero delle chat](evidence/yed1z-provider-audit-2026-12-15/validation.json) | Recupero dopo una risposta interrotta e protezione contro la ripetizione delle scritture. |
