@@ -2364,7 +2364,14 @@
       "qwen-image-edit-2511",
       "wan22-ti2v-5b"
     ],
-    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+    "deployment": {
+      "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+      "registryOnService": true,
+      "workerMatchesSourceBundle": true,
+      "workerNode": "EVO02",
+      "observedAt": "2026-12-16T21:06:43+00:00"
+    }
   },
   "projectPlacement": {
     "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary writable workspace. Simulated native chat replies and media worker. 49-frame synthetic QA MP4 video via GStreamer.",
@@ -3360,7 +3367,8 @@
       "same-model",
       "auto"
     ],
-    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux",
+    "installedVerified": true
   },
   "workbench": {
     "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
@@ -3409,7 +3417,8 @@
       "editor-test/electron.mts": "2c0def9dff93a323310015d03925316c9c451b9e23ec9a58afaa764074c305c8",
       "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
       "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
-    }
+    },
+    "verifiedAfterDeployment": true
   },
   "usagePanel": {
     "data": "Synthetic observations in isolated coordinator SQLite",
@@ -3428,7 +3437,8 @@
     ],
     "editor": "VS Code on Linux",
     "beforeAndAfterReload": true,
-    "liveInference": false
+    "liveInference": false,
+    "verifiedAfterDeployment": true
   },
   "sourceTests": {
     "tests": 1985,
@@ -3708,7 +3718,8 @@
         },
         "simulatedCalls": 21
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -4503,5 +4514,634 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "c110fbdf9f112aaf0f3263c226783f2460e54f22",
+    "observedAt": "2026-12-16T21:06:43+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49903913215"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 153798302418,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 153798302764,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 153798302791,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-16T21:02:04+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "publicHealthDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "apiHealthDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "inferenceHealthDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-16T21:06:43+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-16T21:02:04+00:00",
+    "vsixSha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "postInstallTurnStatusGit": {
+    "stage": "installed",
+    "phase": "complete",
+    "modelCalls": 0,
+    "installedPayloadStarted": true,
+    "verifiedServerFiles": 29,
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "reloadWindow": true,
+    "panelWidth": 298,
+    "initial": {
+      "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+      "state": "warning",
+      "filtered": [
+        2,
+        4
+      ],
+      "attempts": [
+        "failed",
+        "failed"
+      ],
+      "restored": 5,
+      "noRepeatedCalls": true
+    },
+    "reload": {
+      "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+      "state": "warning",
+      "filtered": [
+        2,
+        4
+      ],
+      "attempts": [
+        "failed",
+        "failed"
+      ],
+      "restored": 5,
+      "noRepeatedCalls": true
+    },
+    "desktop": {
+      "preload": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "waitMs": 62002,
+      "reentry": [
+        1
+      ],
+      "afterManual": [
+        1,
+        2
+      ],
+      "firstChat": [
+        1,
+        2
+      ]
+    },
+    "reportSha256": "391e9ee0e6533d32225d259a4cc582795d346c98b7ba2ffdde96f369a77441a0"
+  },
+  "postInstallNavigation": [
+    {
+      "kind": "text",
+      "location": "workspace",
+      "reportSha256": "b0b654f50ba71d0951aa62593dc1f6315641f66f46af21e7b705a081180c1826",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "selection": "Ln 2, Col 3",
+      "fileScheme": "file:"
+    },
+    {
+      "kind": "text",
+      "location": "server",
+      "reportSha256": "7be3aa11c0256a2ab15cbe100879358956b6acc038fb362605365bc19bb9f807",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "selection": "Ln 2, Col 3",
+      "fileScheme": "yed1z-file:"
+    },
+    {
+      "kind": "image",
+      "location": "workspace",
+      "reportSha256": "de533fdde7ca8e713beb513b272958473fc2607f9a32193f16323294a77b1c1f",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "imageVisible": true
+    },
+    {
+      "kind": "image",
+      "location": "server",
+      "reportSha256": "b2a56f82e06c129440f33cb388119b4ea64de9a50e278cd75474261f46a8639f",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "imageVisible": true
+    }
+  ],
+  "postInstallDestinations": [
+    {
+      "kind": "folderInMessage",
+      "probes": [
+        {
+          "kind": "bare",
+          "ms": 45,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        },
+        {
+          "kind": "markdown",
+          "ms": 34,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        },
+        {
+          "kind": "direct",
+          "ms": 33,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        },
+        {
+          "kind": "revisit",
+          "ms": 32,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        }
+      ],
+      "location": "workspace",
+      "reportSha256": "f45aa936cc6b0b942f150fb7175efb6b7bbd2bf184a779cca14a3d5cd09e3aac",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "8cb6a1624ccb70f368ece6e90e16672ca9c69fde273342fcd09139ca74aa637f",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "destinations": [
+        {
+          "kind": "bare",
+          "name": "hero_city02.png",
+          "width": 596,
+          "height": 579,
+          "visible": true
+        },
+        {
+          "kind": "markdown",
+          "name": "city02.png",
+          "width": 796,
+          "height": 715,
+          "visible": true
+        }
+      ],
+      "draftPreserved": true
+    },
+    {
+      "kind": "folderInMessage",
+      "probes": [
+        {
+          "kind": "bare",
+          "ms": 70,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 1,
+          "bootstrap": 0
+        },
+        {
+          "kind": "markdown",
+          "ms": 53,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 1,
+          "bootstrap": 0
+        },
+        {
+          "kind": "direct",
+          "ms": 45,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 1,
+          "bootstrap": 0
+        },
+        {
+          "kind": "revisit",
+          "ms": 50,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 1,
+          "bootstrap": 0
+        }
+      ],
+      "location": "server",
+      "reportSha256": "6944d5ff1cbe98f6d0e8664fd1fa891a0ba0aee431c9f44a3c1f78af7a469be1",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "8cb6a1624ccb70f368ece6e90e16672ca9c69fde273342fcd09139ca74aa637f",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "destinations": [
+        {
+          "kind": "bare",
+          "name": "hero_city02.png",
+          "width": 596,
+          "height": 579,
+          "visible": true
+        },
+        {
+          "kind": "markdown",
+          "name": "city02.png",
+          "width": 796,
+          "height": 715,
+          "visible": true
+        }
+      ],
+      "draftPreserved": true
+    },
+    {
+      "kind": "loneFilename",
+      "probes": [
+        {
+          "kind": "bare",
+          "ms": 50,
+          "confirmations": 0,
+          "hostScans": 1,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        },
+        {
+          "kind": "markdown",
+          "ms": 46,
+          "confirmations": 0,
+          "hostScans": 1,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        },
+        {
+          "kind": "revisit",
+          "ms": 32,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 0,
+          "bootstrap": 0
+        }
+      ],
+      "location": "workspace",
+      "reportSha256": "266d01dde5281d22d0878b2e985905f33f8bc6d758208c20fc35193f9c26a209",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "6708f878368c3301512c8fda1ecffb10bc2a09ab7d9755ca676aa8fd5d52ef72",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "destinations": [
+        {
+          "kind": "bare",
+          "name": "hero_city02.png",
+          "width": 596,
+          "height": 579,
+          "visible": true
+        },
+        {
+          "kind": "markdown",
+          "name": "city02.png",
+          "width": 796,
+          "height": 715,
+          "visible": true
+        }
+      ],
+      "draftPreserved": true
+    },
+    {
+      "kind": "loneFilename",
+      "probes": [
+        {
+          "kind": "bare",
+          "ms": 85,
+          "confirmations": 0,
+          "hostScans": 1,
+          "find": 1,
+          "tree": 0,
+          "file": 2,
+          "bootstrap": 0
+        },
+        {
+          "kind": "markdown",
+          "ms": 66,
+          "confirmations": 0,
+          "hostScans": 1,
+          "find": 1,
+          "tree": 0,
+          "file": 2,
+          "bootstrap": 0
+        },
+        {
+          "kind": "revisit",
+          "ms": 51,
+          "confirmations": 0,
+          "hostScans": 0,
+          "find": 0,
+          "tree": 0,
+          "file": 1,
+          "bootstrap": 0
+        }
+      ],
+      "location": "server",
+      "reportSha256": "ecb67972bde5b32661f38c07adf6837bb121e6398ce3e4a37788463a72bea49c",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "6708f878368c3301512c8fda1ecffb10bc2a09ab7d9755ca676aa8fd5d52ef72",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "destinations": [
+        {
+          "kind": "bare",
+          "name": "hero_city02.png",
+          "width": 596,
+          "height": 579,
+          "visible": true
+        },
+        {
+          "kind": "markdown",
+          "name": "city02.png",
+          "width": 796,
+          "height": 715,
+          "visible": true
+        }
+      ],
+      "draftPreserved": true
+    }
+  ],
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/c110fbdf9f112aaf0f3263c226783f2460e54f22/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "serverSpinner": true,
+    "wideWidth": 847,
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 132,
+    "recordedCalls": 132,
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "dayScaleTimers": 2,
+    "deadlineDelaysMs": [
+      604800000,
+      604800000
+    ],
+    "resume": {
+      "boundary": 128,
+      "initialStatus": "interrupted",
+      "initialCode": "INFERENCE_INTERRUPTED",
+      "layout": {
+        "width": 298,
+        "height": 794,
+        "buttonsFit": true,
+        "separate": true,
+        "noOverflow": true
+      },
+      "liveStepsPreserved": true,
+      "checkpointInPrompt": true,
+      "draftPreserved": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "originalActionsIntact": true,
+      "newActions": 2,
+      "uniqueReceipts": 130,
+      "afterReload": true
+    },
+    "turnStatus": "succeeded",
+    "observations": [
+      {
+        "phase": "initial",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      }
+    ],
+    "uniqueReceipts": 130,
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
   }
 }
