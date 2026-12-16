@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-16T17:00:12+00:00",
-  "revision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
-  "qualificationRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
-  "sourceRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
-  "sourceTree": "4854233297395261c9d003d8b056a24b30274238",
+  "generatedAt": "2026-12-16T21:01:28.493Z",
+  "revision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+  "qualificationRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+  "sourceRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+  "sourceTree": "100eeaf050ec19c4f3960665adb6b208c989c9ab",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+  "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
-  "vsixBytes": 1962330,
+  "vsixSha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
+  "vsixBytes": 1963750,
   "validation": {
     "tests": {
-      "tests": 1979,
-      "pass": 1979,
+      "tests": 1985,
+      "pass": 1985,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,39 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-file-destinations-2026-12-16/validation.json"
+    "detail": "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
+    "head": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-file-destinations-2026-12-16/validation.json"
+    "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-file-destinations-2026-12-16",
-  "operationalIncrement": "Collegamenti ai file nelle sottocartelle",
+  "evidenceDirectory": "release/evidence/yed1z-instant-files-2026-12-16",
+  "operationalIncrement": "Apertura diretta dei file dalla chat",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-file-destinations-2026-12-16/validation.json",
+  "verification": "release/evidence/yed1z-instant-files-2026-12-16/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "faf5785cb0bf31cd28b4c0de07025af6868f9ed6",
-    "runtimeArtifactDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
-    "vsixSha256": "a4480fb55cda4fe12bf28ae4c72dec1875706dc9063a861ff37ab9ee452a3b13",
-    "evidence": "release/evidence/yed1z-chat-links-2026-12-16/validation.json"
+    "sourceRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
+    "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "vsixSha256": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+    "evidence": "release/evidence/yed1z-file-destinations-2026-12-16/validation.json"
   },
   "limits": [
-    "In caso di risultati parziali o ambigui è richiesta la scelta del percorso. La ricerca aggiuntiva in Artifacts esamina al massimo 12 cartelle accessibili. Gli eseguibili non vengono avviati. Su server con cartella di compilazione protetta si può copiare il percorso indicato senza verificarne il contenuto.",
-    "La riproduzione degli errori segnalati e il confronto con la correzione usano file temporanei, Chromium e VS Code su Linux. Non è stato aperto il progetto originale sul PC Windows.",
+    "I tempi misurati usano file temporanei, un coordinatore locale isolato, Chromium e VS Code su Linux. Non è stato aperto il progetto originale sul PC Windows. Disco, rete, server e dimensione del file possono variare.",
+    "Un nome abbreviato potrebbe corrispondere a più file. Gli eseguibili non vengono avviati. Su server con cartella di compilazione protetta si può copiare il percorso indicato senza verificarne il contenuto.",
     "I test dei percorsi, delle immagini incollate e delle schede Git usano risposte simulate, la clipboard di sistema e file temporanei su Linux. Le copie di server esterni al workspace si aprono in sola lettura.",
     "Nei file interessati, Chromium verifica PNG e MP4 a 360 e 1366 pixel. VS Code su Linux verifica PNG e GLB. Le prove usano file di test e includono il ricaricamento della finestra.",
     "Le prove del filtro dei tentativi e del caricamento Git usano risposte simulate, un coordinatore isolato e repository temporanei. Coprono Chromium e VS Code su Linux prima della pubblicazione.",
@@ -135,18 +135,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
+    "sourceCommit": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
     "status": "qualified",
-    "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
-    "commit": "a1d8361d0743f2c782c2ef8e69f4684ae982ca77"
+    "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "a1d8361d0743f2c782c2ef8e69f4684ae982ca77",
-    "observedAt": "2026-12-16T17:00:12+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49852418501"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-file-destinations",
+  "qualificationScope": "chat-instant-files",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

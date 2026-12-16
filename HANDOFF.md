@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**16 dicembre 2026 · Apertura diretta dei file dalla chat**
+
+Il candidato `210aaff3ac97` dai sorgenti `dfaf81d3cba9` ha superato 1985 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-instant-files-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Seleziona un collegamento in chat per aprire il file in Esplora file sul sito o in VS Code nell’estensione. Se il percorso è noto o la ricerca trova un solo file accessibile, il file si apre senza chiedere conferma. La verifica della cartella e dei permessi resta attiva anche sulle conversazioni precedenti.
+
 **16 dicembre 2026 · Collegamenti ai file nelle sottocartelle**
 
 Il candidato `32b38f1d2905` dai sorgenti `c3a599ff775d` ha superato 1979 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-file-destinations-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In chat puoi aprire un file anche quando la risposta cita solo il nome e il percorso si trova in una sottocartella del progetto. Sul sito usi **Esplora file** e nell’estensione usi VS Code. Con più corrispondenze o una ricerca incompleta scegli il percorso. Su Questo PC il collegamento a un eseguibile lo seleziona nel gestore file senza avviarlo. Per una cartella di compilazione protetta sul server, Esplora file mostra la cartella e permette di copiare il percorso indicato nella chat.
 
-Il runtime `32b38f1d2905` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato. Dopo l’installazione, VS Code su Linux ha aperto il testo alla riga 2 e alla colonna 3 e visualizzato un PNG sia per la cartella locale sia per un server esterno di prova.
+Il runtime `32b38f1d2905` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato. Dopo l’installazione, VS Code su Linux ha aperto il testo alla riga 2 e alla colonna 3 e visualizzato un PNG sia per la cartella locale sia per un server esterno di prova.
 
 I test automatici hanno verificato l’incollaggio nelle bozze su web e VS Code e nella modifica dei messaggi. Una prova HTTP ha controllato l’ordine dei tre allegati dopo due operazioni di incolla. I controlli delle anteprime e delle schede Git in Chromium e VS Code usano repository temporanei e risposte simulate. Dopo la pubblicazione, una finestra di prova di VS Code ha ricaricato il pacchetto installato e verificato la ripresa di un turno lungo, il filtro e il riuso dell’elenco Git di Questo PC anche dopo 62 secondi.
 
