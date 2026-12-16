@@ -16,7 +16,7 @@ import { workbenchRoutes } from '../src/server/routes/workbench.ts';
 import { sendHttpError } from '../src/server/http.ts';
 import { previewSshImport } from '../src/workbench-server-import.ts';
 import { machineFingerprint } from '../src/execution/workbench-fs.ts';
-import { id, now } from '../src/util.ts';
+import { hash, id, now } from '../src/util.ts';
 
 test('public node names follow shared configured registrations and exclude private labels', async t => {
     const f = await fixture(t);
@@ -250,6 +250,44 @@ test('HTTP explorer exposes real directories, protects secrets and symlinks, sep
     assert.equal((await f.api(f.other.token,`/api/projects/${project.id}/files`)).status,404);
     assert.equal((await f.api(f.viewer.token,`/api/projects/${project.id}/file?path=../../state/master.key`)).status,403);
     assert.equal((await f.api(f.owner.token,'/api/workbench/servers','POST',{label:'Escape',targetId:'local',rootPath:f.root})).status,403);
+});
+
+test('Changed files serve only the recorded media revision inside the authorized project or server', async t => {
+    const f = await fixture(t);
+    const project = {...f.project(),targetId:'local',workspace:'repo'};
+    f.store.put('project',project);
+    const content = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
+    const bytes = Buffer.from(content,'base64');
+    const sha256 = hash(bytes);
+    const image = path.join(f.root,'repo','image.PNG');
+    await writeFile(image,bytes);
+    const server = '/api/workbench/servers/configured%3Alocal/file?path='+encodeURIComponent(image);
+    const read = '/api/projects/'+project.id+'/file?path=image.PNG';
+    const digest = '&previewSha256='+sha256;
+    assert.equal((await f.api(f.viewer.token,server+digest)).status,404);
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const result = await f.api(f.viewer.token,server+digest);
+    assert.deepEqual(result,{status:200,data:{path:image,content,sha256,bytes:bytes.length,mediaMime:'image/png'}});
+    assert.deepEqual(await f.api(f.viewer.token,read+digest),result);
+    assert.equal((await f.api(f.viewer.token,read)).data.mediaMime,undefined);
+    assert.equal((await f.api(f.other.token,read+digest)).status,404);
+    for (const invalid of [read+digest+digest,read+'&previewSha256=',read+digest+'&path=other.png',
+        read+digest+'&cursor=abc',read+digest.slice(0,-1),read.replace('image.PNG','../image.PNG')+digest]) {
+        assert.equal((await f.api(f.viewer.token,invalid)).status,400);
+    }
+    await symlink(image,path.join(f.root,'repo','link.png'));
+    assert.notEqual((await f.api(f.viewer.token,read.replace('image.PNG','link.png')+digest)).status,200);
+    f.config.targets[0]!.runnerStateDirectory = path.dirname(image);
+    assert.equal((await f.api(f.viewer.token,read+digest)).status,403);
+    delete f.config.targets[0]!.runnerStateDirectory;
+    await writeFile(image,'Different file');
+    for (const route of [server,read]) {
+        const stale = await f.api(f.viewer.token,route+digest);
+        assert.equal(stale.status,409);
+        assert.equal(stale.data.code,'FILE_CHANGED');
+        assert.ok(!('content' in stale.data));
+        assert.equal((await f.api(f.viewer.token,route+'&previewSha256='+hash('Different file'))).status,415);
+    }
 });
 
 test('Explorer serves validated images with identical project and server access checks', async t => {

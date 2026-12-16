@@ -34,6 +34,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   readArtifact?(id: string): Promise<Artifact & {content: string}>;
   saveInlineImage?(name: string, content: string, mime: string): Promise<void>;
   openArtifact(id: string, diff?: boolean): Promise<void>;
+  previewFile?: TraceAccess['previewFile'];
   askAboutDiff?: TraceAccess['askAboutDiff'];
   readEvidence?: TraceAccess['readEvidence'];
   targetName?: TraceAccess['targetName'];
@@ -233,7 +234,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       evidencePanel.append(sources);
     }
     if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
-      const access = {readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
+      const access = {previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
       const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
       if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);

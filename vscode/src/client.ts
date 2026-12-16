@@ -1,6 +1,7 @@
 import { isConversationTransfer } from '../../web/transport-limits.ts';
 import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
+import { validPreviewQuery } from '../../src/shared/preview-query.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
 export function gatewayUrl(raw:string):string{
@@ -25,12 +26,14 @@ export function apiPath(raw:unknown):string{
     const uniqueKeys = new Set(fields).size === fields.length;
     const params = url.searchParams;
     const filesPath=/^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
-    const filesQuery=filesPath&&uniqueKeys&&fields.every(field=>{
+    const filesQuery=filesPath&&uniqueKeys&&(params.has('previewSha256')
+      ? url.pathname.endsWith('/file') && validPreviewQuery(params,url.pathname.startsWith('/api/workbench/servers/'))
+      : fields.every(field=>{
       const value=params.get(field)!;
       return field==='path'&&value.length<=4096&&!/[\\\x00-\x1f\x7f]/.test(value)&&!value.split('/').includes('..') ||
         field==='cursor'&&/^[a-zA-Z0-9_-]{1,4096}$/.test(value) ||
         field==='view'&&value==='explorer'&&!url.pathname.endsWith('/file');
-    });
+    }));
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get('hash') ?? '')
       && fields.every(field => field === 'hash' || field === 'historical' && params.get(field) === 'true' ||
         field === 'revision' && /^\d{1,10}$/.test(params.get(field)!));

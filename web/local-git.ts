@@ -3,6 +3,7 @@ import type { DesktopRepositories, DesktopRepository } from '../src/workbench-ty
 import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Language } from './language.ts';
 import { createIcon } from './ui/icons.ts';
+import { repositoryRow } from './ui/repository-row.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { workspaceHeading } from './ui/workspace-heading.ts';
 
@@ -87,7 +88,6 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         const query = filter.value.trim().toLocaleLowerCase();
         for (const repo of result.entries) {
             if (!label(repo).toLocaleLowerCase().includes(query)) continue;
-            const row = el('div','wb-repository');
             const button = el('button','wb-button');
             button.type = 'button';
             button.append(createIcon(doc,'git'),el('span','',label(repo)));
@@ -95,14 +95,12 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             button.dataset.repositoryId = repo.id;
             button.setAttribute('aria-pressed',String(repo.id === selected));
             button.addEventListener('click',()=>{
-                if (!row.isConnected) return;
+                if (!button.isConnected) return;
                 select(repo);
                 showDetails();
             });
-            row.append(button);
             const summary = [repo.branch ?? repo.commit?.slice(0,12),repo.changedFiles === undefined ? undefined : changes(repo.changedFiles)].filter(Boolean).join(' · ');
-            if (summary) row.append(el('small','',summary));
-            tree.append(row);
+            tree.append(repositoryRow(button,summary || t('Stato Git non disponibile','Git status unavailable')));
         }
         if (!tree.childElementCount && !result.nextCursor) tree.append(el('p','wb-help',query ? t('Nessun repository corrisponde alla ricerca.','No repositories match.') : empty));
         if (result.nextCursor) tree.append(el('p','wb-help',t('Ricerca in corso…','Searching…')));

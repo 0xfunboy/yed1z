@@ -12,6 +12,7 @@ import { diffView } from './diff-view.ts';
 
 type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName'>> & { copyText?(text: string): Promise<void> };
 export interface TraceAccess {
+    previewFile?(operation: RunOperation, proof: Evidence, path: string): HTMLElement;
     askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
     targetName?(id: string): string | undefined;
     readEvidence(id: string): Promise<Evidence>;

@@ -31,7 +31,7 @@ export interface DirectoryListing {
     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
 }
 /** content is UTF-8 text, or canonical base64 for a verified image. */
-export interface WorkspaceFile { path: string; content: string; imageMime?: string; sha256: string; bytes: number; }
+export interface WorkspaceFile { path: string; content: string; imageMime?: string; mediaMime?: string; sha256: string; bytes: number; }
 export interface WorkbenchScan {
     nextCursor?: string;
     rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean;

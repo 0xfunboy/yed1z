@@ -3,6 +3,7 @@ import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
+import { repositoryRow } from './ui/repository-row.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 import { serversByName } from './language.ts';
@@ -1013,7 +1014,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const home = serverMode() && !currentConversationId && options.homeRepository;
       const selectedPath = home ? home(select.value) : undefined;
       for(const entry of results){
-        const row=el('div',undefined,'wb-repository');
         const active=selectedProject && entry.path===(select.value===fileServer?.id ? serverRoot : projectPath()) && list.servers.find(s=>s.id===select.value)?.targetId===project?.targetId;
         const open=button(entry.name,()=>{
           if(!current())return;
@@ -1043,12 +1043,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         },'git');
         open.title=entry.path;
         if(home)open.setAttribute('aria-pressed',String(entry.path===selectedPath));
+        else if(active)open.setAttribute('aria-current','true');
         if(selectedProject && !active && (!list.servers.find(s=>s.id===select.value)?.canBind || (data?.user.id!==selectedProject.ownerId && data?.user.role!=='admin')))open.disabled=true;
+        const relative = relativePath(entry.path,found.rootPath);
         const detail = active ? (serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository'))
-          : relativePath(entry.path,found.rootPath) || found.rootPath;
-        row.append(open);
-        if (active || detail !== entry.name) row.append(el('small',detail));
-        tree.append(row);
+          : relative && relative !== entry.name ? relative : entry.path;
+        tree.append(repositoryRow(open,detail));
       }
       if(!results.length && !found.nextCursor)info(tree,query?t('Nessun repository corrisponde alla ricerca.','No repositories match.'):t('Nessun repository trovato in questa root.','No repositories found in this root.'));
       if(found.nextCursor)info(tree,t('Ricerca in corso…','Searching…'));

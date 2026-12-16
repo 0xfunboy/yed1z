@@ -1,9 +1,9 @@
 import type { MediaJob, MediaModel, MediaType } from '../../src/contracts.ts';
-import { canonicalBase64Bytes } from '../../src/shared/attachment-formats.ts';
+import { mediaPlayer, readMediaPreview } from './media-output.ts';
 import { ApiError, type ClientApi } from '../api.ts';
 import { isMediaFile, isMediaManifest, isMediaPreview } from '../download.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { mediaThumbnail, onPreviewVisible } from './image-preview.ts';
+import { mediaThumbnail } from './image-preview.ts';
 import { meshThumbnail } from './mesh-preview.ts';
 
 export interface MediaSnapshot { models: MediaModel[]; jobs: MediaJob[] }
@@ -142,12 +142,7 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
       const available = file.bytes <= 8 * 1024 * 1024 && isMediaPreview(preview);
       if (!available && isMediaPreview(preview)) card.append(el('div','fine-print',
         en ? 'This file exceeds 8 MiB. Download it to view it.' : 'Il file supera 8 MiB. Scaricalo per visualizzarlo.'));
-      const read = async () => {
-        const result = await api.request<{base64:string;name:string;mime:string;bytes:number;sha256:string}>('GET',preview);
-        if (result.name !== file.name || result.sha256 !== file.sha256 || result.bytes !== file.bytes || result.mime !== file.mime)
-          throw new Error('Preview mismatch');
-        return result.base64;
-      };
+      const read = () => readMediaPreview(api,path,file);
       if (available && file.mime === 'image/png' && file.name.endsWith('.png')) {
         gallery.append(mediaThumbnail(file.name,file.bytes,read,download,ui));
       } else {
@@ -156,21 +151,7 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
         }
         if (available && file.mime === 'video/mp4' && file.name.endsWith('.mp4')) {
           const unavailable = en ? 'Preview unavailable. Download the MP4 to play it.' : 'Anteprima non disponibile. Scarica il file MP4 per riprodurlo.';
-          const video = el('video');
-          video.controls = video.playsInline = true;
-          video.setAttribute('aria-label',file.name);
-          const failed = () => { if (video.isConnected) video.replaceWith(el('div','media-error',unavailable)); };
-          video.addEventListener('error',failed,{once:true});
-          card.append(video);
-          onPreviewVisible(video,async () => {
-            try {
-              const content = await read();
-              if (!video.isConnected) return;
-              if (file.bytes < 12 || canonicalBase64Bytes(content,8 * 1024 ** 2) !== file.bytes ||
-                  atob(content.slice(0,16)).slice(4,8) !== 'ftyp') return failed();
-              video.src = 'data:video/mp4;base64,' + content;
-            } catch { failed(); }
-          });
+          card.append(mediaPlayer(ui,file,read,unavailable));
         }
         const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024,1) + ' KiB' : ui.formatNumber(file.bytes / 1024 ** 2,1) + ' MiB';
         controls.append(button(file.name + ' · ' + size, download, {className:'button small',icon:'download'}));

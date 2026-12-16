@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, symlink, link, lstat, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { desktopFiles, desktopImage } from '../vscode/src/desktop-files.ts';
+import { desktopFiles, desktopImage, desktopPreview } from '../vscode/src/desktop-files.ts';
+import { hash } from '../src/util.ts';
 import { explorerImageBytes, explorerImageMime } from '../src/shared/explorer-image.ts';
 
 async function localFolder(t: test.TestContext) {
@@ -30,6 +31,31 @@ test('Explorer accepts only supported raster signatures, independent of chat upl
     }
     assert.equal(explorerImageMime('a.svg'),undefined);
     assert.equal(explorerImageMime('a.constructor'),undefined);
+});
+
+test('Desktop previews require the recorded digest and a supported file in the selected folder', async t => {
+    const root = await localFolder(t);
+    const content = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+    const bytes = Buffer.from(content,'base64');
+    const digest = hash(bytes);
+    const original = join(root,'logo.gif');
+    await writeFile(original,bytes);
+    assert.deepEqual(await desktopPreview(root,'logo.gif',digest),{
+        path:'logo.gif',sha256:digest,content,mediaMime:'image/gif',bytes:bytes.length,
+    });
+    for (const invalid of [undefined,{},'',digest.toUpperCase(),digest+'1',hash('other')])
+        await assert.rejects(desktopPreview(root,'logo.gif',invalid));
+    await writeFile(join(root,'other.glb'),bytes);
+    await writeFile(join(root,'raw.svg'),bytes);
+    await symlink(original,join(root,'link.gif'));
+    for (const name of ['../logo.gif','.ssh/logo.gif','link.gif','other.glb','raw.svg','logo.gif:alt.gif'])
+        await assert.rejects(desktopPreview(root,name,digest));
+    await link(original,join(root,'hard.gif'));
+    await assert.rejects(desktopPreview(root,'hard.gif',digest));
+    const wav = Buffer.from('524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000','hex');
+    await writeFile(join(root,'sound.wav'),wav);
+    assert.equal((await desktopPreview(root,'sound.wav',hash(wav))).mediaMime,'audio/wav');
+    await assert.rejects(desktopImage(root,'sound.wav'));
 });
 
 test('local Explorer reads a selected raster only, without following links or exposing protected data', async t => {

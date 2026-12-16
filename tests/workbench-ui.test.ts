@@ -564,7 +564,10 @@ test('Git follows server pages from the selected home folder and opens the chose
     if(url.pathname.endsWith('/repositories')) {
       pages.push(pathname);
       const next=url.searchParams.has('cursor');
-      return {rootPath:selected,entries:next?[{name:'app',path:repo,kind:'directory'}]:[],truncated:false,
+      return {rootPath:selected,entries:next?[
+        {name:'app',path:repo,kind:'directory'},
+        {name:'tool',path:selected+'/nested/tool',kind:'directory'}
+      ]:[],truncated:false,
         nextCursor:next?undefined:'git_'+'a'.repeat(32)};
     }
     return {rootPath:'/home/dev',path:repo,entries:[],omitted:0};
@@ -575,7 +578,15 @@ test('Git follows server pages from the selected home folder and opens the chose
   await tick();
   assert.equal(pages.length,2);
   assert.ok(pages.every(url=>url.includes('?root=%2Fhome%2Fdev%2Fteam')));
-  assert.equal(f.root.querySelectorAll('.wb-repository').length,1);
+  const cards=f.root.querySelectorAll('.wb-repositories > .wb-repository');
+  assert.equal(cards.length,2);
+  for (const [name,description] of [['app',repo],['tool','nested/tool']] as const) {
+    const button=f.button(name);
+    const detail=button.closest('.wb-repository')!.querySelector('.wb-repository-detail')!;
+    assert.equal(detail.textContent,description);
+    assert.equal(button.getAttribute('aria-describedby'),detail.id);
+    assert.equal(f.root.ownerDocument.getElementById(detail.id),detail);
+  }
   assert.doesNotMatch(f.root.textContent!,/Ricerca in corso|Elenco parziale/);
   f.button('app').click();
   await tick();

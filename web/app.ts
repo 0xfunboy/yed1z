@@ -68,6 +68,7 @@ import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
+import { changedFilePreview } from './chat/file-preview.ts';
 import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, mediaTitle, updateMediaProgress, type StepMedia } from './chat/media.ts';
 import type { MediaJob } from '../src/contracts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
@@ -3301,6 +3302,8 @@ export class ControlRoom {
               ...this.viewControls(), openArtifact:this.openArtifact.bind(this), copyText:this.copyChatText.bind(this),
               askAboutDiff:this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,
               targetName:id => this.serverLabels.runTarget(run,id),
+              previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId
+                ? (operation,proof,path) => changedFilePreview(this.api,this.viewControls(),run,operation,proof,path) : undefined,
               readEvidence:key => this.api.request<Evidence>('GET','/api/evidence/' + encodeURIComponent(key))
             },reasoningStarts);
             if (previous) replaceMessagePreservingTables(previous.element,element,previous.workspace === workspace);
@@ -3513,6 +3516,8 @@ export class ControlRoom {
       copyText: this.copyChatText.bind(this),
       saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : undefined,
       readArtifact: id => this.api.request<Artifact & {content:string}>('GET','/api/artifacts/' + encodeURIComponent(id)),
+      previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId
+        ? (operation,proof,path) => changedFilePreview(this.api,this.viewControls(),run,operation,proof,path) : undefined,
       readEvidence: id => this.api.request<Evidence>('GET', '/api/evidence/' + encodeURIComponent(id)),
       targetName: id => this.serverLabels.runTarget(run,id),
       askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : undefined,

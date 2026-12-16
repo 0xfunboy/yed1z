@@ -84,7 +84,8 @@ function requestedChatAsset(value: string, media: boolean | MediaType[], project
   if (/^(?:aggiungi|add) /u.test(request) && !subject?.startsWith('rig')) return;
   const prefix = object.slice(0,match?.index);
   if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
-  if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b/u.test(object)) return;
+  // In a list of destinations, “and game/assets/…” is a path, not a second deliverable.
+  if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b(?![/\\])/u.test(object)) return;
   if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object.slice(match.index+match[0].length))) return;
   // An explicitly selected generator can supply the missing medium in
   // “Create a sunset”. It never overrides a named workspace deliverable.

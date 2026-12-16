@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { encodeSprite } from '../ops/media/sprite-geometry.ts';
 import { texturedMesh } from '../ops/media/glb.ts';
-import type { MediaJob, MediaModel } from '../src/contracts.ts';
+import type { Evidence, MediaJob, MediaModel, RunOperation } from '../src/contracts.ts';
 import { ApiError } from '../web/api.ts';
 import { meshGeometry } from '../web/chat/mesh-preview.ts';
 import { legacyConclusion } from '../web/chat/legacy-updates.ts';
-import { FixtureApi, now, setup } from './fixtures/control-room.ts';
+import { changedFileSource } from '../web/chat/file-preview.ts';
+import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 
 const model: MediaModel = {
   id:'fixture', name:'Generatore QA', types:['image.generate','image.texture'], node:'EVO02',
@@ -287,4 +288,128 @@ test('legacy conclusion extraction leaves ambiguous answers, examples and ordina
     assert.equal(legacyConclusion(text),undefined);
   }
   assert.equal(legacyConclusion((notes+end).replaceAll('\n','\r\n'))?.replaceAll('\r',''),end);
+});
+
+function exportReceipt(path:string) {
+  const operation:RunOperation={id:'save',taskId:'t1',kind:'write',state:'succeeded',label:'export_asset',digest:'record',
+    startedAt:now,evidenceId:'proof',fileChanges:[{path,kind:'created'}]};
+  const proof:Evidence={id:'proof',title:'export_asset',taskId:'t1',ok:true,runId:'r1',projectId:'p1',kind:'tool',
+    createdAt:now,output:'',details:{operationId:operation.id,mediaJobId:job.job_id,outputIndex:1,
+      requestedPath:path,fileChanges:[{path,beforeSha256:null,sha256:file.sha256}]}};
+  return {operation,proof};
+}
+
+test('changed files bind exported media to the recorded output and conversation', async ()=>{
+  const api=new MediaApi(), run=runFixture('succeeded');
+  const path='game/art/renamed.PNG', {operation,proof}=exportReceipt(path);
+  const manifest={...job,runId:'earlier',outputs:[{...file,sha256:'b'.repeat(64)},file]};
+  const base='/api/media/'+job.job_id;
+  let requests=0;
+  const original=api.request.bind(api);
+  api.request=async function<T>(method:string,url:string):Promise<T>{
+    requests++;
+    if (url===base) return manifest as T;
+    assert.equal(url,base+'/preview/output.png');
+    return original<T>(method,url);
+  };
+  const lookup=(p=proof)=>changedFileSource(api,run,operation,p,path);
+  for(const detail of [{operationId:'other'},{fileChanges:[]},{mediaJobId:'../media'},{requestedPath:'different.png'}])
+    assert.equal(await lookup({...proof,details:{...proof.details,...detail}}),undefined);
+  assert.equal(await lookup({...proof,projectId:'other'}),undefined);
+  assert.equal(await lookup({...proof,taskId:'other'}),undefined);
+  assert.equal(requests,0);
+  assert.equal(await lookup({...proof,details:{...proof.details,outputIndex:0}}),undefined);
+  assert.equal(await lookup({...proof,details:{...proof.details,outputIndex:3}}),undefined);
+  manifest.conversationId='another';
+  assert.equal(await lookup(),undefined);
+  manifest.conversationId=run.conversationId;
+  manifest.status='failed';
+  assert.equal(await lookup(),undefined);
+  manifest.status='succeeded';
+  const source=await lookup();
+  assert.equal(source?.file.name,'renamed.PNG');
+  assert.equal(await source?.read(),base64);
+  api.denied=true;
+  await assert.rejects(source!.read(),/Accesso revocato/);
+});
+
+test('changed files load previews on expansion and preserve text diffs',async t=>{
+  const api=new MediaApi(), run=runFixture('succeeded');
+  const path='game/assets/sky.png', {operation,proof}=exportReceipt(path);
+  run.mode='chat';
+  run.operations=[operation,{...operation,id:'notes',evidenceId:'notes',fileChanges:[{path:'notes.md',kind:'modified'}]}];
+  api.state.runs.push(run);
+  const requests:string[]=[];
+  const original=api.request.bind(api);
+  api.request=async function<T>(method:string,url:string,body?:unknown):Promise<T>{
+    if (url.startsWith('/api/evidence/') || url.includes(job.job_id)) requests.push(url);
+    if(url==='/api/evidence/proof') return proof as T;
+    if(url==='/api/evidence/notes') return {...proof,id:'notes',details:{operationId:'notes',
+      execution:[{patch:{path:'notes.md',text:'@@ -0,0 +1 @@\n+hello\n'}}]}} as T;
+    if(url==='/api/media/'+job.job_id)return {...job,outputs:[{...file,name:'first.png'},file]} as T;
+    return original<T>(method,url,body);
+  };
+  const ui=await setup(t,api);
+  const files=ui.root.querySelector<HTMLDetailsElement>('.turn-files')!;
+  const [image,notes]=files.querySelectorAll<HTMLDetailsElement>('.turn-file-diff');
+  const toggle=async (element:HTMLDetailsElement)=>{
+    element.open=!element.open;
+    element.dispatchEvent(new ui.dom.window.Event('toggle'));
+    await ui.flush();
+  };
+  await toggle(files);
+  assert.deepEqual(requests,[]);
+  await toggle(image!);
+  const thumb=image!.querySelector<HTMLImageElement>('.turn-file-preview img')!;
+  assert.equal(thumb.src,'data:image/png;base64,'+base64);
+  assert.equal(thumb.alt,'sky.png');
+  assert.doesNotMatch(image!.textContent!,/senza anteprima del diff/);
+  thumb.dispatchEvent(new ui.dom.window.Event('load'));
+  image!.querySelector<HTMLButtonElement>('.message-image-open')!.click();
+  assert.equal(ui.root.querySelector<HTMLImageElement>('.message-image-dialog img')?.src,thumb.src);
+  ui.root.querySelector<HTMLDialogElement>('.message-image-dialog')!.close();
+  await toggle(image!);
+  await toggle(image!);
+  await toggle(notes!);
+  assert.equal(notes!.querySelector('.trace-line.add code')?.textContent,'+hello');
+  assert.deepEqual(requests,['/api/evidence/proof','/api/media/'+job.job_id,'/api/media/'+job.job_id+'/preview/output.png','/api/evidence/notes']);
+});
+
+test('a command audio preview requires the recorded bytes and pauses when the file section closes',async t=>{
+  const api=new MediaApi(),run=runFixture('succeeded');
+  const path='game/audio/tone.wav', {operation,proof}=exportReceipt(path);
+  const bytes=Buffer.from('524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000','hex');
+  const sha256=createHash('sha256').update(bytes).digest('hex');
+  run.mode='chat';
+  run.spec={capturedAt:now,verifyRecipeIds:[],routes:api.state.projects[0]!.routes};
+  Object.assign(operation,{kind:'command',label:'run_command'});
+  run.operations=[operation];
+  api.state.runs.push(run);
+  proof.title='run_command';
+  proof.details={operationId:operation.id,fileChanges:[{path,sha256,beforeSha256:null}]};
+  const recorded={sha256,path,mediaMime:'audio/wav',content:bytes.toString('base64'),bytes:bytes.length};
+  const original=api.request.bind(api);
+  api.request=async function<T>(method:string,url:string,body?:unknown):Promise<T>{
+    if (url==='/api/evidence/proof') return proof as T;
+    if (url==='/api/projects/p1/file?path=game%2Faudio%2Ftone.wav&previewSha256='+sha256) return recorded as T;
+    return original<T>(method,url,body);
+  };
+  const ui=await setup(t,api);
+  const panel=ui.root.querySelector<HTMLDetailsElement>('.turn-files')!;
+  const row=panel.querySelector<HTMLDetailsElement>('.turn-file-diff')!;
+  panel.open=row.open=true;
+  row.dispatchEvent(new ui.dom.window.Event('toggle'));
+  await ui.flush();
+  const audio=row.querySelector('audio')!;
+  assert.equal(audio.controls,true);
+  assert.equal(audio.autoplay,false);
+  assert.equal(audio.src,'data:audio/wav;base64,'+recorded.content);
+  let paused=false;
+  Object.defineProperty(audio,'paused',{get:()=>paused});
+  audio.pause=()=>{paused=true;};
+  panel.open=false;
+  panel.dispatchEvent(new ui.dom.window.Event('toggle'));
+  assert.equal(paused,true);
+  recorded.sha256='f'.repeat(64);
+  assert.equal(await changedFileSource(api,run,operation,proof,path),undefined);
 });

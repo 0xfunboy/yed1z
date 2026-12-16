@@ -71,3 +71,17 @@ test('a selected generator never converts a question or an example into a genera
   }
   assert.equal(classifyRequest('Quali modelli posso usare per il rigging?',{media:true}).service,undefined);
 });
+
+test('two game asset paths stay in chat while an additional game remains a mission',()=>{
+  const options = {mode:'auto' as const,workspaceTools:true,media:true,serverConversation:true};
+  for (const request of [
+    'Genera un logo e un modello 3D e salvali nei file game/assets/logo.png e game/assets/mesh.glb.',
+    'Generate two images and save them in game/one.png and game/two.png',
+  ]) {
+    const intent = classifyRequest(request,options);
+    assert.equal(intent.mode,'chat');
+    assert.equal(intent.mediaRequest,undefined);
+    assert.equal(classifyRequest(request,{...options,mode:'mission'}).mode,'mission');
+  }
+  assert.equal(classifyRequest('Crea un logo e un gioco nel progetto',options).mode,'mission');
+});

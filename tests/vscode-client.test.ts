@@ -4,6 +4,20 @@ import { createServer } from 'node:http';
 import { apiPath, gatewayUrl, GatewayClient, consumeEvents, boundedJson } from '../vscode/src/client.ts';
 import { MAX_BINARY_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 
+test('VS Code accepts a preview digest only on scoped single-file queries',()=>{
+  const project='/api/projects/p1/file?path=art%2Fimage.png';
+  const server='/api/workbench/servers/configured%3Alocal/file?path=%2Fwork%2Fimage.png';
+  const digest='&previewSha256='+'a'.repeat(64);
+  for(const path of [project,server]){
+    assert.equal(apiPath(path+digest),path+digest);
+    for(const suffix of [digest+digest,digest.slice(0,-1),digest+'&path=other.png',digest+'&cursor=abc','&previewSha256='])
+      assert.throws(()=>apiPath(path+suffix));
+  }
+  for(const path of [project.replace('/file?', '/files?'),server.replace('/file?', '/tree?'),
+    project.replace('art','%2Fart'),project.replace('art','..'),server.replace('%2Fwork','work')])
+    assert.throws(()=>apiPath(path+digest));
+});
+
 test('native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes',()=>{
   for(const value of ['/api/workbench/servers/configured%3Alocal-fixture/tree?path=%2Fhome%2Fteam%2FProgetto%20%C3%A8',
     '/api/workbench/servers/configured%3Acuda-home/verify','/api/workbench/servers/srv_one/file?path=%2Fwork%2Fa.ts',

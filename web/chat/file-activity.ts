@@ -1,4 +1,5 @@
 import type { Evidence, Run, RunOperation } from '../../src/contracts.ts';
+import { previewMime } from '../../src/shared/preview-media.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { diffView } from './diff-view.ts';
 import { evidenceOnExpand, type TraceAccess } from './turn-activity.ts';
@@ -15,6 +16,13 @@ function legacyChanges(evidence?: Evidence): Array<{path: string; kind: FileKind
         if (!change || typeof change.path !== 'string' || (change.sha256 !== null && typeof change.sha256 !== 'string') || change.beforeSha256 === change.sha256) return [];
         if (change.beforeSha256 !== null && typeof change.beforeSha256 !== 'string') return [];
         return [{path: change.path, kind: change.beforeSha256 === null ? 'created' : change.sha256 === null ? 'deleted' : 'modified'}];
+    });
+}
+
+function pauseOnClose(details: HTMLDetailsElement) {
+    details.addEventListener('toggle', () => {
+        if (!details.open) for (const player of details.querySelectorAll<HTMLMediaElement>('video,audio'))
+            if (!player.paused) player.pause();
     });
 }
 
@@ -48,6 +56,7 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
     if (!observations.length && !candidates.size) return;
     const panel = ui.el('details', 'turn-files');
     panel.dataset.traceKey = 'files';
+    pauseOnClose(panel);
     const heading = ui.el('summary', '', en ? 'Changed files' : 'File interessati');
     if (paths.size) heading.append(ui.el('span', 'turn-file-count', `${paths.size}${truncated ? '+' : ''}`));
     panel.append(heading);
@@ -62,11 +71,19 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
         if (!operation || !evidenceId) return line;
         const row = ui.el('details', 'turn-file-diff');
         row.dataset.traceKey = JSON.stringify(['file',operation.id,change.path]);
+        const media = previewMime(change.path);
+        if (media) pauseOnClose(row);
         const summary = ui.el('summary'); summary.append(line); row.append(summary);
         evidenceOnExpand(row, evidenceId, run.id, operation.taskId, access.readEvidence, ui, (proof, body) => {
             const records = proof.details?.execution;
             const patch = Array.isArray(records) ? records.find(record => record?.patch?.path === change.path)?.patch : undefined;
             if (typeof patch?.text !== 'string' || !patch.text) {
+                if (media) {
+                    if (change.kind === 'deleted') body.append(ui.el('small','fine-print',en ? 'File deleted.' : 'File eliminato.'));
+                    else if (access.previewFile) body.append(access.previewFile(operation,proof,change.path));
+                    else body.append(ui.el('small','fine-print',en ? 'Preview unavailable for this version.' : 'Anteprima non disponibile per questa versione.'));
+                    return;
+                }
                 body.append(ui.el('small','fine-print', en ? 'File change recorded without a diff preview.' : 'Modifica registrata senza anteprima del diff.'));
                 return;
             }

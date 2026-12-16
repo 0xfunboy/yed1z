@@ -1429,7 +1429,7 @@ fieldset.choice-panel {
 .media-job progress { accent-color: var(--accent); inline-size: 100%; block-size: 7px; }
 .media-job .message-image-gallery { padding: 0; gap: var(--room-gap); }
 .media-job .message-image-preview { border-color: var(--room-divider); }
-.media-job > video { inline-size: min(100%, 42rem); max-block-size: 45dvh; background: var(--nav); }
+:is(.media-job, .turn-file-preview) > video { inline-size: min(100%, 42rem); max-block-size: 45dvh; background: var(--nav); }
 .media-mesh-preview {
   display: grid; justify-items: center; inline-size: min(100%, 26rem); min-inline-size: 0;
   padding: 0; border: 1px solid var(--room-divider); background: var(--raised); color: var(--text);
@@ -1765,6 +1765,12 @@ fieldset.choice-panel {
 .turn-file-count { margin-inline-start: .65em; }
 .turn-file-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .55rem; padding: .3rem .1rem; }
 .turn-file-line > code { min-width: 0; overflow-wrap: anywhere; font: .85rem/1.45 var(--mono); }
+.turn-file-preview {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--room-gap);
+  min-inline-size: 0; padding-block: .35rem .7rem;
+}
+.turn-file-preview > audio { inline-size: min(100%, 26rem); min-inline-size: 0; }
+.turn-file-preview > :is(video, audio, .message-image-preview) { border: 1px solid var(--room-divider); }
 .turn-file-kind { color: var(--muted); font-size: .8rem; }
 .turn-file-kind.created { color: var(--good, var(--text)); }
 .turn-file-diff, .turn-files > .turn-file-line { border-block-start: 1px solid var(--line); }

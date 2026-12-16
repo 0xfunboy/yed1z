@@ -141,7 +141,6 @@
 .workspace-git .desktop-git-details { display:grid; gap:var(--room-group-gap); overflow-wrap:anywhere; }
 .workspace-git .desktop-git-details > * { min-width:0; }
 .workspace-git .git-repository > .git-note:empty { display:none; }
-.wb-repository .wb-button[aria-pressed=true] { background:var(--hover); color:var(--accent); }
 
 .control-room-shell button.git-identity-button {
   display: flex;

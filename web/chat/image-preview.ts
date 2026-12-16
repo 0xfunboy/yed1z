@@ -1,5 +1,6 @@
 import type { Artifact, ChatMessage } from '../../src/contracts.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
+import { explorerImageBytes } from '../../src/shared/explorer-image.ts';
 import { openDialog } from '../ui/dialog.ts';
 import type { MessageViewContext } from './message-view.ts';
 
@@ -7,11 +8,11 @@ type ImageControls = Pick<MessageViewContext, 'document' | 'el' | 'button' | 'fo
   'readArtifact' | 'downloadArtifact' | 'saveInlineImage'> & { removeAttachment?(file: Artifact): HTMLButtonElement };
 type PreviewControls = Pick<ImageControls,'document'|'el'|'button'|'formatNumber'>;
 type Picture = { name: string; bytes: number } & ({ file: Artifact } | { data: string; mime: string } |
-  { read(): Promise<string>; download(): Promise<void> });
+  { read(): Promise<string>; download?: () => Promise<void>; mime: string });
 
-/** Generated PNGs share the same lazy loading, zoom and dismissal as attachments. */
-export function mediaThumbnail(name: string, bytes: number, read: () => Promise<string>, download: () => Promise<void>, ui: PreviewControls) {
-  return thumbnail({ name, bytes, read, download }, '', ui);
+/** Recorded images share the same lazy loading, zoom and dismissal as attachments. */
+export function mediaThumbnail(name: string, bytes: number, read: () => Promise<string>, download: (() => Promise<void>) | undefined, ui: PreviewControls, mime = 'image/png') {
+  return thumbnail({ name, bytes, read, download, mime }, '', ui);
 }
 
 /** Resolve only within the message's recorded attachments. A Markdown destination
@@ -81,7 +82,7 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
   const title = ui.el('bdi', '', name);
   title.title = name;
   const save = () => {
-    if ('read' in picture) return picture.download();
+    if ('read' in picture) return picture.download?.();
     if ('file' in picture) return ui.downloadArtifact!(picture.file);
     if (ui.saveInlineImage) return ui.saveInlineImage(name, picture.data, picture.mime);
     const link = ui.el('a');
@@ -91,7 +92,9 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
   };
   const download = ui.button('', save, { className: 'icon-button message-image-download', icon: 'download',
     title: (en ? 'Download ' : 'Scarica ') + name });
-  caption.append(title, download);
+  const canDownload = !('read' in picture) || !!picture.download;
+  caption.append(title);
+  if (canDownload) caption.append(download);
   if ('file' in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
   card.append(open, caption);
   function state(value: 'loading' | 'ready' | 'error') {
@@ -114,8 +117,8 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
       if ('read' in picture) {
         const content = await picture.read();
         if (!card.isConnected) return;
-        if (rasterBytes(content, 'image/png', 8 * 1024 * 1024) !== bytes) { state('error'); return; }
-        image.src = 'data:image/png;base64,' + content;
+        if (!bytes || explorerImageBytes(content, picture.mime) !== bytes) { state('error'); return; }
+        image.src = 'data:' + picture.mime + ';base64,' + content;
         return;
       }
       const {file} = picture;
@@ -143,8 +146,8 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
     const size = bytes < 1024 ? bytes + ' B' : bytes < 1024 ** 2 ? ui.formatNumber(bytes / 1024, 1) + ' KiB'
       : ui.formatNumber(bytes / 1024 ** 2, 1) + ' MiB';
     const footer = ui.el('div', 'message-image-caption');
-    footer.append(ui.el('span', '', image.naturalWidth + ' × ' + image.naturalHeight + ' px · ' + size),
-      ui.button(en ? 'Download' : 'Scarica', save, { className: 'button small message-image-download', icon: 'download' }));
+    footer.append(ui.el('span', '', image.naturalWidth + ' × ' + image.naturalHeight + ' px · ' + size));
+    if (canDownload) footer.append(ui.button(en ? 'Download' : 'Scarica', save, { className: 'button small message-image-download', icon: 'download' }));
     body.append(expanded, footer);
     // Removing access or changing threads also removes the full-size copy.
     const watch = new ui.document.defaultView!.MutationObserver(() => { if (!card.isConnected) dialog.close(); });

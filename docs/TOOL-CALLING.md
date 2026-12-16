@@ -2,6 +2,10 @@
 
 ## Seguire il lavoro
 
+Apri **File interessati** e seleziona il percorso per vedere la versione associata al passaggio. Puoi ingrandire un’immagine, ruotare un modello GLB o riprodurre audio e video compatibili. Richiudendo il file o l’elenco, la riproduzione si ferma. Per i file di testo trovi le differenze registrate.
+
+Per i risultati esportati dalla chat, YED1Z verifica il file originale del generatore anche quando il nome salvato nel progetto è diverso. Per i file prodotti da comandi, puoi vedere l’anteprima solo se il file è ancora accessibile e coincide con la versione registrata. L’anteprima arriva a 8 MiB. Per i risultati del generatore più grandi usa **Scarica**.
+
 **Turno completato con avvisi** indica che YED1Z ha completato il turno e che alcuni passaggi richiedono attenzione. Seleziona il numero di tentativi falliti per vedere le relative ricevute. I numeri dei passaggi restano quelli originali. **Mostra tutti i passaggi** ripristina la sequenza completa.
 
 **Recuperato al passaggio…** porta alla ripetizione riuscita della stessa operazione. **File aggiornato al passaggio…** porta a una modifica successiva dello stesso file. Puoi aprirla per controllare che risolva il problema.

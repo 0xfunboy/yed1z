@@ -5098,11 +5098,48 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-tree-group { padding-inline-start: 13px; margin-inline-start: 8px; border-inline-start: 1px solid var(--line); }
 .wb-tree-row .wb-tree-chevron { order: -1; width: 13px; flex-basis: 13px; }
 .wb-tree-row[aria-expanded="true"] .wb-tree-chevron { transform: rotate(90deg); }
-.wb-search-parent, .wb-repository small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-repository { display: grid; grid-template-columns: minmax(0,1fr); padding: 2px 0; min-width: 0; border-top: 1px solid var(--room-divider); }
-.wb-repository .wb-button { gap: var(--room-gap); font-size: 12px; min-height: var(--room-control); }
-.wb-repository small { padding-inline: 32px 8px; padding-block-end: 4px; }
-.wb-repositories { margin-top: var(--room-gap, 8px); }
+.wb-search-parent { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-repositories {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--room-gap);
+  align-content: start;
+  margin-top: var(--room-gap);
+}
+.wb-repository {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.wb-repository > .wb-button {
+  width: 100%;
+  min-height: var(--room-control);
+  gap: var(--room-gap);
+  padding-inline: var(--room-gap);
+  font-size: 12px;
+  text-align: start;
+}
+.wb-repository > .wb-button span { white-space: normal; overflow-wrap: anywhere; }
+/* The inset details share the button's hit area without a second tab stop. */
+.wb-repository > .wb-button::after { content: ''; position: absolute; inset: 0; }
+.wb-repository-detail {
+  display: block;
+  margin: 0 var(--room-gap) var(--room-gap);
+  padding: 4px var(--room-gap);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.wb-repository:has(> .wb-button:is([aria-pressed=true], [aria-current=true])) {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+.wb-repository > .wb-button:is([aria-pressed=true], [aria-current=true]) { color: var(--accent); }
+.wb-repository > .wb-button:focus-visible { outline-offset: -2px; }
 .wb-context-panel .wb-panel-toolbar select, .wb-repository-toolbar > input { width: 100%; min-width: 0; font-size: 12px; }
 .wb-repository-toolbar {
   display: grid;

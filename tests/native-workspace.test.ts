@@ -775,7 +775,8 @@ test('Windows Git shows repositories in the active desktop chat without requirin
       assert.equal(cursor,'first');
       return {rootPath:api.folder.path,gitAvailable:true,truncated:false,entries:[
         {id:'a',name:'app',relativePath:'app',action:'sourceControl',branch:'main',changedFiles:0},
-        {id:'b',name:'lib',relativePath:'other/lib',action:'openFolder',branch:'feature/test'}
+        {id:'b',name:'lib',relativePath:'other/lib',action:'openFolder',branch:'feature/test',changedFiles:3},
+        {id:'c',name:'unopened',relativePath:'unopened',action:'openFolder'}
       ]};
     },
     openDesktopRepository:async (...args:unknown[])=>{opens.push(args);}
@@ -791,11 +792,22 @@ test('Windows Git shows repositories in the active desktop chat without requirin
   assert.doesNotMatch(f.root.textContent!,/Nessun server accessibile/);
   const card = f.root.querySelector('.workspace-git .desktop-git-details')!;
   assert.match(card.textContent!,/Nessuna modifica/);
-  assert.equal(f.root.querySelectorAll('.wb-repositories .wb-repository').length,2);
+  const rows = [...f.root.querySelectorAll('.wb-repositories > .wb-repository')];
+  assert.equal(rows.length,3);
+  const descriptions = rows.map(row=>{
+    const detail = row.querySelector('.wb-repository-detail')!;
+    const button = row.querySelector('button')!;
+    assert.ok(detail.id);
+    assert.equal(button.getAttribute('aria-describedby'),detail.id);
+    assert.equal(f.root.ownerDocument.getElementById(detail.id),detail);
+    return [button.getAttribute('aria-pressed'),detail.textContent];
+  });
+  assert.deepEqual(descriptions,[['true','main · Nessuna modifica'],['false','feature/test · 3 file modificati'],['false','Stato Git non disponibile']]);
   const query = f.root.querySelector<HTMLInputElement>('.wb-repository-toolbar input')!;
   query.value='LIB'; query.dispatchEvent(new f.dom.window.Event('input'));
   assert.equal(f.root.querySelectorAll('.wb-repositories .wb-repository').length,1);
   f.click('.wb-repository button');
+  assert.equal(f.root.querySelector('.wb-repository button[aria-pressed=true]')?.textContent,'other/lib');
   assert.match(card.textContent!,/feature\/test/);
   f.click('.desktop-git-details > button'); await f.flush();
   assert.deepEqual(opens,[[target,'b','openFolder','other/lib']]);

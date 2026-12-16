@@ -62,6 +62,7 @@ export interface ClientApi {
   openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action'], relativePath: string): Promise<void>;
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   desktopImage?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
+  desktopPreview?(target: DesktopTerminalTarget, relativePath: string, sha256: string): Promise<WorkspaceFile>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -284,6 +285,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest<void>({type:'desktopGit', target, repositoryId, action, relativePath}),
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
     desktopImage: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'image', relativePath }),
+    desktopPreview: (target, relativePath, sha256) => hostRequest({ type:'desktopFiles', target, action:'preview', relativePath, sha256 }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),

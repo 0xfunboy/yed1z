@@ -12,7 +12,7 @@ import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-
 import { EditorSessions } from './editor-session.ts';
 import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
-import { desktopFiles, desktopImage } from './desktop-files.ts';
+import { desktopFiles, desktopImage, desktopPreview } from './desktop-files.ts';
 import { desktopGit } from './desktop-git.ts';
 import { saveMedia } from './media.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
@@ -208,8 +208,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           if (message.type === 'desktopGit') {
             data = await desktopGit(vscode,root,message.action,message.repositoryId,current,
               message.action === 'scan' ? message.cursor : message.relativePath);
-          } else if (message.action === 'image') {
-            data = await desktopImage(root,message.relativePath);
+          } else if (message.action === 'image' || message.action === 'preview') {
+            data = message.action === 'image' ? await desktopImage(root,message.relativePath)
+              : await desktopPreview(root,message.relativePath,message.sha256);
             if (!current()) throw new Error('La cartella è cambiata. Aggiorna la vista.');
           } else data = await desktopFiles(root,message.action,message.relativePath,message.cursor);
         }
