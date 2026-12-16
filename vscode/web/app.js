@@ -2931,6 +2931,7 @@
       openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest({ type: "desktopGit", target, repositoryId, action, relativePath }),
       desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
       desktopImage: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "image", relativePath }),
+      desktopPreview: (target, relativePath, sha256) => hostRequest({ type: "desktopFiles", target, action: "preview", relativePath, sha256 }),
       openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
@@ -3180,6 +3181,35 @@
     return file.attachmentScope === "project" || file.attachmentScope === "chat" && file.conversationId === conversationId || referenced.has(file.id);
   }
 
+  // src/shared/explorer-image.ts
+  var formats = {
+    png: "image/png",
+    apng: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    jfif: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    bmp: "image/bmp",
+    ico: "image/x-icon",
+    avif: "image/avif"
+  };
+  function explorerImageMime(path) {
+    const ext = attachmentExtension(path);
+    return Object.hasOwn(formats, ext) ? formats[ext] : void 0;
+  }
+  var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
+  function explorerImageBytes(content2, mime) {
+    if (!["image/bmp", "image/x-icon", "image/avif"].includes(mime))
+      return rasterBytes(content2, mime, MAX_PREVIEW_BYTES);
+    const bytes = canonicalBase64Bytes(content2, MAX_PREVIEW_BYTES);
+    if (!bytes || bytes < 20) return;
+    const header = atob(content2.slice(0, 24));
+    if (mime === "image/bmp" && bytes >= 26 && header.startsWith("BM")) return bytes;
+    if (mime === "image/x-icon" && bytes >= 22 && header.startsWith("\0\0\0") && header.slice(4, 6) !== "\0\0") return bytes;
+    if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
+  }
+
   // web/ui/icons.ts
   var paths = {
     activity: "M2 12h4l3-8 5 16 3-8h5",
@@ -3317,8 +3347,8 @@
   }
 
   // web/chat/image-preview.ts
-  function mediaThumbnail(name, bytes, read, download, ui) {
-    return thumbnail({ name, bytes, read, download }, "", ui);
+  function mediaThumbnail(name, bytes, read, download, ui, mime = "image/png") {
+    return thumbnail({ name, bytes, read, download, mime }, "", ui);
   }
   function messageImages(message, ui) {
     const files = /* @__PURE__ */ new Map();
@@ -3388,7 +3418,7 @@
     const title = ui.el("bdi", "", name);
     title.title = name;
     const save = () => {
-      if ("read" in picture) return picture.download();
+      if ("read" in picture) return picture.download?.();
       if ("file" in picture) return ui.downloadArtifact(picture.file);
       if (ui.saveInlineImage) return ui.saveInlineImage(name, picture.data, picture.mime);
       const link = ui.el("a");
@@ -3401,7 +3431,9 @@
       icon: "download",
       title: (en ? "Download " : "Scarica ") + name
     });
-    caption.append(title, download);
+    const canDownload = !("read" in picture) || !!picture.download;
+    caption.append(title);
+    if (canDownload) caption.append(download);
     if ("file" in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
     card.append(open, caption);
     function state(value) {
@@ -3422,11 +3454,11 @@
         if ("read" in picture) {
           const content2 = await picture.read();
           if (!card.isConnected) return;
-          if (rasterBytes(content2, "image/png", 8 * 1024 * 1024) !== bytes) {
+          if (!bytes || explorerImageBytes(content2, picture.mime) !== bytes) {
             state("error");
             return;
           }
-          image.src = "data:image/png;base64," + content2;
+          image.src = "data:" + picture.mime + ";base64," + content2;
           return;
         }
         const { file } = picture;
@@ -3457,10 +3489,8 @@
       expanded.src = image.src;
       const size = bytes < 1024 ? bytes + " B" : bytes < 1024 ** 2 ? ui.formatNumber(bytes / 1024, 1) + " KiB" : ui.formatNumber(bytes / 1024 ** 2, 1) + " MiB";
       const footer = ui.el("div", "message-image-caption");
-      footer.append(
-        ui.el("span", "", image.naturalWidth + " \xD7 " + image.naturalHeight + " px \xB7 " + size),
-        ui.button(en ? "Download" : "Scarica", save, { className: "button small message-image-download", icon: "download" })
-      );
+      footer.append(ui.el("span", "", image.naturalWidth + " \xD7 " + image.naturalHeight + " px \xB7 " + size));
+      if (canDownload) footer.append(ui.button(en ? "Download" : "Scarica", save, { className: "button small message-image-download", icon: "download" }));
       body.append(expanded, footer);
       const watch = new ui.document.defaultView.MutationObserver(() => {
         if (!card.isConnected) dialog.close();
@@ -6712,7 +6742,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (/^(?:aggiungi|add) /u.test(request) && !subject2?.startsWith("rig")) return;
     const prefix = object.slice(0, match?.index);
     if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
-    if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b/u.test(object)) return;
+    if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b(?![/\\])/u.test(object)) return;
     if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object.slice(match.index + match[0].length))) return;
     if (!subject2) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : void 0;
     if (subject2.startsWith("texture")) return "image.texture";
@@ -7181,6 +7211,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
         c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
         c("Apri il passaggio per vedere l\u2019anteprima. Per i file necessari al progetto, il modello pu\xF2 indicare la destinazione nella cartella di lavoro locale o di VS Code. Una seconda ricevuta conferma la scrittura secondo le approvazioni della chat.", "Open the step to see the preview. For files the project needs, the model can specify a destination in the local or VS Code workspace. A separate receipt confirms the write under the chat\u2019s approval settings."),
+        c("Apri \xABFile interessati\xBB e scegli un file per ingrandire un\u2019immagine, ruotare un modello GLB o riprodurre audio e video compatibili. L\u2019anteprima richiede la versione registrata e arriva a 8 MiB.", "In Changed files, select a file to enlarge an image, rotate a GLB model or play supported audio and video. Previews require the recorded version and support files up to 8 MiB."),
         c("Segui la generazione in chat o con /status. Puoi annullarla mentre \xE8 in coda o in corso. In una finestra locale e attendibile di VS Code, \xABSalva\xBB permette di scegliere nome e destinazione del file. Per pi\xF9 file scegli una cartella. I file esistenti restano invariati. Scarica il manifest separatamente con \xABManifest JSON\xBB.", "Track generation in chat or with /status. You can cancel a queued or running job. In a trusted local VS Code window, choose Save to pick a file name and location. For multiple files, select a folder. Existing files are preserved. Download the manifest separately with Manifest JSON."),
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0 e riserva minima. Per Codex, Claude e Antigravity valgono le quote comunicate dalle CLI ufficiali.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. In Edit rule the owner can set a priority and minimum reserve. For Codex, Claude and Antigravity the official CLI reports the quota."),
@@ -7290,6 +7321,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Scegli il server dalla Home. Nuova conversazione parte dalla sua radice registrata. In VS Code locale, Questo PC ricorda la cartella per le nuove chat anche dopo il riavvio. Usa Cambia cartella sopra la cronologia per sostituirla. Le chat esistenti conservano il proprio percorso.", "Choose a server on Home. New conversations start in its registered root. In local VS Code, This PC remembers your folder for new chats across restarts. Use Change folder above the history to update it. Existing chats keep their own paths."),
         c("Apri Cartella della chat per scegliere o creare una sottocartella. Controlla il percorso prima di confermare. Per lavorare su un\u2019altra macchina, apri una conversazione sul suo server.", "Open Chat folder to choose or create a subfolder. Check the path before confirming. To work on another machine, open a conversation on that server."),
         c("Quando scegli un server o Questo PC, YED1Z cerca i repository anche nelle sottocartelle. Ritrovi lo stesso elenco ogni volta che apri Git nella stessa cartella. Se hai creato, spostato o clonato un repository, scegli Aggiorna repository accanto alla ricerca.", "When you select a server or This PC, YED1Z also looks for repositories in subfolders. Opening Git again in the same folder reuses the list. If you create, move or clone a repository, select Refresh repositories next to the search field."),
+        c("Seleziona il nome del repository o il riquadro dei dettagli sotto il nome. Il bordo evidenzia la scheda selezionata.", "Choose the repository name or the details box below it. A highlighted border marks the selected card."),
         c("Su Questo PC apri Git e seleziona il repository nella cartella della chat o nelle sottocartelle. La selezione lascia invariato il percorso della chat. Per i repository aperti in VS Code controlla ramo, commit e file modificati. Per gli altri apri Controllo codice sorgente o la cartella in una nuova finestra.", "On This PC, open Git and select a repository in the chat folder or its subfolders. The chat path stays the same. For repositories open in VS Code, check the branch, commit and changed files. For others, open Source Control or the folder in a new window."),
         c("Leggi server, cartella e comandi autorizzati. Consulta ramo e commit nel pannello Git. Per Git remoto collega un profilo autorizzato e controlla il remoto prima di sincronizzare. Un repository sul coordinator pu\xF2 usare un worktree separato.", "Read the server, folder and authorized commands. Inspect the branch and commit in the Git panel. For remote Git, link an authorized profile and check the remote before syncing. A repository on the coordinator can use a separate worktree.")
       ],
@@ -8269,6 +8301,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/ui/repository-row.ts
+  var detailSequence = 0;
+  function repositoryRow(button, description) {
+    const doc = button.ownerDocument;
+    const row = doc.createElement("div");
+    row.className = "wb-repository";
+    const detail = doc.createElement("small");
+    detail.className = "wb-repository-detail";
+    detail.id = "wb-repository-detail-" + ++detailSequence;
+    detail.textContent = description;
+    button.setAttribute("aria-describedby", detail.id);
+    row.append(button, detail);
+    return row;
+  }
+
   // web/ui/workspace-heading.ts
   function workspaceHeading(doc, icon, title, actions) {
     const header = doc.createElement("header");
@@ -8363,7 +8410,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const query = filter.value.trim().toLocaleLowerCase();
       for (const repo of result2.entries) {
         if (!label2(repo).toLocaleLowerCase().includes(query)) continue;
-        const row = el("div", "wb-repository");
         const button = el("button", "wb-button");
         button.type = "button";
         button.append(createIcon(doc, "git"), el("span", "", label2(repo)));
@@ -8371,14 +8417,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         button.dataset.repositoryId = repo.id;
         button.setAttribute("aria-pressed", String(repo.id === selected));
         button.addEventListener("click", () => {
-          if (!row.isConnected) return;
+          if (!button.isConnected) return;
           select(repo);
           showDetails();
         });
-        row.append(button);
         const summary = [repo.branch ?? repo.commit?.slice(0, 12), repo.changedFiles === void 0 ? void 0 : changes(repo.changedFiles)].filter(Boolean).join(" \xB7 ");
-        if (summary) row.append(el("small", "", summary));
-        tree.append(row);
+        tree.append(repositoryRow(button, summary || t("Stato Git non disponibile", "Git status unavailable")));
       }
       if (!tree.childElementCount && !result2.nextCursor) tree.append(el("p", "wb-help", query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : empty));
       if (result2.nextCursor) tree.append(el("p", "wb-help", t("Ricerca in corso\u2026", "Searching\u2026")));
@@ -10421,35 +10465,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else content2.append(note);
     };
     return { start, show, search, message, content: content2 };
-  }
-
-  // src/shared/explorer-image.ts
-  var formats = {
-    png: "image/png",
-    apng: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    jfif: "image/jpeg",
-    gif: "image/gif",
-    webp: "image/webp",
-    bmp: "image/bmp",
-    ico: "image/x-icon",
-    avif: "image/avif"
-  };
-  function explorerImageMime(path) {
-    const ext = attachmentExtension(path);
-    return Object.hasOwn(formats, ext) ? formats[ext] : void 0;
-  }
-  var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
-  function explorerImageBytes(content2, mime) {
-    if (!["image/bmp", "image/x-icon", "image/avif"].includes(mime))
-      return rasterBytes(content2, mime, MAX_PREVIEW_BYTES);
-    const bytes = canonicalBase64Bytes(content2, MAX_PREVIEW_BYTES);
-    if (!bytes || bytes < 20) return;
-    const header = atob(content2.slice(0, 24));
-    if (mime === "image/bmp" && bytes >= 26 && header.startsWith("BM")) return bytes;
-    if (mime === "image/x-icon" && bytes >= 22 && header.startsWith("\0\0\0") && header.slice(4, 6) !== "\0\0") return bytes;
-    if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
   }
 
   // web/workbench/file-preview.ts
@@ -13104,7 +13119,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const home = serverMode() && !currentConversationId && options.homeRepository;
         const selectedPath = home ? home(select.value) : void 0;
         for (const entry of results) {
-          const row = el("div", void 0, "wb-repository");
           const active = selectedProject && entry.path === (select.value === fileServer?.id ? serverRoot : projectPath()) && list.servers.find((s) => s.id === select.value)?.targetId === project2?.targetId;
           const open = button(entry.name, () => {
             if (!current()) return;
@@ -13142,11 +13156,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }, "git");
           open.title = entry.path;
           if (home) open.setAttribute("aria-pressed", String(entry.path === selectedPath));
+          else if (active) open.setAttribute("aria-current", "true");
           if (selectedProject && !active && (!list.servers.find((s) => s.id === select.value)?.canBind || data?.user.id !== selectedProject.ownerId && data?.user.role !== "admin")) open.disabled = true;
-          const detail = active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relativePath(entry.path, found.rootPath) || found.rootPath;
-          row.append(open);
-          if (active || detail !== entry.name) row.append(el("small", detail));
-          tree.append(row);
+          const relative = relativePath(entry.path, found.rootPath);
+          const detail = active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relative && relative !== entry.name ? relative : entry.path;
+          tree.append(repositoryRow(open, detail));
         }
         if (!results.length && !found.nextCursor) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
         if (found.nextCursor) info(tree, t("Ricerca in corso\u2026", "Searching\u2026"));
@@ -14707,6 +14721,55 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return answer;
   }
 
+  // src/shared/preview-media.ts
+  var formats2 = {
+    glb: "model/gltf-binary",
+    mp4: "video/mp4",
+    webm: "video/webm",
+    ogv: "video/ogg",
+    wav: "audio/wav",
+    mp3: "audio/mpeg",
+    ogg: "audio/ogg",
+    oga: "audio/ogg",
+    opus: "audio/ogg",
+    flac: "audio/flac",
+    m4a: "audio/mp4"
+  };
+  function previewMime(path) {
+    const ext = attachmentExtension(path);
+    return Object.hasOwn(formats2, ext) ? formats2[ext] : explorerImageMime(path);
+  }
+  function previewBytes(content2, mime) {
+    if (mime.startsWith("image/")) return explorerImageBytes(content2, mime);
+    const bytes = canonicalBase64Bytes(content2, MAX_PREVIEW_BYTES);
+    if (!bytes || bytes < 12) return;
+    const header = atob(content2.slice(0, 24));
+    switch (mime) {
+      case "model/gltf-binary":
+        if (bytes >= 32 && header.startsWith("glTF\0\0\0")) return bytes;
+        break;
+      case "video/mp4":
+      case "audio/mp4":
+        if (header.slice(4, 8) === "ftyp") return bytes;
+        break;
+      case "video/webm":
+        if (header.startsWith("E\xDF\xA3")) return bytes;
+        break;
+      case "audio/wav":
+        if (bytes >= 44 && header.startsWith("RIFF") && header.slice(8, 12) === "WAVE") return bytes;
+        break;
+      case "audio/mpeg":
+        if (header.startsWith("ID3") || /^\xff[\xe2-\xe7\xf2-\xf7\xfa-\xff]/u.test(header)) return bytes;
+        break;
+      case "audio/flac":
+        if (header.startsWith("fLaC")) return bytes;
+        break;
+      case "video/ogg":
+      case "audio/ogg":
+        if (header.startsWith("OggS\0")) return bytes;
+    }
+  }
+
   // web/chat/turn-activity.ts
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
@@ -14951,6 +15014,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return [{ path: change.path, kind: change.beforeSha256 === null ? "created" : change.sha256 === null ? "deleted" : "modified" }];
     });
   }
+  function pauseOnClose(details) {
+    details.addEventListener("toggle", () => {
+      if (!details.open) {
+        for (const player of details.querySelectorAll("video,audio"))
+          if (!player.paused) player.pause();
+      }
+    });
+  }
   function fileActivity(run, evidence, access, ui) {
     const en = ui.document.documentElement.lang === "en";
     const observations = [];
@@ -14980,6 +15051,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!observations.length && !candidates.size) return;
     const panel = ui.el("details", "turn-files");
     panel.dataset.traceKey = "files";
+    pauseOnClose(panel);
     const heading = ui.el("summary", "", en ? "Changed files" : "File interessati");
     if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
     panel.append(heading);
@@ -14992,6 +15064,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!operation || !evidenceId) return line;
       const row = ui.el("details", "turn-file-diff");
       row.dataset.traceKey = JSON.stringify(["file", operation.id, change.path]);
+      const media = previewMime(change.path);
+      if (media) pauseOnClose(row);
       const summary = ui.el("summary");
       summary.append(line);
       row.append(summary);
@@ -14999,6 +15073,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const records = proof.details?.execution;
         const patch = Array.isArray(records) ? records.find((record) => record?.patch?.path === change.path)?.patch : void 0;
         if (typeof patch?.text !== "string" || !patch.text) {
+          if (media) {
+            if (change.kind === "deleted") body.append(ui.el("small", "fine-print", en ? "File deleted." : "File eliminato."));
+            else if (access.previewFile) body.append(access.previewFile(operation, proof, change.path));
+            else body.append(ui.el("small", "fine-print", en ? "Preview unavailable for this version." : "Anteprima non disponibile per questa versione."));
+            return;
+          }
           body.append(ui.el("small", "fine-print", en ? "File change recorded without a diff preview." : "Modifica registrata senza anteprima del diff."));
           return;
         }
@@ -15443,7 +15523,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         evidencePanel.append(sources);
       }
       if (!revoked && ui.run?.mode === "chat" && ui.readEvidence && !ui.previousAttempt) {
-        const access = { readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
+        const access = { previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
         const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
         if (execution) activity.append(execution);
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
@@ -16083,6 +16163,37 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/chat/media-output.ts
+  async function readMediaPreview(api, path, file) {
+    const preview = path + "/preview/" + file.name;
+    if (!isMediaPreview(preview) || file.bytes > MAX_PREVIEW_BYTES) throw new Error("Invalid preview");
+    const result2 = await api.request("GET", preview);
+    if (result2.name !== file.name || result2.sha256 !== file.sha256 || result2.bytes !== file.bytes || result2.mime !== file.mime)
+      throw new Error("Preview mismatch");
+    return result2.base64;
+  }
+  function mediaPlayer(ui, file, read, unavailable) {
+    const player = file.mime.startsWith("audio/") ? ui.el("audio") : ui.el("video");
+    player.controls = true;
+    if ("playsInline" in player) player.playsInline = true;
+    player.setAttribute("aria-label", file.name);
+    const failed = () => {
+      if (player.isConnected) player.replaceWith(ui.el("div", "media-error", unavailable));
+    };
+    player.addEventListener("error", failed, { once: true });
+    onPreviewVisible(player, async () => {
+      try {
+        const content2 = await read();
+        if (!player.isConnected) return;
+        if (!file.bytes || previewBytes(content2, file.mime) !== file.bytes) return failed();
+        player.src = "data:" + file.mime + ";base64," + content2;
+      } catch {
+        failed();
+      }
+    });
+    return player;
+  }
+
   // web/chat/mesh-texture.ts
   async function textureRenderer(ctx, indices, source, interactive = true) {
     const { png, uv } = source;
@@ -16592,12 +16703,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           "fine-print",
           en ? "This file exceeds 8 MiB. Download it to view it." : "Il file supera 8 MiB. Scaricalo per visualizzarlo."
         ));
-        const read = async () => {
-          const result2 = await api.request("GET", preview);
-          if (result2.name !== file.name || result2.sha256 !== file.sha256 || result2.bytes !== file.bytes || result2.mime !== file.mime)
-            throw new Error("Preview mismatch");
-          return result2.base64;
-        };
+        const read = () => readMediaPreview(api, path, file);
         if (available && file.mime === "image/png" && file.name.endsWith(".png")) {
           gallery.append(mediaThumbnail(file.name, file.bytes, read, download, ui));
         } else {
@@ -16606,24 +16712,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           if (available && file.mime === "video/mp4" && file.name.endsWith(".mp4")) {
             const unavailable = en ? "Preview unavailable. Download the MP4 to play it." : "Anteprima non disponibile. Scarica il file MP4 per riprodurlo.";
-            const video = el("video");
-            video.controls = video.playsInline = true;
-            video.setAttribute("aria-label", file.name);
-            const failed = () => {
-              if (video.isConnected) video.replaceWith(el("div", "media-error", unavailable));
-            };
-            video.addEventListener("error", failed, { once: true });
-            card.append(video);
-            onPreviewVisible(video, async () => {
-              try {
-                const content2 = await read();
-                if (!video.isConnected) return;
-                if (file.bytes < 12 || canonicalBase64Bytes(content2, 8 * 1024 ** 2) !== file.bytes || atob(content2.slice(0, 16)).slice(4, 8) !== "ftyp") return failed();
-                video.src = "data:video/mp4;base64," + content2;
-              } catch {
-                failed();
-              }
-            });
+            card.append(mediaPlayer(ui, file, read, unavailable));
           }
           const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024, 1) + " KiB" : ui.formatNumber(file.bytes / 1024 ** 2, 1) + " MiB";
           controls.append(button(file.name + " \xB7 " + size, download, { className: "button small", icon: "download" }));
@@ -17069,6 +17158,94 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       doc.removeEventListener("visibilitychange", visibility);
     }, { once: true });
     void update();
+  }
+
+  // src/shared/preview-query.ts
+  function previewDigest(value) {
+    return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+  }
+
+  // web/chat/file-preview.ts
+  async function changedFileSource(api, run, operation, proof, path) {
+    const mime = previewMime(path);
+    const details = proof.details;
+    if (!mime || !details || proof.projectId !== run.projectId || proof.runId !== run.id || proof.taskId !== operation.taskId || details.operationId !== operation.id || operation.evidenceId && proof.id !== operation.evidenceId || !Array.isArray(details.fileChanges) || !path || path.split("/").some((part) => !part || part === "." || part === ".." || /[:\\\p{Cc}]/u.test(part))) return;
+    const changes = details.fileChanges.filter((change) => change?.path === path);
+    const sha256 = changes[0]?.sha256;
+    if (changes.length !== 1 || !previewDigest(sha256)) return;
+    const name = path.split("/").at(-1);
+    if (details.mediaJobId !== void 0) {
+      if (!proof.ok || proof.title !== "export_asset" || typeof details.mediaJobId !== "string" || details.requestedPath !== void 0 && details.requestedPath !== path) return;
+      const base = "/api/media/" + details.mediaJobId;
+      if (!isMediaManifest(base)) return;
+      const job = await api.request("GET", base);
+      if (job?.job_id !== details.mediaJobId || job.conversationId !== run.conversationId || job.status !== "succeeded" || !Array.isArray(job.outputs)) return;
+      const index = details.outputIndex ?? (job.outputs.length === 1 ? 0 : void 0);
+      if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0) return;
+      const output = job.outputs[index];
+      if (!output || output.sha256 !== sha256 || output.mime !== mime || previewMime(output.name) !== mime || !Number.isSafeInteger(output.bytes) || output.bytes < 1 || !isMediaFile(base + "/files/" + output.name)) return;
+      return {
+        file: { ...output, name },
+        modelId: job.model.id,
+        downloadOnly: !isMediaPreview(base + "/preview/" + output.name),
+        read: () => readMediaPreview(api, base, output),
+        download: api.downloadFile ? () => api.downloadFile(base + "/files/" + output.name, output.name) : void 0
+      };
+    }
+    const spec = run.spec;
+    if (!spec || run.worktree || run.tasks.find((task) => task.id === operation.taskId)?.worktree) return;
+    let workspace;
+    if (spec.editorWorkspace) {
+      const target = { userId: run.ownerId, conversationId: run.conversationId, path: spec.editorWorkspace.path };
+      workspace = await api.desktopPreview?.(target, path, sha256);
+    } else {
+      const scope = spec.serverScope;
+      const endpoint2 = scope ? "/api/workbench/servers/" + encodeURIComponent(scope.serverId) : "/api/projects/" + encodeURIComponent(run.projectId);
+      const requested = scope ? scope.path.replace(/\/$/, "") + "/" + path : path;
+      workspace = await api.request("GET", endpoint2 + "/file?path=" + encodeURIComponent(requested) + "&previewSha256=" + sha256);
+    }
+    if (!workspace || workspace.sha256 !== sha256 || workspace.mediaMime !== mime || !Number.isSafeInteger(workspace.bytes) || workspace.bytes < 1) return;
+    return { file: { name, sha256, mime, bytes: workspace.bytes }, read: async () => workspace.content };
+  }
+  function changedFilePreview(api, ui, run, operation, proof, path) {
+    const en = ui.document.documentElement.lang === "en";
+    const box = ui.el("div", "turn-file-preview");
+    const status = ui.el("small", "fine-print", en ? "Loading preview\u2026" : "Caricamento anteprima\u2026");
+    status.setAttribute("role", "status");
+    box.append(status);
+    const unavailable = en ? "Preview unavailable for this version." : "Anteprima non disponibile per questa versione.";
+    async function load() {
+      try {
+        const source = await changedFileSource(api, run, operation, proof, path);
+        if (!box.isConnected) return;
+        if (!source) {
+          status.textContent = unavailable;
+          return;
+        }
+        const { file, read, download } = source;
+        if (file.bytes > MAX_PREVIEW_BYTES || source.downloadOnly) {
+          status.textContent = file.bytes > MAX_PREVIEW_BYTES ? en ? "This file exceeds the 8 MiB preview limit." : "Il file supera il limite di 8 MiB per l\u2019anteprima." : unavailable;
+        } else if (file.mime.startsWith("image/")) {
+          box.replaceChildren(mediaThumbnail(file.name, file.bytes, read, download, ui, file.mime));
+          return;
+        } else if (file.mime === "model/gltf-binary") {
+          box.replaceChildren(meshThumbnail(file.name, file.bytes, read, ui, source.modelId ?? ""));
+        } else {
+          box.replaceChildren(mediaPlayer(ui, file, read, unavailable));
+        }
+        if (download) box.append(ui.button(en ? "Download" : "Scarica", download, { className: "button small subtle", icon: "download" }));
+      } catch {
+        if (!box.isConnected) return;
+        status.textContent = unavailable;
+        box.replaceChildren(status, ui.button(en ? "Retry" : "Riprova", () => {
+          status.textContent = en ? "Loading preview\u2026" : "Caricamento anteprima\u2026";
+          box.replaceChildren(status);
+          return load();
+        }, { className: "button small subtle", icon: "refresh" }));
+      }
+    }
+    onPreviewVisible(box, load);
+    return box;
   }
 
   // web/agents/task-browser.ts
@@ -18466,11 +18643,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.localeFormats;
     }
     formatNumber(input, digits = 0) {
-      const formats2 = this.formats;
-      let formatter = formats2.numbers.get(digits);
+      const formats3 = this.formats;
+      let formatter = formats3.numbers.get(digits);
       if (!formatter) {
-        formatter = new Intl.NumberFormat(formats2.language, { maximumFractionDigits: digits });
-        formats2.numbers.set(digits, formatter);
+        formatter = new Intl.NumberFormat(formats3.language, { maximumFractionDigits: digits });
+        formats3.numbers.set(digits, formatter);
       }
       return formatter.format(input);
     }
@@ -21692,6 +21869,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 copyText: this.copyChatText.bind(this),
                 askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
                 targetName: (id2) => this.serverLabels.runTarget(run, id2),
+                previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run, operation, proof, path) : void 0,
                 readEvidence: (key2) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(key2))
               }, reasoningStarts);
               if (previous) replaceMessagePreservingTables(previous.element, element, previous.workspace === workspace);
@@ -21912,6 +22090,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         copyText: this.copyChatText.bind(this),
         saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : void 0,
         readArtifact: (id) => this.api.request("GET", "/api/artifacts/" + encodeURIComponent(id)),
+        previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run, operation, proof, path) : void 0,
         readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id)),
         targetName: (id) => this.serverLabels.runTarget(run, id),
         askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
@@ -29371,14 +29550,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         this.api.attachSelection?.(id);
       }, { className: "button full", icon: "code", disabled: full }));
-      const formats2 = this.el("dl", "attachment-formats");
+      const formats3 = this.el("dl", "attachment-formats");
       for (const [label2, limit] of [
         [this.t("Testo e Markdown"), "1 MiB"],
         [this.t("PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)"), "5 MiB"]
       ]) {
-        formats2.append(this.el("dt", "", label2), this.el("dd", "", limit));
+        formats3.append(this.el("dt", "", label2), this.el("dd", "", limit));
       }
-      body.append(actions, formats2);
+      body.append(actions, formats3);
       if (!scope.attach) return;
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
       const files = this.chatFiles().sort((a, b) => b.createdAt.localeCompare(a.createdAt));

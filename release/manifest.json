@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-16T10:48:50+00:00",
-  "revision": "867360287f88716cdbc05179e2c480a4a961bd1b",
-  "qualificationRevision": "867360287f88716cdbc05179e2c480a4a961bd1b",
-  "sourceRevision": "867360287f88716cdbc05179e2c480a4a961bd1b",
-  "sourceTree": "63ee6deeff34fadb2446ccbce66666fc7f1bf3fb",
+  "generatedAt": "2026-12-16T14:04:03.904Z",
+  "revision": "1ad5b512743f18768abf8e998cd166a674c5ca48",
+  "qualificationRevision": "1ad5b512743f18768abf8e998cd166a674c5ca48",
+  "sourceRevision": "1ad5b512743f18768abf8e998cd166a674c5ca48",
+  "sourceTree": "5753de8cdf36be4eb868af480623907d1188c7d8",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
+  "runtimeArtifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "bb4764c3310e77b1dc750b4000d7f8a2dc846171439011f77f99eb6a35daf5f3",
-  "vsixBytes": 1947706,
+  "vsixSha256": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+  "vsixBytes": 1951111,
   "validation": {
     "tests": {
-      "tests": 1961,
-      "pass": 1961,
+      "tests": 1968,
+      "pass": 1968,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,37 +41,38 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-turn-status-2026-12-16/validation.json"
+    "detail": "release/evidence/yed1z-file-previews-2026-12-16/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "d90790a06d981e49864c506c25c4c0bde555804b2b5402e89ef9f91f907ecfba",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "867360287f88716cdbc05179e2c480a4a961bd1b",
+    "head": "1ad5b512743f18768abf8e998cd166a674c5ca48",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-turn-status-2026-12-16/validation.json"
+    "release/evidence/yed1z-file-previews-2026-12-16/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-turn-status-2026-12-16",
-  "operationalIncrement": "Esito del turno e Git pronto all’apertura",
+  "evidenceDirectory": "release/evidence/yed1z-file-previews-2026-12-16",
+  "operationalIncrement": "Anteprime nei file interessati e schede Git",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-turn-status-2026-12-16/validation.json",
+  "verification": "release/evidence/yed1z-file-previews-2026-12-16/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
-    "runtimeArtifactDigest": "d90790a06d981e49864c506c25c4c0bde555804b2b5402e89ef9f91f907ecfba",
-    "vsixSha256": "2d4a4e9b9719e9bb94ad87ea1cf2f68fc59dd6fc642adaf7e1b6b0ff64047fde",
-    "evidence": "release/evidence/yed1z-media-placement-2026-12-16/validation.json"
+    "sourceRevision": "867360287f88716cdbc05179e2c480a4a961bd1b",
+    "runtimeArtifactDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
+    "vsixSha256": "bb4764c3310e77b1dc750b4000d7f8a2dc846171439011f77f99eb6a35daf5f3",
+    "evidence": "release/evidence/yed1z-turn-status-2026-12-16/validation.json"
   },
   "limits": [
+    "Nei file interessati, Chromium verifica PNG e MP4 a 360 e 1366 pixel. VS Code su Linux verifica PNG e GLB. Le prove usano file di test e includono il ricaricamento della finestra.",
     "Le prove del filtro dei tentativi e del caricamento Git usano risposte simulate, un coordinatore isolato e repository temporanei. Coprono Chromium e VS Code su Linux prima della pubblicazione.",
     "Le prove delle anteprime e dei comandi usano risposte simulate e file di prova.",
     "Le anteprime si caricano fino a 8 MiB. Il salvataggio nel progetto supporta il workspace locale del coordinatore e quello esposto da VS Code. Per il runner SSH resta disponibile il download.",
@@ -131,18 +132,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "867360287f88716cdbc05179e2c480a4a961bd1b",
+    "sourceCommit": "1ad5b512743f18768abf8e998cd166a674c5ca48",
     "status": "qualified",
-    "runtimeArtifactDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
-    "commit": "ffa9aad20332c810230e593a7b942e70179c2adb"
+    "runtimeArtifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507"
   },
   "ci": {
-    "status": "success",
-    "commit": "ffa9aad20332c810230e593a7b942e70179c2adb",
-    "observedAt": "2026-12-16T10:48:50+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49777943828"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "turn-status-git-preload",
+  "qualificationScope": "file-previews-git-cards",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

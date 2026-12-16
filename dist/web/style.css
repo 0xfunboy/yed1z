@@ -5098,11 +5098,48 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-tree-group { padding-inline-start: 13px; margin-inline-start: 8px; border-inline-start: 1px solid var(--line); }
 .wb-tree-row .wb-tree-chevron { order: -1; width: 13px; flex-basis: 13px; }
 .wb-tree-row[aria-expanded="true"] .wb-tree-chevron { transform: rotate(90deg); }
-.wb-search-parent, .wb-repository small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-repository { display: grid; grid-template-columns: minmax(0,1fr); padding: 2px 0; min-width: 0; border-top: 1px solid var(--room-divider); }
-.wb-repository .wb-button { gap: var(--room-gap); font-size: 12px; min-height: var(--room-control); }
-.wb-repository small { padding-inline: 32px 8px; padding-block-end: 4px; }
-.wb-repositories { margin-top: var(--room-gap, 8px); }
+.wb-search-parent { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-repositories {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--room-gap);
+  align-content: start;
+  margin-top: var(--room-gap);
+}
+.wb-repository {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.wb-repository > .wb-button {
+  width: 100%;
+  min-height: var(--room-control);
+  gap: var(--room-gap);
+  padding-inline: var(--room-gap);
+  font-size: 12px;
+  text-align: start;
+}
+.wb-repository > .wb-button span { white-space: normal; overflow-wrap: anywhere; }
+/* The inset details share the button's hit area without a second tab stop. */
+.wb-repository > .wb-button::after { content: ''; position: absolute; inset: 0; }
+.wb-repository-detail {
+  display: block;
+  margin: 0 var(--room-gap) var(--room-gap);
+  padding: 4px var(--room-gap);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.wb-repository:has(> .wb-button:is([aria-pressed=true], [aria-current=true])) {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+.wb-repository > .wb-button:is([aria-pressed=true], [aria-current=true]) { color: var(--accent); }
+.wb-repository > .wb-button:focus-visible { outline-offset: -2px; }
 .wb-context-panel .wb-panel-toolbar select, .wb-repository-toolbar > input { width: 100%; min-width: 0; font-size: 12px; }
 .wb-repository-toolbar {
   display: grid;
@@ -5726,7 +5763,6 @@ button.activity-compact-model:hover { color:var(--text); }
 .workspace-git .desktop-git-details { display:grid; gap:var(--room-group-gap); overflow-wrap:anywhere; }
 .workspace-git .desktop-git-details > * { min-width:0; }
 .workspace-git .git-repository > .git-note:empty { display:none; }
-.wb-repository .wb-button[aria-pressed=true] { background:var(--hover); color:var(--accent); }
 
 .control-room-shell button.git-identity-button {
   display: flex;
@@ -7184,7 +7220,7 @@ fieldset.choice-panel {
 .media-job progress { accent-color: var(--accent); inline-size: 100%; block-size: 7px; }
 .media-job .message-image-gallery { padding: 0; gap: var(--room-gap); }
 .media-job .message-image-preview { border-color: var(--room-divider); }
-.media-job > video { inline-size: min(100%, 42rem); max-block-size: 45dvh; background: var(--nav); }
+:is(.media-job, .turn-file-preview) > video { inline-size: min(100%, 42rem); max-block-size: 45dvh; background: var(--nav); }
 .media-mesh-preview {
   display: grid; justify-items: center; inline-size: min(100%, 26rem); min-inline-size: 0;
   padding: 0; border: 1px solid var(--room-divider); background: var(--raised); color: var(--text);
@@ -7520,6 +7556,12 @@ fieldset.choice-panel {
 .turn-file-count { margin-inline-start: .65em; }
 .turn-file-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .55rem; padding: .3rem .1rem; }
 .turn-file-line > code { min-width: 0; overflow-wrap: anywhere; font: .85rem/1.45 var(--mono); }
+.turn-file-preview {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--room-gap);
+  min-inline-size: 0; padding-block: .35rem .7rem;
+}
+.turn-file-preview > audio { inline-size: min(100%, 26rem); min-inline-size: 0; }
+.turn-file-preview > :is(video, audio, .message-image-preview) { border: 1px solid var(--room-divider); }
 .turn-file-kind { color: var(--muted); font-size: .8rem; }
 .turn-file-kind.created { color: var(--good, var(--text)); }
 .turn-file-diff, .turn-files > .turn-file-line { border-block-start: 1px solid var(--line); }

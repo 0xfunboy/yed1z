@@ -1,0 +1,2149 @@
+{
+  "scope": "file-previews-git-cards",
+  "qualifiedAt": "2026-12-16T14:04:03.904Z",
+  "sourceRevision": "1ad5b512743f18768abf8e998cd166a674c5ca48",
+  "sourceTree": "5753de8cdf36be4eb868af480623907d1188c7d8",
+  "syntheticLongChats": {
+    "transports": [
+      "native",
+      "json"
+    ],
+    "sourceRevision": "1ad5b512743f18768abf8e998cd166a674c5ca48",
+    "realInference": false,
+    "toolReceiptsPerTurn": 540,
+    "modelCallsPerTurn": 541,
+    "writesPerTurn": 1,
+    "jsonApprovalRound": 529,
+    "scriptSha256": "b4d9628558a2ec3720aa00e1bb0299a8efcbe8555e2fdeb089e958112de3ef44"
+  },
+  "localMedia": {
+    "workerBundle": "1e8636fe41206f49ca5391a6ce10fed8157d2d44ac5736e7de6b1808ace3cfaf",
+    "workerTests": 10,
+    "registeredModels": [
+      "triposr",
+      "sprite-extrude",
+      "sprite-rig",
+      "flux-2-klein-4b",
+      "qwen-image-edit-2511",
+      "wan22-ti2v-5b"
+    ],
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+  },
+  "projectPlacement": {
+    "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary writable workspace. Simulated native chat replies and media worker. 49-frame synthetic QA MP4 video via GStreamer.",
+    "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+    "hashes": {
+      "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+      "web/app.js": "54e0814c3695ff875f410f865d870d694c559bdc3ce499017373ad68a091d084",
+      "web/index.html": "43e79cb0f014adca1e1e25d30e8bd236b788057b7899f1f7a4a2d0099550aafd",
+      "web/style.css": "ac37a950f4408e41836a2128f8a4eb4556b7ca90afd6e89f058fbb34065b5316"
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "modelCalls": 0,
+    "sentMessages": 2,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "videoqa"
+        ],
+        "previews": [
+          "clip.mp4"
+        ],
+        "workspaceMode": "home",
+        "canPlay": "probably",
+        "mode": "auto",
+        "approval": "manual",
+        "manualConfirmed": true,
+        "routedToChat": true,
+        "receipts": [
+          "generate_asset",
+          "export_asset"
+        ],
+        "savedPath": "game/assets/intro.mp4",
+        "savedDigest": "5e6d09911200e56d12b14ebc8d8d344aa383217b38ac4a822630140fc60d3078",
+        "modelRequests": 2,
+        "inlineVideo": {
+          "width": 512,
+          "height": 320,
+          "paused": true,
+          "controls": true,
+          "duration": 2.041667
+        },
+        "pausedOnClose": true,
+        "pausedOnPanelClose": true
+      },
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "videoqa"
+        ],
+        "previews": [
+          "clip.mp4"
+        ],
+        "workspaceMode": "linked",
+        "canPlay": "probably",
+        "mode": "auto",
+        "approval": "automatic",
+        "routedToChat": true,
+        "receipts": [
+          "generate_asset",
+          "export_asset"
+        ],
+        "savedPath": "game/assets/intro.mp4",
+        "savedDigest": "5e6d09911200e56d12b14ebc8d8d344aa383217b38ac4a822630140fc60d3078",
+        "modelRequests": 2,
+        "inlineVideo": {
+          "width": 512,
+          "height": 320,
+          "paused": true,
+          "controls": true,
+          "duration": 2.041667
+        },
+        "pausedOnClose": true,
+        "pausedOnPanelClose": true
+      }
+    ],
+    "screenshots": {
+      "flow-360-manual.png": "6a7c54561171180f9a06cefa1319dd59ac0af7ab02f489021ebae94ff2c83966",
+      "flow-1366-video.png": "f5fa9f2a8434a9e66a7d48b3b73cef575504525264657f48fdc3338c6edad6e7",
+      "flow-360-video.png": "a8905241b2c37af637b1f6b7244eb40183fdcb4aeadea74f32535bf729c95af0"
+    },
+    "ok": true,
+    "scriptSha256": "465444c2f79a0ec91a69d75399b09a0e82407be28610ac4ea7aaae6c1de5bcf3"
+  },
+  "filePreviews": {
+    "workspace": {
+      "scope": "Additional cases with temporary files and synthetic command receipts. No external model requests.",
+      "audio": [
+        {
+          "width": 360,
+          "endpoint": "server",
+          "wav": true
+        },
+        {
+          "width": 1366,
+          "endpoint": "project",
+          "wav": true
+        }
+      ],
+      "thisPC": {
+        "savedBytesVerified": true,
+        "png": true,
+        "glb": true,
+        "fits": true,
+        "afterReload": true,
+        "commandReceiptAfterReload": true
+      },
+      "audioChecksums": {
+        "files.json": "be10115018a658d1c9b598ede2053cade6f67e6491844caf4314445438e4a3aa"
+      },
+      "desktopChecksums": {
+        "desktop-editor.json": "5b0b29a2b24a977bb055b6c1515673baff2579c2759e0b5acae0a5b7d5b17eaa",
+        "electron.mts": "a558f5ab38736e0a15ae02ea5a9ad12c0210e40435a1c8441d48633130efa10f",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "fixture.mts": "724ffc303c6507d6ddbde1fd44afa58fa0256b47db88d79c323cdec3977e1fdd"
+      }
+    },
+    "scope": "Candidate only. Generated files in temporary workspaces and simulated model responses. Checks include a window reload.",
+    "chromium": {
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "node": "v24.18.0",
+      "chromium": "160.0.8195.19",
+      "hashes": {
+        "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+        "web/app.js": "54e0814c3695ff875f410f865d870d694c559bdc3ce499017373ad68a091d084",
+        "web/index.html": "43e79cb0f014adca1e1e25d30e8bd236b788057b7899f1f7a4a2d0099550aafd",
+        "web/style.css": "ac37a950f4408e41836a2128f8a4eb4556b7ca90afd6e89f058fbb34065b5316"
+      },
+      "modelCalls": 0,
+      "sentMessages": 4,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "ok": true,
+      "screenshots": {
+        "files-png-360-manual.png": "401e9044a781d2c9819cce88d41da8af5eefe00ad0d6648d2ed4766f2c04f6c8",
+        "files-mp4-360-manual.png": "332504875259a30359c40c9e8f8c6fae14adbd1607aef6fbc8c187a9f3a4cc2e",
+        "files-mp4-1366-preview.png": "9cf5aca9e99415fd50c2ba4f6ebc2ec9cbaa7d2b011938ed998c82b4d90f6a16",
+        "files-png-1366-preview.png": "627093af3f3b315c118887752a5c27dc601ba8ae2dd5c6105f57ddc14081ca5a",
+        "files-mp4-360-preview.png": "0882127a1239d29f97d5efc1f1f6db3e806b63a25170e21006e377172ed7aa82",
+        "files-png-360-preview.png": "989dbb19ab21e2b23d707c94663ccd5db037b1fa8fb6898179a4b5e60feb9cba",
+        "files-png-1366-reload.png": "493c6f918b0942d871bf92924c18a994f976c37a3940bc336be45ba413c045c4",
+        "files-png-1366-unavailable.png": "30d80b1ea40877d1a0e5a0986c90a0d78a9245aeb826b9db09abcd32f1624d53",
+        "files-png-360-reload.png": "2a7c066e3653f11c9eae4774295b4116d0e2350abf6311f9b037ec942d2ec874",
+        "files-mp4-1366-reload.png": "c6f6296012757c8bed68359a438f6003a84d0555e8abc98eb2c96e3679963ba8",
+        "files-png-360-unavailable.png": "e1a90f8e34115ac4b64ff58d4a488ec2d5be2e305cf0df65c17653d721e3264a",
+        "files-mp4-360-reload.png": "4093e3f4e83a05a57f75e384851a67a3c41e671a85a60053895ef7ca59c52eb7",
+        "files-png-1366-stale-file.png": "8961bbc614effb5a1e643596bedb27f5ed5139f8d73b11402c179cda19eb7221",
+        "files-mp4-1366-stale-file.png": "c6e87ded6e9e2c5634555f3b011ab6f527c0dc84e6d7c4ca8ecfe8f22a11e2ea",
+        "files-mp4-1366-workspace.png": "de2a0dcb01d7f49e07cd086b20320789e960641fd5ca13da5f338b68333aed1f",
+        "files-png-1366-workspace.png": "e1d7b2d11b97b98c61e68f1a8cfe3c0e06b14c650e1d9540ba73d8ccabc1cd56",
+        "files-mp4-360-stale-file.png": "b45ad4cd2b72bbe7bf6d89125a596aeaa690fac6df5edca3de70f31228a96689",
+        "files-png-360-stale-file.png": "24c3cb9fb59150869336c272d8e897fb41f67cc70cecdd0852c0e1a8b2d059c5",
+        "files-mp4-360-workspace.png": "c79ee3681cf2e5cb895afd796aead0e4ae8f5d3ff0fcba93383336b149acd1bf",
+        "files-png-360-workspace.png": "2a7c066e3653f11c9eae4774295b4116d0e2350abf6311f9b037ec942d2ec874"
+      },
+      "checks": [
+        {
+          "width": 1366,
+          "height": 880,
+          "kind": "mp4",
+          "ok": true,
+          "approval": "automatic",
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "pausedOnClose": true,
+          "afterReload": true,
+          "fits": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "kind": "mp4",
+          "ok": true,
+          "approval": "manual",
+          "manualConfirmed": true,
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "pausedOnClose": true,
+          "afterReload": true,
+          "fits": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 1366,
+          "height": 880,
+          "kind": "png",
+          "ok": true,
+          "approval": "automatic",
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "afterReload": true,
+          "fits": true,
+          "enlarged": true,
+          "blocked": true,
+          "recovered": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "kind": "png",
+          "ok": true,
+          "approval": "manual",
+          "manualConfirmed": true,
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "afterReload": true,
+          "fits": true,
+          "enlarged": true,
+          "blocked": true,
+          "recovered": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        }
+      ],
+      "checksums": {
+        "files.json": "1dd06f2fd07c3a0ead5189c67dd8b9375035525b290e514db78bd9ad4013e998"
+      },
+      "scriptSha256": "218abb938dfe077e6fabee255d3297329d7e3c888bab18752f9c844c3a26fe83",
+      "launcherSha256": "943c4c4c21b33761fb30aa3de57864a6e92cca8754b348dc5f0618a984beec38"
+    },
+    "vscode": {
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "editor": "1.146.0",
+      "packageSha": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+      "stage": "candidate",
+      "phase": "complete",
+      "realDesktopWebview": true,
+      "modelCalls": 0,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "screenshots": {
+        "files-298-first-png.png": "adf895e7c2432e4ad55999ba4a1d8eacc4110404f91f127563a94da10b994947",
+        "files-298-first-glb.png": "d57ab66d21a72f73c8cf5fdf20adbd468c8ed58dfed057381f0985022ee58567",
+        "files-298-restored-png.png": "fbb6d1204be56c6c379273d467897482d15e328522533d62208cf3c004d6cc7e",
+        "files-298-restored-glb.png": "1baf1c5f64a41316dd14eb1edd99386ae760c2611f0d1a115483f8e877e5ab77"
+      },
+      "files": {
+        "png": true,
+        "glb": true,
+        "afterReload": true,
+        "fits": true
+      },
+      "checksums": {
+        "desktop-editor.json": "33ed4f1c64ca6713dcf5a7826d1aadd67073a266c19192e560aae2cbbc739823",
+        "electron.mts": "463aa2071afeabb485e2ee35d20364cb6591feabc9fb0c159068d682e2c8c725",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "fixture.mts": "724ffc303c6507d6ddbde1fd44afa58fa0256b47db88d79c323cdec3977e1fdd"
+      },
+      "launcherSha256": "c0db43dd4e16a681fb1d4b0b2b71738615479d52b7c524045883a36977da8662"
+    }
+  },
+  "turnStatusGit": {
+    "cardCheckSha256": "a0f27df4c2514fb395eaa7d1052b115cbe8bf8bccce79d037948b601ff9506b4",
+    "verifiedRepeat": {
+      "scenario": "After a missing file is created, the same read succeeds. The failed attempt links to the output of step 4, including after reload.",
+      "widths": [
+        1366,
+        360
+      ],
+      "reportSha256": "b2b7abd6942d569194256540a73c712db3d4bc665fada780cbf65df1e8aa33ab",
+      "scriptSha256": "9aee890d11ff2605409c0710c6140e6341a367317e67089279a03a7031fd4a85"
+    },
+    "scope": "Candidate only. Temporary repositories and an isolated coordinator, with simulated model responses.",
+    "chromium": {
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "node": "v24.18.0",
+      "chromium": "160.0.8195.19",
+      "hashes": {
+        "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+        "web/app.js": "54e0814c3695ff875f410f865d870d694c559bdc3ce499017373ad68a091d084",
+        "web/index.html": "43e79cb0f014adca1e1e25d30e8bd236b788057b7899f1f7a4a2d0099550aafd",
+        "web/style.css": "ac37a950f4408e41836a2128f8a4eb4556b7ca90afd6e89f058fbb34065b5316"
+      },
+      "modelCalls": 0,
+      "sentMessages": 2,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "ok": true,
+      "screenshots": {
+        "turn-360-first-git.png": "7e3720a200a1837fd0ca01def71c7fd5be0a5ace0f655dd985ad5203e43e0e42",
+        "turn-1366-first-git.png": "77622a2ed0b0e3e0244c2d8aaa907ea08070e338bbdd13b24d1036990432325d",
+        "turn-1366-server-card-active.png": "2e2834dc44050d9e1738c807e4c9f824be357ea8ae4766141c5f5a4e98e77489",
+        "turn-360-refreshed.png": "1466816e2b56c06c579e9931911272186cb36eaee3ee55472e6627a02702df45",
+        "turn-1366-refreshed.png": "f733e470fd5a17ec2c72dfd254928cdd98dfb20835f7fbbc384c0a5f62b46e15",
+        "turn-1366-initial-all.png": "23cd0af4dcdfe74f7418a952d400212af57bb01b96ca18d56fe83fe184256549",
+        "turn-1366-initial-filter.png": "9aa755d934acfb447f7daca055124af93ef19402c4bf94508350fe6be1f95eff",
+        "turn-360-initial-all.png": "5489af1f5cf31f41e12120cabd83050c2fe7d4a3e92b5966a37476a37a7f8b97",
+        "turn-1366-initial-failures.png": "f75cd48428bb41db0df03944b9e48146f932c4316917611c434a55e25419795d",
+        "turn-360-initial-filter.png": "29eb2774212e2d2c291e12256f3461c03fa567d4cd662446c64d48d8ae6b47ae",
+        "turn-1366-initial-restored.png": "933f9852733794fec961d40b215c8ca6c3dccc32543a67337602c52941b229dd",
+        "turn-360-initial-failures.png": "450b40113c70a2f9af953ac543940e3be9ab6f4fdaff703b58673aae898fd9f6",
+        "turn-360-initial-restored.png": "dfa3de991eb00c20bf5055ce540b6312d4d42eef1ccdbfd389434d7eca2cf38a",
+        "turn-1366-reload-all.png": "bfb5af6dfe87b2924d59bd376b2440a3f3bf47cf525df84b6f3b1aa99eaaed1e",
+        "turn-1366-reload-filter.png": "91bc39d9124dc6512ca65c0ca7029e8db093dc003824de21790fe9acc9ed8fe1",
+        "turn-1366-reload-failures.png": "712f892b865efd054b176f4952a8641ab13ebf4c443114e094557d3529497f8d",
+        "turn-1366-reload-restored.png": "e04b6a8d0daee2cc8d2e7723af4c49c1d4dd300b9b6171dab3a678bc81730855",
+        "turn-360-reload-all.png": "d215262b15f7c40d3a6194aebe62e7d7c598d2a4f610f4ceb0755b6b9565c284",
+        "turn-360-reload-filter.png": "122c8354d0ebee9f14a466f71478c091614499911ac5029209c342a781eb9e5c",
+        "turn-360-reload-failures.png": "ae47b28e95d804e5ca8126faee6ecc71dacdc9198fc286a6e308198d36c2b59f",
+        "turn-360-reload-restored.png": "8fe3c60fbf7a4dbd4bc28d9fc92fa0f765cea30687985599cdaa58b98761d6e2"
+      },
+      "checks": [
+        {
+          "width": 1366,
+          "height": 880,
+          "panelWidth": 1366,
+          "serverSpinner": true,
+          "spinnerWaitingForGit": true,
+          "gitDelayMs": 6381,
+          "preload": {
+            "mine": true,
+            "team": true,
+            "tree": true,
+            "gitBeyondFirstPage": true,
+            "terminalRunning": true,
+            "expectedFolder": true
+          },
+          "git": {
+            "preload": {
+              "scans": 1,
+              "pages": 2
+            },
+            "narrow": false,
+            "waitMs": 62000,
+            "initial": [
+              "repo-alpha",
+              "repo-omega"
+            ],
+            "atEntry": {
+              "scans": 1,
+              "pages": 2
+            },
+            "cards": {
+              "metrics": [
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 235,
+                  "detailWidth": 217,
+                  "at250": true
+                },
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 235,
+                  "detailWidth": 217,
+                  "at250": true
+                }
+              ],
+              "framed": true,
+              "fits": true,
+              "detailLinked": true,
+              "detailHit": true,
+              "click": true
+            },
+            "afterReturn": {
+              "scans": 1,
+              "pages": 2
+            },
+            "afterManualNames": [
+              "repo-alpha",
+              "repo-omega",
+              "repo-manual"
+            ],
+            "afterManual": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterEnteringChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterSwitch": {
+              "scans": 2,
+              "pages": 4
+            },
+            "secondChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "firstChatAgain": {
+              "scans": 2,
+              "pages": 4
+            }
+          },
+          "phase": "complete",
+          "ok": true,
+          "status": "complete",
+          "simulatedCalls": 6,
+          "sentMessages": 1,
+          "initial": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "reload": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "actions": [
+            "succeeded",
+            "failed",
+            "succeeded",
+            "failed",
+            "succeeded"
+          ]
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "panelWidth": 360,
+          "serverSpinner": true,
+          "spinnerWaitingForGit": true,
+          "gitDelayMs": 6381,
+          "preload": {
+            "mine": true,
+            "team": true,
+            "tree": true,
+            "gitBeyondFirstPage": true,
+            "terminalRunning": true,
+            "expectedFolder": true
+          },
+          "git": {
+            "preload": {
+              "scans": 1,
+              "pages": 2
+            },
+            "narrow": true,
+            "waitMs": 62001,
+            "initial": [
+              "repo-alpha",
+              "repo-omega"
+            ],
+            "atEntry": {
+              "scans": 1,
+              "pages": 2
+            },
+            "cards": {
+              "metrics": [
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 294,
+                  "detailWidth": 276,
+                  "at250": true
+                },
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 294,
+                  "detailWidth": 276,
+                  "at250": true
+                }
+              ],
+              "framed": true,
+              "fits": true,
+              "detailLinked": true,
+              "detailHit": true
+            },
+            "afterReturn": {
+              "scans": 1,
+              "pages": 2
+            },
+            "afterManualNames": [
+              "repo-alpha",
+              "repo-omega",
+              "repo-manual"
+            ],
+            "afterManual": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterEnteringChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterSwitch": {
+              "scans": 2,
+              "pages": 4
+            },
+            "secondChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "firstChatAgain": {
+              "scans": 2,
+              "pages": 4
+            }
+          },
+          "phase": "complete",
+          "ok": true,
+          "status": "complete",
+          "simulatedCalls": 6,
+          "sentMessages": 1,
+          "initial": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "reload": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "actions": [
+            "succeeded",
+            "failed",
+            "succeeded",
+            "failed",
+            "succeeded"
+          ]
+        }
+      ],
+      "checksums": {
+        "status.json": "13297d7139930add926f9344805ae6c84902aa5c63a1d7a3e49a92a3ad967485",
+        "status.mts": "40c8819c359b2d0daee9cb51b693849bde399a6373b8deb35296343766273a21",
+        "checks.mts": "b72b0fa7428223b7715785cf7893460058595f06419d58173bd165005ad83693",
+        "fixture.mts": "3ffbb0017ac279efac2455228033229c891b34f8002c7362ed97468be9881c49"
+      }
+    },
+    "vscode": {
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "editor": "1.146.0",
+      "packageSha": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+      "stage": "candidate",
+      "realDesktopWebview": true,
+      "modelCalls": 0,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "desktop": {
+        "preload": [
+          1
+        ],
+        "first": [
+          1
+        ],
+        "waitMs": 62002,
+        "reentry": [
+          1
+        ],
+        "afterManual": [
+          1,
+          2
+        ],
+        "cards": {
+          "metrics": [
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 259,
+              "detailWidth": 241,
+              "at250": true
+            },
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 259,
+              "detailWidth": 241,
+              "at250": true
+            }
+          ],
+          "framed": true,
+          "fits": true,
+          "detailLinked": true,
+          "detailHit": true
+        },
+        "firstChat": [
+          1,
+          2
+        ]
+      },
+      "screenshots": {
+        "turn-first-git.png": "a395d6a1048523f299dac7a8b86f8383ccde5525bd2fc470b2686f041aca9abf",
+        "turn-refreshed.png": "6f4a69b3425ee5f4a7674b42056be68168d7fc42d2d8cf004e0c66c546bbe40a",
+        "turn-initial-all.png": "325a1eded1546e865ed3be44bcbfb0f893f7b6f080f1d0541490fbf587abdc01",
+        "turn-initial-filter.png": "deccc2db5dc7bf1a1a754046cd834da74544fd556cccb448a64c07fece4a3c79",
+        "turn-initial-failures.png": "e79f774edb70ed0b91bf23a16c5571989fdbf9d136ebae8685033783389216bc",
+        "turn-initial-restored.png": "14142a929aebae0f5ca3e7f46f2138e5a327398928606661e8976183dfa63118",
+        "turn-reload-all.png": "905afd011a34e4397a71eb7c3d77771e3f4ba846fe832d0005cbd901518eb0b8",
+        "turn-reload-filter.png": "70d98327320c282b88208a0e1eebf82f30c9d3144d0d5325b4cddacf295a60cf",
+        "turn-reload-failures.png": "ccf420e7ebe8ffb908f48dcbc5cb31be5853a4f44af3d6b7cfda5075161e8e3b",
+        "turn-reload-restored.png": "ab5612581fd28572640e0d5917cee14962b66c68226984bbfdd7b63e1d2a1004",
+        "turn-desktop-refreshed.png": "a41020f3128bc991dedd128f85a720696430f8b015e3115aa5fdc354879dabb1"
+      },
+      "panelWidth": 298,
+      "serverSpinner": true,
+      "preload": {
+        "mine": true,
+        "team": true,
+        "tree": true,
+        "gitBeyondFirstPage": true,
+        "terminalRunning": true,
+        "expectedFolder": true
+      },
+      "git": {
+        "preload": {
+          "scans": 1,
+          "pages": 2
+        },
+        "narrow": true,
+        "waitMs": 0,
+        "initial": [
+          "repo-alpha",
+          "repo-omega"
+        ],
+        "atEntry": {
+          "scans": 1,
+          "pages": 2
+        },
+        "cards": {
+          "metrics": [
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 260,
+              "detailWidth": 242,
+              "at250": true
+            },
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 260,
+              "detailWidth": 242,
+              "at250": true
+            }
+          ],
+          "framed": true,
+          "fits": true,
+          "detailLinked": true,
+          "detailHit": true
+        },
+        "afterReturn": {
+          "scans": 1,
+          "pages": 2
+        },
+        "afterManualNames": [
+          "repo-alpha",
+          "repo-omega",
+          "repo-manual"
+        ],
+        "afterManual": {
+          "scans": 2,
+          "pages": 4
+        },
+        "afterEnteringChat": {
+          "scans": 2,
+          "pages": 4
+        },
+        "afterSwitch": {
+          "scans": 2,
+          "pages": 4
+        },
+        "secondChat": {
+          "scans": 2,
+          "pages": 4
+        },
+        "firstChatAgain": {
+          "scans": 2,
+          "pages": 4
+        }
+      },
+      "phase": "complete",
+      "ok": true,
+      "status": "complete",
+      "simulatedCalls": 6,
+      "initial": {
+        "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+        "state": "warning",
+        "filtered": [
+          2,
+          4
+        ],
+        "attempts": [
+          "failed",
+          "failed"
+        ],
+        "restored": 5,
+        "noRepeatedCalls": true
+      },
+      "reload": {
+        "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+        "state": "warning",
+        "filtered": [
+          2,
+          4
+        ],
+        "attempts": [
+          "failed",
+          "failed"
+        ],
+        "restored": 5,
+        "noRepeatedCalls": true
+      },
+      "actions": [
+        "succeeded",
+        "failed",
+        "succeeded",
+        "failed",
+        "succeeded"
+      ],
+      "checksums": {
+        "desktop-editor.json": "5a4c1afff723527d44e88c30261f42cf8594f9f496af44442de51f2aa78292d5",
+        "electron.mts": "8d412ff186047575428bfc7134da2bedb1484c5a46564f19d643c81f3ff98969",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "desktop.mts": "ee9d0ec4780b62ae0ffc4297e6441a7783b53efe6e5fe0889e26335ada069986",
+        "checks.mts": "b72b0fa7428223b7715785cf7893460058595f06419d58173bd165005ad83693",
+        "fixture.mts": "3ffbb0017ac279efac2455228033229c891b34f8002c7362ed97468be9881c49"
+      }
+    }
+  },
+  "turnFlow": {
+    "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary workspace. Simulated native chat replies and media worker. PNG is the packaged logo. GLB is a QA triangle. Reload uses historical jobs and synthetic near-full/full input budget counters.",
+    "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+    "hashes": {
+      "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+      "web/app.js": "54e0814c3695ff875f410f865d870d694c559bdc3ce499017373ad68a091d084",
+      "web/index.html": "43e79cb0f014adca1e1e25d30e8bd236b788057b7899f1f7a4a2d0099550aafd",
+      "web/style.css": "ac37a950f4408e41836a2128f8a4eb4556b7ca90afd6e89f058fbb34065b5316"
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "modelCalls": 0,
+    "sentMessages": 2,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "previews": [
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb"
+        ],
+        "workspaceMode": "linked",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 362,
+          "clientHeight": 226,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "meterSynthetic": ">99%",
+        "inlineAfterReload": true,
+        "simulatedCalls": 5,
+        "steps": 5,
+        "reload": true,
+        "legacyJobReceipts": true
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "previews": [
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb"
+        ],
+        "workspaceMode": "home",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 235,
+          "clientHeight": 147,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "meterSynthetic": "100%",
+        "inlineAfterReload": true,
+        "simulatedCalls": 5,
+        "steps": 5,
+        "reload": true,
+        "legacyJobReceipts": true
+      }
+    ],
+    "screenshots": {
+      "flow-1366-running.png": "8fdc4172461f4305fdb0a4e84ec22a5e9fb4d5a760335911e4ef10ea61818541",
+      "flow-360-running.png": "7b3946460fd1858ef55eeecbb580cb163f881789adb9b92361d9ed360271598e",
+      "flow-1366-png.png": "ff5b581bc6b56f40c009a2552c7a05aca0be81cc1f88dedeff7f37df969b75eb",
+      "flow-360-png.png": "1ac5c1fc44260be7a975fccad3aba653f166cb47ff8d10374ee39b8b0028c974",
+      "flow-1366-in-flight.png": "7133663e65660bfc2db1e407faa78d974b4df911997573db7ee0b41ecfcf18b7",
+      "flow-360-in-flight.png": "59e0d89c69987fc8f545317327a95ac6af22671bab38ad0c8e7dd6cc48dfb621",
+      "flow-360-inline-mesh.png": "6a0b88d1e5315c34f45a3b8d589cf92b1c58a565dbf19ea8e97b24dd748cb495",
+      "flow-360-steps.png": "0fa1f19714d19e4f94b31c8eea0c523f37209ae9e87f7495a835056555dccf52",
+      "flow-360-answer.png": "b1f3cc8ef95e88cb2cae6074485aecff5e70fe99837d35115c28ec848e670a76",
+      "flow-1366-inline-mesh.png": "b100978403023bee9db09a670969a0e1b66998df11c5d221eaf266d9176a00d3",
+      "flow-360-reload.png": "62963b67308aa06941b2ec487afe4196c17f3d374ed675e0e905c04f13288f6e",
+      "flow-360-meter.png": "76458e6e1ddb6af6dc0db4358afd96a4ac9b19fa1ece12e7978fd2d8a2a961d6",
+      "flow-1366-steps.png": "37670aaa4a94ceaa77dc0d59796db35f515b982d47fc83a01aa4a2d5429bb92f",
+      "flow-1366-answer.png": "b111d61cddf14102e51ecbbcbf07f3d67125fac5f12ef20e44625b7855f311dd",
+      "flow-1366-reload.png": "4462ec22b4b8c4940e0110e28cbd00decfdcfcc0bb8c4986978dae25a5838954",
+      "flow-1366-meter.png": "3d3650b2ea0b0e8e772189d3bf2698a9e0fb09067c42330d27bff8b4e18167d1"
+    },
+    "ok": true,
+    "scriptSha256": "7daa8e6cb35a3e974cc3876a38523fa217599b1cbc8335af59be423579895202",
+    "vscode": {
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "editor": "1.146.0",
+      "packageSha": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+      "phase": "complete",
+      "panelWidth": 298,
+      "simulatedCalls": 5,
+      "modelCalls": 0,
+      "flow": {
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "phase": "answer",
+        "saveLabel": "Salva",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 173,
+          "clientHeight": 108,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "savedToSelectedFile": true,
+        "savedContentMatched": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "inlineAfterReload": true
+      },
+      "realDesktopWebview": true,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "scope": "VS Code on Linux. Isolated coordinator, simulated chat and generation, PNG and GLB. The file chosen via Save was verified byte for byte. Inline previews were verified after Reload Window.",
+      "scripts": {
+        "electron.mts": "6099247ee2a7d80b559212c9cef56d4739dca2103d99e65141875d9254f89f2b",
+        "fixture.mts": "eabc60087298e9b18e53aecffafd759ca00c09eb17c1213f7463b0893535f80a",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16"
+      }
+    }
+  },
+  "gitAndPreview": {
+    "viewerChromium": {
+      "decodedDimensions": {
+        "png": [
+          1254,
+          1254
+        ],
+        "apng": [
+          1,
+          1
+        ],
+        "webp": [
+          300,
+          150
+        ],
+        "jpg": [
+          400,
+          267
+        ],
+        "gif": [
+          175,
+          49
+        ],
+        "bmp": [
+          48,
+          48
+        ],
+        "ico": [
+          16,
+          16
+        ],
+        "avif": [
+          16,
+          16
+        ]
+      },
+      "zoomModes": [
+        "fit",
+        "actual"
+      ],
+      "scriptSha256": "ed115de20a08c8b753d45eac4523dd743aea32ede101dffebac3b1e6e3836219"
+    },
+    "gitBeforeChat": true,
+    "opaqueSpinner": true,
+    "desktopHome": true,
+    "zoom": true,
+    "busyPolicyOrder": [
+      "pinned",
+      "same-model",
+      "auto"
+    ],
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+  },
+  "workbench": {
+    "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
+    "chromiumWidths": [
+      1366,
+      360
+    ],
+    "editor": "VS Code on Linux",
+    "serverSpinnerOnSelection": true,
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "checksums": {
+      "editor-test/continuity.mts": "df464c01c88c454df351c62eaa67cd640608e6a04fdfaa47ae66625e64039fe2",
+      "editor-test/electron.mts": "e33ef901216b52f8cf838dde6d94226932d2dfdda25296318310ec92fae48e01",
+      "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
+      "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
+    }
+  },
+  "usagePanel": {
+    "data": "Synthetic observations in isolated coordinator SQLite",
+    "observedWindows": {
+      "claudeWindows": 2,
+      "antigravityWindows": 4,
+      "zeroAndFullRemaining": true,
+      "observedResets": true,
+      "providerFilters": true,
+      "removedAccountAbsent": true,
+      "withinViewport": true
+    },
+    "chromiumWidths": [
+      1366,
+      360
+    ],
+    "editor": "VS Code on Linux",
+    "beforeAndAfterReload": true,
+    "liveInference": false
+  },
+  "sourceTests": {
+    "tests": 1968,
+    "pass": 1968,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
+  "declaredLimits": [
+    "Nei file interessati, Chromium verifica PNG e MP4 a 360 e 1366 pixel. VS Code su Linux verifica PNG e GLB. Le prove usano file di test e includono il ricaricamento della finestra.",
+    "Le prove del filtro dei tentativi e del caricamento Git usano risposte simulate, un coordinatore isolato e repository temporanei. Coprono Chromium e VS Code su Linux prima della pubblicazione.",
+    "Le prove delle anteprime e dei comandi usano risposte simulate e file di prova.",
+    "Le anteprime si caricano fino a 8 MiB. Il salvataggio nel progetto supporta il workspace locale del coordinatore e quello esposto da VS Code. Per il runner SSH resta disponibile il download.",
+    "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
+    "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
+    "Le prove desktop delle chat lunghe usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
+    "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
+    "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
+    "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
+    "La prova di navigazione verifica due repository temporanei, uno annidato a otto livelli di profondità dopo 1.024 cartelle intermedie. La scansione rispetta il perimetro di accesso del server e della cartella.",
+    "Restano in vigore quote dei provider, controlli di inattività, approvazioni ed esiti da verificare. I turni interrotti attendono la scelta esplicita di riprendere.",
+    "La prova con VS Code su Linux verifica i timer effettivi del coordinatore all’avvio e alla ripresa. La durata di sette giorni non è stata osservata in tempo reale.",
+    "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
+    "Il ripristino è stato verificato su un database SQLite temporaneo. Le verifiche di produzione sono separate."
+  ],
+  "chatResume": {
+    "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+    "formatRecovery": {
+      "transport": "json-proposals",
+      "scope": "HTTP loopback, temporary SQLite, real file operations, simulated provider",
+      "simulatedCalls": 134,
+      "modelCalls": 0,
+      "initialActions": 128,
+      "malformedAfterAction": 129,
+      "invalidReplies": 2,
+      "formatRetries": 2,
+      "successfulActions": 130,
+      "uniqueReceipts": 130,
+      "unchangedWrittenFile": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "writes": 1,
+      "turnStatus": "succeeded"
+    },
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "ok": true,
+    "modelCalls": 0,
+    "sentMessages": 6,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "preload": {
+          "mine": true,
+          "team": true,
+          "tree": true,
+          "gitBeyondFirstPage": true,
+          "terminalRunning": true,
+          "expectedFolder": true,
+          "sessionReused": true
+        },
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 1366,
+            "height": 880,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "quotaChecks": [
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          }
+        ],
+        "statusLimitsVerified": true,
+        "navigation": {
+          "sequence": [
+            "explorer",
+            "git",
+            "terminal",
+            "explorer",
+            "conversations"
+          ],
+          "grid": {
+            "folderOpened": true,
+            "imageZoom": true,
+            "filePreview": true,
+            "backToRoot": true,
+            "icons": true,
+            "noGridOverflow": true
+          },
+          "typingKeepsTranscript": true,
+          "terminalReady": true,
+          "chatHidden": true,
+          "draftIntact": true,
+          "answerIntact": true,
+          "nestedGitDepth": 8,
+          "gitRepositories": 2,
+          "interveningDirectories": 1024
+        },
+        "simulatedCalls": 21
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "preload": {
+          "mine": true,
+          "team": true,
+          "tree": true,
+          "gitBeyondFirstPage": true,
+          "terminalRunning": true,
+          "expectedFolder": true,
+          "sessionReused": true
+        },
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 360,
+            "height": 740,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "quotaChecks": [
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          }
+        ],
+        "statusLimitsVerified": true,
+        "navigation": {
+          "sequence": [
+            "explorer",
+            "git",
+            "terminal",
+            "explorer",
+            "conversations"
+          ],
+          "grid": {
+            "folderOpened": true,
+            "imageZoom": true,
+            "filePreview": true,
+            "backToRoot": true,
+            "icons": true,
+            "noGridOverflow": true
+          },
+          "typingKeepsTranscript": true,
+          "terminalReady": true,
+          "chatHidden": true,
+          "draftIntact": true,
+          "answerIntact": true,
+          "nestedGitDepth": 8,
+          "gitRepositories": 2,
+          "interveningDirectories": 1024
+        },
+        "simulatedCalls": 21
+      }
+    ]
+  },
+  "longTurnUI": {
+    "desktop": {
+      "editor": "1.146.0",
+      "navigation": {
+        "sequence": [
+          "explorer",
+          "git",
+          "terminal",
+          "explorer",
+          "conversations"
+        ],
+        "grid": {
+          "folderOpened": true,
+          "imageZoom": true,
+          "filePreview": true,
+          "backToRoot": true,
+          "icons": true,
+          "noGridOverflow": true
+        },
+        "typingKeepsTranscript": true,
+        "terminalReady": true,
+        "chatHidden": true,
+        "draftIntact": true,
+        "answerIntact": true,
+        "nestedGitDepth": 8,
+        "gitRepositories": 2,
+        "interveningDirectories": 1024
+      },
+      "preload": {
+        "mine": true,
+        "team": true,
+        "tree": true,
+        "gitBeyondFirstPage": true,
+        "terminalRunning": true,
+        "expectedFolder": true,
+        "sessionReused": true
+      },
+      "serverSpinner": true,
+      "wideWidth": 847,
+      "packageSha": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+      "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+      "realDesktopWebview": true,
+      "assetsMatchInstalledVSIX": true,
+      "phase": "complete",
+      "reloadWindow": true,
+      "observations": [
+        {
+          "phase": "initial",
+          "quotaChecks": {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          "statusVerified": true,
+          "statusLimitsVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 298,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        },
+        {
+          "phase": "reloaded",
+          "quotaChecks": {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          "statusVerified": true,
+          "statusLimitsVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 297,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        }
+      ],
+      "resume": {
+        "boundary": 128,
+        "initialStatus": "interrupted",
+        "initialCode": "INFERENCE_INTERRUPTED",
+        "layout": {
+          "width": 298,
+          "height": 794,
+          "buttonsFit": true,
+          "separate": true,
+          "noOverflow": true
+        },
+        "liveStepsPreserved": true,
+        "checkpointInPrompt": true,
+        "draftPreserved": true,
+        "sameRun": true,
+        "sameTask": true,
+        "sameMessage": true,
+        "originalActionsIntact": true,
+        "newActions": 2,
+        "uniqueReceipts": 130,
+        "afterReload": true
+      },
+      "editVerified": true,
+      "recordedCalls": 132,
+      "turnStatus": "succeeded",
+      "actions": 130,
+      "successfulActions": 129,
+      "uniqueReceipts": 130,
+      "teamCallBudget": 32768,
+      "chatBudget": {
+        "maxDurationMs": 604800000,
+        "maxModelCalls": 32768,
+        "maxOutputTokens": 67108864
+      },
+      "dayScaleTimers": 2,
+      "deadlineDelaysMs": [
+        604800000,
+        604800000
+      ],
+      "failedStep": 20,
+      "subsequentSuccesses": 110,
+      "answerCommitted": true,
+      "outsideCanaryAbsent": true,
+      "simulatedCalls": 132,
+      "modelCalls": 0
+    }
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1951111,
+  "vsixSha256": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "daf95b289361ed29dff2f48f4418e25a24e511c65129d356f8a36864e4b089b3",
+    "runtimeArtifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "two game asset paths stay in chat while an additional game remains a mission",
+    "Desktop previews require the recorded digest and a supported file in the selected folder",
+    "Changed files serve only the recorded media revision inside the authorized project or server",
+    "VS Code accepts a preview digest only on scoped single-file queries",
+    "a command audio preview requires the recorded bytes and pauses when the file section closes",
+    "changed files bind exported media to the recorded output and conversation",
+    "changed files load previews on expansion and preserve text diffs",
+    "server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder",
+    "desktop Git shares the device root with its chats and rejects stale scopes and late pages",
+    "read retries require matching coordinator arguments, tool and workspace",
+    "completed turns filter failed attempts without renumbering or losing receipts",
+    "only verified repeats recover a failed step and a later edit remains distinct",
+    "Git reuses the server index across tabs and chat creation until refresh or a scope change",
+    "Git stays under the server spinner while pages advance, then reuses the completed index",
+    "Git releases a stalled spinner and shares the pending scan with the sidebar",
+    "Windows Git shows repositories in the active desktop chat without requiring a registered server",
+    "desktop selection scopes new chats and Explorer to the selected folder under C:\\Users\\Cooper",
+    "desktop selection scopes new chats and Explorer to the selected folder under /home/cooper",
+    "invalid project asset paths are rejected before a generation batch starts",
+    "project generation places the primary asset once via native tools",
+    "project generation places the primary asset once via JSON proposals",
+    "cloud generation with savePath waits for desktop approval and attestation",
+    "expanding a GLB step renders it once across receipt updates, reopening and enlargement",
+    "a mismatched mesh keeps the download available and retries only on request",
+    "expanding an MP4 step loads its preview without autoplay or stealing focus",
+    "media Save uses the chosen file name and verified bytes without overwriting existing files or following links",
+    "batch media Save validates every output and leaves the chosen folder unchanged on conflicts or lost trust",
+    "native tool rounds stay in the steps during streaming and after reload · server home",
+    "native tool rounds stay in the steps during streaming and after reload · workspace actions",
+    "a stream interruption after a native read keeps its note and never checkpoints an unfinished tool preamble",
+    "split public progress prefixes stay out of speculative previews and interrupted answers",
+    "native assistant introductions never shift ambiguous notes or expose restricted fields",
+    "one ordered disclosure per generation, lazy previews and a separate historical conclusion",
+    "legacy conclusion extraction leaves ambiguous answers, examples and ordinary reports intact",
+    "a nearly full input budget keeps the reply reserve distinct in web",
+    "a nearly full input budget keeps the reply reserve distinct in VS Code",
+    "consultations recheck the effective reasoning format even when absent from the stored route",
+    "automatic workspace grant never approves a cloud consultation and denial leaves the primary chat usable",
+    "existing interrupted chat resumes with more than 4096 tokens and preserves command evidence",
+    "chat recovers a clipped game proposal after a confirmed write without replay · native",
+    "chat recovers a clipped game proposal after a confirmed write without replay · json",
+    "exhausted tool response length repairs keep the model cap and permit manual resume",
+    "chat asks a local advisor on the same resource once with a verified text file and no tools",
+    "isolated pinned consultation returns visible answer and hashed file receipt, preserves primary route",
+    "VS Code exposes consultation policy and per-turn budgets in chat settings",
+    "web exposes consultation policy and per-turn budgets in chat settings",
+    "one isolated consultation, one reservation and durable results across turns only in the same chat",
+    "local workspace chat exports a generated file and manifest via native tools",
+    "local workspace chat exports a generated file and manifest via JSON proposals",
+    "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+    "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "a long render pauses only implicit local waits and leaves user limits and cancellation intact",
+    "media restores only undispatched standalone requests, never queued effects of an interrupted turn",
+    "same-chat jobs can choose a specific generated image, and missing views fail closed",
+    "status reads only authorized accounts and observed windows without launching or repairing a profile",
+    "status separates personal and team conversations, peer models and gateway waits from engine samples",
+    "Web /status shows observed balances and personal queues without sending a message",
+    "VS Code /status shows observed balances and personal queues without sending a message",
+    "chat resume does not bury the last real operation under pages of its own receipt index",
+    "Codex resume uses typed receipt, patch and command variants without nested JSON strings",
+    "chat resume repairs repeated argument format errors after a write on local",
+    "chat resume repairs repeated argument format errors after a write on cloud",
+    "desktop Git can open a late checkout after paged discovery, revalidating its identity and root",
+    "activity rail follows the selected server and conversation through Explorer, Git, terminal and back",
+    "Git pages continue to nested checkouts within the chosen folder, including delegated scans without exposing cursors",
+    "Git follows server pages from the selected home folder and opens the chosen repository without a chat",
+    "direct native chat keeps receipts and continues past 128 tool rounds",
+    "direct json chat keeps receipts and continues past 128 tool rounds",
+    "chat resume restores a legacy 128-call checkpoint without replay on local JSON",
+    "chat resume restores a legacy 128-call checkpoint without replay on cloud native",
+    "chat resume preserves partial text in place and refuses to replace a newer turn",
+    "a late interruption admits an ordered checkpoint and only scoped previous receipts, including after repacking",
+    "resumed receipts must match run, owner, task and destination, independently of display text",
+    "effect identity survives repeated call IDs and transport changes without suppressing new work or reads",
+    "a settled limit only offers inline resume on the latest reply and refreshes after a conflict",
+    "a queued turn interrupted before its first reply can resume without manufacturing a reply",
+    "existing follow-ups remain editable and paused until the interrupted chat is closed",
+    "editor native consent automatic mode binds to one submitted turn, clears on completion and never trusts a webview proof",
+    "provider failure after a real tool side effect cannot replay that operation through a repair or fallback",
+    "interrupted chat requires explicit reconciliation and closure without replay in Web",
+    "explicit resume continues one reply, keeps actions and draft in Web",
+    "interrupted chat requires explicit reconciliation and closure without replay in VS Code",
+    "explicit resume continues one reply, keeps actions and draft in VS Code",
+    "automatic editor resume respects the original command permission true",
+    "automatic editor resume respects the original command permission false",
+    "Codex submits included chat with a pinned profile and Claude opens its own session in Web",
+    "Codex submits included chat with a pinned profile and Claude opens its own session in VS Code",
+    "one active Antigravity profile selects the model directly without a project folder in Web",
+    "one active Antigravity profile selects the model directly without a project folder in VS Code",
+    "Antigravity usage is scoped to the model family reported by the runtime",
+    "folder-scoped counts, explicit parents, extensionless files and failed commands constrain delivery",
+    "recovery identity ignores property order but binds the actual server and workspace",
+    "Chat Completions streams reasoning and distinct tool argument fragments before the final receipt",
+    "a chat stream with no further generation times out without replaying the request",
+    "Antigravity exposes Google profile lookup only to isolated usage and classifies CLI failures privately",
+    "Antigravity quota uses the official zero-turn CLI envelope and keeps provider buckets separate",
+    "Antigravity quota ignores unsupported, contradictory and malformed observations",
+    "Antigravity quota exhaustion stays within the model group and background retries are bounded",
+    "history resolves a full page of personal model preferences once, skipping empty and pinned pages",
+    "cloud chat can repair four malformed responses separated by fresh reads without replay",
+    "local chat can repair four malformed responses separated by fresh reads without replay",
+    "a failed command with a final result leaves the composer ready for a new direct message",
+    "cloud /status groups Antigravity windows and distinguishes unavailable Claude usage from an empty allowance",
+    "status honours chat revocation and the reporting window without replaying runs",
+    "Claude /status uses one authorized background usage check and never uses a model quota to pause all routes",
+    "a pinned Claude subscription uses only the native profile and receives the ordered conversation",
+    "Claude distinguishes an exhausted formatter from residual proposals, provider errors or missing usage",
+    "a pinned Claude subscription receives image bytes through the isolated stream-json user turn",
+    "Claude /usage reads only plan meters with a pinned profile and a transcript-free control request",
+    "Claude /usage refuses a mismatched or expired login and skips malformed usage data",
+    "Claude returns only observed 5-hour and weekly windows and only the final message",
+    "Claude reports quota rejections without guessing usage and requests sign-in after an official authentication error",
+    "a changed, API or unpinned Claude identity is rejected before receiving conversation history",
+    "Web composer opens the existing model picker without submitting a turn",
+    "Web composer recalls recent user requests as editable drafts",
+    "VS Code composer opens the existing model picker without submitting a turn",
+    "VS Code composer recalls recent user requests as editable drafts",
+    "listing a connected folder in chat returns authorized entries and labels the filesystem source",
+    "direct workspace inspection stops if its folder is reassigned while the model is proposing a read",
+    "a VS Code request writes from the verified open root independently of its saved project folder",
+    "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+    "desktop project keeps a private folder per conversation through the editor terminal transport",
+    "colloquial requests to create a folder go to the team; questions stay in chat",
+    "desktop Git discovers nested checkouts and only projects public status for in-scope repositories",
+    "desktop Git rejects arbitrary paths, swapped repositories and stale sessions before opening VS Code",
+    "desktop Git keeps discovery available without VS Code Git and never follows a linked HEAD",
+    "editor terminal uses host shell, authorized folder and bounded live PTY events",
+    "PC guard refuses a previously approved job when the protected folders change",
+    "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+    "editor protection checks Windows drive roots, relocated system folders, aliases and profile data",
+    "invalid protected folder settings fail closed as a whole",
+    "pinned Chat streams send SSE comments during cold activation and idle generation without consuming the first role",
+    "pinned stream activation errors use HTTP before output and SSE errors after a keepalive comment",
+    "pinned local chat streams keep the client connected during a 120-second queue",
+    "slow pinned Cloudflare JSON cold starts return a retry receipt and hold the lease without running the old prompt",
+    "queue composer supports send, edit, resume and remove in Web",
+    "queue composer supports send, edit, resume and remove in VS Code",
+    "completion repair accepts a real JSON bridge proposal and waits for approval",
+    "a parent lookup is refused before dispatch and a corrected lookup stays inside the chosen folder",
+    "Web sends the written research request directly from the composer",
+    "Editor sends the written research request directly from the composer",
+    "Project navigation and dialog back keep their scope in Web",
+    "Project navigation and dialog back keep their scope in VS Code",
+    "chat API bridges bounded YED1Z proposals only to a qualified pinned endpoint",
+    "a completed HTTP inference reconciles its own busy sample before the next pinned round",
+    "a queued pinned reservation rechecks after the preceding local lease releases",
+    "a pinned document is read by alias and never reveals its host path or a later revision",
+    "host tools stay on the registered server and are excluded from missions, terminal sessions and unattested folders",
+    "pinned busy model ends within its queue budget with no inference call or leaked reservation",
+    "inline upstream capacity error settles chat, cools that route, and honors authorized pre-output fallback",
+    "pinned HTTP 429 never uses an alternative",
+    "facade rotates to approved account before inference while pinned honors provider cooldown",
+    "one Claude connection serves three named yed1z users with separate conversations and a shared quota",
+    "legacy chat text parts and generation options reach Qwen and each streamed chunk identifies the requested model",
+    "chat resume waits for reconciliation and rechecks the workspace before dispatch",
+    "an aborted node preflight has not issued a switch and cannot strand a resource awaiting a missing receipt",
+    "Web and VS Code use the same workbench navigation, composer controls and closed panels",
+    "native binding refuses changed editor folder and mismatched machine without mutation",
+    "new native project receives only an attested editor folder and retains its provenance for save",
+    "native server selection invalidates preview and late responses cannot bind the previous server",
+    "Windows chat stays manual on unconfirmed automation: change folder",
+    "no native automation for folder in a desktop chat",
+    "a project can create a folder on the local PC and open the native Explorer",
+    "opening a server project from desktop VS Code asks for its verified folder",
+    "Web project picker and Home distinguish an unbound folder from an unavailable server",
+    "VS Code project picker and Home distinguish an unbound folder from an unavailable server",
+    "Web can bind a folder inside the selected project without opening a conversation",
+    "VS Code can bind a folder inside the selected project without opening a conversation",
+    "native project view shows the actual editor folder paths even when the workspace display name differs",
+    "team visibility shares the project and files while private chats and private project folders remain scoped",
+    "team members bind identical and nested folders across aliases without exposing private projects or chats",
+    "project preparation rechecks permission after waiting for a workspace writer lease",
+    "only an admin can share a registered root’s files with developers while private projects, subfolders and conversations retain their owners",
+    "Antigravity usage accepts only a dedicated official Google verification action",
+    "owner changes Claude model in the same chat and can keep it selected across quota limits",
+    "RC6 personal ACP is pinned to its owner, cannot become an orchestrator or delegated pool, and migration retains identity",
+    "each redirect is revalidated and repinned; private destinations and redirect loops never become document reads",
+    "web and VSCode clients share navigation and drafts; CAS preserves both concurrent unsent texts",
+    "model picker separates API access and groups the personal profiles of one provider; cancel keeps routing and a personal choice pins only that account",
+    "missions in the folder show only their captured release candidate and stay out of the chat drawer history",
+    "a partial wire reset preserves pinned, same-model and explicit authorized fallback policies",
+    "Auto uses an authorized resident alternative; pinned requests retain explicit activation; a cancelled wait has no effects",
+    "the direct URL path uses the pinned reader and rejects a private DNS answer before network access",
+    "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+    "HTTP partial reset cannot remap a private project anchor under pinned",
+    "queue timeout and cancellation release waiting state without claiming half a route",
+    "pinned routing never switches and has a bounded wait even when an alternative is free",
+    "auto prefers a fresher larger budget among equivalent authorized accounts and pinned retains identity",
+    "least-cost compares fresh declared prices without bypassing occupied resources or pinned selection",
+    "runtime startup binds the full shipped tree to the pinned artifact and version",
+    "revoking an active SSE key stops private frames without waiting for reconnect",
+    "revoking an active SSE session stops private frames without waiting for reconnect",
+    "a matching editor folder retains its configured terminal recipe even without mission verification",
+    "global cancellation wakes a mission waiting on a paused queued task and releases the workspace and resources",
+    "balanced team completes an Auto mission with only an isolated fixed Claude profile and no local planner",
+    "native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes",
+    "native client accepts legacy editor hosts and drops malformed folder metadata",
+    "editor context reports the actual extension host and all opened folders without rebinding the project",
+    "editor native consent in manual mode prompts for every command in the same folder and after reconnection",
+    "editor native consent on This PC pins queued automatic jobs to the chosen folder, first run and session",
+    "editor context refreshes after folder changes and disposes its listener",
+    "editor folder proposal observes the real host and ignores forged webview paths",
+    "Claude subscription opens the official terminal or Remote Control on the editor folder after personal confirmation",
+    "opening a project folder keeps the remote authority and uses only the attested path",
+    "the native folder picker reports cancellation and the already-open folder",
+    "the editor forwards folder creation for an encoded configured server through its authenticated gateway",
+    "local project folders use the native selection and stay scoped to the gateway user and project",
+    "host forwards RC2 draft and checkpoint CAS while untrusted workspaces permit navigation only",
+    "navigating past an untouched empty composer never stages a draft for the inherited model",
+    "Web only shows a compact draft comparison in the affected composer and never sends the choice",
+    "VS Code only shows a compact draft comparison in the affected composer and never sends the choice",
+    "a newly created branch appears in the cached Home and sidebar history",
+    "VS Code editor machine and folder remain distinct from the selected project SSH execution context",
+    "revoking another working folder clears its details, updates the open picker and preserves the current choice",
+    "il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "the chat badge uses the Home name while pinning the exact registration and folder",
+    "Home and sidebar group verified machines while project creation pins the selected registration and root",
+    "navigating from Home to a chat dismisses delivery notices and failed Chiudi never leaves stale notices stuck",
+    "il composer verifica il revisore della missione prima dell’invio e conserva chat, bozza e alternative autorizzate",
+    "Git home inspects the server and selected checkout in place without creating a chat or project",
+    "the chat folder picker selects a real server subfolder and returns to the root over HTTP",
+    "deleting a server chat keeps the server and folder but leaves its attachments out of the next conversation",
+    "a restricted starting folder keeps history, suppresses file actions, and preserves explicit registration when another root is available",
+    "conversation tools follow a thread across navigation and exclude missions from other chats on the same server",
+    "personal views belong to the authenticated actor and reflect folder access changes",
+    "legacy catalog attributes unbound team folders to their creator for users with access",
+    "composer model picker syncs to conversation route unless user picked another draft route and shows active mission badge",
+    "project dialog invalidates a picked folder when the server changes, preserving a matching picker selection",
+    "project dialog submits selected verification and release recipes atomically with the observed new folder",
+    "retry after a failed folder binding repairs the newly created project without creating a duplicate",
+    "native project creation verifies the host folder again and sends editor provenance to coordinator binding",
+    "native project save stops after identity changes during the host folder confirmation",
+    "native project save stops after folder changes during the host folder confirmation",
+    "native project save stops after manual-selection changes during the host folder confirmation",
+    "server change warms both histories, Explorer, Git and PTY once and ignores stale completions",
+    "legacy gateway keys and their backups stay outside the shared workbench and project tools",
+    "workspace team inherits coordinator servers and can bind a project without server ownership",
+    "operators create and bind a sibling folder on the same host without disturbing an active mission",
+    "a project folder stays on its selected target, including legacy projects and identical root paths",
+    "Explorer serves validated images with identical project and server access checks",
+    "Git home checks registration, role, root and private subtrees before inspecting a folder",
+    "binding attests physical machine and folder, rejects stale directory or editor, enforces overlap and revocation",
+    "the explorer creates empty files at the root and in folders without overwriting existing files",
+    "home namespaces cannot be bound as a whole; journal stays hidden and paginated folders detect change",
+    "provisioned targets keep private use grants separate from shared project folder access",
+    "Windows desktop PTY stays in the workbench, scoped to the chat even when paths coincide",
+    "Web binds terminal input to the selected server and starting folder",
+    "VS Code binds terminal input to the selected server and starting folder",
+    "the terminal sidebar offers one open action before the first session and controls once a session exists",
+    "the toolbar can switch sessions without the sidebar and keeps current server names and shortcut focus",
+    "parallel warm starts reuse one authorized PTY without merging manual opens, folders or owners",
+    "server root terminal still opens when another user owns a legacy private project in a child folder, while direct access to that folder is denied",
+    "workbench starts with closed panels and loads a remembered activity when opened",
+    "desktop Explorer keeps the chosen path and a compact Open action together across folder changes",
+    "local terminals follow the displayed chat folder across target and role changes without issuing server shell requests",
+    "workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files",
+    "Explorer opens images on request, supports fit and actual size, and never shows base64 or unverified MIME",
+    "desktop Explorer previews local Windows images before opening a chat, without a gateway file request",
+    "workbench file context menu copies absolute or relative path and supports keyboard tree navigation",
+    "Explorer shows restricted names and keeps copy and keyboard navigation without opening entries",
+    "workbench keeps the file context menu inside the compact sidebar and handles its own Escape",
+    "workbench postpones a queued search when the sidebar is closed and drops it when the activity changes",
+    "workbench discards stale file previews after another selection or navigation",
+    "workbench clear drops file content and rejects late directory data from previous identity",
+    "workbench folder binding requires server preview and separate confirmation; viewer grant cannot bind",
+    "a listing for another server cannot enable folder creation even when the paths match",
+    "the folder-plus control creates a child on the selected server and opens it for binding",
+    "workbench resize is keyboard operable; bootstrap refresh preserves profile focus and does not list unconfigured projects",
+    "workbench verified editor binding rejects mismatched machine before confirmation",
+    "workbench does not repaint the Explorer when a server restore completes after navigation",
+    "native editor folder changed after preview refuses bind without submitting stale proof",
+    "rebinding the same project clears previous workspace file previews and tab keyboard navigation retains focus",
+    "the SSH settings registry stays open through refresh without adding a sidebar activity",
+    "registry and folder picker present servers in natural order while retaining the requested server",
+    "Explorer grid and tree share warm pages and navigation, retain preview and restrict link actions",
+    "conversation Git panel only uses the current chat and hides project sync controls for subfolders",
+    "conversation Git checks the bound checkout and never applies subfolder actions to the shared server root",
+    "multi-day defaults lift partially spent legacy chat budgets only on resume",
+    "multi-day renewal extends only the spent allowance and retains cumulative metering",
+    "multi-day history overflow offers a compact resume only after recorded work",
+    "multi-day chat budgets apply to existing and new conversations for every user without changing past turns",
+    "multi-day chat clock survives six days of progress and stops at seven on primary-provider",
+    "multi-day chat clock survives six days of progress and stops at seven on alternate-provider",
+    "multi-day history fits the editor, pages through every receipt and opens old actions in both clients",
+    "multi-day history stays reachable when an existing turn grows past the page boundary",
+    "multi-day chat retires each read once while keeping receipts, original arguments and cumulative coverage"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-16T14:03:55.166Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "54e0814c3695ff875f410f865d870d694c559bdc3ce499017373ad68a091d084",
+      "style.css": "ac37a950f4408e41836a2128f8a4eb4556b7ca90afd6e89f058fbb34065b5316",
+      "index.html": "43e79cb0f014adca1e1e25d30e8bd236b788057b7899f1f7a4a2d0099550aafd"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "f88f37f6bc8132a35bb4fd88f35fa5109702675af1d33a0e8d90f43d94c45b14",
+    "artifactDigest": "8f0d7e7bf4f8b15d7b0dec4d7f99d7b2dd35cff1b09a6f801eac6227cff70507",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

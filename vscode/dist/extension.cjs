@@ -398,6 +398,16 @@ function rasterBytes(content, mime, limit = MAX_BINARY_ATTACHMENT_BYTES) {
   }
 }
 
+// src/shared/preview-query.ts
+function previewDigest(value2) {
+  return typeof value2 === "string" && /^[a-f0-9]{64}$/u.test(value2);
+}
+function validPreviewQuery(params, server) {
+  const path25 = params.get("path");
+  if (params.size !== 2 || !previewDigest(params.get("previewSha256")) || !path25 || path25.length > 4096 || path25.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path25)) return false;
+  return (server ? path25.slice(1) : path25).split("/").every((part) => !!part && part !== "." && part !== "..");
+}
+
 // vscode/src/client.ts
 function gatewayUrl(raw) {
   const url = new URL(raw);
@@ -421,10 +431,10 @@ function apiPath(raw) {
     const uniqueKeys = new Set(fields2).size === fields2.length;
     const params = url.searchParams;
     const filesPath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
-    const filesQuery = filesPath && uniqueKeys && fields2.every((field) => {
+    const filesQuery = filesPath && uniqueKeys && (params.has("previewSha256") ? url.pathname.endsWith("/file") && validPreviewQuery(params, url.pathname.startsWith("/api/workbench/servers/")) : fields2.every((field) => {
       const value2 = params.get(field);
       return field === "path" && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..") || field === "cursor" && /^[a-zA-Z0-9_-]{1,4096}$/.test(value2) || field === "view" && value2 === "explorer" && !url.pathname.endsWith("/file");
-    });
+    }));
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields2.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields2.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
     const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
@@ -5987,6 +5997,55 @@ function explorerImageBytes(content, mime) {
   if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
 }
 
+// src/shared/preview-media.ts
+var formats3 = {
+  glb: "model/gltf-binary",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  m4a: "audio/mp4"
+};
+function previewMime(path25) {
+  const ext = attachmentExtension(path25);
+  return Object.hasOwn(formats3, ext) ? formats3[ext] : explorerImageMime(path25);
+}
+function previewBytes(content, mime) {
+  if (mime.startsWith("image/")) return explorerImageBytes(content, mime);
+  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
+  if (!bytes || bytes < 12) return;
+  const header = atob(content.slice(0, 24));
+  switch (mime) {
+    case "model/gltf-binary":
+      if (bytes >= 32 && header.startsWith("glTF\0\0\0")) return bytes;
+      break;
+    case "video/mp4":
+    case "audio/mp4":
+      if (header.slice(4, 8) === "ftyp") return bytes;
+      break;
+    case "video/webm":
+      if (header.startsWith("E\xDF\xA3")) return bytes;
+      break;
+    case "audio/wav":
+      if (bytes >= 44 && header.startsWith("RIFF") && header.slice(8, 12) === "WAVE") return bytes;
+      break;
+    case "audio/mpeg":
+      if (header.startsWith("ID3") || /^\xff[\xe2-\xe7\xf2-\xf7\xfa-\xff]/u.test(header)) return bytes;
+      break;
+    case "audio/flac":
+      if (header.startsWith("fLaC")) return bytes;
+      break;
+    case "video/ogg":
+    case "audio/ogg":
+      if (header.startsWith("OggS\0")) return bytes;
+  }
+}
+
 // src/workbench-image.ts
 function workspaceImage(path25, bytes) {
   const imageMime = explorerImageMime(path25);
@@ -5999,6 +6058,19 @@ function workspaceImage(path25, bytes) {
     "Il contenuto non corrisponde al formato dell\u2019immagine."
   );
   return { path: path25, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
+}
+function workspacePreview(path25, bytes, expected) {
+  const sha2562 = hash(bytes);
+  assert(sha2562 === expected, 409, "FILE_CHANGED", "Il file \xE8 cambiato dopo questa operazione.");
+  const mediaMime = previewMime(path25);
+  const content = bytes.toString("base64");
+  assert(
+    mediaMime && previewBytes(content, mediaMime) === bytes.length,
+    415,
+    "PREVIEW_FORMAT",
+    "Il formato del file non consente l\u2019anteprima."
+  );
+  return { path: path25, content, sha256: sha2562, bytes: bytes.length, mediaMime };
 }
 
 // vscode/src/desktop-files.ts
@@ -6017,12 +6089,19 @@ async function assertDesktopRoot(root) {
 async function desktopImage(root, relativePath2) {
   if (typeof relativePath2 !== "string" || !portablePath(relativePath2) || !explorerImageMime(relativePath2))
     throw new Error("Percorso immagine non consentito per questa cartella.");
+  return workspaceImage(relativePath2, await readPreview(root, relativePath2));
+}
+async function desktopPreview(root, relativePath2, sha2562) {
+  if (typeof relativePath2 !== "string" || !portablePath(relativePath2) || !previewMime(relativePath2) || !previewDigest(sha2562))
+    throw new Error("Richiesta di anteprima non valida.");
+  return workspacePreview(relativePath2, await readPreview(root, relativePath2), sha2562);
+}
+async function readPreview(root, relativePath2) {
   await assertDesktopRoot(root);
   const workspace7 = new Workspace(root, AbortSignal.timeout(15e3));
-  const bytes = await workspace7.readOutput(relativePath2).catch(() => {
-    throw new Error("Immagine non leggibile. Scegli un file fino a 8 MiB senza collegamenti.");
+  return workspace7.readOutput(relativePath2).catch(() => {
+    throw new Error("File non leggibile. Scegli un file fino a 8 MiB senza collegamenti.");
   });
-  return workspaceImage(relativePath2, bytes);
 }
 async function desktopFiles(root, action, relativePath2, cursor) {
   if (typeof relativePath2 !== "string" || cursor !== void 0 && (action !== "list" || typeof cursor !== "string" || !/^[a-zA-Z0-9_-]{1,2048}$/u.test(cursor)))
@@ -6554,8 +6633,8 @@ var CommandView = class {
               current,
               message.action === "scan" ? message.cursor : message.relativePath
             );
-          } else if (message.action === "image") {
-            data = await desktopImage(root, message.relativePath);
+          } else if (message.action === "image" || message.action === "preview") {
+            data = message.action === "image" ? await desktopImage(root, message.relativePath) : await desktopPreview(root, message.relativePath, message.sha256);
             if (!current()) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
           } else data = await desktopFiles(root, message.action, message.relativePath, message.cursor);
         }

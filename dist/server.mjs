@@ -8974,8 +8974,8 @@ var Explainer = class {
     if (typeof node.pattern === "string" && !sharedRegex(node.pattern).test(v)) {
       push("pattern", `expected to match ${node.pattern}`);
     }
-    const formats4 = this.c.formats;
-    const format = formats4 !== void 0 && typeof node.format === "string" && Object.hasOwn(formats4, node.format) ? formats4[node.format] : void 0;
+    const formats5 = this.c.formats;
+    const format = formats5 !== void 0 && typeof node.format === "string" && Object.hasOwn(formats5, node.format) ? formats5[node.format] : void 0;
     if (format !== void 0 && !format(v))
       push("format", `expected format ${node.format}`);
   }
@@ -36881,7 +36881,7 @@ function requestedChatAsset(value2, media, projectFile = false) {
   if (/^(?:aggiungi|add) /u.test(request2) && !subject2?.startsWith("rig")) return;
   const prefix = object7.slice(0, match?.index);
   if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
-  if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b/u.test(object7)) return;
+  if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b(?![/\\])/u.test(object7)) return;
   if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object7.slice(match.index + match[0].length))) return;
   if (!subject2) return !convert2 && Array.isArray(media) && !requestedTurnOutput(value2) ? media[0] : void 0;
   if (subject2.startsWith("texture")) return "image.texture";
@@ -38157,8 +38157,8 @@ function hasRequestedOutput(goal, files2) {
   const documents = /\b(?:document[oi]|documents?|report[s]?|relazion[ei]|guid[ae]|guides?|manual[ei]|manuals?|presentazion[ei]|presentations?|archivi[oi]|archives?|tabell[ae]|spreadsheet[s]?)\b/iu.test(subject2);
   const formatRequest = /\b(?:in (?:formato )?|(?:un[oa]?|an?|the) )(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/iu.test(subject2);
   if (documents || formatRequest || /^\s*(?:esporta|export|consegna|deliver|salva|save)\b/iu.test(subject2)) {
-    const formats4 = [...subject2.matchAll(/(?<![.\w])(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)(?![.\w])/giu)].map((m) => m[0].toLowerCase());
-    const absent = [...new Set(formats4)].filter((format) => !files2.some((f) => format === "markdown" ? /\.(?:md|markdown)$/iu.test(f.path) : f.path.toLowerCase().endsWith("." + format)));
+    const formats5 = [...subject2.matchAll(/(?<![.\w])(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)(?![.\w])/giu)].map((m) => m[0].toLowerCase());
+    const absent = [...new Set(formats5)].filter((format) => !files2.some((f) => format === "markdown" ? /\.(?:md|markdown)$/iu.test(f.path) : f.path.toLowerCase().endsWith("." + format)));
     if (absent.length) throw new AppError(409, "DELIVERY_MISSING", "Formati richiesti assenti nella consegna: " + absent.join(", ") + ".");
     const separate = subject2.match(/\b(?:e|and) (?:un[oa]?|an?) (?:document[oi]|document|report|relazione|guida|guide|manuale|manual|presentazione|presentation|tabella|spreadsheet)\b/giu);
     if (separate && files2.length < separate.length + 1) return false;
@@ -45473,6 +45473,55 @@ function explorerImageBytes(content2, mime) {
   if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
 }
 
+// src/shared/preview-media.ts
+var formats4 = {
+  glb: "model/gltf-binary",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  m4a: "audio/mp4"
+};
+function previewMime(path40) {
+  const ext = attachmentExtension(path40);
+  return Object.hasOwn(formats4, ext) ? formats4[ext] : explorerImageMime(path40);
+}
+function previewBytes(content2, mime) {
+  if (mime.startsWith("image/")) return explorerImageBytes(content2, mime);
+  const bytes = canonicalBase64Bytes(content2, MAX_PREVIEW_BYTES);
+  if (!bytes || bytes < 12) return;
+  const header = atob(content2.slice(0, 24));
+  switch (mime) {
+    case "model/gltf-binary":
+      if (bytes >= 32 && header.startsWith("glTF\0\0\0")) return bytes;
+      break;
+    case "video/mp4":
+    case "audio/mp4":
+      if (header.slice(4, 8) === "ftyp") return bytes;
+      break;
+    case "video/webm":
+      if (header.startsWith("E\xDF\xA3")) return bytes;
+      break;
+    case "audio/wav":
+      if (bytes >= 44 && header.startsWith("RIFF") && header.slice(8, 12) === "WAVE") return bytes;
+      break;
+    case "audio/mpeg":
+      if (header.startsWith("ID3") || /^\xff[\xe2-\xe7\xf2-\xf7\xfa-\xff]/u.test(header)) return bytes;
+      break;
+    case "audio/flac":
+      if (header.startsWith("fLaC")) return bytes;
+      break;
+    case "video/ogg":
+    case "audio/ogg":
+      if (header.startsWith("OggS\0")) return bytes;
+  }
+}
+
 // src/workbench-image.ts
 function workspaceImage(path40, bytes) {
   const imageMime = explorerImageMime(path40);
@@ -45485,6 +45534,19 @@ function workspaceImage(path40, bytes) {
     "Il contenuto non corrisponde al formato dell\u2019immagine."
   );
   return { path: path40, imageMime, content: content2, bytes: bytes.length, sha256: hash(bytes) };
+}
+function workspacePreview(path40, bytes, expected2) {
+  const sha2562 = hash(bytes);
+  assert(sha2562 === expected2, 409, "FILE_CHANGED", "Il file \xE8 cambiato dopo questa operazione.");
+  const mediaMime = previewMime(path40);
+  const content2 = bytes.toString("base64");
+  assert(
+    mediaMime && previewBytes(content2, mediaMime) === bytes.length,
+    415,
+    "PREVIEW_FORMAT",
+    "Il formato del file non consente l\u2019anteprima."
+  );
+  return { path: path40, content: content2, sha256: sha2562, bytes: bytes.length, mediaMime };
 }
 
 // src/shared/conversation-archive.ts
@@ -45972,7 +46034,7 @@ var WorkbenchServers = class {
     } catch (error) {
       readable();
       if (operation.kind === "read-output" && error instanceof Error && error.message.includes("Expected a regular file"))
-        throw new AppError(413, "IMAGE_LIMIT", "Scegli un\u2019immagine fino a 8 MiB senza collegamenti fisici.");
+        throw new AppError(413, "IMAGE_LIMIT", "Scegli un file fino a 8 MiB senza collegamenti fisici.");
       if (error instanceof AppError || target2.kind !== "ssh") throw error;
       if (operation.kind === "scan-workbench" && error instanceof Error && error.message.includes("Runner capabilities")) {
         throw new AppError(409, "RUNNER_SCAN_REQUIRED", "Aggiorna il runner per cercare file e repository su questo server.");
@@ -46441,8 +46503,10 @@ var WorkbenchServers = class {
       unlock();
     }
   }
-  async previewFile(target2, workspace, requested, readable, signal) {
-    if (!explorerImageMime(requested))
+  async previewFile(target2, workspace, requested, readable, signal, previewSha256) {
+    if (previewSha256 !== void 0)
+      assert(previewMime(requested), 415, "PREVIEW_FORMAT", "Il formato del file non consente l\u2019anteprima.");
+    else if (!explorerImageMime(requested))
       return this.run(target2, workspace, { kind: "inspect-file", path: requested }, readable, signal);
     const entry = await this.run(target2, workspace, { kind: "inspect-workbench-entry", path: requested }, readable, signal);
     assert(
@@ -46459,11 +46523,12 @@ var WorkbenchServers = class {
       signal
     );
     assert(raw?.encoding === "base64" && typeof raw.content === "string", 409, "FILE_CHANGED", "Il file non \xE8 pi\xF9 disponibile.");
-    const file = workspaceImage(entry.path, decodeOutput(raw.content, "base64"));
-    assert(file.sha256 === raw.sha256, 409, "FILE_CHANGED", "Immagine incompleta. Aggiorna la cartella.");
+    const bytes = decodeOutput(raw.content, "base64");
+    const file = previewSha256 === void 0 ? workspaceImage(entry.path, bytes) : workspacePreview(entry.path, bytes, previewSha256);
+    assert(file.sha256 === raw.sha256, 409, "FILE_CHANGED", "File incompleto. Aggiorna la cartella.");
     return file;
   }
-  async file(user, serverId, proposed, signal) {
+  async file(user, serverId, proposed, signal, previewSha256) {
     const record6 = this.record(user, serverId), target2 = this.target(record6), scope3 = this.root(record6, target2);
     const requested = relative(scope3.absolute, proposed);
     assert(!workbenchProtectedPath(requested), 403, "PROTECTED_PATH", "Cartella o file riservato: non esposto nell\u2019explorer.");
@@ -46471,7 +46536,7 @@ var WorkbenchServers = class {
       const current = this.record(user, serverId);
       assert(current.version === record6.version && current.state !== "archived", 409, "SERVER_CHANGED", "Accesso al server cambiato.");
       this.assertVisibleFolder(user, target2, path36.posix.resolve(scope3.absolute, requested), false, current);
-    }, signal);
+    }, signal, previewSha256);
   }
   // The runner cursor may contain a private directory name. Hand the UI a
   // short-lived, opaque handle instead and re-authorize every page.
@@ -46568,14 +46633,14 @@ var WorkbenchServers = class {
       assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
     }, signal);
   }
-  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal, view2) {
+  async projectFiles(user, projectId, relativePath2, cursor, file = false, signal, view2, previewSha256) {
     const project = this.store.projectFor(this.actor(user), projectId), target2 = this.config.targets.find((t) => t.id === project.targetId);
     assert(target2, 409, "WORKSPACE_MISSING", "Associa una cartella verificata al progetto.");
     if (project.serverConversationHome && project.serverId && project.serverDirectory) {
       const directory2 = path36.posix.resolve(project.serverDirectory.path, relativePath2 || ".");
       relative(project.serverDirectory.path, directory2);
       await this.checkConversationHome(user, project, signal);
-      const result2 = file ? await this.file(user, project.serverId, directory2, signal) : await this.tree(user, project.serverId, directory2, cursor, signal, view2);
+      const result2 = file ? await this.file(user, project.serverId, directory2, signal, previewSha256) : await this.tree(user, project.serverId, directory2, cursor, signal, view2);
       await this.checkConversationHome(user, project, signal);
       return result2;
     }
@@ -46586,7 +46651,7 @@ var WorkbenchServers = class {
       this.assertProjectFiles(user, current);
       assert(current.targetId === project.targetId && current.workspace === project.workspace, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
     };
-    if (file) return this.previewFile(target2, project.workspace || ".", requested, check2, signal);
+    if (file) return this.previewFile(target2, project.workspace || ".", requested, check2, signal, previewSha256);
     return this.run(target2, project.workspace || ".", { kind: "browse-directory", path: relativePath2, cursor, view: view2 }, check2, signal);
   }
   async attestEditorProject(user, project, editor, signal) {
@@ -47423,12 +47488,33 @@ var WorkbenchFileOperations = class {
   }
 };
 
+// src/shared/preview-query.ts
+function previewDigest(value2) {
+  return typeof value2 === "string" && /^[a-f0-9]{64}$/u.test(value2);
+}
+function validPreviewQuery(params, server) {
+  const path40 = params.get("path");
+  if (params.size !== 2 || !previewDigest(params.get("previewSha256")) || !path40 || path40.length > 4096 || path40.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path40)) return false;
+  return (server ? path40.slice(1) : path40).split("/").every((part) => !!part && part !== "." && part !== "..");
+}
+
 // src/server/routes/workbench.ts
 async function workbenchRoutes(context, req, res, user, url2) {
   const parts = url2.pathname.split("/").filter(Boolean).map(decodeURIComponent), method = req.method;
   const signal = AbortSignal.timeout(3e4);
   const view2 = url2.searchParams.get("view") === "explorer" ? "explorer" : void 0;
   if (parts[0] !== "api") return false;
+  const previewSha256 = url2.searchParams.get("previewSha256") ?? void 0;
+  if (previewSha256 !== void 0) {
+    const server = parts[1] === "workbench" && parts[2] === "servers" && parts.length === 5;
+    const project = parts[1] === "projects" && parts.length === 4;
+    assert(
+      method === "GET" && (server || project) && parts.at(-1) === "file" && validPreviewQuery(url2.searchParams, server),
+      400,
+      "PREVIEW_QUERY",
+      "Richiesta di anteprima non valida."
+    );
+  }
   if (parts[1] === "conversations" && parts.length === 4 && parts[3] === "workspace-scope" && method === "PATCH") {
     const { expectedWorkspace, ...input } = await body(req);
     const conversation = await context.serializeWorkspaceEdit(() => {
@@ -47469,7 +47555,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
       return true;
     }
     if (method === "GET" && parts.length === 4 && ["files", "file"].includes(parts[3])) {
-      json(res, 200, await context.workbench.projectFiles(user, projectId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, parts[3] === "file", signal, view2));
+      json(res, 200, await context.workbench.projectFiles(user, projectId, url2.searchParams.get("path") || void 0, url2.searchParams.get("cursor") || void 0, parts[3] === "file", signal, view2, previewSha256));
       return true;
     }
     if (method === "POST" && parts.length === 5 && parts[3] === "workspace") {
@@ -47638,7 +47724,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
       return true;
     }
     if (parts[4] === "file" && method === "GET") {
-      json(res, 200, await context.workbench.file(user, serverId, str(url2.searchParams.get("path"), "File", 4096), signal));
+      json(res, 200, await context.workbench.file(user, serverId, str(url2.searchParams.get("path"), "File", 4096), signal, previewSha256));
       return true;
     }
     if (parts[4] === "verify" && method === "POST") {

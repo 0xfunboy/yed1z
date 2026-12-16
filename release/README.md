@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Anteprime nei file interessati e schede Git](evidence/yed1z-file-previews-2026-12-16/validation.json) | Anteprime PNG, MP4 e GLB nei file interessati e repository Git con dettagli in un riquadro dedicato. |
 | [Esito del turno e Git pronto all’apertura](evidence/yed1z-turn-status-2026-12-16/validation.json) | Turni completati con avvisi, filtro dei tentativi e riuso della scansione Git sul server e sul PC locale. |
 | [Anteprime e salvataggio nel progetto](evidence/yed1z-media-placement-2026-12-16/validation.json) | Anteprime PNG, GLB e MP4 nei passaggi, salvataggio nel progetto e scelta del file in VS Code. |
 | [Passaggi e risultati multimediali](evidence/yed1z-turn-flow-2026-12-16/validation.json) | Note e anteprime collegate alle azioni, risposta separata e indicatore del budget di ingresso. |

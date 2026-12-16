@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**16 dicembre 2026 · Anteprime nei file interessati e schede Git**
+
+Il candidato `8f0d7e7bf4f8` dai sorgenti `1ad5b512743f` ha superato 1968 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-file-previews-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Apri **File interessati** e seleziona un’immagine, un video o un modello 3D esportato per vedere l’anteprima disponibile. I file di testo mantengono il confronto delle modifiche. In **Git** ogni repository ha una scheda con il nome in alto e i dettagli in un riquadro sotto.
+
 **16 dicembre 2026 · Esito del turno e Git pronto all’apertura**
 
 Il candidato `daf95b289361` dai sorgenti `867360287f88` ha superato 1961 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-turn-status-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Se il turno termina con una risposta ma alcuni tentativi falliscono, **Attività** indica **Turno completato con avvisi**. Il filtro mostra i tentativi e permette di tornare a tutti i passaggi senza ripetere le chiamate. Sul server selezionato e sul PC locale, Git riusa l’elenco dei repository caricato all’apertura. **Aggiorna repository** avvia una nuova scansione.
 
-Il runtime `daf95b289361` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `daf95b289361` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 Prima della pubblicazione, Chromium a 360 e 1366 pixel e VS Code su Linux hanno verificato il filtro dei tentativi prima e dopo il ricaricamento e il riuso della scansione Git. Le prove usano repository temporanei e risposte simulate. Dopo la pubblicazione, una finestra di prova di VS Code ha ricaricato il pacchetto installato e verificato la ripresa di un turno lungo, il filtro e il riuso dell’elenco Git di Questo PC anche dopo 62 secondi.
 
