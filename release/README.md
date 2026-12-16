@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Passaggi e risultati multimediali](evidence/yed1z-turn-flow-2026-12-16/validation.json) | Note e anteprime collegate alle azioni, risposta separata e indicatore del budget di ingresso. |
 | [Continuità del lavoro locale](evidence/yed1z-tool-continuity-2026-12-16/validation.json) | Generazioni troncate, consultazioni e salvataggio di asset dal modello in chat. |
 | [Multimediali locali](evidence/yed1z-local-media-2026-12-15/validation.json) | Generazione in chat, catalogo dei modelli, coda e salvataggio in VS Code. |
 | [Git e immagini in Esplora file](evidence/yed1z-git-preview-2026-12-15/validation.json) | Caricamento, attesa del modello e Git senza chat su web e VS Code. |

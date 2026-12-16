@@ -4378,10 +4378,10 @@ function visibleToolText(text3) {
 var publicUpdateLimit = 2048;
 function publicActionUpdate(value2) {
   if (typeof value2 !== "string" || value2.length > publicUpdateLimit) return;
-  const text3 = value2.replace(/\r\n/g, "\n").trim();
+  const text3 = value2.replace(/\r\n/g, "\n").trim().replace(/\x60([\p{L}\p{N}_-][\p{L}\p{N}_./-]{0,255}(?:\(\))?)\x60/gu, "$1");
   if (!text3 || visibleToolText(text3) !== text3 || /https?:\/\/|\[redacted\]/iu.test(text3)) return;
   const lines2 = text3.split(/\n+/u).map((line) => line.trim()).filter(Boolean);
-  if (lines2.length > 8 || lines2.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s/u.test(line))) return;
+  if (lines2.length > 8 || lines2.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s|^~~~/u.test(line))) return;
   return lines2.join("\n");
 }
 function toolExcerpt(text3, partial = false, limit = 2048) {
@@ -10447,6 +10447,7 @@ function paramsFor(b, type) {
   }
   return params;
 }
+var chatJobId = (user, chat, run2, action) => "media_" + hash(JSON.stringify([user, chat, run2, action]));
 var MediaService = class {
   catalog;
   knowledge;
@@ -10501,8 +10502,8 @@ var MediaService = class {
   }
   list(user, conversationId) {
     if (!this.allowed(user)) return [];
-    if (conversationId) this.chat(user, conversationId);
-    return this.entries(user, conversationId).flatMap((e) => {
+    const chat = conversationId ? this.chat(user, conversationId) : void 0;
+    const jobs = this.entries(user, conversationId).flatMap((e) => {
       try {
         this.store.projectFor(user, e.projectId);
         return [e.job];
@@ -10510,6 +10511,18 @@ var MediaService = class {
         return [];
       }
     });
+    if (chat) {
+      const legacy2 = new Map(jobs.filter((j) => j.runId && !j.actionId).map((j) => [j.job_id, j]));
+      if (legacy2.size) for (const message of chat.messages) {
+        if (message.role !== "assistant" || !message.runId) continue;
+        for (const action of message.actions ?? []) {
+          if (action.title !== "generate_asset" || !action.id) continue;
+          const job = legacy2.get(chatJobId(user.id, chat.id, message.runId, action.id));
+          if (job?.runId === message.runId) job.actionId = action.id;
+        }
+      }
+    }
+    return jobs;
   }
   latest(user, conversationId) {
     try {
@@ -10556,7 +10569,7 @@ var MediaService = class {
     this.shutdown.signal.throwIfAborted();
     const b = object(input);
     const c = this.chat(user, str(b.conversationId, "Conversazione"));
-    const key3 = run2 ? "media_" + hash(JSON.stringify([user.id, c.id, run2.runId, run2.callId])) : id("media");
+    const key3 = run2 ? chatJobId(user.id, c.id, run2.runId, run2.callId) : id("media");
     if (run2 && this.store.get(kind, key3)) return this.get(user, key3);
     const type = b.type;
     const model2 = this.models(user).find((m) => (b.modelId === void 0 || b.modelId === m.id) && m.types.includes(type));
@@ -10615,7 +10628,7 @@ var MediaService = class {
     const job = {
       job_id: key3,
       conversationId: c.id,
-      ...run2 && { runId: run2.runId },
+      ...run2 && { runId: run2.runId, actionId: run2.callId },
       type,
       model: model2,
       params,
@@ -36517,9 +36530,25 @@ function nativeUpdates(text3, calls) {
   }
   return updates;
 }
+function nativePreamble(text3, calls) {
+  if (!calls.length || calls.length > 32 || text3.length > (publicUpdateLimit + 32) * calls.length || new Set(calls.map((c) => c.id)).size !== calls.length) return;
+  const lines2 = text3.trim().split(/\r?\n/u);
+  const start2 = lines2.findIndex((line) => label2.test(line.trim()));
+  if (start2 === 0) return;
+  const introduction = publicActionUpdate((start2 < 0 ? lines2 : lines2.slice(0, start2)).join("\n"));
+  const first = calls[0].id;
+  if (start2 < 0) return introduction ? /* @__PURE__ */ new Map([[first, introduction]]) : void 0;
+  const notes = nativeUpdates(lines2.slice(start2).join("\n"), calls);
+  const initial = notes?.get(first);
+  if (notes && initial && introduction) {
+    const joined = publicActionUpdate(introduction + "\n" + initial);
+    if (joined) notes.set(first, joined);
+  }
+  return notes;
+}
 var tags = ["progress:", "aggiornamento:"];
 function chatPreview(send) {
-  let offset = 0, pending2 = "", stopped = false;
+  let sent = "", pending2 = "", tail = "", stopped = false;
   const filter = localToolAnswerStream((part) => {
     pending2 += part;
   });
@@ -36529,24 +36558,27 @@ function chatPreview(send) {
     if (!pending2 || stopped) return;
     const text3 = pending2;
     pending2 = "";
-    send(text3, offset);
-    offset += text3.length;
+    send(text3, sent.length);
+    sent += text3;
   }
   function stop2(discard = false) {
     if (timer) clearTimeout(timer);
     pending2 = "";
     stopped = true;
-    if (discard && offset) {
+    if (discard && sent) {
       send("", 0, true);
-      offset = 0;
+      sent = "";
     }
   }
   return {
     write(text3) {
       if (stopped || !text3) return;
+      const packet = tail + text3;
+      if (/\n[ \t]*(?:progress|aggiornamento):/iu.test(packet)) return stop2(true);
+      tail = packet.slice(-32);
       filter.write(text3);
       if (!pending2) return;
-      if (offset === 0) {
+      if (!sent) {
         const start2 = pending2.trimStart();
         if (start2.length === 0 && pending2.length < 1024) return;
         const prefix = start2.slice(0, 15).toLowerCase();
@@ -36557,26 +36589,14 @@ function chatPreview(send) {
         timer = setTimeout(flush, 40);
       }
     },
-    stop: stop2
-  };
-}
-function progressAwareStream(deliver) {
-  let prefix = "", pending2 = "", decided = false, annotated = false;
-  return {
-    write(chunk) {
-      if (decided) return deliver(chunk);
-      pending2 += chunk;
-      if (annotated) return;
-      prefix += (prefix ? chunk : chunk.trimStart()).slice(0, 15).toLowerCase();
-      annotated = tags.some((tag2) => prefix.startsWith(tag2));
-      if (annotated || tags.some((tag2) => tag2.startsWith(prefix))) return;
-      decided = true;
-      deliver(pending2);
-      pending2 = "";
+    // Preserve a genuine interrupted answer only if it was already
+    // visible and no tool or structured protocol followed it.
+    interrupted() {
+      if (stopped || !sent) return "";
+      const { blocks, truncated } = filter.finish();
+      return blocks.length || truncated ? "" : sent + pending2;
     },
-    finish(hasCalls) {
-      if (pending2 && !hasCalls) deliver(pending2);
-    }
+    stop: stop2
   };
 }
 
@@ -39621,7 +39641,8 @@ ${m.content}`).join("\n\n");
           this.emit(run2, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
           startedHttp = true;
           const bufferWebCompletion = needsWebPage();
-          const previewMessage = serverReadTools && round === 0 && !workspaceTextTools && !workspaceInspection && !lookup3 && !workspaceChangeRequired && !requestedCommand && !run2.webQuery && !bufferWebCompletion && !checkMedia && !task.actions?.length && !task.evidenceIds.length && !mutatingToolCompleted && !successfulReads.length && !hostReadNames.size && !handoff ? conversation.messages.find((m) => m.runId === run2.id && m.role === "assistant" && m.status === "streaming" && !m.text) : void 0;
+          const toolStream = isChat && tools.length > 0 && !workspaceTextTools;
+          const previewMessage = (serverReadTools || toolStream) && round === 0 && !workspaceTextTools && !workspaceInspection && !lookup3 && !workspaceChangeRequired && !requestedCommand && !run2.webQuery && !bufferWebCompletion && !checkMedia && !task.actions?.length && !task.evidenceIds.length && !mutatingToolCompleted && !successfulReads.length && !hostReadNames.size && !handoff ? conversation.messages.find((m) => m.runId === run2.id && m.role === "assistant" && m.status === "streaming" && !m.text) : void 0;
           if (previewMessage) preview3 = chatPreview((delta, offset, discard) => {
             if (!signal.aborted || discard) this.ephemeral(run2, "message.delta", {
               messageId: previewMessage.id,
@@ -39632,14 +39653,13 @@ ${m.content}`).join("\n\n");
             }, task.id);
           });
           const deliver = (delta) => {
-            if (closing3 || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round === 0) return;
+            if (closing3 || toolStream || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round === 0) return;
             checkpointText(delta);
             onText?.(delta);
             this.ephemeral(run2, "task.delta", { delta }, task.id);
           };
-          const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : void 0;
-          const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : void 0;
-          const display = visibleAnswerStream(previewMessage ? preview3.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
+          const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : void 0;
+          const display = visibleAnswerStream(previewMessage ? preview3.write : wire?.write ?? deliver, reasoningActivity);
           const request2 = {
             connection,
             model: {
@@ -39695,9 +39715,8 @@ ${m.content}`).join("\n\n");
             return workspaceTextTools ? completeWorkspaceText(request2, this.completion, observedQuotaReservePercent(route, provider), onQuota, responsePurpose(), isChat, route.harnessToolTransport === "json-proposals") : this.completion(request2);
           });
           display.finish();
-          preview3?.stop(result2.toolCalls.length > 0);
+          preview3?.stop(result2.toolCalls.length > 0 || generationLimit(result2.finishReason));
           wire?.finish();
-          progress?.finish(result2.toolCalls.length > 0);
           if (workspaceTextReview) {
             for (const id2 of confirmReviewReads(this.store, run2, task.id, packed.messages)) reviewerObservedReceipts.add(id2);
           }
@@ -39717,6 +39736,8 @@ ${m.content}`).join("\n\n");
           if (recoverLimit()) continue;
           throw outputLimit();
         }
+        const interrupted = !canInspect && !signal.aborted && preview3?.interrupted();
+        if (interrupted) checkpointText(interrupted);
         if (startedHttp && isChat && workspaceTextTools && provider.kind === "claude-cli" && error instanceof AdapterError && error.providerCode === "CLAUDE_STRUCTURED_OUTPUT_LIMIT" && protocolUsage && !signal.aborted && !structuredLimitRepaired && anotherRound(round) && run2.budget.maxOutputTokens - run2.budget.outputTokensUsed >= 256) {
           structuredLimitRepaired = true;
           recoveringEffects = true;
@@ -39822,9 +39843,10 @@ ${m.content}`).join("\n\n");
       if (closing3 && (reply.calls.length || reply.malformed || !reply.text.trim())) {
         throw new AppError(409, closing3, closing3 === "BUDGET" ? "Raggiunto il limite di chiamate del team. Le operazioni registrate restano disponibili nei passaggi." : "Gli strumenti hanno restituito gli stessi risultati pi\xF9 volte. Controlla i passaggi prima di continuare.");
       }
-      const labelled = isChat && !workspaceTextTools ? nativeUpdates(reply.text, reply.calls) : void 0;
+      const native = isChat && !workspaceTextTools;
+      const labelled = native ? nativeUpdates(reply.text, reply.calls) : void 0;
+      const notes = labelled ?? (native && !roundSummary ? nativePreamble(reply.text, reply.calls) : void 0) ?? /* @__PURE__ */ new Map();
       if (labelled) reply.text = "";
-      const notes = labelled ?? /* @__PURE__ */ new Map();
       const annotation = "publicUpdate" in reply ? publicActionUpdate(reply.publicUpdate) : void 0;
       if (annotation && reply.calls.length === 1) notes.set(reply.calls[0].id, annotation);
       if (notes.size && successfulReads.length && !roundSummary) await assertReadsCurrent();
@@ -39956,7 +39978,7 @@ ${m.content}`).join("\n\n");
       reply.calls = preparedActions.map((action) => action.call);
       for (const call3 of reply.calls) attemptedToolCalls.add(call3.id);
       messages.push({ role: "assistant", content: reply.text, toolCalls: reply.calls.length ? reply.calls : void 0, providerMetadata: result2.providerMetadata });
-      if (!canInspect || !reply.calls.length) output2 += reply.text;
+      if (!isChat || !reply.calls.length) output2 += reply.text;
       if (!reply.calls.length) {
         await assertReadsCurrent();
         if (checkMedia && anotherRound(round) && !reply.text.includes("?") && /(?:\b(?:ho (?:generato|creato)|ecco (?:l['’]|la |il |qui)|genero|creo|scarica|pront[oaie]|generating|creating|generated|created|download|ready)\b|!\[)/iu.test(reply.text) && !/\b(?:non|impossibile|cannot|can['’]t|unable|unsupported|unavailable|no|not)\b/iu.test(reply.text)) {
