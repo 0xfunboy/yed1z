@@ -1,5 +1,8 @@
-/** A slow or offline pane can keep loading after the rest of the server
- * becomes usable. Only the current selection may dismiss the indicator. */
+type GitProgress = {done:Promise<void>; finished:boolean; lastProgress:number};
+
+/** Let an active Git scan finish under the spinner, including empty pages.
+ * Slow or offline panes may continue in the background. Only the current
+ * selection may dismiss the indicator. */
 export class ServerPreparation {
   readonly indicator: HTMLElement;
   private readonly surface: HTMLElement;
@@ -27,7 +30,7 @@ export class ServerPreparation {
     this.label.textContent='';
   }
 
-  start(server:string, key:string, label:string, startup:boolean, load:()=>Promise<unknown>[]) {
+  start(server:string, key:string, label:string, startup:boolean, load:()=>{work:Promise<unknown>[];git?:GitProgress}) {
     if (this.active?.key===key) return;
     const show=!startup && (this.active?.server!==server || !this.indicator.hidden);
     this.reset();
@@ -46,12 +49,24 @@ export class ServerPreparation {
       }
       resolve();
     };
-    const timer=setTimeout(end,6000);
+    let git:GitProgress|undefined;
+    const waitForGit=()=>{
+      const remaining=git && !git.finished ? git.lastProgress + 30_000 - Date.now() : 0;
+      if (remaining > 0) timer=setTimeout(waitForGit,remaining);
+      else end();
+    };
+    let timer=setTimeout(()=>{
+      if (git && !git.finished) void git.done.then(end,end);
+      waitForGit();
+    },6000);
     this.active={server,key,ready:promise,end};
     // Navigation can synchronously resolve a server, chat and folder in one
     // stack. Start work for the final authorized destination only.
     void Promise.resolve().then(()=>{
-      if (this.active?.ready===promise) return Promise.allSettled(load());
+      if (this.active?.ready!==promise) return;
+      const tasks=load();
+      git=tasks.git;
+      return Promise.allSettled(tasks.work);
     }).then(end,end);
     if (show) void promise.then(()=>{
       if (this.active?.ready!==promise || this.surface.hidden || this.surface.inert) return;

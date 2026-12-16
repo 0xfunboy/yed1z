@@ -41,7 +41,7 @@ type RoutingDraft = RoutingPreferencesInput & Pick<RoutingPreferences, 'strategy
 import { renderManual } from './manual.ts';
 import { rememberClusterReading } from './cluster-reading.ts';
 import { renderAccountRoutingSettings } from './account-routing-settings.ts';
-import { desktopGitView, type DesktopGitView } from './local-git.ts';
+import { DesktopRepositoryCache, desktopGitView, type DesktopGitView } from './local-git.ts';
 import { workspaceGitPanel } from './workspace-git.ts';
 import { GitIdentityControl } from './git-identity.ts';
 import { releaseCandidatesPanel, releaseProfileEditor } from './release-candidates.ts';
@@ -210,6 +210,7 @@ export class ControlRoom {
   private catalogQuery = '';
   private catalogFamily = '';
   private serversPage?: { key: string; element: HTMLElement };
+  private readonly desktopRepositories = new DesktopRepositoryCache();
   private workspacePanel?: { key: string; home?: {scope:string; directory?:string}; element: HTMLElement; desktopGit?: DesktopGitView; ready?:Promise<unknown> };
   private editorPanel?: { key: string; element: HTMLDetailsElement };
   private settingsPanel?: { key: string; element: HTMLElement };
@@ -291,7 +292,7 @@ export class ControlRoom {
     for (const select of this.interface.querySelectorAll('select')) prepareSelectLabel(select);
     this.beginStartup();
     this.preparation = new ServerPreparation(this.interface);
-    this.disposers.push(()=>{this.preparation.reset();this.workspacePanel?.desktopGit?.dispose();});
+    this.disposers.push(()=>{this.preparation.reset();this.clearDesktopGit();});
     root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
@@ -414,6 +415,7 @@ export class ControlRoom {
           this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome ||
           this.host?.localServerRoot !== host.localServerRoot;
       if (changed) {
+        this.clearDesktopGit();
         this.desktopChoice = undefined;
         this.historyArchived = false;
         for (const key of this.conversationPages.keys()) if (key.startsWith('server:desktop\0')) this.conversationPages.delete(key);
@@ -444,7 +446,9 @@ export class ControlRoom {
 
   private finishStartup(showInterface = true): void {
     this.boot.hidden = true;
-    this.interface.hidden = this.interface.inert = !showInterface;
+    this.interface.hidden = !showInterface;
+    // A background refresh can complete while the selected server still loads.
+    this.interface.inert = !showInterface || !this.preparation.indicator.hidden;
     if (showInterface) this.scrollOpenedThread(this.q('#messages'));
   }
 
@@ -1370,6 +1374,7 @@ export class ControlRoom {
           await this.refresh(true);
           return;
         }
+        if (this.data?.user.role !== data.user.role) this.clearDesktopGit();
         const allowedProjects = new Set(data.projects.map(project => project.id)), allowedConversations = incomingIds;
         const departed = this.data?.projects.filter(project => !allowedProjects.has(project.id)) ?? [];
         const lostSelection = departed.some(project => project.id === this.projectId);
@@ -3252,7 +3257,7 @@ export class ControlRoom {
         const media = message.role === 'assistant' && message.runId && lastTurnByRun.get(message.runId) === message.id
           ? results.get(message.runId) : undefined;
         const activityKey = run && (message.role === 'assistant' || run.mode === 'mission') ? [
-          run.operations?.map(op => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
+          run.operations?.map(op => [op.id, op.taskId, op.kind, op.digest, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
           run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
           run.tasks.map(task => [task.id, task.label, task.status, task.control, task.startedAt, task.reasoningSummary,
             task.reasoningStartedAt ?? reasoningStarts.get(task.id), task.thinkingMs, task.metrics,
@@ -4486,12 +4491,20 @@ export class ControlRoom {
     this.updateWorkbench();
     if (view === 'control') this.scrollOpenedThread(this.q('#messages'));
   }
+  private clearDesktopGit(): void {
+    this.desktopRepositories.clear();
+    if (this.workspacePanel?.desktopGit) {
+      this.workspacePanel.desktopGit.dispose();
+      this.workspacePanel = undefined;
+    }
+  }
   private updateWorkbench(): void {
     if (!this.data) return;
     const id = this.archiveServer(this.project) ? '' : this.threadServerId;
     const server = id ? this.data.registeredServers?.find(server => server.id === id && server.canBrowse && server.state !== 'archived') : undefined;
     const desktopPath = id === 'desktop'
       ? this.conversation?.editorChatFolder?.path ?? this.project?.editorFolder?.path ?? this.desktopChoice?.path : undefined;
+    if (!desktopPath || !this.operator || !this.historyDevice || this.readingSharedChat) this.clearDesktopGit();
     this.workbench?.update(this.data,this.project,this.view,this.conversationId,server,desktopPath,
       desktopPath && this.desktopChoice?.path === desktopPath ? this.desktopChoice.id : undefined,
       desktopPath ? this.workspacePanel?.desktopGit : undefined);
@@ -4509,7 +4522,7 @@ export class ControlRoom {
         if (this.workspacePanel?.ready) work.push(this.workspacePanel.ready);
         work.push(this.workbench.prepareServer());
       }
-      return work;
+      return {work,git:scope ? (desktopPath ? this.workspacePanel?.desktopGit?.scan : this.workbench.repositoryScan) : undefined};
     });
   }
   private syncView(): void {
@@ -5314,7 +5327,7 @@ export class ControlRoom {
         const desktopGit = choice && this.operator && this.api.native && this.api.desktopRepositories
           ? desktopGitView(this.document,this.api,{userId,path:choice.path,choiceId:choice.id},language,()=>{
               if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
-            }) : undefined;
+            },this.desktopRepositories) : undefined;
         const notice = restricted ? this.t(restrictedRootMessage)
           : !this.operator ? (this.english ? 'Git status requires an operator account.' : 'Per consultare lo stato Git serve il ruolo operatore.')
           : !root && !choice ? (this.english ? 'Choose an accessible folder.' : 'Scegli una cartella accessibile.') : undefined;
@@ -5344,7 +5357,7 @@ export class ControlRoom {
     }
     if (this.project) {
       const project = this.project;
-      const location = this.chatWorkspace();
+      const location = this.chatWorkspace('workspace');
       const chat = this.conversation;
       if (this.serverConversationMode() && (!chat || !location?.path || location.blocked)) {
         this.workspacePanel?.desktopGit?.dispose();
@@ -5374,7 +5387,8 @@ export class ControlRoom {
           ? desktopGitView(this.document,this.api,{userId,path:chatOptions.chatPath,conversationId:chat.id},language,()=>{
               if (this.view !== 'workspace') this.goToView('workspace');
               else if (this.win.innerWidth <= 720) this.setPanelOpen('sidebar',false);
-            }) : undefined;
+            },this.desktopRepositories,{projectId:project.id,deviceRoot:project.editorFolder.path,
+              directoryIdentity:chat.editorChatFolder?.directoryIdentity}) : undefined;
         const element = workspaceGitPanel(this.document, this.api, {
           gitAccount:this.gitIdentity.button('panel'),
           project, language, execution, serverLabel, desktopGit, ...chatOptions,
@@ -7583,7 +7597,7 @@ export class ControlRoom {
     this.mediaChoice = undefined;
     if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, '', '#view=home');
     this.preparation.reset();
-    this.workspacePanel?.desktopGit?.dispose();
+    this.clearDesktopGit();
     this.workbench.clear();
     this.q('#shell').classList.remove('sidebar-open', 'team-open');
     this.panelTriggers = {};

@@ -51,6 +51,8 @@ export interface DesktopRepository {
     behind?: number;
 }
 export interface DesktopRepositories {
+    /** Compare a verified desktop selection with the same folder in a chat. Never an authorization. */
+    directoryIdentity?: string;
     nextCursor?: string;
     rootPath: string;
     entries: DesktopRepository[];

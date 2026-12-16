@@ -699,3 +699,121 @@ test('selecting a diff range attaches the coordinator snapshot to the active cha
   assert.match(root.querySelector('#attachments-preview')!.textContent!,/part\.ts · 1–2.diff/u);
   assert.equal(root.ownerDocument.activeElement,root.querySelector('#message-input'));
 });
+
+test('completed turns filter failed attempts without renumbering or losing receipts', async t => {
+  const api = new FixtureApi(), run = runFixture('succeeded'), task = run.tasks[0]!;
+  run.mode = 'chat';
+  run.tasks = [task];
+  task.actions = Array.from({length:121},(_,i) => ({
+    id:'op'+i, title:'run_command', kind:'command', evidenceId:'proof'+i,
+    status: (i+1)%8 === 0 ? 'failed' : 'succeeded',
+    terminal:{command:'check '+i,exitCode:(i+1)%8 === 0 ? 1 : 0,output:'receipt '+i,outputTruncated:false}
+  }));
+  run.operations = task.actions.map((action,i)=>({
+    id:action.id!,taskId:task.id,kind:'command',state:action.status==='failed'?'failed':'succeeded',
+    label:'run_command',digest:i.toString(16).padStart(64,'0'),startedAt:now,evidenceId:action.evidenceId
+  }));
+  api.state.runs.push(run);
+  const answer = api.state.conversations[0]!.messages[1]!;
+  Object.assign(answer,{runId:run.id,status:'complete',text:'Fatto.'});
+  const {root,app,flush} = await setup(t,api);
+  const section = () => root.querySelector<HTMLElement>('[data-message-id=m2] .message-operation-summary')!;
+  const filter = () => section().querySelector<HTMLButtonElement>('.activity-failures')!;
+  const steps = () => actionSteps(root);
+  const visible = () => [...steps().querySelectorAll<HTMLLIElement>('.progress-item:not([hidden])')];
+  assert.equal(section().dataset.tone,'warning');
+  assert.match(section().textContent!,/Turno completato con avvisi.*106 azioni riuscite.*15 tentativi falliti/);
+  assert.equal(steps().open,false);
+  filter().click();
+  assert.equal(steps().open,true);
+  assert.deepEqual(visible().map(step=>step.value),Array.from({length:15},(_,i)=>8*(i+1)));
+  visible()[0]!.querySelector('summary')!.click();
+  await flush();
+  assert.match(visible()[0]!.textContent!,/receipt 7/);
+  filter().focus();
+  answer.text='Scritto e verificato.';
+  await app.refresh();
+  assert.equal(root.ownerDocument.activeElement,filter());
+  assert.equal(filter().getAttribute('aria-pressed'),'true');
+  assert.equal(visible().length,15);
+  filter().click();
+  assert.equal(visible().length,121);
+  assert.equal(visible()[7]!.querySelector('details')!.open,true);
+  filter().click();
+  steps().open=false;
+  await flush();
+  assert.equal(filter().getAttribute('aria-pressed'),'false');
+  answer.actions=task.actions;
+  api.state.runs=[];
+  await app.refresh();
+  assert.match(section().textContent!,/Turno completato con avvisi.*106 azioni riuscite.*15 tentativi falliti/);
+  assert.equal(steps().open,false);
+});
+
+test('only verified repeats recover a failed step and a later edit remains distinct', async t => {
+  const api = new FixtureApi(), run = runFixture('executing'), task = run.tasks[0]!;
+  run.mode = 'chat';
+  run.tasks=[task];
+  task.actions = [
+    {kind:'status',title:'progress'},
+    {id:'first',title:'apply_patch',invocation:'apply_patch(path="game.ts", …)',status:'failed',evidenceId:'a'},
+    {id:'second',title:'apply_patch',invocation:'apply_patch(path="game.ts", …)',status:'succeeded',evidenceId:'b'},
+  ];
+  const first = {id:'first',taskId:task.id,kind:'write' as const,state:'failed' as const,label:'apply_patch',
+    digest:'a'.repeat(64),startedAt:now,evidenceId:'a'};
+  run.operations=[first,{...first,id:'second',digest:'b'.repeat(64),state:'succeeded',evidenceId:'b',
+    fileChanges:[{path:'game.ts',kind:'modified'}]}];
+  api.state.runs.push(run);
+  const answer = api.state.conversations[0]!.messages[1]!;
+  Object.assign(answer,{runId:run.id,status:'streaming',text:''});
+  const {root,app,flush} = await setup(t,api);
+  const heading = () => root.querySelector<HTMLElement>('[data-message-id=m2] .message-operation-summary')!;
+  const filter = () => heading().querySelector<HTMLButtonElement>('.activity-failures')!;
+  const reference = () => root.querySelector<HTMLButtonElement>('.attempt-reference')!;
+  assert.equal(heading().dataset.tone,'active');
+  assert.doesNotMatch(heading().textContent!,/Turno completato/);
+  assert.equal(reference().textContent?.trim(),'File aggiornato al passaggio 2');
+  filter().click();
+  assert.ok(root.querySelector('[data-step="2"][hidden]'));
+  reference().click();
+  await flush();
+  assert.equal(filter().getAttribute('aria-pressed'),'false');
+  assert.equal(root.querySelector<HTMLDetailsElement>('[data-step="2"] details')!.open,true);
+  run.operations[1]!.digest=first.digest;
+  run.status='succeeded';
+  Object.assign(answer,{status:'complete',text:'Completato.'});
+  await app.refresh();
+  assert.equal(heading().dataset.tone,'success');
+  assert.match(heading().textContent!,/Turno completato.*1 tentativo fallito · 1 recuperato/);
+  assert.equal(reference().textContent?.trim(),'Recuperato al passaggio 2');
+  assert.equal(actionSteps(root).open,false);
+  run.operations[1]!.taskId='not-the-same-task';
+  await app.refresh();
+  assert.equal(reference(),null);
+  assert.equal(heading().dataset.tone,'warning');
+  run.status='failed';answer.status='error';
+  await app.refresh();
+  assert.equal(heading().dataset.tone,'danger');
+  assert.match(heading().textContent!,/Turno non riuscito/);
+});
+
+test('read retries require matching coordinator arguments, tool and workspace', async t => {
+  const api = new FixtureApi(), run = runFixture('succeeded'), task = run.tasks[0]!;
+  run.mode='chat';
+  run.tasks=[task];
+  task.actions = ['a','b','c','d','e'].map((id,i)=>({
+    id,title:'read_file',status:i===0?'failed':'succeeded',evidenceId:id,kind:'tool'
+  }));
+  api.state.runs.push(run);
+  for (const [i,id] of ['a','b','c','d','e'].entries()) {
+    api.state.evidence.push({id,runId:run.id,taskId:task.id,kind:'tool',title:'read_file',ok:i!==0,
+      output:'',createdAt:now,details:{action:{taskId:task.id,runId:run.id,ownerId:'u1',
+        tool:i===3?'search_files':'read_file',workspace:i===2?'another':'original',
+        argumentDigest:(i===1?'b':'a').repeat(64)}}});
+  }
+  Object.assign(api.state.conversations[0]!.messages[1]!,{runId:run.id,status:'complete',text:'Fatto.'});
+  const {root,setLanguage} = await setup(t,api);
+  setLanguage('en');
+  assert.equal(root.querySelector('.attempt-reference')?.textContent?.trim(),'Recovered in step 5');
+  assert.match(root.querySelector('.message-operation-summary')!.textContent!,/Turn completed.*4 successful actions/);
+});

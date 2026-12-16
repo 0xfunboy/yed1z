@@ -585,6 +585,50 @@ test('Git follows server pages from the selected home folder and opens the chose
   assert.ok(f.calls.every(call=>call.method==='GET'));
 });
 
+test('Git reuses the server index across tabs and chat creation until refresh or a scope change',async t=>{
+  let scans=0;
+  const f=setup(t,(_method,path)=>{
+    if (path.endsWith('/repositories')) {
+      scans++;
+      return {rootPath:'/home/dev',entries:[{name:'repo'+scans,path:'/home/dev/repo'+scans,kind:'directory'}],truncated:false};
+    }
+    if (path==='/api/workbench/servers') return servers;
+    return listing;
+  });
+  const state=f.state;
+  const server={...servers.servers[0]!,kind:'ssh' as const,state:'verified' as const,source:'manual' as const,canBind:false};
+  const home={...state.projects[0]!,id:'home',targetId:server.targetId,serverId:server.id,serverConversationHome:true as const};
+  state.workbenchFeatures!.serverConversations=true;
+  f.view.update(state,undefined,'control',undefined,server);
+  await f.view.prepareServer();
+  assert.equal(scans,1);
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  t.mock.timers.tick(180_000);
+  f.view.update(state,undefined,'workspace',undefined,server);
+  assert.match(f.root.querySelector('.wb-repositories')!.textContent!,/repo1/);
+  state.projects.unshift(home);
+  f.view.update(state,home,'control','new-chat',server);
+  await f.view.prepareServer();
+  f.view.update(state,home,'workspace','new-chat',server);
+  await tick();
+  assert.equal(scans,1);
+  f.root.querySelector<HTMLButtonElement>('.wb-repository-toolbar button[aria-label="Aggiorna repository"]')!.click();
+  await tick();
+  assert.equal(scans,2);
+  assert.match(f.root.querySelector('.wb-repositories')!.textContent!,/repo2/);
+  state.projects[1]!.membershipRevision=99;
+  f.view.update(state,home,'workspace','new-chat',server);
+  await tick();
+  assert.equal(scans,3,'Project grant changes invalidate the listing');
+  f.view.update(state,home,'workspace','new-chat',{...server,version:server.version+1});
+  await tick();
+  assert.equal(scans,4,'Registration changes invalidate the listing');
+  f.view.update({...state,user:{...state.user,id:'different'}},undefined,'workspace',undefined,server);
+  await tick();
+  assert.equal(scans,5);
+  assert.doesNotMatch(f.root.querySelector('.wb-repositories')!.textContent!,/repo[1-4]/);
+});
+
 test('Explorer grid and tree share warm pages and navigation, retain preview and restrict link actions', async t => {
   const page = Promise.withResolvers<unknown>();
   const root = listing.path;

@@ -1,3 +1,5 @@
+import { stepReference } from './activity-filter.ts';
+import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
 import { actionPreview, terminalRow } from './action-preview.ts';
 import { actionExplanation, describeAction } from './action-description.ts';
@@ -20,6 +22,7 @@ interface Progress {
     taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
+    attempts?: ReadonlyMap<number, Attempt>;
     media?: ReadonlyMap<string,StepMedia>;
     liveStatus?: string;
     taskLabel?: string;
@@ -61,8 +64,11 @@ function stepList(ui: Controls, progress: Progress) {
     const text = hasPublicProgress(progress.summary) ? progress.summary.text : '';
     const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
     const live = !!progress.liveStatus;
+    const groups = new Map<number, HTMLLIElement>();
     const item = (source:'public'|'update'|'explanation', content:Node[]) => {
         const group = ui.el('li','progress-item');
+        group.value = list.childElementCount + 1;
+        group.dataset.step = String(group.value);
         const step = ui.el('div','progress-step progress-' + source);
         step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
             : (en ? 'Model update' : 'Aggiornamento del modello');
@@ -107,6 +113,7 @@ function stepList(ui: Controls, progress: Progress) {
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
+        if (progress.attempts?.size) groups.set(ordinal,group);
         const entry = ui.el('div','progress-record');
         const result = info.tool === 'generate_asset' && action.id && !attached.has(action.id)
             ? progress.media?.get(action.id) : undefined;
@@ -115,6 +122,16 @@ function stepList(ui: Controls, progress: Progress) {
         group.append(entry);
     }
     remaining();
+    if (list.childElementCount > 999) list.dataset.long = '';
+    for (const [ordinal,attempt] of progress.attempts ?? []) {
+        const group = groups.get(ordinal);
+        if (!group) continue;
+        const recovered = attempt.recoveredBy !== undefined;
+        group.dataset.attempt = recovered ? 'recovered' : 'failed';
+        const index = attempt.recoveredBy ?? attempt.fileUpdatedBy;
+        const target = index !== undefined && groups.get(index);
+        if (target) group.append(stepReference(ui,target,recovered));
+    }
     return {list, updates:list.childElementCount, actions:calls.length};
 }
 

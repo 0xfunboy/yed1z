@@ -48,6 +48,7 @@ export async function desktopGit(
     check();
     await assertDesktopRoot(root);
     const signal = AbortSignal.timeout(15_000);
+    const identity = directoryIdentity(await lstat(root));
     if (location !== undefined && (typeof location !== 'string' || location !== '.' && !portablePath(location)))
         throw new Error('Percorso Git non valido.');
     let result: WorkbenchScan;
@@ -121,5 +122,7 @@ export async function desktopGit(
     }
     check();
     if (action !== 'scan') throw new Error('Il repository è cambiato. Aggiorna e selezionalo di nuovo.');
-    return {rootPath:root,entries,truncated,gitAvailable:!!git,nextCursor:result.nextCursor};
+    if (identity !== directoryIdentity(await lstat(root))) throw new Error('La cartella è cambiata. Aggiorna i repository.');
+    check();
+    return {rootPath:root,directoryIdentity:identity,entries,truncated,gitAvailable:!!git,nextCursor:result.nextCursor};
 }

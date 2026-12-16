@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { directoryIdentity } from '../src/execution/workbench-fs.ts';
 import { desktopGit } from '../vscode/src/desktop-git.ts';
 
 async function fixture(t: test.TestContext) {
@@ -50,6 +51,7 @@ test('desktop Git discovers nested checkouts and only projects public status for
     assert.ok(scan);
     assert.deepEqual(scan.entries.map(item=>item.relativePath),['one','team/two','worktree']);
     assert.equal(scan.gitAvailable,true);
+    assert.equal(scan.directoryIdentity,directoryIdentity(await lstat(f.root)));
     const [active,other,worktree] = scan.entries;
     assert.equal(active!.branch,'dev');
     assert.equal(active!.changedFiles,2);
@@ -126,4 +128,41 @@ test('desktop Git can open a late checkout after paged discovery, revalidating i
     assert.deepEqual(f.opened,[f.other]);
     await assert.rejects(invoke('scan',undefined,'../private'));
     await assert.rejects(invoke('scan',undefined,'.ssh/secret'));
+});
+
+test('desktop Git shares the device root with its chats and rejects stale scopes and late pages',async ()=>{
+    const {DesktopRepositoryCache} = await import('../web/local-git.ts');
+    const cache = new DesktopRepositoryCache();
+    const root={path:'/home/operator',userId:'owner'};
+    const choice={...root,choiceId:'pick'};
+    const chat={...root,conversationId:'first'};
+    const binding={projectId:'project',deviceRoot:root.path};
+    const gate=Promise.withResolvers<void>();
+    let reads=0;
+    const api={
+        async desktopRepositories(target:typeof root) {
+            const n=++reads;
+            if (n===1) await gate.promise;
+            return {rootPath:target.path,directoryIdentity:'directory'+n,entries:[],gitAvailable:true,truncated:false};
+        }
+    } as unknown as Parameters<typeof cache.scan>[0];
+    const start=cache.scan(api,choice,undefined,false,'changed');
+    let published=false;
+    start.display(()=>{published=true;});
+    assert.equal(cache.scan(api,chat,binding,false,'changed'),start);
+    const second=cache.scan(api,chat,{...binding,projectId:'next'},false,'changed');
+    await second.done;
+    gate.resolve(); await start.done;
+    assert.equal(published,false);
+    assert.equal(reads,2);
+    const changed={...binding,projectId:'next',directoryIdentity:'directory3'};
+    const replaced=cache.scan(api,chat,changed,false,'changed');
+    await replaced.done;
+    assert.equal(reads,3);
+    const other=cache.scan(api,{...chat,userId:'other'},changed,false,'changed');
+    await assert.rejects(other.done,/changed/);
+    assert.equal(reads,4);
+    cache.clear();
+    await cache.scan(api,choice,undefined,false,'changed').done;
+    assert.equal(reads,5);
 });

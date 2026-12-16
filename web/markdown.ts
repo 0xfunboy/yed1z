@@ -1,3 +1,4 @@
+import { restoreActivityFilter } from './chat/activity-filter.ts';
 import { preserveStepOutputs } from './chat/action-preview.ts';
 import { preserveMessageImages } from './chat/image-preview.ts';
 import { publicWebUrl } from '../src/shared/web-source.ts';
@@ -334,6 +335,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     }
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
   }
+  if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current,replacement) ?? traceFocus;
   const previousMeasures = current.querySelector('.message-measure-toggle');
   const nextMeasures = replacement.querySelector<HTMLButtonElement>('.message-measure-toggle');
   const measuresPanel = replacement.querySelector<HTMLElement>('.measure-details');

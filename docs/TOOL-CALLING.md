@@ -2,6 +2,10 @@
 
 ## Seguire il lavoro
 
+**Turno completato con avvisi** indica che YED1Z ha completato il turno e che alcuni passaggi richiedono attenzione. Seleziona il numero di tentativi falliti per vedere le relative ricevute. I numeri dei passaggi restano quelli originali. **Mostra tutti i passaggi** ripristina la sequenza completa.
+
+**Recuperato al passaggio…** porta alla ripetizione riuscita della stessa operazione. **File aggiornato al passaggio…** porta a una modifica successiva dello stesso file. Puoi aprirla per controllare che risolva il problema.
+
 Apri **Passaggi** per seguire le operazioni in ordine. Apri una generazione per vedere il risultato, scaricarlo o riusare il seed. **Chiamata e ricevuta** contiene il prompt e i dati tecnici. Puoi lasciare un passaggio aperto mentre il lavoro continua. Alla fine la scaletta si richiude e la risposta resta in primo piano.
 
 Immagini, video e modelli 3D compatibili appaiono direttamente nel passaggio aperto. Se una vecchia chat ha conservato un file senza il riferimento al passaggio, lo trovi in **File generati** nello stesso turno.

@@ -49,6 +49,7 @@ export interface Workbench {
   readonly explorerView: HTMLElement;
   preloadExplorer(): Promise<void>;
   readonly preparationKey: string;
+  readonly repositoryScan: RepositoryScan | undefined;
   prepareServer(): Promise<void>;
   showServerRegistry(): void;
   update(data: Bootstrap, project: Project | undefined, view: string, conversationId?: string, server?: WorkbenchServer, desktopRoot?: string, desktopChoiceId?: string, desktopGit?: DesktopGitView): void;
@@ -1055,6 +1056,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         'Some folders changed or could not be read. Check the runner version as well.'));
     };
     async function load(force=false){
+      if (!current()) return;
       const id=select.value, request=++sequence, host=list?.servers.find(s=>s.id===id);
       found=undefined;tree.replaceChildren();
       refresh.disabled=true;
@@ -1814,6 +1816,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     serverRegistry, showServerRegistry,
     terminalView: terminal.element, explorerView, preloadExplorer,
     get preparationKey() { return preparationKey; },
+    get repositoryScan() { return repositoryScan; },
     async prepareServer() {
       if (!preparationKey || disposed || restrictedServerPath(fileServer,serverRoot)) return;
       await Promise.allSettled([preloadExplorer(), fileServer?.canBrowse ? scanRepositories(fileServer) : desktopGit?.ready,
@@ -1848,10 +1851,17 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         else if (selected?.targetId === selectedServer.targetId && execution?.directory) rootPath = execution.directory;
       }
       // Cached previews may have been readable through a grant that has since been withdrawn.
-      const grants = selectedServer && next.projects.filter(item=>item.targetId).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
-      const nextIdentity = JSON.stringify([grants,desktopRoot,nativeTarget,selectedServer?.id,selectedServer?.version,selectedServer?.canBrowse,selectedServer?.canBind,selectedServer?.rootAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
+      // A server conversation home is not a folder grant. Opening a chat or
+      // sorting the project list by recency must not invalidate a warm index.
+      const grants = selectedServer && next.projects.filter(item=>item.targetId && !item.serverConversationHome)
+        .sort((a,b)=>a.id.localeCompare(b.id)).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
+      const serverAccess = selectedServer && [selectedServer.id,selectedServer.targetId,selectedServer.version,
+        selectedServer.canBrowse,selectedServer.canBind,selectedServer.rootAccess,selectedServer.rootPath,
+        selectedServer.observation?.machineIdentity,selectedServer.observation?.directoryIdentity];
+      const nativeFolder = nativeTarget && chat?.editorChatFolder && [chat.editorChatFolder.rootIdentity,chat.editorChatFolder.directoryIdentity];
+      const nextIdentity = JSON.stringify([grants,desktopRoot,nativeTarget,nativeFolder,serverAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer,rootPath)
-        ? JSON.stringify([next.user.id,next.user.role,grants,selectedServer.id,selectedServer.targetId,selectedServer.version,selectedServer.canBind,selectedServer.rootAccess,rootPath]) : '';
+        ? JSON.stringify([next.user.id,next.user.role,grants,serverAccess,rootPath]) : '';
       if (identity && identity !== nextIdentity) {
         // A server listing belongs to its authorized root. Previews and search
         // results still expire on every conversation or workspace change.
@@ -1860,10 +1870,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       folderScope = nextScope;
       if (identity !== nextIdentity) desktopTerminal = nativeTarget;
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
-      if (!changed && desktopGit && currentView !== view && view === 'workspace' && (desktopGit.target.conversationId ?? '') === (conversationId ?? ''))
-        desktopGit.refreshIfStale();
       preparationKey = next.workbenchFeatures?.serverConversations
-        ? nextScope || (nativeTarget ? JSON.stringify([next.user.role,nativeTarget]) : '') : '';
+        ? nextScope || (nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '') : '';
       identity = nextIdentity; desktopGit = nextDesktopGit;
       const previousView = currentView;
       if (data !== next) names = serverNames(next, doc.documentElement.lang);

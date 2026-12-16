@@ -2,6 +2,7 @@ import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
+import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
@@ -107,7 +108,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const repeatedError = failed && message.status === 'error' && ui.run?.errorCode !== 'WORKSPACE_ACTION_PARTIAL' &&
     message.text.trim() === ui.run?.error?.trim();
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
-  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
+  const currentRun = ui.previousAttempt ? undefined : ui.run;
+  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun);
   const conclusion = assistant && !service && message.status === 'complete' && ui.localInference &&
     !failed && ui.run?.mode !== 'mission' && !hadLegacyToolBlocks &&
     (recorded?.length ?? 0) > 1 && recorded?.some(action=>action.kind !== 'status' && action.evidenceId)
@@ -174,7 +176,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const activity = ui.el('section', 'message-section message-activity-panel');
   const activityLabel = english ? 'Activity' : 'Attività';
   activity.setAttribute('aria-label', activityLabel);
-  const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
+  const observed = assistant && !service && !revoked && (ui.workspaceConversation || recorded?.length && ui.run?.mode !== 'mission')
+    ? operationSummary(message, currentRun, ui.evidence ?? [], english, recorded ?? []) : undefined;
   const searching = ui.run?.phase === 'Ricerca sul web' || recorded?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
@@ -194,7 +197,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
   }
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    summary, actions: recorded, media, runId: message.runId, taskId: chatTask?.id,
+    summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id,
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
   }) : undefined;
@@ -243,6 +246,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   if (observed || ui.loadActivity || activity.childElementCount || failed || message.status === 'error' || message.status === 'cancelled') {
     const heading = ui.el('div', 'message-operation-summary');
     if (observed) heading.dataset.state = observed.state;
+    if (observed?.tone) heading.dataset.tone = observed.tone;
     const description = ui.el('div', 'operation-summary-copy record-fields');
     description.append(ui.el('strong', 'operation-summary-label', activityLabel));
     if (observed && !(progress && live && !observed.hasActivity)) {
@@ -254,6 +258,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
     }
     heading.append(description);
+    if (observed?.attempts.size && progress?.matches('details')) {
+      heading.append(failureFilter(ui,progress as HTMLDetailsElement,observed));
+    }
     const run = ui.run;
     if (ui.loadActivity) {
       heading.append(ui.button(english ? 'Load activity' : 'Carica attività', ui.loadActivity,
@@ -266,6 +273,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     // Recovery actions, approvals and warnings must always remain visible.
     if (message.status === 'complete' && progress?.matches('details') && !heading.querySelector('button') &&
         (!observed || observed.state === 'recorded' || observed.state === 'empty') && !failed) {
+      if (observed?.tone === 'success') {
+        progress.querySelector('.model-progress-heading')?.append(ui.el('span','model-progress-complete',english ? 'Completed' : 'Completato'));
+      }
       if (observed) progress.querySelector('summary')!.after(heading);
     } else activity.prepend(heading);
     evidencePanel.prepend(activity);

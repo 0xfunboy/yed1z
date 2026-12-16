@@ -73,3 +73,67 @@ test('server change warms both histories, Explorer, Git and PTY once and ignores
   assert.ok(api.calls.some(c=>c.path.includes('/servers/readonly/tree?')));
   assert.ok(!api.calls.some(c=>c.path.endsWith('/servers/readonly/terminals')));
 });
+
+test('Git stays under the server spinner while pages advance, then reuses the completed index',async t=>{
+  const pages=[Promise.withResolvers<void>(),Promise.withResolvers<void>()];
+  let reads=0;
+  class PagedApi extends WorkbenchApi {
+    override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
+      if (!path.includes('/repositories')) return super.request<T>(method,path,body);
+      const n=reads++;
+      if (n>0) await pages[n-1]!.promise;
+      return {rootPath:'/alpha',entries:n===2 ? [{name:'last',path:'/alpha/last',kind:'directory'}] : [],
+        truncated:false,nextCursor:n<2 ? 'next'+n : undefined} as T;
+    }
+  }
+  const f=await setup(t,new PagedApi(),undefined,'#view=home');
+  const loading=f.root.querySelector<HTMLElement>('#workbench-loading')!;
+  const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+  f.click('#native-start [data-start-server="alpha"]');
+  await flush();
+  assert.equal(reads,2);
+  await f.app.refresh();
+  assert.ok(f.root.querySelector<HTMLElement>('.control-room-interface')!.inert);
+  t.mock.timers.tick(20_000);
+  assert.equal(loading.hidden,false);
+  pages[0]!.resolve();
+  await flush();
+  assert.equal(reads,3);
+  t.mock.timers.tick(20_000);
+  assert.equal(loading.hidden,false);
+  pages[1]!.resolve();
+  await flush();
+  assert.equal(loading.hidden,true);
+  f.click('[data-activity="git"]');
+  assert.match(f.root.querySelector('.wb-repositories')!.textContent!,/last/);
+  assert.equal(reads,3);
+});
+
+test('Git releases a stalled spinner and shares the pending scan with the sidebar',async t=>{
+  const page=Promise.withResolvers<void>();
+  let reads=0;
+  class StalledApi extends WorkbenchApi {
+    override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
+      if (path.includes('/repositories')) {
+        reads++;
+        await page.promise;
+      }
+      return super.request<T>(method,path,body);
+    }
+  }
+  const f=await setup(t,new StalledApi(),undefined,'#view=home');
+  const loading=f.root.querySelector<HTMLElement>('#workbench-loading')!;
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+  f.click('#native-start [data-start-server="alpha"]');
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(6000);
+  assert.equal(loading.hidden,false);
+  t.mock.timers.tick(24_000);
+  assert.equal(loading.hidden,true);
+  f.click('[data-activity="git"]');
+  page.resolve();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(reads,1);
+  assert.match(f.root.querySelector('.wb-repositories')!.textContent!,/Nessun repository/);
+});

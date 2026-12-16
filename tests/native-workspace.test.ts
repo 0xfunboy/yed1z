@@ -314,7 +314,7 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   Object.assign(api, {
     desktopRepositories:async (scope:unknown) => {
       scans.push(scope);
-      return {rootPath:path,gitAvailable:true,truncated:false,entries:[
+      return {rootPath:path,directoryIdentity:'one',gitAvailable:true,truncated:false,entries:[
         {id:'a',name:'app',relativePath:'app',action:'sourceControl',branch:'stable',changedFiles:0}
       ]};
     }
@@ -361,6 +361,9 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
   assert.equal(f.root.querySelector('#wb-context-panel code')?.textContent,path);
   assert.ok(f.root.querySelector<HTMLElement>('#control-view')!.hidden);
   f.click('#wb-activitybar [data-activity="git"]'); await f.flush();
+  assert.equal(scans.length,1,'The chat shares the verified desktop folder, even when the panel changes');
+  assert.match(f.root.querySelector('#page-view .desktop-git-details')!.textContent!,/stable/);
+  f.click('[aria-label="Aggiorna repository"]'); await f.flush();
   assert.deepEqual(scans[1],{userId:api.state.user.id,path,conversationId:'new-local-chat-1'});
   assert.ok(f.root.querySelector('#page-view .desktop-git-details'));
   assert.equal(f.root.querySelector('#page-view .wb-folder-view'),null);
@@ -778,6 +781,11 @@ test('Windows Git shows repositories in the active desktop chat without requirin
     openDesktopRepository:async (...args:unknown[])=>{opens.push(args);}
   });
   const f = await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  assert.deepEqual(scans,[[target,undefined],[target,'first']],'The boot spinner waits for both pages before Git opens');
+  f.click('[data-activity="git"]'); await f.flush();
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  f.click('[data-activity="conversations"]'); await f.flush();
+  t.mock.timers.tick(180_000);
   f.click('[data-activity="git"]'); await f.flush();
   assert.deepEqual(scans,[[target,undefined],[target,'first']]);
   assert.doesNotMatch(f.root.textContent!,/Nessun server accessibile/);

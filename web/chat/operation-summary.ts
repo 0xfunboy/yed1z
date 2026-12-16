@@ -1,10 +1,14 @@
 import type { ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
+import { failedAttempts, type RecordedStep, type Attempt } from './attempts.ts';
 import { activeRunStatuses } from '../agents/status.ts';
 
 export interface OperationSummary {
     state: 'empty' | 'pending' | 'recorded' | 'warning' | 'uncertain' | 'unavailable';
     text: string;
     hasActivity: boolean;
+    tone?: 'active' | 'warning' | 'danger' | 'success';
+    attempts: ReadonlyMap<number, Attempt>;
+    recovered: number;
 }
 
 // Preserve the original receipt. A later verification applies only to its exact operation.
@@ -15,13 +19,15 @@ export function withReconciliations(actions: ChatMessageAction[] | undefined, ru
 }
 
 /** Describe coordinator records only. Model prose never establishes an effect. */
-export function operationSummary(message: ChatMessage, run: Run | undefined, evidence: readonly Evidence[], english: boolean): OperationSummary {
+export function operationSummary(message: ChatMessage, run: Run | undefined, evidence: readonly Evidence[], english: boolean, actions: readonly ChatMessageAction[]): OperationSummary {
     const recorded = new Set<string>();
     const proofs = new Map(evidence.filter(proof => proof.runId === message.runId).map(proof => [proof.id, proof]));
-    const live = run?.tasks.flatMap(task => task.actions ?? []);
-    const actions = withReconciliations(message.status === 'streaming' ? live ?? message.actions : message.actions ?? live, run) ?? [];
     const operations = run?.operations?.filter(operation => ['write', 'command', 'verify', 'deploy'].includes(operation.kind)) ?? [];
-    let waiting = false, queued = false, running = false, denied = false, failed = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const byId = new Map(operations.map(op => [op.id,op]));
+    const steps: RecordedStep[] = [];
+    const failures = new Set<string>();
+    const shown = new Set<string>();
+    let waiting = false, queued = false, running = false, denied = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
     let hasActivity = false, reconciled = false;
     function observe(status: string | undefined, evidenceId: string | undefined, key: string, terminal?: ChatMessageAction['terminal']) {
         hasActivity = true;
@@ -34,14 +40,26 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         else if (status === 'denied') denied = true;
         else if (status === 'cancelled') cancelled = true;
         else if (proof?.details?.actionRejected) rejected = true;
-        else if (status === 'failed' || proof?.ok === false || terminal?.exitCode !== undefined && terminal.exitCode !== null && terminal.exitCode !== 0) failed = true;
+        else if (status === 'failed' || proof?.ok === false || terminal?.exitCode !== undefined && terminal.exitCode !== null && terminal.exitCode !== 0) {
+            failures.add(evidenceId ?? key);
+            return 'failed';
+        }
         else if (status === 'succeeded' || status === 'completed') {
-            if (evidenceId || terminal?.exitCode === 0) recorded.add(evidenceId ?? key);
+            if (evidenceId || terminal?.exitCode === 0) {
+                recorded.add(evidenceId ?? key);
+                return 'recorded';
+            }
             else unreceipted = true;
         } else unreceipted = true;
     }
     actions.forEach((action, index) => {
-        if (action.kind !== 'status') observe(action.status, action.evidenceId, 'saved-terminal-' + index, action.terminal);
+        if (action.kind === 'status') return;
+        const operation = action.id ? byId.get(action.id) : undefined;
+        const key = action.evidenceId ?? action.id ?? 'saved-terminal-' + index;
+        const result = observe(action.status,action.evidenceId,key,action.terminal);
+        if (!result || shown.has(key)) return;
+        shown.add(key);
+        steps.push({ordinal:index,action,operation,proof:action.evidenceId ? proofs.get(action.evidenceId) : undefined,failed:result === 'failed'});
     });
     for (const operation of operations) observe(operation.state, operation.evidenceId, operation.id);
     const requestedQuery = run?.webQuery;
@@ -49,28 +67,47 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : undefined;
     if (research?.evidenceId) observe('succeeded', research.evidenceId, research.evidenceId);
     if (run?.phase === 'Ricerca sul web' && activeRunStatuses.has(run.status)) { running = true; hasActivity = true; }
+    for (const id of failures) recorded.delete(id);
+    const attempts = failures.size ? failedAttempts(steps) : new Map<number,Attempt>();
+    const recovered = [...attempts.values()].filter(item => item.recoveredBy !== undefined).length;
     const turnFailed = run?.status === 'failed' || message.status === 'error';
     const turnInterrupted = run?.status === 'interrupted';
+    const turnCancelled = run?.status === 'cancelled' || message.status === 'cancelled';
+    const active = message.status === 'streaming' || !!run && activeRunStatuses.has(run.status);
+    const warnings = uncertain || denied || failures.size > recovered || rejected || cancelled || unreceipted;
+    const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running &&
+        message.status === 'complete' && (!run || run.status === 'succeeded') && hasActivity;
     const parts: string[] = [];
     if (uncertain) parts.push(english ? 'Uncertain outcome' : 'Esito incerto');
     if (turnInterrupted) parts.push(english ? 'Turn interrupted' : 'Turno interrotto');
     else if (turnFailed) parts.push(english ? 'Turn failed' : 'Turno non riuscito');
+    else if (turnCancelled) parts.push(english ? 'Turn cancelled' : 'Turno annullato');
+    else if (complete && !uncertain) {
+        if (warnings) parts.push(english ? 'Turn completed with warnings' : 'Turno completato con avvisi');
+        else parts.push(english ? 'Turn completed' : 'Turno completato');
+    } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? 'In progress' : 'In corso');
     if (reconciled && !uncertain) parts.push(english ? 'Outcome verified' : 'Esito verificato');
     if (denied) parts.push(english ? 'Proposal denied' : 'Proposta rifiutata');
     if (rejected) parts.push(english ? 'Call rejected' : 'Chiamata rifiutata');
-    if (failed) parts.push(english ? 'Action failed' : 'Azione non riuscita');
+    const other = failures.size - attempts.size;
+    if (other) parts.push(english ? `${other} failed ${other === 1 ? 'operation' : 'operations'}`
+        : `${other} ${other === 1 ? 'operazione non riuscita' : 'operazioni non riuscite'}`);
     if (cancelled) parts.push(english ? 'Action cancelled' : 'Azione annullata');
     if (waiting) parts.push(english ? 'Awaiting approval' : 'In attesa di approvazione');
     if (running && !waiting) parts.push(english ? 'Action in progress' : 'Azione in corso');
     if (queued && !running && !waiting) parts.push(english ? 'Action queued' : 'Azione in attesa');
-    if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? 'action' : 'actions'} with receipts`
+    if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? 'action' : 'actions'}`
+        : `${recorded.size} ${recorded.size === 1 ? 'azione riuscita' : 'azioni riuscite'}`);
+    else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? 'action' : 'actions'} with receipts`
         : `${recorded.size} ${recorded.size === 1 ? 'azione con ricevuta' : 'azioni con ricevuta'}`);
     if (unreceipted) parts.push(english ? 'Activity without a receipt' : 'Attività senza ricevuta');
     const unavailable = !run && message.actions === undefined;
     if (!hasActivity) parts.push(unavailable ? (english ? 'Turn activity not loaded' : 'Attività del turno non caricata')
         : message.status === 'streaming' ? (english ? 'No tools executed yet' : 'Nessuno strumento eseguito finora')
             : (english ? 'No tools executed' : 'Nessuno strumento eseguito'));
-    return { text: parts.join(' · '), hasActivity,
-        state: uncertain ? 'uncertain' : turnFailed || turnInterrupted || denied || failed || rejected || cancelled || unreceipted ? 'warning' : waiting || queued || running ? 'pending'
+    return { text: parts.join(' · '), hasActivity, attempts, recovered,
+        tone: turnInterrupted || uncertain ? 'warning' : turnFailed ? 'danger' : turnCancelled ? 'warning'
+            : active || waiting || queued || running ? 'active' : warnings ? 'warning' : complete ? 'success' : undefined,
+        state: uncertain ? 'uncertain' : turnFailed || turnInterrupted || turnCancelled || warnings ? 'warning' : waiting || queued || running ? 'pending'
             : recorded.size || reconciled ? 'recorded' : unavailable ? 'unavailable' : 'empty' };
 }

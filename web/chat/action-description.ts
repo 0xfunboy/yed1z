@@ -20,7 +20,7 @@ export function describeAction(action: ChatMessageAction, live: boolean) {
 // Read the bounded, display-only selectors emitted by workspaceInvocation.
 // Consume whole JSON strings so punctuation inside a filename cannot create
 // another selector. Ignore incomplete values in truncated or historical calls.
-function selectors(call?: string) {
+export function selectors(call?: string) {
     const values = new Map<string, string | number>();
     const prefix = call?.match(/^[\w-]+\(/)?.[0];
     if (!call || !prefix || call.length > 1024) return values;

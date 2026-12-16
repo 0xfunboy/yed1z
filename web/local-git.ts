@@ -1,4 +1,4 @@
-import { collectRepositories } from './repository-pages.ts';
+import { RepositoryPages } from './repository-pages.ts';
 import type { DesktopRepositories, DesktopRepository } from '../src/workbench-types.ts';
 import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Language } from './language.ts';
@@ -7,11 +7,48 @@ import { prepareSelectLabel } from './ui/select.ts';
 import { workspaceHeading } from './ui/workspace-heading.ts';
 
 export type DesktopGitView = ReturnType<typeof desktopGitView>;
+type ChatBinding = {projectId:string; deviceRoot:string; directoryIdentity?:string};
+
+/** Keep only the selected directory in memory. A fresh chat gets its own
+ * controls and native authorization target, but can reuse the same index. */
+export class DesktopRepositoryCache {
+    private entry?: {target: DesktopTerminalTarget; directoryIdentity?:string; choiceId?:string; projectId?:string;
+        pages:RepositoryPages<DesktopRepositories>};
+
+    clear() { this.entry=undefined; }
+
+    scan(api: ClientApi, target: DesktopTerminalTarget, chat:ChatBinding|undefined, force:boolean, unavailable:string) {
+        const previous = this.entry;
+        // The native host stores no separate editorChatFolder for the
+        // device root itself (for example the user's home directory).
+        const sameFolder = previous && previous.target.userId===target.userId && previous.target.path===target.path &&
+            (target.choiceId ? previous.choiceId===target.choiceId :
+                chat && (!previous.projectId || previous.projectId===chat.projectId) &&
+                (chat.directoryIdentity ? chat.directoryIdentity===previous.directoryIdentity : target.path===chat.deviceRoot));
+        if (!force && sameFolder) {
+            previous.projectId ??= chat?.projectId;
+            return previous.pages;
+        }
+        const pages:RepositoryPages<DesktopRepositories> = new RepositoryPages(async cursor=>{
+            const page = await api.desktopRepositories?.(target,cursor);
+            if (!page || page.rootPath!==target.path) throw new Error(unavailable);
+            if (page.directoryIdentity && this.entry?.pages===pages) {
+                if (this.entry.directoryIdentity && this.entry.directoryIdentity!==page.directoryIdentity) throw new Error(unavailable);
+                this.entry.directoryIdentity=page.directoryIdentity;
+            }
+            return page;
+        },()=>this.entry?.pages===pages,unavailable);
+        this.entry={target,pages,projectId:chat?.projectId, directoryIdentity:chat?.directoryIdentity,
+            choiceId:target.choiceId ?? (sameFolder ? previous.choiceId : undefined)};
+        void pages.done.catch(()=>{ if (this.entry?.pages===pages) this.clear(); });
+        return pages;
+    }
+}
 
 /** A single scan and selection for the sidebar and the Git card, scoped to the current desktop folder or chat.
  * Selecting a repository for inspection never moves the conversation. */
 export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTerminalTarget,
-    language: Language, showDetails: () => void) {
+    language: Language, showDetails: () => void, cache: DesktopRepositoryCache, chat?: ChatBinding) {
     const t = (it: string, en: string) => language === 'en' ? en : it;
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) => {
         const node = doc.createElement(tag);
@@ -131,8 +168,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
     const empty = t('Nessun repository trovato nella cartella selezionata.','No repositories found in the selected folder.');
     const unavailable = t('Git locale non disponibile. Riseleziona la cartella su Questo PC.','Local Git unavailable. Select the folder again on this computer.');
     const partial = t('Alcune cartelle sono cambiate o non sono leggibili.','Some folders changed or could not be read.');
-    let active=true, updatedAt=0;
-    async function load() {
+    let active=true;
+    let scan:RepositoryPages<DesktopRepositories>;
+    async function load(force=true) {
         if (reload.disabled || !active) return;
         refresh.disabled = reload.disabled = true;
         feedback.textContent = '';
@@ -142,11 +180,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         details.replaceChildren(note(loading));
         try {
             let previousCount = 0;
-            await collectRepositories(async cursor=>{
-                const page = await api.desktopRepositories?.(target,cursor);
-                if (!page || page.rootPath !== target.path) throw new Error(unavailable);
-                return page;
-            },()=>active,snapshot=>{
+            scan=cache.scan(api,target,chat,force,unavailable);
+            scan.display(snapshot=>{
+                if (!active) return;
                 result = snapshot;
                 if (previousCount === result.entries.length && previousCount && result.nextCursor) return;
                 previousCount = result.entries.length;
@@ -155,21 +191,21 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
                     (selected && result.nextCursor ? undefined : result.entries[0]);
                 if (repo) select(repo);
                 else if (!result.nextCursor) details.replaceChildren(note(empty));
-            },unavailable);
-            updatedAt=Date.now();
+            });
+            await scan.done;
         } catch (error) {
             if (!active) return;
             const message = error instanceof Error ? error.message : unavailable;
-            tree.querySelectorAll('.wb-help').forEach(node=>node.remove());
-            tree.append(el('p','wb-error',message));
+            result=undefined;
+            tree.replaceChildren(el('p','wb-error',message));
             details.replaceChildren(note(message));
         } finally {refresh.disabled = reload.disabled = false;}
     }
     filter.addEventListener('input',list);
-    refresh.addEventListener('click',load);
-    reload.addEventListener('click',load);
-    const ready=load();
-    return {target,status,toolbar,tree,load,ready,
-        refreshIfStale(){ if (Date.now()-updatedAt>=60_000) void load(); },
+    refresh.addEventListener('click',()=>{ void load(); });
+    reload.addEventListener('click',()=>{ void load(); });
+    const ready=load(false);
+    return {target,status,toolbar,tree,ready,
+        get scan(){ return scan; },
         dispose(){ active=false; }};
 }
