@@ -27,7 +27,14 @@
       "qwen-image-edit-2511",
       "wan22-ti2v-5b"
     ],
-    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+    "deployment": {
+      "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+      "registryOnService": true,
+      "workerMatchesSourceBundle": true,
+      "workerNode": "EVO02",
+      "observedAt": "2026-12-16T09:42:30+00:00"
+    }
   },
   "turnFlow": {
     "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary workspace. Simulated native chat replies and media worker. PNG is the packaged logo. GLB is a QA triangle. Reload uses historical jobs and synthetic near-full/full input budget counters.",
@@ -202,7 +209,8 @@
       "same-model",
       "auto"
     ],
-    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux",
+    "installedVerified": true
   },
   "workbench": {
     "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
@@ -251,7 +259,8 @@
       "editor-test/electron.mts": "802dd2fbca7d5766c40c75959eb025c94bdc23fe3d302ebda3bb7368984233f5",
       "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
       "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
-    }
+    },
+    "verifiedAfterDeployment": true
   },
   "usagePanel": {
     "data": "Synthetic observations in isolated coordinator SQLite",
@@ -270,7 +279,8 @@
     ],
     "editor": "VS Code on Linux",
     "beforeAndAfterReload": true,
-    "liveInference": false
+    "liveInference": false,
+    "verifiedAfterDeployment": true
   },
   "sourceTests": {
     "tests": 1946,
@@ -544,7 +554,8 @@
         },
         "simulatedCalls": 21
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -1298,5 +1309,406 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "114313bbc19cf2c19af304bcf571dce4ce5f5f84",
+    "observedAt": "2026-12-16T09:42:30+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49765392646"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 153310420730,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "windows-editor",
+      "id": 153310421241,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 153310421325,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-16T09:35:18+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "publicHealthDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "apiHealthDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "inferenceHealthDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-16T09:42:30+00:00"
+  },
+  "localChatChecks": {
+    "scope": "Gufo with real local inference. Separate loopback coordinator from the qualified sources, temporary files, read-only tool access. Shared client in JSDOM with the native bridge simulated and in web mode. No customer chats or files in the probe.",
+    "probes": [
+      {
+        "layouts": [
+          {
+            "native": true,
+            "steps": 2,
+            "types": [
+              "progress-step progress-update",
+              "progress-step progress-update"
+            ],
+            "finalOnly": true
+          },
+          {
+            "native": false,
+            "steps": 2,
+            "types": [
+              "progress-step progress-update",
+              "progress-step progress-update"
+            ],
+            "finalOnly": true
+          }
+        ],
+        "status": "succeeded",
+        "model": "qwen38-uncensored-gufo",
+        "notes": 2,
+        "confirmed": 2,
+        "actions": 2,
+        "finalOnly": true,
+        "cleanHistory": true,
+        "reasoningEffort": "medium",
+        "metrics": [
+          {
+            "visibleChars": 38,
+            "allowance": 8192,
+            "finish": "tool_calls",
+            "usage": {
+              "inputTokens": 3190,
+              "outputTokens": 84,
+              "cachedInputTokens": 947
+            },
+            "tools": [
+              "read_file"
+            ]
+          },
+          {
+            "visibleChars": 74,
+            "allowance": 16384,
+            "finish": "tool_calls",
+            "usage": {
+              "inputTokens": 3739,
+              "outputTokens": 59,
+              "cachedInputTokens": 3185
+            },
+            "tools": [
+              "read_file"
+            ]
+          },
+          {
+            "visibleChars": 4,
+            "allowance": 16384,
+            "finish": "stop",
+            "usage": {
+              "inputTokens": 4288,
+              "outputTokens": 15,
+              "cachedInputTokens": 3185
+            },
+            "tools": []
+          }
+        ],
+        "scriptSha256": "de88292fe58288dadf094867086d41f0ceaeccf0cc772bfa00be3f7a10f16951"
+      },
+      {
+        "layouts": [
+          {
+            "native": true,
+            "steps": 2,
+            "types": [
+              "progress-step progress-explanation",
+              "progress-step progress-explanation"
+            ],
+            "finalOnly": true
+          },
+          {
+            "native": false,
+            "steps": 2,
+            "types": [
+              "progress-step progress-explanation",
+              "progress-step progress-explanation"
+            ],
+            "finalOnly": true
+          }
+        ],
+        "status": "succeeded",
+        "model": "qwen38-uncensored-gufo",
+        "notes": 0,
+        "confirmed": 2,
+        "actions": 2,
+        "finalOnly": true,
+        "cleanHistory": true,
+        "reasoningEffort": "medium",
+        "metrics": [
+          {
+            "visibleChars": 0,
+            "allowance": 8192,
+            "finish": "tool_calls",
+            "usage": {
+              "inputTokens": 3195,
+              "outputTokens": 44,
+              "cachedInputTokens": 2506
+            },
+            "tools": [
+              "read_file"
+            ]
+          },
+          {
+            "visibleChars": 0,
+            "allowance": 16384,
+            "finish": "tool_calls",
+            "usage": {
+              "inputTokens": 3738,
+              "outputTokens": 36,
+              "cachedInputTokens": 3190
+            },
+            "tools": [
+              "read_file"
+            ]
+          },
+          {
+            "visibleChars": 4,
+            "allowance": 16384,
+            "finish": "stop",
+            "usage": {
+              "inputTokens": 4284,
+              "outputTokens": 18,
+              "cachedInputTokens": 3190
+            },
+            "tools": []
+          }
+        ],
+        "scriptSha256": "7dd272f2c529b9f261027a997ff68b8474535590a07c48e1eb6acf6d6301b38e"
+      }
+    ]
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-16T09:35:19+00:00",
+    "vsixSha256": "bd4b204339797be470a83e7028d4045f5278a6b3dfc1d3ddf740a6feba239ddc",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/114313bbc19cf2c19af304bcf571dce4ce5f5f84/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "bd4b204339797be470a83e7028d4045f5278a6b3dfc1d3ddf740a6feba239ddc",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "serverSpinner": true,
+    "wideWidth": 847,
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 132,
+    "recordedCalls": 132,
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "dayScaleTimers": 2,
+    "deadlineDelaysMs": [
+      604800000,
+      604800000
+    ],
+    "resume": {
+      "boundary": 128,
+      "initialStatus": "interrupted",
+      "initialCode": "INFERENCE_INTERRUPTED",
+      "layout": {
+        "width": 298,
+        "height": 794,
+        "buttonsFit": true,
+        "separate": true,
+        "noOverflow": true
+      },
+      "liveStepsPreserved": true,
+      "checkpointInPrompt": true,
+      "draftPreserved": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "originalActionsIntact": true,
+      "newActions": 2,
+      "uniqueReceipts": 130,
+      "afterReload": true
+    },
+    "turnStatus": "succeeded",
+    "observations": [
+      {
+        "phase": "initial",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      }
+    ],
+    "uniqueReceipts": 130,
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

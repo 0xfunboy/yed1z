@@ -6,6 +6,12 @@ Il candidato `cd05d9b9bca4` dai sorgenti `347e5b71c055` ha superato 1946 test, 8
 
 Le note accompagnano le azioni nei passaggi. Aprendo una generazione si trovano anteprima, comandi e ricevuta. La conclusione resta separata e l’indicatore di contesto distingue il budget di ingresso dalla riserva per la risposta. Consulta la [guida alle chiamate e alla ripresa](docs/TOOL-CALLING.md).
 
+Il runtime `cd05d9b9bca4` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+In Chromium a 360 e 1366 pixel il collaudo ha verificato l’ordine dei passaggi, la risposta separata e la riapertura di immagini e mesh storiche. Le prove usano risposte native e un generatore simulati in un ambiente isolato. Il pacchetto installato è stato ricaricato in una finestra di prova di VS Code su Linux.
+
+In due prove separate Qwen 3.8 locale ha letto due file temporanei con e senza aggiornamenti del modello. In entrambe la chat ha mostrato una descrizione per ogni passaggio e conservato come risposta solo il numero richiesto. Il controllo della presentazione di questi due turni ha usato il client condiviso in JSDOM.
+
 **16 dicembre 2026 · Continuità dei lavori locali e strumenti per la chat**
 
 Il candidato `dc0eb57524bd` dai sorgenti `e074abd625a7` ha superato 1938 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-tool-continuity-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

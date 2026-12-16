@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-16T09:34:36.926Z",
+  "generatedAt": "2026-12-16T09:42:30+00:00",
   "revision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
   "qualificationRevision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
   "sourceRevision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-turn-flow-2026-12-16/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -131,10 +131,14 @@
   "artifactPublication": {
     "sourceCommit": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
     "status": "qualified",
-    "runtimeArtifactDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5"
+    "runtimeArtifactDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "commit": "114313bbc19cf2c19af304bcf571dce4ce5f5f84"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "pending-macos-at-publication",
+    "commit": "114313bbc19cf2c19af304bcf571dce4ce5f5f84",
+    "observedAt": "2026-12-16T09:42:30+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49765392646"
   },
   "qualificationScope": "chat-turn-flow",
   "historicalOperationalConfiguration": {
