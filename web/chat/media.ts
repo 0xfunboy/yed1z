@@ -38,6 +38,22 @@ export function mediaDetails(model: MediaModel, english: boolean, indicateBusy =
 
 export const activeMedia = (job: MediaJob) => job.status === 'running' || job.status === 'queued';
 
+/** The owner-scoped job list is the only source of preview and download URLs.
+ * Stable keys keep an open result mounted while the model continues working. */
+export interface StepMedia {
+  actionId?: string;
+  id: string;
+  name: string;
+  prompt: string;
+  key: string;
+  render(embedded?: boolean): HTMLElement;
+}
+
+export function mediaRevision(job: MediaJob, english: boolean, reuse: boolean, save: boolean) {
+  // A queue position or progress tick updates the mounted DOM in place.
+  return JSON.stringify([activeMedia(job) ? {...job,position:undefined,progress:job.progress!=null} : job,english,reuse,save]);
+}
+
 export function mediaState(job: MediaJob, english: boolean) {
   switch (job.status) {
     case 'queued': return (english ? 'Queued' : 'In coda') + (job.position == null ? '' : (english ? ' · position ' : ' · posizione ') + job.position);
@@ -67,6 +83,7 @@ export function updateMediaProgress(card: HTMLElement, job: MediaJob, english: b
  * No URL, filename or download instruction is read from model-generated text. */
 export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actions: {
   refresh(): void;
+  embedded?: boolean;
   reuse?(job: MediaJob): void;
   save?(path: string): Promise<void>;
 }) {
@@ -79,7 +96,8 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
   const title = el('div', 'media-heading');
   const status = el('span', 'media-state', mediaState(job,en));
   status.setAttribute('role','status');
-  title.append(el('strong','',job.model.name), status);
+  if (!actions.embedded) title.append(el('strong','',job.model.name));
+  title.append(status);
   const details = [types[job.type][Number(en)], 'Seed ' + job.seed];
   if (job.model.procedural) details.unshift(en ? 'Procedural CPU tool' : 'Strumento procedurale CPU');
   const metrics = job.metrics;
@@ -90,7 +108,12 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
   if (metrics?.clip_duration_s != null) details.push((en ? 'Clip length ' : 'Durata video ') + ui.formatNumber(metrics.clip_duration_s,2) + ' s');
   if (metrics?.duration_s != null) details.push((en ? 'Processing time ' : 'Elaborazione ') + ui.formatNumber(metrics.duration_s,1) + ' s');
   if (metrics?.peak_vram_mb != null) details.push((en ? 'Peak VRAM ' : 'Picco VRAM ') + ui.formatNumber(metrics.peak_vram_mb) + ' MiB');
-  card.append(title,el('div','fine-print',details.join(' · ')));
+  if (!actions.embedded) card.append(title);
+  const description = el('div','fine-print',details.join(' · '));
+  if (actions.embedded && activeMedia(job)) {
+    title.prepend(description);
+    card.append(title);
+  } else card.append(description);
   if (job.status === 'running' && job.progress != null) {
     const progress = el('progress');
     progress.max = 100;

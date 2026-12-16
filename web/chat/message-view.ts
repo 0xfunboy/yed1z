@@ -1,3 +1,5 @@
+import { legacyUpdates } from './legacy-updates.ts';
+import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
@@ -23,6 +25,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   artifacts: readonly Artifact[];
   run?: Run;
   evidence?: readonly Evidence[];
+  media?: readonly StepMedia[];
   reasoningStartedAt?: string;
   previousAttempt?: boolean;
   labels: Record<string, string>;
@@ -103,8 +106,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   // it once in the recovery panel and preserve any distinct partial answer.
   const repeatedError = failed && message.status === 'error' && ui.run?.errorCode !== 'WORKSPACE_ACTION_PARTIAL' &&
     message.text.trim() === ui.run?.error?.trim();
+  const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
+  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
+  const journal = assistant && !service && message.status === 'complete' && ui.localInference &&
+    !failed && ui.run?.mode !== 'mission' && !hadLegacyToolBlocks &&
+    (recorded?.length ?? 0) > 1 && recorded?.some(action=>action.kind !== 'status' && action.evidenceId)
+    ? legacyUpdates(message.text) : undefined;
   const answer = repeatedError ? '' : hadLegacyToolBlocks ? legacyToolAnswer.text
-    : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : message.text;
+    : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : journal?.answer ?? message.text;
   const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Sistema') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
@@ -166,8 +175,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const activityLabel = english ? 'Activity' : 'Attività';
   activity.setAttribute('aria-label', activityLabel);
   const observed = assistant && !service && ui.workspaceConversation ? operationSummary(message, ui.run, ui.evidence ?? [], english) : undefined;
-  const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
-  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
   const searching = ui.run?.phase === 'Ricerca sul web' || recorded?.some(action => action.title === 'web_search' && action.status === 'running');
   const commandRunning = ui.run?.phase === 'Lettura del terminale' || ui.run?.phase === 'Esecuzione comando';
   const pendingText = searching ? ui.t('Ricerca sul web…')
@@ -177,8 +184,17 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       (!ui.run || (!closedRunStatuses.has(ui.run.status) && ui.run.status !== 'interrupted'))) article.dataset.turnPending = '';
   const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
   const summary = revoked ? undefined : live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
+  const media = new Map<string, StepMedia>();
+  const unlinked: StepMedia[] = [];
+  if (assistant && !revoked && !ui.previousAttempt && ui.run?.mode !== 'mission' && ui.media?.length) {
+    const ids = new Set(recorded?.filter(item=>item.title === 'generate_asset').map(item=>item.id));
+    for (const result of ui.media) {
+      if (result.actionId && ids.has(result.actionId)) media.set(result.actionId,result);
+      else if (!result.actionId || !live) unlinked.push(result);
+    }
+  }
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    summary, actions: recorded, runId: message.runId, taskId: chatTask?.id,
+    summary, actions: recorded, media, runId: message.runId, taskId: chatTask?.id,
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
   }) : undefined;
@@ -193,7 +209,27 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (canCopy) addCodeCopy(body,ui);
-  if (progress) activity.append(progress);
+  if (progress) {
+    if (journal) {
+      const previous = ui.el('details','turn-trace legacy-updates');
+      previous.dataset.traceKey = 'legacy-updates';
+      previous.append(ui.el('summary','',english ? 'Earlier updates' : 'Aggiornamenti precedenti'),
+        ui.el('div','fine-print',english ? 'The original message grouped these notes without individual step references.'
+          : 'Il messaggio originale raccoglie queste note senza indicare il passaggio di ciascuna.'),
+        renderMarkdown(ui.document,journal.journal));
+      progress.append(previous);
+    }
+    activity.append(progress);
+  }
+  // A legacy receipt without a provable action still belongs to this turn.
+  // Never guess a step by matching the model, file name or list position.
+  if (unlinked.length) {
+    const panel = ui.el('details','turn-trace turn-media');
+    panel.dataset.traceKey = 'media';
+    panel.append(ui.el('summary','',(english ? 'Generated files' : 'File generati') + ' · ' + unlinked.length));
+    for (const item of unlinked) panel.append(item.render());
+    activity.append(panel);
+  }
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;

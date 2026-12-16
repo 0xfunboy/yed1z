@@ -12,7 +12,7 @@ import { availableWebSources, hasNativeWeb, singlePageSelector, observedWebCompl
 import { infrastructureReads } from '../execution/infrastructure-policy.ts';
 import { permitsWebResearch } from '../shared/web-research.ts';
 import { visibleAnswer, visibleAnswerStream } from './visible-answer.ts';
-import { chatPreview, nativeUpdates, progressAwareStream, publicUpdateGuidance } from './public-updates.ts';
+import { chatPreview, nativePreamble, nativeUpdates, publicUpdateGuidance } from './public-updates.ts';
 import { localToolReply } from './local-tool-reply.ts';
 import { prepareActionBatch, type ActionScope, type PreparedAction } from './action-kernel.ts';
 import { workspacePaths, assessWorkspaceDelivery, partialDeliveryMessage, unknownReceiptReferences, workspaceCompletion } from './action-completion.ts';
@@ -1208,10 +1208,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
                     startedHttp = true;
                     const bufferWebCompletion=needsWebPage();
-                    // A server chat offers read tools even for ordinary questions.
-                    // Preview plain native text only before any tool result or
-                    // required verification. Never store it as a task or answer.
-                    const previewMessage = serverReadTools && round === 0 && !workspaceTextTools &&
+                    // In any tool-enabled chat, a text delta can still be the
+                    // introduction to an action. Only preview ordinary first-round
+                    // text. Subsequent rounds require validation before publication.
+                    const toolStream = isChat && tools.length>0 && !workspaceTextTools;
+                    const previewMessage = (serverReadTools || toolStream) && round === 0 && !workspaceTextTools &&
                         !workspaceInspection && !lookup && !workspaceChangeRequired && !requestedCommand &&
                         !run.webQuery && !bufferWebCompletion && !checkMedia && !task.actions?.length && !task.evidenceIds.length &&
                         !mutatingToolCompleted && !successfulReads.length && !hostReadNames.size && !handoff
@@ -1224,10 +1225,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             ...(!offset && !discard ? {routeId:task.routeId, inference:task.inference, routingNotice:previewMessage.routingNotice} : {}),
                         },task.id);
                     });
-                    const deliver = (delta: string) => { if (closing || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
-                    const progress = isChat && !canInspect && !workspaceTextTools && tools.length ? progressAwareStream(deliver) : undefined;
-                    const wire = localToolProtocol(provider) ? localToolAnswerStream(progress?.write ?? deliver) : undefined;
-                    const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? progress?.write ?? deliver, reasoningActivity);
+                    const deliver = (delta: string) => { if (closing || toolStream || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
+                    const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
+                    const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? deliver, reasoningActivity);
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route),
                         ...(nativeReader && (pageChoices.length>0 || repairEmptyWebCall) && provider.kind==='openai-compatible' && {parallelToolCalls:false}) },
                         secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, onProgress, timeoutMs: idleMs,
@@ -1258,9 +1258,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : this.completion(request);
                     });
                     display.finish();
-                    preview?.stop(result.toolCalls.length > 0);
+                    preview?.stop(result.toolCalls.length > 0 || generationLimit(result.finishReason));
                     wire?.finish();
-                    progress?.finish(result.toolCalls.length > 0);
                     if (workspaceTextReview) {
                         for (const id of confirmReviewReads(this.store,run,task.id,packed.messages)) reviewerObservedReceipts.add(id);
                     }
@@ -1279,6 +1278,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (recoverLimit()) continue;
                     throw outputLimit();
                 }
+                const interrupted = !canInspect && !signal.aborted && preview?.interrupted();
+                if (interrupted) checkpointText(interrupted);
                 // Only an isolated, conclusively rejected proposal may be
                 // reformulated. No failed provider payload enters the history.
                 if (startedHttp && isChat && workspaceTextTools && provider.kind==='claude-cli' &&
@@ -1402,11 +1403,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             // Keep presentation separate from authorization, tool arguments and model history.
             // If the coordinator substitutes a lookup it receives a different call ID.
-            // Only a labelled, user-facing annotation on a native call is eligible.
-            // Untagged prose, private fields and provider metadata never become steps.
-            const labelled = isChat && !workspaceTextTools ? nativeUpdates(reply.text,reply.calls) : undefined;
+            // Native assistant prose previously concatenated into the answer
+            // belongs with its call. Preserve the adapter's own message history,
+            // excluding explicit presentation-only annotations as before.
+            const native = isChat && !workspaceTextTools;
+            const labelled = native ? nativeUpdates(reply.text,reply.calls) : undefined;
+            const notes = labelled ?? (native && !roundSummary ? nativePreamble(reply.text,reply.calls) : undefined)
+                ?? new Map<string,string>();
             if (labelled) reply.text = '';
-            const notes = labelled ?? new Map<string,string>();
             const annotation = 'publicUpdate' in reply ? publicActionUpdate(reply.publicUpdate) : undefined;
             if (annotation && reply.calls.length===1) notes.set(reply.calls[0].id,annotation);
             if (notes.size && successfulReads.length && !roundSummary) await assertReadsCurrent();
@@ -1547,7 +1551,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             reply.calls = preparedActions.map(action=>action.call);
             for (const call of reply.calls) attemptedToolCalls.add(call.id);
             messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });
-            if (!canInspect || !reply.calls.length) output += reply.text;
+            if (!isChat || !reply.calls.length) output += reply.text;
             if (!reply.calls.length) {
                 await assertReadsCurrent();
                 // Only revisit an unsupported claim or promise of delivery. Keep

@@ -1,5 +1,13 @@
 # Lavori lunghi, consultazioni e file generati
 
+## Seguire il lavoro
+
+Apri **Passaggi** per seguire le operazioni in ordine. Apri una generazione per vedere il risultato, scaricarlo o riusare il seed. **Chiamata e ricevuta** contiene il prompt e i dati tecnici. Puoi lasciare un passaggio aperto mentre il lavoro continua. Alla fine la scaletta si richiude e la risposta resta in primo piano.
+
+Per alcune vecchie chat locali, **Aggiornamenti precedenti** raccoglie le note registrate insieme alla risposta quando è possibile distinguere una conclusione esplicita. Se manca il riferimento a un singolo passaggio, le note restano raggruppate e i file del turno sono consultabili in **File generati**.
+
+L’indicatore **Input** si riferisce allo spazio a disposizione per l’ingresso dell’ultima chiamata dopo la riserva per l’uscita. Anche con il 100% il coordinatore può preparare un’altra chiamata riducendo il contesto.
+
 ## Riprendere un progetto
 
 Apri la stessa cartella, con lo stesso account, e scegli **Riprendi turno** nell’ultima risposta interrotta. Il coordinatore riusa il turno e le ricevute, ricontrolla la destinazione e applica i permessi correnti. Una scrittura o un comando con esito incerto richiedono ancora verifica. **Chiudi turno** lascia lo storico consultabile.

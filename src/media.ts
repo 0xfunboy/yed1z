@@ -55,6 +55,11 @@ function paramsFor(b:Record<string,unknown>,type:MediaType):MediaJob['params'] {
     return params;
 }
 
+// Only the coordinator can link a job to a tool action. This is also the
+// idempotency key used before actionId was included in the manifest.
+const chatJobId=(user:string,chat:string,run:string,action:string)=>
+    'media_'+hash(JSON.stringify([user,chat,run,action]));
+
 export class MediaService {
     private catalog:Catalog;
     private knowledge:Knowledge;
@@ -102,10 +107,24 @@ export class MediaService {
     }
     list(user:User,conversationId?:string):MediaJob[]{
         if(!this.allowed(user))return [];
-        if(conversationId)this.chat(user,conversationId);
-        return this.entries(user,conversationId).flatMap(e=>{
+        const chat=conversationId ? this.chat(user,conversationId) : undefined;
+        const jobs=this.entries(user,conversationId).flatMap(e=>{
             try{this.store.projectFor(user,e.projectId);return [e.job];}catch{return [];}
         });
+        // Older jobs can be restored exactly, even when a batch produced
+        // several images. Never infer the pairing from order or prompt text.
+        if (chat) {
+            const legacy=new Map(jobs.filter(j=>j.runId && !j.actionId).map(j=>[j.job_id,j]));
+            if (legacy.size) for (const message of chat.messages) {
+                if (message.role!=='assistant' || !message.runId) continue;
+                for (const action of message.actions ?? []) {
+                    if (action.title!=='generate_asset' || !action.id) continue;
+                    const job=legacy.get(chatJobId(user.id,chat.id,message.runId,action.id));
+                    if (job?.runId===message.runId) job.actionId=action.id;
+                }
+            }
+        }
+        return jobs;
     }
     latest(user:User,conversationId:string){
         try {
@@ -142,7 +161,7 @@ export class MediaService {
         this.shutdown.signal.throwIfAborted();
         const b=object(input);
         const c=this.chat(user,str(b.conversationId,'Conversazione'));
-        const key=run?'media_'+hash(JSON.stringify([user.id,c.id,run.runId,run.callId])):id('media');
+        const key=run?chatJobId(user.id,c.id,run.runId,run.callId):id('media');
         if(run && this.store.get<Entry>(kind,key))return this.get(user,key);
         const type=b.type as MediaType;
         const model=this.models(user).find(m=>(b.modelId===undefined || b.modelId===m.id)&&m.types.includes(type));
@@ -187,7 +206,7 @@ export class MediaService {
         assert(type==='rig.auto'?count===1&&files[0].file.mime==='model/gltf-binary':
             files.every(f=>f.file.mime.startsWith('image/')) && (type==='image.edit'?count>=1:type==='mesh.from_image'?count===1:type==='video.generate'?count<=1:count===0),
             400,'MEDIA_INPUT','I file forniti non sono compatibili con il lavoro.');
-        const job:MediaJob={job_id:key,conversationId:c.id,...(run && {runId:run.runId}),type,model,params,
+        const job:MediaJob={job_id:key,conversationId:c.id,...(run && {runId:run.runId,actionId:run.callId}),type,model,params,
             seed:integer(b.seed,randomInt(0x80000000),0,0x7fffffff),created_at:now(),status:'queued',progress:0,
             inputs:files.map(f=>f.file),outputs:[],
             metrics:{duration_s:null,...(type==='video.generate' && {clip_duration_s:null}),peak_vram_mb:null,triangles:null,bones:null,frames:null,fps:null},

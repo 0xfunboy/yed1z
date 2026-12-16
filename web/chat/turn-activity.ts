@@ -1,3 +1,4 @@
+import type { StepMedia } from './media.ts';
 import { actionPreview, terminalRow } from './action-preview.ts';
 import { actionExplanation, describeAction } from './action-description.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
@@ -19,6 +20,7 @@ interface Progress {
     taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
+    media?: ReadonlyMap<string,StepMedia>;
     liveStatus?: string;
     taskLabel?: string;
 }
@@ -85,6 +87,7 @@ function stepList(ui: Controls, progress: Progress) {
         if (start < text.length) standalone(ui,text.slice(start),content=>item('public',content));
         start = text.length;
     };
+    const attached = new Set<string>();
     for (const {action,ordinal} of calls) {
         if (ordinal > lastPosition) remaining();
         const offset = action.progressOffset;
@@ -105,7 +108,10 @@ function stepList(ui: Controls, progress: Progress) {
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
         const entry = ui.el('div','progress-record');
-        entry.append(actionPreview(ui,action,progress,ordinal,info));
+        const result = info.tool === 'generate_asset' && action.id && !attached.has(action.id)
+            ? progress.media?.get(action.id) : undefined;
+        if (result && action.id) attached.add(action.id);
+        entry.append(actionPreview(ui,action,progress,ordinal,info,result));
         group.append(entry);
     }
     remaining();
@@ -143,6 +149,9 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     heading.append(row);
     list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
     panel.append(heading,list);
+    if (progress.media?.size) panel.addEventListener('toggle',()=>{
+        if (!panel.open) for (const video of panel.querySelectorAll('video')) if (!video.paused) video.pause();
+    });
     if (actions) panel.classList.add('message-tool-activity');
     if (liveStatus) {
         panel.open = true;

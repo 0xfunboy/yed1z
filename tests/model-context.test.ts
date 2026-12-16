@@ -69,6 +69,26 @@ for (const native of [false,true]) test('model switch updates the next window an
   assert.match(meter.title,/32[.]768/);
 });
 
+for (const native of [false,true]) test('a nearly full input budget keeps the reply reserve distinct in ' + (native ? 'VS Code' : 'web'), async t => {
+  const api = chat(native);
+  api.state.models[0].contextWindow = 196608;
+  const report = api.state.runs[0].tasks[1].context!;
+  Object.assign(report, {contextWindow:196608,requestTokens:150700,requestBudgetTokens:150732,reservedOutputTokens:16384});
+  const {app,root,click,setLanguage,flush} = await setup(t,api);
+  if (native) { setLanguage('en'); await flush(); }
+  const meter = root.querySelector<HTMLButtonElement>('#composer-context')!;
+  assert.match(meter.textContent!,/196[.,]6k · Input >99%/);
+  assert.match(meter.getAttribute('aria-label')!,/Context|Contesto/);
+  assert.match(meter.title,native ? />99% of input budget.*150,700 \/ 150,732/ : />99% del budget di input.*150\.700 \/ 150\.732/);
+  click('#composer-context');
+  const history = root.querySelector('.chat-context-history')!.textContent!;
+  assert.match(history,native ? /16,384 tokens for the reply/ : /Per la risposta.*16\.384 token/);
+  root.querySelector('dialog')!.close();
+  report.requestTokens = report.requestBudgetTokens;
+  await app.refresh();
+  assert.match(meter.textContent!,/Input ≈100%/);
+});
+
 test('legacy prefix counts cannot masquerade as window usage on an unreported model',async t=>{
   const api=chat(false);
   delete api.state.models[0].contextWindow;

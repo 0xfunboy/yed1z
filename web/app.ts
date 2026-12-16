@@ -68,7 +68,7 @@ import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
-import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaTitle, updateMediaProgress } from './chat/media.ts';
+import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, mediaTitle, updateMediaProgress, type StepMedia } from './chat/media.ts';
 import type { MediaJob } from '../src/contracts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
 import { createTaskMailbox } from './agents/task-mailbox.ts';
@@ -3181,8 +3181,18 @@ export class ControlRoom {
     this.q('.conversation').setAttribute('aria-label', conversation ? this.t`Conversazione · ${shortConversationTitle(conversation.title)}` : this.t('Conversazione'));
     const reader = this.readingSharedChat;
     const mediaChat = this.data?.mediaModels && !reader && !this.choosingHome && this.canWrite ? conversation : undefined;
-    const mediaRevision = mediaChat && [mediaChat.messages.at(-1)?.id,...this.data!.mediaModels!.map(model => model.id)].join('/');
-    this.media.watch(mediaChat?.id,mediaChat?.historyRevision,mediaRevision,!!mediaChat && !!this.openChat);
+    const mediaWatchKey = mediaChat && [mediaChat.messages.at(-1)?.id,...this.data!.mediaModels!.map(model => model.id)].join('/');
+    this.media.watch(mediaChat?.id,mediaChat?.historyRevision,mediaWatchKey,!!mediaChat && !!this.openChat);
+    const results = new Map<string, StepMedia[]>();
+    const independent: StepMedia[] = [];
+    for (const job of this.media.jobs) {
+      if (!mediaChat || job.conversationId !== mediaChat.id) continue;
+      const result = this.mediaResult(job);
+      if (!job.runId) { independent.push(result); continue; }
+      const group = results.get(job.runId) ?? [];
+      group.push(result);
+      results.set(job.runId,group);
+    }
     const note = this.q('#shared-chat-note');
     note.hidden = !reader;
     note.replaceChildren();
@@ -3239,6 +3249,8 @@ export class ControlRoom {
         const turnReceipts = run && evidenceByRun.get(run.id);
         // The request only displays its own metrics and controls. Changes to
         // a tool receipt should never replace or disturb the request above it.
+        const media = message.role === 'assistant' && message.runId && lastTurnByRun.get(message.runId) === message.id
+          ? results.get(message.runId) : undefined;
         const activityKey = run && (message.role === 'assistant' || run.mode === 'mission') ? [
           run.operations?.map(op => [op.id, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
           run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
@@ -3261,7 +3273,7 @@ export class ControlRoom {
         const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
           workspace, workspaceLabel, resume, resume && run?.updatedAt, reader,
-          message.role === 'assistant' ? activityKey : undefined,
+          message.role === 'assistant' ? activityKey : undefined, media?.map(item=>item.key),
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.openChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
@@ -3270,7 +3282,7 @@ export class ControlRoom {
             && updateStreamingAnswer(rendered.element, message)) {
           rendered.text = message.text;
         } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
-          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume);
+          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume, media);
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
@@ -3293,14 +3305,21 @@ export class ControlRoom {
           next.push(previous.element);
         }
         if (message.role === 'assistant') next.push(rendered.element);
-        if (message.runId && lastTurnByRun.get(message.runId) === message.id) this.appendMediaJobs(next,message.runId);
       }
-      this.appendMediaJobs(next);
       const deliveries = !changed && messages.querySelector<HTMLElement>('.thread-deliveries');
       if (deliveries) next.push(deliveries);
 
     }
-    if (!conversation?.messages.length) this.appendMediaJobs(next);
+    // Only jobs created independently of any chat turn lack an action.
+    for (const item of independent) {
+      const id = 'media:' + item.id;
+      let rendered = this.renderedMessages.get(id);
+      if (rendered?.key !== item.key) {
+        rendered = {key:item.key,element:item.render()};
+        this.renderedMessages.set(id,rendered);
+      }
+      next.push(rendered.element);
+    }
     if (this.media.failed) {
       const notice = this.el('div','media-error',this.t('Stato delle generazioni non disponibile.'));
       notice.append(this.button(this.t('Riprova'),() => this.media.refresh(),{className:'text-button'}));
@@ -3316,32 +3335,38 @@ export class ControlRoom {
       cursor = child.nextElementSibling;
     }
     for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
+    if (this.media.jobs.some(activeMedia)) {
+      const current = new Map(this.media.jobs.map(job => [job.job_id,job]));
+      for (const card of messages.querySelectorAll<HTMLElement>('.media-job[data-job-id]')) {
+        const job = current.get(card.dataset.jobId!);
+        if (job && activeMedia(job)) updateMediaProgress(card,job,this.english);
+      }
+    }
     if (!reader && conversation?.messages.length) this.appendThreadDeliveries(messages, conversation, changed);
   }
 
-  private appendMediaJobs(next: HTMLElement[], runId?: string): void {
-    for (const job of this.media.jobs) {
-      if (job.runId !== runId || job.conversationId !== this.conversationId) continue;
-      const id = 'media:' + job.job_id;
-      const reuse = this.data?.mediaModels?.some(model => model.id === job.model.id);
-      const save = this.api.saveMedia && this.host?.trusted && !this.host.remoteName;
-      const active = activeMedia(job);
-      const key = JSON.stringify([active ? {...job,position:undefined,progress:job.progress!=null} : job,this.english,reuse,save]);
-      let rendered = this.renderedMessages.get(id);
-      if (rendered?.key !== key) {
-        const element = mediaCard(job,this.viewControls(),this.api,{
-          refresh:() => this.media.refresh(),
+  private mediaResult(job: MediaJob): StepMedia {
+    const reuse = !!this.data?.mediaModels?.some(model => model.id === job.model.id);
+    const save = !!(this.api.saveMedia && this.host?.trusted && !this.host.remoteName);
+    return {
+      id:job.job_id, actionId:job.actionId, name:job.model.name, prompt:job.params.prompt,
+      key:mediaRevision(job,this.english,reuse,save),
+      render:embedded => {
+        // The user may expand a step several progress ticks after it was added.
+        const current = this.media.jobs.find(item => item.job_id === job.job_id &&
+          item.conversationId === this.conversationId && item.runId === job.runId && item.actionId === job.actionId);
+        if (!current) return this.el('span','fine-print',this.t('File non più disponibile'));
+        const element = mediaCard(current,this.viewControls(),this.api,{
+          embedded,refresh:() => this.media.refresh(),
           reuse:reuse ? item => this.reuseMediaSeed(item) : undefined,
           save:save ? async path => {
             const folder = await this.api.saveMedia!(path);
             if (folder && element.isConnected) this.toast(this.t`File e manifest salvati in ${folder}.`);
           } : undefined,
         });
-        rendered = {key,element};
-        this.renderedMessages.set(id,rendered);
-      } else if (active) updateMediaProgress(rendered.element,job,this.english);
-      next.push(rendered.element);
-    }
+        return element;
+      },
+    };
   }
 
   private reuseMediaSeed(job: MediaJob): void {
@@ -3450,7 +3475,7 @@ export class ControlRoom {
       (!account.accessIssue || account.accessIssue.kind === 'authentication')) return account.id;
   }
 
-  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor'): HTMLElement {
+  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor', media?: StepMedia[]): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
@@ -3479,7 +3504,7 @@ export class ControlRoom {
       observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : undefined,
       workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
       localInference: inference?.origin === 'local', turnMetrics,
-      artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, previousAttempt, labels: this.labels,
+      artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, previousAttempt, media, labels: this.labels,
       copyText: this.copyChatText.bind(this),
       saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : undefined,
       readArtifact: id => this.api.request<Artifact & {content:string}>('GET','/api/artifacts/' + encodeURIComponent(id)),
@@ -5653,12 +5678,27 @@ export class ControlRoom {
     if (report?.requestBudgetTokens && report.requestTokens !== undefined &&
         (automatic || (route && task?.routeId === route.id && route.contextWindow === report.contextWindow))) {
       const ratio = report.requestTokens * 100 / report.requestBudgetTokens;
-      percent = ratio > 0 && ratio < 1 ? '<1%' : '≈' + this.formatNumber(ratio) + '%';
-      title.push((this.english ? 'Last input' : 'Ultimo input') + ' · ' + (this.inferenceModelLabel(this.route(task?.routeId)) ?? task?.routeId) + ' · ' + percent);
+      // The input budget excludes the reply reservation. Even a full
+      // allocation leaves space for the reply. Never round up to "full".
+      percent = ratio > 0 && ratio < 1 ? '<1%' : ratio > 99 && ratio < 100 ? '>99%' : '≈' + this.formatNumber(ratio) + '%';
+      title.push((this.english ? 'Last prompt' : 'Ultimo prompt') + ' · ' + (this.inferenceModelLabel(this.route(task?.routeId)) ?? task?.routeId),
+        percent + (this.english ? ' of input budget' : ' del budget di input'),
+        this.formatNumber(report.requestTokens) + ' / ' + this.formatNumber(report.requestBudgetTokens) + (this.english ? ' tokens' : ' token'));
     }
+    const context = this.english ? 'Context' : 'Contesto';
     const label = this.q('#context-meter-label');
-    label.textContent = this.english ? 'Context' : 'Contesto';
-    this.q('#context-meter-value').textContent = [value, percent].filter(Boolean).join(' · ');
+    const amount = this.q('#context-meter-value');
+    // Keep the compact layout's single hideable label. Place it next to
+    // the percentage when both the model window and last input are shown.
+    const caption = percent ? 'Input' : context;
+    if (label.textContent !== caption) label.textContent = caption;
+    if (percent) {
+      if (amount.textContent !== value + ' · Input ' + percent) amount.replaceChildren(value + ' · ', label, ' ' + percent);
+    } else {
+      if (label.parentElement !== meter) amount.before(label);
+      if (amount.textContent !== value) amount.textContent = value;
+    }
+    meter.setAttribute('aria-label', context + ' ' + value + (percent ? ' · Input ' + percent : ''));
     meter.title = title.join(' · ');
   }
   private composerContextDialog(): void {
@@ -5679,7 +5719,7 @@ export class ControlRoom {
       const capacity = this.el('div', 'chat-context-capacity');
       capacity.append(this.el('span', '', this.windowDescription(route)),
         this.el('strong', '', this.formatNumber(window) + (this.english ? ' tokens' : ' token')));
-      summary.append(capacity, this.el('span', 'fine-print', (this.english ? 'Estimated input before tools' : 'Input stimato prima degli strumenti') + ' · ' + this.formatNumber(budget)));
+      summary.append(capacity, this.el('span', 'fine-print', (this.english ? 'Estimated maximum input before tools' : 'Input massimo stimato prima degli strumenti') + ' · ' + this.formatNumber(budget)));
       if (!route.contextWindow) summary.append(this.el('span','fine-print',this.english ? 'The provider did not report a window.' : 'Il provider non ha dichiarato la finestra.'));
     } else if (automatic) summary.append(this.el('span', 'fine-print', this.english
       ? 'YED1Z selects the model and its context window when you send the message.'
@@ -5687,13 +5727,16 @@ export class ControlRoom {
     body.append(summary);
     if (task?.context) {
       const model = this.inferenceModelLabel(this.route(task.routeId)) ?? task.routeId;
-      const { requestTokens, requestBudgetTokens, estimatedTokens, budgetTokens, automaticCompaction, contextWindow } = task.context;
+      const { requestTokens, requestBudgetTokens, estimatedTokens, budgetTokens, reservedOutputTokens, automaticCompaction, contextWindow } = task.context;
       const full = requestTokens !== undefined && requestBudgetTokens !== undefined;
       const history = this.el('section', 'chat-context-history');
       const tokens = '≈' + this.formatNumber(full ? requestTokens : estimatedTokens) + ' / ' + this.formatNumber(full ? requestBudgetTokens : budgetTokens);
       history.append(this.el('span', 'fine-print', (this.english ? 'Last prompt' : 'Ultimo prompt') + ' · ' + model +
         (contextWindow ? ' · ' + this.formatNumber(contextWindow) + (this.english ? ' tokens' : ' token') : '')),
         this.el('strong', '', tokens + (full ? (this.english ? ' input tokens' : ' token di input') : (this.english ? ' prefix tokens' : ' token del prefisso'))));
+      if (full) history.append(this.el('span', 'fine-print', this.english
+        ? 'The percentage shows how much of the input budget the last prompt used. YED1Z reserved another ' + this.formatNumber(reservedOutputTokens) + ' tokens for the reply.'
+        : 'La percentuale indica la quota del budget di input usata dall’ultimo prompt. Per la risposta YED1Z ha riservato altri ' + this.formatNumber(reservedOutputTokens) + ' token.'));
       if (automaticCompaction) history.append(this.el('span', 'fine-print', (this.english ? 'Automatically compacted replies' : 'Risposte compattate in automatico') +
         ' · ' + this.formatNumber(automaticCompaction.replyCount) + ' (≈−' + this.formatNumber(automaticCompaction.estimatedTokensSaved) + (this.english ? ' tokens)' : ' token)')));
       const sources = this.el('details', 'context-manifest');

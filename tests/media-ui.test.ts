@@ -6,6 +6,7 @@ import { texturedMesh } from '../ops/media/glb.ts';
 import type { MediaJob, MediaModel } from '../src/contracts.ts';
 import { ApiError } from '../web/api.ts';
 import { meshGeometry } from '../web/chat/mesh-preview.ts';
+import { legacyUpdates } from '../web/chat/legacy-updates.ts';
 import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const model: MediaModel = {
@@ -93,7 +94,10 @@ test('jobs are attached once to their own turn, PNG preview and downloads use th
   await ui.flush();
   const card = ui.root.querySelector('.media-job')!;
   assert.equal(ui.root.querySelectorAll('.media-job').length,1);
-  assert.equal(card.previousElementSibling?.getAttribute('data-message-id'),'m2');
+  assert.equal(card.closest('[data-message-id]')?.getAttribute('data-message-id'),'m2');
+  const unlinked=card.closest('details.turn-media')!;
+  assert.equal(unlinked.hasAttribute('open'),false);
+  unlinked.setAttribute('open','');
   assert.match(card.textContent!,/Completato.*Seed 0/);
   assert.doesNotMatch(card.textContent!,/Private/);
   assert.equal(card.querySelector('img')?.src,'data:image/png;base64,'+base64);
@@ -236,4 +240,50 @@ test('video receipts distinguish playback length from generation time',async t=>
   const ui=await setup(t,api);
   await ui.flush();
   assert.match(ui.root.querySelector('.media-job')!.textContent!,/Durata video 2[,.]04 s.*Elaborazione 164 s/);
+});
+
+test('one ordered disclosure per generation, lazy previews and a separate historical conclusion',async t=>{
+  const api = new MediaApi();
+  const reply=api.state.conversations[0]!.messages[1]!;
+  const answer='Fatto. Progetto aggiornato.\n\n## Verifica\nTest completato.';
+  const original='Controllo il progetto.\n\nProgress: Creo la prima immagine.\n\nProgress: Creo la seconda.\n\n'+answer;
+  Object.assign(reply,{text:original,status:'complete',inference:{origin:'local',modelLabel:'Qwen',providerLabel:'Gufo'},
+    actions:['one','two'].map(id=>({id,title:'generate_asset',kind:'tool',status:'succeeded',evidenceId:'evt-'+id,
+      output:'ricevuta '+id, invocation:'generate_asset(...)'}))});
+  api.jobs=[{...job,actionId:'two',job_id:'media_'+'e'.repeat(32),seed:123,outputs:[]},{...job,actionId:'one'}];
+  const ui=await setup(t,api);
+  await ui.flush();
+  const article=ui.root.querySelector('[data-message-id="m2"]')!;
+  const steps=article.querySelector<HTMLDetailsElement>('details.model-progress')!;
+  const cards=[...steps.querySelectorAll<HTMLDetailsElement>('details.trace-tool')];
+  assert.equal(cards.length,2);
+  assert.equal(steps.open,false);
+  assert.equal(ui.root.querySelector('.media-job, .turn-media'),null);
+  assert.equal(api.calls.some(c=>c.path.includes('/preview/')),false);
+  assert.match(steps.querySelector('.legacy-updates')!.textContent!,/Creo la seconda/);
+  const body=article.querySelector(':scope > .message-body')!;
+  assert.match(body.textContent!,/Fatto.*Verifica/s);
+  assert.doesNotMatch(body.textContent!,/Progress:|Controllo il progetto/);
+  assert.equal(reply.text,original);
+  steps.open=true;
+  for (const card of cards) {
+    card.open=true;
+    card.dispatchEvent(new ui.dom.window.Event('toggle'));
+    await ui.flush();
+  }
+  assert.equal(cards[0]!.querySelector('img')?.src,'data:image/png;base64,'+base64);
+  assert.match(cards[0]!.querySelector('.trace-media-receipt')!.textContent!,/Crea una immagine.*ricevuta one/s);
+  assert.match(cards[1]!.querySelector('.media-job')!.textContent!,/Seed 123/);
+  assert.equal(cards[1]!.querySelector('img'),null);
+  assert.equal(ui.root.querySelectorAll('.media-job').length,2);
+});
+
+test('legacy update grouping leaves ambiguous answers, examples and ordinary reports intact',()=>{
+  const notes='Progress: Uno\n\nProgress: Due\n\n';
+  const end='Fatto.\n\n## Esito\nRisultato';
+  for (const text of ['Progress: Uno\n\n'+end,notes+'Risultato',notes+end+'\n\n'+end,
+    '## Diario\n'+notes+end,'```\n'+notes+'```\n\n'+end,notes+end+'\nProgress: esempio']) {
+    assert.equal(legacyUpdates(text),undefined);
+  }
+  assert.equal(legacyUpdates((notes+end).replaceAll('\n','\r\n'))?.answer.replaceAll('\r',''),end);
 });

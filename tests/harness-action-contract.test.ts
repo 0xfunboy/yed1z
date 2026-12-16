@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
-import type { Approval, Conversation, Evidence, ModelRoute, Run } from '../src/contracts.ts';
+import type { Approval, Conversation, Evidence, ModelRoute, Project, Run } from '../src/contracts.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { historicalWorkspaceInvocation, workspaceToolExcerpt } from '../src/shared/turn-trace.ts';
 import { proposedCommand } from '../src/orchestration/workspace-tool-trace.ts';
-import { chatPreview, nativeUpdates, progressAwareStream } from '../src/orchestration/public-updates.ts';
+import { chatPreview, nativePreamble, nativeUpdates } from '../src/orchestration/public-updates.ts';
 
 test('live previews hide split progress notes and tool syntax, and discard pending text on withdrawal', async () => {
     const frames: unknown[]=[];
@@ -239,6 +239,77 @@ test('native tool progress stays with the first observed call, distinct from pri
     assert.doesNotMatch(JSON.stringify(message),/PRIVATE|UNLABELLED/);
 });
 
+for (const home of [false,true]) test('native tool rounds stay in the steps during streaming and after reload · '+(home?'server home':'workspace actions'),async t=>{
+    const frames:Record<string,unknown>[]=[];
+    const note='Controllo il progetto in `ArtLocal/`.';
+    const introduction='Ora preparo la scena.';
+    const labels=['Verifico `game.txt`.','Controllo le cartelle.'];
+    const final='Verifica completata.\n\nProgress: esempio letterale nella risposta.';
+    const f=await fixture(t,async request=>{
+        const count=request.messages.filter(m=>m.role==='tool').length;
+        if(!count){
+            request.onText(note);
+            request.onToolDelta?.({index:0,id:'one',function:{name:'list_files'}});
+            return response('<think>PRIVATE</think>'+note+'\n\n',[{id:'one',name:'list_files',arguments:'{}'}]);
+        }
+        if(count===1){
+            request.onReasoning?.('PRIVATE');
+            request.onText(introduction+'\nPro');
+            request.onText('gress: '+labels[0]+'\nProgress: '+labels[1]);
+            return response(introduction+'\nProgress: '+labels[0]+'\nProgress: '+labels[1],[
+                {id:'two',name:'read_file',arguments:'{"path":"game.txt"}'},
+                {id:'three',name:'list_files',arguments:'{}'},
+            ]);
+        }
+        request.onText(final);
+        return response(final);
+    });
+    if(!home){
+        // A linked folder, like an editor chat, offers workspace actions
+        // without enabling server-wide inspection for every question.
+        const project=f.app.store.require<Project>('project',f.conversation.projectId);
+        f.app.store.put('project',{...project,serverConversationHome:undefined});
+    }
+    await writeFile(path.join(f.workspace,'game.txt'),'Game');
+    f.app.store.events.on('event',event=>{if(event.type==='message.delta')frames.push(event.data);});
+    const run=await f.done(await f.send('Come procede il lavoro?'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.spec?.workspaceActions,true);
+    assert.equal(run.spec?.workspaceInspection,undefined);
+    assert.equal(run.tasks[0].output,final);
+    const saved=(await f.api('/api/conversations/'+f.conversation.id+'/window')).data.messages.at(-1);
+    assert.equal(saved.text,final);
+    assert.deepEqual(saved.actions.map((a:{publicUpdate?:string})=>a.publicUpdate),
+        ['Controllo il progetto in ArtLocal/.',introduction+'\nVerifico game.txt.',labels[1]]);
+    assert.deepEqual(frames.filter(frame=>!frame.preview && !frame.discardPreview).map(frame=>frame.delta),[final]);
+    assert.equal(frames.at(-1)?.committed,true);
+    assert.doesNotMatch(JSON.stringify(frames),/PRIVATE|Ora preparo la scena/u);
+    assert.doesNotMatch(JSON.stringify(saved),/PRIVATE/u);
+});
+
+test('a stream interruption after a native read keeps its note and never checkpoints an unfinished tool preamble',async t=>{
+    const note='Controllo la funzione `_begin_turn()`.';
+    const f=await fixture(t,async request=>{
+        if(!request.messages.some(m=>m.role==='tool')){
+            request.onText(note);
+            return response(note,[{id:'one',name:'list_files',arguments:'{}'}]);
+        }
+        assert.ok(request.messages.some(m=>m.role==='assistant' && m.content===note));
+        request.onText('Apro il file.');
+        request.onToolDelta?.({index:0,id:'two',function:{name:'read_file'}});
+        throw new Error('Stream closed');
+    });
+    const project=f.app.store.require<Project>('project',f.conversation.projectId);
+    f.app.store.put('project',{...project,serverConversationHome:undefined});
+    const run=await f.done(await f.send('Come procede il lavoro?'));
+    assert.notEqual(run.status,'succeeded');
+    assert.match(run.error ?? '',/Stream closed/u);
+    assert.equal(run.tasks[0].output ?? '','');
+    const saved=(await f.api('/api/conversations/'+f.conversation.id+'/window')).data.messages.at(-1);
+    assert.deepEqual(saved.actions.map((a:{publicUpdate?:string})=>a.publicUpdate),['Controllo la funzione _begin_turn().']);
+    assert.doesNotMatch(saved.text,/Controllo la funzione|Apro il file/u);
+});
+
 test('a native batch saves a separate public update per action and keeps all updates out of the next prompt',async t=>{
     const notes=[
         'Cerco le regole del progetto nella guida. Verifico se indica come avviare i test.',
@@ -275,22 +346,36 @@ test('public notes never drift across ambiguous, duplicated, sensitive or substi
     assert.equal(nativeUpdates('Unlabelled',calls),undefined);
 });
 
-test('split public progress prefixes stay out of the streamed answer only on tool rounds',()=>{
+test('split public progress prefixes stay out of speculative previews and interrupted answers',()=>{
     for (const prefix of ['Progress: ','Aggiornamento: ']) {
-        const line='  '+prefix+'Read the tests.';
-        for(const hasCalls of [true,false]){
-            const chunks:string[]=[];
-            const stream=progressAwareStream(chunk=>chunks.push(chunk));
-            for(const char of line)stream.write(char);
-            assert.deepEqual(chunks,[]);
-            stream.finish(hasCalls);
-            assert.equal(chunks.join(''),hasCalls ? '' : line);
-        }
+        const frames:string[]=[];
+        const preview=chatPreview((chunk,_offset,discard)=>discard ? frames.splice(0) : frames.push(chunk));
+        for(const char of 'Guardo il progetto.\n'+prefix+'Read the tests.')preview.write(char);
+        assert.equal(preview.interrupted(),'');
+        assert.deepEqual(frames,[]);
     }
     const chunks:string[]=[];
-    const stream=progressAwareStream(chunk=>chunks.push(chunk));
-    stream.write('Pro');stream.write('getto pronto.');
-    assert.equal(chunks.join(''),'Progetto pronto.');
+    const preview=chatPreview(chunk=>chunks.push(chunk));
+    preview.write('Pro');preview.write('getto pronto.');
+    assert.equal(preview.interrupted(),'Progetto pronto.');
+    preview.stop(true);
+    assert.equal(preview.interrupted(),'');
+    for (const suffix of ['<tool_call>', '<tool_call>{}</tool_call>']) {
+        const proposal=chatPreview(()=>{});
+        proposal.write('Leggo il file.\n'+suffix);
+        assert.equal(proposal.interrupted(),'');
+        proposal.stop(true);
+    }
+});
+
+test('native assistant introductions never shift ambiguous notes or expose restricted fields',()=>{
+    const calls=['one','two'].map(id=>({id,name:'list_files',arguments:'{}'}));
+    for (const line of ['Bearer PRIVATE','<think>PRIVATE</think>','{"tool":"PRIVATE"}','secret=PRIVATE','x'.repeat(2049),
+        'API `token`=`PRIVATE`', 'Bearer `PRIVATE`', '~~~js\nPRIVATE\n~~~', '```PRIVATE```', '`run something`'])
+        assert.equal(nativePreamble(line,calls),undefined);
+    assert.equal(nativePreamble('Controllo.',[calls[0],calls[0]]),undefined);
+    assert.equal(nativePreamble('Controllo.\nProgress: A.\nProgress: B.\nProgress: C.',calls)?.size,0);
+    assert.deepEqual([...nativePreamble('Controllo.',calls)!],[['one','Controllo.']]);
 });
 
 test('chat records ordered, bounded display receipts without copying envelopes, hidden paths or credentials', async t => {

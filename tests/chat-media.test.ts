@@ -95,6 +95,13 @@ test('HTTP chat keeps the language model and dispatches duplicate native generat
     const chat=f.app.store.require<Conversation>('conversation',f.chat.id);
     assert.equal(chat.routeId,f.route.id);
     assert.equal(chat.messages.at(-1)?.text,'Acquerello pronto.');
+    assert.equal(job.actionId,actions[0].id);
+    // Previous releases stored the deterministic key but no action ID.
+    const entry=f.app.store.require<{id:string;job:typeof job}>('media-job',job.job_id);
+    delete entry.job.actionId;
+    f.app.store.put('media-job',entry);
+    assert.equal(f.app.media!.list(f.owner.user,f.chat.id)[0].actionId,actions[0].id);
+    assert.equal(f.app.media!.get(f.owner.user,job.job_id).actionId,undefined);
 });
 
 test('a text claim about a generated image gets one reminder to obtain the real receipt',async t=>{

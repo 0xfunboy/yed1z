@@ -1,3 +1,4 @@
+import type { StepMedia } from './media.ts';
 import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
@@ -188,7 +189,7 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
 /** Never synthesize a shell command from a tool name. On older turns the
  * actual command may only be available in the selected execution receipt. */
 export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number,
-    info = describeAction(action, !!scope.liveStatus)): HTMLDetailsElement {
+    info = describeAction(action, !!scope.liveStatus), media?: StepMedia): HTMLDetailsElement {
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
     const card = ui.el('details','trace-tool');
@@ -199,9 +200,10 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     const preview = ui.el('code','trace-tool-preview');
     preview.dir = 'ltr';
     const caption = ui.el('strong','trace-tool-title',title);
+    const label = media ? title + ' · ' + media.name : title;
     const proposed = en ? 'Proposed command' : 'Comando proposto';
     const setPreview = (value: string, proposal = false) => {
-        caption.textContent = proposal ? proposed : title;
+        caption.textContent = proposal ? proposed : label;
         preview.title = preview.textContent = displayText(value);
     };
     setPreview(listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
@@ -211,7 +213,14 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     const mount = () => {
         if (card.childElementCount > 1) return;
         const body = ui.el('div','trace-tool-body');
-        card.append(body);
+        if (media) {
+            // Keep the preview independent of pagination of the raw output.
+            // A transfer is started only when its own action is expanded.
+            card.append(media.render(true));
+            const receipt = ui.el('details','trace-media-receipt');
+            receipt.append(ui.el('summary','',en ? 'Call and receipt' : 'Chiamata e ricevuta'),body);
+            card.append(receipt);
+        } else card.append(body);
         const outcome = actionOutcome(action,!!scope.liveStatus,en,info);
         const render = (terminal?: TerminalReceipt, output?: string, historical?: string, source = '') => {
             body.replaceChildren();
@@ -239,6 +248,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                 setPreview(call || action.title);
                 field(ui,body,label,call || action.title,false);
             }
+            if (media?.prompt) field(ui,body,'Prompt',media.prompt,false);
             if (output !== undefined) result(ui,body,output,waiting);
             else if (action.detail && action.detail !== action.title) {
                 field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
@@ -291,7 +301,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                     toggle.textContent = expand ? less : more;
                     toggle.setAttribute('aria-expanded',String(expand));
                 });
-                card.append(toggle);
+                body.after(toggle);
             } catch {
                 if (existing === undefined) {
                     const retry = ui.button(en ? 'Receipt unavailable · Retry' : 'Ricevuta non disponibile · Riprova',()=>{
@@ -309,7 +319,10 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action]),mount});
-    card.addEventListener('toggle',()=>{ if (card.open) mount(); });
+    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
+    card.addEventListener('toggle',()=>{
+        if (card.open) mount();
+        else if (media) for (const video of card.querySelectorAll('video')) if (!video.paused) video.pause();
+    });
     return card;
 }

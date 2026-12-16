@@ -67,16 +67,20 @@ export function visibleToolText(text: string) {
 }
 
 export const publicUpdateLimit = 2048;
-/** Only the explicit public field of a tool proposal is eligible. Ignore
- * malformed descriptions without requesting or repeating the operation. */
+/** Validate public assistant notes without requesting or repeating an
+ * operation. Private reasoning and provider metadata are never inputs. */
 export function publicActionUpdate(value: unknown): string | undefined {
     if (typeof value !== 'string' || value.length > publicUpdateLimit) return;
-    const text = value.replace(/\r\n/g, '\n').trim();
+    // Keep simple inline names, paths, flags and empty function signatures
+    // as plain text. Reject other code spans and fenced blocks. Run the same
+    // checks after normalization, including credentials split by backticks.
+    const text = value.replace(/\r\n/g, '\n').trim()
+        .replace(/\x60([\p{L}\p{N}_-][\p{L}\p{N}_./-]{0,255}(?:\(\))?)\x60/gu, '$1');
     // Validate the entire note before splitting it for display. A credential
     // may span two lines. No HTML, commands or markdown are interpreted here.
     if (!text || visibleToolText(text) !== text || /https?:\/\/|\[redacted\]/iu.test(text)) return;
     const lines = text.split(/\n+/u).map(line => line.trim()).filter(Boolean);
-    if (lines.length > 8 || lines.some(line => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s/u.test(line))) return;
+    if (lines.length > 8 || lines.some(line => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s|^~~~/u.test(line))) return;
     return lines.join('\n');
 }
 

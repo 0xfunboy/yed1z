@@ -10,6 +10,8 @@ export interface MediaJob {
     job_id:string;
     conversationId:string;
     runId?:string;
+    /** Coordinator-issued generate_asset identity within this turn. */
+    actionId?:string;
     type:MediaType;
     model:MediaModel;
     seed:number;

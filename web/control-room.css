@@ -1416,6 +1416,22 @@ fieldset.choice-panel {
 .media-job[data-status="succeeded"] .media-state { color: var(--lime); }
 .media-job[data-status="failed"] .media-state, .media-error { color: var(--red); }
 .media-error { font-size: 13px; overflow-wrap: anywhere; }
+.model-progress > .legacy-updates {
+  padding: 8px var(--message-section-gutter); border-block-start: 1px solid var(--line); margin: 0;
+  overflow-wrap: anywhere;
+}
+.legacy-updates > summary { font-size: 12px; }
+.legacy-updates > .fine-print { margin-block: 8px; }
+.trace-tool > .media-job {
+  inline-size: auto; margin: 0; padding: 10px; border: 0; background: var(--panel);
+}
+.trace-tool .media-job .fine-print { padding: 0; }
+.trace-media-receipt { min-width: 0; border-top: 1px solid var(--line); }
+.trace-media-receipt > summary {
+  padding: 7px 10px; color: var(--muted); font-size: 12px;
+}
+.trace-media-receipt > summary:hover { background: var(--hover); color: var(--text); }
+.trace-media-receipt[open] > summary { border-bottom: 1px solid var(--line); }
 .media-job progress { accent-color: var(--accent); inline-size: 100%; block-size: 7px; }
 .media-job .message-image-gallery { padding: 0; gap: var(--room-gap); }
 .media-job .message-image-preview { border-color: var(--room-divider); }
