@@ -6173,9 +6173,36 @@ async function desktopFiles(root, action, relativePath2, cursor) {
 
 // vscode/src/chat-file.ts
 var import_node_crypto16 = require("node:crypto");
+var import_node_buffer = require("node:buffer");
 var import_promises26 = require("node:fs/promises");
 var import_node_path24 = __toESM(require("node:path"), 1);
 var vscode7 = __toESM(require("vscode"), 1);
+
+// src/shared/chat-destination.ts
+var binaryFile = /\.(?:exe|msi|dll|so|dylib|bin|pck|zip|7z|gz|bz2|xz|tar|rar|dmg|apk|pkg|vsix|wasm|pdf|docx?|pptx?|xlsx?|glb|fbx|blend|mp[34]|mov|webm|wav|ogg|flac|mkv|avi|ttf|woff2?)$/i;
+
+// vscode/src/chat-file.ts
+var failures = {
+  chat_file_access: "La cartella o il file non sono accessibili in questa chat.",
+  chat_file_missing: "Il file o la cartella non si trovano nel percorso indicato.",
+  chat_file_preview: "Anteprima non disponibile per questo file.",
+  chat_file: "Non \xE8 stato possibile aprire il file. Riprova."
+};
+var FileProblem = class extends Error {
+  constructor(code) {
+    super(failures[code]);
+    this.code = code;
+  }
+  code;
+};
+function chatFileFailure(error) {
+  const denied2 = !vscode7.workspace.isTrusted || ["EACCES", "EPERM"].includes(error?.code ?? "");
+  const code = denied2 ? "chat_file_access" : error instanceof FileProblem ? error.code : "chat_file";
+  return { code, error: failures[code] };
+}
+function validDestination(value2) {
+  return value2.length <= 4096 && value2.split("/").every((part) => /^(?:build|dist)$/i.test(part) || portablePath(part));
+}
 var validId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
 function position(value2) {
   if (value2 === void 0) return;
@@ -6192,33 +6219,66 @@ async function serverFile(client, data, project, chat, target2, relativePath2) {
   const proof = scope ?? project.serverDirectory;
   const root = proof?.path ?? execution?.directory;
   if (!project.targetId || chat.editorChatFolder || root !== target2.path || !import_node_path24.default.posix.isAbsolute(root) || scope && (scope.targetId !== project.targetId || scope.projectWorkspace !== (project.workspace ?? ".") || project.serverDirectory && scope.machineIdentity !== project.serverDirectory.machineIdentity) || [scope?.serverId, chat.serverId, project.serverId].some((id) => id !== void 0 && id !== target2.serverId) || server?.id !== target2.serverId || server && (!server.canBrowse || server.targetId !== project.targetId || !["configured", "verified"].includes(server.state) || proof && server.observation && (proof.machineIdentity !== server.observation.machineIdentity || proof.path === server.observation.path && proof.directoryIdentity !== server.observation.directoryIdentity)))
-    throw new Error("La destinazione della conversazione \xE8 cambiata.");
+    throw new FileProblem("chat_file_access");
+  if (!portablePath(relativePath2) || binaryFile.test(relativePath2)) throw new FileProblem("chat_file_preview");
   const absolute = import_node_path24.default.posix.join(root, relativePath2);
   const url = server ? "/api/workbench/servers/" + encodeURIComponent(server.id) + "/file?path=" + encodeURIComponent(absolute) : "/api/projects/" + project.id + "/file?path=" + encodeURIComponent(relativePath2);
   const response = await client.request("GET", url, void 0, AbortSignal.timeout(35e3));
   const file = await boundedJson(response);
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new FileProblem("chat_file_access");
+    if (response.status === 404 && ["PATH_NOT_FOUND", "FILE_NOT_FOUND", "ENOENT", "ENOTDIR"].includes(file?.code ?? ""))
+      throw new FileProblem("chat_file_missing");
+    if ([413, 415, 500, 502].includes(response.status)) throw new FileProblem("chat_file_preview");
+    throw new FileProblem("chat_file");
+  }
   const image = explorerImageMime(relativePath2);
-  if (!response.ok || file?.path !== absolute || typeof file.content !== "string" || file.mediaMime !== void 0 || (image ? file.imageMime !== image || !file.bytes || explorerImageBytes(file.content, image) !== file.bytes : file.imageMime !== void 0 || file.content.includes("\0") || file.bytes > MAX_FILE_BYTES || Buffer.byteLength(file.content) !== file.bytes) || sha256(image ? Buffer.from(file.content, "base64") : file.content) !== file.sha256)
+  if (file?.path !== absolute || typeof file.content !== "string" || file.mediaMime !== void 0 || (image ? file.imageMime !== image || !file.bytes || explorerImageBytes(file.content, image) !== file.bytes : file.imageMime !== void 0 || file.content.includes("\0") || file.bytes > MAX_FILE_BYTES || Buffer.byteLength(file.content) !== file.bytes) || sha256(image ? Buffer.from(file.content, "base64") : file.content) !== file.sha256)
     throw new Error("File non disponibile.");
   const identity = proof?.machineIdentity ?? server?.observation?.machineIdentity ?? (server?.kind === "local" ? data.coordinatorMachineIdentity : void 0);
   const folder = editorFolderForFile(absolute);
   const mounted = folder && identity && identity === await editorMachineIdentity().catch(() => void 0) ? folder : void 0;
   return { file, mounted, directoryIdentity: proof?.directoryIdentity };
 }
-async function nativeUri(root, relativePath2, identity, server) {
-  if (!runsOnEditorHost() || root !== await (0, import_promises26.realpath)(root) || root === import_node_path24.default.parse(root).root || identity && directoryIdentity(await (0, import_promises26.lstat)(root)) !== identity) throw new Error("Cartella non disponibile.");
-  const workspace8 = new Workspace(root, AbortSignal.timeout(15e3));
-  let digest3;
-  if (explorerImageMime(relativePath2)) {
-    const image = workspaceImage(relativePath2, await workspace8.readOutput(relativePath2));
-    if (!image.imageMime) throw new Error("Immagine non disponibile.");
-    digest3 = image.sha256;
-  } else digest3 = sha256(await workspace8.read(relativePath2));
-  const file = await workspace8.resolve(relativePath2);
-  if (file !== import_node_path24.default.resolve(root, relativePath2) || file !== await (0, import_promises26.realpath)(file) || identity && identity !== directoryIdentity(await (0, import_promises26.lstat)(root)) || server && (digest3 !== server.digest || editorFolderForFile(file)?.toString() !== server.mounted.toString()))
-    throw new Error("Il file \xE8 cambiato.");
+async function nativeEntry(root, relativePath2) {
+  let file = root;
+  const parts = relativePath2.split("/");
+  for (const [index, part] of parts.entries()) {
+    file = import_node_path24.default.join(file, part);
+    const info = await (0, import_promises26.lstat)(file).catch((error) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new FileProblem("chat_file_missing");
+      throw new FileProblem("chat_file_access");
+    });
+    if (info.isSymbolicLink() || !info.isDirectory() && (!info.isFile() || info.nlink !== 1))
+      throw new FileProblem("chat_file_access");
+    if (index + 1 < parts.length && !info.isDirectory()) throw new FileProblem("chat_file_missing");
+    if (index + 1 === parts.length) {
+      const canonical2 = await (0, import_promises26.realpath)(file);
+      if (import_node_path24.default.relative(file, canonical2) !== "") throw new FileProblem("chat_file_access");
+      return { file: canonical2, info };
+    }
+  }
+  throw new FileProblem("chat_file_access");
+}
+async function nativeDestination(root, relativePath2, identity, server) {
+  if (!runsOnEditorHost() || root !== await (0, import_promises26.realpath)(root) || root === import_node_path24.default.parse(root).root || identity && directoryIdentity(await (0, import_promises26.lstat)(root)) !== identity) throw new FileProblem("chat_file_access");
+  const { file, info } = await nativeEntry(root, relativePath2);
+  const image = explorerImageMime(relativePath2);
+  let reveal = info.isDirectory() || !portablePath(relativePath2) || binaryFile.test(file) || info.size > (image ? MAX_PREVIEW_BYTES : MAX_FILE_BYTES);
+  if (!reveal) {
+    const workspace8 = new Workspace(root, AbortSignal.timeout(15e3));
+    const bytes = await workspace8.readOutput(relativePath2);
+    if (bytes.length !== info.size || server && sha256(bytes) !== server.digest)
+      throw new FileProblem("chat_file_access");
+    reveal = image ? explorerImageBytes(bytes.toString("base64"), image) !== bytes.length : bytes.includes(0) || !(0, import_node_buffer.isUtf8)(bytes);
+  }
+  if (server && reveal) throw new FileProblem("chat_file_preview");
+  const after = await nativeEntry(root, relativePath2);
+  if (file !== after.file || info.dev !== after.info.dev || info.ino !== after.info.ino || info.ctimeMs !== after.info.ctimeMs || identity && identity !== directoryIdentity(await (0, import_promises26.lstat)(root)) || server && editorFolderForFile(file)?.toString() !== server.mounted.toString())
+    throw new FileProblem("chat_file_access");
   const remote = server?.mounted ?? currentEditorFolder()?.uri;
-  return remote?.scheme === "vscode-remote" ? remote.with({ path: file, query: "", fragment: "" }) : vscode7.Uri.file(file);
+  const uri = remote?.scheme === "vscode-remote" ? remote.with({ path: file, query: "", fragment: "" }) : vscode7.Uri.file(file);
+  return { uri, reveal };
 }
 var ChatFiles = class {
   // Virtual documents only resolve during the explicit click that obtained this snapshot.
@@ -6244,12 +6304,12 @@ var ChatFiles = class {
     const { relativePath: relativePath2 } = request2;
     const target2 = request2.target;
     const line = position(request2.line), column = position(request2.column);
-    if (!target2 || !validId(target2.userId) || !validId(target2.projectId) || !validId(target2.conversationId) || target2.serverId !== void 0 && (typeof target2.serverId !== "string" || !/^(?:configured:)?[a-zA-Z0-9_-]{1,200}$/u.test(target2.serverId)) || typeof target2.path !== "string" || !target2.path || workbenchProtectedPath(target2.path) || typeof relativePath2 !== "string" || !portablePath(relativePath2) || column !== void 0 && line === void 0)
-      throw new Error("Riferimento non valido.");
+    if (!target2 || !validId(target2.userId) || !validId(target2.projectId) || !validId(target2.conversationId) || target2.serverId !== void 0 && (typeof target2.serverId !== "string" || !/^(?:configured:)?[a-zA-Z0-9_-]{1,200}$/u.test(target2.serverId)) || typeof target2.path !== "string" || !target2.path || workbenchProtectedPath(target2.path) || typeof relativePath2 !== "string" || !validDestination(relativePath2) || column !== void 0 && line === void 0)
+      throw new FileProblem("chat_file_access");
     secureEditorEndpoint(client.endpoint);
     const access4 = sessions.chatAccess(client.endpoint, target2.userId);
     const check2 = () => {
-      if (!access4() || !currentView()) throw new Error("Sessione non disponibile.");
+      if (!access4() || !currentView()) throw new FileProblem("chat_file_access");
     };
     check2();
     const response = await client.request(
@@ -6263,27 +6323,31 @@ var ChatFiles = class {
     const chat = data?.conversations?.find((item) => item.id === target2.conversationId);
     const project = data?.projects?.find((item) => item.id === target2.projectId);
     if (!response.ok || data?.user?.id !== target2.userId || !project || !chat || chat.ownerId !== target2.userId || chat.projectId !== project.id)
-      throw new Error("Conversazione non disponibile.");
-    let uri, remote;
+      throw new FileProblem("chat_file_access");
+    let uri, remote, reveal = false;
     if (project.editorFolder) {
       if (!["admin", "operator"].includes(data.user.role) || project.ownerId !== target2.userId || project.targetId || project.serverId || target2.serverId || chat.serverId || chat.serverScope || !project.editorFolder.deviceRoot && chat.editorChatFolder || (chat.editorChatFolder?.path ?? project.editorFolder.path) !== target2.path)
-        throw new Error("Cartella non disponibile.");
+        throw new FileProblem("chat_file_access");
       const folder = project.editorFolder.deviceRoot ? await sessions.desktopChatFolder(client, project, chat) : await sessions.connect(client, project.id);
-      if (folder.path !== target2.path) throw new Error("Cartella non disponibile.");
+      if (folder.path !== target2.path) throw new FileProblem("chat_file_access");
       check2();
-      uri = await nativeUri(folder.path, relativePath2, folder.directoryIdentity);
+      ({ uri, reveal } = await nativeDestination(folder.path, relativePath2, folder.directoryIdentity));
     } else {
       const result2 = await serverFile(client, data, project, chat, target2, relativePath2);
       check2();
-      if (result2.mounted) uri = await nativeUri(
+      if (result2.mounted) ({ uri } = await nativeDestination(
         target2.path,
         relativePath2,
         result2.directoryIdentity,
         { mounted: result2.mounted, digest: result2.file.sha256 }
-      );
+      ));
       else remote = result2.file;
     }
     check2();
+    if (uri && reveal) {
+      await vscode7.commands.executeCommand(uri.scheme === "file" ? "revealFileInOS" : "revealInExplorer", uri);
+      return { revealed: true };
+    }
     if (remote?.imageMime) {
       const panel = vscode7.window.createWebviewPanel(
         "yed1z.image",
@@ -6546,6 +6610,7 @@ var CommandView = class {
   hostSubscription;
   editorSessions;
   chatFiles = new ChatFiles();
+  chatFileRequest = 0;
   terminals;
   constructor(context) {
     this.context = context;
@@ -6767,12 +6832,18 @@ var CommandView = class {
     }
     if ((message.type === "desktopPty" || message.type === "desktopFiles" || message.type === "desktopGit" || message.type === "openChatFile") && typeof message.id === "string" && message.id.length <= 120) {
       const view = this.view;
+      const request2 = message.type === "openChatFile" ? ++this.chatFileRequest : void 0;
       try {
         const client = await this.client();
         if (!view || this.view !== view || !vscode9.workspace.isTrusted) throw new Error("Apri una finestra attendibile di VS Code.");
         let data;
         if (message.type === "openChatFile")
-          await this.chatFiles.open(client, this.editorSessions, message, () => this.view === view && client.endpoint === this.endpoint());
+          data = await this.chatFiles.open(
+            client,
+            this.editorSessions,
+            message,
+            () => this.view === view && client.endpoint === this.endpoint() && request2 === this.chatFileRequest
+          );
         else if (message.type === "desktopPty") data = await this.terminals.request(client, message.target, message.action, message);
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client, message.target);
@@ -6800,7 +6871,7 @@ var CommandView = class {
             id: message.id,
             ok: false,
             status: 400,
-            data: { code: "chat_file", error: "Impossibile aprire il file. Verifica la cartella della chat e i permessi di accesso." }
+            data: chatFileFailure(error)
           });
           return;
         }

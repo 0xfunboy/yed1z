@@ -3043,7 +3043,7 @@
   }
 
   // web/chat/file-links.ts
-  var filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix))$/iu;
+  var filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix|exe|msi|dmg|bin|pck|7z|tar|gz|apk|rar|wasm))$/iu;
   var drive = /^[a-z]:\//i;
   function fileReference(raw, root, kind = "text") {
     if (!raw || !root || raw.length > 4096) return;
@@ -3068,6 +3068,12 @@
     path = path.replaceAll("\\", "/");
     const base = root.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
     if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
+    const directory = path.endsWith("/");
+    if (directory) {
+      if (position || kind === "record") return;
+      path = path.slice(0, -1);
+    }
+    const exact = kind === "record" || path.startsWith("./") || path.startsWith("/") || drive.test(path);
     if (path.startsWith("/") || drive.test(path)) {
       if (path.startsWith("//") || (drive.test(base) ? path.slice(0, base.length).toLowerCase() !== base.toLowerCase() : !path.startsWith(base))) return;
       path = path.slice(base.length);
@@ -3076,16 +3082,64 @@
     if (!path || path.includes(":") || path.startsWith("~") || path.split("/").some((part) => !part || part === "." || part === ".." || /[. ]$/.test(part))) return;
     if (!uri && kind !== "link" && kind !== "record") {
       if (kind === "code" && /^(?:\S+\s+-|(?:git|npm|node|python3?|cd|cat|code|ls|cp|mv|rm|mkdir|run|curl|bash|sh)\s)/i.test(path)) return;
-      if (!filename.test(path.split("/").at(-1)) && (kind === "text" && !/[\\/]/.test(raw) || !/\.[a-z0-9][\w-]{0,15}$/i.test(path))) return;
+      if (!directory && !filename.test(path.split("/").at(-1)) && (kind === "text" && !/[\\/]/.test(raw) || !/\.[a-z0-9][\w-]{0,15}$/i.test(path))) return;
     }
-    return { path, ...line ? { line } : {}, ...column && (position?.[2] || position?.[4]) ? { column } : {} };
+    return { path, ...exact ? { exact: true } : {}, ...directory ? { directory: true } : {}, ...line ? { line } : {}, ...column && (position?.[2] || position?.[4]) ? { column } : {} };
+  }
+  var destinations = /* @__PURE__ */ new WeakMap();
+  function withContext(button, ref, root) {
+    const section = button.closest(".message-body,.trace-summary");
+    if (ref.exact || !section) return ref;
+    const paths2 = /* @__PURE__ */ new Set();
+    let before = true, folder;
+    for (const other of section.querySelectorAll(".chat-file-link")) {
+      if (other === button) {
+        before = false;
+        continue;
+      }
+      const item = destinations.get(other);
+      if (!item) continue;
+      if (before && item.directory) folder = item;
+      if (item.path.includes("/")) paths2.add(item.path);
+    }
+    for (const other of section.closest("article.message")?.querySelectorAll(".turn-files .chat-file-link") ?? []) {
+      const item = destinations.get(other);
+      if (item) paths2.add(item.path);
+    }
+    const suggestion = suggestedPath(ref, paths2, folder);
+    if (!suggestion || suggestion === ref.path || !fileReference(suggestion, root, "record")) return ref;
+    return { ...ref, suggestedPath: suggestion };
+  }
+  function suggestedPath(ref, paths2, folder) {
+    if (ref.exact) return;
+    const qualified = (relative) => {
+      const candidates = /* @__PURE__ */ new Set();
+      const first = relative.split("/")[0];
+      for (const known of paths2) {
+        if (known.endsWith("/" + relative)) candidates.add(known);
+        if (!relative.includes("/")) continue;
+        const parts = known.split("/");
+        for (let i = 1; i < parts.length - 1; i++) {
+          if (parts[i] === first) candidates.add(parts.slice(0, i).join("/") + "/" + relative);
+          if (candidates.size > 1) return;
+        }
+      }
+      return candidates.size === 1 ? [...candidates][0] : void 0;
+    };
+    if (folder && !ref.directory && !ref.path.includes("/")) {
+      const parent = folder.exact ? folder.path : qualified(folder.path) ?? folder.path;
+      return parent + "/" + ref.path;
+    }
+    return qualified(ref.path);
   }
   function fileLink(doc, links, file) {
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "chat-file-link";
-    button.title = (doc.documentElement.lang === "en" ? "Open file \xB7 " : "Apri file \xB7 ") + file.path + (file.line ? ":" + file.line : "") + (file.column ? ":" + file.column : "");
-    button.addEventListener("click", () => links.open(file));
+    const en = doc.documentElement.lang === "en";
+    button.title = (file.directory ? en ? "Open folder \xB7 " : "Apri cartella \xB7 " : en ? "Open file \xB7 " : "Apri file \xB7 ") + file.path + (file.directory ? "/" : "") + (file.line ? ":" + file.line : "") + (file.column ? ":" + file.column : "");
+    destinations.set(button, file);
+    button.addEventListener("click", () => links.open(withContext(button, file, links.root)));
     return button;
   }
   function appendFileText(parent, text, links) {
@@ -3093,7 +3147,7 @@
     for (const match of text.matchAll(/[^\s<>"'«»“”‘’()[\]{},;]+/gu)) {
       if (match[0].length > 4096) continue;
       const raw = match[0].replace(/[.!?:]+$/u, "");
-      if (!raw.includes(".") && !/^file:/i.test(raw)) continue;
+      if (!raw.includes(".") && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
       const file = fileReference(raw, links.root);
       if (!file) continue;
       const link = fileLink(parent.ownerDocument, links, file);
@@ -7529,6 +7583,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
         c("Seleziona un percorso nella chat per aprire il file in Esplora file sul sito o nell\u2019editor di VS Code. Per esempio, src/main.ts:12:3 porta alla riga 12, colonna 3. Se il server \xE8 esterno al workspace di VS Code, vedi una copia in sola lettura.", "Select a path in chat to open the file in Explorer on the web or in the VS Code editor. For example, src/main.ts:12:3 opens line 12, column 3. Files on a server outside the VS Code workspace open read-only."),
+        c("Se compare solo il nome del file, YED1Z usa la cartella indicata nella risposta e pu\xF2 chiederti di scegliere tra i percorsi trovati. Su Questo PC gli eseguibili vengono mostrati nel gestore file senza avviarli. Sul sito puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply and may ask you to choose a matching path. On This PC, executables are revealed in the file manager without running them. On the web you can copy the path even when the build folder is protected."),
         c("Incolla un\u2019immagine nel messaggio con Ctrl+V o su Mac con \u2318V. La trovi tra gli allegati anche quando modifichi una richiesta. Attendi il caricamento prima di inviare.", "Paste an image into your message with Ctrl+V or \u2318V on Mac. It appears in the attachments, including when you edit a request. Wait for the upload to finish before sending."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
@@ -10444,6 +10499,95 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       <div id="activity-strip" class="activity-strip" hidden></div><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept="${ATTACHMENT_ACCEPT}" multiple hidden>`;
   }
 
+  // src/shared/chat-destination.ts
+  var binaryFile = /\.(?:exe|msi|dll|so|dylib|bin|pck|zip|7z|gz|bz2|xz|tar|rar|dmg|apk|pkg|vsix|wasm|pdf|docx?|pptx?|xlsx?|glb|fbx|blend|mp[34]|mov|webm|wav|ogg|flac|mkv|avi|ttf|woff2?)$/i;
+
+  // web/workbench/chat-destination.ts
+  var buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
+  function missing(error) {
+    return error instanceof ApiError && ["PATH_NOT_FOUND", "chat_file_missing"].includes(error.code);
+  }
+  async function visitChatDestination(ref, root, context) {
+    const { current, open, find, choose, t } = context;
+    const attempts = /* @__PURE__ */ new Set();
+    const attempt = async (path) => {
+      if (!current()) return true;
+      if (attempts.has(path)) return false;
+      attempts.add(path);
+      try {
+        await open(path);
+        return true;
+      } catch (error) {
+        if (!current()) return true;
+        if (!missing(error)) throw error;
+        return false;
+      }
+    };
+    const suggested = !ref.exact && ref.suggestedPath;
+    if (suggested && (!ref.path.includes("/") || ref.directory) && await attempt(suggested)) return;
+    if (await attempt(ref.path)) return;
+    if (suggested && await attempt(suggested)) return;
+    const name = ref.path.split("/").at(-1);
+    const unavailable = () => new Error(t("Percorso non trovato nella cartella della chat", "Path not found in the chat folder") + " \xB7 " + ref.path);
+    if (ref.exact || name.length < 2 || name.length > 120 || !current()) throw unavailable();
+    const result2 = await find(name);
+    if (!current()) return;
+    const windows = /^[a-z]:[\\/]/i.test(root);
+    const normalize2 = (s) => windows ? s.replaceAll("\\", "/").toLowerCase() : s;
+    if ((windows || root.startsWith("/")) && normalize2(result2.rootPath) !== normalize2(root))
+      throw new Error(t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
+    const prefix = normalize2(result2.rootPath).replace(/\/$/, "") + "/";
+    const suffix = "/" + normalize2(ref.path);
+    const matches = /* @__PURE__ */ new Set();
+    const collect = (entries) => {
+      for (const entry of entries) {
+        if (entry.restriction || entry.kind !== (ref.directory ? "directory" : "file") || !normalize2(entry.path).startsWith(prefix) || !normalize2(entry.path).endsWith(suffix)) continue;
+        const relative = entry.path.slice(prefix.length).replaceAll("\\", "/");
+        if (!attempts.has(relative) && fileReference(relative, root, "record")?.path === relative) matches.add(relative);
+      }
+    };
+    collect(result2.entries);
+    if (!matches.size && result2.truncated && context.list && !ref.directory && current()) {
+      const folders = await find("artifacts");
+      if (!current()) return;
+      if (folders.rootPath !== result2.rootPath) throw unavailable();
+      const queue = /* @__PURE__ */ new Set();
+      const enqueue = (entries, top) => {
+        for (const entry of entries) {
+          if (queue.size >= 12) break;
+          if (entry.kind !== "directory" || entry.restriction || !normalize2(entry.path).startsWith(prefix) || top && entry.name.toLowerCase() !== "artifacts") continue;
+          const key = entry.path.slice(prefix.length).replaceAll("\\", "/");
+          if (fileReference(key, root, "record")?.path === key) queue.add(key);
+        }
+      };
+      enqueue(folders.entries, true);
+      const list = context.list;
+      for (let offset2 = 0; offset2 < queue.size && current(); ) {
+        const keys = [...queue].slice(offset2, offset2 + 3);
+        offset2 += keys.length;
+        const pages = await Promise.all(keys.map((key) => list(key).catch((error) => {
+          if (!missing(error)) throw error;
+        })));
+        if (!current()) return;
+        for (const page of pages) {
+          if (!page || page.rootPath !== result2.rootPath) continue;
+          collect(page.entries);
+          enqueue(page.entries, false);
+        }
+      }
+    }
+    if (!matches.size && result2.truncated) throw new Error(t(
+      "Ricerca incompleta. Indica il percorso relativo alla cartella della chat.",
+      "Search incomplete. Use the full path relative to the chat folder."
+    ));
+    if (matches.size) {
+      const paths2 = [...matches].sort();
+      const path = paths2.length === 1 && !result2.truncated ? paths2[0] : await choose(paths2, result2.truncated);
+      if (!path || !current() || await attempt(path)) return;
+    }
+    throw unavailable();
+  }
+
   // src/shared/folder-name.ts
   function validFolderName(value) {
     return typeof value === "string" && value.length > 0 && value.length <= 120 && value === value.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value) && !value.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value);
@@ -10583,7 +10727,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (retry) content2.prepend(note);
       else content2.append(note);
     };
-    return { start, show, search, message, content: content2 };
+    const reveal = (name, description, copyPath) => {
+      const tile = Array.from(grid.querySelectorAll(".wb-folder-tile")).find(
+        (item) => item.dataset.path?.split(/[\\/]/).at(-1) === name
+      );
+      if (!tile) return;
+      tile.setAttribute("aria-current", "true");
+      const note = element("div", "wb-file-location");
+      const label2 = element("span", "");
+      label2.setAttribute("role", "status");
+      label2.textContent = description;
+      note.append(label2, button(t("Copia percorso", "Copy path"), "copy", copyPath));
+      content2.prepend(note);
+      queueMicrotask(() => {
+        if (!tile.isConnected || tile.closest("[hidden]")) return;
+        tile.focus({ preventScroll: true });
+        tile.scrollIntoView?.({ block: "nearest" });
+      });
+    };
+    return { start, show, search, message, content: content2, reveal };
   }
 
   // web/workbench/file-preview.ts
@@ -10661,6 +10823,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     clear() {
       this.folders.clear();
+    }
+    invalidate(key) {
+      this.folders.delete(key);
     }
     async load(key, read, current, render, ready) {
       let folder = this.folders.get(key);
@@ -12173,6 +12338,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const expandedFolders = /* @__PURE__ */ new Set();
     const treePages = new FolderPages(() => t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
     let folderKey = "", folderScope = "", rootRevision = 0;
+    let fileLocation;
     let currentFile, currentConversationId;
     const fileDialogs = /* @__PURE__ */ new Set();
     const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
@@ -12820,7 +12986,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (server && (result2.serverId !== server.id || rootPath && result2.path !== path)) throw new Error(t("La destinazione \xE8 cambiata. Riapri il server.", "The destination changed. Reopen the server."));
         return rootPath && server ? { ...result2, rootPath } : result2;
       };
-      return { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage };
+      const find = async (query) => {
+        if (desktop) {
+          const result2 = await readDesktop(desktop, "find", query);
+          return { ...result2, truncated: "truncated" in result2 && result2.truncated === true };
+        }
+        return api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...server && rootPath ? { path: rootPath } : {} }));
+      };
+      return { selected, server, desktop, target, rootPath, base, fetchPage, find };
     }
     function preloadExplorer() {
       const source = explorerSource();
@@ -12834,7 +13007,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       resumeExplorerSearch = void 0;
       const source = explorerSource();
       if (!source) return;
-      const { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage } = source;
+      const { selected, server, desktop, target, rootPath, base, fetchPage } = source;
       const validPane = () => valid2(captured) && revision === paneRevision && request === fileRequest;
       if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
       const openFile = (entry) => {
@@ -12985,6 +13158,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           searching = false;
           resumeExplorerSearch = void 0;
         }
+        fileLocation = void 0;
         folderKey = key;
         const parts = key ? key.split("/") : [];
         for (let i = 1; i <= parts.length; i++) expandedFolders.add(parts.slice(0, i).join("/"));
@@ -13008,6 +13182,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         try {
           await treePages.load(folderKey, fetchPage, current, (result2, _2, more) => {
             grid.show(result2, false, more);
+            if (!more && fileLocation) {
+              const { name, notice, path } = fileLocation;
+              grid.reveal(name, notice + " \xB7 " + path, () => void copy(path));
+              fileLocation = void 0;
+            }
             const partial = partialMessage(result2);
             if (!more && partial) grid.message(partial);
           });
@@ -13102,7 +13281,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const searchFiles = async () => {
           if (!current()) return;
           try {
-            const result2 = desktop ? await readDesktop(desktop, "find", query) : await api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...server && rootPath ? { path: rootPath } : {} }));
+            const result2 = await source.find(query);
             if (!current()) return;
             const results = { ...result2, path: result2.rootPath, omitted: 0, nextCursor: void 0 };
             renderTree(tree, results, openEntry, actions);
@@ -13411,25 +13590,89 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async function openChatFile(target, ref) {
       const captured = epoch, request = ++previewRequest;
-      const matches = () => valid2(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (serverRoot ?? projectPath()) === target.path && !!explorerSource();
-      if (!matches() || currentView !== "control") return;
-      const absolute = target.path.replace(/\/$/, "") + "/" + ref.path;
-      let file;
+      const source = explorerSource();
+      const local = !!project2?.editorFolder;
+      const matches = () => valid2(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (local ? selectedDesktopRoot ?? project2?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
+      const current = () => matches() && currentView === "control" && request === previewRequest;
+      if (!current()) return;
+      const absolute = (path) => target.path.replace(/\/$/, "") + "/" + path;
+      const show = (key) => {
+        folderKey = key;
+        const parents = key ? key.split("/") : [];
+        for (let i = 1; i <= parents.length; i++) expandedFolders.add(parents.slice(0, i).join("/"));
+        activate("explorer");
+        if (layout.activity !== "explorer" || !matches()) return false;
+        if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
+        return true;
+      };
+      const reveal = async (path) => {
+        if (!current() || !source) return;
+        const parts = path.split("/");
+        const blocked = parts.findIndex((part) => buildDirectory.test(part));
+        const key = parts.slice(0, blocked >= 0 ? blocked : ref.directory ? parts.length : -1).join("/");
+        const select = blocked >= 0 ? parts[blocked] : ref.directory ? void 0 : parts.at(-1);
+        treePages.invalidate(key);
+        let found = !select;
+        await treePages.load(key, source.fetchPage, current, (page) => {
+          const entry = select && page.entries.find((item) => item.name === select);
+          if (!entry) return;
+          if (entry.restriction && !(blocked >= 0 && entry.restriction === "protected"))
+            throw new Error(t("Percorso non accessibile in questa chat.", "Path not accessible in this chat."));
+          found = entry.kind === (blocked >= 0 ? "directory" : "file");
+        });
+        if (!current()) return;
+        if (!found) throw new ApiError(t("Percorso non trovato", "Path not found"), 404, "PATH_NOT_FOUND");
+        fileLocation = select ? { name: select, path: absolute(path), notice: blocked >= 0 ? t("Cartella protetta. Percorso indicato nella chat", "Protected folder. Path shown in chat") : t("File senza anteprima", "File without a preview") } : void 0;
+        show(key);
+      };
+      const open = async (path) => {
+        if (!current()) return;
+        if (!local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
+        let file;
+        try {
+          if (api.native) {
+            const result2 = await api.openChatFile(target, path, ref.line, ref.column);
+            if (current() && result2?.revealed) options.onFileRevealed?.(path);
+            return;
+          }
+          if (!source) throw new Error(t("Cartella non disponibile.", "Folder unavailable."));
+          file = await readFile(absolute(path), path);
+        } catch (error2) {
+          if (!current()) return;
+          if (!local && error2 instanceof ApiError && ["chat_file_preview", "FILE_ENCODING", "FILE_LIMIT", "IMAGE_LIMIT", "IMAGE_FORMAT"].includes(error2.code))
+            return reveal(path);
+          throw error2;
+        }
+        if (!current()) return;
+        fileLocation = void 0;
+        if (!show(path.split("/").slice(0, -1).join("/"))) return;
+        files.set(absolute(path), file);
+        showFile(absolute(path), ref);
+      };
       try {
-        file = await readFile(absolute, ref.path);
+        await visitChatDestination(ref, target.path, {
+          current,
+          open,
+          t,
+          list: source?.fetchPage,
+          find: async (name) => {
+            if (!source) throw new Error(t("File non trovato nella cartella della chat.", "File not found in the chat folder."));
+            return source.find(name);
+          },
+          choose: (paths2, partial) => new Promise((resolve) => {
+            const modal = dialog(t("Scegli il percorso", "Choose a path"), partial ? t("Ricerca parziale. Verifica il percorso prima di aprire.", "Partial search. Check the path before opening.") : t("Pi\xF9 risultati nella cartella della chat.", "Multiple matches in the chat folder."));
+            const list = el("div", void 0, "wb-file-choices");
+            for (const path of paths2) list.append(button(path, () => {
+              resolve(path);
+              modal.dialog.close();
+            }, ref.directory ? "folder" : "file"));
+            modal.body.append(list);
+            modal.dialog.addEventListener("close", () => resolve(void 0), { once: true });
+          })
+        });
       } catch (error2) {
-        if (request === previewRequest && matches()) throw error2;
-        return;
+        if (current()) throw error2;
       }
-      if (request !== previewRequest || !matches()) return;
-      const parents = ref.path.split("/").slice(0, -1);
-      folderKey = parents.join("/");
-      for (let i = 1; i <= parents.length; i++) expandedFolders.add(parents.slice(0, i).join("/"));
-      activate("explorer");
-      if (layout.activity !== "explorer" || !matches()) return;
-      files.set(absolute, file);
-      showFile(absolute, ref);
-      if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
     }
     async function openProjectFile(entry, report, desktop) {
       const selected = project2, server = fileServer;
@@ -14592,6 +14835,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       desktopTerminal = void 0;
       desktopGit = void 0;
       directory = void 0;
+      fileLocation = void 0;
       expandedFolders.clear();
       folderKey = folderScope = "";
       folders.replaceChildren();
@@ -18651,6 +18895,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return this.view === view;
         },
         refresh: () => this.refresh(),
+        onFileRevealed: (path) => this.toast((this.english ? "Shown in file manager" : "Mostrato nel gestore file") + " \xB7 " + path),
         onFilePreviewChange: (previewing) => {
           this.previewingFile = previewing;
           this.updateNewConversationButtons();
@@ -22261,10 +22506,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => !this.disposed && this.view === "control" && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
       if (!current()) return;
       try {
-        if (this.api.native) await this.api.openChatFile(target, ref.path, ref.line, ref.column);
-        else await this.workbench.openChatFile(target, ref);
+        await this.workbench.openChatFile(target, ref);
       } catch (error) {
-        if (current()) this.toast(error instanceof ApiError && error.code === "chat_file" && this.english ? "Could not open the file. Check the chat folder and access permissions." : this.errorMessage(error), true);
+        if (!current()) return;
+        const messages2 = {
+          chat_file: "Could not open the file. Try again.",
+          chat_file_access: "This file or folder is inaccessible in this chat.",
+          chat_file_missing: "No file or folder was found at this path.",
+          chat_file_preview: "Preview unavailable for this file."
+        };
+        const translated = error instanceof ApiError && this.english ? messages2[error.code] : void 0;
+        this.toast(translated ?? this.errorMessage(error), true);
       }
     }
     messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false, resume, media, links) {
@@ -26099,10 +26351,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (data.teamModels && accounts.length && !words.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
         const accountIds = new Set(accounts.map((account) => account.id));
         const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
-        const missing = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
-        if (missing.length) {
+        const missing2 = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
+        if (missing2.length) {
           const labels2 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
-          const names = missing.map((tier) => labels2[tier]).join(", ");
+          const names = missing2.map((tier) => labels2[tier]).join(", ");
           const reported = new Set(data.models.filter((route) => accountIds.has(route.accountId) && route.discoveryStatus === "present").map((route) => route.model));
           const count2 = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
           const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count2} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count2} Fasce mancanti: ${names}.`);

@@ -1,0 +1,2966 @@
+{
+  "nestedChatFiles": {
+    "scope": "Isolated coordinator and simulated text model. Native VS Code Linux tests open two PNG images on This PC and an external fixture server. Chromium also opens a folder and selects entries for two paths to empty non-executable files without reading their content.",
+    "baseline": {
+      "runtimeArtifactDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+      "vsixSha256": "a4480fb55cda4fe12bf28ae4c72dec1875706dc9063a861ff37ab9ee452a3b13",
+      "web": {
+        "engine": "160.0.8195.19",
+        "reportSha256": "e2f13c4f0646388263c076efcd12ebf62f3fdec95df888c19e4b0b0061ed031d",
+        "screenshots": {
+          "chat-360-answer.png": "ceed5bafcf30c65085572d3d306a5e04167f9c85e5b0bc408a34b541aac83bc2",
+          "chat-1366-answer.png": "768ae4ec7f46ea48edf6610b96b72529e3bfafde4e1f3cb2c88295d75f0c4128",
+          "chat-360-original-error.png": "b33e082b5549e699576ef6f5737b09a1f1611d0333ec653340b7d57df6c1159d",
+          "chat-1366-original-error.png": "4663eaaa959572b2882e3147a0001922ccd7b98ff2b7e4bae2267510066a9c53"
+        },
+        "checksSha256": "23909e82169bf68b9f0892ec936b251455f138bdc97346b83c52c8b6544c33e0",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 360,
+            "originalError": true
+          },
+          {
+            "width": 1366,
+            "originalError": true
+          }
+        ]
+      },
+      "pc": {
+        "engine": "1.146.0",
+        "reportSha256": "a5f0b92b7c9773670fadc057513c6e19985bf33cca2e8c452923398ba9f82256",
+        "screenshots": {
+          "chat-298-answer.png": "0fd8582f4ec200144819df994ceebe6f4128f974ff4d6e890567edd3ac990af5",
+          "chat-298-original-error.png": "5144bda45a4f36154bc2542c13d5d8e0ef03bc432f412cbbac93c45c6c9838ad"
+        },
+        "checksSha256": "23909e82169bf68b9f0892ec936b251455f138bdc97346b83c52c8b6544c33e0",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 298,
+            "originalError": true
+          }
+        ]
+      },
+      "server": {
+        "engine": "1.146.0",
+        "reportSha256": "57873f07966debdc474f16826270688efc7372a13f11e00c25581f49ad30eb8b",
+        "screenshots": {
+          "chat-298-answer.png": "6b4a589219bafd710563522e1639c5c8d0463fdcf9af8da71d1b041814402ebb",
+          "chat-298-original-error.png": "a7dc1d112b4aa2a1dcd87ae5b249e52f5595f5f6096b501ce5720f79049006b3"
+        },
+        "checksSha256": "23909e82169bf68b9f0892ec936b251455f138bdc97346b83c52c8b6544c33e0",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 298,
+            "originalError": true
+          }
+        ]
+      }
+    },
+    "candidate": {
+      "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "vsixSha256": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+      "web": {
+        "engine": "160.0.8195.19",
+        "reportSha256": "d7ec94573b0f2818ab1f275fd68008fa26f2e95230b6befa541afee35e4fc1ca",
+        "screenshots": {
+          "chat-1366-answer.png": "b03eca97c74c31b7f60a1a21c0432b5be3fa32d40d8c71eaab03fc5faabd5545",
+          "chat-360-answer.png": "96fe463b9a61d458fbfa7baa01bfcaf83c2ddb50554f92116ef907d0d236fc2a",
+          "chat-1366-bare.png": "28e9e38bd2f226233ab44a223f755cae35443abb36b9b618d9a88814587f9a9a",
+          "chat-360-bare.png": "a287c21da757acc7dd00d43935d0b2330355292cbebed1f76eecc1c65a9f9e33",
+          "chat-1366-markdown.png": "6d42aad7aa29411d445be416902ef94aeb42095822cd38c1cba387a299fb17d2",
+          "chat-360-markdown.png": "c7ca352e6f233edb19babf3258eba5f8746d6c31b82a40fda4b366d2be351499",
+          "chat-1366-folder.png": "002957ecc99d3f1dfe0e051da743aced38b4327d969138730ce2684dd822e24b",
+          "chat-360-folder.png": "0c6849a31372ba63aeb2ea96d9fc56eaaa34cbe98356a36db9f2763c06fa2224",
+          "chat-1366-binary.png": "588f3d240d91305ff646ed13f9ae7fd0c50a09bfb1a257e0fc5c4b65daceca3c",
+          "chat-360-binary.png": "6ba68167716df519a611755b81f8c210014d1988c6a9f53752c11627b70757db",
+          "chat-1366-blocked.png": "6e19cfe331d7d2b7558ad6637640f806cff45b984f8b53c27134fe425b91cbc8",
+          "chat-360-blocked.png": "4a7b878ab7a0cc2f1ed15f46add57cc03381d0b80c70ce02fa1075e9aa923ac8"
+        },
+        "checksSha256": "976a58f42d03776670f64e40b5f1e52db14f9c51fd9580994506ee6b6f777307",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 1366,
+            "destinations": [
+              {
+                "kind": "bare",
+                "name": "hero_city02.png",
+                "width": 596,
+                "height": 579,
+                "visible": true
+              },
+              {
+                "kind": "markdown",
+                "name": "city02.png",
+                "width": 796,
+                "height": 715,
+                "visible": true
+              }
+            ],
+            "draftPreserved": true,
+            "folderOpened": true,
+            "binary": {
+              "selected": true,
+              "focused": true
+            },
+            "blocked": {
+              "selected": true,
+              "focused": true,
+              "pathDisplayed": true
+            },
+            "executableReadRequests": 0
+          },
+          {
+            "width": 360,
+            "destinations": [
+              {
+                "kind": "bare",
+                "name": "hero_city02.png",
+                "width": 596,
+                "height": 579,
+                "visible": true
+              },
+              {
+                "kind": "markdown",
+                "name": "city02.png",
+                "width": 796,
+                "height": 715,
+                "visible": true
+              }
+            ],
+            "draftPreserved": true,
+            "folderOpened": true,
+            "binary": {
+              "selected": true,
+              "focused": true
+            },
+            "blocked": {
+              "selected": true,
+              "focused": true,
+              "pathDisplayed": true
+            },
+            "executableReadRequests": 0
+          }
+        ]
+      },
+      "pc": {
+        "engine": "1.146.0",
+        "reportSha256": "f5694c2e5292fe714cb10cc6471b276fa130f5008f1a569fedbeb5e7bfcb6c1d",
+        "screenshots": {
+          "chat-298-answer.png": "92c5f3da0471e2ba1ccb8b5e6e6559aa11a14305f2013c0ff655888e3feb220e",
+          "chat-298-bare.png": "2f4eff7ea257d0ccc0002a0f34e475d73d422c58e8e5b484a59240bbf62152ae",
+          "chat-298-markdown.png": "114076c52571d71ed7ec74f0254b03d1a2563808a77bcfaf8a17c2ea6aad78fc"
+        },
+        "checksSha256": "976a58f42d03776670f64e40b5f1e52db14f9c51fd9580994506ee6b6f777307",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 298,
+            "destinations": [
+              {
+                "kind": "bare",
+                "name": "hero_city02.png",
+                "width": 596,
+                "height": 579,
+                "visible": true
+              },
+              {
+                "kind": "markdown",
+                "name": "city02.png",
+                "width": 796,
+                "height": 715,
+                "visible": true
+              }
+            ],
+            "draftPreserved": true
+          }
+        ]
+      },
+      "server": {
+        "engine": "1.146.0",
+        "reportSha256": "13d9de8344ffeab23e9246fddb1fa770dfb527bc753c000e9eac292b9c43ad77",
+        "screenshots": {
+          "chat-298-answer.png": "114128579bf06fb8589fddaa1b00f8703899afe297655b23515382b5347ed14a",
+          "chat-298-bare.png": "90424718a352adadf02607065027a81c5329e78d6957d4ac6d74467096b69af7",
+          "chat-298-markdown.png": "d79fa05ad4515ec70844097fc902b695a917ffb8b7004d71eeb1a531bc54020e"
+        },
+        "checksSha256": "976a58f42d03776670f64e40b5f1e52db14f9c51fd9580994506ee6b6f777307",
+        "fixtureSha256": "f5d839526f9c12d408f9efd992eff67504b4d2e0c61cc8cc47e9dce6d3401db0",
+        "checks": [
+          {
+            "width": 298,
+            "destinations": [
+              {
+                "kind": "bare",
+                "name": "hero_city02.png",
+                "width": 596,
+                "height": 579,
+                "visible": true
+              },
+              {
+                "kind": "markdown",
+                "name": "city02.png",
+                "width": 796,
+                "height": 715,
+                "visible": true
+              }
+            ],
+            "draftPreserved": true
+          }
+        ]
+      },
+      "recovery": {
+        "web": {
+          "engine": "160.0.8195.19",
+          "reportSha256": "d1281e8bb4ff39ba31623ece3351a63c62da91914e3dcdb0ee37719da576a0a9",
+          "screenshots": {
+            "chat-360-answer.png": "6a6bb47900037597f6350dc1804ae590355da18031cdfd8311850fdcb52358b4",
+            "chat-1366-answer.png": "8c6195e43d0ddfc354082ec9fa43efec1d45ceb402fc730047793c5c5a3d7e91",
+            "chat-360-choices-bare.png": "5a863fa83c28fc95318c8557a733790ae2327211a0a75273318dc9cd8bff5acd",
+            "chat-1366-choices-bare.png": "e75bd70991158d310c29d8265f044f6bf7a8ff9d627a98b99903e7bd1ed2de5e",
+            "chat-360-bare.png": "a287c21da757acc7dd00d43935d0b2330355292cbebed1f76eecc1c65a9f9e33",
+            "chat-1366-bare.png": "42dbfeea83eb12c4fb95df84e0af7b2d81959d4d68b654584a469ee3cfc084b9",
+            "chat-360-choices-markdown.png": "5f98313eb28be13f59a903a8f9cd86a3aa1595d9594fc2c24af3c95bf02429e8",
+            "chat-1366-choices-markdown.png": "81857cb5be0309275fb98a3d4f4f946c3a2fb75ede7f5c036a225a5fdc4fb9aa",
+            "chat-360-markdown.png": "c7ca352e6f233edb19babf3258eba5f8746d6c31b82a40fda4b366d2be351499",
+            "chat-1366-markdown.png": "9b49d671c1b68a9c3834d2f29c4fb221cee96d43f3e6c9bfd6200bcecaee974c"
+          },
+          "checksSha256": "7dcbccf381530e2636de92aa37802f326ff0e8333ea386536650d5ad1ec5eeda",
+          "fixtureSha256": "1aa21d008a35748c2be6f163ec083135b205ccf175fbed66516ace76ba706348",
+          "checks": [
+            {
+              "width": 1366,
+              "confirmedPartialSearch": true,
+              "destinations": [
+                {
+                  "kind": "bare",
+                  "name": "hero_city02.png",
+                  "width": 596,
+                  "height": 579,
+                  "visible": true
+                },
+                {
+                  "kind": "markdown",
+                  "name": "city02.png",
+                  "width": 796,
+                  "height": 715,
+                  "visible": true
+                }
+              ],
+              "draftPreserved": true,
+              "executableReadRequests": 0
+            },
+            {
+              "width": 360,
+              "confirmedPartialSearch": true,
+              "destinations": [
+                {
+                  "kind": "bare",
+                  "name": "hero_city02.png",
+                  "width": 596,
+                  "height": 579,
+                  "visible": true
+                },
+                {
+                  "kind": "markdown",
+                  "name": "city02.png",
+                  "width": 796,
+                  "height": 715,
+                  "visible": true
+                }
+              ],
+              "draftPreserved": true,
+              "executableReadRequests": 0
+            }
+          ]
+        },
+        "pc": {
+          "engine": "1.146.0",
+          "reportSha256": "9c972bb449abd26cf03f1c298907573e5d0f986d08b4c453e76972ec9849af0d",
+          "screenshots": {
+            "chat-298-answer.png": "c41d4b192de34686a6997276a010737a2e4eee71aeaea983a013dab961deea56",
+            "chat-298-choices-bare.png": "1eb2d2f466a6130a80d40c5e63a98aea4e3bfa2d3a21b8cb311ea615db3b2957",
+            "chat-298-bare.png": "e70a1dd1874d7e4be2926b5ca5315b715e22efc61836dde67d914da801e21146",
+            "chat-298-choices-markdown.png": "6096c21f6b48bdb958e738b5f15f72318bd9539a4f4db042d974f7a5d65b59a9",
+            "chat-298-markdown.png": "69d0e154c1d9a972c4be9839fa0dc452fc30440b4ab787ad9d7dffb60121943f"
+          },
+          "checksSha256": "7dcbccf381530e2636de92aa37802f326ff0e8333ea386536650d5ad1ec5eeda",
+          "fixtureSha256": "1aa21d008a35748c2be6f163ec083135b205ccf175fbed66516ace76ba706348",
+          "checks": [
+            {
+              "width": 298,
+              "confirmedPartialSearch": true,
+              "destinations": [
+                {
+                  "kind": "bare",
+                  "name": "hero_city02.png",
+                  "width": 596,
+                  "height": 579,
+                  "visible": true
+                },
+                {
+                  "kind": "markdown",
+                  "name": "city02.png",
+                  "width": 796,
+                  "height": 715,
+                  "visible": true
+                }
+              ],
+              "draftPreserved": true
+            }
+          ]
+        },
+        "server": {
+          "engine": "1.146.0",
+          "reportSha256": "7b6282f7fffd6af1b2ecbc60504b21c785a24e224404797df5ad95d94735dfaf",
+          "screenshots": {
+            "chat-298-answer.png": "bb9f7ba30a331badc9c1dd22300d2ae1f608d2d144fdb35bbda4b68a8ae458da",
+            "chat-298-choices-bare.png": "51f02d67772d900d13371f379d3f1bf4bc911f7f07feae4b40bef95e625eb1be",
+            "chat-298-bare.png": "5a4519fa37607d4738d7cfd8f263e2485c543848f40704ea0c354efdfd562de0",
+            "chat-298-choices-markdown.png": "b29331f589cfb953d837688dcfeaaeb69c615c2ae793b0e6c9170e8debaa715b",
+            "chat-298-markdown.png": "816bdc5078e3d1ec71c6d76460faf6038b75890cb1a92ff6dc4e849af7f2665d"
+          },
+          "checksSha256": "7dcbccf381530e2636de92aa37802f326ff0e8333ea386536650d5ad1ec5eeda",
+          "fixtureSha256": "1aa21d008a35748c2be6f163ec083135b205ccf175fbed66516ace76ba706348",
+          "checks": [
+            {
+              "width": 298,
+              "confirmedPartialSearch": true,
+              "destinations": [
+                {
+                  "kind": "bare",
+                  "name": "hero_city02.png",
+                  "width": 596,
+                  "height": 579,
+                  "visible": true
+                },
+                {
+                  "kind": "markdown",
+                  "name": "city02.png",
+                  "width": 796,
+                  "height": 715,
+                  "visible": true
+                }
+              ],
+              "draftPreserved": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "chatNavigation": {
+    "scope": "Isolated coordinator and simulated text model. Native clipboard events and temporary files on Linux. No inference requests.",
+    "cases": [
+      {
+        "kind": "text",
+        "web": {
+          "reportSha256": "b37e72bfef7fd2f2731372816bb32da2ce19bc72597d742f5c496c3e0906cd58",
+          "scriptSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+          "screenshots": {
+            "chat-360-hover-detail.png": "010c5fe2b0101058fd8b10e8441e8f4231a7ad6b7e8966b73e2829a1241b335a",
+            "chat-1366-hover-detail.png": "4c1789bf23eb65aa4409ac8a93fbcb77a2ada6245c53d678cd7fefc8195769c3",
+            "chat-1366-paste.png": "33f20955795fe0e441be3772e315d5055af231494adb841b1a276a797981a43a",
+            "chat-360-paste.png": "0e3b6b0cd803b43ae64267aa747f91d0ca11a89f661d4e130e7d72e3da632a65",
+            "chat-1366-paste-edit.png": "044bfb895f2136480150d6ae341d176f4763399e8b6bdc6072f21de4fea3cb4a",
+            "chat-360-paste-edit.png": "dac2d44e5de6bba91974f6ea175bd4deec77a7d2b42d6780c3319cbca2f0c6df",
+            "chat-360-answer.png": "9c2c559dcdbc179638c89682d742d9b8b852fe81d19727a0ada6fa3acbffb1c6",
+            "chat-1366-answer.png": "d712908c4d70227fdd2d72f7ba89e784ea14259581de306c5b8da9f6a58b4049",
+            "chat-360-opened.png": "eb70a6192e4d0c0d2d29ac272ba3721f24b17b65198bd51a5afcfcee4decd17e",
+            "chat-1366-opened.png": "694f7aff80427c8cce667c0e59989581b379dfec5f575fa4c0150447b3e7803b"
+          },
+          "checks": [
+            {
+              "panelWidth": 360,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 3,
+              "webLinks": 2,
+              "markedPosition": {
+                "line": 2,
+                "column": 3,
+                "text": "n"
+              },
+              "inExplorer": true
+            },
+            {
+              "panelWidth": 1366,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 3,
+              "webLinks": 2,
+              "markedPosition": {
+                "line": 2,
+                "column": 3,
+                "text": "n"
+              },
+              "inExplorer": true
+            }
+          ]
+        },
+        "desktop": {
+          "reportSha256": "47ef103e08414b57692aa0126cbcdf6db06193d0978e8ebeae6bda19113a9eae",
+          "scriptSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+          "screenshots": {
+            "chat-298-hover-detail.png": "e2960b464875d30c9da6357ab8c9e34cdd2007deccf32a435ff7f7eb20129a84",
+            "chat-298-paste.png": "297942b75efa3162146120ad3e1d3c2b618b2b8e61ccedc18384ad9bb8a55cb8",
+            "chat-298-paste-edit.png": "1abc0a366e2275c8937d787886971b7204262fccb89ef6b58bc9e23adfa5fdf7",
+            "chat-298-answer.png": "a3e1be097eab21d7cce890cd15c53e0b27aa32c0da1c2762c0e2a9193c6a56df",
+            "chat-298-opened.png": "1b826dfc97105ca229235c74d9a5640952d8d48b2f0c811b338dc3abc81c1e3b"
+          },
+          "checks": [
+            {
+              "panelWidth": 298,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 3,
+              "webLinks": 2,
+              "inVSCode": true,
+              "fileScheme": "file:",
+              "selection": "Ln 2, Col 3"
+            }
+          ]
+        },
+        "externalServer": {
+          "reportSha256": "d5f8467f97581d607f44a05f6ce83e9f02e782be50c0d5635747b817b4e676cb",
+          "scriptSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+          "screenshots": {
+            "chat-298-hover-detail.png": "f70c425f637e0c768764e0b7a90f5594d5617e0cdc2007eb04a9c32193cb3c5e",
+            "chat-298-paste.png": "722e4bcd1091b99f1681f821dc109e928ee633025a6e89d9f456e2c29c81f6e0",
+            "chat-298-paste-edit.png": "b54748bc76f6db4c6fd3f38cde1fc6c415d4feaf524cb9b164992ab68c8a3a95",
+            "chat-298-answer.png": "2eaa636c8e5c7df4f9354c9480f21244c367b4cde5afd04f44604aed0544decc",
+            "chat-298-opened.png": "ff0b29a6ba070e1cedabdf21e9279cb09388068bd4f0f731522e6e04a1f49a04"
+          },
+          "checks": [
+            {
+              "panelWidth": 298,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 3,
+              "webLinks": 2,
+              "inVSCode": true,
+              "fileScheme": "yed1z-file:",
+              "selection": "Ln 2, Col 3"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "image",
+        "web": {
+          "reportSha256": "49438dc378a95749c05ebfc7615824803563c5235aa0bf0126e6ff645816c4e0",
+          "scriptSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+          "screenshots": {
+            "chat-360-hover-detail.png": "5e3b11fb1ed8a71d546f5bd650324c136bbadbfed9540a1ffaa4aff4d2175dd4",
+            "chat-1366-hover-detail.png": "83f4153030a450be3c8865cccbdb60d8828d1a72fef3f3b2319a1b6b4de80e76",
+            "chat-1366-paste.png": "452774d2b30d949353ac1cf07330bc528d1dc2ed36ebae013d909baf0034cff6",
+            "chat-360-paste.png": "0e3b6b0cd803b43ae64267aa747f91d0ca11a89f661d4e130e7d72e3da632a65",
+            "chat-360-paste-edit.png": "dac2d44e5de6bba91974f6ea175bd4deec77a7d2b42d6780c3319cbca2f0c6df",
+            "chat-1366-paste-edit.png": "345f07876e70f26ddd61009855e87276495b7610dc4cd00a8f3daddee756977e",
+            "chat-360-answer.png": "1b4b9664e02fc1daa1cc606d49aeb61a18a36f47f1a41cd19a5bd5045a9e68b9",
+            "chat-1366-answer.png": "5ab9e67eccfb8d5a8a9665b80fb8069a178402dc3533de4d126b0c981c97876e",
+            "chat-360-opened-image.png": "f439b5265b9f87ee7392c0929ac75463b0aae07a77d9b323f51a5a15d5a58264",
+            "chat-1366-opened-image.png": "6b7361ed24c669f98072674f9c63d7d338c61d57a1fbfcd2e9f30c971ef01442"
+          },
+          "checks": [
+            {
+              "panelWidth": 360,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 4,
+              "webLinks": 2,
+              "imageVisible": true
+            },
+            {
+              "panelWidth": 1366,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 4,
+              "webLinks": 2,
+              "imageVisible": true
+            }
+          ]
+        },
+        "desktop": {
+          "reportSha256": "738188de402ef8fa7ea9ba57cbeb9536b571f4884d62bbb55feb0bf8c15dee51",
+          "scriptSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+          "screenshots": {
+            "chat-298-hover-detail.png": "0af5b04cb33d6493889e003e06642b1a344a6198e5c174b60519ace02435c91b",
+            "chat-298-paste.png": "40de65cf96329c1170178d6f75654c928e050d933827e787c47824edf35a4da0",
+            "chat-298-paste-edit.png": "146178e68ceacb7bf6c823db59cb92298ea2c960d6990d221c9ecccc1c505289",
+            "chat-298-answer.png": "7f14330143c3777cce694e45eaca0a7348e5d96618968b7fa0eddb549db7646b",
+            "chat-298-opened-image.png": "677f2236a743e702bebb8718d1502fe70ea5ecace70d224894f436cdf7b57407"
+          },
+          "checks": [
+            {
+              "panelWidth": 298,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 4,
+              "webLinks": 2,
+              "imageVisible": true
+            }
+          ]
+        },
+        "externalServer": {
+          "reportSha256": "a7def50de036309dbd2ce4388e48714cab4ae8fbeead17b37c8534e7a606bcd7",
+          "scriptSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+          "screenshots": {
+            "chat-298-hover-detail.png": "05860aab197f7a88c7a9dba4de7533d5586b54f4afd1341fc7e237f156685807",
+            "chat-298-paste.png": "174c9a50effeea066f8ccf70db907682b0b39f2880299fadac9f9e6b4a2dcd63",
+            "chat-298-paste-edit.png": "46bd499e1f651b5cf539a9089c5e9c0db962d576c5496959e67ec264f1fc6c3e",
+            "chat-298-answer.png": "865129953167fc0e636290191779d1c16a953c2a526a1d350f03ce8763978e40",
+            "chat-298-opened-image.png": "a1074d442b136436dcf8ef70d079a919291c11bbf5d37c34f96e615543bd2d2f"
+          },
+          "checks": [
+            {
+              "panelWidth": 298,
+              "git": {
+                "idle": {
+                  "over": false,
+                  "outer": "rgb(22, 25, 30)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "title": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "details": {
+                  "over": true,
+                  "outer": "rgb(41, 46, 54)",
+                  "title": "rgba(0, 0, 0, 0)",
+                  "details": "rgb(16, 18, 22)"
+                },
+                "wholeCard": true,
+                "detailUnchanged": true
+              },
+              "clipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "editClipboard": {
+                "trusted": true,
+                "types": [
+                  "image/png"
+                ]
+              },
+              "attachmentCount": 1,
+              "previewCount": 2,
+              "links": 4,
+              "webLinks": 2,
+              "imageVisible": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "scope": "chat-file-destinations",
+  "qualifiedAt": "2026-12-16T16:55:29.201Z",
+  "sourceRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
+  "sourceTree": "4854233297395261c9d003d8b056a24b30274238",
+  "syntheticLongChats": {
+    "transports": [
+      "native",
+      "json"
+    ],
+    "sourceRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
+    "realInference": false,
+    "toolReceiptsPerTurn": 540,
+    "modelCallsPerTurn": 541,
+    "writesPerTurn": 1,
+    "jsonApprovalRound": 529,
+    "scriptSha256": "b4d9628558a2ec3720aa00e1bb0299a8efcbe8555e2fdeb089e958112de3ef44"
+  },
+  "localMedia": {
+    "workerBundle": "1e8636fe41206f49ca5391a6ce10fed8157d2d44ac5736e7de6b1808ace3cfaf",
+    "workerTests": 10,
+    "registeredModels": [
+      "triposr",
+      "sprite-extrude",
+      "sprite-rig",
+      "flux-2-klein-4b",
+      "qwen-image-edit-2511",
+      "wan22-ti2v-5b"
+    ],
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+  },
+  "projectPlacement": {
+    "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary writable workspace. Simulated native chat replies and media worker. 49-frame synthetic QA MP4 video via GStreamer.",
+    "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "hashes": {
+      "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+      "web/app.js": "d4b491db45e67356025e8cf10dfae266eef4b31392c5e59d565370951bebaa64",
+      "web/index.html": "61c2c5f4d425efb016c2b8c898cfe5294e116b9075a8b5464b6809c44fa0a3fd",
+      "web/style.css": "8a4238f1f217a1d9c41c89aa1948146777ce2322a448807a6e98d1d635b3455f"
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "modelCalls": 0,
+    "sentMessages": 2,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "videoqa"
+        ],
+        "previews": [
+          "clip.mp4"
+        ],
+        "workspaceMode": "linked",
+        "canPlay": "probably",
+        "mode": "auto",
+        "approval": "automatic",
+        "routedToChat": true,
+        "receipts": [
+          "generate_asset",
+          "export_asset"
+        ],
+        "savedPath": "game/assets/intro.mp4",
+        "savedDigest": "9cab41b90d6508f95b228f6ac614c693a0d1911115b148b7d3d081518e18411d",
+        "modelRequests": 2,
+        "inlineVideo": {
+          "width": 512,
+          "height": 320,
+          "paused": true,
+          "controls": true,
+          "duration": 2.041667
+        },
+        "pausedOnClose": true,
+        "pausedOnPanelClose": true
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "videoqa"
+        ],
+        "previews": [
+          "clip.mp4"
+        ],
+        "workspaceMode": "home",
+        "canPlay": "probably",
+        "mode": "auto",
+        "approval": "manual",
+        "manualConfirmed": true,
+        "routedToChat": true,
+        "receipts": [
+          "generate_asset",
+          "export_asset"
+        ],
+        "savedPath": "game/assets/intro.mp4",
+        "savedDigest": "9cab41b90d6508f95b228f6ac614c693a0d1911115b148b7d3d081518e18411d",
+        "modelRequests": 2,
+        "inlineVideo": {
+          "width": 512,
+          "height": 320,
+          "paused": true,
+          "controls": true,
+          "duration": 2.041667
+        },
+        "pausedOnClose": true,
+        "pausedOnPanelClose": true
+      }
+    ],
+    "screenshots": {
+      "flow-1366-video.png": "3f3b1bdf34e3e49186e510841ada6b8b798161a77e62165abcd834b559416871",
+      "flow-360-manual.png": "a704fc14d646028da1398b268ff266f20977a5cf7f97bc08d69f0d5766fc0f5c",
+      "flow-360-video.png": "db71756c2d1f8d70c267d8bcd16471ac89c5c75267a211af6379f9cf458a0322"
+    },
+    "ok": true,
+    "scriptSha256": "e509136ae87fec3bd5ec5cbf4049aaa5202184918dfdef29a40bd4bdf79397d2"
+  },
+  "filePreviews": {
+    "workspace": {
+      "scope": "Additional cases with temporary files and synthetic command receipts. No external model requests.",
+      "audio": [
+        {
+          "width": 360,
+          "endpoint": "server",
+          "wav": true
+        },
+        {
+          "width": 1366,
+          "endpoint": "project",
+          "wav": true
+        }
+      ],
+      "thisPC": {
+        "savedBytesVerified": true,
+        "png": true,
+        "glb": true,
+        "fits": true,
+        "afterReload": true,
+        "commandReceiptAfterReload": true
+      },
+      "audioChecksums": {
+        "files.json": "53208828a2ef26327fd3395ebdc084cb6e83819d5f5a019cf2545251c9a52d84"
+      },
+      "desktopChecksums": {
+        "desktop-editor.json": "0a84cb0531d33fe8fc329ebe3cb6ecee29ad00ecf4717c0c2cb08fddb62370a1",
+        "electron.mts": "a558f5ab38736e0a15ae02ea5a9ad12c0210e40435a1c8441d48633130efa10f",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "fixture.mts": "724ffc303c6507d6ddbde1fd44afa58fa0256b47db88d79c323cdec3977e1fdd"
+      }
+    },
+    "scope": "Candidate only. Generated files in temporary workspaces and simulated model responses. Checks include a window reload.",
+    "chromium": {
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "node": "v24.18.0",
+      "chromium": "160.0.8195.19",
+      "hashes": {
+        "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+        "web/app.js": "d4b491db45e67356025e8cf10dfae266eef4b31392c5e59d565370951bebaa64",
+        "web/index.html": "61c2c5f4d425efb016c2b8c898cfe5294e116b9075a8b5464b6809c44fa0a3fd",
+        "web/style.css": "8a4238f1f217a1d9c41c89aa1948146777ce2322a448807a6e98d1d635b3455f"
+      },
+      "modelCalls": 0,
+      "sentMessages": 4,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "ok": true,
+      "screenshots": {
+        "files-mp4-360-manual.png": "779903f6fb4a366ecba1957f9c8109852fd64bde3c5d19e2415a504bf668fa6c",
+        "files-png-360-manual.png": "8dbc5caae00eccc1d1cd5c07aff81011dafda7ea660208ab6e9a16a9ec24ff66",
+        "files-mp4-1366-preview.png": "639f6c63e41e07c1cef2ebab7a0c50e9bf6991f755bd2038132f57422324aaca",
+        "files-png-1366-preview.png": "cf1be40f4b07cb1455bf4ee93026bd6f9e41b6375ce38f3d745a0cf672a2ac0e",
+        "files-mp4-360-preview.png": "c28f4e4c6c2f036f88d586e1698a234806d796a85a3c33d597d6802e31165bab",
+        "files-png-360-preview.png": "29149149e8b46c1a05860ebc820ef4f6df72079ba821e0b331faf0fd8437dcff",
+        "files-png-1366-reload.png": "def04a54c72c82a9c74d0af62356000de46fba0cfb30a694331f50ef0c013e1c",
+        "files-png-360-reload.png": "fbc34f26ba4404cac2c73b387954cfb001b090e167f9b14202b6114dd2c42821",
+        "files-png-1366-unavailable.png": "c4d6544a28acdddfb8ed933a880502767d0faf338e2859b8b2f80b28be266bb4",
+        "files-mp4-1366-reload.png": "24c29517d70549fabac05015355acf664f156269f3228c2f6fe4d5395f9344e1",
+        "files-mp4-360-reload.png": "875dcc01661bf1eb0f7fbd9eaaef82fe78dc276f4673adc5510eb91ddec73c5f",
+        "files-png-360-unavailable.png": "1f0ac1ac9de5ecfcca870186ce914dbe7c3a4226beaca47d5be87a58ab62ab29",
+        "files-png-1366-stale-file.png": "7559df06960b107114cbacc1838eb02418e7dab2ac578cc88af552dd5b23f5b5",
+        "files-mp4-1366-stale-file.png": "36049b4e99bc10976016476fa0b7030e8f36bc363c1cbe2c0a38ab260efbf0a9",
+        "files-mp4-360-stale-file.png": "bc1c3f9f7c661b16093fcb6e1828b9c48ea35c66be9ce8d2409ab4e81c214a37",
+        "files-mp4-1366-workspace.png": "321640b22d2df88a79883574e0757e48e6b2f37cd3ca5055acac624f1705a154",
+        "files-png-1366-workspace.png": "cd3cad9b1885a02933d08f61f46684e90c096ece1abc4796a66800706743b377",
+        "files-mp4-360-workspace.png": "501123bb9acb1040f1678f3b68f03f370002b96b006f492e3369e2610261b3ec",
+        "files-png-360-stale-file.png": "7b2443ec79e4ce3e490254bf1fd84cbf0fffb4cb89e3df0cce1745d029c43343",
+        "files-png-360-workspace.png": "fbc34f26ba4404cac2c73b387954cfb001b090e167f9b14202b6114dd2c42821"
+      },
+      "checks": [
+        {
+          "width": 1366,
+          "height": 880,
+          "kind": "mp4",
+          "ok": true,
+          "approval": "automatic",
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "pausedOnClose": true,
+          "afterReload": true,
+          "fits": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "kind": "mp4",
+          "ok": true,
+          "approval": "manual",
+          "manualConfirmed": true,
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "pausedOnClose": true,
+          "afterReload": true,
+          "fits": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "kind": "png",
+          "ok": true,
+          "approval": "manual",
+          "manualConfirmed": true,
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "afterReload": true,
+          "fits": true,
+          "enlarged": true,
+          "blocked": true,
+          "recovered": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        },
+        {
+          "width": 1366,
+          "height": 880,
+          "kind": "png",
+          "ok": true,
+          "approval": "automatic",
+          "receipts": [
+            "generate_asset",
+            "export_asset"
+          ],
+          "inline": true,
+          "afterReload": true,
+          "fits": true,
+          "enlarged": true,
+          "blocked": true,
+          "recovered": true,
+          "originalAfterEdit": true,
+          "exactWorkspaceVersion": true
+        }
+      ],
+      "checksums": {
+        "files.json": "5a1bb54e15740f2c2f5370a2cd628979c4b77d42d0f9d85eb8ee142eacf4067b"
+      },
+      "scriptSha256": "218abb938dfe077e6fabee255d3297329d7e3c888bab18752f9c844c3a26fe83",
+      "launcherSha256": "943c4c4c21b33761fb30aa3de57864a6e92cca8754b348dc5f0618a984beec38"
+    },
+    "vscode": {
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "editor": "1.146.0",
+      "packageSha": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+      "stage": "candidate",
+      "phase": "complete",
+      "realDesktopWebview": true,
+      "modelCalls": 0,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "screenshots": {
+        "files-298-first-png.png": "40c1a542a4a6980cd4781ad530400c004c86b0ff343bf11f82c8ac1fc3ea08a8",
+        "files-298-first-glb.png": "b11e13fbbf174b8117644754ae6ccfea2b269474a35099102bb51d5e9d01d4df",
+        "files-298-restored-png.png": "1241d7d816034d95a668a3ee729372b8e1b7778831bccd6f4a5bb6f16e712165",
+        "files-298-restored-glb.png": "e3ff347bac157004518f9924fe2a90a78caf39e2559785f1889faa8c24d6d4cf"
+      },
+      "files": {
+        "png": true,
+        "glb": true,
+        "afterReload": true,
+        "fits": true
+      },
+      "checksums": {
+        "desktop-editor.json": "d512a5dd200c43fcf8e1be81b42a3e05cbf4db805207843bcb5cc36ebf99c16e",
+        "electron.mts": "8e723ccad5ab9c2a9863351c06ea7727a94203424719f64ed0c4a439f66ed00b",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "fixture.mts": "724ffc303c6507d6ddbde1fd44afa58fa0256b47db88d79c323cdec3977e1fdd"
+      },
+      "launcherSha256": "c0db43dd4e16a681fb1d4b0b2b71738615479d52b7c524045883a36977da8662"
+    }
+  },
+  "turnStatusGit": {
+    "cardCheckSha256": "a0f27df4c2514fb395eaa7d1052b115cbe8bf8bccce79d037948b601ff9506b4",
+    "verifiedRepeat": {
+      "scenario": "After a missing file is created, the same read succeeds. The failed attempt links to the output of step 4, including after reload.",
+      "widths": [
+        1366,
+        360
+      ],
+      "reportSha256": "c7b2ec6a15b9eea046eeb3083c0f28ed9cdbcfa700d87b4fbb2cb75de5bd7e7b",
+      "scriptSha256": "9aee890d11ff2605409c0710c6140e6341a367317e67089279a03a7031fd4a85"
+    },
+    "scope": "Candidate only. Temporary repositories and an isolated coordinator, with simulated model responses.",
+    "chromium": {
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "node": "v24.18.0",
+      "chromium": "160.0.8195.19",
+      "hashes": {
+        "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+        "web/app.js": "d4b491db45e67356025e8cf10dfae266eef4b31392c5e59d565370951bebaa64",
+        "web/index.html": "61c2c5f4d425efb016c2b8c898cfe5294e116b9075a8b5464b6809c44fa0a3fd",
+        "web/style.css": "8a4238f1f217a1d9c41c89aa1948146777ce2322a448807a6e98d1d635b3455f"
+      },
+      "modelCalls": 0,
+      "sentMessages": 2,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "ok": true,
+      "screenshots": {
+        "turn-1366-first-git.png": "484dc3917f2e67ddf9c32beb869bb46aff802e3aece0da6f8ffa87a516123b28",
+        "turn-360-first-git.png": "2abd7b235ed2db981c8cf12ab5afc55fc15b692d7a1d265f46c3596da177557e",
+        "turn-1366-server-card-active.png": "f848d5421ee27bf138263e18579b5ebb339ade9e1839dec313b3264e5c3e9b9f",
+        "turn-360-refreshed.png": "bc9d2649038c543669596d6a30b009a6103b8bc69ef160919b2e04692ff2ca2b",
+        "turn-1366-refreshed.png": "b49a569adaf9421b74b7697691308b01abdefb865ddd4bee675b2fce6cdd862f",
+        "turn-1366-initial-all.png": "d0dad71e3139a4dcfbf9df733c0bd93154b817cbfd5eb94262deeff4f67c999a",
+        "turn-1366-initial-filter.png": "9f72700c407e82820c06b5c09c55fcffe7f00b04df78fbe3b430ee48344ee009",
+        "turn-360-initial-all.png": "239955f7d9c22bd8b6bac7bcfe8f7cdcdd88956c2f0115c481f90f5b65b7d499",
+        "turn-360-initial-filter.png": "29eb2774212e2d2c291e12256f3461c03fa567d4cd662446c64d48d8ae6b47ae",
+        "turn-1366-initial-failures.png": "7cec7a7db5e8c7cdd37ac78725712238b6707ea48a68a458a30fc7b2e01eddb0",
+        "turn-1366-initial-restored.png": "2ecd19b4fc3c8152d9eb61b45967c46e40dc3c5e5eb859e49c768a8677c02332",
+        "turn-360-initial-failures.png": "450b40113c70a2f9af953ac543940e3be9ab6f4fdaff703b58673aae898fd9f6",
+        "turn-360-initial-restored.png": "dfa3de991eb00c20bf5055ce540b6312d4d42eef1ccdbfd389434d7eca2cf38a",
+        "turn-1366-reload-all.png": "e3fa8f30b233a102290a66cc00b9a252c59239596001de4aedbe4bb207efceae",
+        "turn-1366-reload-filter.png": "2e9daee2631ab75c484728720a68e3deff44af2c729b6dd523f3a9c7a6391872",
+        "turn-1366-reload-failures.png": "a4578c3a3cbbd1b477b9ae9a379277a684763c7fa426f12bd9260291efc74fb8",
+        "turn-360-reload-all.png": "e6171aeb9982c754acef4fc39e03ea6d8a8329125540ab3f34a13df30ae95654",
+        "turn-1366-reload-restored.png": "3c03e11e75e3e2106dc4a9f6bf663158d13ac92b8cf536ef657aab928c1a9d5f",
+        "turn-360-reload-filter.png": "122c8354d0ebee9f14a466f71478c091614499911ac5029209c342a781eb9e5c",
+        "turn-360-reload-failures.png": "ae47b28e95d804e5ca8126faee6ecc71dacdc9198fc286a6e308198d36c2b59f",
+        "turn-360-reload-restored.png": "8fe3c60fbf7a4dbd4bc28d9fc92fa0f765cea30687985599cdaa58b98761d6e2"
+      },
+      "checks": [
+        {
+          "width": 1366,
+          "height": 880,
+          "panelWidth": 1366,
+          "serverSpinner": true,
+          "spinnerWaitingForGit": true,
+          "gitDelayMs": 6382,
+          "preload": {
+            "mine": true,
+            "team": true,
+            "tree": true,
+            "gitBeyondFirstPage": true,
+            "terminalRunning": true,
+            "expectedFolder": true
+          },
+          "git": {
+            "preload": {
+              "scans": 1,
+              "pages": 2
+            },
+            "narrow": false,
+            "waitMs": 62001,
+            "initial": [
+              "repo-alpha",
+              "repo-omega"
+            ],
+            "atEntry": {
+              "scans": 1,
+              "pages": 2
+            },
+            "cards": {
+              "metrics": [
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 235,
+                  "detailWidth": 217,
+                  "at250": true
+                },
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 235,
+                  "detailWidth": 217,
+                  "at250": true
+                }
+              ],
+              "framed": true,
+              "fits": true,
+              "detailLinked": true,
+              "detailHit": true,
+              "click": true
+            },
+            "afterReturn": {
+              "scans": 1,
+              "pages": 2
+            },
+            "afterManualNames": [
+              "repo-alpha",
+              "repo-omega",
+              "repo-manual"
+            ],
+            "afterManual": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterEnteringChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterSwitch": {
+              "scans": 2,
+              "pages": 4
+            },
+            "secondChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "firstChatAgain": {
+              "scans": 2,
+              "pages": 4
+            }
+          },
+          "phase": "complete",
+          "ok": true,
+          "status": "complete",
+          "simulatedCalls": 6,
+          "sentMessages": 1,
+          "initial": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "reload": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "actions": [
+            "succeeded",
+            "failed",
+            "succeeded",
+            "failed",
+            "succeeded"
+          ]
+        },
+        {
+          "width": 360,
+          "height": 740,
+          "panelWidth": 360,
+          "serverSpinner": true,
+          "spinnerWaitingForGit": true,
+          "gitDelayMs": 6381,
+          "preload": {
+            "mine": true,
+            "team": true,
+            "tree": true,
+            "gitBeyondFirstPage": true,
+            "terminalRunning": true,
+            "expectedFolder": true
+          },
+          "git": {
+            "preload": {
+              "scans": 1,
+              "pages": 2
+            },
+            "narrow": true,
+            "waitMs": 62002,
+            "initial": [
+              "repo-alpha",
+              "repo-omega"
+            ],
+            "atEntry": {
+              "scans": 1,
+              "pages": 2
+            },
+            "cards": {
+              "metrics": [
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 294,
+                  "detailWidth": 276,
+                  "at250": true
+                },
+                {
+                  "framed": true,
+                  "detailLinked": true,
+                  "fits": true,
+                  "width": 294,
+                  "detailWidth": 276,
+                  "at250": true
+                }
+              ],
+              "framed": true,
+              "fits": true,
+              "detailLinked": true,
+              "detailHit": true
+            },
+            "afterReturn": {
+              "scans": 1,
+              "pages": 2
+            },
+            "afterManualNames": [
+              "repo-alpha",
+              "repo-omega",
+              "repo-manual"
+            ],
+            "afterManual": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterEnteringChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "afterSwitch": {
+              "scans": 2,
+              "pages": 4
+            },
+            "secondChat": {
+              "scans": 2,
+              "pages": 4
+            },
+            "firstChatAgain": {
+              "scans": 2,
+              "pages": 4
+            }
+          },
+          "phase": "complete",
+          "ok": true,
+          "status": "complete",
+          "simulatedCalls": 6,
+          "sentMessages": 1,
+          "initial": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "reload": {
+            "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+            "state": "warning",
+            "filtered": [
+              2,
+              4
+            ],
+            "attempts": [
+              "failed",
+              "failed"
+            ],
+            "restored": 5,
+            "noRepeatedCalls": true
+          },
+          "actions": [
+            "succeeded",
+            "failed",
+            "succeeded",
+            "failed",
+            "succeeded"
+          ]
+        }
+      ],
+      "checksums": {
+        "status.json": "f0597aba78860e4f874b168d34f6abb121100d21c16d26cbbe2bd4014a22e8cc",
+        "status.mts": "40c8819c359b2d0daee9cb51b693849bde399a6373b8deb35296343766273a21",
+        "checks.mts": "b72b0fa7428223b7715785cf7893460058595f06419d58173bd165005ad83693",
+        "fixture.mts": "3ffbb0017ac279efac2455228033229c891b34f8002c7362ed97468be9881c49"
+      }
+    },
+    "vscode": {
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "editor": "1.146.0",
+      "packageSha": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+      "stage": "candidate",
+      "realDesktopWebview": true,
+      "modelCalls": 0,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "desktop": {
+        "preload": [
+          1
+        ],
+        "first": [
+          1
+        ],
+        "waitMs": 62001,
+        "reentry": [
+          1
+        ],
+        "afterManual": [
+          1,
+          2
+        ],
+        "cards": {
+          "metrics": [
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 259,
+              "detailWidth": 241,
+              "at250": true
+            },
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 259,
+              "detailWidth": 241,
+              "at250": true
+            }
+          ],
+          "framed": true,
+          "fits": true,
+          "detailLinked": true,
+          "detailHit": true
+        },
+        "firstChat": [
+          1,
+          2
+        ]
+      },
+      "screenshots": {
+        "turn-first-git.png": "009f57e886577af7ae1ca70407e6fbd57924ef5497e8bec00d3a73602da0f8ea",
+        "turn-refreshed.png": "62e87a3fbafe494e5de99203f181ecedec91bbc5ba5cb4567dd21e8458a6e244",
+        "turn-initial-all.png": "533fb315102d73490d4c15f2f1f7c46a8420c735418e8cf050ef1e1e55922999",
+        "turn-initial-filter.png": "c6feec2e652f242dfc36e0dee79f6a3ce5d8a7ba0facf43c1134695f2c1df81f",
+        "turn-initial-failures.png": "942d5eb68bd0c36da960885226eea67ce41b3a6eeec0825b20a518918657058f",
+        "turn-initial-restored.png": "2383c24e310d2c7cb81e924693673ccfedf8b288e6056e41a97af8099e68b2b3",
+        "turn-reload-all.png": "32d8fc6a5d2e4d1ed6f49dfe8c12b9a57390518a91652af5a342f3c642c7332a",
+        "turn-reload-filter.png": "9b74b1e864bf050e175e053a336f6398e330c9baf63d4704b314c561fc71b33f",
+        "turn-reload-failures.png": "91d312af87f27451d6963e91f95162144608fe5e3eac24799552af08c3d3e31e",
+        "turn-reload-restored.png": "a88639be36be9382252f32a7e579d7f1abe29fd50b9916654d026cb87bb89e01",
+        "turn-desktop-refreshed.png": "6e0389ee554cea1a9788207b71876723aca67181fdb0beaa89b54b5f4900e4e4"
+      },
+      "panelWidth": 298,
+      "serverSpinner": true,
+      "preload": {
+        "mine": true,
+        "team": true,
+        "tree": true,
+        "gitBeyondFirstPage": true,
+        "terminalRunning": true,
+        "expectedFolder": true
+      },
+      "git": {
+        "preload": {
+          "scans": 1,
+          "pages": 2
+        },
+        "narrow": true,
+        "waitMs": 0,
+        "initial": [
+          "repo-alpha",
+          "repo-omega"
+        ],
+        "atEntry": {
+          "scans": 1,
+          "pages": 2
+        },
+        "cards": {
+          "metrics": [
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 260,
+              "detailWidth": 242,
+              "at250": true
+            },
+            {
+              "framed": true,
+              "detailLinked": true,
+              "fits": true,
+              "width": 260,
+              "detailWidth": 242,
+              "at250": true
+            }
+          ],
+          "framed": true,
+          "fits": true,
+          "detailLinked": true,
+          "detailHit": true
+        },
+        "afterReturn": {
+          "scans": 1,
+          "pages": 2
+        },
+        "afterManualNames": [
+          "repo-alpha",
+          "repo-omega",
+          "repo-manual"
+        ],
+        "afterManual": {
+          "scans": 2,
+          "pages": 4
+        },
+        "afterEnteringChat": {
+          "scans": 2,
+          "pages": 4
+        },
+        "afterSwitch": {
+          "scans": 2,
+          "pages": 4
+        },
+        "secondChat": {
+          "scans": 2,
+          "pages": 4
+        },
+        "firstChatAgain": {
+          "scans": 2,
+          "pages": 4
+        }
+      },
+      "phase": "complete",
+      "ok": true,
+      "status": "complete",
+      "simulatedCalls": 6,
+      "initial": {
+        "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+        "state": "warning",
+        "filtered": [
+          2,
+          4
+        ],
+        "attempts": [
+          "failed",
+          "failed"
+        ],
+        "restored": 5,
+        "noRepeatedCalls": true
+      },
+      "reload": {
+        "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+        "state": "warning",
+        "filtered": [
+          2,
+          4
+        ],
+        "attempts": [
+          "failed",
+          "failed"
+        ],
+        "restored": 5,
+        "noRepeatedCalls": true
+      },
+      "actions": [
+        "succeeded",
+        "failed",
+        "succeeded",
+        "failed",
+        "succeeded"
+      ],
+      "checksums": {
+        "desktop-editor.json": "7d22df4171166b7f3104d8477fe6e636b263eac9bd96dd3d4a0171b81f248832",
+        "electron.mts": "8d412ff186047575428bfc7134da2bedb1484c5a46564f19d643c81f3ff98969",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16",
+        "desktop.mts": "ee9d0ec4780b62ae0ffc4297e6441a7783b53efe6e5fe0889e26335ada069986",
+        "checks.mts": "b72b0fa7428223b7715785cf7893460058595f06419d58173bd165005ad83693",
+        "fixture.mts": "3ffbb0017ac279efac2455228033229c891b34f8002c7362ed97468be9881c49"
+      }
+    }
+  },
+  "turnFlow": {
+    "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary workspace. Simulated native chat replies and media worker. PNG is the packaged logo. GLB is a QA triangle. Reload uses historical jobs and synthetic near-full/full input budget counters.",
+    "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "hashes": {
+      "server.mjs": "870730d691bfb05af61bee08086efeefb58e884d1f9ad843c310cd59f4463757",
+      "web/app.js": "d4b491db45e67356025e8cf10dfae266eef4b31392c5e59d565370951bebaa64",
+      "web/index.html": "61c2c5f4d425efb016c2b8c898cfe5294e116b9075a8b5464b6809c44fa0a3fd",
+      "web/style.css": "8a4238f1f217a1d9c41c89aa1948146777ce2322a448807a6e98d1d635b3455f"
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "modelCalls": 0,
+    "sentMessages": 2,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "previews": [
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb"
+        ],
+        "workspaceMode": "linked",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 362,
+          "clientHeight": 226,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "meterSynthetic": ">99%",
+        "inlineAfterReload": true,
+        "simulatedCalls": 5,
+        "steps": 5,
+        "reload": true,
+        "legacyJobReceipts": true
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 1,
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "previews": [
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb",
+          "logo.png",
+          "mesh.glb"
+        ],
+        "workspaceMode": "home",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 235,
+          "clientHeight": 147,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "meterSynthetic": "100%",
+        "inlineAfterReload": true,
+        "simulatedCalls": 5,
+        "steps": 5,
+        "reload": true,
+        "legacyJobReceipts": true
+      }
+    ],
+    "screenshots": {
+      "flow-360-running.png": "7b3946460fd1858ef55eeecbb580cb163f881789adb9b92361d9ed360271598e",
+      "flow-1366-running.png": "26679b0d53afa92b5b008def9220e990ae26f7779a98430b71b47bfb75cc1f23",
+      "flow-360-png.png": "1ac5c1fc44260be7a975fccad3aba653f166cb47ff8d10374ee39b8b0028c974",
+      "flow-1366-png.png": "b44a1aefb6a0313669f3c329b9f9b879e0265fb7201e3e21050ac51a89474b7e",
+      "flow-360-in-flight.png": "59e0d89c69987fc8f545317327a95ac6af22671bab38ad0c8e7dd6cc48dfb621",
+      "flow-1366-in-flight.png": "ee88eecc1ba216a71907b6e71671977cac27758d2b0dd041eb9511a47ae6e413",
+      "flow-1366-inline-mesh.png": "c3dd7e2808b4941f3779093aea43a1fb5a354c497208ce6b51ff2e4a9632db48",
+      "flow-1366-steps.png": "122022c0e8557d62bcdddaae5df6612e3ee925b8029c985c295539eeb050c39d",
+      "flow-360-inline-mesh.png": "7f103447ab795213b43609af8301aea7ea7081dee322911394ae0268d2893eba",
+      "flow-1366-answer.png": "83fefaeb83a262376011c96f7c3998d4cca0822031003945a0d5a3e696bc931c",
+      "flow-360-steps.png": "0fa1f19714d19e4f94b31c8eea0c523f37209ae9e87f7495a835056555dccf52",
+      "flow-360-answer.png": "b0134bd44bb1a9033f69b8d7505e4e8d0c582a9581314be8df69575fbed3e6b8",
+      "flow-1366-reload.png": "2d85197cf6b1f535c2830af3390ce53708c82980150ead9d139b43255b6e791e",
+      "flow-1366-meter.png": "a1861c65b55a711ad28f069f83816702cfd316894bec0c61b4a13a237bf685aa",
+      "flow-360-reload.png": "99591ddabfd469fd13dd2c1db1b6b8d844b2354a9192a66328b869897270c740",
+      "flow-360-meter.png": "76458e6e1ddb6af6dc0db4358afd96a4ac9b19fa1ece12e7978fd2d8a2a961d6"
+    },
+    "ok": true,
+    "scriptSha256": "7daa8e6cb35a3e974cc3876a38523fa217599b1cbc8335af59be423579895202",
+    "vscode": {
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "editor": "1.146.0",
+      "packageSha": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+      "phase": "complete",
+      "panelWidth": 298,
+      "simulatedCalls": 5,
+      "modelCalls": 0,
+      "flow": {
+        "jobs": [
+          "paint",
+          "triposr"
+        ],
+        "phase": "answer",
+        "saveLabel": "Salva",
+        "pngPreview": true,
+        "liveMeshControls": true,
+        "inlineMesh": {
+          "width": 360,
+          "height": 360,
+          "clientWidth": 173,
+          "clientHeight": 108,
+          "drawn": 41791
+        },
+        "closeReopen": true,
+        "meshPreview": true,
+        "savedToSelectedFile": true,
+        "savedContentMatched": true,
+        "expansionPreserved": true,
+        "matchedEvidence": true,
+        "legacyNotesHidden": true,
+        "inlineAfterReload": true
+      },
+      "realDesktopWebview": true,
+      "reloadWindow": true,
+      "assetsMatchInstalledVSIX": true,
+      "scope": "VS Code on Linux. Isolated coordinator, simulated chat and generation, PNG and GLB. The file chosen via Save was verified byte for byte. Inline previews were verified after Reload Window.",
+      "scripts": {
+        "electron.mts": "6099247ee2a7d80b559212c9cef56d4739dca2103d99e65141875d9254f89f2b",
+        "fixture.mts": "eabc60087298e9b18e53aecffafd759ca00c09eb17c1213f7463b0893535f80a",
+        "run-desktop.mts": "e738fe87492d3656dc57cc67cbce11bf855a3cac071d4066d0dfeb3fe926ba16"
+      }
+    }
+  },
+  "gitAndPreview": {
+    "viewerChromium": {
+      "decodedDimensions": {
+        "png": [
+          1254,
+          1254
+        ],
+        "apng": [
+          1,
+          1
+        ],
+        "webp": [
+          300,
+          150
+        ],
+        "jpg": [
+          400,
+          267
+        ],
+        "gif": [
+          175,
+          49
+        ],
+        "bmp": [
+          48,
+          48
+        ],
+        "ico": [
+          16,
+          16
+        ],
+        "avif": [
+          16,
+          16
+        ]
+      },
+      "zoomModes": [
+        "fit",
+        "actual"
+      ],
+      "scriptSha256": "ed115de20a08c8b753d45eac4523dd743aea32ede101dffebac3b1e6e3836219"
+    },
+    "gitBeforeChat": true,
+    "opaqueSpinner": true,
+    "desktopHome": true,
+    "zoom": true,
+    "busyPolicyOrder": [
+      "pinned",
+      "same-model",
+      "auto"
+    ],
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+  },
+  "workbench": {
+    "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
+    "chromiumWidths": [
+      1366,
+      360
+    ],
+    "editor": "VS Code on Linux",
+    "serverSpinnerOnSelection": true,
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "checksums": {
+      "editor-test/continuity.mts": "df464c01c88c454df351c62eaa67cd640608e6a04fdfaa47ae66625e64039fe2",
+      "editor-test/electron.mts": "2c0def9dff93a323310015d03925316c9c451b9e23ec9a58afaa764074c305c8",
+      "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
+      "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
+    }
+  },
+  "usagePanel": {
+    "data": "Synthetic observations in isolated coordinator SQLite",
+    "observedWindows": {
+      "claudeWindows": 2,
+      "antigravityWindows": 4,
+      "zeroAndFullRemaining": true,
+      "observedResets": true,
+      "providerFilters": true,
+      "removedAccountAbsent": true,
+      "withinViewport": true
+    },
+    "chromiumWidths": [
+      1366,
+      360
+    ],
+    "editor": "VS Code on Linux",
+    "beforeAndAfterReload": true,
+    "liveInference": false
+  },
+  "sourceTests": {
+    "tests": 1979,
+    "pass": 1979,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+  "declaredLimits": [
+    "In caso di risultati parziali o ambigui è richiesta la scelta del percorso. La ricerca aggiuntiva in Artifacts esamina al massimo 12 cartelle accessibili. Gli eseguibili non vengono avviati. Su server con cartella di compilazione protetta si può copiare il percorso indicato senza verificarne il contenuto.",
+    "La riproduzione degli errori segnalati e il confronto con la correzione usano file temporanei, Chromium e VS Code su Linux. Non è stato aperto il progetto originale sul PC Windows.",
+    "I test dei percorsi, delle immagini incollate e delle schede Git usano risposte simulate, la clipboard di sistema e file temporanei su Linux. Le copie di server esterni al workspace si aprono in sola lettura.",
+    "Nei file interessati, Chromium verifica PNG e MP4 a 360 e 1366 pixel. VS Code su Linux verifica PNG e GLB. Le prove usano file di test e includono il ricaricamento della finestra.",
+    "Le prove del filtro dei tentativi e del caricamento Git usano risposte simulate, un coordinatore isolato e repository temporanei. Coprono Chromium e VS Code su Linux prima della pubblicazione.",
+    "Le prove delle anteprime e dei comandi usano risposte simulate e file di prova.",
+    "Le anteprime si caricano fino a 8 MiB. Il salvataggio nel progetto supporta il workspace locale del coordinatore e quello esposto da VS Code. Per il runner SSH resta disponibile il download.",
+    "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
+    "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
+    "Le prove desktop delle chat lunghe usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
+    "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
+    "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
+    "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
+    "La prova di navigazione verifica due repository temporanei, uno annidato a otto livelli di profondità dopo 1.024 cartelle intermedie. La scansione rispetta il perimetro di accesso del server e della cartella.",
+    "Restano in vigore quote dei provider, controlli di inattività, approvazioni ed esiti da verificare. I turni interrotti attendono la scelta esplicita di riprendere.",
+    "La prova con VS Code su Linux verifica i timer effettivi del coordinatore all’avvio e alla ripresa. La durata di sette giorni non è stata osservata in tempo reale.",
+    "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
+    "Il ripristino è stato verificato su un database SQLite temporaneo. Le verifiche di produzione sono separate."
+  ],
+  "chatResume": {
+    "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "formatRecovery": {
+      "transport": "json-proposals",
+      "scope": "HTTP loopback, temporary SQLite, real file operations, simulated provider",
+      "simulatedCalls": 134,
+      "modelCalls": 0,
+      "initialActions": 128,
+      "malformedAfterAction": 129,
+      "invalidReplies": 2,
+      "formatRetries": 2,
+      "successfulActions": 130,
+      "uniqueReceipts": 130,
+      "unchangedWrittenFile": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "writes": 1,
+      "turnStatus": "succeeded"
+    },
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "node": "v24.18.0",
+    "chromium": "160.0.8195.19",
+    "ok": true,
+    "modelCalls": 0,
+    "sentMessages": 6,
+    "externalRequests": 0,
+    "pageErrors": 0,
+    "checks": [
+      {
+        "width": 1366,
+        "height": 880,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "preload": {
+          "mine": true,
+          "team": true,
+          "tree": true,
+          "gitBeyondFirstPage": true,
+          "terminalRunning": true,
+          "expectedFolder": true,
+          "sessionReused": true
+        },
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 1366,
+            "height": 880,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "quotaChecks": [
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          }
+        ],
+        "statusLimitsVerified": true,
+        "navigation": {
+          "sequence": [
+            "explorer",
+            "git",
+            "terminal",
+            "explorer",
+            "conversations"
+          ],
+          "grid": {
+            "folderOpened": true,
+            "imageZoom": true,
+            "filePreview": true,
+            "backToRoot": true,
+            "icons": true,
+            "noGridOverflow": true
+          },
+          "typingKeepsTranscript": true,
+          "terminalReady": true,
+          "chatHidden": true,
+          "draftIntact": true,
+          "answerIntact": true,
+          "nestedGitDepth": 8,
+          "gitRepositories": 2,
+          "interveningDirectories": 1024
+        },
+        "simulatedCalls": 21
+      },
+      {
+        "width": 360,
+        "height": 740,
+        "ok": true,
+        "phase": "complete",
+        "sentMessages": 3,
+        "resumeRequests": 2,
+        "closeRequests": 1,
+        "preload": {
+          "mine": true,
+          "team": true,
+          "tree": true,
+          "gitBeyondFirstPage": true,
+          "terminalRunning": true,
+          "expectedFolder": true,
+          "sessionReused": true
+        },
+        "staleRejected": 409,
+        "revisionProvided": true,
+        "resume": {
+          "boundary": 3,
+          "initialStatus": "interrupted",
+          "initialCode": "INFERENCE_INTERRUPTED",
+          "layout": {
+            "width": 360,
+            "height": 740,
+            "buttonsFit": true,
+            "separate": true,
+            "noOverflow": true
+          },
+          "liveStepsPreserved": true,
+          "checkpointInPrompt": true,
+          "draftPreserved": true,
+          "sameRun": true,
+          "sameTask": true,
+          "sameMessage": true,
+          "originalActionsIntact": true,
+          "newActions": 2,
+          "uniqueReceipts": 5,
+          "afterReload": true
+        },
+        "doubleClickSingleRequest": true,
+        "closed": {
+          "preservedActions": true,
+          "sendUnlocked": true,
+          "draftIntact": true,
+          "noReplay": true
+        },
+        "settledLimit": {
+          "code": "TOOL_LIMIT",
+          "inlineResume": true,
+          "originalSteps": 10,
+          "identicalOperations": true,
+          "unchangedWrittenFile": true,
+          "soleWrite": true,
+          "sameMessage": true,
+          "sameRun": true,
+          "sameTask": true
+        },
+        "quotaChecks": [
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          }
+        ],
+        "statusLimitsVerified": true,
+        "navigation": {
+          "sequence": [
+            "explorer",
+            "git",
+            "terminal",
+            "explorer",
+            "conversations"
+          ],
+          "grid": {
+            "folderOpened": true,
+            "imageZoom": true,
+            "filePreview": true,
+            "backToRoot": true,
+            "icons": true,
+            "noGridOverflow": true
+          },
+          "typingKeepsTranscript": true,
+          "terminalReady": true,
+          "chatHidden": true,
+          "draftIntact": true,
+          "answerIntact": true,
+          "nestedGitDepth": 8,
+          "gitRepositories": 2,
+          "interveningDirectories": 1024
+        },
+        "simulatedCalls": 21
+      }
+    ]
+  },
+  "longTurnUI": {
+    "desktop": {
+      "editor": "1.146.0",
+      "navigation": {
+        "sequence": [
+          "explorer",
+          "git",
+          "terminal",
+          "explorer",
+          "conversations"
+        ],
+        "grid": {
+          "folderOpened": true,
+          "imageZoom": true,
+          "filePreview": true,
+          "backToRoot": true,
+          "icons": true,
+          "noGridOverflow": true
+        },
+        "typingKeepsTranscript": true,
+        "terminalReady": true,
+        "chatHidden": true,
+        "draftIntact": true,
+        "answerIntact": true,
+        "nestedGitDepth": 8,
+        "gitRepositories": 2,
+        "interveningDirectories": 1024
+      },
+      "preload": {
+        "mine": true,
+        "team": true,
+        "tree": true,
+        "gitBeyondFirstPage": true,
+        "terminalRunning": true,
+        "expectedFolder": true,
+        "sessionReused": true
+      },
+      "serverSpinner": true,
+      "wideWidth": 847,
+      "packageSha": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+      "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+      "realDesktopWebview": true,
+      "assetsMatchInstalledVSIX": true,
+      "phase": "complete",
+      "reloadWindow": true,
+      "observations": [
+        {
+          "phase": "initial",
+          "quotaChecks": {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          "statusVerified": true,
+          "statusLimitsVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 298,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        },
+        {
+          "phase": "reloaded",
+          "quotaChecks": {
+            "claudeWindows": 2,
+            "antigravityWindows": 4,
+            "zeroAndFullRemaining": true,
+            "observedResets": true,
+            "providerFilters": true,
+            "removedAccountAbsent": true,
+            "withinViewport": true
+          },
+          "statusVerified": true,
+          "statusLimitsVerified": true,
+          "outputToggle": true,
+          "step130Opened": true,
+          "step130OutputVerified": true,
+          "collapsedInitially": true,
+          "distinctAnswers": 1,
+          "step20Opened": true,
+          "step20Failed": true,
+          "successfulStepsVisible": 129,
+          "bounds": {
+            "width": 297,
+            "top": 191.359375,
+            "bottom": 519.75,
+            "height": 794
+          }
+        }
+      ],
+      "resume": {
+        "boundary": 128,
+        "initialStatus": "interrupted",
+        "initialCode": "INFERENCE_INTERRUPTED",
+        "layout": {
+          "width": 298,
+          "height": 794,
+          "buttonsFit": true,
+          "separate": true,
+          "noOverflow": true
+        },
+        "liveStepsPreserved": true,
+        "checkpointInPrompt": true,
+        "draftPreserved": true,
+        "sameRun": true,
+        "sameTask": true,
+        "sameMessage": true,
+        "originalActionsIntact": true,
+        "newActions": 2,
+        "uniqueReceipts": 130,
+        "afterReload": true
+      },
+      "editVerified": true,
+      "recordedCalls": 132,
+      "turnStatus": "succeeded",
+      "actions": 130,
+      "successfulActions": 129,
+      "uniqueReceipts": 130,
+      "teamCallBudget": 32768,
+      "chatBudget": {
+        "maxDurationMs": 604800000,
+        "maxModelCalls": 32768,
+        "maxOutputTokens": 67108864
+      },
+      "dayScaleTimers": 2,
+      "deadlineDelaysMs": [
+        604800000,
+        604800000
+      ],
+      "failedStep": 20,
+      "subsequentSuccesses": 110,
+      "answerCommitted": true,
+      "outsideCanaryAbsent": true,
+      "simulatedCalls": 132,
+      "modelCalls": 0
+    }
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1962330,
+  "vsixSha256": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+    "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "chat joins screenshot names to the folder and project in this answer only",
+    "chat disambiguates only visible matches and never relocates absolute, stale or denied reads",
+    "chat can locate a lone screenshot in a skipped Artifacts tree without traversing protected entries",
+    "chat file references preserve text and open only scoped paths in prose, links, tables and streams",
+    "chat file references normalize Windows and POSIX locations without switching roots or schemes",
+    "web chat opens the latest clicked file in Explorer at the requested line and keeps the draft",
+    "desktop selection is native, scoped to the current profile and verified again for each chat",
+    "chat file links open authorized server snapshots or a verified Remote SSH editor without sending contents back",
+    "Web clipboard images are scoped draft attachments",
+    "VS Code clipboard images are scoped draft attachments",
+    "pasting images into a rewrite preserves the composer draft and rejects unsupported or oversized batches",
+    "successive image pastes retain all files in order as private chat attachments over HTTP",
+    "two game asset paths stay in chat while an additional game remains a mission",
+    "Desktop previews require the recorded digest and a supported file in the selected folder",
+    "Changed files serve only the recorded media revision inside the authorized project or server",
+    "VS Code accepts a preview digest only on scoped single-file queries",
+    "a command audio preview requires the recorded bytes and pauses when the file section closes",
+    "changed files bind exported media to the recorded output and conversation",
+    "changed files load previews on expansion and preserve text diffs",
+    "server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder",
+    "desktop Git shares the device root with its chats and rejects stale scopes and late pages",
+    "read retries require matching coordinator arguments, tool and workspace",
+    "completed turns filter failed attempts without renumbering or losing receipts",
+    "only verified repeats recover a failed step and a later edit remains distinct",
+    "Git reuses the server index across tabs and chat creation until refresh or a scope change",
+    "Git stays under the server spinner while pages advance, then reuses the completed index",
+    "Git releases a stalled spinner and shares the pending scan with the sidebar",
+    "Windows Git shows repositories in the active desktop chat without requiring a registered server",
+    "desktop selection scopes new chats and Explorer to the selected folder under C:\\Users\\Cooper",
+    "desktop selection scopes new chats and Explorer to the selected folder under /home/cooper",
+    "invalid project asset paths are rejected before a generation batch starts",
+    "project generation places the primary asset once via native tools",
+    "project generation places the primary asset once via JSON proposals",
+    "cloud generation with savePath waits for desktop approval and attestation",
+    "expanding a GLB step renders it once across receipt updates, reopening and enlargement",
+    "a mismatched mesh keeps the download available and retries only on request",
+    "expanding an MP4 step loads its preview without autoplay or stealing focus",
+    "media Save uses the chosen file name and verified bytes without overwriting existing files or following links",
+    "batch media Save validates every output and leaves the chosen folder unchanged on conflicts or lost trust",
+    "native tool rounds stay in the steps during streaming and after reload · server home",
+    "native tool rounds stay in the steps during streaming and after reload · workspace actions",
+    "a stream interruption after a native read keeps its note and never checkpoints an unfinished tool preamble",
+    "split public progress prefixes stay out of speculative previews and interrupted answers",
+    "native assistant introductions never shift ambiguous notes or expose restricted fields",
+    "one ordered disclosure per generation, lazy previews and a separate historical conclusion",
+    "legacy conclusion extraction leaves ambiguous answers, examples and ordinary reports intact",
+    "a nearly full input budget keeps the reply reserve distinct in web",
+    "a nearly full input budget keeps the reply reserve distinct in VS Code",
+    "consultations recheck the effective reasoning format even when absent from the stored route",
+    "automatic workspace grant never approves a cloud consultation and denial leaves the primary chat usable",
+    "existing interrupted chat resumes with more than 4096 tokens and preserves command evidence",
+    "chat recovers a clipped game proposal after a confirmed write without replay · native",
+    "chat recovers a clipped game proposal after a confirmed write without replay · json",
+    "exhausted tool response length repairs keep the model cap and permit manual resume",
+    "chat asks a local advisor on the same resource once with a verified text file and no tools",
+    "isolated pinned consultation returns visible answer and hashed file receipt, preserves primary route",
+    "VS Code exposes consultation policy and per-turn budgets in chat settings",
+    "web exposes consultation policy and per-turn budgets in chat settings",
+    "one isolated consultation, one reservation and durable results across turns only in the same chat",
+    "local workspace chat exports a generated file and manifest via native tools",
+    "local workspace chat exports a generated file and manifest via JSON proposals",
+    "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+    "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "a long render pauses only implicit local waits and leaves user limits and cancellation intact",
+    "media restores only undispatched standalone requests, never queued effects of an interrupted turn",
+    "same-chat jobs can choose a specific generated image, and missing views fail closed",
+    "status reads only authorized accounts and observed windows without launching or repairing a profile",
+    "status separates personal and team conversations, peer models and gateway waits from engine samples",
+    "Web /status shows observed balances and personal queues without sending a message",
+    "VS Code /status shows observed balances and personal queues without sending a message",
+    "chat resume does not bury the last real operation under pages of its own receipt index",
+    "Codex resume uses typed receipt, patch and command variants without nested JSON strings",
+    "chat resume repairs repeated argument format errors after a write on local",
+    "chat resume repairs repeated argument format errors after a write on cloud",
+    "desktop Git can open a late checkout after paged discovery, revalidating its identity and root",
+    "activity rail follows the selected server and conversation through Explorer, Git, terminal and back",
+    "Git pages continue to nested checkouts within the chosen folder, including delegated scans without exposing cursors",
+    "Git follows server pages from the selected home folder and opens the chosen repository without a chat",
+    "direct native chat keeps receipts and continues past 128 tool rounds",
+    "direct json chat keeps receipts and continues past 128 tool rounds",
+    "chat resume restores a legacy 128-call checkpoint without replay on local JSON",
+    "chat resume restores a legacy 128-call checkpoint without replay on cloud native",
+    "chat resume preserves partial text in place and refuses to replace a newer turn",
+    "a late interruption admits an ordered checkpoint and only scoped previous receipts, including after repacking",
+    "resumed receipts must match run, owner, task and destination, independently of display text",
+    "effect identity survives repeated call IDs and transport changes without suppressing new work or reads",
+    "a settled limit only offers inline resume on the latest reply and refreshes after a conflict",
+    "a queued turn interrupted before its first reply can resume without manufacturing a reply",
+    "existing follow-ups remain editable and paused until the interrupted chat is closed",
+    "editor native consent automatic mode binds to one submitted turn, clears on completion and never trusts a webview proof",
+    "provider failure after a real tool side effect cannot replay that operation through a repair or fallback",
+    "interrupted chat requires explicit reconciliation and closure without replay in Web",
+    "explicit resume continues one reply, keeps actions and draft in Web",
+    "interrupted chat requires explicit reconciliation and closure without replay in VS Code",
+    "explicit resume continues one reply, keeps actions and draft in VS Code",
+    "automatic editor resume respects the original command permission true",
+    "automatic editor resume respects the original command permission false",
+    "Codex submits included chat with a pinned profile and Claude opens its own session in Web",
+    "Codex submits included chat with a pinned profile and Claude opens its own session in VS Code",
+    "one active Antigravity profile selects the model directly without a project folder in Web",
+    "one active Antigravity profile selects the model directly without a project folder in VS Code",
+    "Antigravity usage is scoped to the model family reported by the runtime",
+    "folder-scoped counts, explicit parents, extensionless files and failed commands constrain delivery",
+    "recovery identity ignores property order but binds the actual server and workspace",
+    "Chat Completions streams reasoning and distinct tool argument fragments before the final receipt",
+    "a chat stream with no further generation times out without replaying the request",
+    "Antigravity exposes Google profile lookup only to isolated usage and classifies CLI failures privately",
+    "Antigravity quota uses the official zero-turn CLI envelope and keeps provider buckets separate",
+    "Antigravity quota ignores unsupported, contradictory and malformed observations",
+    "Antigravity quota exhaustion stays within the model group and background retries are bounded",
+    "history resolves a full page of personal model preferences once, skipping empty and pinned pages",
+    "cloud chat can repair four malformed responses separated by fresh reads without replay",
+    "local chat can repair four malformed responses separated by fresh reads without replay",
+    "a failed command with a final result leaves the composer ready for a new direct message",
+    "cloud /status groups Antigravity windows and distinguishes unavailable Claude usage from an empty allowance",
+    "status honours chat revocation and the reporting window without replaying runs",
+    "Claude /status uses one authorized background usage check and never uses a model quota to pause all routes",
+    "a pinned Claude subscription uses only the native profile and receives the ordered conversation",
+    "Claude distinguishes an exhausted formatter from residual proposals, provider errors or missing usage",
+    "a pinned Claude subscription receives image bytes through the isolated stream-json user turn",
+    "Claude /usage reads only plan meters with a pinned profile and a transcript-free control request",
+    "Claude /usage refuses a mismatched or expired login and skips malformed usage data",
+    "Claude returns only observed 5-hour and weekly windows and only the final message",
+    "Claude reports quota rejections without guessing usage and requests sign-in after an official authentication error",
+    "a changed, API or unpinned Claude identity is rejected before receiving conversation history",
+    "Web composer opens the existing model picker without submitting a turn",
+    "Web composer recalls recent user requests as editable drafts",
+    "VS Code composer opens the existing model picker without submitting a turn",
+    "VS Code composer recalls recent user requests as editable drafts",
+    "listing a connected folder in chat returns authorized entries and labels the filesystem source",
+    "direct workspace inspection stops if its folder is reassigned while the model is proposing a read",
+    "a VS Code request writes from the verified open root independently of its saved project folder",
+    "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+    "desktop project keeps a private folder per conversation through the editor terminal transport",
+    "colloquial requests to create a folder go to the team; questions stay in chat",
+    "desktop Git discovers nested checkouts and only projects public status for in-scope repositories",
+    "desktop Git rejects arbitrary paths, swapped repositories and stale sessions before opening VS Code",
+    "desktop Git keeps discovery available without VS Code Git and never follows a linked HEAD",
+    "editor terminal uses host shell, authorized folder and bounded live PTY events",
+    "PC guard refuses a previously approved job when the protected folders change",
+    "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+    "editor protection checks Windows drive roots, relocated system folders, aliases and profile data",
+    "invalid protected folder settings fail closed as a whole",
+    "pinned Chat streams send SSE comments during cold activation and idle generation without consuming the first role",
+    "pinned stream activation errors use HTTP before output and SSE errors after a keepalive comment",
+    "pinned local chat streams keep the client connected during a 120-second queue",
+    "slow pinned Cloudflare JSON cold starts return a retry receipt and hold the lease without running the old prompt",
+    "queue composer supports send, edit, resume and remove in Web",
+    "queue composer supports send, edit, resume and remove in VS Code",
+    "completion repair accepts a real JSON bridge proposal and waits for approval",
+    "a parent lookup is refused before dispatch and a corrected lookup stays inside the chosen folder",
+    "Web sends the written research request directly from the composer",
+    "Editor sends the written research request directly from the composer",
+    "Project navigation and dialog back keep their scope in Web",
+    "Project navigation and dialog back keep their scope in VS Code",
+    "chat API bridges bounded YED1Z proposals only to a qualified pinned endpoint",
+    "a completed HTTP inference reconciles its own busy sample before the next pinned round",
+    "a queued pinned reservation rechecks after the preceding local lease releases",
+    "a pinned document is read by alias and never reveals its host path or a later revision",
+    "host tools stay on the registered server and are excluded from missions, terminal sessions and unattested folders",
+    "pinned busy model ends within its queue budget with no inference call or leaked reservation",
+    "inline upstream capacity error settles chat, cools that route, and honors authorized pre-output fallback",
+    "pinned HTTP 429 never uses an alternative",
+    "facade rotates to approved account before inference while pinned honors provider cooldown",
+    "one Claude connection serves three named yed1z users with separate conversations and a shared quota",
+    "legacy chat text parts and generation options reach Qwen and each streamed chunk identifies the requested model",
+    "chat resume waits for reconciliation and rechecks the workspace before dispatch",
+    "an aborted node preflight has not issued a switch and cannot strand a resource awaiting a missing receipt",
+    "Web and VS Code use the same workbench navigation, composer controls and closed panels",
+    "native binding refuses changed editor folder and mismatched machine without mutation",
+    "new native project receives only an attested editor folder and retains its provenance for save",
+    "native server selection invalidates preview and late responses cannot bind the previous server",
+    "Windows chat stays manual on unconfirmed automation: change folder",
+    "no native automation for folder in a desktop chat",
+    "a project can create a folder on the local PC and open the native Explorer",
+    "opening a server project from desktop VS Code asks for its verified folder",
+    "Web project picker and Home distinguish an unbound folder from an unavailable server",
+    "VS Code project picker and Home distinguish an unbound folder from an unavailable server",
+    "Web can bind a folder inside the selected project without opening a conversation",
+    "VS Code can bind a folder inside the selected project without opening a conversation",
+    "native project view shows the actual editor folder paths even when the workspace display name differs",
+    "team visibility shares the project and files while private chats and private project folders remain scoped",
+    "team members bind identical and nested folders across aliases without exposing private projects or chats",
+    "project preparation rechecks permission after waiting for a workspace writer lease",
+    "only an admin can share a registered root’s files with developers while private projects, subfolders and conversations retain their owners",
+    "Antigravity usage accepts only a dedicated official Google verification action",
+    "owner changes Claude model in the same chat and can keep it selected across quota limits",
+    "RC6 personal ACP is pinned to its owner, cannot become an orchestrator or delegated pool, and migration retains identity",
+    "each redirect is revalidated and repinned; private destinations and redirect loops never become document reads",
+    "web and VSCode clients share navigation and drafts; CAS preserves both concurrent unsent texts",
+    "model picker separates API access and groups the personal profiles of one provider; cancel keeps routing and a personal choice pins only that account",
+    "missions in the folder show only their captured release candidate and stay out of the chat drawer history",
+    "a partial wire reset preserves pinned, same-model and explicit authorized fallback policies",
+    "Auto uses an authorized resident alternative; pinned requests retain explicit activation; a cancelled wait has no effects",
+    "the direct URL path uses the pinned reader and rejects a private DNS answer before network access",
+    "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+    "HTTP partial reset cannot remap a private project anchor under pinned",
+    "queue timeout and cancellation release waiting state without claiming half a route",
+    "pinned routing never switches and has a bounded wait even when an alternative is free",
+    "auto prefers a fresher larger budget among equivalent authorized accounts and pinned retains identity",
+    "least-cost compares fresh declared prices without bypassing occupied resources or pinned selection",
+    "runtime startup binds the full shipped tree to the pinned artifact and version",
+    "revoking an active SSE key stops private frames without waiting for reconnect",
+    "revoking an active SSE session stops private frames without waiting for reconnect",
+    "a matching editor folder retains its configured terminal recipe even without mission verification",
+    "global cancellation wakes a mission waiting on a paused queued task and releases the workspace and resources",
+    "balanced team completes an Auto mission with only an isolated fixed Claude profile and no local planner",
+    "native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes",
+    "native client accepts legacy editor hosts and drops malformed folder metadata",
+    "editor context reports the actual extension host and all opened folders without rebinding the project",
+    "editor native consent in manual mode prompts for every command in the same folder and after reconnection",
+    "editor native consent on This PC pins queued automatic jobs to the chosen folder, first run and session",
+    "editor context refreshes after folder changes and disposes its listener",
+    "editor folder proposal observes the real host and ignores forged webview paths",
+    "Claude subscription opens the official terminal or Remote Control on the editor folder after personal confirmation",
+    "opening a project folder keeps the remote authority and uses only the attested path",
+    "the native folder picker reports cancellation and the already-open folder",
+    "the editor forwards folder creation for an encoded configured server through its authenticated gateway",
+    "local project folders use the native selection and stay scoped to the gateway user and project",
+    "host forwards RC2 draft and checkpoint CAS while untrusted workspaces permit navigation only",
+    "navigating past an untouched empty composer never stages a draft for the inherited model",
+    "Web only shows a compact draft comparison in the affected composer and never sends the choice",
+    "VS Code only shows a compact draft comparison in the affected composer and never sends the choice",
+    "a newly created branch appears in the cached Home and sidebar history",
+    "VS Code editor machine and folder remain distinct from the selected project SSH execution context",
+    "revoking another working folder clears its details, updates the open picker and preserves the current choice",
+    "il composer applica la finestra selezionata, conserva la bozza lunga e inoltra ogni carattere",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "the chat badge uses the Home name while pinning the exact registration and folder",
+    "Home and sidebar group verified machines while project creation pins the selected registration and root",
+    "navigating from Home to a chat dismisses delivery notices and failed Chiudi never leaves stale notices stuck",
+    "il composer verifica il revisore della missione prima dell’invio e conserva chat, bozza e alternative autorizzate",
+    "Git home inspects the server and selected checkout in place without creating a chat or project",
+    "the chat folder picker selects a real server subfolder and returns to the root over HTTP",
+    "deleting a server chat keeps the server and folder but leaves its attachments out of the next conversation",
+    "a restricted starting folder keeps history, suppresses file actions, and preserves explicit registration when another root is available",
+    "conversation tools follow a thread across navigation and exclude missions from other chats on the same server",
+    "personal views belong to the authenticated actor and reflect folder access changes",
+    "legacy catalog attributes unbound team folders to their creator for users with access",
+    "composer model picker syncs to conversation route unless user picked another draft route and shows active mission badge",
+    "project dialog invalidates a picked folder when the server changes, preserving a matching picker selection",
+    "project dialog submits selected verification and release recipes atomically with the observed new folder",
+    "retry after a failed folder binding repairs the newly created project without creating a duplicate",
+    "native project creation verifies the host folder again and sends editor provenance to coordinator binding",
+    "native project save stops after identity changes during the host folder confirmation",
+    "native project save stops after folder changes during the host folder confirmation",
+    "native project save stops after manual-selection changes during the host folder confirmation",
+    "server change warms both histories, Explorer, Git and PTY once and ignores stale completions",
+    "legacy gateway keys and their backups stay outside the shared workbench and project tools",
+    "workspace team inherits coordinator servers and can bind a project without server ownership",
+    "operators create and bind a sibling folder on the same host without disturbing an active mission",
+    "a project folder stays on its selected target, including legacy projects and identical root paths",
+    "Explorer serves validated images with identical project and server access checks",
+    "Git home checks registration, role, root and private subtrees before inspecting a folder",
+    "binding attests physical machine and folder, rejects stale directory or editor, enforces overlap and revocation",
+    "the explorer creates empty files at the root and in folders without overwriting existing files",
+    "home namespaces cannot be bound as a whole; journal stays hidden and paginated folders detect change",
+    "provisioned targets keep private use grants separate from shared project folder access",
+    "Windows desktop PTY stays in the workbench, scoped to the chat even when paths coincide",
+    "Web binds terminal input to the selected server and starting folder",
+    "VS Code binds terminal input to the selected server and starting folder",
+    "the terminal sidebar offers one open action before the first session and controls once a session exists",
+    "the toolbar can switch sessions without the sidebar and keeps current server names and shortcut focus",
+    "parallel warm starts reuse one authorized PTY without merging manual opens, folders or owners",
+    "server root terminal still opens when another user owns a legacy private project in a child folder, while direct access to that folder is denied",
+    "workbench starts with closed panels and loads a remembered activity when opened",
+    "desktop Explorer keeps the chosen path and a compact Open action together across folder changes",
+    "local terminals follow the displayed chat folder across target and role changes without issuing server shell requests",
+    "workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files",
+    "Explorer opens images on request, supports fit and actual size, and never shows base64 or unverified MIME",
+    "desktop Explorer previews local Windows images before opening a chat, without a gateway file request",
+    "workbench file context menu copies absolute or relative path and supports keyboard tree navigation",
+    "Explorer shows restricted names and keeps copy and keyboard navigation without opening entries",
+    "workbench keeps the file context menu inside the compact sidebar and handles its own Escape",
+    "workbench postpones a queued search when the sidebar is closed and drops it when the activity changes",
+    "workbench discards stale file previews after another selection or navigation",
+    "workbench clear drops file content and rejects late directory data from previous identity",
+    "workbench folder binding requires server preview and separate confirmation; viewer grant cannot bind",
+    "a listing for another server cannot enable folder creation even when the paths match",
+    "the folder-plus control creates a child on the selected server and opens it for binding",
+    "workbench resize is keyboard operable; bootstrap refresh preserves profile focus and does not list unconfigured projects",
+    "workbench verified editor binding rejects mismatched machine before confirmation",
+    "workbench does not repaint the Explorer when a server restore completes after navigation",
+    "native editor folder changed after preview refuses bind without submitting stale proof",
+    "rebinding the same project clears previous workspace file previews and tab keyboard navigation retains focus",
+    "the SSH settings registry stays open through refresh without adding a sidebar activity",
+    "registry and folder picker present servers in natural order while retaining the requested server",
+    "Explorer grid and tree share warm pages and navigation, retain preview and restrict link actions",
+    "conversation Git panel only uses the current chat and hides project sync controls for subfolders",
+    "conversation Git checks the bound checkout and never applies subfolder actions to the shared server root",
+    "multi-day defaults lift partially spent legacy chat budgets only on resume",
+    "multi-day renewal extends only the spent allowance and retains cumulative metering",
+    "multi-day history overflow offers a compact resume only after recorded work",
+    "multi-day chat budgets apply to existing and new conversations for every user without changing past turns",
+    "multi-day chat clock survives six days of progress and stops at seven on primary-provider",
+    "multi-day chat clock survives six days of progress and stops at seven on alternate-provider",
+    "multi-day history fits the editor, pages through every receipt and opens old actions in both clients",
+    "multi-day history stays reachable when an existing turn grows past the page boundary",
+    "multi-day chat retires each read once while keeping receipts, original arguments and cumulative coverage"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-16T16:54:08.693Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "d4b491db45e67356025e8cf10dfae266eef4b31392c5e59d565370951bebaa64",
+      "style.css": "8a4238f1f217a1d9c41c89aa1948146777ce2322a448807a6e98d1d635b3455f",
+      "index.html": "61c2c5f4d425efb016c2b8c898cfe5294e116b9075a8b5464b6809c44fa0a3fd"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
+    "artifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
