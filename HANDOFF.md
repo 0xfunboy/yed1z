@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**16 dicembre 2026 · Esito del turno e Git pronto all’apertura**
+
+Il candidato `daf95b289361` dai sorgenti `867360287f88` ha superato 1961 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-turn-status-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Se il turno termina con una risposta ma alcuni tentativi falliscono, **Attività** indica **Turno completato con avvisi**. Il filtro mostra i tentativi e permette di tornare a tutti i passaggi senza ripetere le chiamate. Sul server selezionato e sul PC locale, Git riusa l’elenco dei repository caricato all’apertura. **Aggiorna repository** avvia una nuova scansione.
+
 **16 dicembre 2026 · Anteprime e salvataggio nel progetto**
 
 Il candidato `d90790a06d98` dai sorgenti `013d87db23f0` ha superato 1954 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-media-placement-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Aprendo il passaggio appaiono direttamente le anteprime disponibili. Per le vecchie risposte con una conclusione esplicita, la chat mostra solo la conclusione sotto la scaletta. Il modello può indicare il percorso di un nuovo file del progetto durante la generazione. La scrittura rispetta le approvazioni della chat e produce una ricevuta separata. In VS Code il comando **Salva** consente di scegliere la destinazione. Consulta la [guida alle chiamate e alla ripresa](docs/TOOL-CALLING.md).
 
-Il runtime `d90790a06d98` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `d90790a06d98` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 Chromium a 360 e 1366 pixel ha verificato anteprime PNG, GLB e MP4 e il salvataggio con approvazioni manuali e automatiche. VS Code su Linux ha verificato il selettore di destinazione e il contenuto del PNG. Il pacchetto installato è stato ricaricato in una finestra di prova.
 

@@ -6098,6 +6098,7 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
   check2();
   await assertDesktopRoot(root);
   const signal = AbortSignal.timeout(15e3);
+  const identity = directoryIdentity(await (0, import_promises26.lstat)(root));
   if (location !== void 0 && (typeof location !== "string" || location !== "." && !portablePath(location)))
     throw new Error("Percorso Git non valido.");
   let result2;
@@ -6170,7 +6171,9 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
   }
   check2();
   if (action !== "scan") throw new Error("Il repository \xE8 cambiato. Aggiorna e selezionalo di nuovo.");
-  return { rootPath: root, entries: entries2, truncated, gitAvailable: !!git4, nextCursor: result2.nextCursor };
+  if (identity !== directoryIdentity(await (0, import_promises26.lstat)(root))) throw new Error("La cartella \xE8 cambiata. Aggiorna i repository.");
+  check2();
+  return { rootPath: root, directoryIdentity: identity, entries: entries2, truncated, gitAvailable: !!git4, nextCursor: result2.nextCursor };
 }
 
 // vscode/src/media.ts
