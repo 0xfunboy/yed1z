@@ -6,6 +6,10 @@ Il candidato `daf95b289361` dai sorgenti `867360287f88` ha superato 1961 test, 8
 
 Se il turno termina con una risposta ma alcuni tentativi falliscono, **Attività** indica **Turno completato con avvisi**. Il filtro mostra i tentativi e permette di tornare a tutti i passaggi senza ripetere le chiamate. Sul server selezionato e sul PC locale, Git riusa l’elenco dei repository caricato all’apertura. **Aggiorna repository** avvia una nuova scansione.
 
+Il runtime `daf95b289361` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+
+Prima della pubblicazione, Chromium a 360 e 1366 pixel e VS Code su Linux hanno verificato il filtro dei tentativi prima e dopo il ricaricamento e il riuso della scansione Git. Le prove usano repository temporanei e risposte simulate. Dopo la pubblicazione, una finestra di prova di VS Code ha ricaricato il pacchetto installato e verificato la ripresa di un turno lungo, il filtro e il riuso dell’elenco Git di Questo PC anche dopo 62 secondi.
+
 **16 dicembre 2026 · Anteprime e salvataggio nel progetto**
 
 Il candidato `d90790a06d98` dai sorgenti `013d87db23f0` ha superato 1954 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-media-placement-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
