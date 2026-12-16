@@ -476,7 +476,14 @@
       "qwen-image-edit-2511",
       "wan22-ti2v-5b"
     ],
-    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d"
+    "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+    "deployment": {
+      "registrySha256": "e2e19af5f2e04dc0147981652594b656169e8baea7946d2ec6c1b20745295b0d",
+      "registryOnService": true,
+      "workerMatchesSourceBundle": true,
+      "workerNode": "EVO02",
+      "observedAt": "2026-12-16T16:04:49+00:00"
+    }
   },
   "projectPlacement": {
     "scope": "Chromium against built server and UI via localhost, isolated SQLite and temporary writable workspace. Simulated native chat replies and media worker. 49-frame synthetic QA MP4 video via GStreamer.",
@@ -1472,7 +1479,8 @@
       "same-model",
       "auto"
     ],
-    "source": "isolated HTTP coordinator, Chromium and VS Code Linux"
+    "source": "isolated HTTP coordinator, Chromium and VS Code Linux",
+    "installedVerified": true
   },
   "workbench": {
     "scope": "Packaged clients and isolated HTTP coordinator, configured local target, real Git repositories and PTY. No terminal commands or real model prompts.",
@@ -1521,7 +1529,8 @@
       "editor-test/electron.mts": "ec80bb6e23eda29e24a75e27e96229ee55ac08e546caa3864bcf1303174adbdd",
       "editor-test/fixture.mts": "3417faf4dc48a0ff15cd4ccdd0231208acef4a846f2af55402eeca7a81e8757a",
       "resume-ui-browser/resume-browser.mts": "26924fd5418b13b48c632d68be3aebf17c008dbcc53400cd02b90d072bc4f98b"
-    }
+    },
+    "verifiedAfterDeployment": true
   },
   "usagePanel": {
     "data": "Synthetic observations in isolated coordinator SQLite",
@@ -1540,7 +1549,8 @@
     ],
     "editor": "VS Code on Linux",
     "beforeAndAfterReload": true,
-    "liveInference": false
+    "liveInference": false,
+    "verifiedAfterDeployment": true
   },
   "sourceTests": {
     "tests": 1976,
@@ -1818,7 +1828,8 @@
         },
         "simulatedCalls": 21
       }
-    ]
+    ],
+    "verifiedAfterDeployment": true
   },
   "longTurnUI": {
     "desktop": {
@@ -2604,5 +2615,377 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "d6bd1273da7ac50d30d14de495b82ed5fce9446e",
+    "observedAt": "2026-12-16T16:04:50+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49839895790"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 153570397928,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 153570398625,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 153570398737,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-16T15:59:47+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+    "publicHealthDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+    "apiHealthDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+    "inferenceHealthDigest": "972a12657a44b7f23935241cb24117671cba926dd92c565721d0193f28410d71",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-16T16:04:49+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-16T15:59:48+00:00",
+    "vsixSha256": "a4480fb55cda4fe12bf28ae4c72dec1875706dc9063a861ff37ab9ee452a3b13",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "postInstallTurnStatusGit": {
+    "stage": "installed",
+    "phase": "complete",
+    "modelCalls": 0,
+    "installedPayloadStarted": true,
+    "verifiedServerFiles": 29,
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "reloadWindow": true,
+    "panelWidth": 298,
+    "initial": {
+      "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+      "state": "warning",
+      "filtered": [
+        2,
+        4
+      ],
+      "attempts": [
+        "failed",
+        "failed"
+      ],
+      "restored": 5,
+      "noRepeatedCalls": true
+    },
+    "reload": {
+      "text": "Attività\nTurno completato con avvisi · 3 azioni riuscite\n2 tentativi falliti",
+      "state": "warning",
+      "filtered": [
+        2,
+        4
+      ],
+      "attempts": [
+        "failed",
+        "failed"
+      ],
+      "restored": 5,
+      "noRepeatedCalls": true
+    },
+    "desktop": {
+      "preload": [
+        1
+      ],
+      "first": [
+        1
+      ],
+      "waitMs": 62000,
+      "reentry": [
+        1
+      ],
+      "afterManual": [
+        1,
+        2
+      ],
+      "firstChat": [
+        1,
+        2
+      ]
+    },
+    "reportSha256": "dae2dd8defb34de002545782c882537df41893b584a314fd16543f3e956725fd"
+  },
+  "postInstallNavigation": [
+    {
+      "kind": "text",
+      "location": "workspace",
+      "reportSha256": "691a1999f84ab4677500d9eb0b0581d95c90ac28f7ee7a4c780bbf464d68c367",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "selection": "Ln 2, Col 3",
+      "fileScheme": "file:"
+    },
+    {
+      "kind": "text",
+      "location": "server",
+      "reportSha256": "113ce84badbc4f70c8869182da53e66a1bb8b0829ebf3b376ed74f61a8bbd18c",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "cc11e2fbd1c8738c6021620a4e51621ed265da3f63edd3068043add1403e8407",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "selection": "Ln 2, Col 3",
+      "fileScheme": "yed1z-file:"
+    },
+    {
+      "kind": "image",
+      "location": "workspace",
+      "reportSha256": "aaf55f91a753166a6d2329d99ee0b0b9128f4be34f08ba7343e6aab294cf8331",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "imageVisible": true
+    },
+    {
+      "kind": "image",
+      "location": "server",
+      "reportSha256": "1dd64f229d4cfaaedf48b932d7d663f23359526b2434ff4dd63140b2e40c7951",
+      "launcherSha256": "1409b4a85b8a48320c7957503966c9435994e774a99c11a1c04275653c664be9",
+      "checksSha256": "5bbcb6003c063d3cbe185cb5be6339e5d3ec1665ea348e49678612b420d0ddd6",
+      "installedPayloadStarted": true,
+      "verifiedServerFiles": 29,
+      "modelCalls": 0,
+      "attachmentCount": 1,
+      "previewCount": 2,
+      "imageVisible": true
+    }
+  ],
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/d6bd1273da7ac50d30d14de495b82ed5fce9446e/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "a4480fb55cda4fe12bf28ae4c72dec1875706dc9063a861ff37ab9ee452a3b13",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "postInstallLongTurn": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "navigation": {
+      "sequence": [
+        "explorer",
+        "git",
+        "terminal",
+        "explorer",
+        "conversations"
+      ],
+      "grid": {
+        "folderOpened": true,
+        "imageZoom": true,
+        "filePreview": true,
+        "backToRoot": true,
+        "icons": true,
+        "noGridOverflow": true
+      },
+      "typingKeepsTranscript": true,
+      "terminalReady": true,
+      "chatHidden": true,
+      "draftIntact": true,
+      "answerIntact": true,
+      "nestedGitDepth": 8,
+      "gitRepositories": 2,
+      "interveningDirectories": 1024
+    },
+    "preload": {
+      "mine": true,
+      "team": true,
+      "tree": true,
+      "gitBeyondFirstPage": true,
+      "terminalRunning": true,
+      "expectedFolder": true,
+      "sessionReused": true
+    },
+    "serverSpinner": true,
+    "wideWidth": 847,
+    "editVerified": true,
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "modelCalls": 0,
+    "reloadWindow": true,
+    "simulatedCalls": 132,
+    "recordedCalls": 132,
+    "chatBudget": {
+      "maxDurationMs": 604800000,
+      "maxModelCalls": 32768,
+      "maxOutputTokens": 67108864
+    },
+    "dayScaleTimers": 2,
+    "deadlineDelaysMs": [
+      604800000,
+      604800000
+    ],
+    "resume": {
+      "boundary": 128,
+      "initialStatus": "interrupted",
+      "initialCode": "INFERENCE_INTERRUPTED",
+      "layout": {
+        "width": 298,
+        "height": 794,
+        "buttonsFit": true,
+        "separate": true,
+        "noOverflow": true
+      },
+      "liveStepsPreserved": true,
+      "checkpointInPrompt": true,
+      "draftPreserved": true,
+      "sameRun": true,
+      "sameTask": true,
+      "sameMessage": true,
+      "originalActionsIntact": true,
+      "newActions": 2,
+      "uniqueReceipts": 130,
+      "afterReload": true
+    },
+    "turnStatus": "succeeded",
+    "observations": [
+      {
+        "phase": "initial",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 298,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      },
+      {
+        "phase": "reloaded",
+        "quotaChecks": {
+          "claudeWindows": 2,
+          "antigravityWindows": 4,
+          "zeroAndFullRemaining": true,
+          "observedResets": true,
+          "providerFilters": true,
+          "removedAccountAbsent": true,
+          "withinViewport": true
+        },
+        "statusVerified": true,
+        "statusLimitsVerified": true,
+        "outputToggle": true,
+        "step130Opened": true,
+        "step130OutputVerified": true,
+        "collapsedInitially": true,
+        "distinctAnswers": 1,
+        "step20Opened": true,
+        "step20Failed": true,
+        "successfulStepsVisible": 129,
+        "bounds": {
+          "width": 297,
+          "top": 191.21875,
+          "bottom": 519.609375,
+          "height": 794
+        }
+      }
+    ],
+    "uniqueReceipts": 130,
+    "actions": 130,
+    "successfulActions": 129,
+    "failedStep": 20,
+    "subsequentSuccesses": 110,
+    "answerCommitted": true,
+    "outsideCanaryAbsent": true
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
