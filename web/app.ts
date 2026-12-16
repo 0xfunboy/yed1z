@@ -328,6 +328,7 @@ export class ControlRoom {
         return this.view === view;
       },
       refresh: () => this.refresh(),
+      onFileRevealed: path => this.toast((this.english ? 'Shown in file manager' : 'Mostrato nel gestore file')+' · '+path),
       onFilePreviewChange: previewing => {
         this.previewingFile = previewing;
         this.updateNewConversationButtons();
@@ -3514,11 +3515,17 @@ export class ControlRoom {
     const current = () => !this.disposed && this.view === 'control' && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
     if (!current()) return;
     try {
-      if (this.api.native) await this.api.openChatFile!(target,ref.path,ref.line,ref.column);
-      else await this.workbench.openChatFile(target,ref);
+      await this.workbench.openChatFile(target,ref);
     } catch (error) {
-      if (current()) this.toast(error instanceof ApiError && error.code === 'chat_file' && this.english
-        ? 'Could not open the file. Check the chat folder and access permissions.' : this.errorMessage(error),true);
+      if (!current()) return;
+      const messages: Record<string,string> = {
+        chat_file:'Could not open the file. Try again.',
+        chat_file_access:'This file or folder is inaccessible in this chat.',
+        chat_file_missing:'No file or folder was found at this path.',
+        chat_file_preview:'Preview unavailable for this file.',
+      };
+      const translated = error instanceof ApiError && this.english ? messages[error.code] : undefined;
+      this.toast(translated ?? this.errorMessage(error),true);
     }
   }
 

@@ -142,5 +142,23 @@ export function folderView(host: HTMLElement, options: FolderViewOptions) {
     }
     if (retry) content.prepend(note); else content.append(note);
   };
-  return { start, show, search, message, content };
+  const reveal = (name: string, description: string, copyPath: () => void) => {
+    const tile = Array.from(grid.querySelectorAll<HTMLButtonElement>('.wb-folder-tile')).find(
+      item => item.dataset.path?.split(/[\\/]/).at(-1) === name);
+    if (!tile) return;
+    tile.setAttribute('aria-current','true');
+    const note = element('div','wb-file-location');
+    const label = element('span','');
+    label.setAttribute('role','status');
+    label.textContent = description;
+    note.append(label,button(t('Copia percorso','Copy path'),'copy',copyPath));
+    content.prepend(note);
+    // A cached grid may render before the activity switch focuses its heading.
+    queueMicrotask(()=>{
+      if (!tile.isConnected || tile.closest('[hidden]')) return;
+      tile.focus({preventScroll:true});
+      tile.scrollIntoView?.({block:'nearest'});
+    });
+  };
+  return { start, show, search, message, content, reveal };
 }

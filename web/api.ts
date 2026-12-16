@@ -71,7 +71,7 @@ export interface ClientApi {
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   desktopImage?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopPreview?(target: DesktopTerminalTarget, relativePath: string, sha256: string): Promise<WorkspaceFile>;
-  openChatFile?(target: ChatFileTarget, relativePath: string, line?: number, column?: number): Promise<void>;
+  openChatFile?(target: ChatFileTarget, relativePath: string, line?: number, column?: number): Promise<void | {revealed:true}>;
   openDesktopRoot?(path: string): Promise<EditorFolderHandoff>;
   openProjectFolder?(projectId: string): Promise<EditorFolderHandoff>;
   localProjectFolder?(projectId: string, action: LocalProjectFolderAction): Promise<string | undefined>;
@@ -295,7 +295,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
     desktopImage: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'image', relativePath }),
     desktopPreview: (target, relativePath, sha256) => hostRequest({ type:'desktopFiles', target, action:'preview', relativePath, sha256 }),
-    openChatFile: (target, relativePath, line, column) => hostRequest<void>({ type:'openChatFile', target, relativePath, line, column }),
+    openChatFile: (target, relativePath, line, column) => hostRequest<void | {revealed:true}>({ type:'openChatFile', target, relativePath, line, column }),
     openDesktopRoot: path => hostRequest<EditorFolderHandoff>({ type: 'openDesktopRoot', path }),
     openProjectFolder: projectId => hostRequest<EditorFolderHandoff>({ type: 'openProjectFolder', projectId }),
     localProjectFolder: (projectId, action) => hostRequest<string | undefined>({ type: 'localProjectFolder', projectId, action }),

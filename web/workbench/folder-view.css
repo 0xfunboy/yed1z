@@ -64,6 +64,20 @@
   text-align: center;
 }
 .wb-folder-tile:is(:hover,:focus-visible) { border-color: var(--line); background: var(--hover); }
+.wb-folder-grid .wb-folder-tile[aria-current="true"] { border-color: var(--accent); background: var(--raised); }
+.wb-file-location {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--room-gap);
+  padding: 6px 10px;
+  margin-bottom: var(--room-gap);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.wb-file-location button { flex-shrink: 0; }
 .wb-folder-tile .icon:first-child {
   width: 42px;
   height: 42px;
@@ -113,3 +127,6 @@
   .wb-folder-grid { grid-template-columns: repeat(auto-fill,minmax(min(102px,100%),1fr)); gap: 4px; }
   .wb-folder-tile .icon:first-child { width: 36px; height: 36px; flex-basis: 36px; }
 }
+
+.wb-file-choices { display: grid; gap: var(--room-gap); min-width: 0; }
+.wb-file-choices .wb-button { text-align: start; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--line); }

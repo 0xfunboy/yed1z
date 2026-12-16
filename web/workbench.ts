@@ -1,6 +1,8 @@
 import { createIcon, type IconName } from './ui/icons.ts';
 import type { FileReference } from './chat/file-links.ts';
-import type { ChatFileTarget, ClientApi, DesktopTerminalTarget } from './api.ts';
+import { binaryFile } from '../src/shared/chat-destination.ts';
+import { buildDirectory, visitChatDestination } from './workbench/chat-destination.ts';
+import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -33,6 +35,7 @@ export interface WorkbenchOptions {
   homeRepository?(serverId:string, selectPath?:string):string | undefined;
   navigate(view: string): boolean;
   refresh(): void | Promise<void>;
+  onFileRevealed?(path: string): void;
   onFilePreviewChange?(previewing: boolean): void;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
   hasMission?(): boolean;
@@ -117,6 +120,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const expandedFolders = new Set<string>();
   const treePages = new FolderPages(() => t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
   let folderKey = '', folderScope = '', rootRevision = 0;
+  let fileLocation: {name: string; path: string; notice: string} | undefined;
   let currentFile: string | undefined, currentConversationId: string | undefined;
   const fileDialogs = new Set<HTMLDialogElement>();
   const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
@@ -673,7 +677,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t('La destinazione è cambiata. Riapri il server.','The destination changed. Reopen the server.'));
       return rootPath && server ? {...result,rootPath} : result;
     };
-    return {selected, server, desktop, target, rootPath, base, readDesktop, fetchPage};
+    const find = async (query: string): Promise<WorkbenchScan> => {
+      if (desktop) {
+        const result = await readDesktop(desktop,'find',query);
+        return {...result,truncated:'truncated' in result && result.truncated === true};
+      }
+      return api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(server && rootPath ? {path:rootPath} : {})}));
+    };
+    return {selected, server, desktop, target, rootPath, base, fetchPage, find};
   }
   function preloadExplorer(): Promise<void> {
     const source = explorerSource();
@@ -689,7 +700,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     resumeExplorerSearch = undefined;
     const source = explorerSource();
     if (!source) return;
-    const { selected, server, desktop, target, rootPath, base, readDesktop, fetchPage } = source;
+    const { selected, server, desktop, target, rootPath, base, fetchPage } = source;
     const validPane = () => valid(captured) && revision === paneRevision && request === fileRequest;
     if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
     const openFile = (entry: WorkbenchDirectoryEntry) => {
@@ -815,6 +826,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const reset = !!search.value;
       search.value = '';
       if (reset) { ++searchRevision; searching=false; resumeExplorerSearch=undefined; }
+      fileLocation = undefined;
       folderKey = key;
       const parts = key ? key.split('/') : [];
       for (let i=1;i<=parts.length;i++) expandedFolders.add(parts.slice(0,i).join('/'));
@@ -838,6 +850,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       try {
         await treePages.load(folderKey,fetchPage,current,(result,_,more)=>{
           grid.show(result,false,more);
+          if (!more && fileLocation) {
+            const {name,notice,path} = fileLocation;
+            grid.reveal(name,notice+' · '+path,()=>void copy(path));
+            fileLocation = undefined;
+          }
           const partial = partialMessage(result);
           if (!more && partial) grid.message(partial);
         });
@@ -914,9 +931,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const searchFiles = async () => {
         if (!current()) return;
         try {
-          const result = desktop
-            ? await readDesktop(desktop,'find',query)
-            : await api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(server && rootPath ? {path:rootPath} : {})}));
+          const result = await source.find(query);
           if(!current())return;
           const results = {...result,path:result.rootPath,omitted:0,nextCursor:undefined};
           renderTree(tree,results,openEntry,actions);
@@ -1153,25 +1168,90 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
 
   async function openChatFile(target: ChatFileTarget, ref: FileReference) {
     const captured = epoch, request = ++previewRequest;
+    const source = explorerSource();
+    const local = !!project?.editorFolder;
     const matches = () => valid(captured) && currentConversationId === target.conversationId &&
       project?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId &&
-      (serverRoot ?? projectPath()) === target.path && !!explorerSource();
-    if (!matches() || currentView !== 'control') return;
-    const absolute = target.path.replace(/\/$/,'') + '/' + ref.path;
-    // Keep chat visible until the authorized preview is ready. A later click,
-    // a folder change or navigation supersedes a pending read.
-    let file: WorkspaceFile;
-    try { file = await readFile(absolute,ref.path); }
-    catch (error) { if (request === previewRequest && matches()) throw error; return; }
-    if (request !== previewRequest || !matches()) return;
-    const parents = ref.path.split('/').slice(0,-1);
-    folderKey = parents.join('/');
-    for (let i=1;i<=parents.length;i++) expandedFolders.add(parents.slice(0,i).join('/'));
-    activate('explorer');
-    if (layout.activity !== 'explorer' || !matches()) return;
-    files.set(absolute,file);
-    showFile(absolute,ref);
-    if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
+      (local ? selectedDesktopRoot ?? project?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
+    const current = () => matches() && currentView === 'control' && request === previewRequest;
+    if (!current()) return;
+    const absolute = (path: string) => target.path.replace(/\/$/,'') + '/' + path;
+    const show = (key: string) => {
+      folderKey = key;
+      const parents = key ? key.split('/') : [];
+      for (let i=1;i<=parents.length;i++) expandedFolders.add(parents.slice(0,i).join('/'));
+      activate('explorer');
+      if (layout.activity !== 'explorer' || !matches()) return false;
+      if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
+      return true;
+    };
+    const reveal = async (path: string) => {
+      if (!current() || !source) return;
+      const parts = path.split('/');
+      // Generated build directories can be visible but protected. Select
+      // the directory entry without traversing it or fetching an executable.
+      const blocked = parts.findIndex(part=>buildDirectory.test(part));
+      const key = parts.slice(0,blocked >= 0 ? blocked : ref.directory ? parts.length : -1).join('/');
+      const select = blocked >= 0 ? parts[blocked] : ref.directory ? undefined : parts.at(-1);
+      treePages.invalidate(key);
+      let found = !select;
+      await treePages.load(key,source.fetchPage,current,page=>{
+        const entry = select && page.entries.find(item=>item.name === select);
+        if (!entry) return;
+        if (entry.restriction && !(blocked >= 0 && entry.restriction === 'protected'))
+          throw new Error(t('Percorso non accessibile in questa chat.','Path not accessible in this chat.'));
+        found = entry.kind === (blocked >= 0 ? 'directory' : 'file');
+      });
+      if (!current()) return;
+      if (!found) throw new ApiError(t('Percorso non trovato','Path not found'),404,'PATH_NOT_FOUND');
+      fileLocation = select ? {name:select,path:absolute(path),notice:blocked >= 0
+        ? t('Cartella protetta. Percorso indicato nella chat','Protected folder. Path shown in chat')
+        : t('File senza anteprima','File without a preview')} : undefined;
+      show(key);
+    };
+    const open = async (path: string) => {
+      if (!current()) return;
+      if (!local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
+      let file: WorkspaceFile;
+      try {
+        if (api.native) {
+          const result = await api.openChatFile!(target,path,ref.line,ref.column);
+          if (current() && result?.revealed) options.onFileRevealed?.(path);
+          return;
+        }
+        if (!source) throw new Error(t('Cartella non disponibile.','Folder unavailable.'));
+        file = await readFile(absolute(path),path);
+      } catch (error) {
+        if (!current()) return;
+        if (!local && error instanceof ApiError &&
+            ['chat_file_preview','FILE_ENCODING','FILE_LIMIT','IMAGE_LIMIT','IMAGE_FORMAT'].includes(error.code))
+          return reveal(path);
+        throw error;
+      }
+      if (!current()) return;
+      fileLocation = undefined;
+      if (!show(path.split('/').slice(0,-1).join('/'))) return;
+      files.set(absolute(path),file);
+      showFile(absolute(path),ref);
+    };
+    try {
+      await visitChatDestination(ref,target.path,{
+        current,open,t,list:source?.fetchPage,
+        find:async name=>{
+          if (!source) throw new Error(t('File non trovato nella cartella della chat.','File not found in the chat folder.'));
+          return source.find(name);
+        },
+        choose:(paths,partial)=>new Promise(resolve=>{
+          const modal = dialog(t('Scegli il percorso','Choose a path'),partial
+            ? t('Ricerca parziale. Verifica il percorso prima di aprire.','Partial search. Check the path before opening.')
+            : t('Più risultati nella cartella della chat.','Multiple matches in the chat folder.'));
+          const list = el('div',undefined,'wb-file-choices');
+          for (const path of paths) list.append(button(path,()=>{resolve(path);modal.dialog.close();},ref.directory?'folder':'file'));
+          modal.body.append(list);
+          modal.dialog.addEventListener('close',()=>resolve(undefined),{once:true});
+        }),
+      });
+    } catch (error) { if (current()) throw error; }
   }
 
   async function openProjectFile(entry: WorkbenchDirectoryEntry, report: (reason: unknown) => void, desktop?: DesktopTerminalTarget) {
@@ -1854,7 +1934,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     dialogs.clear();
     data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined;
     selectedDesktopRoot = undefined; desktopTerminal = undefined; desktopGit = undefined;
-    directory = undefined; expandedFolders.clear(); folderKey = folderScope = '';
+    directory = undefined; fileLocation = undefined; expandedFolders.clear(); folderKey = folderScope = '';
     folders.replaceChildren(); files.clear(); identity = ''; currentConversationId = undefined;
     q('#wb-profile-menu')?.remove(); panel.replaceChildren();
     showFile(undefined); renderStatus();

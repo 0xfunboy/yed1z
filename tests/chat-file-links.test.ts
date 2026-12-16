@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FixtureApi, JSDOM, setup } from './fixtures/control-room.ts';
 import { renderMarkdown, renderWebMarkdown, updateStreamingMarkdown } from '../web/markdown.ts';
+import { ApiError } from '../web/api.ts';
+import { visitChatDestination } from '../web/workbench/chat-destination.ts';
 import { fileReference, type FileReference } from '../web/chat/file-links.ts';
 
 test('chat file references preserve text and open only scoped paths in prose, links, tables and streams', () => {
@@ -25,7 +27,7 @@ test('chat file references preserve text and open only scoped paths in prose, li
   assert.equal(opened.length,0);
   for (const button of buttons()) button.click();
   assert.deepEqual(opened,[{path:'src/index.ts',line:2,column:3},{path:'assets/New City.png'},
-    {path:'docs/plan B.md',line:7},{path:'README.md'},{path:'src/main.gd'},{path:'assets/cover.png'}]);
+    {path:'docs/plan B.md',line:7},{path:'README.md'},{path:'src/main.gd',exact:true},{path:'assets/cover.png'}]);
   document.body.replaceChildren(renderWebMarkdown(document,text));
   assert.equal(buttons().length,0);
   document.body.replaceChildren();
@@ -39,9 +41,9 @@ test('chat file references preserve text and open only scoped paths in prose, li
 
 test('chat file references normalize Windows and POSIX locations without switching roots or schemes', () => {
   const win = 'C:\\Users\\Work Folder';
-  assert.deepEqual(fileReference('c:\\users\\work folder\\src\\a.ts:6',win,'code'),{path:'src/a.ts',line:6});
-  assert.deepEqual(fileReference('file:///C:/Users/Work%20Folder/a.js#L3C5',win),{path:'a.js',line:3,column:5});
-  assert.deepEqual(fileReference('/opt/repo/a.md','/opt/repo/'),{path:'a.md'});
+  assert.deepEqual(fileReference('c:\\users\\work folder\\src\\a.ts:6',win,'code'),{path:'src/a.ts',line:6,exact:true});
+  assert.deepEqual(fileReference('file:///C:/Users/Work%20Folder/a.js#L3C5',win),{path:'a.js',line:3,column:5,exact:true});
+  assert.deepEqual(fileReference('/opt/repo/a.md','/opt/repo/'),{path:'a.md',exact:true});
   for (const raw of ['../test.js','src/../file','%2e%2e%5cout.md','/tmp/project2/a.md','file://host/docs/x.md',
     'https://u:p@host/index.ts','command:x','javascript:alert(1)','vscode://file/home/1','//host/f.md',
     'C:\\other\\src.ts','src/a.ts:0','/tmp/project/%00.md','./../file.md','a/.. /foo.md']) {
@@ -80,4 +82,105 @@ test('web chat opens the latest clicked file in Explorer at the requested line a
   assert.equal(root.querySelector('#wb-document-tabs [aria-selected=true]')?.textContent?.trim(),'fast.ts');
   buttonText('Chat',root.querySelector('#wb-document-tabs')!).click();
   assert.equal(draft.value,'conserva questa bozza');
+});
+
+test('chat joins screenshot names to the folder and project in this answer only', () => {
+  const {document} = new JSDOM().window;
+  const opened: FileReference[] = [];
+  const root = 'C:\\Users\\Work Folder';
+  const links = {root,open:(ref:FileReference)=>opened.push(ref)};
+  const reply = document.createElement('section');
+  reply.className = 'message-body';
+  document.body.append(reply);
+  reply.append(renderMarkdown(document, [
+    'Avvia `demo/Artifacts/build/demo.exe`.',
+    '', 'Screenshot nella cartella `Artifacts/shots/`.',
+    '', '- `hero_city02.png` — ritratto',
+    '- kame_city02.png — città',
+    '- [scena](Artifacts/shots/scene.png)',
+    '- [radice](./other.png)',
+  ].join('\n'),undefined,links));
+  for (const link of reply.querySelectorAll<HTMLButtonElement>('.chat-file-link')) link.click();
+  assert.deepEqual(opened,[
+    {path:'demo/Artifacts/build/demo.exe'},
+    {path:'Artifacts/shots',directory:true,suggestedPath:'demo/Artifacts/shots'},
+    {path:'hero_city02.png',suggestedPath:'demo/Artifacts/shots/hero_city02.png'},
+    {path:'kame_city02.png',suggestedPath:'demo/Artifacts/shots/kame_city02.png'},
+    {path:'Artifacts/shots/scene.png',suggestedPath:'demo/Artifacts/shots/scene.png'},
+    {path:'other.png',exact:true},
+  ]);
+  assert.deepEqual(fileReference('C:\\Users\\Work Folder\\foo\\',root,'code'),{path:'foo',directory:true,exact:true});
+  for (const invalid of ['../','//host/','./','Artifacts/shots/:2','file:///D:/foo/','a/../b/']) {
+    assert.equal(fileReference(invalid,root,'link'),undefined);
+  }
+  reply.replaceChildren(renderMarkdown(document,'a/img/a.png b/img/a.png [vista](img/b.png)',undefined,links));
+  reply.querySelector<HTMLButtonElement>('.chat-file-link:last-child')!.click();
+  assert.deepEqual(opened.at(-1),{path:'img/b.png'});
+});
+
+test('chat disambiguates only visible matches and never relocates absolute, stale or denied reads', async () => {
+  const root = 'C:\\Repos';
+  const opened:string[] = [];
+  const file = (path:string)=>({name:'hero.png',kind:'file' as const,path});
+  let current = true, scans = 0;
+  const ctx: Parameters<typeof visitChatDestination>[2] = {
+    t:it=>it,current:()=>current,
+    async open(path) {
+      opened.push(path);
+      if (path === 'private/hero.png') throw new ApiError('Accesso negato',403,'chat_file_access');
+      if (path !== 'B/HERO.png') throw new ApiError('File assente',404,'chat_file_missing');
+    },
+    async find() {
+      scans++;
+      return {rootPath:root,truncated:false,entries:[
+        file(root+'\\B\\HERO.png'),file(root+'\\A\\hero.png'),file(root+'-2\\hero.png'),
+        file(root+'\\..\\hero.png'),file(root+'\\other-hero.png'),
+        {...file(root+'\\secret\\hero.png'),restriction:'protected'},
+        {...file(root+'\\other\\hero.png'),restriction:'symlink'},
+      ]};
+    },
+    async choose(paths,partial) {
+      assert.deepEqual(paths,['A/hero.png','B/HERO.png']);
+      assert.equal(partial,false);
+      return paths[1];
+    },
+  };
+  await assert.rejects(visitChatDestination({path:'private/hero.png'},root,ctx),/Accesso negato/);
+  await assert.rejects(visitChatDestination({path:'hero.png',exact:true},root,ctx),/Percorso non trovato/);
+  assert.equal(scans,0);
+  await visitChatDestination({path:'hero.png'},root,ctx);
+  assert.equal(scans,1);
+  assert.equal(opened.at(-1),'B/HERO.png');
+  await visitChatDestination({path:'hero.png'},root,{...ctx,choose:async paths=>{current=false;return paths[0];}});
+  assert.equal(opened.at(-1),'hero.png');
+});
+
+test('chat can locate a lone screenshot in a skipped Artifacts tree without traversing protected entries', async () => {
+  const rootPath = '/work';
+  const dir = (path:string)=>({path,name:path.split('/').at(-1)!,kind:'directory' as const});
+  const visited:string[] = [], opened:string[] = [];
+  await visitChatDestination({path:'hero.png'},rootPath,{
+    t:it=>it,current:()=>true,
+    async open(path) {
+      opened.push(path);
+      if (path === 'hero.png') throw new ApiError('File assente',404,'PATH_NOT_FOUND');
+    },
+    async find(query) {
+      return {rootPath,truncated:true,entries:query==='artifacts'?[dir('/work/demo/Artifacts')]:[]};
+    },
+    async list(key) {
+      visited.push(key);
+      const path = rootPath+'/'+key;
+      return {rootPath,path,omitted:0,entries:key.endsWith('shots') ?
+        [{name:'hero.png',path:path+'/hero.png',kind:'file'}] :
+        [dir(path+'/shots'),{...dir(path+'/build'),restriction:'protected'}]};
+    },
+    async choose(paths,partial) {
+      assert.equal(partial,true);
+      assert.deepEqual(paths,['demo/Artifacts/shots/hero.png']);
+      return paths[0];
+    },
+  });
+  assert.deepEqual(visited,['demo/Artifacts','demo/Artifacts/shots']);
+  assert.deepEqual(opened,['hero.png','demo/Artifacts/shots/hero.png']);
 });

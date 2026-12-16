@@ -16,6 +16,7 @@ export class FolderPages {
   private readonly invalidPage: () => string;
   constructor(invalidPage: () => string) { this.invalidPage = invalidPage; }
   clear() { this.folders.clear(); }
+  invalidate(key: string) { this.folders.delete(key); }
 
   async load(key: string, read: FolderReader, current: () => boolean,
     render?: (snapshot: DirectoryListing, append: boolean, more: boolean) => void, ready?: () => void) {

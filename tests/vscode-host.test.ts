@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdir, mkdtemp, rm, readFile, readdir, realpath, rename, stat, symlink, writeFile } from 'node:fs/promises';
+import { link as hardlink, mkdir, mkdtemp, rm, readFile, readdir, realpath, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -357,6 +357,45 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal(editors.opened.length,1);
   assert.deepEqual(h.commands,['vscode.open']);
   assert.ok(!JSON.stringify(h.posts).includes('localOnly'));
+  const output='demo/Artifacts/build', game=output+'/Demo.exe', shots='demo/Artifacts/shots';
+  await mkdir(path.join(work,output),{recursive:true});
+  await mkdir(path.join(work,shots));
+  await mkdir(path.join(work,'demo/dist'));
+  await writeFile(path.join(work,game),Buffer.from('MZ\0binaryOnly'));
+  await writeFile(path.join(work,'demo/dist/bundle.js'),'// excluded output');
+  await writeFile(path.join(work,'archive.bin'),'binaryOnly');
+  await writeFile(path.join(work,'invalid.png'),Buffer.from('binaryOnly\0'));
+  await writeFile(path.join(work,'unknown.data'),Buffer.from('binaryOnly\0'));
+  await writeFile(path.join(work,'big.txt'),'a'.repeat(500_001));
+  await writeFile(path.join(work,shots,'scene.gif'),Buffer.from(logo,'base64'));
+  for (const name of [game,shots,'archive.bin','big.txt','unknown.data','invalid.png','demo/dist/bundle.js']) {
+    const result=await chatFile(name);
+    assert.deepEqual(result.data,{revealed:true},name);
+    assert.equal(h.commandCalls.at(-1)?.command,'revealFileInOS');
+    assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,name));
+  }
+  assert.equal((await chatFile(shots+'/scene.gif')).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'vscode.open');
+  assert.equal(editors.opened.length,1);
+  assert.deepEqual(h.external,[]);
+  assert.ok(!JSON.stringify(h.posts).includes('binaryOnly'));
+  const calls=h.commands.length;
+  const [stale,latest]=await Promise.all([chatFile(game),chatFile(shots+'/scene.gif')]);
+  assert.equal(stale.ok,false);
+  assert.equal(latest.ok,true);
+  assert.deepEqual(h.commands.slice(calls),['vscode.open']);
+  const codeOf=async(name:string)=>(await chatFile(name)).data as {code:string};
+  for (const name of ['scene.gif','Artifacts/shots/scene.gif',output+'/absent.exe','hello world.ts/wrong.ts'])
+    assert.equal((await codeOf(name)).code,'chat_file_missing');
+  const beforeBlocked=h.commands.length;
+  const windows = process.platform === 'win32';
+  await symlink(path.join(work,windows ? shots : 'hello world.ts'),path.join(work,output,'symlink.exe'),windows ? 'junction' : 'file');
+  await symlink(path.join(work,shots),path.join(work,output,'linked'),windows ? 'junction' : 'dir');
+  await hardlink(path.join(work,game),path.join(work,output,'hardlink.exe'));
+  for (const name of [output+'/../ignored.exe',output+'/.env',output+'/symlink.exe',output+'/hardlink.exe',
+      output+'/.ssh/secret.exe',output+'//x.exe',output+'/bad:stream.exe','/outside/build/Demo.exe',output+'/linked/scene.gif'])
+    assert.equal((await codeOf(name)).code,'chat_file_access',name);
+  assert.equal(h.commands.length,beforeBlocked);
   const git=(target:Record<string,unknown>)=>h.send({type:'desktopGit',id:String(++index),action:'scan',
     target:{userId:'ada',path:work,...target},path:home});
   await mkdir(path.join(work,'nested','.git'),{recursive:true});
@@ -399,6 +438,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal((await create(choice.id)).ok,false);
   h.connect(endpoint);
   h.vscode.workspace.isTrusted=false;
+  assert.equal((await codeOf('archive.bin')).code,'chat_file_access');
   assert.equal((await choose('home')).ok,false);
   assert.equal((await terminal(fromChat)).ok,false);
   assert.equal((await open(work)).ok,false);
@@ -457,6 +497,11 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
     machineIdentity:'machine-sha256:'+'1'.repeat(64),directoryIdentity:directoryIdentity(await stat(root))};
   const registration={id:target.serverId,targetId:'alpha',canBrowse:true,state:'configured'};
   const chat={id:'chat',ownerId:'owner',projectId:'mine',serverScope:scope};
+  const errors = new Map<string,[number,string]>([
+    [root+'/missing.gif',[404,'PATH_NOT_FOUND']], [root+'/large.gif',[413,'IMAGE_LIMIT']],
+    [root+'/binary',[415,'FILE_ENCODING']], [root+'/legacy-response',[500,'INTERNAL']],
+    [root+'/inaccessible',[404,'SERVER_NOT_FOUND']],
+  ]);
   let denied=false, wrongPath=false, reads=0, index=0;
   const endpoint=await server(t,(req,res)=>{
     assert.equal(req.method,'GET');
@@ -469,6 +514,11 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
     assert.equal(url.pathname,'/api/workbench/servers/configured%3Aalpha/file');
     ++reads;
     const requested=url.searchParams.get('path')!;
+    const error=errors.get(requested);
+    if (error) {
+      res.statusCode=error[0];
+      return res.end(JSON.stringify({code:error[1]}));
+    }
     const image=requested===root+'/photo.gif';
     assert.ok(image || requested===file);
     const content=image?picture:source,bytes=Buffer.from(content,image?'base64':'utf8');
@@ -502,8 +552,13 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   chat.ownerId='owner';
   assert.equal(reads,2);
   denied=true;
-  assert.equal((await open()).ok,false);
-  denied=false;wrongPath=true;
+  assert.equal(((await open()).data as {code:string}).code,'chat_file_access');
+  denied=false;
+  for (const name of ['large.gif','binary','legacy-response','Artifacts/build/game.exe'])
+    assert.equal(((await open(name)).data as {code:string}).code,'chat_file_preview',name);
+  assert.equal(((await open('missing.gif')).data as {code:string}).code,'chat_file_missing');
+  assert.equal(((await open('inaccessible')).data as {code:string}).code,'chat_file');
+  wrongPath=true;
   assert.equal((await open()).ok,false);
   wrongPath=false;
   assert.equal(editors.opened.length,1);

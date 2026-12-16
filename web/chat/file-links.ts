@@ -1,4 +1,13 @@
-export interface FileReference { path: string; line?: number; column?: number }
+export interface FileReference {
+  path: string;
+  line?: number;
+  column?: number;
+  directory?: boolean;
+  /** Absolute, explicitly rooted and recorded paths must not be relocated. */
+  exact?: boolean;
+  /** A qualified spelling in the same message, checked only on a user click. */
+  suggestedPath?: string;
+}
 export interface ChatLinks {
   root: string;
   open(file: FileReference): void;
@@ -6,7 +15,7 @@ export interface ChatLinks {
 
 // A filename on its own is ambiguous (domains, versions, methods). Paths with
 // a directory, explicit Markdown destinations and inline code give more context.
-const filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix))$/iu;
+const filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix|exe|msi|dmg|bin|pck|7z|tar|gz|apk|rar|wasm))$/iu;
 const drive = /^[a-z]:\//i;
 
 /** Resolve display text only. Neither a URL nor the message can select the
@@ -30,6 +39,12 @@ export function fileReference(raw: string, root: string, kind: 'text'|'code'|'li
   path = path.replaceAll('\\','/');
   const base = root.replaceAll('\\','/').replace(/\/+$/,'') + '/';
   if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
+  const directory = path.endsWith('/');
+  if (directory) {
+    if (position || kind === 'record') return;
+    path = path.slice(0,-1);
+  }
+  const exact = kind === 'record' || path.startsWith('./') || path.startsWith('/') || drive.test(path);
   if (path.startsWith('/') || drive.test(path)) {
     if (path.startsWith('//') || (drive.test(base)
       ? path.slice(0,base.length).toLowerCase() !== base.toLowerCase()
@@ -41,19 +56,71 @@ export function fileReference(raw: string, root: string, kind: 'text'|'code'|'li
       path.split('/').some(part => !part || part === '.' || part === '..' || /[. ]$/.test(part))) return;
   if (!uri && kind !== 'link' && kind !== 'record') {
     if (kind === 'code' && /^(?:\S+\s+-|(?:git|npm|node|python3?|cd|cat|code|ls|cp|mv|rm|mkdir|run|curl|bash|sh)\s)/i.test(path)) return;
-    if (!filename.test(path.split('/').at(-1)!) && ((kind === 'text' && !/[\\/]/.test(raw)) ||
+    if (!directory && !filename.test(path.split('/').at(-1)!) && ((kind === 'text' && !/[\\/]/.test(raw)) ||
         !/\.[a-z0-9][\w-]{0,15}$/i.test(path))) return;
   }
-  return {path, ...(line ? {line} : {}), ...(column && (position?.[2] || position?.[4]) ? {column} : {})};
+  return {path, ...(exact ? {exact:true} : {}), ...(directory ? {directory:true} : {}), ...(line ? {line} : {}), ...(column && (position?.[2] || position?.[4]) ? {column} : {})};
+}
+
+// Keep structured references separate from the displayed labels. This also
+// covers Markdown labels, streamed blocks and the turn's Changed files rows.
+const destinations = new WeakMap<Element,FileReference>();
+
+function withContext(button: HTMLButtonElement, ref: FileReference, root: string): FileReference {
+  const section = button.closest('.message-body,.trace-summary');
+  if (ref.exact || !section) return ref;
+  const paths = new Set<string>();
+  let before = true, folder: FileReference | undefined;
+  for (const other of section.querySelectorAll('.chat-file-link')) {
+    if (other === button) { before = false; continue; }
+    const item = destinations.get(other);
+    if (!item) continue;
+    if (before && item.directory) folder = item;
+    if (item.path.includes('/')) paths.add(item.path);
+  }
+  for (const other of section.closest('article.message')?.querySelectorAll('.turn-files .chat-file-link') ?? []) {
+    const item = destinations.get(other);
+    if (item) paths.add(item.path);
+  }
+  const suggestion = suggestedPath(ref,paths,folder);
+  if (!suggestion || suggestion === ref.path || !fileReference(suggestion,root,'record')) return ref;
+  return {...ref,suggestedPath:suggestion};
+}
+
+/** A sibling build link can supply the missing project prefix of a folder
+ * above a list of screenshots. Never pick an arbitrary project on a tie. */
+export function suggestedPath(ref: FileReference, paths: ReadonlySet<string>, folder?: FileReference): string | undefined {
+  if (ref.exact) return;
+  const qualified = (relative: string) => {
+    const candidates = new Set<string>();
+    const first = relative.split('/')[0]!;
+    for (const known of paths) {
+      if (known.endsWith('/'+relative)) candidates.add(known);
+      if (!relative.includes('/')) continue;
+      const parts = known.split('/');
+      for (let i=1;i<parts.length-1;i++) {
+        if (parts[i] === first) candidates.add(parts.slice(0,i).join('/')+'/'+relative);
+        if (candidates.size > 1) return;
+      }
+    }
+    return candidates.size === 1 ? [...candidates][0] : undefined;
+  };
+  if (folder && !ref.directory && !ref.path.includes('/')) {
+    const parent = folder.exact ? folder.path : qualified(folder.path) ?? folder.path;
+    return parent+'/'+ref.path;
+  }
+  return qualified(ref.path);
 }
 
 export function fileLink(doc: Document, links: ChatLinks, file: FileReference): HTMLButtonElement {
   const button = doc.createElement('button');
   button.type = 'button';
   button.className = 'chat-file-link';
-  button.title = (doc.documentElement.lang === 'en' ? 'Open file · ' : 'Apri file · ') +
-    file.path + (file.line ? ':'+file.line : '') + (file.column ? ':'+file.column : '');
-  button.addEventListener('click', () => links.open(file));
+  const en = doc.documentElement.lang === 'en';
+  button.title = (file.directory ? en ? 'Open folder · ' : 'Apri cartella · ' : en ? 'Open file · ' : 'Apri file · ') +
+    file.path + (file.directory ? '/' : '') + (file.line ? ':'+file.line : '') + (file.column ? ':'+file.column : '');
+  destinations.set(button,file);
+  button.addEventListener('click', () => links.open(withContext(button,file,links.root)));
   return button;
 }
 
@@ -63,7 +130,7 @@ export function appendFileText(parent: HTMLElement | DocumentFragment, text: str
   for (const match of text.matchAll(/[^\s<>"'«»“”‘’()[\]{},;]+/gu)) {
     if (match[0].length > 4096) continue;
     const raw = match[0].replace(/[.!?:]+$/u,'');
-    if (!raw.includes('.') && !/^file:/i.test(raw)) continue;
+    if (!raw.includes('.') && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
     const file = fileReference(raw,links.root);
     if (!file) continue;
     const link = fileLink(parent.ownerDocument,links,file);
