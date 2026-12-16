@@ -267,7 +267,7 @@
     read_task_messages: [],
     cancel_task: [],
     search_web: ["query"],
-    generate_asset: ["type", "modelId", "seed", "width", "height"],
+    generate_asset: ["type", "modelId", "savePath", "seed", "width", "height"],
     list_models: ["offset"],
     export_asset: ["jobId", "outputIndex", "path"],
     ask_model: ["modelId", "source", "reasoning", "responseFormat"],
@@ -763,15 +763,20 @@
       if (!old) continue;
       cards.delete(record.key);
       const focused = active && old.contains(active);
-      if (disclosures.get(old)?.signature === record.signature) {
+      const prior = disclosures.get(old);
+      if (prior.signature === record.signature) {
         if (focused) focus = active;
         card.replaceWith(old);
       } else {
         if (old.open) {
           card.open = true;
-          record.mount();
+          const preview = record.mediaKey && record.mediaKey === prior.mediaKey ? old.querySelector(":scope > .media-job") : null;
+          record.mount(preview ?? void 0);
+          const receipt = card.querySelector(".trace-media-receipt");
+          if (receipt && old.querySelector(".trace-media-receipt[open]")) receipt.open = true;
         }
-        if (focused) {
+        if (focused && card.contains(active)) focus = active;
+        else if (focused) {
           const control = ["trace-copy-command", "trace-copy-output", "trace-load"].find((name) => active.classList.contains(name));
           focus = control && card.querySelector("." + control) || card.querySelector("summary");
         }
@@ -801,11 +806,11 @@
     );
     header.append(caption, preview, ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
     card.append(header);
-    const mount = () => {
+    const mount = (previousMedia) => {
       if (card.childElementCount > 1) return;
       const body = ui.el("div", "trace-tool-body");
       if (media) {
-        card.append(media.render(true));
+        card.append(previousMedia ?? media.render(true));
         const receipt = ui.el("details", "trace-media-receipt");
         receipt.append(ui.el("summary", "", en ? "Call and receipt" : "Chiamata e ricevuta"), body);
         card.append(receipt);
@@ -899,7 +904,7 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, signature: JSON.stringify([en, waiting, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
+    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
     card.addEventListener("toggle", () => {
       if (card.open) mount();
       else if (media) {
@@ -1058,7 +1063,7 @@
   // web/en.json
   var en_default = {
     "Stato delle generazioni non disponibile.": "Media generation status unavailable.",
-    "File e manifest salvati in {0}.": "Files and manifest saved in {0}.",
+    "Salvataggio completato \xB7 {0}": "Saved \xB7 {0}",
     "Prossimo messaggio \xB7 {0}": "Next message \xB7 {0}",
     "Rimuovi il modello multimediale": "Remove media model",
     "Modello multimediale non disponibile. Rimuovilo o scegline un altro.": "Media model unavailable. Remove it or choose another.",
@@ -3395,21 +3400,24 @@
       dialog.addEventListener("close", () => watch.disconnect(), { once: true });
     });
     state("loading");
+    onPreviewVisible(card, load);
+    return card;
+  }
+  function onPreviewVisible(card, load) {
     queueMicrotask(() => {
       if (!card.isConnected) return;
-      const Observer = ui.document.defaultView?.IntersectionObserver;
+      const Observer = card.ownerDocument.defaultView?.IntersectionObserver;
       if (!Observer) {
         void load();
         return;
       }
       const observer = new Observer((entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (card.isConnected && !entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        void load();
+        if (card.isConnected) void load();
       }, { rootMargin: "200px" });
       observer.observe(card);
     });
-    return card;
   }
   function preserveMessageImages(current, replacement) {
     const active = current.ownerDocument.activeElement;
@@ -6603,7 +6611,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
     const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
     const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
+    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|glb|mp4|ogv|zip)\b/u;
     const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
     if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return "workspace";
     if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
@@ -6616,12 +6624,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (outputs.includes("directory")) return "directory";
     return outputs[0];
   }
-  function requestedChatAsset(value, media) {
+  function requestedChatAsset(value, media, projectFile = false) {
     const request = value.replace(greetingPrefix, "").replace(requestPrefix, "");
     const action = /^(?:mi (?:crei|generi|fai)|crea(?:mi|re)?|genera(?:mi|re)?|fammi|disegna(?:mi|re)?|realizza(?:mi|re)?|modifica(?:mi|re)?|generate|create|make|draw|edit|aggiungi|add|trasforma|transform|converti|convert|turn)\s+/u.exec(request);
     if (!action) return;
-    if (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) || /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request)) return;
-    if (splitRequestSteps(request).slice(1).some((step) => requestedOutput(step) || asksToInspectWorkspace(step))) return;
+    if (!projectFile && (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) || /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request))) return;
+    if (splitRequestSteps(request).slice(1).some((step) => !(projectFile && /^(?:salva(?:l[aoie])?|save|export|esporta(?:l[aoie])?)\b/u.test(step)) && (requestedOutput(step) || asksToInspectWorkspace(step)))) return;
     let object = request.slice(action[0].length);
     const convert = /^(?:trasforma|transform|converti|convert|turn) /u.test(request);
     if (convert) {
@@ -6683,6 +6691,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const value = normalized(text);
     const mediaRequest = options.media && !terminal && requestedChatAsset(value, options.media);
     if (mediaRequest) return { mode: "chat", kind: "work", mediaRequest, reason: "Generazione nella conversazione con il modello selezionato." };
+    if (options.workspaceTools && options.media && !terminal && !asksForChatOnly(value) && /\b(?:salva(?:l[aoie])?|save|esporta(?:l[aoie])?|export|workspace|cartella|folder|progetto|project|repo(?:sitory)?)\b|\.(?:png|glb|mp4|ogv)\b/u.test(value) && requestedChatAsset(value, options.media, true))
+      return { mode: "chat", kind: "work", reason: "Generazione e salvataggio nella cartella associata." };
     if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
       return { mode: "chat", kind: "work", workspaceInspection: true, reason: "Consultazione dei file del server della conversazione." };
     if (!options.attachmentCount && value.length < 160) {
@@ -7100,7 +7110,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
         c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
-        c("Segui la generazione in chat o con /status. Puoi annullarla mentre \xE8 in coda o in corso. Al termine scarica il file e il manifest JSON. In una finestra locale e attendibile di VS Code, \xABSalva in ArtLocal/\xBB crea una sottocartella nella destinazione che scegli.", "Track generation in chat or with /status. You can cancel a queued or running job. When it finishes, download the file and JSON manifest. In a trusted local VS Code window, \u201CSave to ArtLocal/\u201D creates a subfolder in the location you choose."),
+        c("Apri il passaggio per vedere l\u2019anteprima. Per i file necessari al progetto, il modello pu\xF2 indicare la destinazione nella cartella di lavoro locale o di VS Code. Una seconda ricevuta conferma la scrittura secondo le approvazioni della chat.", "Open the step to see the preview. For files the project needs, the model can specify a destination in the local or VS Code workspace. A separate receipt confirms the write under the chat\u2019s approval settings."),
+        c("Segui la generazione in chat o con /status. Puoi annullarla mentre \xE8 in coda o in corso. In una finestra locale e attendibile di VS Code, \xABSalva\xBB permette di scegliere nome e destinazione del file. Per pi\xF9 file scegli una cartella. I file esistenti restano invariati. Scarica il manifest separatamente con \xABManifest JSON\xBB.", "Track generation in chat or with /status. You can cancel a queued or running job. In a trusted local VS Code window, choose Save to pick a file name and location. For multiple files, select a folder. Existing files are preserved. Download the manifest separately with Manifest JSON."),
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0 e riserva minima. Per Codex, Claude e Antigravity valgono le quote comunicate dalle CLI ufficiali.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. In Edit rule the owner can set a priority and minimum reserve. For Codex, Claude and Antigravity the official CLI reports the quota."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
@@ -14552,7 +14563,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/legacy-updates.ts
-  function legacyUpdates(text) {
+  function legacyConclusion(text) {
     if (!/\r?\n\r?\n/u.test(text) || !/^(?:Progress|Aggiornamento):[ \t]/imu.test(text)) return;
     const markers = text.matchAll(/\r?\n\r?\n(?=(?:Fatto|Completato|Done|Completed)[.!](?:\s|$)|(?:Risposta finale|Final answer):[ \t])/giu);
     const boundary = markers.next().value;
@@ -14563,7 +14574,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (/^(?: {0,3}(?:[#>]|~~~|```)| {4}|\t)/mu.test(journal) || !/^#{1,4} +\S/mu.test(answer) || /^(?:Progress|Aggiornamento):/imu.test(answer)) return;
     const notes = journal.split(/\r?\n\r?\n/u).filter((block) => /^(?:Progress|Aggiornamento):[ \t]+\S/imu.test(block));
     if (notes.length < 2) return;
-    return { journal: journal.trimEnd(), answer };
+    return answer;
   }
 
   // web/chat/turn-activity.ts
@@ -15092,8 +15103,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const repeatedError = failed && message.status === "error" && ui.run?.errorCode !== "WORKSPACE_ACTION_PARTIAL" && message.text.trim() === ui.run?.error?.trim();
     const revoked = ui.run?.errorCode === "WORKSPACE_READ_REVOKED";
     const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
-    const journal = assistant && !service && message.status === "complete" && ui.localInference && !failed && ui.run?.mode !== "mission" && !hadLegacyToolBlocks && (recorded?.length ?? 0) > 1 && recorded?.some((action) => action.kind !== "status" && action.evidenceId) ? legacyUpdates(message.text) : void 0;
-    const answer = repeatedError ? "" : hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : journal?.answer ?? message.text;
+    const conclusion = assistant && !service && message.status === "complete" && ui.localInference && !failed && ui.run?.mode !== "mission" && !hadLegacyToolBlocks && (recorded?.length ?? 0) > 1 && recorded?.some((action) => action.kind !== "status" && action.evidenceId) ? legacyConclusion(message.text) : void 0;
+    const answer = repeatedError ? "" : hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : conclusion ?? message.text;
     const label2 = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
     const article2 = ui.el("article", `message ${message.role}${service ? " service" : ""}${message.status === "streaming" ? " pending" : ""}`);
     article2.dataset.messageId = message.id;
@@ -15192,19 +15203,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     if (canCopy) addCodeCopy(body, ui);
-    if (progress) {
-      if (journal) {
-        const previous = ui.el("details", "turn-trace legacy-updates");
-        previous.dataset.traceKey = "legacy-updates";
-        previous.append(
-          ui.el("summary", "", english ? "Earlier updates" : "Aggiornamenti precedenti"),
-          ui.el("div", "fine-print", english ? "The original message grouped these notes without individual step references." : "Il messaggio originale raccoglie queste note senza indicare il passaggio di ciascuna."),
-          renderMarkdown(ui.document, journal.journal)
-        );
-        progress.append(previous);
-      }
-      activity.append(progress);
-    }
+    if (progress) activity.append(progress);
     if (unlinked.length) {
       const panel = ui.el("details", "turn-trace turn-media");
       panel.dataset.traceKey = "media";
@@ -15857,7 +15856,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/chat/mesh-texture.ts
-  async function textureRenderer(ctx, indices, source) {
+  async function textureRenderer(ctx, indices, source, interactive = true) {
     const { png, uv } = source;
     const doc = ctx.canvas.ownerDocument;
     const image = await createImageBitmap(new Blob([png], { type: "image/png" }));
@@ -15873,6 +15872,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       image.close();
     }
     const software = { uv, pixels };
+    if (!interactive) return software;
     const frame = doc.createElement("canvas");
     frame.width = frame.height = ctx.canvas.width;
     const gl = frame.getContext("webgl2", { alpha: true, antialias: true });
@@ -16113,15 +16113,57 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     ctx.putImageData(image, 0, 0);
     return budget >= 0;
   }
-  async function previewMesh(card, name, bytes, read, ui, modelId) {
+  function meshThumbnail(name, bytes, read, ui, modelId) {
     const en = ui.document.documentElement.lang === "en";
+    const label2 = en ? "3D preview" : "Anteprima 3D";
+    const loading = en ? "Loading 3D preview\u2026" : "Caricamento anteprima 3D\u2026";
+    const retry = en ? "Preview unavailable \xB7 Retry" : "Anteprima non disponibile \xB7 Riprova";
     let geometry;
-    try {
-      geometry = meshGeometry(await read(), bytes, modelId);
-    } catch {
-      if (card.isConnected) throw new Error(en ? "3D preview unavailable. Download the GLB to inspect it." : "Anteprima 3D non disponibile. Scarica il GLB per esaminarlo.");
-      return;
+    const card = ui.button(
+      "",
+      () => geometry ? previewMesh(card, name, geometry, ui) : load(),
+      { className: "media-mesh-preview", disabled: true, title: label2 }
+    );
+    card.setAttribute("aria-haspopup", "dialog");
+    const canvas = ui.el("canvas");
+    canvas.width = canvas.height = 360;
+    canvas.setAttribute("aria-hidden", "true");
+    const status = ui.el("span", "media-mesh-status", loading);
+    status.setAttribute("role", "status");
+    card.append(canvas, status);
+    card.dataset.state = "loading";
+    async function load() {
+      card.dataset.state = "loading";
+      status.textContent = loading;
+      try {
+        const content2 = await read();
+        if (!card.isConnected) return;
+        const model = meshGeometry(content2, bytes, modelId);
+        const ctx = canvas.getContext("2d");
+        valid(ctx);
+        const texture = model.texture ? await textureRenderer(ctx, model.indices, model.texture, false).catch(() => void 0) : void 0;
+        if (!card.isConnected) return;
+        const points = new Float32Array(model.vertices.length);
+        const zoom = project(model.vertices, points, 20, 12);
+        draw(ctx, model.indices, { points }, zoom, texture);
+        geometry = model;
+        card.dataset.state = "ready";
+        card.title = en ? "Enlarge and rotate" : "Ingrandisci e ruota";
+        card.setAttribute("aria-label", label2);
+        status.replaceChildren(ui.icon("eye"), label2);
+      } catch {
+        card.dataset.state = "error";
+        card.title = status.textContent = retry;
+        card.setAttribute("aria-label", retry);
+      } finally {
+        card.disabled = false;
+      }
     }
+    onPreviewVisible(card, load);
+    return card;
+  }
+  async function previewMesh(card, name, geometry, ui) {
+    const en = ui.document.documentElement.lang === "en";
     if (!card.isConnected) return;
     const canvas = ui.el("canvas");
     canvas.width = canvas.height = 480;
@@ -16278,9 +16320,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const details = [types[job.type][Number(en)], "Seed " + job.seed];
     if (job.model.procedural) details.unshift(en ? "Procedural CPU tool" : "Strumento procedurale CPU");
     const metrics = job.metrics;
-    if (metrics?.triangles != null) details.push(ui.formatNumber(metrics.triangles) + (en ? " triangles" : " triangoli"));
-    if (metrics?.bones != null) details.push(ui.formatNumber(metrics.bones) + (en ? " bones" : " ossa"));
-    if (metrics?.frames != null) details.push(ui.formatNumber(metrics.frames) + (en ? " frames" : " fotogrammi"));
+    const count2 = (value, singular, plural) => {
+      if (value != null) details.push(ui.formatNumber(value) + " " + (value === 1 ? singular : plural));
+    };
+    count2(metrics?.triangles, en ? "triangle" : "triangolo", en ? "triangles" : "triangoli");
+    count2(metrics?.bones, en ? "bone" : "osso", en ? "bones" : "ossa");
+    count2(metrics?.frames, en ? "frame" : "fotogramma", en ? "frames" : "fotogrammi");
     if (metrics?.fps != null) details.push(ui.formatNumber(metrics.fps, 1) + " fps");
     if (metrics?.clip_duration_s != null) details.push((en ? "Clip length " : "Durata video ") + ui.formatNumber(metrics.clip_duration_s, 2) + " s");
     if (metrics?.duration_s != null) details.push((en ? "Processing time " : "Elaborazione ") + ui.formatNumber(metrics.duration_s, 1) + " s");
@@ -16314,6 +16359,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const download = () => api.downloadFile(filePath, file.name);
         const preview = path + "/preview/" + file.name;
         const available = file.bytes <= 8 * 1024 * 1024 && isMediaPreview(preview);
+        if (!available && isMediaPreview(preview)) card.append(el(
+          "div",
+          "fine-print",
+          en ? "This file exceeds 8 MiB. Download it to view it." : "Il file supera 8 MiB. Scaricalo per visualizzarlo."
+        ));
         const read = async () => {
           const result2 = await api.request("GET", preview);
           if (result2.name !== file.name || result2.sha256 !== file.sha256 || result2.bytes !== file.bytes || result2.mime !== file.mime)
@@ -16324,46 +16374,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           gallery.append(mediaThumbnail(file.name, file.bytes, read, download, ui));
         } else {
           if (available && file.mime === "model/gltf-binary" && file.name.endsWith(".glb")) {
-            controls.append(button(
-              en ? "3D preview" : "Anteprima 3D",
-              () => previewMesh(card, file.name, file.bytes, read, ui, job.model.id),
-              { className: "button small", icon: "eye" }
-            ));
+            card.append(meshThumbnail(file.name, file.bytes, read, ui, job.model.id));
           }
           if (available && file.mime === "video/mp4" && file.name.endsWith(".mp4")) {
-            const label2 = en ? "Video preview" : "Anteprima video";
-            const toggle = button(label2, async () => {
-              const existing = card.querySelector("video");
-              if (existing) {
-                existing.pause();
-                existing.remove();
-                toggle.replaceChildren(ui.icon("play"), label2);
-                toggle.setAttribute("aria-expanded", "false");
-                return;
-              }
-              const content2 = await read();
-              if (!card.isConnected) return;
-              const unavailable = en ? "Preview unavailable. Download the MP4 to play it." : "Anteprima non disponibile. Scarica il file MP4 per riprodurlo.";
-              if (file.bytes < 12 || canonicalBase64Bytes(content2, 8 * 1024 ** 2) !== file.bytes || atob(content2.slice(0, 16)).slice(4, 8) !== "ftyp") throw new Error(unavailable);
-              const video = el("video");
-              video.controls = video.playsInline = true;
-              video.setAttribute("aria-label", file.name);
-              video.addEventListener("loadedmetadata", () => {
-                if (video.isConnected) video.scrollIntoView({ block: "nearest" });
-              }, { once: true });
-              video.addEventListener("error", () => {
+            const unavailable = en ? "Preview unavailable. Download the MP4 to play it." : "Anteprima non disponibile. Scarica il file MP4 per riprodurlo.";
+            const video = el("video");
+            video.controls = video.playsInline = true;
+            video.setAttribute("aria-label", file.name);
+            const failed = () => {
+              if (video.isConnected) video.replaceWith(el("div", "media-error", unavailable));
+            };
+            video.addEventListener("error", failed, { once: true });
+            card.append(video);
+            onPreviewVisible(video, async () => {
+              try {
+                const content2 = await read();
                 if (!video.isConnected) return;
-                video.replaceWith(el("div", "media-error", unavailable));
-                toggle.remove();
-              }, { once: true });
-              video.src = "data:video/mp4;base64," + content2;
-              controls.before(video);
-              toggle.replaceChildren(ui.icon("close"), en ? "Close preview" : "Chiudi anteprima");
-              toggle.setAttribute("aria-expanded", "true");
-              video.focus();
-            }, { className: "button small", icon: "play" });
-            toggle.setAttribute("aria-expanded", "false");
-            controls.append(toggle);
+                if (file.bytes < 12 || canonicalBase64Bytes(content2, 8 * 1024 ** 2) !== file.bytes || atob(content2.slice(0, 16)).slice(4, 8) !== "ftyp") return failed();
+                video.src = "data:video/mp4;base64," + content2;
+              } catch {
+                failed();
+              }
+            });
           }
           const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024, 1) + " KiB" : ui.formatNumber(file.bytes / 1024 ** 2, 1) + " MiB";
           controls.append(button(file.name + " \xB7 " + size, download, { className: "button small", icon: "download" }));
@@ -16376,7 +16408,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         { className: "button small subtle", icon: "download" }
       ));
       if (job.status === "succeeded" && actions.save)
-        controls.append(button(en ? "Save to ArtLocal/" : "Salva in ArtLocal/", () => actions.save(path), { className: "button small", icon: "folder" }));
+        controls.append(button(en ? "Save" : "Salva", () => actions.save(path), { className: "button small", icon: "folder" }));
       if (actions.reuse)
         controls.append(button(en ? "Reuse seed" : "Riusa seed", () => actions.reuse(job), { className: "button small subtle", icon: "refresh" }));
     }
@@ -21489,8 +21521,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             refresh: () => this.media.refresh(),
             reuse: reuse ? (item) => this.reuseMediaSeed(item) : void 0,
             save: save ? async (path) => {
-              const folder = await this.api.saveMedia(path);
-              if (folder && element.isConnected) this.toast(this.t`File e manifest salvati in ${folder}.`);
+              const destination = await this.api.saveMedia(path);
+              if (destination && element.isConnected) this.toast(this.t`Salvataggio completato · ${destination}`);
             } : void 0
           });
           return element;

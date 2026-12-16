@@ -267,7 +267,7 @@ function gatewayTimeoutMs(method, path25) {
 // vscode/src/extension.ts
 var vscode8 = __toESM(require("vscode"), 1);
 var import_node_crypto17 = require("node:crypto");
-var import_node_os16 = require("node:os");
+var import_node_os17 = require("node:os");
 var import_node_path26 = __toESM(require("node:path"), 1);
 
 // web/download.ts
@@ -1670,20 +1670,24 @@ async function assertNarrowWorkspace(target2, workspace7, operation) {
 }
 
 // src/execution/asset-export.ts
+function assetDestination(destination, extension) {
+  const name = relativePath(destination);
+  assert(
+    name.length <= 2048 && import_node_path7.default.posix.normalize(name) === name && !workbenchProtectedPath(name) && import_node_path7.default.posix.extname(name).toLowerCase() === "." + extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
+    403,
+    "WORKSPACE_PATH",
+    "Scegli un percorso relativo valido e mantieni l\u2019estensione originale."
+  );
+  return name;
+}
 function outputs(op) {
-  const name = relativePath(op.path);
   assert(
     /^media_[a-f0-9]{32,64}$/u.test(op.jobId) && /^[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4|ogv|zip)$/u.test(op.file.name) && Number.isSafeInteger(op.file.bytes) && op.file.bytes > 0 && op.file.bytes <= 64 * 1024 ** 2 && /^[a-f0-9]{64}$/u.test(op.file.sha256) && (op.manifest === void 0 || typeof op.manifest === "string" && op.manifest.length > 0 && Buffer.byteLength(op.manifest) <= 64 * 1024),
     400,
     "MEDIA_OUTPUT",
     "Ricevuta multimediale non valida."
   );
-  assert(
-    name.length <= 2048 && import_node_path7.default.posix.normalize(name) === name && !workbenchProtectedPath(name) && import_node_path7.default.posix.extname(name).toLowerCase() === import_node_path7.default.posix.extname(op.file.name) && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
-    403,
-    "WORKSPACE_PATH",
-    "Scegli un percorso relativo valido e mantieni l\u2019estensione originale."
-  );
+  const name = assetDestination(op.path, import_node_path7.default.posix.extname(op.file.name).slice(1));
   return [{ path: name, beforeSha256: null, sha256: op.file.sha256 }, ...op.manifest ? [
     { path: name + ".manifest.json", beforeSha256: null, sha256: sha256(op.manifest) }
   ] : []];
@@ -6131,9 +6135,9 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
     const id = sha256(JSON.stringify([directory, directoryIdentity(folder), directoryIdentity(marker)]));
     const active = git4?.repositories.find((repo) => matches(repo, directory));
     const inWorkspace = !!host2.workspace.getWorkspaceFolder(uri);
-    const open7 = active || git4 && inWorkspace && marker.isDirectory() ? "sourceControl" : "openFolder";
+    const open8 = active || git4 && inWorkspace && marker.isDirectory() ? "sourceControl" : "openFolder";
     if (action !== "scan") {
-      if (id !== repositoryId || action !== open7) continue;
+      if (id !== repositoryId || action !== open8) continue;
       check2();
       if (action === "openFolder") {
         await host2.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true }).then(void 0, () => {
@@ -6150,7 +6154,7 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
       return;
     }
     const relativePath2 = import_node_path24.default.relative(root, directory).split(import_node_path24.default.sep).join("/") || ".";
-    const entry = { id, name: item.name, relativePath: relativePath2, action: open7 };
+    const entry = { id, name: item.name, relativePath: relativePath2, action: open8 };
     if (active) {
       const { HEAD, indexChanges, workingTreeChanges, mergeChanges, untrackedChanges } = active.state;
       const files = new Set([indexChanges, workingTreeChanges, mergeChanges, untrackedChanges ?? []].flatMap((changes) => changes.map((change) => change.uri.fsPath)));
@@ -6172,36 +6176,76 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
 // vscode/src/media.ts
 var import_node_crypto16 = require("node:crypto");
 var import_promises27 = require("node:fs/promises");
+var import_node_os16 = require("node:os");
 var import_node_path25 = __toESM(require("node:path"), 1);
 var vscode7 = __toESM(require("vscode"), 1);
+async function chooseDestination(job) {
+  const single = job.outputs.length === 1;
+  const file = job.outputs[0];
+  const extension = import_node_path25.default.extname(file.name).slice(1);
+  const base = currentEditorFolder()?.uri ?? vscode7.Uri.file((0, import_node_os16.homedir)());
+  let selected;
+  if (single) {
+    selected = await vscode7.window.showSaveDialog({
+      title: "YED1Z \xB7 Salva",
+      saveLabel: "Salva",
+      defaultUri: vscode7.Uri.joinPath(base, file.name),
+      filters: { [extension.toUpperCase()]: [extension] }
+    });
+  } else {
+    const folders = await vscode7.window.showOpenDialog({
+      title: "YED1Z \xB7 Scegli la cartella di destinazione",
+      openLabel: "Salva " + job.outputs.length + " file",
+      defaultUri: base,
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false
+    });
+    if (folders && folders.length > 1) throw new Error("Scegli una sola cartella.");
+    selected = folders?.[0];
+  }
+  if (!selected) return;
+  if (selected.scheme !== "file" || selected.authority || !import_node_path25.default.isAbsolute(selected.fsPath))
+    throw new Error("Seleziona una destinazione locale.");
+  const folder = single ? import_node_path25.default.dirname(selected.fsPath) : selected.fsPath;
+  const name = import_node_path25.default.basename(selected.fsPath);
+  const destination = single && !import_node_path25.default.extname(name) ? name + "." + extension : name;
+  if (single && (!validFolderName(destination) || import_node_path25.default.extname(destination).toLowerCase() !== "." + extension))
+    throw new Error("Scegli un nome valido e mantieni l\u2019estensione ." + extension + ".");
+  const stat3 = await (0, import_promises27.lstat)(folder);
+  if (!stat3.isDirectory()) throw new Error("Seleziona una cartella senza collegamenti.");
+  const root = await (0, import_promises27.realpath)(folder);
+  const identity = directoryIdentity(stat3);
+  const unchanged = async () => await (0, import_promises27.realpath)(folder) === root && directoryIdentity(await (0, import_promises27.lstat)(root)) === identity;
+  return { root, unchanged, destination, names: single ? [destination] : job.outputs.map((item) => item.name) };
+}
 async function saveMedia(client, manifest, signal) {
-  const local = () => vscode7.workspace.isTrusted && !vscode7.env.remoteName && vscode7.env.uiKind !== vscode7.UIKind.Web;
-  if (!isMediaManifest(manifest) || !local()) throw new Error("Apri una finestra locale e attendibile di VS Code.");
-  const id = manifest.slice("/api/media/".length);
-  const selected = await vscode7.window.showOpenDialog({
-    title: "YED1Z \xB7 Scegli la cartella di destinazione",
-    canSelectFiles: false,
-    canSelectFolders: true,
-    canSelectMany: false,
-    openLabel: "Salva file e manifest in ArtLocal/",
-    defaultUri: currentEditorFolder()?.uri
-  });
-  signal.throwIfAborted();
-  if (!selected?.length) return;
-  if (selected.length !== 1 || selected[0].scheme !== "file" || !import_node_path25.default.isAbsolute(selected[0].fsPath))
-    throw new Error("Seleziona una cartella locale.");
-  const root = import_node_path25.default.join(await (0, import_promises27.realpath)(selected[0].fsPath), "ArtLocal");
+  const check2 = () => {
+    signal.throwIfAborted();
+    if (!vscode7.workspace.isTrusted || vscode7.env.remoteName || vscode7.env.uiKind === vscode7.UIKind.Web)
+      throw new Error("Apri una finestra locale e attendibile di VS Code.");
+  };
+  check2();
+  if (!isMediaManifest(manifest)) throw new Error("Manifest non disponibile.");
   const response = await client.request("GET", manifest, void 0, signal);
   const job = await boundedJson(response);
-  if (!response.ok || job?.job_id !== id || job.status !== "succeeded" || !Array.isArray(job.outputs) || !job.outputs.length || job.outputs.length > 32) throw new Error("Manifest non disponibile.");
-  const files = /* @__PURE__ */ new Map();
+  if (!response.ok || job?.job_id !== manifest.slice("/api/media/".length) || job.status !== "succeeded" || !Array.isArray(job.outputs) || !job.outputs.length || job.outputs.length > 32)
+    throw new Error("Manifest non disponibile.");
+  const names = /* @__PURE__ */ new Set();
   let total = 0;
   for (const file of job.outputs) {
-    const endpoint2 = manifest + "/files/" + file.name;
-    total += file.bytes;
-    if (typeof file.name !== "string" || !isMediaFile(endpoint2) || /^(con|prn|aux|nul|com\d|lpt\d)\./i.test(file.name) || files.has(file.name) || !Number.isSafeInteger(file.bytes) || file.bytes < 1 || total > 64 * 1024 ** 2)
+    if (!validFolderName(file?.name) || !isMediaFile(manifest + "/files/" + file.name) || names.has(file.name.toLowerCase()) || !Number.isSafeInteger(file.bytes) || file.bytes < 1 || !/^[a-f0-9]{64}$/.test(file.sha256) || (total += file.bytes) > 64 * 1024 ** 2)
       throw new Error("File del manifest non valido o esportazione troppo grande.");
-    const output2 = await client.request("GET", endpoint2, void 0, signal);
+    names.add(file.name.toLowerCase());
+  }
+  check2();
+  const target2 = await chooseDestination(job);
+  check2();
+  if (!target2) return;
+  const files = [];
+  for (const file of job.outputs) {
+    check2();
+    const output2 = await client.request("GET", manifest + "/files/" + file.name, void 0, signal);
     if (!output2.ok) {
       await output2.body?.cancel();
       throw new Error("Download non riuscito.");
@@ -6209,25 +6253,51 @@ async function saveMedia(client, manifest, signal) {
     const bytes = await downloadBytes(output2);
     if (file.bytes !== bytes.length || file.sha256 !== (0, import_node_crypto16.createHash)("sha256").update(bytes).digest("hex"))
       throw new Error("Il contenuto scaricato non corrisponde al manifest.");
-    files.set(file.name, bytes);
+    files.push(bytes);
   }
-  files.set("manifest.json", Buffer.from(JSON.stringify(job, null, 2) + "\n"));
-  const check2 = () => {
-    signal.throwIfAborted();
-    if (!local()) throw new Error("La cartella non \xE8 pi\xF9 attendibile.");
-  };
-  check2();
-  await (0, import_promises27.mkdir)(root, { mode: 448 }).catch((error) => {
-    if (error.code !== "EEXIST") throw error;
-  });
-  if (!(await (0, import_promises27.lstat)(root)).isDirectory() || await (0, import_promises27.realpath)(root) !== root) throw new Error("ArtLocal deve essere una cartella locale senza collegamenti.");
-  const folder = await (0, import_promises27.mkdtemp)(import_node_path25.default.join(root, id + "-"));
-  for (const [name, bytes] of files) {
+  const created = [];
+  const verify = async () => {
+    if (!await target2.unchanged()) throw new Error("La cartella di destinazione \xE8 cambiata.");
     check2();
-    if (await (0, import_promises27.realpath)(folder) !== folder) throw new Error("La cartella di destinazione \xE8 cambiata.");
-    await (0, import_promises27.writeFile)(import_node_path25.default.join(folder, name), bytes, { flag: "wx", mode: 384, signal });
+  };
+  try {
+    try {
+      for (const name of target2.names) {
+        await verify();
+        const file = import_node_path25.default.join(target2.root, name);
+        const handle = await (0, import_promises27.open)(file, "wx", 384);
+        const record = { file, identity: "", handle };
+        created.push(record);
+        record.identity = directoryIdentity(await handle.stat());
+      }
+      for (const [index, { file, identity, handle }] of created.entries()) {
+        await verify();
+        const stat3 = await (0, import_promises27.lstat)(file);
+        if (!stat3.isFile() || stat3.nlink !== 1 || directoryIdentity(stat3) !== identity)
+          throw new Error("Il file di destinazione \xE8 cambiato.");
+        await handle.writeFile(files[index], { signal });
+      }
+      await verify();
+      for (const [index, { file, identity }] of created.entries()) {
+        const stat3 = await (0, import_promises27.lstat)(file);
+        if (directoryIdentity(stat3) !== identity || stat3.nlink !== 1 || stat3.size !== files[index].length)
+          throw new Error("Salvataggio non verificabile. Controlla la cartella di destinazione.");
+      }
+    } finally {
+      await Promise.all(created.map((item) => item.handle.close()));
+    }
+  } catch (error) {
+    for (const item of created) {
+      if (!await target2.unchanged().catch(() => false)) break;
+      const stat3 = await (0, import_promises27.lstat)(item.file).catch(() => void 0);
+      if (stat3 && directoryIdentity(stat3) === item.identity) await (0, import_promises27.unlink)(item.file).catch(() => {
+      });
+    }
+    if (error.code === "EEXIST")
+      throw new Error("Il file esiste gi\xE0. Scegli un nuovo nome o un\u2019altra cartella.");
+    throw error;
   }
-  return "ArtLocal/" + import_node_path25.default.basename(folder);
+  return target2.destination;
 }
 
 // vscode/src/extension.ts
@@ -6288,7 +6358,7 @@ var CommandView = class {
     const host2 = vscode8.env.remoteName ? `Host remoto (${vscode8.env.remoteName})` : "Host locale";
     let machine;
     try {
-      machine = (0, import_node_os16.hostname)();
+      machine = (0, import_node_os17.hostname)();
     } catch {
     }
     const activeFolder = currentEditorFolder()?.uri.fsPath;

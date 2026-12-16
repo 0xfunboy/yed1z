@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-16T09:42:30+00:00",
-  "revision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
-  "qualificationRevision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
-  "sourceRevision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
-  "sourceTree": "b1bdb1d71b1dbd2660b2233674579e4c91eb8a1f",
+  "generatedAt": "2026-12-16T10:09:21.206Z",
+  "revision": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
+  "qualificationRevision": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
+  "sourceRevision": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
+  "sourceTree": "edb6ee1161bc673cc5c979fc8a59eef0403dbe5a",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+  "runtimeArtifactDigest": "d90790a06d981e49864c506c25c4c0bde555804b2b5402e89ef9f91f907ecfba",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "bd4b204339797be470a83e7028d4045f5278a6b3dfc1d3ddf740a6feba239ddc",
-  "vsixBytes": 1942578,
+  "vsixSha256": "2d4a4e9b9719e9bb94ad87ea1cf2f68fc59dd6fc642adaf7e1b6b0ff64047fde",
+  "vsixBytes": 1943752,
   "validation": {
     "tests": {
-      "tests": 1946,
-      "pass": 1946,
+      "tests": 1954,
+      "pass": 1954,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,38 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-turn-flow-2026-12-16/validation.json"
+    "detail": "release/evidence/yed1z-media-placement-2026-12-16/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
+    "head": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-turn-flow-2026-12-16/validation.json"
+    "release/evidence/yed1z-media-placement-2026-12-16/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-turn-flow-2026-12-16",
-  "operationalIncrement": "Recupero delle generazioni interrotte, consultazioni, deleghe ed esportazione di asset in chat.",
+  "evidenceDirectory": "release/evidence/yed1z-media-placement-2026-12-16",
+  "operationalIncrement": "Anteprime nei passaggi, scelta della destinazione in VS Code e scrittura verificata dei file generati nel progetto.",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-turn-flow-2026-12-16/validation.json",
+  "verification": "release/evidence/yed1z-media-placement-2026-12-16/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "e074abd625a7b12b3e455d966a6a496e645b3764",
-    "runtimeArtifactDigest": "dc0eb57524bdb8811ffa83823dc13bc78d50b38e6e507ba1979d496eac0dc3d8",
-    "vsixSha256": "efc5f6e4d72df8e140b2c3cfea657f1ad8b6c5a8a5c55c5f8a148de7f74ce253",
-    "evidence": "release/evidence/yed1z-tool-continuity-2026-12-16/validation.json"
+    "sourceRevision": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
+    "runtimeArtifactDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
+    "vsixSha256": "bd4b204339797be470a83e7028d4045f5278a6b3dfc1d3ddf740a6feba239ddc",
+    "evidence": "release/evidence/yed1z-turn-flow-2026-12-16/validation.json"
   },
   "limits": [
-    "Le prove della scaletta usano risposte simulate del modello e del generatore in uno spazio di lavoro isolato, senza eseguire il progetto dell’utente. I collegamenti dei vecchi risultati ai passaggi richiedono un identificativo verificabile. Le vecchie note senza posizione restano raggruppate se è riconoscibile la conclusione.",
+    "Le prove delle anteprime e dei comandi usano risposte simulate e file di prova. In una verifica distinta, Qwen 3.8 locale ha ricavato il percorso da un progetto Godot temporaneo. Il PNG di prova proviene da un generatore simulato. Il file scritto è stato verificato byte per byte.",
+    "Le anteprime si caricano fino a 8 MiB. Il salvataggio nel progetto supporta il workspace locale del coordinatore e quello esposto da VS Code. Per il runner SSH resta disponibile il download.",
     "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
     "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
     "Le prove desktop delle chat lunghe usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
@@ -129,18 +130,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "347e5b71c055bdfc554851bed4cef3d6b95e4ad2",
+    "sourceCommit": "013d87db23f0ede8e2d1dfc1c31e3081ad101de3",
     "status": "qualified",
-    "runtimeArtifactDigest": "cd05d9b9bca4fd6e3fce894ad1f9d2dd610b6e80d8ae6f9e2e0f7d3987698ab5",
-    "commit": "114313bbc19cf2c19af304bcf571dce4ce5f5f84"
+    "runtimeArtifactDigest": "d90790a06d981e49864c506c25c4c0bde555804b2b5402e89ef9f91f907ecfba"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "114313bbc19cf2c19af304bcf571dce4ce5f5f84",
-    "observedAt": "2026-12-16T09:42:30+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49765392646"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-turn-flow",
+  "qualificationScope": "chat-media-placement",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
