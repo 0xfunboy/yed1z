@@ -113,7 +113,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   let directory: DirectoryListing | undefined;
   const expandedFolders = new Set<string>();
   const treePages = new FolderPages(() => t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
-  let folderKey = '', folderScope = '';
+  let folderKey = '', folderScope = '', rootRevision = 0;
   let currentFile: string | undefined, currentConversationId: string | undefined;
   const fileDialogs = new Set<HTMLDialogElement>();
   const updatePreview = () => options.onFilePreviewChange?.(!!currentFile || fileDialogs.size > 0);
@@ -1855,9 +1855,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       // sorting the project list by recency must not invalidate a warm index.
       const grants = selectedServer && next.projects.filter(item=>item.targetId && !item.serverConversationHome)
         .sort((a,b)=>a.id.localeCompare(b.id)).map(item=>[item.id,item.targetId,item.workspace,item.membershipRevision]);
+      // A server's first successful verification may arrive after opening
+      // a terminal in a subdirectory. Only replacing or losing a known
+      // identity invalidates that selection and its prepared index.
+      const prior = fileServer?.observation;
+      if (prior && fileServer?.id === selectedServer?.id &&
+          (prior.machineIdentity !== selectedServer?.observation?.machineIdentity ||
+           prior.directoryIdentity !== selectedServer?.observation?.directoryIdentity)) ++rootRevision;
       const serverAccess = selectedServer && [selectedServer.id,selectedServer.targetId,selectedServer.version,
-        selectedServer.canBrowse,selectedServer.canBind,selectedServer.rootAccess,selectedServer.rootPath,
-        selectedServer.observation?.machineIdentity,selectedServer.observation?.directoryIdentity];
+        selectedServer.canBrowse,selectedServer.canBind,selectedServer.rootAccess,selectedServer.rootPath,rootRevision];
       const nativeFolder = nativeTarget && chat?.editorChatFolder && [chat.editorChatFolder.rootIdentity,chat.editorChatFolder.directoryIdentity];
       const nextIdentity = JSON.stringify([grants,desktopRoot,nativeTarget,nativeFolder,serverAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer,rootPath)

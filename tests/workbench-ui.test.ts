@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createRequire } from 'node:module';
 import { controlRoomShell } from '../web/ui/shell.ts';
 import { mountWorkbench } from '../web/workbench.ts';
-import { fixture } from './fixtures/control-room.ts';
+import { fixture, now } from './fixtures/control-room.ts';
 import type { ClientApi } from '../web/api.ts';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const tick = () => new Promise(resolve => setTimeout(resolve, 10));
@@ -627,6 +627,15 @@ test('Git reuses the server index across tabs and chat creation until refresh or
   await tick();
   assert.equal(scans,5);
   assert.doesNotMatch(f.root.querySelector('.wb-repositories')!.textContent!,/repo[1-4]/);
+  const sameUser={...state,user:{...state.user,id:'different'}};
+  const observation={schema:'yed1z.workspace.v1' as const,targetId:server.targetId,machineIdentity:'machine',
+    hostname:'dev',rootPath:'/home/dev',path:'/home/dev',relativePath:'.',checkedAt:now,directoryIdentity:'root1'};
+  f.view.update(sameUser,undefined,'workspace',undefined,{...server,observation});
+  await tick();
+  assert.equal(scans,5,'Initial verification does not switch folders');
+  f.view.update(sameUser,undefined,'workspace',undefined,{...server,observation:{...observation,directoryIdentity:'root2'}});
+  await tick();
+  assert.equal(scans,6,'Replacing the verified directory invalidates the index');
 });
 
 test('Explorer grid and tree share warm pages and navigation, retain preview and restrict link actions', async t => {
