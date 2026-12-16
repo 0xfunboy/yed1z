@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**16 dicembre 2026 · Percorsi in chat, immagini incollate e schede Git**
+
+Il candidato `972a12657a44` dai sorgenti `faf5785cb0bf` ha superato 1976 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-chat-links-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In chat puoi aprire i collegamenti web e selezionare un percorso per vedere il file in VS Code o, sul sito, in **Esplora file**. Incolla una o più immagini nel messaggio o durante la modifica per aggiungerle agli allegati. In **Git** il passaggio del mouse evidenzia la scheda del repository e lascia invariato il riquadro dei dettagli.
+
 **16 dicembre 2026 · Anteprime nei file interessati e schede Git**
 
 Il candidato `8f0d7e7bf4f8` dai sorgenti `1ad5b512743f` ha superato 1968 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-file-previews-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Apri **File interessati** e seleziona un’immagine, un video o un modello 3D esportato per vedere l’anteprima disponibile. I file di testo mantengono il confronto delle modifiche. In **Git** ogni repository ha una scheda con il nome in alto e i dettagli in un riquadro sotto.
 
-Il runtime `8f0d7e7bf4f8` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
+Il runtime `8f0d7e7bf4f8` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Il runner SSH è rimasto invariato.
 
 Prima della pubblicazione, Chromium a 360 e 1366 pixel ha verificato le anteprime PNG e MP4 in **File interessati**. VS Code su Linux ha verificato PNG e GLB. Entrambi hanno controllato le anteprime dopo il ricaricamento e le schede Git. Le prove usano repository temporanei e risposte simulate. Dopo la pubblicazione, una finestra di prova di VS Code ha ricaricato il pacchetto installato e verificato la ripresa di un turno lungo, il filtro e il riuso dell’elenco Git di Questo PC anche dopo 62 secondi.
 

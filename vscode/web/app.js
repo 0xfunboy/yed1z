@@ -2932,6 +2932,7 @@
       desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
       desktopImage: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "image", relativePath }),
       desktopPreview: (target, relativePath, sha256) => hostRequest({ type: "desktopFiles", target, action: "preview", relativePath, sha256 }),
+      openChatFile: (target, relativePath, line, column) => hostRequest({ type: "openChatFile", target, relativePath, line, column }),
       openDesktopRoot: (path) => hostRequest({ type: "openDesktopRoot", path }),
       openProjectFolder: (projectId) => hostRequest({ type: "openProjectFolder", projectId }),
       localProjectFolder: (projectId, action) => hostRequest({ type: "localProjectFolder", projectId, action }),
@@ -3039,6 +3040,68 @@
     if (!subscription && estimate && Number.isFinite(estimate.remainingPercent) && estimate.remainingPercent >= 0 && estimate.remainingPercent <= 100 && Date.parse(estimate.validUntil) > at2)
       return amount(estimate.remainingPercent, "percent", "manual");
     return { source: "unknown", blocked: false };
+  }
+
+  // web/chat/file-links.ts
+  var filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix))$/iu;
+  var drive = /^[a-z]:\//i;
+  function fileReference(raw, root, kind = "text") {
+    if (!raw || !root || raw.length > 4096) return;
+    const uri = /^file:/i.test(raw);
+    if (uri && !/^file:\/\/\/(?!\/)/i.test(raw)) return;
+    let path = uri ? raw.slice(7) : raw;
+    const position = kind === "record" ? null : /(?::(\d{1,8})(?::(\d{1,8}))?|#L(\d{1,8})(?:C(\d{1,8})|-L?\d{1,8})?)$/i.exec(path);
+    const line = position && Number(position[1] ?? position[3]);
+    const column = position && Number(position[2] ?? position[4] ?? 1);
+    if (position) {
+      if (!line || !column) return;
+      path = path.slice(0, position.index);
+    }
+    if (uri || kind === "link") {
+      try {
+        path = decodeURIComponent(path);
+      } catch {
+        return;
+      }
+    }
+    if (/[\p{Cc}\p{Cf}<>|?*"\x23]/u.test(path) || path.trim() !== path) return;
+    path = path.replaceAll("\\", "/");
+    const base = root.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
+    if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
+    if (path.startsWith("/") || drive.test(path)) {
+      if (path.startsWith("//") || (drive.test(base) ? path.slice(0, base.length).toLowerCase() !== base.toLowerCase() : !path.startsWith(base))) return;
+      path = path.slice(base.length);
+    } else if (uri) return;
+    if (path.startsWith("./")) path = path.slice(2);
+    if (!path || path.includes(":") || path.startsWith("~") || path.split("/").some((part) => !part || part === "." || part === ".." || /[. ]$/.test(part))) return;
+    if (!uri && kind !== "link" && kind !== "record") {
+      if (kind === "code" && /^(?:\S+\s+-|(?:git|npm|node|python3?|cd|cat|code|ls|cp|mv|rm|mkdir|run|curl|bash|sh)\s)/i.test(path)) return;
+      if (!filename.test(path.split("/").at(-1)) && (kind === "text" && !/[\\/]/.test(raw) || !/\.[a-z0-9][\w-]{0,15}$/i.test(path))) return;
+    }
+    return { path, ...line ? { line } : {}, ...column && (position?.[2] || position?.[4]) ? { column } : {} };
+  }
+  function fileLink(doc, links, file) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "chat-file-link";
+    button.title = (doc.documentElement.lang === "en" ? "Open file \xB7 " : "Apri file \xB7 ") + file.path + (file.line ? ":" + file.line : "") + (file.column ? ":" + file.column : "");
+    button.addEventListener("click", () => links.open(file));
+    return button;
+  }
+  function appendFileText(parent, text, links) {
+    let start = 0;
+    for (const match of text.matchAll(/[^\s<>"'«»“”‘’()[\]{},;]+/gu)) {
+      if (match[0].length > 4096) continue;
+      const raw = match[0].replace(/[.!?:]+$/u, "");
+      if (!raw.includes(".") && !/^file:/i.test(raw)) continue;
+      const file = fileReference(raw, links.root);
+      if (!file) continue;
+      const link = fileLink(parent.ownerDocument, links, file);
+      link.textContent = raw;
+      parent.append(text.slice(start, match.index), link);
+      start = match.index + raw.length;
+    }
+    parent.append(text.slice(start));
   }
 
   // web/chat/activity-filter.ts
@@ -5035,15 +5098,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var vn = w.lex;
 
   // web/markdown.ts
-  function renderMarkdown(document2, text, inlineImage) {
-    return renderBlocks(document2, text, { web: false, inlineImage });
+  function renderMarkdown(document2, text, inlineImage, links) {
+    return renderBlocks(document2, text, { web: false, inlineImage, links });
   }
   function renderWebMarkdown(document2, text) {
     return renderBlocks(document2, text, { web: true });
   }
   var streamingBlocks = /* @__PURE__ */ new WeakMap();
   var singleBlock = /* @__PURE__ */ new Set(["paragraph", "heading", "blockquote", "list", "code", "table", "hr"]);
-  function updateStreamingMarkdown(body, text) {
+  function updateStreamingMarkdown(body, text, links) {
     const document2 = body.ownerDocument;
     const content2 = document2.createDocumentFragment();
     const previous = streamingBlocks.get(body);
@@ -5062,7 +5125,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         }
       }
-      appendTokens(document2, content2, visible.slice(skip), { web: false });
+      appendTokens(document2, content2, visible.slice(skip), { web: false, links });
       if (!skip && !content2.childElementCount) return false;
     } catch (error) {
       if (error instanceof RangeError) return false;
@@ -5099,6 +5162,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       fragment.replaceChildren(fallback);
     }
     return fragment;
+  }
+  function externalLink(document2, url) {
+    const anchor = document2.createElement("a");
+    anchor.href = url.href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    return anchor;
   }
   function appendTokens(document2, parent, tokens, mode) {
     for (const token of tokens) {
@@ -5145,6 +5215,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         case "codespan": {
           const code = document2.createElement("code");
           code.textContent = token.text;
+          if (!mode.web && !mode.inLink) {
+            const url = /^https?:\/\/[^\s]+$/i.test(token.text) && URL.parse(token.text);
+            const file = mode.links && fileReference(token.text, mode.links.root, "code");
+            const link = url && !url.username && !url.password ? externalLink(document2, url) : file && mode.links ? fileLink(document2, mode.links, file) : void 0;
+            if (link) {
+              link.append(code);
+              parent.append(link);
+              break;
+            }
+          }
           parent.append(code);
           break;
         }
@@ -5154,20 +5234,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             break;
           }
           const image = mode.inlineImage?.(token.href, token.text);
+          const file = !image && mode.links && fileReference(token.href, mode.links.root, "link");
+          if (file && mode.links) {
+            const link = fileLink(document2, mode.links, file);
+            link.textContent = token.text || file.path;
+            parent.append(link);
+            break;
+          }
           parent.append(image ?? (/^data:/i.test(token.href) ? token.text || (document2.documentElement.lang === "en" ? "Image unavailable" : "Immagine non disponibile") : token.raw));
           break;
         }
         case "link": {
           const url = mode.web ? publicWebUrl(token.href) : URL.parse(token.href);
           if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+            if (!mode.web && mode.links) {
+              const file = fileReference(token.href, mode.links.root, "link");
+              if (file) {
+                const link = fileLink(document2, mode.links, file);
+                appendTokens(document2, link, token.tokens, { web: false, inLink: true });
+                if (!link.textContent) link.textContent = file.path;
+                parent.append(link);
+                break;
+              }
+            }
             parent.append(mode.web ? token.text : token.raw);
             break;
           }
-          const anchor = document2.createElement("a");
-          anchor.href = url.href;
-          anchor.target = "_blank";
-          anchor.rel = "noopener noreferrer";
-          appendTokens(document2, anchor, token.tokens, { web: mode.web });
+          const anchor = externalLink(document2, url);
+          appendTokens(document2, anchor, token.tokens, mode.web ? mode : { web: false, inLink: true });
           parent.append(anchor);
           break;
         }
@@ -5177,6 +5271,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         case "text":
         case "escape":
           if (token.type === "text" && token.tokens) appendTokens(document2, parent, token.tokens, mode);
+          else if (token.type === "text" && !mode.web && mode.links) appendFileText(parent, token.text, mode.links);
           else parent.append(token.text);
           break;
         default:
@@ -6711,11 +6806,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
     const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
     const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-    const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|glb|mp4|ogv|zip)\b/u;
+    const filename2 = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|glb|mp4|ogv|zip)\b/u;
     const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
     if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return "workspace";
-    if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return "inline";
-    if (artifact.test(object) || destination.test(object) || filename.test(object) || /^(?:readme|license|dockerfile|makefile|procfile|changelog)\b/u.test(object)) return "workspace";
+    if (inlineObject.test(object) && !destination.test(object) && !filename2.test(object)) return "inline";
+    if (artifact.test(object) || destination.test(object) || filename2.test(object) || /^(?:readme|license|dockerfile|makefile|procfile|changelog)\b/u.test(object)) return "workspace";
   }
   function requestedTurnOutput(value) {
     if (asksForChatOnly(value)) return "inline";
@@ -6777,12 +6872,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (isQuestion && !question.test(request)) return false;
     const object = request.replace(inspect, "");
     const scope = /\b(?:workspace|worktree|cartella di lavoro|(?:del|nel|dentro il|in questo|nel nostro) (?:progetto|repo(?:sitory)?)|(?:this|the|our) (?:repo(?:sitory)?|codebase|project)|(?:questa|this) (?:cartella|directory|folder))\b/u;
-    const filename = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
+    const filename2 = /(?:^|[\s\x60"'\/])[-\w.]+\.(?:[cm]?[jt]sx?|py|go|rs|md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|html|css|sql|sh|java|cpp|h)\b/u;
     if (isQuestion) {
       const location = /\b(?:in (?:this|the|our) (?:workspace|worktree|folder|repository|repo|project|codebase)|(?:in quest[oa]|nel|nella|dentro (?:il|la)) (?:workspace|worktree|repo(?:sitory)?|progetto|cartella))\b/u;
-      return filename.test(object) || location.test(object);
+      return filename2.test(object) || location.test(object);
     }
-    return scope.test(object) || filename.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
+    return scope.test(object) || filename2.test(object) || /^(?:(?:il|the) )?(?:dockerfile|makefile|readme)\b/u.test(object);
   }
   function classifyRequest(text, options = {}) {
     const terminal = workspaceTerminalRequest(text);
@@ -6856,6 +6951,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const desiredWork = /^(?:voglio|vorrei|ho bisogno di)\s+(?:che tu\s+)?(?:creare|realizzare|sviluppare|implementare|correggere|aggiornare|rifare|riprogettare|rilasciare)\b/u;
     if (directive.test(value) || desiredWork.test(value)) return { mode: "mission", kind: "work", reason: "Richiesta esplicita di modifica o esecuzione." };
     return { mode: "chat", kind: "conversation", reason: "Domanda o conversazione: una risposta, senza pianificazione della squadra." };
+  }
+
+  // web/chat/clipboard.ts
+  function clipboardImages(data) {
+    if (!data) return [];
+    const image = (file) => /^image\//i.test(file.type) || (!file.type || file.type === "application/octet-stream") && !!binaryAttachmentMime(file.name)?.startsWith("image/");
+    const files = Array.from(data.files ?? []).filter(image);
+    if (files.length) return files;
+    for (const item of Array.from(data.items ?? [])) {
+      const file = item.kind === "file" && item.getAsFile();
+      if (file && image(file)) files.push(file);
+    }
+    return files;
+  }
+  function clipboardImageName(file) {
+    const declared = file.type.toLowerCase();
+    const inferred = binaryAttachmentMime(file.name);
+    const mime = !declared || declared === "application/octet-stream" ? inferred : declared === "image/jpg" ? "image/jpeg" : declared;
+    if (!mime?.startsWith("image/")) return;
+    if (inferred === mime) return file.name;
+    const extension = Object.entries(ATTACHMENT_BINARY_MIME).find(([, type]) => type === mime)?.[0];
+    if (extension) return `${file.name.replace(/\.[^.]*$/, "") || "image"}.${extension}`;
   }
 
   // src/shared/team-models.ts
@@ -7411,6 +7528,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
+        c("Seleziona un percorso nella chat per aprire il file in Esplora file sul sito o nell\u2019editor di VS Code. Per esempio, src/main.ts:12:3 porta alla riga 12, colonna 3. Se il server \xE8 esterno al workspace di VS Code, vedi una copia in sola lettura.", "Select a path in chat to open the file in Explorer on the web or in the VS Code editor. For example, src/main.ts:12:3 opens line 12, column 3. Files on a server outside the VS Code workspace open read-only."),
+        c("Incolla un\u2019immagine nel messaggio con Ctrl+V o su Mac con \u2318V. La trovi tra gli allegati anche quando modifichi una richiesta. Attendi il caricamento prima di inviare.", "Paste an image into your message with Ctrl+V or \u2318V on Mac. It appears in the attachments, including when you edit a request. Wait for the upload to finish before sending."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
         c("Digita /status e premi Invio per consultare le quote, le chat in corso e le code. Scegli Cloud o Locali. I nomi sono visibili solo per le tue chat. Il pannello si aggiorna ogni cinque secondi finch\xE9 \xE8 visibile.", "Type /status and press Enter to inspect quotas, active chats and queues. Choose Cloud or Local. Only your own chats show names. The panel refreshes every five seconds while visible."),
@@ -7855,8 +7974,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const img = el("img");
         img.loading = "lazy";
         img.decoding = "async";
-        const filename = `guide-${active.image}.${active.image.endsWith("-rc6") ? "png" : "webp"}${assetVersion}`;
-        img.src = mediaBase ? new URL(filename, mediaBase).href : `/assets/${filename}`;
+        const filename2 = `guide-${active.image}.${active.image.endsWith("-rc6") ? "png" : "webp"}${assetVersion}`;
+        img.src = mediaBase ? new URL(filename2, mediaBase).href : `/assets/${filename2}`;
         img.alt = t("Schermata di esempio. ", "Example screen. ") + description;
         const enlarge = button(t("Ingrandisci la schermata", "Enlarge screenshot"), "guide-zoom", () => {
           const { body } = openDialog(root.closest("#app") ?? root, {
@@ -13287,6 +13406,31 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (partialNotice) info(parent, partialNotice);
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
+    function readFile(absolute, relative) {
+      return api.request("GET", fileServer ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}` : `/api/projects/${encodeURIComponent(project2.id)}/file?path=${encodeURIComponent(relative)}`);
+    }
+    async function openChatFile(target, ref) {
+      const captured = epoch, request = ++previewRequest;
+      const matches = () => valid2(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (serverRoot ?? projectPath()) === target.path && !!explorerSource();
+      if (!matches() || currentView !== "control") return;
+      const absolute = target.path.replace(/\/$/, "") + "/" + ref.path;
+      let file;
+      try {
+        file = await readFile(absolute, ref.path);
+      } catch (error2) {
+        if (request === previewRequest && matches()) throw error2;
+        return;
+      }
+      if (request !== previewRequest || !matches()) return;
+      const parents = ref.path.split("/").slice(0, -1);
+      folderKey = parents.join("/");
+      for (let i = 1; i <= parents.length; i++) expandedFolders.add(parents.slice(0, i).join("/"));
+      activate("explorer");
+      if (layout.activity !== "explorer" || !matches()) return;
+      files.set(absolute, file);
+      showFile(absolute, ref);
+      if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
+    }
     async function openProjectFile(entry, report, desktop) {
       const selected = project2, server = fileServer;
       if (!selected && !server && !desktop) return;
@@ -13294,7 +13438,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => valid2(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
       try {
-        const file = desktop ? await api.desktopImage(desktop, path) : await api.request("GET", server ? `/api/workbench/servers/${encodeURIComponent(server.id)}/file?path=${encodeURIComponent(entry.path)}` : `/api/projects/${encodeURIComponent(selected.id)}/file?path=${encodeURIComponent(path)}`);
+        const file = desktop ? await api.desktopImage(desktop, path) : await readFile(entry.path, path);
         if (!current()) return;
         if (shell.hasAttribute("data-awaiting-chat")) {
           const preview = dialog(entry.name, entry.path);
@@ -13314,7 +13458,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (current()) report(reason);
       }
     }
-    function showFile(path) {
+    function showFile(path, ref) {
       ++previewRequest;
       currentFile = path;
       const conversation = q2(".conversation");
@@ -13359,7 +13503,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           void copy(relativePath(path, directory?.rootPath ?? projectPath()));
         }, "copy"));
         editor.append(toolbar, el("p", t("Anteprima in sola lettura \xB7 le modifiche passano dagli agenti o dall\u2019editor collegato.", "Read-only preview \xB7 changes use agents or the connected editor."), "wb-help"));
-        editor.append(filePreview(doc, file, t), el("small", `SHA-256 ${file.sha256}`, "wb-file-digest"));
+        const preview = filePreview(doc, file, t);
+        editor.append(preview, el("small", `SHA-256 ${file.sha256}`, "wb-file-digest"));
+        if (ref && preview.matches("pre")) {
+          const text = preview.textContent ?? "";
+          if (ref.line) {
+            let start = 0;
+            for (let n = 1; n < ref.line; n++) {
+              const end2 = text.indexOf("\n", start);
+              if (end2 === -1) break;
+              start = end2 + 1;
+            }
+            const end = text.indexOf("\n", start);
+            const stop = end < 0 ? text.length : end;
+            const offset2 = ref.column ? Math.max(start, Math.min(stop - 1, start + ref.column - 1)) : start;
+            const after = ref.column ? Math.min(stop, offset2 + 1) : stop;
+            const marker = el("mark", text.slice(offset2, after));
+            preview.replaceChildren(text.slice(0, offset2), marker, text.slice(after));
+            win.requestAnimationFrame(() => marker.isConnected && marker.scrollIntoView?.({ block: "center", inline: "center" }));
+          }
+          preview.focus({ preventScroll: true });
+        }
       }
       renderStatus();
     }
@@ -14567,6 +14731,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       openEditorFolderPicker,
       bindEditor,
       syncSidebarToggle,
+      openChatFile,
       openRepositories: () => activate("git"),
       syncRepositorySelection(path) {
         for (const item of panel.querySelectorAll(".wb-repository button[aria-pressed]"))
@@ -14773,7 +14938,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/chat/turn-activity.ts
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
-    return Array.from(renderMarkdown(ui.document, text).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
+    return Array.from(renderMarkdown(ui.document, text, void 0, ui.links).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
   }
   function standalone(ui, text, append2) {
     let heading;
@@ -15060,6 +15225,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const { operation, evidenceId } = change;
       const line = ui.el("span", "turn-file-line");
       line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels2[change.kind]));
+      const ref = access.links && operation && change.kind !== "deleted" && fileReference(change.path, access.links.root, "record");
+      if (ref && access.links) {
+        const open = fileLink(ui.document, access.links, ref);
+        open.textContent = en ? "Open file" : "Apri file";
+        open.setAttribute("aria-label", open.title);
+        line.append(open);
+      }
       if (run.mode === "mission" && change.task) line.append(ui.el("small", "turn-file-task", change.task));
       if (!operation || !evidenceId) return line;
       const row = ui.el("details", "turn-file-diff");
@@ -15364,10 +15536,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/message-view.ts
-  function updateStreamingAnswer(article2, message) {
+  function updateStreamingAnswer(article2, message, links) {
     if (!article2.hasAttribute("data-turn-pending") || message.routingNotice || message.attachmentIds?.length || message.text.includes("![") || message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL) return false;
     const body = article2.querySelector(":scope > .message-body");
-    return !!body && updateStreamingMarkdown(body, message.text);
+    return !!body && updateStreamingMarkdown(body, message.text, links);
   }
   function incompleteGeneration(code) {
     return code === "MODEL_IDLE_TIMEOUT" || code === "MODEL_STREAM_INCOMPLETE" || code === "OUTPUT_LIMIT";
@@ -15500,7 +15672,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       notice.setAttribute("role", "status");
       body.append(notice);
     }
-    if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
+    if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline, ui.links));
     else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     if (canCopy) addCodeCopy(body, ui);
@@ -15523,7 +15695,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         evidencePanel.append(sources);
       }
       if (!revoked && ui.run?.mode === "chat" && ui.readEvidence && !ui.previousAttempt) {
-        const access = { previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
+        const access = { links: ui.links, previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
         const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
         if (execution) activity.append(execution);
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
@@ -15620,7 +15792,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const count2 = fragment.afterActions;
         const title = english ? "Partial reply" + (count2 ? " after " + count2 + (count2 === 1 ? " action" : " actions") : "") : "Risposta parziale" + (count2 ? " dopo " + count2 + (count2 === 1 ? " azione" : " azioni") : "");
         const body2 = ui.el("div", "partial-answer-text");
-        body2.append(renderMarkdown(ui.document, fragment.text));
+        body2.append(renderMarkdown(ui.document, fragment.text, void 0, ui.links));
         partial.append(ui.el("summary", "", title + " \xB7 " + ui.time(fragment.at)), body2);
         evidencePanel.append(partial);
       }
@@ -18295,6 +18467,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     selectedAttachments = [];
     requestedSelection;
     attachmentEdit;
+    attachmentUploads = /* @__PURE__ */ new Map();
     events = [];
     taskProgress = /* @__PURE__ */ new Map();
     telemetryHistory = /* @__PURE__ */ new Map();
@@ -18569,7 +18742,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else this.toast(warning, true);
           return;
         }
-        void this.withAttachmentUpload(edit, () => this.uploadAttachment(selection.name, selection.content, this.uploadScope("chat", edit)));
+        const scope = this.uploadScope("chat", edit);
+        void this.withAttachmentUpload(scope, () => this.uploadAttachment(selection.name, selection.content, scope));
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
@@ -18901,6 +19075,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       });
       this.q("#message-input").addEventListener("input", () => this.composerInput());
+      this.q("#message-input").addEventListener("paste", (event) => this.pasteImages(event));
       this.q("#message-input").addEventListener("click", () => {
         if (this.data?.user.id === "guest") this.showLogin();
       });
@@ -21768,6 +21943,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const message of conversation.messages)
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
         const visibleMessages = conversation.messages.slice(-this.messageLimit);
+        const target = this.chatFileTarget();
+        const links = target && { root: target.path, open: (ref) => void this.openChatFile(target, ref) };
         const lastTurnByRun = new Map(visibleMessages.flatMap((message) => message.runId ? [[message.runId, message.id]] : []));
         const reasoningStarts = /* @__PURE__ */ new Map();
         for (const event of this.events) {
@@ -21818,6 +21995,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const resume = run?.status === "failed" && message.role === "assistant" && message === conversation.messages.at(-1) ? this.chatResumeAvailability(run) : void 0;
           const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
           const workspaceLabel = this.observedRunWorkspace(run);
+          const binding = run?.spec;
+          const recorded = binding?.serverScope?.path ?? binding?.serverDirectory?.path ?? binding?.editorWorkspace?.path;
+          const recordedServer = binding?.serverScope?.serverId ?? binding?.serverId;
+          const messageLinks = (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId) && (!run || run.conversationId === conversation.id) ? links : void 0;
           const workspace = run?.spec?.editorWorkspace ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
           const key = JSON.stringify([
             { ...message, text: void 0 },
@@ -21832,6 +22013,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             inferenceOrigin(provider),
             workspace,
             workspaceLabel,
+            messageLinks && target,
             resume,
             resume && run?.updatedAt,
             reader,
@@ -21849,10 +22031,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
           let rendered = this.renderedMessages.get(message.id);
-          if (rendered && rendered.key === key && rendered.text !== message.text && rendered.text?.trim() && message.status === "streaming" && message.text.startsWith(rendered.text) && updateStreamingAnswer(rendered.element, message)) {
+          if (rendered && rendered.key === key && rendered.text !== message.text && rendered.text?.trim() && message.status === "streaming" && message.text.startsWith(rendered.text) && updateStreamingAnswer(rendered.element, message, messageLinks)) {
             rendered.text = message.text;
           } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
-            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt, resume, media);
+            const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt, resume, media, messageLinks);
             if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
             rendered = { key, text: message.text, element, workspace };
             this.renderedMessages.set(message.id, rendered);
@@ -22058,7 +22240,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
-    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false, resume, media) {
+    chatFileTarget() {
+      const chat = this.conversation, project2 = this.project, userId = this.data?.user.id;
+      if (!userId || !project2 || !chat || chat.ownerId !== userId || chat.projectId !== project2.id || this.readingSharedChat || this.choosingHome || this.api.native && !this.api.openChatFile) return;
+      const location = this.chatWorkspace("control");
+      if (location?.blocked || location?.kind === "missing") return;
+      if (project2.editorFolder && !this.api.native) return;
+      const path = location?.path ?? chat.editorChatFolder?.path ?? project2.editorFolder?.path ?? this.data?.executionContexts?.find((context) => context.projectId === project2.id)?.directory ?? project2.workspace;
+      if (!path || !project2.editorFolder && !project2.targetId) return;
+      const serverId = this.threadServerId;
+      return {
+        userId,
+        conversationId: chat.id,
+        projectId: project2.id,
+        path,
+        ...serverId && serverId !== "desktop" ? { serverId } : {}
+      };
+    }
+    async openChatFile(target, ref) {
+      const current = () => !this.disposed && this.view === "control" && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
+      if (!current()) return;
+      try {
+        if (this.api.native) await this.api.openChatFile(target, ref.path, ref.line, ref.column);
+        else await this.workbench.openChatFile(target, ref);
+      } catch (error) {
+        if (current()) this.toast(error instanceof ApiError && error.code === "chat_file" && this.english ? "Could not open the file. Check the chat folder and access permissions." : this.errorMessage(error), true);
+      }
+    }
+    messageElement(message, turnMetrics, reauthAccountId, evidence, reasoningStartedAt, restoreTurn = false, previousAttempt = false, resume, media, links) {
       const route = this.route(message.routeId), project2 = this.project, chat = this.conversation;
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
@@ -22073,6 +22282,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const manageRun = message.role === "user" && run?.mode === "chat" && run.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
       return renderMessage(message, {
         ...this.viewControls(),
+        links,
         modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
         providerLabel: inference && provider ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
@@ -22201,6 +22411,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         attach.disabled = edit.busy || this.sending;
       };
       text.addEventListener("input", syncSubmit);
+      text.addEventListener("paste", (event) => this.pasteImages(event, edit));
       form.append(this.field(this.english ? "Your message" : "Il tuo messaggio", text), attachments, attach, fileInput, progress, error, actions);
       body.append(form);
       edit.render();
@@ -22685,6 +22896,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value, editing = false) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
+      if (!editing && this.uploadingDraft) return { text: this.english ? "Adding files\u2026" : "Aggiunta file in corso\u2026", label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
       const changing = this.changingTurns.get(this.conversationId);
@@ -29141,7 +29353,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.showLogin();
         return;
       }
-      if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
+      if (this.sending || !this.canWrite || !this.project || this.readingSharedChat || this.uploadingDraft) return;
       if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
         if (this.desktopChoice) await this.newConversation();
         else this.desktopWorkspaceDialog(true);
@@ -29526,7 +29738,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const files2 = Array.from(input.files ?? []);
           input.value = "";
           input.onchange = null;
-          void this.withAttachmentUpload(edit, () => this.uploadFiles(files2, scope));
+          void this.withAttachmentUpload(scope, () => this.uploadFiles(files2, scope));
         };
         input.click();
       }, { className: "button primary full", icon: "upload", disabled: full }));
@@ -29596,45 +29808,75 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     uploadScope(destination, edit) {
-      return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat", edit };
+      return { epoch: this.identityEpoch, key: this.routingKey, projectId: this.projectId, conversationId: this.conversationId, attach: destination === "chat", edit };
     }
-    async withAttachmentUpload(edit, upload) {
-      if (!edit) return upload();
-      if (!edit.current() || edit.busy) return;
-      edit.problem("");
-      edit.busy = true;
-      edit.render();
-      try {
-        await upload();
-      } finally {
+    pasteImages(event, edit) {
+      if (event.defaultPrevented || this.disposed || this.choosingHome || this.sending || !this.project || !this.canWrite || this.readingSharedChat || edit && !edit.current()) return;
+      const images = clipboardImages(event.clipboardData);
+      if (!images.length) return;
+      event.preventDefault();
+      const scope = this.uploadScope("chat", edit);
+      void this.withAttachmentUpload(scope, () => this.uploadFiles(images, scope, true));
+    }
+    get uploadingDraft() {
+      return this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
+    }
+    // Serialize quick consecutive pastes and file picks per draft. Keep typing
+    // enabled, but never submit the message before its attachments arrive.
+    async withAttachmentUpload(scope, upload) {
+      if (!scope.attach) return upload();
+      const edit = scope.edit;
+      const key = edit ?? `${scope.epoch}:${scope.key}`;
+      const previous = this.attachmentUploads.get(key);
+      if (edit && (!edit.current() || edit.busy && !previous)) return;
+      const pending = (previous ?? Promise.resolve()).then(upload).catch((error) => this.uploadProblem(scope, error));
+      this.attachmentUploads.set(key, pending);
+      if (!previous) {
+        if (edit) {
+          edit.problem("");
+          edit.busy = true;
+          edit.render();
+        } else if (this.uploadingDraft) this.updateComposer();
+      }
+      await pending;
+      if (this.attachmentUploads.get(key) !== pending) return;
+      this.attachmentUploads.delete(key);
+      if (this.disposed || scope.epoch !== this.identityEpoch) return;
+      if (edit) {
         edit.busy = false;
         edit.render();
-      }
+      } else if (this.routingKey === scope.key) this.updateComposer();
     }
     uploadProblem(scope, error) {
-      if (scope.epoch !== this.identityEpoch || this.disposed) return;
+      if (scope.epoch !== this.identityEpoch || this.disposed || scope.attach && this.routingKey !== scope.key) return;
       if (scope.edit) {
         if (scope.edit.current()) scope.edit.problem(this.errorMessage(error));
       } else this.showBanner(this.errorMessage(error), true);
     }
-    async uploadFiles(files, scope) {
+    attachmentCount(scope) {
+      if (scope.edit) return scope.edit.files.length;
+      return this.routingKey === scope.key ? this.selectedAttachments.length : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
+    }
+    async uploadFiles(files, scope, pasted = false) {
       if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
-      if (scope.edit && scope.edit.files.length + files.length > 12) {
-        scope.edit.problem(this.t("Puoi allegare fino a 12 file a un messaggio."));
+      if ((scope.edit || pasted) && this.attachmentCount(scope) + files.length > 12) {
+        this.uploadProblem(scope, new Error(this.t("Puoi allegare fino a 12 file a un messaggio.")));
         return;
       }
-      if (!scope.edit && scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
+      if (!scope.edit && scope.attach && scope.key === this.routingKey) this.saveDraft();
       for (const file of files) {
         try {
           if (scope.epoch !== this.identityEpoch || this.disposed || scope.edit && !scope.edit.current()) return;
-          if (binaryAttachmentMime(file.name)) {
-            if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
+          const name = pasted ? clipboardImageName(file) : file.name;
+          if (pasted && !name) throw new Error(this.english ? "Paste a PNG, JPEG, WebP or GIF image." : "Incolla un\u2019immagine PNG, JPEG, WebP o GIF.");
+          if (name && binaryAttachmentMime(name)) {
+            if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${name}: supera il limite di 5 MiB.`);
             const bytes = new Uint8Array(await file.arrayBuffer());
             let raw = "";
             for (let offset2 = 0; offset2 < bytes.length; offset2 += 32768) {
               raw += String.fromCharCode(...bytes.subarray(offset2, offset2 + 32768));
             }
-            await this.uploadAttachment(file.name, this.win.btoa(raw), scope, "base64");
+            await this.uploadAttachment(name, this.win.btoa(raw), scope, "base64");
           } else {
             if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
             const bytes = await file.arrayBuffer();
@@ -29659,9 +29901,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
       if (scope.edit && !scope.edit.current()) return;
-      const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
-      const key = `${scope.projectId}/${scope.conversationId || "new"}`;
-      const count2 = () => scope.edit?.files.length ?? (selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0);
+      const key = scope.key;
+      const selected = () => this.routingKey === key;
+      const count2 = () => this.attachmentCount(scope);
       if (scope.attach && !scope.edit && selected()) this.saveDraft();
       try {
         if (scope.attach && count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));

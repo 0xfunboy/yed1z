@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Percorsi in chat, immagini incollate e schede Git](evidence/yed1z-chat-links-2026-12-16/validation.json) | I percorsi nella chat aprono i file in VS Code o in Esplora file sul sito. Le immagini incollate diventano allegati. In Git il passaggio del mouse evidenzia la scheda e mantiene lo sfondo dei dettagli. |
 | [Anteprime nei file interessati e schede Git](evidence/yed1z-file-previews-2026-12-16/validation.json) | Anteprime PNG, MP4 e GLB nei file interessati e repository Git con dettagli in un riquadro dedicato. |
 | [Esito del turno e Git pronto all’apertura](evidence/yed1z-turn-status-2026-12-16/validation.json) | Turni completati con avvisi, filtro dei tentativi e riuso della scansione Git sul server e sul PC locale. |
 | [Anteprime e salvataggio nel progetto](evidence/yed1z-media-placement-2026-12-16/validation.json) | Anteprime PNG, GLB e MP4 nei passaggi, salvataggio nel progetto e scelta del file in VS Code. |
