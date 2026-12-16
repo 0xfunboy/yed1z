@@ -746,6 +746,23 @@ summary:focus-visible {
 :is(.message-body, .trace-summary, .web-result-text) h2 { font-size: 1.22em; }
 :is(.message-body, .trace-summary, .web-result-text) h3 { font-size: 1.12em; }
 :is(.message-body, .trace-summary, .web-result-text) strong { font-weight: 650; }
+button.chat-file-link {
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--accent);
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: .17em;
+}
+button.chat-file-link:hover { text-decoration-thickness: 2px; }
+button.chat-file-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.wb-code mark { background: var(--raised); color: inherit; outline: 1px solid var(--accent); }
 :is(.message-body, .trace-summary, .web-result-text) a {
   color: var(--accent);
   text-decoration: underline;
@@ -777,7 +794,7 @@ summary:focus-visible {
   padding: .08em .3em;
   box-decoration-break: clone;
 }
-:is(.message-body, .trace-summary, .web-result-text) a code {
+:is(.message-body, .trace-summary, .web-result-text) :is(a,.chat-file-link) code {
   color: inherit;
 }
 .message-body pre,
@@ -5139,6 +5156,8 @@ button.activity-compact-model:hover { color:var(--text); }
   border-color: var(--accent);
 }
 .wb-repository > .wb-button:is([aria-pressed=true], [aria-current=true]) { color: var(--accent); }
+.wb-repository:has(> .wb-button:enabled):hover { background: var(--hover); }
+.wb-repository > .wb-button:enabled:hover { background: transparent; }
 .wb-repository > .wb-button:focus-visible { outline-offset: -2px; }
 .wb-context-panel .wb-panel-toolbar select, .wb-repository-toolbar > input { width: 100%; min-width: 0; font-size: 12px; }
 .wb-repository-toolbar {

@@ -34,6 +34,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   readArtifact?(id: string): Promise<Artifact & {content: string}>;
   saveInlineImage?(name: string, content: string, mime: string): Promise<void>;
   openArtifact(id: string, diff?: boolean): Promise<void>;
+  links?: TraceAccess['links'];
   previewFile?: TraceAccess['previewFile'];
   askAboutDiff?: TraceAccess['askAboutDiff'];
   readEvidence?: TraceAccess['readEvidence'];
@@ -53,12 +54,12 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
 
 // A later token can change Markdown that was already parsed, including earlier
 // lines. Parse with the same renderer, retaining the unchanged prefix in place.
-export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage): boolean {
+export function updateStreamingAnswer(article: HTMLElement, message: ChatMessage, links?: TraceAccess['links']): boolean {
   if (!article.hasAttribute('data-turn-pending') || message.routingNotice ||
       message.attachmentIds?.length || message.text.includes('![') ||
       message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL) return false;
   const body = article.querySelector<HTMLElement>(':scope > .message-body');
-  return !!body && updateStreamingMarkdown(body, message.text);
+  return !!body && updateStreamingMarkdown(body, message.text, links);
 }
 
 function incompleteGeneration(code?:string): boolean {
@@ -209,7 +210,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     notice.setAttribute('role', 'status');
     body.append(notice);
   }
-  if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline));
+  if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline, ui.links));
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (canCopy) addCodeCopy(body,ui);
@@ -234,7 +235,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       evidencePanel.append(sources);
     }
     if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
-      const access = {previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
+      const access = {links:ui.links,previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
       const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
       if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
@@ -344,7 +345,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         ? 'Partial reply' + (count ? ' after ' + count + (count === 1 ? ' action' : ' actions') : '')
         : 'Risposta parziale' + (count ? ' dopo ' + count + (count === 1 ? ' azione' : ' azioni') : '');
       const body = ui.el('div', 'partial-answer-text');
-      body.append(renderMarkdown(ui.document, fragment.text));
+      body.append(renderMarkdown(ui.document, fragment.text, undefined, ui.links));
       partial.append(ui.el('summary', '', title + ' · ' + ui.time(fragment.at)), body);
       evidencePanel.append(partial);
     }

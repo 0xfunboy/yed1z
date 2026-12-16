@@ -1,3 +1,4 @@
+import { appendFileText, fileLink, fileReference, type ChatLinks } from './chat/file-links.ts';
 import { restoreActivityFilter } from './chat/activity-filter.ts';
 import { preserveStepOutputs } from './chat/action-preview.ts';
 import { preserveMessageImages } from './chat/image-preview.ts';
@@ -5,10 +6,10 @@ import { publicWebUrl } from '../src/shared/web-source.ts';
 import { Lexer, Tokenizer, type MarkedToken, type Token, type Tokens } from 'marked';
 
 type InlineImage = (href: string, alt: string) => HTMLElement | undefined;
-type RenderMode = {web: true} | {web: false; inlineImage?: InlineImage};
+type RenderMode = {web: true} | {web: false; inlineImage?: InlineImage; links?: ChatLinks; inLink?: boolean};
 
-export function renderMarkdown(document: Document, text: string, inlineImage?: InlineImage): DocumentFragment {
-  return renderBlocks(document, text, {web:false, inlineImage});
+export function renderMarkdown(document: Document, text: string, inlineImage?: InlineImage, links?: ChatLinks): DocumentFragment {
+  return renderBlocks(document, text, {web:false, inlineImage, links});
 }
 
 /** Source text cannot attach images or turn a private destination into an active link. */
@@ -22,7 +23,7 @@ const singleBlock = new Set(['paragraph', 'heading', 'blockquote', 'list', 'code
 /** Re-lex the complete answer so later tokens can finish an earlier table,
  * heading or link. Only rebuild the changed suffix of ordinary block markup.
  * Reference definitions can affect any preceding block, so they bypass reuse. */
-export function updateStreamingMarkdown(body: HTMLElement, text: string): boolean {
+export function updateStreamingMarkdown(body: HTMLElement, text: string, links?: ChatLinks): boolean {
   const document = body.ownerDocument;
   const content = document.createDocumentFragment();
   const previous = streamingBlocks.get(body);
@@ -41,7 +42,7 @@ export function updateStreamingMarkdown(body: HTMLElement, text: string): boolea
         }
       }
     }
-    appendTokens(document, content, visible.slice(skip), {web:false});
+    appendTokens(document, content, visible.slice(skip), {web:false, links});
     if (!skip && !content.childElementCount) return false;
   } catch (error) {
     if (error instanceof RangeError) return false;
@@ -83,6 +84,14 @@ function renderBlocks(document: Document, text: string, mode: RenderMode): Docum
     fragment.replaceChildren(fallback);
   }
   return fragment;
+}
+
+function externalLink(document: Document, url: URL): HTMLAnchorElement {
+  const anchor = document.createElement('a');
+  anchor.href = url.href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
 }
 
 function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[], mode: RenderMode): void {
@@ -131,6 +140,17 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
       case 'codespan': {
         const code = document.createElement('code');
         code.textContent = token.text;
+        if (!mode.web && !mode.inLink) {
+          const url = /^https?:\/\/[^\s]+$/i.test(token.text) && URL.parse(token.text);
+          const file = mode.links && fileReference(token.text,mode.links.root,'code');
+          const link = url && !url.username && !url.password ? externalLink(document,url)
+            : file && mode.links ? fileLink(document,mode.links,file) : undefined;
+          if (link) {
+            link.append(code);
+            parent.append(link);
+            break;
+          }
+        }
         parent.append(code);
         break;
       }
@@ -140,6 +160,13 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
           break;
         }
         const image = mode.inlineImage?.(token.href, token.text);
+        const file = !image && mode.links && fileReference(token.href,mode.links.root,'link');
+        if (file && mode.links) {
+          const link = fileLink(document,mode.links,file);
+          link.textContent = token.text || file.path;
+          parent.append(link);
+          break;
+        }
         // Keep unknown URLs inert. Never dump a rejected binary payload into the transcript.
         parent.append(image ?? (/^data:/i.test(token.href) ? token.text || (document.documentElement.lang === 'en' ? 'Image unavailable' : 'Immagine non disponibile') : token.raw));
         break;
@@ -147,14 +174,21 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
       case 'link': {
         const url = mode.web ? publicWebUrl(token.href) : URL.parse(token.href);
         if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+          if (!mode.web && mode.links) {
+            const file = fileReference(token.href,mode.links.root,'link');
+            if (file) {
+              const link = fileLink(document,mode.links,file);
+              appendTokens(document,link,token.tokens,{web:false,inLink:true});
+              if (!link.textContent) link.textContent = file.path;
+              parent.append(link);
+              break;
+            }
+          }
           parent.append(mode.web ? token.text : token.raw);
           break;
         }
-        const anchor = document.createElement('a');
-        anchor.href = url.href;
-        anchor.target = '_blank';
-        anchor.rel = 'noopener noreferrer';
-        appendTokens(document, anchor, token.tokens, {web:mode.web});
+        const anchor = externalLink(document,url);
+        appendTokens(document, anchor, token.tokens, mode.web ? mode : {web:false,inLink:true});
         parent.append(anchor);
         break;
       }
@@ -164,6 +198,7 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
       case 'text':
       case 'escape':
         if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens, mode);
+        else if (token.type === 'text' && !mode.web && mode.links) appendFileText(parent, token.text, mode.links);
         else parent.append(token.text);
         break;
       default:

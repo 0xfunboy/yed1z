@@ -1,3 +1,4 @@
+import { fileReference, fileLink } from './file-links.ts';
 import type { Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import { previewMime } from '../../src/shared/preview-media.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -67,6 +68,13 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
         const {operation, evidenceId} = change;
         const line = ui.el('span', 'turn-file-line');
         line.append(ui.el('code', 'turn-file-path', change.path), ui.el('span', `turn-file-kind ${change.kind}`, labels[change.kind]));
+        const ref = access.links && operation && change.kind !== 'deleted' && fileReference(change.path,access.links.root,'record');
+        if (ref && access.links) {
+            const open = fileLink(ui.document,access.links,ref);
+            open.textContent = en ? 'Open file' : 'Apri file';
+            open.setAttribute('aria-label',open.title);
+            line.append(open);
+        }
         if (run.mode === 'mission' && change.task) line.append(ui.el('small','turn-file-task',change.task));
         if (!operation || !evidenceId) return line;
         const row = ui.el('details', 'turn-file-diff');

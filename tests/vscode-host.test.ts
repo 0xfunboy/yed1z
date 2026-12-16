@@ -8,7 +8,7 @@ import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {desktopWorkingRoot,editorChatDirectory,selectedDirectory} from '../src/execution/editor-files.ts';
-import {machineFingerprint} from '../src/execution/workbench-fs.ts';
+import {directoryIdentity,machineFingerprint} from '../src/execution/workbench-fs.ts';
 import type {EditorJob, EditorJobResult, EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
@@ -25,6 +25,9 @@ async function host(t:test.TestContext, noLinuxSandbox=false){
   const uri=(value:string)=>({path:value,fsPath:value,scheme:'file',toString:()=>value});
   const vscode={Uri:{joinPath:(base:{path:string},...parts:string[])=>uri([base.path,...parts].join('/')),parse:uri,file:uri},UIKind:{Desktop:1,Web:2},ExtensionKind:{UI:1,Workspace:2},
     authentication:{},
+    Position:class {constructor(line:number,character:number){Object.assign(this,{line,character});}},
+    Range:class {constructor(start:unknown,end:unknown){Object.assign(this,{start,end});}},
+    ViewColumn:{Active:-1},
     workspace:{isTrusted:true,
       getConfiguration:(section:string)=>({inspect:(key:string)=>({
         globalValue:state.get(section+'.'+key),workspaceValue:state.get('workspace.'+section+'.'+key)
@@ -51,6 +54,31 @@ async function host(t:test.TestContext, noLinuxSandbox=false){
   const send=async(message:Record<string,unknown>)=>{receive(message);await wait(()=>posts.some(item=>item.id===message.id));return posts.find(item=>item.id===message.id)!;};
   const connect=(endpoint:string,token='host-private-key')=>{state.set('yed1z.endpoint',endpoint);secrets.set('yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex'),token);};
   return{writtenBytes,instance,webview,external,posts,secrets,state,inputs,errors,commands,commandCalls,availableCommands,writes,vscode,send,receive,wait,connect,uri,folderListeners};
+}
+function chatFileEditors(h:Awaited<ReturnType<typeof host>>) {
+  type Uri = {scheme:string;path:string;authority?:string;toString():string};
+  type Position = {line:number;character:number};
+  type Document = {uri:Uri;content?:string};
+  const opened:Array<Document & {selection?:{start:Position;end:Position}}> = [];
+  let contents:(uri:Uri)=>string|undefined;
+  const images:Array<{webview:{html:string};options:object}>=[];
+  Object.assign(h.vscode.Uri,{from:(value:Uri)=>({...value,toString:()=>value.scheme+'://'+value.authority+value.path})});
+  Object.assign(h.vscode.workspace,{
+    registerTextDocumentContentProvider:(scheme:string,provider:{provideTextDocumentContent:(uri:Uri)=>string|undefined})=>{
+      assert.equal(scheme,'yed1z-file');
+      contents=provider.provideTextDocumentContent;
+      return {dispose(){}};
+    },
+    openTextDocument:async(uri:Uri)=>({uri,content:uri.scheme==='yed1z-file'?contents(uri):undefined,
+      validatePosition:(position:Position)=>position}),
+  });
+  Object.assign(h.vscode.window,{
+    showTextDocument:async(doc:Document,options:{selection?:{start:Position;end:Position}})=>opened.push({...doc,...options}),
+    createWebviewPanel:(_kind:string,_name:string,_column:number,options:object)=>{
+      const panel={webview:{html:''},options};images.push(panel);return panel;
+    },
+  });
+  return {opened,images,read:(uri:Uri)=>contents(uri)};
 }
 async function server(t:test.TestContext,handler:RequestListener){
   const app=createServer(handler);await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>app.close(()=>resolve())));const address=app.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;
@@ -307,6 +335,28 @@ test('desktop selection is native, scoped to the current profile and verified ag
   }
   assert.equal((await image({...fromChat,path:home})).ok,false);
   assert.equal((await image({...fromChoice,userId:'other'})).ok,false);
+  const editors=chatFileEditors(h);
+  await writeFile(path.join(work,'hello world.ts'),'// first line\nconst localOnly = true;');
+  await symlink(path.join(work,'hello world.ts'),path.join(work,'alias.ts'));
+  const chatFile = (relativePath='hello world.ts',overrides:Record<string,unknown>={},line=2)=>h.send({
+    type:'openChatFile',id:String(++index),target:{userId:'ada',path:work,projectId:'mine',...fromChat,...overrides},
+    relativePath,line,column:3,
+  });
+  assert.equal((await chatFile()).ok,true);
+  assert.equal(editors.opened[0].uri.path,path.join(work,'hello world.ts'));
+  assert.deepEqual({...editors.opened[0].selection!.start},{line:1,character:2});
+  assert.equal(editors.opened[0].selection!.start,editors.opened[0].selection!.end);
+  assert.equal((await chatFile('photo.gif')).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'vscode.open');
+  assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,'photo.gif'));
+  for(const entry of ['../hello world.ts','file:///etc/passwd','alias.ts','.ssh/id_ed25519','command:workbench.action.files.newUntitledFile'])
+    assert.equal((await chatFile(entry)).ok,false,entry);
+  for(const override of [{path:home},{userId:'eve'},{projectId:'other'},{conversationId:'removed'},{serverId:'configured:local'}])
+    assert.equal((await chatFile(undefined,override)).ok,false);
+  assert.equal((await chatFile(undefined,{},-1)).ok,false);
+  assert.equal(editors.opened.length,1);
+  assert.deepEqual(h.commands,['vscode.open']);
+  assert.ok(!JSON.stringify(h.posts).includes('localOnly'));
   const git=(target:Record<string,unknown>)=>h.send({type:'desktopGit',id:String(++index),action:'scan',
     target:{userId:'ada',path:work,...target},path:home});
   await mkdir(path.join(work,'nested','.git'),{recursive:true});
@@ -327,6 +377,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
     assert.equal((await terminal(target)).ok,false);
   }
   role='viewer';
+  assert.equal((await chatFile()).ok,false);
   assert.equal((await terminal(fromChat)).ok,false);
   assert.equal((await image(fromChat)).ok,false);
   assert.equal((await git(fromChat)).ok,false);
@@ -380,6 +431,8 @@ test('desktop selection is native, scoped to the current profile and verified ag
   await rename(work,path.join(home,'prima'));
   await mkdir(work);
   assert.equal(await resume(),undefined,'a new folder at the same path requires a new selection');
+  await writeFile(path.join(work,'hello world.ts'),'different folder');
+  assert.equal((await chatFile()).ok,false);
   assert.equal((await terminal(fromChat)).ok,false);
   assert.equal((await terminal(fromChoice)).ok,false);
   assert.equal(terminals.length,3);
@@ -391,6 +444,81 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal((await bootstrap()).ok,true);
   assert.equal(((await choose('restore')).data as {path:string}).path,home);
   assert.equal(deliveries.length,sent);
+});
+test('chat file links open authorized server snapshots or a verified Remote SSH editor without sending contents back',async t=>{
+  const h=await host(t), editors=chatFileEditors(h);
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-chat-file-')));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const source='const remoteOnly = true;', picture='R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  const relativePath='app.ts', file=path.join(root,relativePath);
+  await writeFile(file,source);
+  const target={userId:'owner',conversationId:'chat',projectId:'mine',serverId:'configured:alpha',path:root};
+  const scope={path:root,targetId:'alpha',serverId:target.serverId,projectWorkspace:'.',
+    machineIdentity:'machine-sha256:'+'1'.repeat(64),directoryIdentity:directoryIdentity(await stat(root))};
+  const registration={id:target.serverId,targetId:'alpha',canBrowse:true,state:'configured'};
+  const chat={id:'chat',ownerId:'owner',projectId:'mine',serverScope:scope};
+  let denied=false, wrongPath=false, reads=0, index=0;
+  const endpoint=await server(t,(req,res)=>{
+    assert.equal(req.method,'GET');
+    const url=new URL(req.url!,'http://fixture');
+    if(url.pathname==='/api/bootstrap') {
+      res.end(JSON.stringify({user:{id:'owner',role:'operator'},projects:[{id:'mine',targetId:'alpha',serverId:target.serverId}],
+        conversations:url.searchParams.get('selected')==='chat'?[chat]:[],registeredServers:[registration]}));
+      return;
+    }
+    assert.equal(url.pathname,'/api/workbench/servers/configured%3Aalpha/file');
+    ++reads;
+    const requested=url.searchParams.get('path')!;
+    const image=requested===root+'/photo.gif';
+    assert.ok(image || requested===file);
+    const content=image?picture:source,bytes=Buffer.from(content,image?'base64':'utf8');
+    if(denied)res.statusCode=403;
+    res.end(JSON.stringify({path:wrongPath?file+'.bak':requested,content,bytes:bytes.length,imageMime:image?'image/gif':undefined,
+      sha256:createHash('sha256').update(bytes).digest('hex')}));
+  });
+  h.connect(endpoint);
+  await h.send({type:'api',id:'boot',method:'GET',path:'/api/bootstrap'});
+  const open=(name=relativePath)=>h.send({type:'openChatFile',id:String(++index),target,relativePath:name,line:1});
+  const authority='ssh-remote+alpha';
+  const uri={...h.uri(root),scheme:'vscode-remote',authority,with:(change:{path:string})=>({...change,authority,scheme:'vscode-remote'})};
+  h.vscode.env.remoteName='ssh-remote';
+  h.vscode.workspace.workspaceFolders=[
+    {name:'other',uri:{...h.uri(root+'-other'),scheme:'vscode-remote'}},
+    {name:'project',uri},
+  ];
+  assert.equal((await open()).ok,true);
+  assert.equal(editors.opened[0].uri.scheme,'yed1z-file');
+  assert.equal(editors.opened[0].content,source);
+  assert.equal(editors.read(editors.opened[0].uri),undefined);
+  assert.equal((await open('photo.gif')).ok,true);
+  assert.deepEqual(editors.images[0].options,{enableScripts:false,localResourceRoots:[]});
+  assert.ok(editors.images[0].webview.html.includes('data:image/gif;base64,'+picture));
+  assert.ok(!JSON.stringify(h.posts).includes(picture) && !JSON.stringify(h.posts).includes(source));
+  registration.canBrowse=false;
+  assert.equal((await open()).ok,false);
+  registration.canBrowse=true;
+  chat.ownerId='another';
+  assert.equal((await open()).ok,false);
+  chat.ownerId='owner';
+  assert.equal(reads,2);
+  denied=true;
+  assert.equal((await open()).ok,false);
+  denied=false;wrongPath=true;
+  assert.equal((await open()).ok,false);
+  wrongPath=false;
+  assert.equal(editors.opened.length,1);
+  const identity=await machineFingerprint().catch(()=>undefined);
+  if(identity) {
+    scope.machineIdentity=identity;
+    assert.equal((await open()).ok,true);
+    assert.equal(editors.opened.at(-1)?.uri.path,file);
+    assert.equal(editors.opened.at(-1)?.uri.scheme,'vscode-remote');
+    assert.equal(editors.opened.at(-1)?.uri.authority,authority);
+    await writeFile(file,'changed');
+    assert.equal((await open()).ok,false);
+    assert.equal(editors.opened.length,2);
+  }
+  assert.deepEqual(h.commands,[]);
 });
 test('editor native consent in manual mode prompts for every command in the same folder and after reconnection',async t=>{
   const {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose}=await editorConsentFixture(t,{

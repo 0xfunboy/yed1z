@@ -13,7 +13,7 @@ import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/co
 import { editorNativeShell } from '../../src/execution/editor-native-command.ts';
 import type { EditorGuardSettings } from '../../src/execution/editor-guard.ts';
 import { AppError } from '../../src/util.ts';
-import type { Bootstrap, Project } from '../../src/contracts.ts';
+import type { Bootstrap, Conversation, Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
 import { editorMachineIdentity, pickEditorWorkspaceFolder, supportsLocalProjectFolders, chooseLocalProjectFolder } from './workbench-host.ts';
@@ -227,18 +227,11 @@ export class EditorSessions {
             // Restored chats may have a different folder from the last native folder picker.
             const chat = data.conversations.find(item=>item.id === conversationId);
             const project = data.projects.find(item=>item.id === chat?.projectId);
-            const scope = await this.desktopScope();
             if (!chat || chat.ownerId !== userId || chat.serverId || chat.serverScope || !project || project.ownerId !== userId ||
-                project.serverId || project.targetId || !project.editorFolder?.deviceRoot || project.editorFolder.device !== scope.device ||
-                project.editorFolder.path !== scope.mount.path)
+                project.serverId || project.targetId || !project.editorFolder?.deviceRoot)
                 throw new Error('Questa conversazione non appartiene a questo computer.');
-            const saved = chat.editorChatFolder;
-            const directory = saved?.path ?? project.editorFolder.path;
-            if (directory !== path) throw new Error('La cartella della conversazione è cambiata.');
-            await this.desktopProof(client,project.id,scope);
-            folder = await editorChatDirectory(scope.mount,directory);
-            if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
-                throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+            if ((chat.editorChatFolder?.path ?? project.editorFolder.path) !== path) throw new Error('La cartella della conversazione è cambiata.');
+            folder = await this.desktopChatFolder(client,project,chat);
         } else {
             const {choice,scope} = await this.currentDesktopChoice(client,choiceId);
             folder = await this.checkedDesktopFolder(scope,choice);
@@ -246,6 +239,25 @@ export class EditorSessions {
         this.assertDesktop(generation);
         if (folder.path !== path) throw new Error('La cartella è cambiata. Sceglila di nuovo.');
         return folder.path;
+    }
+
+    async desktopChatFolder(client: GatewayClient, project: Project, chat: Conversation) {
+        const scope = await this.desktopScope();
+        if (!project.editorFolder?.deviceRoot || project.editorFolder.device !== scope.device || project.editorFolder.path !== scope.mount.path)
+            throw new Error('Questa conversazione non appartiene a questo computer.');
+        const saved = chat.editorChatFolder;
+        await this.desktopProof(client,project.id,scope);
+        const folder = await editorChatDirectory(scope.mount,saved?.path ?? project.editorFolder.path);
+        this.assertDesktop(scope.generation);
+        if (saved && (folder.directoryIdentity !== saved.directoryIdentity || folder.rootIdentity !== saved.rootIdentity))
+            throw new Error('La cartella è cambiata. Sceglila di nuovo.');
+        return folder;
+    }
+
+    chatAccess(endpoint: string, userId: string) {
+        const generation = this.generation;
+        return () => generation === this.generation && vscode.workspace.isTrusted &&
+            this.desktopAccount?.endpoint === endpoint && this.desktopAccount.userId === userId;
     }
 
     desktopTargetCurrent(endpoint: string, userId: string, choiceId?: string): boolean {

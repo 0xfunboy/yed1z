@@ -9,7 +9,8 @@ import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { actionPreview } from './chat/action-preview.ts';
 import { diffView } from './chat/diff-view.ts';
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
-import { ApiError, createApi, type ClientApi, type HostContext } from './api.ts';
+import type { ChatLinks, FileReference } from './chat/file-links.ts';
+import { ApiError, createApi, type ChatFileTarget, type ClientApi, type HostContext } from './api.ts';
 import { quotaWindowLabel } from '../src/account-routing-policy.ts';
 import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
 import { downloadFilename } from './download.ts';
@@ -23,6 +24,7 @@ import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '..
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
 import { binaryAttachmentMime, chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTES, MAX_TEXT_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
+import { clipboardImages, clipboardImageName } from './chat/clipboard.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
 import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
 import { defaultReasoningEffort } from '../src/shared/reasoning.ts';
@@ -153,6 +155,7 @@ export class ControlRoom {
   private selectedAttachments: Artifact[] = [];
   private requestedSelection?: { id: string; key: string; epoch: number; edit?: MessageAttachmentEdit };
   private attachmentEdit?: MessageAttachmentEdit;
+  private readonly attachmentUploads = new Map<string | MessageAttachmentEdit, Promise<void>>();
   private events: RunEvent[] = [];
   private taskProgress = new Map<string, { text: string; cursor: number; incomplete: boolean }>();
   private telemetryHistory = new Map<string, Array<{ observedAt: string; gpuPercent: number }>>();
@@ -408,7 +411,8 @@ export class ControlRoom {
         if (edit) edit.problem(warning); else this.toast(warning,true);
         return;
       }
-      void this.withAttachmentUpload(edit, () => this.uploadAttachment(selection.name,selection.content,this.uploadScope('chat',edit)));
+      const scope = this.uploadScope('chat',edit);
+      void this.withAttachmentUpload(scope, () => this.uploadAttachment(selection.name,selection.content,scope));
     }));
     if (api.onHost) this.disposers.push(api.onHost(host => {
       const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint ||
@@ -652,6 +656,7 @@ export class ControlRoom {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.q<HTMLFormElement>('#composer').requestSubmit(); }
     });
     this.q('#message-input').addEventListener('input', () => this.composerInput());
+    this.q<HTMLTextAreaElement>('#message-input').addEventListener('paste', event => this.pasteImages(event));
     this.q('#message-input').addEventListener('click', () => { if (this.data?.user.id === 'guest') this.showLogin(); });
     this.q('#mode-select').addEventListener('change', () => this.updateComposer());
     this.q<HTMLSelectElement>('#reasoning-effort').addEventListener('change', event => {
@@ -3232,6 +3237,8 @@ export class ControlRoom {
       for (const message of conversation.messages)
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
       const visibleMessages = conversation.messages.slice(-this.messageLimit);
+      const target = this.chatFileTarget();
+      const links: ChatLinks | undefined = target && {root:target.path, open:ref => void this.openChatFile(target,ref)};
       const lastTurnByRun = new Map(visibleMessages.flatMap(message => message.runId ? [[message.runId, message.id] as const] : []));
       const reasoningStarts = new Map<string,string>();
       for (const event of this.events) {
@@ -3272,23 +3279,28 @@ export class ControlRoom {
         const restoreTurn = !run && message.runId !== undefined && lastTurnByRun.get(message.runId) === message.id
           && conversation.ownerId === this.data?.user.id;
         const workspaceLabel = this.observedRunWorkspace(run);
+        const binding = run?.spec;
+        const recorded = binding?.serverScope?.path ?? binding?.serverDirectory?.path ?? binding?.editorWorkspace?.path;
+        const recordedServer = binding?.serverScope?.serverId ?? binding?.serverId;
+        const messageLinks = (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId)
+          && (!run || run.conversationId === conversation.id) ? links : undefined;
         // Keep the device binding stable when only “This PC” is translated.
         const workspace = run?.spec?.editorWorkspace
           ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
           : workspaceLabel;
         const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
-          workspace, workspaceLabel, resume, resume && run?.updatedAt, reader,
+          workspace, workspaceLabel, messageLinks && target, resume, resume && run?.updatedAt, reader,
           message.role === 'assistant' ? activityKey : undefined, media?.map(item=>item.key),
           this.data?.workbenchFeatures?.runGrants,
           run?.sourceMessageId, run?.mode, run?.status, turnMetrics, run?.error, run?.errorCode, reauthAccountId, run?.error && !!this.openChat, message.attachmentIds?.map(id => this.data?.artifacts.find(item => item.id === id))]);
         let rendered = this.renderedMessages.get(message.id);
         if (rendered && rendered.key === key && rendered.text !== message.text && rendered.text?.trim()
             && message.status === 'streaming' && message.text.startsWith(rendered.text)
-            && updateStreamingAnswer(rendered.element, message)) {
+            && updateStreamingAnswer(rendered.element, message, messageLinks)) {
           rendered.text = message.text;
         } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
-          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume, media);
+          const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume, media, messageLinks);
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
@@ -3483,7 +3495,34 @@ export class ControlRoom {
       (!account.accessIssue || account.accessIssue.kind === 'authentication')) return account.id;
   }
 
-  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor', media?: StepMedia[]): HTMLElement {
+  private chatFileTarget(): ChatFileTarget | undefined {
+    const chat = this.conversation, project = this.project, userId = this.data?.user.id;
+    if (!userId || !project || !chat || chat.ownerId !== userId || chat.projectId !== project.id ||
+        this.readingSharedChat || this.choosingHome || this.api.native && !this.api.openChatFile) return;
+    const location = this.chatWorkspace('control');
+    if (location?.blocked || location?.kind === 'missing') return;
+    if (project.editorFolder && !this.api.native) return;
+    const path = location?.path ?? chat.editorChatFolder?.path ?? project.editorFolder?.path ??
+      this.data?.executionContexts?.find(context=>context.projectId===project.id)?.directory ?? project.workspace;
+    if (!path || !project.editorFolder && !project.targetId) return;
+    const serverId = this.threadServerId;
+    return {userId,conversationId:chat.id,projectId:project.id,path,
+      ...(serverId && serverId !== 'desktop' ? {serverId} : {})};
+  }
+
+  private async openChatFile(target: ChatFileTarget, ref: FileReference) {
+    const current = () => !this.disposed && this.view === 'control' && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
+    if (!current()) return;
+    try {
+      if (this.api.native) await this.api.openChatFile!(target,ref.path,ref.line,ref.column);
+      else await this.workbench.openChatFile(target,ref);
+    } catch (error) {
+      if (current()) this.toast(error instanceof ApiError && error.code === 'chat_file' && this.english
+        ? 'Could not open the file. Check the chat folder and access permissions.' : this.errorMessage(error),true);
+    }
+  }
+
+  private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor', media?: StepMedia[], links?: ChatLinks): HTMLElement {
     const route = this.route(message.routeId), project = this.project, chat = this.conversation;
     const provider = this.provider(route?.providerId);
     const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : undefined);
@@ -3502,7 +3541,7 @@ export class ControlRoom {
     const manageRun = message.role === 'user' && run?.mode === 'chat' && run.ownerId === this.data?.user.id &&
       this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
     return renderMessage(message, {
-      ...this.viewControls(),
+      ...this.viewControls(), links,
       modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
       providerLabel: inference && provider
         ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({kind: provider.kind, label: inference.providerLabel})
@@ -3618,6 +3657,7 @@ export class ControlRoom {
       attach.disabled = edit.busy || this.sending;
     };
     text.addEventListener('input', syncSubmit);
+    text.addEventListener('paste', event => this.pasteImages(event,edit));
     form.append(this.field(this.english ? 'Your message' : 'Il tuo messaggio', text),attachments,attach,fileInput,progress,error,actions);
     body.append(form); edit.render(); text.focus();
     if (files.length < originalIds.length) edit.problem(this.t('File non più disponibile'));
@@ -4096,6 +4136,7 @@ export class ControlRoom {
 
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): { text: string; label: string; action?: () => void; key?: string; turn?: boolean; resume?: () => Promise<void> } | undefined {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
+    if (!editing && this.uploadingDraft) return { text:this.english ? 'Adding files…' : 'Aggiunta file in corso…', label:'' };
     if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
     if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
     const changing = this.changingTurns.get(this.conversationId);
@@ -9434,7 +9475,7 @@ export class ControlRoom {
 
   private async send(): Promise<void> {
     if (this.data?.user.id === 'guest') { this.showLogin(); return; }
-    if (this.sending || !this.canWrite || !this.project || this.readingSharedChat) return;
+    if (this.sending || !this.canWrite || !this.project || this.readingSharedChat || this.uploadingDraft) return;
     if (this.serverConversationMode() && !this.conversationId && this.project.editorFolder?.deviceRoot) {
       if (this.desktopChoice) await this.newConversation();
       else this.desktopWorkspaceDialog(true);
@@ -9722,7 +9763,7 @@ export class ControlRoom {
         const files = Array.from(input.files ?? []);
         input.value = '';
         input.onchange = null;
-        void this.withAttachmentUpload(edit,()=>this.uploadFiles(files,scope));
+        void this.withAttachmentUpload(scope,()=>this.uploadFiles(files,scope));
       };
       input.click();
     }, { className: 'button primary full', icon: 'upload', disabled: full }));
@@ -9783,36 +9824,75 @@ export class ControlRoom {
   }
 
   private uploadScope(destination: 'chat' | 'knowledge', edit?: MessageAttachmentEdit) {
-    return { epoch: this.identityEpoch, projectId: this.projectId, conversationId: this.conversationId, attach: destination === 'chat', edit };
+    return { epoch: this.identityEpoch, key: this.routingKey, projectId: this.projectId, conversationId: this.conversationId, attach: destination === 'chat', edit };
   }
-  private async withAttachmentUpload(edit: MessageAttachmentEdit | undefined, upload:()=>Promise<void>): Promise<void> {
-    if (!edit) return upload();
-    if (!edit.current() || edit.busy) return;
-    edit.problem(''); edit.busy = true; edit.render();
-    try { await upload(); }
-    finally { edit.busy = false; edit.render(); }
+  private pasteImages(event: ClipboardEvent, edit?: MessageAttachmentEdit): void {
+    if (event.defaultPrevented || this.disposed || this.choosingHome || this.sending || !this.project ||
+        !this.canWrite || this.readingSharedChat || edit && !edit.current()) return;
+    const images = clipboardImages(event.clipboardData);
+    if (!images.length) return;
+    event.preventDefault();
+    const scope = this.uploadScope('chat',edit);
+    void this.withAttachmentUpload(scope,()=>this.uploadFiles(images,scope,true));
+  }
+
+  private get uploadingDraft(): boolean {
+    return this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
+  }
+
+  // Serialize quick consecutive pastes and file picks per draft. Keep typing
+  // enabled, but never submit the message before its attachments arrive.
+  private async withAttachmentUpload(scope: ReturnType<ControlRoom['uploadScope']>, upload:()=>Promise<void>): Promise<void> {
+    if (!scope.attach) return upload();
+    const edit = scope.edit;
+    const key = edit ?? `${scope.epoch}:${scope.key}`;
+    const previous = this.attachmentUploads.get(key);
+    if (edit && (!edit.current() || edit.busy && !previous)) return;
+    const pending = (previous ?? Promise.resolve()).then(upload).catch(error=>this.uploadProblem(scope,error));
+    this.attachmentUploads.set(key,pending);
+    if (!previous) {
+      if (edit) { edit.problem(''); edit.busy = true; edit.render(); }
+      else if (this.uploadingDraft) this.updateComposer();
+    }
+    await pending;
+    if (this.attachmentUploads.get(key) !== pending) return;
+    this.attachmentUploads.delete(key);
+    if (this.disposed || scope.epoch !== this.identityEpoch) return;
+    if (edit) { edit.busy = false; edit.render(); }
+    else if (this.routingKey === scope.key) this.updateComposer();
   }
 
   private uploadProblem(scope: ReturnType<ControlRoom['uploadScope']>, error:unknown): void {
-    if (scope.epoch !== this.identityEpoch || this.disposed) return;
+    if (scope.epoch !== this.identityEpoch || this.disposed || scope.attach && this.routingKey !== scope.key) return;
     if (scope.edit) { if (scope.edit.current()) scope.edit.problem(this.errorMessage(error)); }
     else this.showBanner(this.errorMessage(error), true);
   }
-  private async uploadFiles(files: File[], scope: ReturnType<ControlRoom['uploadScope']>): Promise<void> {
+
+  private attachmentCount(scope: ReturnType<ControlRoom['uploadScope']>): number {
+    if (scope.edit) return scope.edit.files.length;
+    return this.routingKey === scope.key ? this.selectedAttachments.length : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
+  }
+
+  private async uploadFiles(files: File[], scope: ReturnType<ControlRoom['uploadScope']>, pasted = false): Promise<void> {
     if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
-    if (scope.edit && scope.edit.files.length + files.length > 12) { scope.edit.problem(this.t('Puoi allegare fino a 12 file a un messaggio.')); return; }
-    if (!scope.edit && scope.attach && scope.projectId === this.projectId && scope.conversationId === this.conversationId) this.saveDraft();
+    if ((scope.edit || pasted) && this.attachmentCount(scope) + files.length > 12) {
+      this.uploadProblem(scope,new Error(this.t('Puoi allegare fino a 12 file a un messaggio.')));
+      return;
+    }
+    if (!scope.edit && scope.attach && scope.key === this.routingKey) this.saveDraft();
     for (const file of files) {
       try {
         if (scope.epoch !== this.identityEpoch || this.disposed || scope.edit && !scope.edit.current()) return;
-        if (binaryAttachmentMime(file.name)) {
-          if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 5 MiB.`);
+        const name = pasted ? clipboardImageName(file) : file.name;
+        if (pasted && !name) throw new Error(this.english ? 'Paste a PNG, JPEG, WebP or GIF image.' : 'Incolla un’immagine PNG, JPEG, WebP o GIF.');
+        if (name && binaryAttachmentMime(name)) {
+          if (file.size > MAX_BINARY_ATTACHMENT_BYTES) throw new Error(this.t`${name}: supera il limite di 5 MiB.`);
           const bytes = new Uint8Array(await file.arrayBuffer());
           let raw = '';
           for (let offset = 0; offset < bytes.length; offset += 32768) {
             raw += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
           }
-          await this.uploadAttachment(file.name, this.win.btoa(raw), scope, 'base64');
+          await this.uploadAttachment(name, this.win.btoa(raw), scope, 'base64');
         } else {
           if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
           const bytes = await file.arrayBuffer();
@@ -9830,9 +9910,9 @@ export class ControlRoom {
     if (!scope.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
     if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
     if (scope.edit && !scope.edit.current()) return;
-    const selected = () => this.projectId === scope.projectId && this.conversationId === scope.conversationId;
-    const key = `${scope.projectId}/${scope.conversationId || 'new'}`;
-    const count = () => scope.edit?.files.length ?? (selected() ? this.selectedAttachments.length : this.drafts.get(key)?.attachmentIds.length ?? 0);
+    const key = scope.key;
+    const selected = () => this.routingKey === key;
+    const count = () => this.attachmentCount(scope);
     if (scope.attach && !scope.edit && selected()) this.saveDraft();
     try {
       if (scope.attach && count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));

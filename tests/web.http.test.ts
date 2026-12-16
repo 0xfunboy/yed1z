@@ -155,6 +155,38 @@ test('the chat folder picker selects a real server subfolder and returns to the 
   assert.notEqual(changes[0].body.expectedWorkspace,changes[1].body.expectedWorkspace);
 });
 
+test('successive image pastes retain all files in order as private chat attachments over HTTP',async t=>{
+  const f = await realUi(t,'admin');
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(()=>f.dom.window.location.hash.includes('conversation='),'Chat did not open');
+  const id = new URLSearchParams(f.dom.window.location.hash.slice(1)).get('conversation')!;
+  const input = f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Confronta le immagini'; input.dispatchEvent(new f.dom.window.Event('input'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  const paste = (...names:string[]) => {
+    const files = names.map(name=>new File([png],name,{type:'image/png'}));
+    const event = new f.dom.window.Event('paste',{cancelable:true,bubbles:true});
+    Object.defineProperty(event,'clipboardData',{value:{files}});
+    input.dispatchEvent(event);
+    assert.ok(event.defaultPrevented);
+  };
+  paste('prima.png','seconda.png');
+  paste('terza');
+  const chips = ()=>Array.from(f.root.querySelectorAll('#attachments-preview .attachment-chip'),chip=>chip.textContent);
+  await eventually(()=>chips().length===3 && !f.root.querySelector<HTMLButtonElement>('#send')!.disabled,'Uploads did not finish');
+  assert.deepEqual(chips(),['prima.png','seconda.png','terza.png']);
+  const uploads = f.requests.filter(r=>r.path==='/api/artifacts' && r.method==='POST');
+  assert.equal(uploads.length,3);
+  assert.ok(uploads.every(r=>r.status<300 && r.body.conversationId===id && r.body.encoding==='base64' && r.body.content===png.toString('base64')));
+  f.submit(f.root.querySelector<HTMLFormElement>('#composer')!);
+  const message = ()=>f.app.store.require<Conversation>('conversation',id).messages[0];
+  await eventually(()=>!!message()?.attachmentIds?.length,'Message did not carry the pasted files');
+  const files = message()!.attachmentIds!.map(file=>f.app.knowledge.artifactBytes(f.identity.user,file).artifact);
+  assert.deepEqual(files.map(a=>a.name),['prima.png','seconda.png','terza.png']);
+  assert.ok(files.every(a=>a.mime==='image/png' && a.attachmentScope==='chat' && a.conversationId===id));
+});
+
 test('deleting a server chat keeps the server and folder but leaves its attachments out of the next conversation', async t => {
   const f = await realUi(t,'admin');
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();

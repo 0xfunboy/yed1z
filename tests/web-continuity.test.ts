@@ -186,6 +186,71 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} scopes t
   assert.deepEqual(sent?.body.attachmentIds, ['doc1']);
 });
 
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const screenshot = () => new File([Buffer.from(pixel,'base64')],'',{type:'image/png'});
+
+function paste(input: HTMLElement, files: File[], itemsOnly = false) {
+  const event = new input.ownerDocument.defaultView!.Event('paste',{cancelable:true,bubbles:true});
+  const items = [{kind:'string', type:'text/plain'}, ...files.map(file=>({kind:'file',type:file.type,getAsFile:()=>file}))];
+  Object.defineProperty(event,'clipboardData',{value:{files:itemsOnly ? [] : files,items}});
+  input.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+for (const native of [false,true]) test(`${native?'VS Code':'Web'} clipboard images are scoped draft attachments`,async t=>{
+  const api = new DraftApi();
+  api.native = native;
+  const {root,click,dom,flush} = await setup(t,api);
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Controlla il layout'; input.dispatchEvent(new dom.window.Event('input'));
+  const send = root.querySelector<HTMLButtonElement>('#send')!;
+  assert.equal(paste(input,[]),false);
+  assert.equal(paste(input,[new File(['testo'],'testo.txt',{type:'text/plain'})]),false);
+  assert.equal(paste(input,[screenshot()],native),true);
+  assert.ok(send.disabled);
+  const submit = () => root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  const sent = () => api.calls.find(call=>call.path === '/api/conversations/c1/messages');
+  submit();
+  await until(()=>!send.disabled,'Composer did not unlock after pasting');
+  assert.equal(sent(),undefined);
+  assert.equal(input.value,'Controlla il layout');
+  assert.deepEqual(api.calls.filter(c=>c.path==='/api/artifacts').map(c=>c.body),[{
+    projectId:'p1',name:'image.png',content:pixel,kind:'attachment',conversationId:'c1',encoding:'base64'
+  }]);
+  assert.equal(root.querySelector('#attachments-preview .attachment-chip')?.textContent,'image.png');
+  click('#attachments-preview button');
+  assert.equal(root.querySelector('#attachments-preview .attachment-chip'),null);
+  assert.equal(paste(input,[screenshot()]),true);
+  await until(()=>!send.disabled,'Second upload did not finish');
+  submit(); await flush();
+  assert.deepEqual(sent()?.body.attachmentIds,['doc2']);
+});
+
+test('pasting images into a rewrite preserves the composer draft and rejects unsupported or oversized batches',async t=>{
+  const api = new DraftApi();
+  api.state.workbenchFeatures = {messageEditing:true};
+  const {root,click,buttonText,flush} = await setup(t,api);
+  click('#attach-file'); buttonText('Metodo.md',root.querySelector('dialog')!).click();
+  click('.chat-message-edit');
+  const input = root.querySelector<HTMLTextAreaElement>('.message-rewrite-dialog textarea')!;
+  const error = root.querySelector('.message-rewrite-dialog .form-error')!;
+  const save = buttonText('Salva e reinvia');
+  paste(input,[new File(['<svg/>'],'unsafe.svg',{type:'image/svg+xml'})]); await flush();
+  assert.match(error.textContent!,/PNG/);
+  paste(input,[new File([new Uint8Array(5*1024*1024+1)],'large.png')]); await flush();
+  assert.match(error.textContent!,/5 MiB/);
+  paste(input,Array.from({length:13},screenshot)); await flush();
+  assert.match(error.textContent!,/12/);
+  assert.equal(api.calls.some(c=>c.path==='/api/artifacts'),false);
+  paste(input,[screenshot()]);
+  assert.ok(save.disabled);
+  await until(()=>!save.disabled,'Paste into rewrite did not finish');
+  assert.match(root.querySelector('.rewrite-attachments')!.textContent!,/image\.png/);
+  click('.rewrite-remove');
+  assert.ok(save.disabled);
+  assert.equal(root.querySelector('#attachments-preview .attachment-chip')?.textContent,'Metodo.md');
+});
+
 test('a late selection from VS Code cannot attach to another chat in the same project', async t => {
   const api = new DraftApi();
   api.native = true;

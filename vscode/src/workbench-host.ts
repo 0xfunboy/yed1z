@@ -28,6 +28,14 @@ export function currentEditorFolder(folders = hostFolders()): vscode.WorkspaceFo
   return activeEditorFolder(folders) ?? folders[0];
 }
 
+/** A server link can belong to a different root than the active editor. */
+export function editorFolderForFile(file: string): vscode.Uri | undefined {
+  return hostFolders().find(folder => {
+    const relative = path.relative(folder.uri.fsPath,file);
+    return relative && relative !== '..' && !relative.startsWith('..'+path.sep) && !path.isAbsolute(relative);
+  })?.uri;
+}
+
 /** Observes the extension host, never a path or identity supplied by the webview. */
 export async function editorFolder(interactive = true): Promise<WorkspaceEditorProposal | undefined> {
   if (!vscode.workspace.isTrusted) throw new Error('Rendi attendibile il workspace prima di associarlo al progetto.');

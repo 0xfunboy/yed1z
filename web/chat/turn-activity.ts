@@ -10,8 +10,9 @@ import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
 
-type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName'>> & { copyText?(text: string): Promise<void> };
+type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName' | 'links'>> & { copyText?(text: string): Promise<void> };
 export interface TraceAccess {
+    links?: import('./file-links.ts').ChatLinks;
     previewFile?(operation: RunOperation, proof: Evidence, path: string): HTMLElement;
     askAboutDiff?(selection: import('../../src/shared/diff-lines.ts').DiffSelection): Promise<void>;
     targetName?(id: string): string | undefined;
@@ -32,7 +33,7 @@ interface Progress {
 export const hasPublicProgress = isPublicSummary;
 
 function blocks(ui: Controls, text: string) {
-    return Array.from(renderMarkdown(ui.document, text).children)
+    return Array.from(renderMarkdown(ui.document, text, undefined, ui.links).children)
         .filter(block => !block.matches('hr') && block.textContent?.trim());
 }
 

@@ -13,6 +13,7 @@ import { EditorSessions } from './editor-session.ts';
 import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles, desktopImage, desktopPreview } from './desktop-files.ts';
+import { ChatFiles } from './chat-file.ts';
 import { desktopGit } from './desktop-git.ts';
 import { saveMedia } from './media.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
@@ -29,6 +30,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private readonly context:vscode.ExtensionContext;
   private readonly hostSubscription:vscode.Disposable;
   private readonly editorSessions:EditorSessions;
+  private readonly chatFiles = new ChatFiles();
   private readonly terminals: DesktopTerminals;
   constructor(context:vscode.ExtensionContext){
     this.context=context;
@@ -194,13 +196,15 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if ((message.type === 'desktopPty' || message.type === 'desktopFiles' || message.type === 'desktopGit') && typeof message.id === 'string' && message.id.length <= 120) {
+    if ((message.type === 'desktopPty' || message.type === 'desktopFiles' || message.type === 'desktopGit' || message.type === 'openChatFile') && typeof message.id === 'string' && message.id.length <= 120) {
       const view = this.view;
       try {
         const client = await this.client();
         if (!view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
         let data: unknown;
-        if (message.type === 'desktopPty') data = await this.terminals.request(client,message.target,message.action,message);
+        if (message.type === 'openChatFile')
+          await this.chatFiles.open(client,this.editorSessions,message,()=>this.view===view && client.endpoint===this.endpoint());
+        else if (message.type === 'desktopPty') data = await this.terminals.request(client,message.target,message.action,message);
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client,message.target);
           const target = message.target as {userId:string; choiceId?:string};
@@ -216,6 +220,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
+        if (message.type === 'openChatFile') {
+          if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
+            data:{code:'chat_file',error:'Impossibile aprire il file. Verifica la cartella della chat e i permessi di accesso.'}});
+          return;
+        }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
           data:{code:'desktop_workspace',error:error instanceof Error ? error.message : 'Operazione locale non riuscita.'}});
       }
@@ -493,7 +502,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       ...(requestId !== undefined && {requestId})});
   }
   async openPortal(){await vscode.env.openExternal(vscode.Uri.parse(gatewayUrl(this.endpoint()) + '/control'));}
-  dispose(){this.hostSubscription.dispose();this.editorSessions.dispose();this.abortAll();}
+  dispose(){this.hostSubscription.dispose();this.chatFiles.dispose();this.editorSessions.dispose();this.abortAll();}
 }
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),

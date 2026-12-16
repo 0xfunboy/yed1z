@@ -1,5 +1,6 @@
 import { createIcon, type IconName } from './ui/icons.ts';
-import type { ClientApi, DesktopTerminalTarget } from './api.ts';
+import type { FileReference } from './chat/file-links.ts';
+import type { ChatFileTarget, ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -59,6 +60,7 @@ export interface Workbench {
   openFolderPicker(options?: FolderPickerOptions): Promise<void>;
   bindEditor(): Promise<void>;
   openEditorFolderPicker(options?: FolderPickerOptions): Promise<void>;
+  openChatFile(target: ChatFileTarget, ref: FileReference): Promise<void>;
   openRepositories(): void;
   syncRepositorySelection(path:string):void;
   openTerminal(serverId?: string, path?: string): Promise<void>;
@@ -1143,6 +1145,35 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       ? t('Nessuna voce visibile in questa pagina.', 'No visible entries on this page.')
       : t('Cartella vuota.', 'Empty folder.'));
   }
+  function readFile(absolute: string, relative: string) {
+    return api.request<WorkspaceFile>('GET',fileServer
+      ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}`
+      : `/api/projects/${encodeURIComponent(project!.id)}/file?path=${encodeURIComponent(relative)}`);
+  }
+
+  async function openChatFile(target: ChatFileTarget, ref: FileReference) {
+    const captured = epoch, request = ++previewRequest;
+    const matches = () => valid(captured) && currentConversationId === target.conversationId &&
+      project?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId &&
+      (serverRoot ?? projectPath()) === target.path && !!explorerSource();
+    if (!matches() || currentView !== 'control') return;
+    const absolute = target.path.replace(/\/$/,'') + '/' + ref.path;
+    // Keep chat visible until the authorized preview is ready. A later click,
+    // a folder change or navigation supersedes a pending read.
+    let file: WorkspaceFile;
+    try { file = await readFile(absolute,ref.path); }
+    catch (error) { if (request === previewRequest && matches()) throw error; return; }
+    if (request !== previewRequest || !matches()) return;
+    const parents = ref.path.split('/').slice(0,-1);
+    folderKey = parents.join('/');
+    for (let i=1;i<=parents.length;i++) expandedFolders.add(parents.slice(0,i).join('/'));
+    activate('explorer');
+    if (layout.activity !== 'explorer' || !matches()) return;
+    files.set(absolute,file);
+    showFile(absolute,ref);
+    if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
+  }
+
   async function openProjectFile(entry: WorkbenchDirectoryEntry, report: (reason: unknown) => void, desktop?: DesktopTerminalTarget) {
     const selected = project, server = fileServer;
     if (!selected && !server && !desktop) return;
@@ -1150,9 +1181,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
     const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
     try {
-      const file = desktop ? await api.desktopImage!(desktop,path) : await api.request<WorkspaceFile>('GET',server
-        ? `/api/workbench/servers/${encodeURIComponent(server.id)}/file?path=${encodeURIComponent(entry.path)}`
-        : `/api/projects/${encodeURIComponent(selected!.id)}/file?path=${encodeURIComponent(path)}`);
+      const file = desktop ? await api.desktopImage!(desktop,path) : await readFile(entry.path,path);
       if (!current()) return;
       if (shell.hasAttribute('data-awaiting-chat')) {
         const preview = dialog(entry.name,entry.path);
@@ -1166,7 +1195,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
     } catch (reason) { if (current()) report(reason); }
   }
-  function showFile(path: string | undefined) {
+  function showFile(path: string | undefined, ref?: FileReference) {
     ++previewRequest;
     currentFile = path; const conversation = q('.conversation'); conversation.dataset.document = path ? 'file' : 'chat';
     updatePreview();
@@ -1196,7 +1225,27 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const file = path ? files.get(path) : undefined;
     if (file) {
       const toolbar = el('div', undefined, 'wb-file-toolbar'); toolbar.append(el('span', file.path), iconButton(t('Copia percorso relativo', 'Copy relative path'), () => { void copy(relativePath(path!, directory?.rootPath ?? projectPath())); }, 'copy')); editor.append(toolbar, el('p', t('Anteprima in sola lettura · le modifiche passano dagli agenti o dall’editor collegato.', 'Read-only preview · changes use agents or the connected editor.'), 'wb-help'));
-      editor.append(filePreview(doc,file,t), el('small', `SHA-256 ${file.sha256}`, 'wb-file-digest'));
+      const preview = filePreview(doc,file,t);
+      editor.append(preview, el('small', `SHA-256 ${file.sha256}`, 'wb-file-digest'));
+      if (ref && preview.matches('pre')) {
+        const text = preview.textContent ?? '';
+        if (ref.line) {
+          let start = 0;
+          for (let n=1;n<ref.line;n++) {
+            const end = text.indexOf('\n',start);
+            if (end === -1) break;
+            start = end+1;
+          }
+          const end = text.indexOf('\n',start);
+          const stop = end < 0 ? text.length : end;
+          const offset = ref.column ? Math.max(start,Math.min(stop-1,start+ref.column-1)) : start;
+          const after = ref.column ? Math.min(stop,offset+1) : stop;
+          const marker = el('mark',text.slice(offset,after));
+          preview.replaceChildren(text.slice(0,offset),marker,text.slice(after));
+          win.requestAnimationFrame(()=>marker.isConnected && marker.scrollIntoView?.({block:'center',inline:'center'}));
+        }
+        preview.focus({preventScroll:true});
+      }
     }
     renderStatus();
   }
@@ -1912,6 +1961,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     clear() { clearContext(); },
     dispose() { this.clear(); terminal.dispose(); disposed = true; for (const cleanup of cleanups) cleanup(); sidebarObserver.disconnect(); languageObserver.disconnect(); root.removeEventListener('keydown', keyboard); },
     openFolderPicker, openEditorFolderPicker, bindEditor, syncSidebarToggle,
+    openChatFile,
     openRepositories: () => activate('git'),
     syncRepositorySelection(path) {
       for (const item of panel.querySelectorAll<HTMLButtonElement>('.wb-repository button[aria-pressed]'))
