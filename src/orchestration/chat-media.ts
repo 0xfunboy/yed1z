@@ -1,3 +1,5 @@
+import { assetDestination } from '../execution/asset-export.ts';
+import { requiredOutput } from '../media/files.ts';
 import type { AgentTask, Artifact, ChatMessageAction, Evidence, MediaJob, MediaModel, MediaType, Run, User } from '../contracts.ts';
 import type { ToolDefinition } from '../adapters/types.ts';
 import type { Orchestrator } from '../orchestrator.ts';
@@ -14,17 +16,20 @@ export function mediaInputs(images: ReadonlyMap<string,Artifact>) {
     return [...images.values()].filter(image => ['image/png','image/jpeg','image/webp'].includes(image.mime)).map(image => image.id);
 }
 
-export function mediaTools(models: readonly MediaModel[], selected: string | undefined, attachments: string[]): ToolDefinition[] {
+export function mediaTools(models: readonly MediaModel[], selected: string | undefined, attachments: string[], allowPlacement=false): ToolDefinition[] {
     const allowed = selected ? models.filter(model => model.id === selected) : models;
     const types = [...new Set(allowed.flatMap(model => model.types))];
     if (!types.length) return [];
     return [{
         name:'generate_asset',
-        description:'Generate private media in this chat only when requested. Match type and modelId to the catalog. For input use one offered attachmentId or inputJobId from this chat. Output appears with the message. No workspace file is written.',
+        description:'Generate private media in this chat only when requested. Match type and modelId to the catalog. For input use one offered attachmentId or inputJobId from this chat. Output appears with the message.' + (allowPlacement ? ' For an asset needed by the requested project, include savePath to save the primary result with a separate write receipt.' : ' No workspace file is written.'),
         parameters:{type:'object',additionalProperties:false,required:['type','prompt'],properties:{
             type:{type:'string',enum:types},
             modelId:{type:'string',minLength:1,maxLength:120,...(allowed.length <= 24 && {enum:allowed.map(model=>model.id)})},
             prompt:{type:'string',minLength:1,maxLength:4000},
+            ...(allowPlacement && {
+                savePath:{type:'string',minLength:1,maxLength:2048,description:'New workspace-relative project file including the repository subfolder and extension (.png, .glb or .mp4). Omit for chat previews or intermediate inputs.'},
+            }),
             seed:{type:'integer',minimum:0,maximum:2147483647},
             width:dimension,height:dimension,
             ...(attachments.length && {attachmentId:{type:'string',enum:attachments}}),
@@ -71,6 +76,11 @@ export function mediaProposal(action: PreparedAction, service: NonNullable<Catal
         throw new ActionValidationError('ACTION_ARGUMENTS_INVALID',action.call.name,[{path:'',keyword:'media',message}]);
     };
     if (!model || (args.modelId && args.modelId !== model.id)) return reject('Choose an offered generator for this operation.');
+    if (args.savePath !== undefined) {
+        const extension=requiredOutput[type];
+        try { assetDestination(args.savePath as string,extension); }
+        catch { return reject('Choose a new workspace-relative project file ending in .'+extension+'. Use / separators, without parent traversal.'); }
+    }
     if (!(args.prompt as string).trim() || (args.prompt as string).includes('\0')) reject('Supply a prompt.');
     if (args.inputIndex !== undefined && !args.inputJobId) reject('Select the input job for this view.');
     if (args.inputJobId && args.attachmentId) reject('Supply exactly one input.');
@@ -123,7 +133,7 @@ export function mediaProposal(action: PreparedAction, service: NonNullable<Catal
 
 export async function generateChatAsset(this: Orchestrator, user: User, run: Run, task: AgentTask, prepared: PreparedAction,
     args: ReturnType<typeof mediaProposal>,
-    signal: AbortSignal, publicUpdate: string|undefined, checkAuthority: () => void) {
+    signal: AbortSignal, publicUpdate: string|undefined, checkAuthority: () => void):Promise<Record<string,unknown>> {
     const service = this.catalog.media;
     assert(service && run.mode === 'chat' && run.ownerId === user.id,403,'MEDIA_ACCESS','Generazione non disponibile.');
     // CLI bridges mint a fresh call ID on every response. Bind the operation
@@ -134,8 +144,8 @@ export async function generateChatAsset(this: Orchestrator, user: User, run: Run
     if (prior) {
         const proof = prior.evidenceId && this.store.get<Evidence>('evidence',prior.evidenceId);
         this.emit(run,'tool.replay_skipped','Generazione già registrata. Nessun nuovo lavoro.',{evidenceId:prior.evidenceId},task.id);
-        return JSON.stringify({notRepeated:true,previousStatus:prior.status,evidenceId:prior.evidenceId,
-            previousResult:proof && proof.runId === run.id && proof.taskId === task.id ? proof.output : undefined});
+        return {notRepeated:true,previousStatus:prior.status,evidenceId:prior.evidenceId,
+            previousResult:proof && proof.runId === run.id && proof.taskId === task.id ? proof.output : undefined};
     }
     const action: ChatMessageAction = {id:callId,kind:'tool',title:prepared.call.name,status:'running',publicUpdate,
         invocation:workspaceInvocation(prepared.call.name,{...prepared.arguments,modelId:args.modelId}),
@@ -168,5 +178,5 @@ export async function generateChatAsset(this: Orchestrator, user: User, run: Run
     this.emit(run,'tool.completed',action.title,{evidenceId:proof.id,status:action.status},task.id);
     signal.throwIfAborted();
     checkAuthority();
-    return JSON.stringify({...response,evidenceId:proof.id});
+    return {...response,evidenceId:proof.id};
 }

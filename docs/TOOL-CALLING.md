@@ -4,7 +4,7 @@
 
 Apri **Passaggi** per seguire le operazioni in ordine. Apri una generazione per vedere il risultato, scaricarlo o riusare il seed. **Chiamata e ricevuta** contiene il prompt e i dati tecnici. Puoi lasciare un passaggio aperto mentre il lavoro continua. Alla fine la scaletta si richiude e la risposta resta in primo piano.
 
-Per alcune vecchie chat locali, **Aggiornamenti precedenti** raccoglie le note registrate insieme alla risposta quando è possibile distinguere una conclusione esplicita. Se manca il riferimento a un singolo passaggio, le note restano raggruppate e i file del turno sono consultabili in **File generati**.
+Immagini, video e modelli 3D compatibili appaiono direttamente nel passaggio aperto. Se una vecchia chat ha conservato un file senza il riferimento al passaggio, lo trovi in **File generati** nello stesso turno.
 
 L’indicatore **Input** si riferisce allo spazio a disposizione per l’ingresso dell’ultima chiamata dopo la riserva per l’uscita. Anche con il 100% il coordinatore può preparare un’altra chiamata riducendo il contesto.
 
@@ -40,6 +40,8 @@ Il limite predefinito è 10 chiamate e 100.000 token di consultazione per turno.
 
 ## Portare un asset nel gioco
 
-Chiedi «Salva il risultato appena generato in ArtLocal/sky.png con il manifest». Il coordinatore verifica chat, file e permessi di scrittura. Usa una cartella esistente, una destinazione libera e l’estensione originale. Per più risultati indica quale esportare. Il manifest facoltativo, in questo caso `sky.png.manifest.json`, include il prompt e le informazioni di licenza disponibili. Controllalo prima di pubblicare.
+Se stai sviluppando un gioco, il modello può usare `generate_asset` con `savePath` per collocare il risultato principale direttamente nel progetto. Con `game/project.godot`, per esempio, la risorsa `res://assets/sky.png` corrisponde a `game/assets/sky.png` nella cartella di lavoro. Il generatore riceve solo i parametri multimediali. Nei passaggi trovi una ricevuta di generazione e una di scrittura. Il coordinatore rispetta le approvazioni della chat, crea le sottocartelle mancanti e verifica il file. Se il salvataggio fallisce, il risultato generato resta disponibile in chat.
+
+Per salvare un risultato esistente o un altro file dello stesso lavoro usa `export_asset` con la destinazione libera e l’estensione originale. Per esempio, chiedi «Salva la seconda immagine in game/assets/sky.png con il manifest». Il manifest facoltativo `sky.png.manifest.json` include il prompt e le informazioni di licenza disponibili. Controllalo prima di pubblicare.
 
 Sono supportati il workspace locale del coordinatore e quello esposto dall’estensione aggiornata, fino a 64 MiB su filesystem con supporto ai collegamenti fisici. Per un server selezionato tramite il runner SSH usa il download in chat. L’esportazione crea file nuovi e verifica i byte scritti.

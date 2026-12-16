@@ -23,17 +23,24 @@ export interface AssetExportOperation {
 export type AssetExportRequest = Omit<ExecutionRequest,'operation'> & {operation:AssetExportOperation};
 export interface ResolvedAsset { operation:AssetExportOperation; read:()=>Promise<Buffer> }
 
+// The coordinator checks a proposed destination before scheduling generation.
+// The authorized executor checks the same rules against the actual receipt.
+export function assetDestination(destination:string,extension:string) {
+    const name=relativePath(destination);
+    assert(name.length<=2048 && path.posix.normalize(name)===name && !workbenchProtectedPath(name) &&
+        path.posix.extname(name).toLowerCase()==='.'+extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) &&
+        !name.split('/').some(part=>/[. ]$/u.test(part)||/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
+        403,'WORKSPACE_PATH','Scegli un percorso relativo valido e mantieni l’estensione originale.');
+    return name;
+}
+
 function outputs(op:AssetExportOperation) {
-    const name=relativePath(op.path);
     assert(/^media_[a-f0-9]{32,64}$/u.test(op.jobId) &&
         /^[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4|ogv|zip)$/u.test(op.file.name) &&
         Number.isSafeInteger(op.file.bytes) && op.file.bytes>0 && op.file.bytes<=64*1024**2 && /^[a-f0-9]{64}$/u.test(op.file.sha256) &&
         (op.manifest===undefined || typeof op.manifest==='string' && op.manifest.length>0 && Buffer.byteLength(op.manifest)<=64*1024),
         400,'MEDIA_OUTPUT','Ricevuta multimediale non valida.');
-    assert(name.length<=2048 && path.posix.normalize(name)===name && !workbenchProtectedPath(name) &&
-        path.posix.extname(name).toLowerCase()===path.posix.extname(op.file.name) && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) &&
-        !name.split('/').some(part=>/[. ]$/u.test(part)||/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
-        403,'WORKSPACE_PATH','Scegli un percorso relativo valido e mantieni l’estensione originale.');
+    const name=assetDestination(op.path,path.posix.extname(op.file.name).slice(1));
     return [{path:name,beforeSha256:null,sha256:op.file.sha256},...(op.manifest ? [
         {path:name+'.manifest.json',beforeSha256:null,sha256:sha256(op.manifest)}
     ]:[])];

@@ -1,4 +1,4 @@
-import { legacyUpdates } from './legacy-updates.ts';
+import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
@@ -108,12 +108,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     message.text.trim() === ui.run?.error?.trim();
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
   const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, ui.run);
-  const journal = assistant && !service && message.status === 'complete' && ui.localInference &&
+  const conclusion = assistant && !service && message.status === 'complete' && ui.localInference &&
     !failed && ui.run?.mode !== 'mission' && !hadLegacyToolBlocks &&
     (recorded?.length ?? 0) > 1 && recorded?.some(action=>action.kind !== 'status' && action.evidenceId)
-    ? legacyUpdates(message.text) : undefined;
+    ? legacyConclusion(message.text) : undefined;
   const answer = repeatedError ? '' : hadLegacyToolBlocks ? legacyToolAnswer.text
-    : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : journal?.answer ?? message.text;
+    : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? '' : conclusion ?? message.text;
   const label = request ? ui.t('Richiesta') : message.role === 'system' ? ui.t('Sistema') : service ? ui.t('Servizio YED1Z') : 'YED1Z';
   const article = ui.el('article', `message ${message.role}${service ? ' service' : ''}${message.status === 'streaming' ? ' pending' : ''}`);
   article.dataset.messageId = message.id;
@@ -209,18 +209,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (canCopy) addCodeCopy(body,ui);
-  if (progress) {
-    if (journal) {
-      const previous = ui.el('details','turn-trace legacy-updates');
-      previous.dataset.traceKey = 'legacy-updates';
-      previous.append(ui.el('summary','',english ? 'Earlier updates' : 'Aggiornamenti precedenti'),
-        ui.el('div','fine-print',english ? 'The original message grouped these notes without individual step references.'
-          : 'Il messaggio originale raccoglie queste note senza indicare il passaggio di ciascuna.'),
-        renderMarkdown(ui.document,journal.journal));
-      progress.append(previous);
-    }
-    activity.append(progress);
-  }
+  if (progress) activity.append(progress);
   // A legacy receipt without a provable action still belongs to this turn.
   // Never guess a step by matching the model, file name or list position.
   if (unlinked.length) {

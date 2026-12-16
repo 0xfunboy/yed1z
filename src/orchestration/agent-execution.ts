@@ -1,5 +1,5 @@
 import { chatConsultation, consultationFile, consultationInstructions, consultationTools, requestsConsultation } from './chat-consultation.ts';
-import { exportAssetTool, assetForExport } from './export-asset.ts';
+import { exportAssetTool, assetForExport, placementInstructions } from './export-asset.ts';
 import { generationLimit, smallerProposal, toolResponseAllowance } from './generation-limit.ts';
 import { chatContinuation, recordedRead, resumeEvidenceTool } from './chat-continuation.ts';
 import { chatModelDirectory, chatModelPrompt, modelListTool } from './chat-models.ts';
@@ -474,10 +474,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isChat && !role && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))) {
                 if (needsModelList()) history.push(modelListTool);
                 if (consultationRequested) history.push(...consultationTools);
-                history.push(...mediaTools(mediaModels(),run.spec?.mediaModelId,mediaAttachments));
-                if (this.catalog.media && workspace.some(tool=>tool.name==='write_file') &&
-                    (target?.kind==='local' || target?.kind==='editor' && target.editorAssetExport===true))
-                    history.push(exportAssetTool);
+                const canExport = !!this.catalog.media && workspace.some(tool=>tool.name==='write_file') &&
+                    (target?.kind==='local' || target?.kind==='editor' && target.editorAssetExport===true);
+                history.push(...mediaTools(mediaModels(),run.spec?.mediaModelId,mediaAttachments,canExport && !run.spec?.mediaRequest));
+                if (canExport) history.push(exportAssetTool);
             }
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
@@ -550,7 +550,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     : 'Answer as a direct conversation without planning a team or claiming execution. Be brief for simple questions and expand when requested.');
             if (tools.some(tool=>tool.name==='ask_model')) instructions.push(consultationInstructions);
             if (tools.some(tool=>tool.name==='export_asset'))
-                instructions.push('Only when the user asks to save generated media in the workspace, use export_asset after a successful generation. Use the jobId and matching extension, one new file per call. Include a manifest only if requested. Never write binary assets with text tools.');
+                instructions.push(placementInstructions);
             if (isChat && tools.some(tool=>tool.name==='write_file'))
                 instructions.push('Build large projects incrementally. Make a small working change first, then add and verify features. Keep each proposal to one short file or focused patch. Avoid long plans or scripts that generate an entire project.' + (resume ? ' Continue from existing receipts. Reduce the size of the next step and never repeat completed effects.' : ''));
             if (!workspaceTextTools && localToolProtocol(provider)) instructions.push('Send tool calls through the structured interface when tools are offered. Keep serialized calls out of prose and reasoning. Put any requested examples of tool markup in Markdown code fences.');
@@ -1646,9 +1646,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             task.actions = task.actions ?? [];
             const previousObservationCount = observations.size;
             const effectsBeforeBatch = run.operations?.length ?? 0;
-            for (const preparedAction of preparedActions) {
-                const {call, arguments:args} = preparedAction;
-                const publicUpdate = notes.get(call.id);
+            for (const proposal of preparedActions) {
+                let preparedAction = proposal;
+                let {call, arguments:args} = proposal;
+                let publicUpdate = notes.get(call.id);
+                let generation: Record<string,unknown> | undefined;
                 if (isChat) observations.add(preparedAction.digest);
                 signal.throwIfAborted();
                 // A role may shrink while the already-dispatched response is in flight.
@@ -1704,7 +1706,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (call.name === 'generate_asset') {
                     const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
                     const media = mediaRequests.get(call.id)!;
-                    const content = await generateChatAsset.call(this,actor,run,task,preparedAction,media,signal,publicUpdate,()=>{
+                    generation = await generateChatAsset.call(this,actor,run,task,preparedAction,media,signal,publicUpdate,()=>{
                         assertRoundAuthorized(round);
                         assertHostReads();
                         const current = this.assertCurrentInputs(user,conversation,task.context!,run);
@@ -1714,8 +1716,23 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             403,'MEDIA_ACCESS','Autorizzazione alla generazione revocata.');
                     });
                     mutatingToolCompleted = true;
-                    messages.push({role:'tool',toolCallId:call.id,content});
-                    continue;
+                    if (!generation.ok || typeof generation.job_id!=='string' || !args.savePath) {
+                        if (generation.ok && !run.spec?.mediaRequest && registry.some(tool=>tool.name===exportAssetTool.name))
+                            generation.workspace={saved:false,instruction:'The result is in chat. For project assets use export_asset with this job_id and the workspace-relative destination including the repository folder. Keep intermediate inputs and preview-only results in chat.'};
+                        messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify(generation)});
+                        continue;
+                    }
+                    // One provider call, two independently authorized actions. Only
+                    // a fresh successful generation may schedule a project write.
+                    // The path never reaches the generator or its idempotency key.
+                    const save = {name:exportAssetTool.name,id:id('asset'),arguments:JSON.stringify({
+                        jobId:generation.job_id,outputIndex:0,path:args.savePath
+                    })};
+                    assert(scopedTools().some(tool=>tool.name===save.name),403,'TEAM_TOOL_REVOKED','Esportazione non più autorizzata.');
+                    [preparedAction] = prepareActionBatch([save],registry,actionScope('coordinator'),attemptedToolCalls);
+                    attemptedToolCalls.add(save.id);
+                    ({call,arguments:args}=preparedAction);
+                    publicUpdate=undefined;
                 }
                 if (call.name === historicalEvidenceTool.name) {
                     const content = historicalReceipt(args,preparedAction.provenance,publicUpdate).output;
@@ -1770,6 +1787,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         instruction:'A service restart was already proposed. Do not repeat it. Consult the previous receipt.'})});
                     continue;
                 }
+                const replyToAction = (result:Record<string,unknown>)=>messages.push({
+                    role:'tool',toolCallId:proposal.call.id,
+                    content:JSON.stringify(generation ? {...generation,workspace:result} : result)
+                });
                 const effect = preparedAction.effect;
                 // A repair may inspect the workspace over several rounds before
                 // proposing the next effect. Keep the replay fence across reads.
@@ -1777,9 +1798,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     ? run.operations?.find(op=>op.taskId===task.id && (op.digest===preparedAction.digest || op.digest===preparedAction.legacyDigest))
                     : undefined);
                 if (prior) {
-                    messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({ok:false,notRepeated:true,
+                    replyToAction({ok:false,notRepeated:true,
                         previousStatus:prior.reconciliation?.outcome ?? prior.state,evidenceId:prior.evidenceId,
-                        instruction:'Already dispatched. Nothing was run again. Inspect the prior receipt and verify the current state before doing remaining work.'})});
+                        instruction:'Already dispatched. Nothing was run again. Inspect the prior receipt and verify the current state before doing remaining work.'});
                     this.emit(run,'tool.replay_skipped','Operazione già registrata. Nessuna nuova esecuzione.',{operationId:prior.id},task.id);
                     continue;
                 }
@@ -1912,7 +1933,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     : undefined;
                 const outputSha256 = sha256(resultTool.output);
                 if (isChat) observations.add(preparedAction.digest + outputSha256);
-                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(readScope && {readScope}), ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...((lookup || host) && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(call.name==='export_asset' && {mediaJobId:args.jobId,outputIndex:args.outputIndex ?? 0}), ...(readScope && {readScope}), ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...((lookup || host) && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                     outputSha256, originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
                 if (host && !operation && !resultTool.denied) attemptedHostRead=true;
@@ -1945,13 +1966,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
                 if (call.name==='container_status' && resultTool.ok && (resultTool.data as {available?:unknown}|undefined)?.available===false)
                     unavailable.add(call.name);
-                messages.push({ role: 'tool', content: JSON.stringify({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance,
+                replyToAction({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance,
                     ...recoveryFeedback(call.name,resultTool,!!nativeShell),
                     ...(inspectingFiles && !resultTool.ok && {instruction:'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.'}),
                     ...(stopped && {nativeStopConfirmed:true,timedOut:stopped.timedOut,cancelled:stopped.cancelled,
                         exitCode:stopped.exitCode,outputPartial:true,
                         instruction:'Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary.'}),
-                    output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id }), toolCallId: call.id });
+                    output: resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id });
             }
             if (recoveringEffects && run.operations?.slice(effectsBeforeBatch).some(op=>op.taskId===task.id && op.state==='succeeded'))
                 recoveringEffects=false;

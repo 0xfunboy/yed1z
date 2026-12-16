@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
-import { mkdir, mkdtemp, rm, readFile, realpath, rename, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, readdir, realpath, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import os from 'node:os';
@@ -1240,7 +1240,7 @@ test('GitHub login uses the granted VS Code identity and never forwards a sessio
   assert.doesNotMatch(JSON.stringify([sent,h.posts,[...h.state]]),/never-serialize-session|forged/);
 });
 
-test('ArtLocal export uses the native folder picker, authenticated manifest and verified bytes, with no writes through links', async t => {
+test('media Save uses the chosen file name and verified bytes without overwriting existing files or following links', async t => {
   const h = await host(t);
   const bytes = Buffer.from('local fixture');
   const digest = createHash('sha256').update(bytes).digest('hex');
@@ -1255,9 +1255,17 @@ test('ArtLocal export uses the native folder picker, authenticated manifest and 
     else { res.writeHead(404); res.end('{}'); }
   });
   h.connect(endpoint);
-  const directory = await mkdtemp(path.join(os.tmpdir(),'yed1z-artlocal-'));
+  const directory = await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-save-')));
   t.after(() => rm(directory,{force:true,recursive:true}));
-  Object.assign(h.vscode.window,{showOpenDialog:async()=>[h.uri(directory)]});
+  h.vscode.workspace.workspaceFolders = [{name:'Game',uri:h.uri(directory)}];
+  const output = path.join(directory,'Player.glb');
+  let chosen:ReturnType<typeof h.uri> | undefined;
+  Object.assign(h.vscode.window,{showSaveDialog:async(options:any)=>{
+    assert.equal(options.saveLabel,'Salva');
+    assert.equal(path.normalize(options.defaultUri.fsPath),path.join(directory,'mesh.glb'));
+    assert.deepEqual(options.filters,{GLB:['glb']});
+    return chosen;
+  }});
   const save = (id:string) => h.send({type:'saveMedia',id,path:'/api/media/media_abcdef0123456789abcdef0123456789',directory:'/ignored',outputs:['ignored']});
   assert.equal((await h.send({type:'api',method:'GET',id:'catalogue',path:'/api/media?conversationId=c1'})).ok,true);
   assert.equal((await h.send({type:'api',method:'GET',id:'preview',path:'/api/media/media_abcdef0123456789abcdef0123456789/preview/image.png'})).ok,true);
@@ -1269,20 +1277,85 @@ test('ArtLocal export uses the native folder picker, authenticated manifest and 
   assert.equal((await save('remote')).ok,false);
   h.vscode.env.remoteName = undefined;
   assert.equal(calls.length,2);
+  const cancelled=await save('cancel');
+  assert.equal(cancelled.ok,true);
+  assert.equal(cancelled.data,undefined);
+  chosen=h.uri(path.join(directory,'Player.png'));
+  assert.equal((await save('extension')).ok,false);
+  chosen={...h.uri(output),scheme:'vscode-remote'};
+  assert.equal((await save('remote-uri')).ok,false);
+  assert.ok(calls.every(path=>!path.includes('/files/')));
+  chosen=h.uri(output);
   manifest.outputs[0]!.sha256 = 'f'.repeat(64);
   assert.equal((await save('corrupt')).ok,false);
-  await assert.rejects(stat(path.join(directory,'ArtLocal')),{code:'ENOENT'});
+  assert.deepEqual(await readdir(directory),[]);
   manifest.outputs[0]!.sha256 = digest;
   const result = await save('save');
   assert.equal(result.ok,true);
-  assert.match(String(result.data),/^ArtLocal\/media_abcdef0123456789abcdef0123456789-\w+$/);
-  const output = path.join(directory,String(result.data));
-  assert.deepEqual(await readFile(path.join(output,'mesh.glb')),bytes);
-  assert.deepEqual(JSON.parse(await readFile(path.join(output,'manifest.json'),'utf8')),manifest);
+  assert.equal(result.data,'Player.glb');
+  assert.deepEqual(await readdir(directory),['Player.glb']);
+  assert.deepEqual(await readFile(output),bytes);
   assert.doesNotMatch(JSON.stringify(h.posts),/host-private-key|local fixture/);
+  await writeFile(output,'original');
+  assert.equal((await save('exists')).ok,false);
+  assert.equal(await readFile(output,'utf8'),'original');
   if (process.platform !== 'win32') {
-    await rename(path.join(directory,'ArtLocal'),path.join(directory,'copy'));
-    await symlink('copy',path.join(directory,'ArtLocal'));
+    chosen=h.uri(path.join(directory,'link.glb'));
+    await symlink(output,chosen.fsPath);
     assert.equal((await save('link')).ok,false);
+    assert.equal(await readFile(output,'utf8'),'original');
+    await symlink(directory,path.join(directory,'linked'));
+    chosen=h.uri(path.join(directory,'linked','new.glb'));
+    assert.equal((await save('folder-link')).ok,false);
+    await assert.rejects(stat(path.join(directory,'new.glb')),{code:'ENOENT'});
   }
+});
+
+test('batch media Save validates every output and leaves the chosen folder unchanged on conflicts or lost trust',async t=>{
+  const h=await host(t);
+  const bytes=Buffer.from('local fixture');
+  const digest=createHash('sha256').update(bytes).digest('hex');
+  const outputs=['mesh.glb','texture.png'].map(name=>({name,bytes:bytes.length,sha256:digest}));
+  const manifest={job_id:'media_abcdef0123456789abcdef0123456789',status:'succeeded',outputs};
+  const source='/api/media/'+manifest.job_id;
+  let revoke=false;
+  h.connect(await server(t,(req,res)=>{
+    if(req.url===source)res.end(JSON.stringify(manifest));
+    else if(outputs.some(file=>req.url===source+'/files/'+file.name)){
+      if (revoke) h.vscode.workspace.isTrusted=false;
+      res.end(bytes);
+    }else{res.writeHead(404);res.end('{}');}
+  }));
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-batch-')));
+  t.after(()=>rm(root,{force:true,recursive:true}));
+  let picks=0;
+  Object.assign(h.vscode.window,{showOpenDialog:async(options:any)=>{
+    picks++;
+    assert.equal(options.canSelectFolders,true);
+    assert.equal(options.canSelectFiles,false);
+    return [h.uri(root)];
+  }});
+  const save=(id:string)=>h.send({type:'saveMedia',id,path:source});
+  for(const name of ['../other.png','MESH.glb','aux.png']){
+    outputs[1]!.name=name;
+    assert.equal((await save('invalid-'+name)).ok,false);
+  }
+  assert.equal(picks,0);
+  outputs[1]!.name='texture.png';
+  revoke=true;
+  assert.equal((await save('revoked')).ok,false);
+  assert.deepEqual(await readdir(root),[]);
+  revoke=false;
+  h.vscode.workspace.isTrusted=true;
+  const second=path.join(root,'texture.png');
+  await writeFile(second,'original');
+  assert.equal((await save('conflict')).ok,false);
+  assert.deepEqual(await readdir(root),['texture.png']);
+  assert.equal(await readFile(second,'utf8'),'original');
+  await rm(second);
+  const result=await save('ok');
+  assert.equal(result.ok,true);
+  assert.equal(result.data,path.basename(root));
+  assert.deepEqual((await readdir(root)).sort(),['mesh.glb','texture.png']);
+  for(const file of outputs)assert.deepEqual(await readFile(path.join(root,file.name)),bytes);
 });

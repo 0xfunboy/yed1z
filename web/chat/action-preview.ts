@@ -146,7 +146,8 @@ interface Scope { runId?: string; taskId?: string; liveStatus?: string; }
 interface Disclosure {
     key: string;
     signature: string;
-    mount(): void;
+    mediaKey?: string;
+    mount(preview?: HTMLElement): void;
 }
 const disclosures = new WeakMap<HTMLDetailsElement,Disclosure>();
 let outputSequence = 0;
@@ -169,15 +170,23 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
         if (!old) continue;
         cards.delete(record.key);
         const focused = active && old.contains(active);
-        if (disclosures.get(old)?.signature === record.signature) {
+        const prior = disclosures.get(old)!;
+        if (prior.signature === record.signature) {
             if (focused) focus = active;
             card.replaceWith(old);
         } else {
             if (old.open) {
                 card.open = true;
-                record.mount();
+                // A job can finish before its tool receipt arrives. Keep the
+                // same preview (including any pending fetch) across that update.
+                const preview = record.mediaKey && record.mediaKey === prior.mediaKey
+                    ? old.querySelector<HTMLElement>(':scope > .media-job') : null;
+                record.mount(preview ?? undefined);
+                const receipt = card.querySelector<HTMLDetailsElement>('.trace-media-receipt');
+                if (receipt && old.querySelector('.trace-media-receipt[open]')) receipt.open = true;
             }
-            if (focused) {
+            if (focused && card.contains(active)) focus = active;
+            else if (focused) {
                 const control = ['trace-copy-command','trace-copy-output','trace-load'].find(name=>active.classList.contains(name));
                 focus = (control && card.querySelector<HTMLElement>('.' + control)) || card.querySelector('summary')!;
             }
@@ -210,13 +219,13 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         !action.terminal && !!action.proposedCommand);
     header.append(caption,preview,ui.pill(state, outcomes.get(state)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
     card.append(header);
-    const mount = () => {
+    const mount = (previousMedia?: HTMLElement) => {
         if (card.childElementCount > 1) return;
         const body = ui.el('div','trace-tool-body');
         if (media) {
             // Keep the preview independent of pagination of the raw output.
             // A transfer is started only when its own action is expanded.
-            card.append(media.render(true));
+            card.append(previousMedia ?? media.render(true));
             const receipt = ui.el('details','trace-media-receipt');
             receipt.append(ui.el('summary','',en ? 'Call and receipt' : 'Chiamata e ricevuta'),body);
             card.append(receipt);
@@ -319,7 +328,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
+    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
     card.addEventListener('toggle',()=>{
         if (card.open) mount();
         else if (media) for (const video of card.querySelectorAll('video')) if (!video.paused) video.pause();

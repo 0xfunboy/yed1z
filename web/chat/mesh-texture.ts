@@ -9,7 +9,7 @@ export interface TextureRenderer {
  * Rendering offscreen keeps the same visible canvas through WebGL context
  * loss. The software renderer can reuse the decoded pixels immediately. */
 export async function textureRenderer(ctx: CanvasRenderingContext2D, indices: Uint32Array,
-  source: {png: Uint8Array<ArrayBuffer>; uv: Float32Array}): Promise<TextureRenderer> {
+  source: {png: Uint8Array<ArrayBuffer>; uv: Float32Array}, interactive = true): Promise<TextureRenderer> {
   const {png,uv} = source;
   const doc = ctx.canvas.ownerDocument;
   const image = await createImageBitmap(new Blob([png],{type:'image/png'}));
@@ -23,6 +23,8 @@ export async function textureRenderer(ctx: CanvasRenderingContext2D, indices: Ui
     pixels = paint.getImageData(0,0,image.width,image.height);
   } finally { image.close(); }
   const software = {uv,pixels};
+  // A static thumbnail needs only a single CPU frame and no WebGL context.
+  if (!interactive) return software;
   const frame = doc.createElement('canvas');
   frame.width = frame.height = ctx.canvas.width;
   const gl = frame.getContext('webgl2',{alpha:true,antialias:true});

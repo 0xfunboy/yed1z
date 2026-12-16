@@ -3,8 +3,8 @@ import { canonicalBase64Bytes } from '../../src/shared/attachment-formats.ts';
 import { ApiError, type ClientApi } from '../api.ts';
 import { isMediaFile, isMediaManifest, isMediaPreview } from '../download.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { mediaThumbnail } from './image-preview.ts';
-import { previewMesh } from './mesh-preview.ts';
+import { mediaThumbnail, onPreviewVisible } from './image-preview.ts';
+import { meshThumbnail } from './mesh-preview.ts';
 
 export interface MediaSnapshot { models: MediaModel[]; jobs: MediaJob[] }
 
@@ -101,9 +101,12 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
   const details = [types[job.type][Number(en)], 'Seed ' + job.seed];
   if (job.model.procedural) details.unshift(en ? 'Procedural CPU tool' : 'Strumento procedurale CPU');
   const metrics = job.metrics;
-  if (metrics?.triangles != null) details.push(ui.formatNumber(metrics.triangles) + (en ? ' triangles' : ' triangoli'));
-  if (metrics?.bones != null) details.push(ui.formatNumber(metrics.bones) + (en ? ' bones' : ' ossa'));
-  if (metrics?.frames != null) details.push(ui.formatNumber(metrics.frames) + (en ? ' frames' : ' fotogrammi'));
+  const count = (value: number | null | undefined, singular: string, plural: string) => {
+    if (value != null) details.push(ui.formatNumber(value) + ' ' + (value === 1 ? singular : plural));
+  };
+  count(metrics?.triangles,en ? 'triangle' : 'triangolo',en ? 'triangles' : 'triangoli');
+  count(metrics?.bones,en ? 'bone' : 'osso',en ? 'bones' : 'ossa');
+  count(metrics?.frames,en ? 'frame' : 'fotogramma',en ? 'frames' : 'fotogrammi');
   if (metrics?.fps != null) details.push(ui.formatNumber(metrics.fps,1) + ' fps');
   if (metrics?.clip_duration_s != null) details.push((en ? 'Clip length ' : 'Durata video ') + ui.formatNumber(metrics.clip_duration_s,2) + ' s');
   if (metrics?.duration_s != null) details.push((en ? 'Processing time ' : 'Elaborazione ') + ui.formatNumber(metrics.duration_s,1) + ' s');
@@ -137,6 +140,8 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
       const download = () => api.downloadFile!(filePath, file.name);
       const preview = path + '/preview/' + file.name;
       const available = file.bytes <= 8 * 1024 * 1024 && isMediaPreview(preview);
+      if (!available && isMediaPreview(preview)) card.append(el('div','fine-print',
+        en ? 'This file exceeds 8 MiB. Download it to view it.' : 'Il file supera 8 MiB. Scaricalo per visualizzarlo.'));
       const read = async () => {
         const result = await api.request<{base64:string;name:string;mime:string;bytes:number;sha256:string}>('GET',preview);
         if (result.name !== file.name || result.sha256 !== file.sha256 || result.bytes !== file.bytes || result.mime !== file.mime)
@@ -147,44 +152,25 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
         gallery.append(mediaThumbnail(file.name,file.bytes,read,download,ui));
       } else {
         if (available && file.mime === 'model/gltf-binary' && file.name.endsWith('.glb')) {
-          controls.append(button(en ? '3D preview' : 'Anteprima 3D',() => previewMesh(card,file.name,file.bytes,read,ui,job.model.id),
-            {className:'button small',icon:'eye'}));
+          card.append(meshThumbnail(file.name,file.bytes,read,ui,job.model.id));
         }
         if (available && file.mime === 'video/mp4' && file.name.endsWith('.mp4')) {
-          const label = en ? 'Video preview' : 'Anteprima video';
-          const toggle = button(label,async () => {
-            const existing = card.querySelector('video');
-            if (existing) {
-              existing.pause();
-              existing.remove();
-              toggle.replaceChildren(ui.icon('play'),label);
-              toggle.setAttribute('aria-expanded','false');
-              return;
-            }
-            const content = await read();
-            if (!card.isConnected) return;
-            const unavailable = en ? 'Preview unavailable. Download the MP4 to play it.' : 'Anteprima non disponibile. Scarica il file MP4 per riprodurlo.';
-            if (file.bytes < 12 || canonicalBase64Bytes(content,8 * 1024 ** 2) !== file.bytes ||
-                atob(content.slice(0,16)).slice(4,8) !== 'ftyp') throw new Error(unavailable);
-            const video = el('video');
-            video.controls = video.playsInline = true;
-            video.setAttribute('aria-label',file.name);
-            video.addEventListener('loadedmetadata',() => {
-              if (video.isConnected) video.scrollIntoView({block:'nearest'});
-            },{once:true});
-            video.addEventListener('error',() => {
+          const unavailable = en ? 'Preview unavailable. Download the MP4 to play it.' : 'Anteprima non disponibile. Scarica il file MP4 per riprodurlo.';
+          const video = el('video');
+          video.controls = video.playsInline = true;
+          video.setAttribute('aria-label',file.name);
+          const failed = () => { if (video.isConnected) video.replaceWith(el('div','media-error',unavailable)); };
+          video.addEventListener('error',failed,{once:true});
+          card.append(video);
+          onPreviewVisible(video,async () => {
+            try {
+              const content = await read();
               if (!video.isConnected) return;
-              video.replaceWith(el('div','media-error',unavailable));
-              toggle.remove();
-            },{once:true});
-            video.src = 'data:video/mp4;base64,' + content;
-            controls.before(video);
-            toggle.replaceChildren(ui.icon('close'),en ? 'Close preview' : 'Chiudi anteprima');
-            toggle.setAttribute('aria-expanded','true');
-            video.focus();
-          },{className:'button small',icon:'play'});
-          toggle.setAttribute('aria-expanded','false');
-          controls.append(toggle);
+              if (file.bytes < 12 || canonicalBase64Bytes(content,8 * 1024 ** 2) !== file.bytes ||
+                  atob(content.slice(0,16)).slice(4,8) !== 'ftyp') return failed();
+              video.src = 'data:video/mp4;base64,' + content;
+            } catch { failed(); }
+          });
         }
         const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024,1) + ' KiB' : ui.formatNumber(file.bytes / 1024 ** 2,1) + ' MiB';
         controls.append(button(file.name + ' · ' + size, download, {className:'button small',icon:'download'}));
@@ -194,7 +180,7 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
     if (api.downloadFile) controls.append(button('Manifest JSON', () => api.downloadFile!(path,job.job_id + '.json'),
       {className:'button small subtle',icon:'download'}));
     if (job.status === 'succeeded' && actions.save)
-      controls.append(button(en ? 'Save to ArtLocal/' : 'Salva in ArtLocal/', () => actions.save!(path), {className:'button small',icon:'folder'}));
+      controls.append(button(en ? 'Save' : 'Salva', () => actions.save!(path), {className:'button small',icon:'folder'}));
     if (actions.reuse)
       controls.append(button(en ? 'Reuse seed' : 'Riusa seed', () => actions.reuse!(job), {className:'button small subtle',icon:'refresh'}));
   }

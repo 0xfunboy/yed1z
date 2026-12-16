@@ -6,9 +6,16 @@ import type { ResolvedAsset } from '../execution/asset-export.ts';
 import { validateActionArguments } from '../action-validation.ts';
 import { assert } from '../util.ts';
 
+export const placementInstructions = [
+    'When building or modifying a project, place the generated assets it needs directly in that project. This is part of the task even without a separate save request.',
+    'Inspect the project first. Resolve its root relative to the workspace and follow its actual asset directories and references. Include the repository subfolder when working from a parent directory. For example, with game/project.godot, use game/assets/sky.png for res://assets/sky.png. Never stage in ArtLocal or another unrelated folder. Ask if the destination is ambiguous.',
+    'Prefer generate_asset with savePath when offered. Check the separate workspace receipt in its result. For existing jobs, additional outputs, or an explicitly requested manifest, use export_asset with the successful job_id as jobId. Use one new path per file. Never regenerate just to save. Do not repeat a denied or completed export.',
+    'Keep preview-only requests and intermediate inputs in chat. Never write binary assets with text tools. Include a manifest only if requested. Report saved paths only after verified writes. If placement fails, distinguish the generated result in chat from the missing project file.'
+].join(' ');
+
 export const exportAssetTool: ToolDefinition = {
     name:'export_asset',
-    description:'Only on user request, create a new workspace file from a successful generate_asset receipt in this conversation. Use a relative path with the original extension. Never overwrites. An optional adjacent .manifest.json includes the generation prompt and license. Requires write permission.',
+    description:'For requested project work or an explicit save, create a new workspace file from a successful generate_asset receipt in this conversation. Use a relative path with the original extension. Never overwrites. An optional adjacent .manifest.json includes the generation prompt and license. Requires write permission.',
     parameters:{type:'object',additionalProperties:false,required:['jobId','path'],properties:{
         jobId:{type:'string',pattern:'^media_[a-f0-9]{32,64}$'},
         outputIndex:{type:'integer',minimum:0,maximum:31,description:'Zero-based output index. Required for multiple outputs.'},

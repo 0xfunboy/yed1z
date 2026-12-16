@@ -3360,8 +3360,8 @@ export class ControlRoom {
           embedded,refresh:() => this.media.refresh(),
           reuse:reuse ? item => this.reuseMediaSeed(item) : undefined,
           save:save ? async path => {
-            const folder = await this.api.saveMedia!(path);
-            if (folder && element.isConnected) this.toast(this.t`File e manifest salvati in ${folder}.`);
+            const destination = await this.api.saveMedia!(path);
+            if (destination && element.isConnected) this.toast(this.t`Salvataggio completato · ${destination}`);
           } : undefined,
         });
         return element;

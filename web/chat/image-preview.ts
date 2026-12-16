@@ -152,18 +152,24 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
     dialog.addEventListener('close', () => watch.disconnect(), {once:true});
   });
   state('loading');
+  onPreviewVisible(card,load);
+  return card;
+}
+
+/** Do not fetch media for offscreen results or for a card that was replaced
+ * during the same render. The callback runs at most once per observation. */
+export function onPreviewVisible(card: HTMLElement, load: () => Promise<void>) {
   queueMicrotask(() => {
     if (!card.isConnected) return;
-    const Observer = ui.document.defaultView?.IntersectionObserver;
+    const Observer = card.ownerDocument.defaultView?.IntersectionObserver;
     if (!Observer) { void load(); return; }
     const observer = new Observer(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
+      if (card.isConnected && !entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      void load();
+      if (card.isConnected) void load();
     }, { rootMargin: '200px' });
     observer.observe(card);
   });
-  return card;
 }
 
 /** Preserve loaded bytes, pending reads and keyboard focus while the turn streams. */

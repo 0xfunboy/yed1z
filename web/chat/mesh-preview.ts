@@ -1,6 +1,7 @@
 import { canonicalBase64Bytes } from '../../src/shared/attachment-formats.ts';
 import { openDialog } from '../ui/dialog.ts';
 import type { ViewControls } from '../ui/controls.ts';
+import { onPreviewVisible } from './image-preview.ts';
 import { textureRenderer, type TextureRenderer } from './mesh-texture.ts';
 
 interface Mesh {
@@ -187,14 +188,56 @@ function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame,
   return budget >= 0;
 }
 
-export async function previewMesh(card: HTMLElement, name: string, bytes: number, read: () => Promise<string>, ui: ViewControls, modelId: string) {
+/** Render one static frame as soon as the expanded step is visible. The
+ * interactive dialog reuses this parsed geometry, without a second request.
+ * No per-frame buffers or GPU contexts are retained by a thumbnail. */
+export function meshThumbnail(name: string, bytes: number, read: () => Promise<string>, ui: ViewControls, modelId: string) {
   const en = ui.document.documentElement.lang === 'en';
-  let geometry: Mesh;
-  try { geometry = meshGeometry(await read(),bytes,modelId); }
-  catch {
-    if (card.isConnected) throw new Error(en ? '3D preview unavailable. Download the GLB to inspect it.' : 'Anteprima 3D non disponibile. Scarica il GLB per esaminarlo.');
-    return;
+  const label = en ? '3D preview' : 'Anteprima 3D';
+  const loading = en ? 'Loading 3D preview…' : 'Caricamento anteprima 3D…';
+  const retry = en ? 'Preview unavailable · Retry' : 'Anteprima non disponibile · Riprova';
+  let geometry: Mesh | undefined;
+  const card = ui.button('',() => geometry ? previewMesh(card,name,geometry,ui) : load(),
+    {className:'media-mesh-preview',disabled:true,title:label});
+  card.setAttribute('aria-haspopup','dialog');
+  const canvas = ui.el('canvas');
+  canvas.width = canvas.height = 360;
+  canvas.setAttribute('aria-hidden','true');
+  const status = ui.el('span','media-mesh-status',loading);
+  status.setAttribute('role','status');
+  card.append(canvas,status);
+  card.dataset.state = 'loading';
+  async function load() {
+    card.dataset.state = 'loading';
+    status.textContent = loading;
+    try {
+      const content = await read();
+      if (!card.isConnected) return;
+      const model = meshGeometry(content,bytes,modelId);
+      const ctx = canvas.getContext('2d');
+      valid(ctx);
+      const texture = model.texture ? await textureRenderer(ctx,model.indices,model.texture,false).catch(()=>undefined) : undefined;
+      if (!card.isConnected) return;
+      const points = new Float32Array(model.vertices.length);
+      const zoom = project(model.vertices,points,20,12);
+      draw(ctx,model.indices,{points},zoom,texture);
+      geometry = model;
+      card.dataset.state = 'ready';
+      card.title = en ? 'Enlarge and rotate' : 'Ingrandisci e ruota';
+      card.setAttribute('aria-label',label);
+      status.replaceChildren(ui.icon('eye'),label);
+    } catch {
+      card.dataset.state = 'error';
+      card.title = status.textContent = retry;
+      card.setAttribute('aria-label',retry);
+    } finally { card.disabled = false; }
   }
+  onPreviewVisible(card,load);
+  return card;
+}
+
+async function previewMesh(card: HTMLElement, name: string, geometry: Mesh, ui: ViewControls) {
+  const en = ui.document.documentElement.lang === 'en';
   if (!card.isConnected) return;
   const canvas = ui.el('canvas');
   canvas.width = canvas.height = 480;

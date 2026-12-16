@@ -43,7 +43,7 @@ function requestedObject(object: string): 'inline' | 'workspace' | undefined {
   const inlineObject = /^(?:me |for me )?(?:un |uno |una |an? |the |il |lo |la |some )?(?:esempio|example|snippet|pseudocodice|pseudocode|poesia|poem|articolo|article|spiegazione|explanation|riassunto|summary|messaggio|message|email)\b/u;
   const destination = /\b(?:nel|nella|in|to|into|as|under) (?:un |una |il |la |the |a |an? )?(?:workspace|worktree|repository|repo|cartella|directory|file|progetto|project)\b/u;
   const artifact = /\b(?:sof(?:t)?ware|program(?:ma|me)?|app(?:licazione|lication)?|gioco|videogioco|game|sito|website|webapp|tool|strumento|script|engine|motore|component(?:e)?|libreria|library|plugin|pacchetto|package|progetto|project|document[oi]|documents?|documentazione|documentation|relazion[ei]|guide?|guida|report(?:s)?|manual[ei]|manuals?|presentazion[ei]|presentations?|slides?|diagramm[ai]|diagrams?|immagin[ei]|images?|tabelle?|tabella|spreadsheet(?:s)?|allegat[oi]|archivi[oi]|archives?|file|funzione|function|classe|class|codice|code|correzione|bug|patch|workspace|worktree|repo(?:sitory)?)\b/u;
-  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|zip)\b/u;
+  const filename = /(?:^|\s|`)[\w./-]+\.(?:[cm]?[jt]sx?|[ch](?:pp)?|py|rs|go|java|kt|sh|json|toml|ya?ml|md|html|css|sql|txt|rst|csv|pdf|docx|xlsx|pptx|odt|ods|png|jpe?g|webp|svg|glb|mp4|ogv|zip)\b/u;
   const format = /\b(?:in|formato|as|format) (?:un |una |an? )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|markdown|html|zip|svg|png)\b/u;
   if (format.test(object) || /^(?:(?:un|uno|una|il|lo|la|an?|the) )?(?:pdf|docx|xlsx|pptx|odt|ods|csv|zip|png|svg)\b/u.test(object)) return 'workspace';
   if (inlineObject.test(object) && !destination.test(object) && !filename.test(object)) return 'inline';
@@ -60,14 +60,16 @@ function requestedTurnOutput(value: string): ReturnType<typeof requestedOutput> 
 
 /** Separate a request for an in-chat asset from a workspace deliverable.
  * The registry, never this classification, determines generator access. */
-function requestedChatAsset(value: string, media: boolean | MediaType[]): MediaType | undefined {
+function requestedChatAsset(value: string, media: boolean | MediaType[], projectFile = false): MediaType | undefined {
   const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
   const action = /^(?:mi (?:crei|generi|fai)|crea(?:mi|re)?|genera(?:mi|re)?|fammi|disegna(?:mi|re)?|realizza(?:mi|re)?|modifica(?:mi|re)?|generate|create|make|draw|edit|aggiungi|add|trasforma|transform|converti|convert|turn)\s+/u.exec(request);
   if (!action) return;
   // A location or a separate workspace instruction still controls delivery.
-  if (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) ||
-      /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request)) return;
-  if (splitRequestSteps(request).slice(1).some(step=>requestedOutput(step)||asksToInspectWorkspace(step))) return;
+  if (!projectFile && (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) ||
+      /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request))) return;
+  if (splitRequestSteps(request).slice(1).some(step=>
+      !(projectFile && /^(?:salva(?:l[aoie])?|save|export|esporta(?:l[aoie])?)\b/u.test(step)) &&
+      (requestedOutput(step)||asksToInspectWorkspace(step)))) return;
   let object = request.slice(action[0].length);
   const convert = /^(?:trasforma|transform|converti|convert|turn) /u.test(request);
   if (convert) {
@@ -155,6 +157,12 @@ export function classifyRequest(text: string, options: { mode?: RequestedMode; a
   const value = normalized(text);
   const mediaRequest = options.media && !terminal && requestedChatAsset(value,options.media);
   if (mediaRequest) return {mode:'chat',kind:'work',mediaRequest,reason:'Generazione nella conversazione con il modello selezionato.'};
+  // The generation tool belongs to direct chat. Preserve it in Auto when the
+  // requested deliverable is the asset itself and workspace tools are available.
+  if (options.workspaceTools && options.media && !terminal && !asksForChatOnly(value) &&
+      /\b(?:salva(?:l[aoie])?|save|esporta(?:l[aoie])?|export|workspace|cartella|folder|progetto|project|repo(?:sitory)?)\b|\.(?:png|glb|mp4|ogv)\b/u.test(value) &&
+      requestedChatAsset(value,options.media,true))
+    return {mode:'chat',kind:'work',reason:'Generazione e salvataggio nella cartella associata.'};
   if (options.serverConversation && options.webSearch !== true && workspaceLookup(text))
     return {mode:'chat',kind:'work',workspaceInspection:true,reason:'Consultazione dei file del server della conversazione.'};
   if (!options.attachmentCount && value.length < 160) {

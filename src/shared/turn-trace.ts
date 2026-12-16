@@ -132,7 +132,7 @@ const workspaceParameters: Record<string, string[]> = {
     // Keep team message bodies and task instructions in the authorized receipt.
     delegate_task: [], inspect_task: [], send_task_message: [], read_task_messages: [], cancel_task: [],
     search_web: ['query'],
-    generate_asset: ['type','modelId','seed','width','height'],
+    generate_asset: ['type','modelId','savePath','seed','width','height'],
     list_models: ['offset'],
     export_asset: ['jobId','outputIndex','path'],
     ask_model: ['modelId','source','reasoning','responseFormat'], ask_models: ['responseFormat'],

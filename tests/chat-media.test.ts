@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Account, Approval, Conversation, Evidence, MediaModel, ModelRoute, Project, Run } from '../src/contracts.ts';
@@ -206,6 +206,7 @@ test('invalid batches and revoked generator grants never start private work',asy
 
 test('Codex structured bridge negotiates generation without accepting tool names in ordinary prose',()=>{
     const tools=mediaTools([image],image.id,[]);
+    assert.doesNotMatch(JSON.stringify(tools),/savePath/);
     const prepared=prepareWorkspaceText({connection:{id:'fixture',kind:'codex',label:'Fixture'},tools,messages:[]},false);
     assert.match(prepared.native!.systemInstructions!,/generate_asset/);
     const raw=JSON.stringify({response:{tool:'generate_asset',arguments_json:JSON.stringify(generator)}});
@@ -219,6 +220,12 @@ test('private assets and workspace deliverables stay separate in Auto',()=>{
         assert.ok(classifyRequest(text,{media:true}).mediaRequest,text);
     for (const text of ['Crea il file image.png','Genera un’immagine e salva nella cartella richiesta','Create a script to generate an image','Create an image in the workspace'])
         assert.equal(classifyRequest(text,{media:true}).mode,'mission',text);
+    const video='Genera un video di una palla e salvalo in game/assets/intro.mp4 per il progetto.';
+    const workspace={media:true,workspaceTools:true};
+    assert.equal(classifyRequest(video,workspace).mode,'chat');
+    assert.equal(classifyRequest(video,workspace).mediaRequest,undefined);
+    assert.equal(classifyRequest(video,{...workspace,mode:'mission'}).mode,'mission');
+    assert.equal(classifyRequest('Crea un video player nel progetto',workspace).mode,'mission');
     assert.equal(classifyRequest('Crea un’immagine',{mode:'mission',media:true}).mode,'mission');
     assert.equal(classifyRequest('Come generare immagini?',{media:true}).mediaRequest,undefined);
     assert.equal(classifyRequest('Crea un tramonto in montagna',{media:image.types}).mediaRequest,'image.generate');
@@ -279,10 +286,35 @@ test('changing the generator changes a queued request identity and the admitted 
     assert.equal(f.jobs[0].modelId,image.id);
 });
 
+async function localAssetChat(f:Awaited<ReturnType<typeof fixture>>,workspaceRoot:string) {
+    const target='asset-target';
+    f.app.config.targets.push({id:target,nodeId:'strix01',kind:'local',workspaceRoot,commands:[]});
+    const response=await fetch('http://127.0.0.1:'+f.port+'/api/workbench/servers/configured%3A'+target+'/conversations',{
+        method:'POST',headers:{Authorization:'Bearer '+f.owner.token,'Content-Type':'application/json'},
+        body:JSON.stringify({routeId:f.route.id})});
+    const created=await response.json() as {conversation:Conversation};
+    assert.equal(response.status,201,JSON.stringify(created));
+    return created.conversation.id;
+}
+
+test('invalid project asset paths are rejected before a generation batch starts',async t=>{
+    const workspaceRoot=await mkdtemp(path.join(tmpdir(),'yed1z-chat-invalid-'));
+    t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
+    for (const savePath of ['../sky.png','game/sky.glb']) {
+        const f=await fixture(t,(_,round)=>round===1 ? answer('',toolCall('valid',generator),toolCall('bad',{...generator,savePath}))
+            : answer('Scegli una destinazione valida.'));
+        const chat=await localAssetChat(f,workspaceRoot);
+        const run=(await f.send('Genera un’immagine e salvala in game/sky.png.',{mode:'chat',permissions:{write:true}},202,chat))!;
+        assert.equal(f.jobs.length,0);
+        assert.equal(run.operations?.length ?? 0,0);
+        assert.ok(run.tasks[0].actions?.some(action=>action.status==='failed'));
+        assert.deepEqual(await readdir(workspaceRoot),[]);
+    }
+});
+
 for(const json of [false,true])test('local workspace chat exports a generated file and manifest via '+(json?'JSON proposals':'native tools'),async t=>{
     const workspaceRoot=await mkdtemp(path.join(tmpdir(),'yed1z-chat-export-'));
     t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
-    const target='asset-target';
     const f=await fixture(t,(request,round)=>{
         const jobId=JSON.stringify(request.messages).match(/media_[a-f0-9]{64}/u)?.[0];
         if(round>2)return answer(json ? JSON.stringify({answer:'File disponibili.'}) : 'File disponibili.');
@@ -291,14 +323,9 @@ for(const json of [false,true])test('local workspace chat exports a generated fi
         return json ? answer(JSON.stringify({tool,arguments:args})) :
             answer('',{name:tool,id:'call-'+round,arguments:JSON.stringify(args)});
     },json);
-    f.app.config.targets.push({id:target,nodeId:'strix01',kind:'local',workspaceRoot,commands:[]});
-    const response=await fetch('http://127.0.0.1:'+f.port+'/api/workbench/servers/configured%3A'+target+'/conversations',{
-        method:'POST',headers:{Authorization:'Bearer '+f.owner.token,'Content-Type':'application/json'},
-        body:JSON.stringify({routeId:f.route.id})});
-    const created=await response.json() as {conversation:Conversation};
-    assert.equal(response.status,201,JSON.stringify(created));
+    const chat=await localAssetChat(f,workspaceRoot);
     const run=(await f.send('Genera un’immagine del cielo e salvala in game/sky.png con il manifest.',
-        {mode:'chat',permissions:{write:true},mediaModelId:image.id},202,created.conversation.id))!;
+        {mode:'chat',permissions:{write:true},mediaModelId:image.id},202,chat))!;
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(f.jobs.length,1);
     assert.equal(run.operations?.length,1);
@@ -312,12 +339,40 @@ for(const json of [false,true])test('local workspace chat exports a generated fi
     assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
 });
 
-test('cloud chat to desktop requires a real write approval and a second editor attestation', {timeout:10000},async t=>{
+for(const json of [false,true])test('project generation places the primary asset once via '+(json?'JSON proposals':'native tools'),async t=>{
+    const workspaceRoot=await mkdtemp(path.join(tmpdir(),'yed1z-chat-save-'));
+    t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
+    const args={...generator,savePath:'game/assets/sky.png'};
+    const f=await fixture(t,(_,round)=>{
+        if(round>2)return answer(json ? JSON.stringify({answer:'File disponibile.'}):'File disponibile.');
+        return json ? answer(JSON.stringify({tool:'generate_asset',arguments:args})):answer('',toolCall('paint-'+round,args));
+    },json);
+    const chat=await localAssetChat(f,workspaceRoot);
+    const run=(await f.send('Genera un’immagine del cielo e salvala in game/assets/sky.png.',
+        {mode:'auto',permissions:{write:true},mediaModelId:image.id},202,chat))!;
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(f.jobs.length,1);
+    assert.doesNotMatch(JSON.stringify(f.jobs),/game\/assets|savePath/);
+    assert.match(prompt(f.calls[0]),/include savePath|with savePath/);
+    const receipt=f.calls[1].messages.find(message=>message.role===(json?'user':'tool') && message.content.includes('"workspace":'))!;
+    if(!json)assert.equal(receipt.toolCallId,'paint-1');
+    assert.match(receipt.content,/"workspace":\{"ok":true/);
+    assert.match(receipt.content,/game\/assets\/sky.png/);
+    assert.equal(run.operations?.length,1);
+    assert.equal(run.operations?.[0].state,'succeeded');
+    assert.deepEqual(run.tasks[0].actions?.map(action=>action.title),['generate_asset','export_asset · game/assets/sky.png']);
+    assert.equal((await readFile(path.join(workspaceRoot,args.savePath))).toString('base64'),png);
+    assert.deepEqual(await readdir(workspaceRoot),['game']);
+    assert.deepEqual(await readdir(path.join(workspaceRoot,'game/assets')),['sky.png']);
+    assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
+});
+
+for(const combined of [false,true])test(combined?'cloud generation with savePath waits for desktop approval and attestation':'cloud chat to desktop requires a real write approval and a second editor attestation', {timeout:10000},async t=>{
     const pc=await mkdtemp(path.join(tmpdir(),'yed1z-editor-export-'));
     t.after(()=>rm(pc,{recursive:true,force:true}));
     const f=await fixture(t,(request,round)=>{
-        if(round===1)return answer('',toolCall('paint',generator));
-        if(round===2){
+        if(round===1)return answer('',toolCall('paint',combined?{...generator,savePath:'sky.png'}:generator));
+        if(!combined && round===2){
             const jobId=JSON.stringify(request.messages).match(/media_[a-f0-9]{64}/u)?.[0];
             return answer('',{name:'export_asset',id:'save',arguments:JSON.stringify({jobId,path:'sky.png'})});
         }

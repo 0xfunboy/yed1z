@@ -6,7 +6,7 @@ Apri una conversazione e chiedi «Quali modelli ho a disposizione?». Il coordin
 
 Scegli un modello testuale, poi chiedi per esempio «Genera un’icona originale di un cristallo azzurro su fondo uniforme con seed 42». Per scegliere esplicitamente il motore apri **Seleziona modello → Multimediali locali**. La scelta vale per un messaggio. Nella stessa chat puoi chiedere un’altra vista, modificare uno dei risultati, scrivere uno script o proseguire il lavoro sul progetto.
 
-Segui la generazione nel messaggio o con `/status`. La scheda è collegata al turno e mostra le azioni disponibili per il risultato effettivo. Il coordinatore verifica l’accesso anche al momento della lettura. Se un file supera 8 MiB si usa il download. In VS Code il comando **Salva in ArtLocal** propone la cartella del progetto aperto e salva i file e il manifest in una sottocartella di `ArtLocal` nella destinazione che confermi. Sul web puoi scaricarli. La pipeline di importazione in Blender o Godot rimane sotto il tuo controllo.
+Segui la generazione nel messaggio o con `/status`. Apri il passaggio per vedere direttamente le anteprime disponibili di immagini, video e modelli 3D. Il coordinatore verifica l’accesso anche al momento della lettura. Per i file oltre 8 MiB usa il download. In VS Code locale **Salva** apre la scelta del nome e della posizione per un file, oppure della cartella per più file. I file esistenti restano invariati. Il manifest si scarica separatamente. Sul web puoi scaricare i risultati. Durante lo sviluppo il modello può anche [salvare direttamente nel progetto](TOOL-CALLING.md#portare-un-asset-nel-gioco) con i permessi della chat.
 
 ## Nodi e organizzazione
 

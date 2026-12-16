@@ -6,7 +6,7 @@ import { texturedMesh } from '../ops/media/glb.ts';
 import type { MediaJob, MediaModel } from '../src/contracts.ts';
 import { ApiError } from '../web/api.ts';
 import { meshGeometry } from '../web/chat/mesh-preview.ts';
-import { legacyUpdates } from '../web/chat/legacy-updates.ts';
+import { legacyConclusion } from '../web/chat/legacy-updates.ts';
 import { FixtureApi, now, setup } from './fixtures/control-room.ts';
 
 const model: MediaModel = {
@@ -260,7 +260,8 @@ test('one ordered disclosure per generation, lazy previews and a separate histor
   assert.equal(steps.open,false);
   assert.equal(ui.root.querySelector('.media-job, .turn-media'),null);
   assert.equal(api.calls.some(c=>c.path.includes('/preview/')),false);
-  assert.match(steps.querySelector('.legacy-updates')!.textContent!,/Creo la seconda/);
+  assert.equal(article.querySelector('.legacy-updates'),null);
+  assert.doesNotMatch(article.textContent!,/Aggiornamenti precedenti|Progress:|Creo la seconda|Controllo il progetto/);
   const body=article.querySelector(':scope > .message-body')!;
   assert.match(body.textContent!,/Fatto.*Verifica/s);
   assert.doesNotMatch(body.textContent!,/Progress:|Controllo il progetto/);
@@ -278,12 +279,12 @@ test('one ordered disclosure per generation, lazy previews and a separate histor
   assert.equal(ui.root.querySelectorAll('.media-job').length,2);
 });
 
-test('legacy update grouping leaves ambiguous answers, examples and ordinary reports intact',()=>{
+test('legacy conclusion extraction leaves ambiguous answers, examples and ordinary reports intact',()=>{
   const notes='Progress: Uno\n\nProgress: Due\n\n';
   const end='Fatto.\n\n## Esito\nRisultato';
   for (const text of ['Progress: Uno\n\n'+end,notes+'Risultato',notes+end+'\n\n'+end,
     '## Diario\n'+notes+end,'```\n'+notes+'```\n\n'+end,notes+end+'\nProgress: esempio']) {
-    assert.equal(legacyUpdates(text),undefined);
+    assert.equal(legacyConclusion(text),undefined);
   }
-  assert.equal(legacyUpdates((notes+end).replaceAll('\n','\r\n'))?.answer.replaceAll('\r',''),end);
+  assert.equal(legacyConclusion((notes+end).replaceAll('\n','\r\n'))?.replaceAll('\r',''),end);
 });
