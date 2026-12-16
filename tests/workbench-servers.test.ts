@@ -656,3 +656,24 @@ test('Git pages continue to nested checkouts within the chosen folder, including
     assert.equal((await f.api(f.owner.token,endpoint+'?root='+encodeURIComponent(f.directory))).status,403);
     assert.equal((await f.api(f.owner.token,endpoint+'?root='+encodeURIComponent(path.join(base,'.ssh')))).status,403);
 });
+
+test('server and project chat lookup include Artifacts in one exact name query with the original access boundaries',async t=>{
+    const f=await fixture(t);
+    await f.grant({memberIds:[f.viewer.user.id]});
+    const journal=path.join(f.root,'repo','journal');
+    f.config.targets[0].runnerStateDirectory=journal;
+    for (const dir of ['repo/Artifacts/shots','repo/build','repo/journal','empty','.ssh']) {
+        await mkdir(path.join(f.root,dir),{recursive:true});
+        await writeFile(path.join(f.root,dir,'hero.png'),'example');
+    }
+    await writeFile(path.join(f.root,'repo','hero.png.bak'),'extra');
+    const p=f.project();
+    f.store.put('project',{...p,targetId:'local',workspace:'repo'});
+    const url='/api/workbench/servers/configured%3Alocal/files/find?view=explorer&locate=1&q=hero.png&path=';
+    for (const address of [url+encodeURIComponent(path.join(f.root,'repo')),'/api/projects/'+p.id+'/files/find?view=explorer&locate=1&q=hero.png']) {
+        const {status,data}=await f.api<WorkbenchScan>(f.owner.token,address);
+        assert.equal(status,200);
+        assert.deepEqual(data.entries.map(e=>e.path),[path.join(f.root,'repo','Artifacts','shots','hero.png')]);
+    }
+    assert.equal((await f.api(f.other.token,url+encodeURIComponent(f.root))).status,404);
+});

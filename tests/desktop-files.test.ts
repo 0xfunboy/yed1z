@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, symlink, link, lstat, realpath, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { desktopFiles, desktopImage, desktopPreview } from '../vscode/src/desktop-files.ts';
+import { locateFile } from '../src/execution/locate-file.ts';
 import { hash } from '../src/util.ts';
 import { explorerImageBytes, explorerImageMime } from '../src/shared/explorer-image.ts';
 
@@ -75,6 +76,36 @@ test('local Explorer reads a selected raster only, without following links or ex
         await assert.rejects(desktopImage(root,name));
     await link(original,join(root,'hard.gif'));
     await assert.rejects(desktopImage(root,'hard.gif'));
+});
+
+test('abbreviated chat links locate exact basenames including Artifacts without following links or entering protected trees', async t => {
+    const root = await localFolder(t);
+    for (const subtree of ['A/Artifacts/shots','B/gallery','.ssh','A/build','A/.config']) {
+        await mkdir(join(root,subtree),{recursive:true});
+        await writeFile(join(root,subtree,'scene.png'),'');
+    }
+    await symlink(join(root,'B'),join(root,'link'));
+    await writeFile(join(root,'old-scene.png'),'');
+    const first = {name:'scene.png',kind:'file',path:join(root,'A','Artifacts','shots','scene.png')};
+    const second = {name:'scene.png',kind:'file',path:join(root,'B','gallery','scene.png')};
+    assert.deepEqual((await desktopFiles(root,'locate','scene.png'))?.entries,[first,second]);
+    assert.deepEqual((await locateFile(root,'scene.png',AbortSignal.timeout(2000),path=>path===join(root,'B'))).entries,[first]);
+    await assert.rejects(locateFile(root,'scene.png',AbortSignal.abort()),{name:'AbortError'});
+    await assert.rejects(desktopFiles(root,'locate','scene.png','cursor'));
+    for (const invalid of ['../scene.png','A/scene.png','A\\scene.png','scene.png:stream','..'])
+        await assert.rejects(desktopFiles(root,'locate',invalid));
+});
+
+test('chat link search bounds the combined results of concurrent scans', async t => {
+    const root = await localFolder(t);
+    await Promise.all(Array.from({length:105},async (_,i) => {
+        const folder = join(root,String(i));
+        await mkdir(folder);
+        await writeFile(join(folder,'scene.png'),'');
+    }));
+    const scan = await desktopFiles(root,'locate','scene.png');
+    assert.equal(scan?.entries.length,100);
+    assert.equal(scan?.truncated,true);
 });
 
 test('local Explorer lists, searches and creates entries only in the selected directory without overwriting', async t => {

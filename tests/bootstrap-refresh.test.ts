@@ -109,3 +109,33 @@ test('only connected accounts receive fresh telemetry and routing projections, i
     broadcast(['guest']);
     await guest.body!.cancel();
 });
+
+test('editor file context verifies only the current personal scope without rebuilding bootstrap or returning messages', async t => {
+    const {app,owner,other,base} = await fixture(t);
+    const createdAt = now(), ownerId = owner.user.id;
+    const project = app.store.put<Project>('project',{id:'demo',ownerId,memberIds:[other.user.id],name:'Demo',description:'Private',
+        createdAt,updatedAt:createdAt,verifyRecipeIds:[],routes:{},editorFolder:{path:'/demo',host:'test',deviceRoot:true}});
+    app.store.put<Conversation>('conversation',{id:'thread',projectId:project.id,ownerId,createdAt,updatedAt:createdAt,
+        title:'Do not return this',messages:[{id:'m',role:'assistant',createdAt,text:'x'.repeat(100000)}]});
+    const bootstrap = t.mock.method(app,'bootstrap');
+    const read = (token:string,key='thread',editor=true)=>fetch(base+'/api/conversations/'+key+'/file-context',{
+        headers:{Authorization:'Bearer '+token,...(editor ? {'X-Client-App':'yed1z-vscode'} : {})},
+    });
+    const first = await read(owner.token);
+    assert.equal(first.status,200);
+    assert.match(first.headers.get('cache-control')!,/no-store/);
+    const data = await first.json();
+    assert.deepEqual(data.conversations,[{id:'thread',projectId:'demo',ownerId}]);
+    assert.deepEqual(data.projects,[{id:'demo',ownerId,editorFolder:project.editorFolder}]);
+    assert.ok(JSON.stringify(data).length<700);
+    assert.equal((await read(owner.token,'thread',false)).status,403);
+    for(const response of [await read(other.token),await read(owner.token,'removed')]) {
+        assert.equal(response.status,404);
+        assert.equal((await response.json()).code,'CHAT_NOT_FOUND');
+    }
+    app.store.put('project',{...project,editorFolder:{...project.editorFolder,path:'/new'}});
+    assert.equal((await (await read(owner.token)).json()).projects[0].editorFolder.path,'/new');
+    app.store.put('project',{...project,ownerId:other.user.id,memberIds:[]});
+    assert.equal((await read(owner.token)).status,404);
+    assert.equal(bootstrap.mock.callCount(),0);
+});

@@ -13,7 +13,7 @@ import { COMMAND_SANDBOX, commandSandboxAvailable } from '../../src/execution/co
 import { editorNativeShell } from '../../src/execution/editor-native-command.ts';
 import type { EditorGuardSettings } from '../../src/execution/editor-guard.ts';
 import { AppError } from '../../src/util.ts';
-import type { Bootstrap, Conversation, Project } from '../../src/contracts.ts';
+import type { ChatFileContext, Project } from '../../src/contracts.ts';
 import type { EditorProjectFolderChoice, EditorWorkspaceContext } from '../../src/workbench-types.ts';
 import { boundedJson, EditorConnectionDenied, GatewayClient, secureEditorEndpoint } from './client.ts';
 import { editorMachineIdentity, pickEditorWorkspaceFolder, supportsLocalProjectFolders, chooseLocalProjectFolder } from './workbench-host.ts';
@@ -214,12 +214,11 @@ export class EditorSessions {
         secureEditorEndpoint(client.endpoint);
         const {userId,path,choiceId,conversationId} = (value ?? {}) as Record<string,unknown>;
         const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,200}$/u.test(id);
-        if (!userId || !path || (conversationId === undefined ? !validId(choiceId) : !validId(conversationId) || choiceId !== undefined))
+        if (!userId || !path || (conversationId !== undefined && !validId(conversationId)) ||
+            (conversationId === undefined ? !validId(choiceId) : choiceId !== undefined))
             throw new Error('Scegli una cartella su Questo PC.');
-        const url = '/api/bootstrap?threads=index&limit=1' + (conversationId ? '&selected=' + conversationId : '');
-        const response = await client.request('GET',url,undefined,AbortSignal.timeout(15000));
-        const data = await boundedJson(response) as Bootstrap;
-        if (!response.ok || data?.user?.id !== userId || !['admin','operator'].includes(data.user.role))
+        const data = await client.fileContext(conversationId);
+        if (data?.user?.id !== userId || !['admin','operator'].includes(data.user.role))
             throw new Error('Gli strumenti locali richiedono un operatore. Verifica l’accesso a YED1Z.');
         this.assertDesktop(generation);
         let folder: EditorChatFolder;
@@ -241,7 +240,8 @@ export class EditorSessions {
         return folder.path;
     }
 
-    async desktopChatFolder(client: GatewayClient, project: Project, chat: Conversation) {
+    async desktopChatFolder(client: GatewayClient, project: ChatFileContext['projects'][number],
+        chat: ChatFileContext['conversations'][number]) {
         const scope = await this.desktopScope();
         if (!project.editorFolder?.deviceRoot || project.editorFolder.device !== scope.device || project.editorFolder.path !== scope.mount.path)
             throw new Error('Questa conversazione non appartiene a questo computer.');

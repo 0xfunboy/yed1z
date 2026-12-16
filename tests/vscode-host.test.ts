@@ -244,14 +244,16 @@ test('desktop selection is native, scoped to the current profile and verified ag
   const deliveries:Array<{projectId?:string;routeId?:string;desktopChoice?:string;proof:{path:string;key:string};folder:{path:string;workspace:string;directoryIdentity:string}|null}>=[];
   const terminals:Array<{name:string;cwd:{fsPath:string}}>=[];
   Object.assign(h.vscode.window,{createTerminal:(options:typeof terminals[number])=>({show(){terminals.push(options);}})});
-  let role = 'operator', userId = 'ada';
+  let role = 'operator', userId = 'ada', contexts = 0, bootstraps = 0;
   let mount!:EditorMount;
   const endpoint = await server(t,async(req,res)=>{
     let raw='';
     for await (const chunk of req) raw+=chunk;
     const body = JSON.parse(raw || '{}');
-    if (req.url?.startsWith('/api/bootstrap?')) {
-      const selected=new URL(req.url,'http://fixture').searchParams.get('selected');
+    const context = /^\/api\/conversations\/([a-z]+)\/file-context$/.exec(req.url!);
+    if (context || req.url?.startsWith('/api/bootstrap?')) {
+      if (context) contexts++; else bootstraps++;
+      const selected=context?.[1] ?? new URL(req.url!,'http://fixture').searchParams.get('selected');
       res.end(JSON.stringify({
         user:{id:userId,role},
         projects:mount?[{id:'mine',ownerId:'ada',editorFolder:{path:mount.path,device:mount.device,deviceRoot:true}}]:[],
@@ -342,11 +344,14 @@ test('desktop selection is native, scoped to the current profile and verified ag
     type:'openChatFile',id:String(++index),target:{userId:'ada',path:work,projectId:'mine',...fromChat,...overrides},
     relativePath,line,column:3,
   });
+  const beforeClick = {contexts,bootstraps};
   assert.equal((await chatFile()).ok,true);
   assert.equal(editors.opened[0].uri.path,path.join(work,'hello world.ts'));
   assert.deepEqual({...editors.opened[0].selection!.start},{line:1,character:2});
   assert.equal(editors.opened[0].selection!.start,editors.opened[0].selection!.end);
   assert.equal((await chatFile('photo.gif')).ok,true);
+  assert.equal(contexts,beforeClick.contexts+2,'recheck the selected conversation on every click');
+  assert.equal(bootstraps,beforeClick.bootstraps,'opening local files never reloads the full dashboard');
   assert.equal(h.commandCalls.at(-1)?.command,'vscode.open');
   assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,'photo.gif'));
   for(const entry of ['../hello world.ts','file:///etc/passwd','alias.ts','.ssh/id_ed25519','command:workbench.action.files.newUntitledFile'])
@@ -374,6 +379,13 @@ test('desktop selection is native, scoped to the current profile and verified ag
     assert.equal(h.commandCalls.at(-1)?.command,'revealFileInOS');
     assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,name));
   }
+  const beforeLookup = {contexts,bootstraps};
+  const found = await h.send({type:'desktopFiles',id:String(++index),action:'locate',
+    target:{userId:'ada',path:work,...fromChat},relativePath:'scene.gif'});
+  assert.equal(found.ok,true);
+  assert.deepEqual((found.data as {entries:unknown[]}).entries,[{kind:'file',name:'scene.gif',path:path.join(work,shots,'scene.gif')}]);
+  assert.equal(contexts,beforeLookup.contexts+1);
+  assert.equal(bootstraps,beforeLookup.bootstraps);
   assert.equal((await chatFile(shots+'/scene.gif')).ok,true);
   assert.equal(h.commandCalls.at(-1)?.command,'vscode.open');
   assert.equal(editors.opened.length,1);
@@ -502,13 +514,15 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
     [root+'/binary',[415,'FILE_ENCODING']], [root+'/legacy-response',[500,'INTERNAL']],
     [root+'/inaccessible',[404,'SERVER_NOT_FOUND']],
   ]);
-  let denied=false, wrongPath=false, reads=0, index=0;
+  let denied=false, wrongPath=false, reads=0, index=0, contexts=0, bootstraps=0;
   const endpoint=await server(t,(req,res)=>{
     assert.equal(req.method,'GET');
     const url=new URL(req.url!,'http://fixture');
-    if(url.pathname==='/api/bootstrap') {
+    const context=url.pathname==='/api/conversations/chat/file-context';
+    if(context || url.pathname==='/api/bootstrap') {
+      if (context) contexts++; else bootstraps++;
       res.end(JSON.stringify({user:{id:'owner',role:'operator'},projects:[{id:'mine',targetId:'alpha',serverId:target.serverId}],
-        conversations:url.searchParams.get('selected')==='chat'?[chat]:[],registeredServers:[registration]}));
+        conversations:context?[chat]:[],registeredServers:[registration]}));
       return;
     }
     assert.equal(url.pathname,'/api/workbench/servers/configured%3Aalpha/file');
@@ -551,6 +565,8 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   assert.equal((await open()).ok,false);
   chat.ownerId='owner';
   assert.equal(reads,2);
+  assert.equal(contexts,4,'each server click gets current file permissions');
+  assert.equal(bootstraps,1,'no transcript fetch during server clicks');
   denied=true;
   assert.equal(((await open()).data as {code:string}).code,'chat_file_access');
   denied=false;

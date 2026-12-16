@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { validFolderName } from '../../src/shared/folder-name.ts';
 import { executeWorkbenchRead, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
+import { locateFile } from '../../src/execution/locate-file.ts';
 import { Workspace } from '../../src/execution/workspace.ts';
 import { explorerImageMime } from '../../src/shared/explorer-image.ts';
 import { previewMime } from '../../src/shared/preview-media.ts';
@@ -60,6 +61,8 @@ export async function desktopFiles(root: string, action: unknown, relativePath: 
     await assertDesktopRoot(root);
 
     const signal = AbortSignal.timeout(15_000);
+    if (action === 'locate')
+        return {...await locateFile(root,relativePath,signal),path:root,omitted:0};
     if (action === 'list' || action === 'find') {
         const result = await executeWorkbenchRead({
             target:{id:'desktop',nodeId:'editor',kind:'local',workspaceRoot:root,commands:[]},

@@ -68,7 +68,7 @@ export interface ClientApi {
   onDesktopTerminal?(handler: (event: RunEvent) => void): () => void;
   desktopRepositories?(target: DesktopTerminalTarget, cursor?: string): Promise<DesktopRepositories>;
   openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action'], relativePath: string): Promise<void>;
-  desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
+  desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find'|'locate', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
   desktopImage?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopPreview?(target: DesktopTerminalTarget, relativePath: string, sha256: string): Promise<WorkspaceFile>;
   openChatFile?(target: ChatFileTarget, relativePath: string, line?: number, column?: number): Promise<void | {revealed:true}>;

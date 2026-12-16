@@ -945,6 +945,17 @@ export interface FollowupQueueView {
     items: { id: string; revision: number; text: string }[];
     paused?: string;
 }
+// The extension verifies the current workspace at every open. This projection
+// excludes messages, run history, provider data and unrelated workspaces.
+export interface ChatFileContext {
+    user: Pick<User, 'id' | 'role'>;
+    conversations: Pick<Conversation,'id'|'ownerId'|'projectId'|'serverId'|'serverScope'|'editorChatFolder'>[];
+    projects: Pick<Project,'id'|'ownerId'|'editorFolder'|'targetId'|'serverId'|'workspace'|'serverDirectory'>[];
+    registeredServers: Pick<import('./workbench-types.ts').WorkbenchServer,'id'|'targetId'|'kind'|'state'|'canBrowse'|'observation'>[];
+    executionContexts: {projectId:string; directory?:string; target?:{id:string}}[];
+    coordinatorMachineIdentity?: string;
+}
+
 export interface Bootstrap {
     mediaModels?: import("./media-contracts.ts").MediaModel[];
     gitIdentity?: import('./git-contracts.ts').GitIdentityState;

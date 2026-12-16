@@ -1,6 +1,7 @@
 import { isConversationTransfer } from '../../web/transport-limits.ts';
 import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
+import type { ChatFileContext } from '../../src/contracts.ts';
 import { validPreviewQuery } from '../../src/shared/preview-query.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
@@ -55,6 +56,7 @@ export function apiPath(raw:unknown):string{
     const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname)
       && uniqueKeys && !!params.get('q') && fields.every(field => field === 'q' && params.get(field)!.length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)!) ||
         field === 'view' && params.get(field) === 'explorer' ||
+        field === 'locate' && params.get(field) === '1' && params.get('view') === 'explorer' ||
         field === 'path' && url.pathname.startsWith('/api/workbench/servers/') && params.get(field)!.length <= 4096 &&
         !/[\\\x00-\x1f\x7f]/.test(params.get(field)!) && !params.get(field)!.split('/').includes('..'));
     const conversationPage = (url.pathname === '/api/conversations' || serverThreads) && uniqueKeys && fields.every(field => {
@@ -110,6 +112,23 @@ export function secureEditorEndpoint(endpoint: string): void {
 export class GatewayClient{
   readonly endpoint:string;private readonly token:string;
   constructor(endpoint:string,token:string){this.endpoint=gatewayUrl(endpoint);this.token=token;}
+  /** Validate one destination afresh without loading messages, evidence or
+   * model data. Only an unsupported route on an older gateway uses bootstrap. */
+  async fileContext(conversationId?: string): Promise<ChatFileContext | undefined> {
+    secureEditorEndpoint(this.endpoint);
+    const signal = AbortSignal.timeout(15_000);
+    if (conversationId !== undefined) {
+      if (!/^[a-zA-Z0-9_-]{1,200}$/u.test(conversationId)) throw new Error('Conversazione non valida.');
+      const response = await this.request('GET','/api/conversations/'+conversationId+'/file-context',undefined,signal);
+      const data = await boundedJson(response) as ChatFileContext & {code?:string};
+      if (response.ok) return data;
+      if (response.status !== 404 || data?.code !== 'NOT_FOUND') return;
+    }
+    const url = '/api/bootstrap?threads=index&limit=1' + (conversationId ? '&selected='+conversationId : '');
+    const response = await this.request('GET',url,undefined,signal);
+    const data = await boundedJson(response);
+    if (response.ok) return data as ChatFileContext;
+  }
   async editorRequest<T>(projectId:string, action:'poll'|'confirm'|'complete'|'disconnect', body:Record<string,unknown>, signal:AbortSignal):Promise<T> {
     secureEditorEndpoint(this.endpoint);
     if (!/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId)) throw new Error('Progetto non valido.');

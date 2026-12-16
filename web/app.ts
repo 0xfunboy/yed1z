@@ -692,8 +692,25 @@ export class ControlRoom {
     this.q('#close-navigation').addEventListener('click',closeNavigation);
     this.q('#sidebar-backdrop').addEventListener('click',closeNavigation);
     const resize = () => this.syncNavigation(); this.win.addEventListener('resize', resize); this.disposers.push(() => this.win.removeEventListener('resize', resize));
-    const focused = () => { if (this.data && !this.disposed) void this.refresh(); };
-    this.win.addEventListener('focus', focused); this.disposers.push(() => this.win.removeEventListener('focus', focused));
+    // A native link click briefly refocuses the webview on its way to the
+    // editor. Don't enqueue a full refresh ahead of the scoped file request.
+    let focusTimer: number | undefined;
+    const cancelFocusRefresh = () => this.win.clearTimeout(focusTimer);
+    const focused = () => {
+      if (!this.data || this.disposed) return;
+      if (!this.api.native) { void this.refresh(); return; }
+      cancelFocusRefresh();
+      focusTimer = this.win.setTimeout(() => {
+        if (this.data && !this.disposed && !this.root.querySelector('.chat-file-link[aria-busy]')) void this.refresh();
+      },200);
+    };
+    this.win.addEventListener('focus', focused);
+    this.win.addEventListener('blur', cancelFocusRefresh);
+    this.disposers.push(() => {
+      cancelFocusRefresh();
+      this.win.removeEventListener('focus', focused);
+      this.win.removeEventListener('blur', cancelFocusRefresh);
+    });
     const drawerKey = (event: KeyboardEvent) => {
       if (this.root.querySelector('dialog[open]')) return;
       const open = this.root.querySelector<HTMLElement>('.sidebar[aria-modal="true"], .team-panel[aria-modal="true"]');
@@ -3239,7 +3256,6 @@ export class ControlRoom {
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
       const visibleMessages = conversation.messages.slice(-this.messageLimit);
       const target = this.chatFileTarget();
-      const links: ChatLinks | undefined = target && {root:target.path, open:ref => void this.openChatFile(target,ref)};
       const lastTurnByRun = new Map(visibleMessages.flatMap(message => message.runId ? [[message.runId, message.id] as const] : []));
       const reasoningStarts = new Map<string,string>();
       for (const event of this.events) {
@@ -3283,8 +3299,10 @@ export class ControlRoom {
         const binding = run?.spec;
         const recorded = binding?.serverScope?.path ?? binding?.serverDirectory?.path ?? binding?.editorWorkspace?.path;
         const recordedServer = binding?.serverScope?.serverId ?? binding?.serverId;
-        const messageLinks = (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId)
-          && (!run || run.conversationId === conversation.id) ? links : undefined;
+        const messageLinks: ChatLinks | undefined = target && (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId)
+          && (!run || run.conversationId === conversation.id) ? {
+            root:target.path, open:(ref,origin)=>void this.openChatFile(target,ref,origin,message.id),
+          } : undefined;
         // Keep the device binding stable when only “This PC” is translated.
         const workspace = run?.spec?.editorWorkspace
           ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
@@ -3511,11 +3529,12 @@ export class ControlRoom {
       ...(serverId && serverId !== 'desktop' ? {serverId} : {})};
   }
 
-  private async openChatFile(target: ChatFileTarget, ref: FileReference) {
+  private async openChatFile(target: ChatFileTarget, ref: FileReference, origin: HTMLButtonElement, messageId: string) {
     const current = () => !this.disposed && this.view === 'control' && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
-    if (!current()) return;
+    if (!current() || origin.hasAttribute('aria-busy')) return;
+    origin.setAttribute('aria-busy','true');
     try {
-      await this.workbench.openChatFile(target,ref);
+      await this.workbench.openChatFile(target,ref,origin,messageId);
     } catch (error) {
       if (!current()) return;
       const messages: Record<string,string> = {
@@ -3526,7 +3545,7 @@ export class ControlRoom {
       };
       const translated = error instanceof ApiError && this.english ? messages[error.code] : undefined;
       this.toast(translated ?? this.errorMessage(error),true);
-    }
+    } finally { origin.removeAttribute('aria-busy'); }
   }
 
   private messageElement(message: ChatMessage, turnMetrics?: ChatMessage['metrics'], reauthAccountId?: string, evidence?: readonly Evidence[], reasoningStartedAt?: string, restoreTurn = false, previousAttempt = false, resume?: 'ready' | 'editor', media?: StepMedia[], links?: ChatLinks): HTMLElement {

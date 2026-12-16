@@ -18,11 +18,11 @@ import { chatStatus } from './chat-status.ts';
 import { changeConsultationPolicy } from './orchestration/delegation-policy.ts';
 import { recoverDelegations, stopDelegations } from './orchestration/delegation.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
-import { archiveIndex,conversationPage,legacyChats,messagePage,readableConversation,setConversationVisibility } from './chat-archive.ts';
+import { archiveIndex,conversationPage,legacyChats,messagePage,personalFileScope,readableConversation,setConversationVisibility } from './chat-archive.ts';
 import { loadConfig,type Config } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import { Connections } from './connections.ts';
-import type { Account,Artifact,Bootstrap,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,Role,Run,User } from './contracts.ts';
+import type { Account,Artifact,Bootstrap,ChatFileContext,ChatMessage,Conversation,Evidence,Memory,ModelRoute,Project,Provider,Role,Run,User } from './contracts.ts';
 import { DashboardUsage } from './dashboard-usage.ts';
 import { acknowledgeDelivery,pendingDeliveries } from './delivery-notices.ts';
 import { acquireWorkspace,execute } from './execution/index.ts';
@@ -377,6 +377,29 @@ export class Application {
         return scope ? {checkout:state.checkout,canSync:false,profiles:[],origins:[],operations:[]} : state;
     }
 
+    private fileContext(user: User, key: string): ChatFileContext {
+        const chat = personalFileScope(this.store,user,key);
+        const project = chat && this.store.get<Project>('project',chat.projectId);
+        assert(chat && project && canSeeProject(user,project),404,'CHAT_NOT_FOUND','Conversazione non disponibile.');
+        const {id,ownerId,editorFolder,targetId,serverId,workspace,serverDirectory} = project;
+        if (editorFolder) assert(ownerId === user.id && ['admin','operator'].includes(user.role),
+            403,'EDITOR_ACCESS','Cartella locale non disponibile.');
+        if (serverId) chat.serverId = serverId;
+        const recorded = chat.serverScope?.serverId ?? chat.serverId;
+        const servers = targetId ? this.workbench.list(user,false).servers : [];
+        const server = recorded ? servers.find(s=>s.id===recorded) :
+            servers.find(s=>s.id==='configured:'+targetId) ?? servers.find(s=>s.targetId===targetId);
+        const {directory,target} = projectExecutionContext(this.config,project);
+        return {
+            user:{id:user.id,role:user.role},conversations:[chat],
+            projects:[{id,ownerId,editorFolder,targetId,serverId,workspace,serverDirectory}],
+            registeredServers:server?.canBrowse && server.targetId===targetId ? [{
+                id:server.id,targetId,kind:server.kind,state:server.state,canBrowse:true,observation:server.observation,
+            }] : [],
+            executionContexts:[{projectId:id,directory,target:target && {id:target.id}}],
+        };
+    }
+
     bootstrap(user: User, compact = false, limit=24, selected=''): Bootstrap {
         if (user.id === 'guest') {
             const state=publicBootstrap(VERSION,this.config,this.catalog,this.store);
@@ -723,6 +746,21 @@ export class Application {
         assert(!isGuest, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale per modificare o accedere a queste risorse.');
         if(segments[1]==='media'){
             await mediaRoutes(this.media,user,req,res,url);
+            return;
+        }
+
+        if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'file-context' && method === 'GET') {
+            assert(!session && req.headers['x-client-app'] === 'yed1z-vscode',403,'EDITOR_ACCESS','Usa la finestra locale di VS Code.');
+            let context = this.fileContext(user,key);
+            if (context.registeredServers.some(server=>server.kind==='local')) {
+                const fingerprint = await machineFingerprint().catch(()=>undefined);
+                const actor = this.user(req).user;
+                assert(actor.id===user.id && actor.role===user.role,401,'UNAUTHORIZED','L’accesso è cambiato.');
+                context = this.fileContext(actor,key);
+                context.coordinatorMachineIdentity = fingerprint;
+            }
+            res.setHeader('Cache-Control','private, no-store');
+            json(res,200,context);
             return;
         }
 

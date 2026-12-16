@@ -1,4 +1,4 @@
-import type { ChatMessage, Conversation, ConversationVisibility, HistoryPage, User } from './contracts.ts';
+import type { ChatFileContext, ChatMessage, Conversation, ConversationVisibility, HistoryPage, User } from './contracts.ts';
 import type { Store } from './store.ts';
 import { notifyProjectMembers } from './project-developers.ts';
 import { administratorProjectAccess } from './project-access.ts';
@@ -49,6 +49,18 @@ function projectConversation(c: Conversation, user: User, row: Record<string, un
 function metadata(row: Record<string, unknown>, user: User): Conversation {
     const total = Number(row.total);
     return projectConversation({...JSON.parse(String(row.metadata)), messages: [], messageWindow: {total, before: total}}, user, row);
+}
+
+// Project membership and server access are checked by the route. Project and
+// owner come from the same indexed row as the folder, even during a rebind.
+export function personalFileScope(store: Store, user: User, id: string): ChatFileContext['conversations'][number] | undefined {
+    const row = store.db.prepare(`SELECT project,
+        json_extract(data,'$.serverId','$.serverScope','$.editorChatFolder') AS scope
+        FROM entities WHERE kind='conversation' AND id=? AND owner=?`).get(id,user.id);
+    if (!row || typeof row.project !== 'string') return;
+    const [serverId,serverScope,editorChatFolder] = JSON.parse(String(row.scope));
+    return {id,ownerId:user.id,projectId:row.project,
+        serverId:serverId ?? undefined,serverScope:serverScope ?? undefined,editorChatFolder:editorChatFolder ?? undefined};
 }
 
 export function readableConversationProject(store: Store, user: User, id: string): string {

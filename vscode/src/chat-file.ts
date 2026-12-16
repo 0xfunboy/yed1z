@@ -3,7 +3,7 @@ import { isUtf8 } from 'node:buffer';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import * as vscode from 'vscode';
-import type { Bootstrap, Conversation, Project, WorkspaceFile } from '../../src/contracts.ts';
+import type { ChatFileContext, WorkspaceFile } from '../../src/contracts.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { MAX_FILE_BYTES, Workspace, sha256 } from '../../src/execution/workspace.ts';
 import { binaryFile } from '../../src/shared/chat-destination.ts';
@@ -46,7 +46,8 @@ function position(value: unknown) {
 }
 
 // A server path alone is never permission to access a file on the extension host.
-async function serverFile(client: GatewayClient, data: Bootstrap, project: Project, chat: Conversation,
+async function serverFile(client: GatewayClient, data: ChatFileContext,
+    project: ChatFileContext['projects'][number], chat: ChatFileContext['conversations'][number],
     target: ChatFileTarget, relativePath: string) {
     const scope = chat.serverScope;
     const recorded = scope?.serverId ?? chat.serverId ?? project.serverId;
@@ -175,13 +176,11 @@ export class ChatFiles {
         const access = sessions.chatAccess(client.endpoint,target.userId);
         const check = () => { if (!access() || !currentView()) throw new FileProblem('chat_file_access'); };
         check();
-        const response = await client.request('GET','/api/bootstrap?threads=index&limit=1&selected='+target.conversationId,
-            undefined,AbortSignal.timeout(15_000));
-        const data = await boundedJson(response) as Bootstrap;
+        const data = await client.fileContext(target.conversationId);
         check();
         const chat = data?.conversations?.find(item=>item.id === target.conversationId);
         const project = data?.projects?.find(item=>item.id === target.projectId);
-        if (!response.ok || data?.user?.id !== target.userId || !project || !chat || chat.ownerId !== target.userId || chat.projectId !== project.id)
+        if (data?.user?.id !== target.userId || !project || !chat || chat.ownerId !== target.userId || chat.projectId !== project.id)
             throw new FileProblem('chat_file_access');
         let uri: vscode.Uri | undefined, remote: WorkspaceFile | undefined, reveal = false;
         if (project.editorFolder) {

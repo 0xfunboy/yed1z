@@ -116,6 +116,9 @@ test('chat joins screenshot names to the folder and project in this answer only'
   reply.replaceChildren(renderMarkdown(document,'a/img/a.png b/img/a.png [vista](img/b.png)',undefined,links));
   reply.querySelector<HTMLButtonElement>('.chat-file-link:last-child')!.click();
   assert.deepEqual(opened.at(-1),{path:'img/b.png'});
+  reply.replaceChildren(renderMarkdown(document,'demo/src/b.ts [file](src/a.ts)',undefined,links));
+  reply.querySelector<HTMLButtonElement>('.chat-file-link:last-child')!.click();
+  assert.deepEqual(opened.at(-1),{path:'src/a.ts'});
 });
 
 test('chat disambiguates only visible matches and never relocates absolute, stale or denied reads', async () => {
@@ -155,32 +158,70 @@ test('chat disambiguates only visible matches and never relocates absolute, stal
   assert.equal(opened.at(-1),'hero.png');
 });
 
-test('chat can locate a lone screenshot in a skipped Artifacts tree without traversing protected entries', async () => {
+test('a single exact name from a partial scan opens immediately and a stale path can be replaced', async () => {
   const rootPath = '/work';
-  const dir = (path:string)=>({path,name:path.split('/').at(-1)!,kind:'directory' as const});
-  const visited:string[] = [], opened:string[] = [];
-  await visitChatDestination({path:'hero.png'},rootPath,{
-    t:it=>it,current:()=>true,
-    async open(path) {
-      opened.push(path);
-      if (path === 'hero.png') throw new ApiError('File assente',404,'PATH_NOT_FOUND');
-    },
-    async find(query) {
-      return {rootPath,truncated:true,entries:query==='artifacts'?[dir('/work/demo/Artifacts')]:[]};
-    },
-    async list(key) {
-      visited.push(key);
-      const path = rootPath+'/'+key;
-      return {rootPath,path,omitted:0,entries:key.endsWith('shots') ?
-        [{name:'hero.png',path:path+'/hero.png',kind:'file'}] :
-        [dir(path+'/shots'),{...dir(path+'/build'),restriction:'protected'}]};
-    },
-    async choose(paths,partial) {
-      assert.equal(partial,true);
-      assert.deepEqual(paths,['demo/Artifacts/shots/hero.png']);
-      return paths[0];
-    },
-  });
-  assert.deepEqual(visited,['demo/Artifacts','demo/Artifacts/shots']);
-  assert.deepEqual(opened,['hero.png','demo/Artifacts/shots/hero.png']);
+  const opened:string[] = [];
+  let previous = 'old/hero.png', scans = 0;
+  const path = 'demo/Artifacts/shots/hero.png';
+  for (let i=0;i<2;i++) {
+    await visitChatDestination({path:'hero.png'},rootPath,{
+      previous,t:it=>it,current:()=>true,
+      async open(value) {
+        opened.push(value);
+        if (value !== path) throw new ApiError('File assente',404,'PATH_NOT_FOUND');
+      },
+      remember:value=>{previous=value;},
+      async find(query) {
+        ++scans;
+        assert.equal(query,'hero.png');
+        return {rootPath,truncated:true,entries:[{name:query,path:rootPath+'/'+path,kind:'file'}]};
+      },
+      async choose(){assert.fail('Only one exact match');},
+    });
+  }
+  assert.equal(scans,1);
+  assert.deepEqual(opened,['old/hero.png','hero.png',path,path]);
+});
+
+test('web chat resolves an ambiguous name inline and opens the choice again without scanning or showing a dialog', async t => {
+  const api = new FixtureApi();
+  api.state.conversations[0]!.messages[1]!.text = 'Apri `scene.gd:2`.';
+  const base = api.request.bind(api);
+  let scans=0;
+  const reads:string[] = [];
+  const rootPath = '/opt/project';
+  api.request = async <T>(method:string,path:string,body?:unknown) => {
+    const url = new URL(path,'http://fixture');
+    if (url.pathname.endsWith('/files/find')) {
+      scans++;
+      assert.equal(url.searchParams.get('locate'),'1');
+      return {rootPath,truncated:true,entries:['A','B'].map(key=>({kind:'file',name:'scene.gd',path:rootPath+'/'+key+'/scene.gd'}))} as T;
+    }
+    if (url.pathname.endsWith('/file')) {
+      const file = url.searchParams.get('path')!;
+      reads.push(file);
+      if (file==='scene.gd') throw new ApiError('Assente',404,'PATH_NOT_FOUND');
+      return {path:rootPath+'/'+file,content:'first\nsecond',bytes:12,sha256:'f'.repeat(64)} as T;
+    }
+    if (url.pathname.endsWith('/files')) return {rootPath,path:rootPath,entries:[]} as T;
+    return base<T>(method,path,body);
+  };
+  const {root,flush,buttonText} = await setup(t,api);
+  const open = buttonText('scene.gd:2');
+  open.click();
+  await flush();
+  assert.equal(root.querySelector('dialog[open]'),null);
+  const choices = root.querySelector('.message-body .wb-file-choices')!;
+  assert.ok(choices);
+  buttonText('B/scene.gd',choices).click();
+  await flush();
+  assert.equal(root.querySelector('.wb-file-choices'),null);
+  assert.equal(root.querySelector('.wb-code mark')?.textContent,'second');
+  buttonText('Chat',root.querySelector('#wb-document-tabs')!).click();
+  await flush();
+  buttonText('scene.gd:2').click();
+  await flush();
+  assert.equal(scans,1);
+  assert.deepEqual(reads,['scene.gd','B/scene.gd','B/scene.gd']);
+  assert.equal(root.querySelector('dialog[open]'),null);
 });

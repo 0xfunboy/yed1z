@@ -128,5 +128,17 @@
   .wb-folder-tile .icon:first-child { width: 36px; height: 36px; flex-basis: 36px; }
 }
 
-.wb-file-choices { display: grid; gap: var(--room-gap); min-width: 0; }
+.wb-file-choices {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  max-height: min(45vh, 320px);
+  overflow: auto;
+  margin-block: 6px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: inherit;
+}
+.wb-file-choices > span { display: flex; justify-content: space-between; align-items: center; padding-inline-start: 6px; }
 .wb-file-choices .wb-button { text-align: start; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--line); }

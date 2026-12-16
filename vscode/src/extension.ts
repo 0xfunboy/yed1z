@@ -219,7 +219,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
             data = message.action === 'image' ? await desktopImage(root,message.relativePath)
               : await desktopPreview(root,message.relativePath,message.sha256);
             if (!current()) throw new Error('La cartella è cambiata. Aggiorna la vista.');
-          } else data = await desktopFiles(root,message.action,message.relativePath,message.cursor);
+          } else {
+            data = await desktopFiles(root,message.action,message.relativePath,message.cursor);
+            if (data && !current()) throw new Error('La cartella è cambiata. Aggiorna la vista.');
+          }
         }
         if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {

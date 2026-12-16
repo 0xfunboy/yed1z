@@ -10,7 +10,7 @@ export interface FileReference {
 }
 export interface ChatLinks {
   root: string;
-  open(file: FileReference): void;
+  open(file: FileReference, origin: HTMLButtonElement): void;
 }
 
 // A filename on its own is ambiguous (domains, versions, methods). Paths with
@@ -109,6 +109,11 @@ export function suggestedPath(ref: FileReference, paths: ReadonlySet<string>, fo
     const parent = folder.exact ? folder.path : qualified(folder.path) ?? folder.path;
     return parent+'/'+ref.path;
   }
+  // A sibling like demo/src/b.ts alone cannot override a link to src/a.ts.
+  // Only a folder named in the reply can qualify an already multi-part file.
+  if (!ref.directory && ref.path.includes('/')) {
+    if (!folder || folder.exact || !ref.path.startsWith(folder.path+'/')) return;
+  }
   return qualified(ref.path);
 }
 
@@ -120,7 +125,7 @@ export function fileLink(doc: Document, links: ChatLinks, file: FileReference): 
   button.title = (file.directory ? en ? 'Open folder · ' : 'Apri cartella · ' : en ? 'Open file · ' : 'Apri file · ') +
     file.path + (file.directory ? '/' : '') + (file.line ? ':'+file.line : '') + (file.column ? ':'+file.column : '');
   destinations.set(button,file);
-  button.addEventListener('click', () => links.open(withContext(button,file,links.root)));
+  button.addEventListener('click', () => links.open(withContext(button,file,links.root),button));
   return button;
 }
 

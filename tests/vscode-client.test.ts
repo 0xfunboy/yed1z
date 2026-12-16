@@ -28,6 +28,8 @@ test('native workbench paths accept registered server IDs and bounded folder que
     '/api/workbench/servers/configured%3Alocal-fixture/files/find?q=readme&path=%2Fwork',
     '/api/workbench/servers/configured%3Aremote/tree?path=%2Fwork&view=explorer&cursor=YWJj',
     '/api/workbench/servers/srv_one/files/find?q=readme&view=explorer',
+    '/api/workbench/servers/srv_one/files/find?q=art.png&view=explorer&locate=1',
+    '/api/projects/p1/files/find?q=art.png&view=explorer&locate=1',
     '/api/projects/p1/files?path=&view=explorer','/api/projects/p1/files/find?q=readme&view=explorer',
     '/api/workbench/servers/desktop/conversations?scope=team&device='+'a'.repeat(64),
     '/api/workbench/servers/desktop/conversations?scope=mine&archived=1&device='+'b'.repeat(64),
@@ -50,6 +52,8 @@ test('native workbench paths accept registered server IDs and bounded folder que
     '/api/workbench/servers/configured%3Ab/file?path=README.md&view=explorer',
     '/api/workbench/servers/srv_one/tree?view=unknown','/api/projects/p1/files?view=explorer&view=explorer',
     '/api/projects/p1/file?path=src&view=explorer','/api/projects/p1/files/find?q=readme&view=unknown',
+    '/api/projects/p1/files/find?q=art.png&locate=1','/api/projects/p1/files/find?q=art.png&view=explorer&locate=0',
+    '/api/projects/p1/files/find?q=art.png&view=explorer&locate=1&locate=1',
     '/api/projects/p1/files?path=src&path=etc','/api/projects/p1/file?path=%00','/api/other%3Apath',
     '/api/workbench/servers/configured%3Acuda/tree?redirect=https%3A%2F%2Fevil.invalid'])assert.throws(()=>apiPath(value));
 });
@@ -124,4 +128,24 @@ test('native large draft, message and attachment bodies use scoped transport lim
   assert.deepEqual(await boundedJson(response), attachment);
   await assert.rejects(client.request('POST', '/api/projects', attachment, AbortSignal.timeout(10_000)), /troppo grande/);
   await assert.rejects(client.request('PATCH', '/api/me/appearance', { text }, AbortSignal.timeout(10_000)), /troppo grande/);
+});
+
+test('chat file context uses bootstrap only when an older gateway lacks the route',async t=>{
+  const paths:string[]=[];
+  const server=createServer((req,res)=>{
+    paths.push(req.url!);
+    if(req.url?.startsWith('/api/bootstrap?')) return res.end(JSON.stringify({user:{id:'owner'}}));
+    res.statusCode=req.url?.includes('forbidden')?403:404;
+    res.end(JSON.stringify({code:req.url?.includes('removed')?'CHAT_NOT_FOUND':'NOT_FOUND'}));
+  });
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
+  const address=server.address();assert.ok(address&&typeof address!=='string');
+  const client=new GatewayClient('http://127.0.0.1:'+address.port,'token');
+  await assert.rejects(client.fileContext('../admin'));
+  assert.equal(await client.fileContext('removed'),undefined);
+  assert.equal(await client.fileContext('forbidden'),undefined);
+  assert.equal((await client.fileContext('legacy'))?.user.id,'owner');
+  assert.deepEqual(paths,['/api/conversations/removed/file-context','/api/conversations/forbidden/file-context',
+    '/api/conversations/legacy/file-context','/api/bootstrap?threads=index&limit=1&selected=legacy']);
 });

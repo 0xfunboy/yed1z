@@ -760,6 +760,7 @@ button.chat-file-link {
   text-decoration: underline;
   text-underline-offset: .17em;
 }
+button.chat-file-link[aria-busy] { cursor: progress; text-decoration-style: dotted; }
 button.chat-file-link:hover { text-decoration-thickness: 2px; }
 button.chat-file-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .wb-code mark { background: var(--raised); color: inherit; outline: 1px solid var(--accent); }
