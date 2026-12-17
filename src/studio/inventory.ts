@@ -1,6 +1,8 @@
 import type {Catalog} from '../catalog.ts';
 import type {ModelRoute, Provider, NodeConfig} from '../contracts.ts';
 import {currentLoad} from '../inference-load.ts';
+import {inferenceNodeIds} from '../model-identity.ts';
+import {freshMetric} from './capacity.ts';
 
 // Public logical names only. Account labels, provider URLs, hostnames, raw
 // telemetry, topology identifiers and command lines must not enter chat.
@@ -13,9 +15,8 @@ function profile(node:NodeConfig, ordinal:number) {
 }
 
 export function placement(catalog:Catalog,provider:Provider,route:ModelRoute) {
-    const ids=new Set([...(provider.inferenceHostNodeIds??[]),...provider.nodeIds,...route.nodeIds]);
-    const groups=new Set([...route.resourceGroupIds,...provider.resourceGroupIds]);
-    for (const group of catalog.config.resourceGroups) if (groups.has(group.id)) for(const id of group.nodeIds) ids.add(id);
+    // Match the picker. A scheduling lock may span additional machines.
+    const ids=new Set(inferenceNodeIds(route,provider,catalog.config.resourceGroups));
     const nodes=catalog.config.nodes.flatMap((n,i)=>ids.has(n.id)?[profile(n,i+1).name]:[]);
     return {...(nodes.length?{nodes}:{}),...(provider.inferenceDevice && {device:provider.inferenceDevice})};
 }
@@ -24,30 +25,30 @@ export function residency(catalog:Catalog,provider:Provider,route:ModelRoute) {
     const probe=catalog.config.providers.find(p=>p.id===provider.id)?.loadProbe;
     if (!probe) return;
     const load=currentLoad(catalog.loadObservations.get(provider.id),probe);
-    if(!load?.residentModel || !['available','busy'].includes(load.status)) return;
+    if(!load?.residentModel || load.uncertainRequests || !['available','busy'].includes(load.status)) return;
     return load.residentModel===route.model;
 }
 
 export function hardware(catalog:Catalog,visible:Set<string>) {
+    const now=Date.now();
     return catalog.config.nodes.flatMap((node,i)=>{
         const info=profile(node,i+1);
         if (!visible.has(info.name)) return [];
         const t=catalog.telemetry.get(node.id);
-        const recent=(date?:string)=>!!date && Math.abs(Date.now()-Date.parse(date))<30000;
-        const fresh=t?.quality==='measured' && t.status==='online' && recent(t.observedAt);
+        const age=now-Date.parse(t?.observedAt??'');
+        const fresh=t?.quality==='measured' && t.status==='online' && age>=-1000 && age<=30000;
         const gib=(value?:number)=>value && Number.isFinite(value) && value>0?Math.round(value/2**30*10)/10:undefined;
-        const free=(total?:number,used?:number)=>total && used!==undefined && used>=0 && used<=total?Math.round((total-used)/2**30*10)/10:undefined;
+        const free=(total?:number,used?:number)=>total && Number.isFinite(total) && total>0 && used!==undefined && used>=0 && used<=total?Math.round((total-used)/2**30*10)/10:undefined;
         const dedicated=node.kind==='cuda';
         const cards=t?.details?.gpus;
-        const gpuName=Array.isArray(cards) && typeof cards[0]?.name==='string'
+        const gpuName=fresh && Array.isArray(cards) && typeof cards[0]?.name==='string'
             ? cards[0].name.match(/\b(?:RTX [0-9]{4}(?: Ti)?|Radeon [0-9]{4}S)\b/i)?.[0] : undefined;
-        const ram=fresh && recent(t.metricObservedAt?.ramTotalBytes??t.observedAt) && recent(t.metricObservedAt?.ramUsedBytes??t.observedAt);
-        const gpu=fresh && dedicated && recent(t.metricObservedAt?.gpuMemoryTotalBytes??t.observedAt) && recent(t.metricObservedAt?.gpuMemoryUsedBytes??t.observedAt);
-        const disk=fresh && recent(t.metricObservedAt?.diskTotalBytes??t.observedAt) && recent(t.metricObservedAt?.diskUsedBytes??t.observedAt);
-        return [{...info,...(gpuName&&{gpu:gpuName}),status:fresh?'online':t?.status==='online'?'stale':t?.status??'unknown',
-            ...(t?.quality==='measured' && {ramGiB:gib(t.ramTotalBytes),...(dedicated&&{vramGiB:gib(t.gpuMemoryTotalBytes)})}),
-            ...(ram&&{freeRamGiB:free(t.ramTotalBytes,t.ramUsedBytes)}),
-            ...(gpu&&{freeVramGiB:free(t.gpuMemoryTotalBytes,t.gpuMemoryUsedBytes)}),
+        const ram=fresh && freshMetric(t,'ramTotalBytes',now);
+        const gpu=fresh && dedicated && freshMetric(t,'gpuMemoryTotalBytes',now);
+        const disk=fresh && freshMetric(t,'diskTotalBytes',now) && freshMetric(t,'diskUsedBytes',now);
+        return [{...info,...(gpuName&&{gpu:gpuName,profileGpu:undefined}),status:fresh?'online':t?.status==='online'?'stale':t?.status??'unknown',
+            ...(ram&&{ramGiB:gib(t.ramTotalBytes),...(freshMetric(t,'ramUsedBytes',now)&&{freeRamGiB:free(t.ramTotalBytes,t.ramUsedBytes)})}),
+            ...(gpu&&{vramGiB:gib(t.gpuMemoryTotalBytes),...(freshMetric(t,'gpuMemoryUsedBytes',now)&&{freeVramGiB:free(t.gpuMemoryTotalBytes,t.gpuMemoryUsedBytes)})}),
             ...(disk&&{freeDiskGiB:free(t.diskTotalBytes,t.diskUsedBytes)})}];
     });
 }

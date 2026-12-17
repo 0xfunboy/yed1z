@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Account, Approval, Conversation, Evidence, MediaModel, ModelRoute, Project, Run } from '../src/contracts.ts';
+import type { Account, Approval, Conversation, Evidence, MediaModel, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
 import type { WorkerPayload } from '../src/media/worker.ts';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
@@ -13,6 +13,8 @@ import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts
 import { hash, id, now } from '../src/util.ts';
 import { classifyRequest } from '../src/shared/intent.ts';
 import { codexWorkspaceReply, prepareWorkspaceText } from '../src/orchestration/text-workspace-tools.ts';
+import { chatModelDirectory, chatModelPrompt, modelListTool } from '../src/orchestration/chat-models.ts';
+import { hardware } from '../src/studio/inventory.ts';
 import { mediaTools } from '../src/orchestration/chat-media.ts';
 
 const image: MediaModel = {
@@ -255,6 +257,59 @@ test('large catalogs have bounded model context and a fresh authorized page for 
     assert.match(page,/available-later/);
     assert.doesNotMatch(page,/route-catalog-/);
     assert.equal(f.jobs.length,0);
+});
+
+test('Windows workspace and Linux inference retain the actual installation and generator names under catalog pressure',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const provider=f.app.store.require<Provider>('provider',f.route.providerId);
+    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['aireward'],inferenceDevice:'gpu',
+        resourceGroupIds:['strix01-memory','strix02-memory']});
+    const second=f.app.store.put<ModelRoute>('model',{...f.route,id:'private-second',nodeIds:['strix02']});
+    f.app.store.put<ModelRoute>('model',{...f.route,id:'private-extra',model:'new-local-model'});
+    for(let i=0;i<11;i++) f.models.push({...image,id:'image-'+i,name:'Artist '+i,node:'EVO02',description:'Original artwork '.repeat(9)});
+    const directory=chatModelDirectory(f.app.catalog,f.owner.user,false);
+    assert.deepEqual(directory.activePlacement(f.route),{nodes:['Server-Prod-GPU'],device:'gpu'});
+    assert.deepEqual(directory.activePlacement(second),{nodes:['02-EVO-X3'],device:'gpu'});
+    assert.equal(directory.needsPaging(3000),true);
+    const catalog=chatModelPrompt(directory,second,[modelListTool],3000);
+    assert.match(catalog,/Windows/);
+    assert.match(catalog,/Linux/);
+    assert.doesNotMatch(catalog,/private-second|private-extra|01-EVO-X3|127\.0\.0/);
+    const line=catalog.split('\n').find(line=>line.startsWith('{"models":'))!;
+    assert.ok(Buffer.byteLength(line)<=3000);
+    const data=JSON.parse(line);
+    assert.deepEqual(data.activeInference,{nodes:['02-EVO-X3'],device:'gpu'});
+    assert.equal(data.inferenceIndex.length,2);
+    assert.match(JSON.stringify(data.inferenceIndex),/new-local-model/);
+    assert.deepEqual(data.models.map((m:{modelId:string})=>m.modelId),directory.media.map(m=>m.modelId));
+    assert.deepEqual(directory.page(data.nextOffset).models,directory.inference);
+    assert.deepEqual(data.tools,['list_models']);
+    assert.ok(data.mcp.some((m:{name:string;offered:boolean})=>m.name==='studio_manifest' && !m.offered));
+    const narrow=chatModelPrompt(directory,second,[modelListTool],1500);
+    const partial=JSON.parse(narrow.split('\n').find(line=>line.startsWith('{"models":'))!);
+    assert.ok(partial.nextOffset>0 && partial.nextOffset<directory.media.length);
+    assert.match(JSON.stringify(partial.inferenceIndex),/new-local-model/);
+    assert.deepEqual(directory.page(partial.nextOffset).models[0],directory.media[partial.nextOffset]);
+});
+
+test('inventory discards stale metric values and future GPU observations without losing configured profiles',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const gib=2**30, sample={nodeId:'aireward',status:'online' as const,quality:'measured' as const,observedAt:now(),
+        ramTotalBytes:64*gib,ramUsedBytes:gib,metricObservedAt:{ramUsedBytes:new Date(Date.now()-60000).toISOString()},
+        gpuMemoryTotalBytes:16*gib,gpuMemoryUsedBytes:5*gib,details:{gpus:[{name:'Private RTX 4090 label'}]}};
+    const gpu=()=>hardware(f.app.catalog,new Set(['Server-Prod-GPU']))[0];
+    f.app.catalog.telemetry.set('aireward',sample);
+    assert.equal(gpu().ramGiB,64);
+    assert.equal(gpu().freeRamGiB,undefined);
+    assert.equal(gpu().freeVramGiB,11);
+    assert.equal(gpu().gpu,'RTX 4090');
+    assert.equal(gpu().profileGpu,undefined);
+    f.app.catalog.telemetry.set('aireward',{...sample,observedAt:new Date(Date.now()+20000).toISOString()});
+    assert.equal(gpu().status,'stale');
+    assert.equal(gpu().profileGpu,'RTX 3090');
+    assert.equal(gpu().gpu,undefined);
+    assert.equal(gpu().ramGiB,undefined);
+    assert.equal(gpu().freeVramGiB,undefined);
 });
 
 test('a follow-up reuses the actual same-chat image via inputJobId and never forwards its data to text inference',async t=>{
