@@ -1472,7 +1472,8 @@ try {
         assert.equal(await page.locator('#send').isEnabled(), true);
         await input.fill('/');
         await options.waitFor({state:'visible'});
-        assert.equal(await options.getByRole('option').count(), 5);
+        assert.equal(await options.getByRole('option').count(), 6);
+        assert.equal(await options.locator('#composer-commands-studio').count(), 1);
         await input.press('ArrowDown');
         assert.equal(await input.getAttribute('aria-activedescendant'), 'composer-commands-context');
         const box = await options.boundingBox();
@@ -1494,7 +1495,7 @@ try {
         await page.keyboard.press('Escape');
         assert.equal(await input.inputValue(), '');
         assert.equal(modelCalls, callsBefore);
-        return {keyboard:true, options:5, status:true, editableRecall:true, writtenSearchReady:true, modelCalls:modelCalls-callsBefore};
+        return {keyboard:true, options:6, studio:true, status:true, editableRecall:true, writtenSearchReady:true, modelCalls:modelCalls-callsBefore};
     });
     await check('composer-grows-to-three-times-then-scrolls-within-the-field', async () => {
         const chat = application!.store.put<Conversation>('conversation', {...conversation, id:'qa-composer-growth', messages:[]});
