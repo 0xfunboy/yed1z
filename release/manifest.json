@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T10:06:22+00:00",
-  "revision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
-  "qualificationRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
-  "sourceRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
-  "sourceTree": "726cb0747d31341f71b8e86181b5f8150d15336e",
+  "generatedAt": "2026-12-17T10:18:28.677Z",
+  "revision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+  "qualificationRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+  "sourceRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+  "sourceTree": "a32861936c7f23a5b7669ac868310ed6092aca98",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+  "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "00bf230c86059509f22da894f78c3dfb37f58dc48fad703b2e6c61f1c974a585",
-  "vsixBytes": 1967268,
+  "vsixSha256": "23fd7b5acc65cd5d4d5ca378e733f0a1119a6240868e8cac2988b88b88851739",
+  "vsixBytes": 1967937,
   "validation": {
     "tests": {
-      "tests": 2008,
-      "pass": 2008,
+      "tests": 2014,
+      "pass": 2014,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,42 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
+    "detail": "release/evidence/yed1z-client-audit-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+    "head": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
+    "release/evidence/yed1z-client-audit-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-windows-linux-2026-12-17",
-  "operationalIncrement": "Client Windows e modelli locali su Linux",
+  "evidenceDirectory": "release/evidence/yed1z-client-audit-2026-12-17",
+  "operationalIncrement": "Audit di continuità fra chat, modelli e workspace",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json",
+  "verification": "release/evidence/yed1z-client-audit-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
-    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
-    "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
-    "evidence": "release/evidence/yed1z-studio-2026-12-17/validation.json"
+    "sourceRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+    "vsixSha256": "00bf230c86059509f22da894f78c3dfb37f58dc48fad703b2e6c61f1c974a585",
+    "evidence": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
     "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
     "Il ripristino è verificato su SQLite temporaneo. Le prove del catalogo su browser e VS Code usano dati simulati e non attestano una sessione reale dal PC Windows con tutti i modelli Linux.",
-    "Le simulazioni HTTP isolano il coordinatore e il bridge editor. Non attestano qualità o tempi di generazione dei modelli reali, né disponibilità simultanea. I pesi in uso, le configurazioni e gli account sono rimasti invariati.",
-    "I prototipi scaricabili sono sorgenti. Non è stato eseguito un export di gioco per Windows. Le prove esterne su kit, hardware e licenze della roadmap restano distinte dal rilascio del client."
+    "La simulazione HTTP verifica l’orchestrazione. Non misura la velocità o la qualità dei modelli in produzione. Nessuna rotazione dei pesi del cluster, nessun accesso cloud a consumo e nessun nuovo test di generazione multimediale sul cluster.",
+    "Le prove Windows specifiche del sistema operativo avvengono sul runner CI. La cartella usata dal test combinato con il coordinatore Linux è temporanea e le risposte dei modelli sono simulate."
   ],
   "priorArchive": {
     "historical": true,
@@ -122,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+    "sourceCommit": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
     "status": "qualified",
-    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
-    "commit": "52534be2628115e7526821abce1e33bc19cb76af"
+    "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493"
   },
   "ci": {
-    "status": "success",
-    "commit": "52534be2628115e7526821abce1e33bc19cb76af",
-    "observedAt": "2026-12-17T10:06:22+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50026669961"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "windows-linux",
+  "qualificationScope": "client-audit",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

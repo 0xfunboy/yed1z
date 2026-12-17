@@ -3121,18 +3121,18 @@
   function suggestedPath(ref, paths2, folder) {
     if (ref.exact) return;
     const qualified = (relative) => {
-      const candidates = /* @__PURE__ */ new Set();
+      const candidates2 = /* @__PURE__ */ new Set();
       const first = relative.split("/")[0];
       for (const known of paths2) {
-        if (known.endsWith("/" + relative)) candidates.add(known);
+        if (known.endsWith("/" + relative)) candidates2.add(known);
         if (!relative.includes("/")) continue;
         const parts = known.split("/");
         for (let i = 1; i < parts.length - 1; i++) {
-          if (parts[i] === first) candidates.add(parts.slice(0, i).join("/") + "/" + relative);
-          if (candidates.size > 1) return;
+          if (parts[i] === first) candidates2.add(parts.slice(0, i).join("/") + "/" + relative);
+          if (candidates2.size > 1) return;
         }
       }
-      return candidates.size === 1 ? [...candidates][0] : void 0;
+      return candidates2.size === 1 ? [...candidates2][0] : void 0;
     };
     if (folder && !ref.directory && !ref.path.includes("/")) {
       const parent = folder.exact ? folder.path : qualified(folder.path) ?? folder.path;
@@ -3153,18 +3153,25 @@
     button.addEventListener("click", () => links.open(withContext(button, file, links.root), button));
     return button;
   }
+  var pathStart = /(?:file:\/\/\/(?:[a-z]:\/)?|\/?[a-z]:[\\/]|[\\/]|[\p{L}\p{N}_.+-]+[\\/])(?!\s)/iu;
+  var pathEnd = /\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
+  var wholePath = new RegExp(pathStart.source + /[^\r\n<>"«»“”‘’,;!?|:]{0,4096}?/.source + pathEnd.source, "iu");
+  var quotedPath = /"([^"\r\n]{1,4096})"|(?<![\p{L}\p{N}])'([^'\r\n]{1,4096})'|«([^»\r\n]{1,4096})»|“([^”\r\n]{1,4096})”|‘([^’\r\n]{1,4096})’/u;
+  var word = /[^\s<>"'«»“”‘’()[\]{},;]+/u;
+  var candidates = new RegExp([quotedPath, wholePath, word].map((r) => r.source).join("|"), "giu");
   function appendFileText(parent, text, links) {
     let start = 0;
-    for (const match of text.matchAll(/[^\s<>"'«»“”‘’()[\]{},;]+/gu)) {
-      if (match[0].length > 4096) continue;
-      const raw = match[0].replace(/[.!?:]+$/u, "");
-      if (!raw.includes(".") && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
-      const file = fileReference(raw, links.root);
+    for (const match of text.matchAll(candidates)) {
+      const quoted = match.slice(1).find(Boolean);
+      const raw = quoted ?? match[0].replace(/[.!?:]+$/u, "");
+      if (raw.length > 4096 || !raw.includes(".") && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
+      const file = fileReference(raw, links.root, quoted ? "code" : "text");
       if (!file) continue;
       const link = fileLink(parent.ownerDocument, links, file);
       link.textContent = raw;
-      parent.append(text.slice(start, match.index), link);
-      start = match.index + raw.length;
+      const at2 = match.index + (quoted ? 1 : 0);
+      parent.append(text.slice(start, at2), link);
+      start = at2 + raw.length;
     }
     parent.append(text.slice(start));
   }
@@ -5236,7 +5243,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return anchor;
   }
   function appendTokens(document2, parent, tokens, mode) {
-    for (const token of tokens) {
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
       switch (token.type) {
         case "space":
         case "def":
@@ -5336,8 +5344,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         case "text":
         case "escape":
           if (token.type === "text" && token.tokens) appendTokens(document2, parent, token.tokens, mode);
-          else if (token.type === "text" && !mode.web && mode.links) appendFileText(parent, token.text, mode.links);
-          else parent.append(token.text);
+          else if (!mode.web && mode.links && (token.type === "text" || token.raw === "\\\\")) {
+            let text = token.type === "escape" ? token.raw : token.text;
+            if (token.type === "escape" || /[a-z]:\\/i.test(text)) {
+              while (i + 1 < tokens.length) {
+                const next = tokens[i + 1];
+                if (next.type === "text" && !next.tokens) text += next.text;
+                else if (next.type === "escape" && /^\\[._\\-]/u.test(next.raw)) text += next.raw;
+                else break;
+                i++;
+              }
+            }
+            appendFileText(parent, text, mode.links);
+          } else parent.append(token.text);
           break;
         default:
           parent.append(token.raw);
@@ -6570,10 +6589,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function namesLocalScope(text) {
     return localScope.test(text) || privateScope.test(text);
   }
-  function oneTypo(word, expected) {
+  function oneTypo(word2, expected) {
     let first = 0;
-    while (first < expected.length && word[first] === expected[first]) first++;
-    const tail = word.slice(first), correct = expected.slice(first);
+    while (first < expected.length && word2[first] === expected[first]) first++;
+    const tail = word2.slice(first), correct = expected.slice(first);
     if (tail.length + 1 === correct.length) return tail === correct.slice(1);
     if (tail.length === correct.length + 1) return tail.slice(1) === correct;
     return tail.slice(1) === correct.slice(1) || tail.length >= 2 && tail[0] === correct[1] && tail[1] === correct[0] && tail.slice(2) === correct.slice(2);
@@ -6605,12 +6624,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const url = publicWebUrl(source.url);
           return url && (/\b(?:docs?|documentation|documentazione|reference|manual)\b/iu.test(source.title) || /^(?:docs?|developer[s]?)\./iu.test(url.hostname) || /\/(?:docs?|documentation|reference|manual)(?:\/|\.|$)/iu.test(url.pathname));
         })) return;
-        const identifiers = subjectWords(topic ?? prior).filter((word) => word.length > 2 && !referenceWords.has(word));
+        const identifiers = subjectWords(topic ?? prior).filter((word2) => word2.length > 2 && !referenceWords.has(word2));
         if (!intervening.every((text) => continuesDocumentation(text, identifiers))) return;
       }
       if (words.length) {
         const vocabulary = new Set(subjectWords([prior, ...research.sources.map((source) => source.title)].join(" ")));
-        if (!words.every((word) => vocabulary.has(word))) return;
+        if (!words.every((word2) => vocabulary.has(word2))) return;
       }
       return prior;
     }
@@ -6622,7 +6641,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (browse && !request.slice(browse[0].length).split(browsePurpose, 1)[0].trim()) return true;
     if (/^(?:ok|continua|prosegui|approfondisci|puoi approfondire|più dettagli|continue|go on|tell me more)$/iu.test(request)) return true;
     const words = subjectWords(request);
-    return identifiers.some((word) => words.includes(word));
+    return identifiers.some((word2) => words.includes(word2));
   }
   function browseDocumentation(request, action, history) {
     if (namesLocalScope(request)) return;
@@ -6651,7 +6670,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const explanation = request.slice(0, basis.index);
     const subject2 = explanation.replace(documentationExplanation, "").trim();
     if (subject2 === explanation || !subject2) return;
-    const words = subjectWords(subject2).filter((word) => !referenceWords.has(word));
+    const words = subjectWords(subject2).filter((word2) => !referenceWords.has(word2));
     const prior = previousPublicQuery(words, history);
     return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
   }
@@ -6748,9 +6767,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const asksForDocs = docs !== body && !!documentationTopic(docs) && !namesLocalScope(docs);
     let lookup = direct !== body ? direct : question !== body ? question : asksForDocs ? docs : body.replace(lookupPrefix, "");
     if (lookup === body) {
-      const [word] = body.split(" ", 1);
-      const tail = body.slice(word.length + 1);
-      if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word.toLowerCase(), verb))) lookup = tail;
+      const [word2] = body.split(" ", 1);
+      const tail = body.slice(word2.length + 1);
+      if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word2.toLowerCase(), verb))) lookup = tail;
     }
     const isLookup = lookup !== body || body !== userText;
     const subject2 = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
@@ -9555,7 +9574,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
   function fit(text, count2, length) {
     let words = singleLine(text).split(" ");
-    if (words.length > count2) words = words.filter((word) => !article.test(word));
+    if (words.length > count2) words = words.filter((word2) => !article.test(word2));
     if (words.length > count2 && /^[A-Z]{2,}$/u.test(words[count2 - 1]) && /^[A-Z]/u.test(words[count2]) && connector.test(words[count2 - 2])) {
       words.splice(count2 - 2, 1);
     }
@@ -9942,7 +9961,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
     return { say, el, button };
   }
-  function peoplePicker(doc, english, candidates, changed) {
+  function peoplePicker(doc, english, candidates2, changed) {
     const { el, say, button } = peopleControls(doc, english), selected = /* @__PURE__ */ new Set();
     const root = el("fieldset", "choice-panel project-people-picker"), list = el("div", "project-people-list");
     const legend = el("legend", "", say("Developer disponibili", "Available developers"));
@@ -9954,12 +9973,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const count2 = el("output");
     count2.setAttribute("aria-label", say("Selezionati", "Selected"));
     const update = () => {
-      count2.textContent = selected.size + " / " + candidates.length;
+      count2.textContent = selected.size + " / " + candidates2.length;
       changed([...selected]);
     };
     const draw2 = () => {
       list.replaceChildren();
-      for (const person of candidates.filter((person2) => person2.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))) {
+      for (const person of candidates2.filter((person2) => person2.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))) {
         const line = el("label", "check-row project-person-option"), check = el("input");
         check.type = "checkbox";
         check.checked = selected.has(person.id);
@@ -9971,10 +9990,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         line.append(check, el("span", "", person.name));
         list.append(line);
       }
-      if (!list.childElementCount) list.append(el("p", "fine-print", candidates.length ? say("Nessun risultato.", "No results.") : say("Tutti i developer disponibili fanno gi\xE0 parte del progetto.", "All available developers are already on the project.")));
+      if (!list.childElementCount) list.append(el("p", "fine-print", candidates2.length ? say("Nessun risultato.", "No results.") : say("Tutti i developer disponibili fanno gi\xE0 parte del progetto.", "All available developers are already on the project.")));
     };
     const all = button(say("Seleziona tutti", "Select all"), () => {
-      for (const person of candidates) selected.add(person.id);
+      for (const person of candidates2) selected.add(person.id);
       draw2();
       update();
     });
@@ -9985,7 +10004,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     });
     const actions = el("div", "project-people-actions");
     actions.append(all, clear);
-    if (candidates.length) {
+    if (candidates2.length) {
       legend.append(count2);
       root.append(search, actions);
     }
@@ -10005,10 +10024,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       loading = true;
       body.textContent = say("Caricamento\u2026", "Loading\u2026");
       try {
-        const { candidates } = await api.request("GET", "/api/projects/developer-candidates");
+        const { candidates: candidates2 } = await api.request("GET", "/api/projects/developer-candidates");
         if (!root.isConnected) return;
         loaded = true;
-        body.replaceChildren(peoplePicker(doc, english, candidates, (values) => {
+        body.replaceChildren(peoplePicker(doc, english, candidates2, (values) => {
           ids = values;
         }));
       } catch {
@@ -15468,16 +15487,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         observations.push({ ...change, operation, evidenceId: operation.evidenceId ?? exact?.id, task: tasks.get(operation.taskId) });
       }
     }
-    const candidates = /* @__PURE__ */ new Map();
+    const candidates2 = /* @__PURE__ */ new Map();
     for (const workspace of [run.worktree, ...run.tasks.map((task) => task.worktree)]) {
-      if (workspace?.reviewArtifactId) candidates.set(workspace.reviewArtifactId, workspace.candidateCommit?.slice(0, 12) ?? "");
+      if (workspace?.reviewArtifactId) candidates2.set(workspace.reviewArtifactId, workspace.candidateCommit?.slice(0, 12) ?? "");
       for (const path of workspace?.changedFiles ?? []) {
         if (paths2.has(path)) continue;
         paths2.add(path);
         observations.push({ path, kind: "candidate" });
       }
     }
-    if (!observations.length && !candidates.size) return;
+    if (!observations.length && !candidates2.size) return;
     const panel = ui.el("details", "turn-files");
     panel.dataset.traceKey = "files";
     pauseOnClose(panel);
@@ -15525,7 +15544,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     for (const change of observations) panel.append(file(change));
     if (truncated) panel.append(ui.el("small", "fine-print", en ? "Partial list from the execution receipt." : "Elenco parziale dalla ricevuta di esecuzione."));
-    for (const [id, commit] of candidates) panel.append(ui.button(
+    for (const [id, commit] of candidates2) panel.append(ui.button(
       [en ? "Open candidate diff" : "Apri diff del candidato", commit].filter(Boolean).join(" \xB7 "),
       () => access.openArtifact(id, true),
       { className: "button small subtle", icon: "code" }
@@ -16697,12 +16716,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         add(details, "summary", title + " \xB7 " + count2);
         return details;
       }
-      for (const local of [true, false]) {
-        const entries = data.inference.filter((r) => r.source === "local" === local);
+      const hardware = new Map(data.nodes.map((n) => [n.name, [n.backend, n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" ")]));
+      const searchIndex = /* @__PURE__ */ new Map();
+      for (const origin of ["local", "cloud", "endpoint"]) {
+        const entries = data.inference.filter((r) => (r.origin ?? (r.source === "local" ? "local" : "cloud")) === origin);
         if (!entries.length) continue;
-        const section = group(local ? t("Modelli locali", "Local models") : "Cloud", entries.length, local);
+        const section = group(origin === "local" ? t("Modelli locali", "Local models") : origin === "cloud" ? "Cloud" : "Endpoint", entries.length, origin === "local");
         for (const row of entries) {
           const item = add(section, "div", "", "studio-model");
+          searchIndex.set(item, (row.nodes ?? []).map((name) => hardware.get(name)).join(" "));
           add(item, "strong", row.name);
           add(item, "small", [
             row.nodes?.join(" + ") || labels2[row.source] || row.source,
@@ -16719,6 +16741,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const row of data.media) {
           const item = add(section, "div", "", "studio-model");
           item.dataset.modelId = row.modelId;
+          if (row.node) searchIndex.set(item, hardware.get(row.node) ?? "");
           add(item, "strong", row.name || row.modelId);
           add(item, "small", [
             row.node,
@@ -16737,7 +16760,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const [section, title] of groups2) {
           let count2 = 0;
           for (const item of section.querySelectorAll(".studio-model")) {
-            const text = [title, item.dataset.modelId, item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
+            const text = [title, item.dataset.modelId, searchIndex.get(item), item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
             item.hidden = !terms.every((term) => text.includes(term));
             if (!item.hidden) count2++;
           }
@@ -16754,10 +16777,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         search();
       };
       if (query || !groups2.size) search();
-      add(content2, "small", ["MCP", ...data.mcp].join(" \xB7 "));
+      if (data.mcp.length) add(content2, "small", [t("MCP in sola lettura", "Read-only MCP"), ...data.mcp].join(" \xB7 "));
       add(content2, "p", t(
-        "Le disponibilit\xE0 possono cambiare. Usa /status per le code e le quote.",
-        "Availability can change. Use /status for queues and quotas."
+        "Chiedi \xABQuali strumenti hai?\xBB in chat per vedere quelli attivi. Usa /status per le code e le quote.",
+        "Ask \u201CWhat tools can you use?\u201D in chat to see active tools. Use /status for queues and quotas."
       ), "studio-note");
     };
     async function load() {
@@ -16918,10 +16941,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const buffer = new Uint8Array(bytes);
     for (let i = 0; i < bytes; i++) buffer[i] = raw.charCodeAt(i);
     const view = new DataView(buffer.buffer);
-    const word = (at2) => view.getUint32(at2, true);
-    valid(word(0) === 1179937895 && word(4) === 2 && word(8) === bytes && word(16) === 1313821514);
-    const length = word(12), bin = 28 + length;
-    valid(length <= 512 * 1024 && bin % 4 === 0 && bin <= bytes && word(bin - 4) === 5130562 && bin + word(bin - 8) === bytes);
+    const word2 = (at2) => view.getUint32(at2, true);
+    valid(word2(0) === 1179937895 && word2(4) === 2 && word2(8) === bytes && word2(16) === 1313821514);
+    const length = word2(12), bin = 28 + length;
+    valid(length <= 512 * 1024 && bin % 4 === 0 && bin <= bytes && word2(bin - 4) === 5130562 && bin + word2(bin - 8) === bytes);
     const gltf = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(20, 20 + length)));
     const mesh = gltf.meshes?.[0]?.primitives?.[0];
     const data = gltf.buffers?.[0];
@@ -16963,7 +16986,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         continue;
       }
       const at2 = ids.start + i * ids.stride;
-      const n = ids.size === 4 ? word(at2) : ids.size === 2 ? view.getUint16(at2, true) : view.getUint8(at2);
+      const n = ids.size === 4 ? word2(at2) : ids.size === 2 ? view.getUint16(at2, true) : view.getUint8(at2);
       valid(n < pos.count);
       indices[i] = n;
     }
@@ -17218,7 +17241,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         mediaTitle(english),
         ...model.types.flatMap((type) => types[type])
       ].join(" ").toLocaleLowerCase();
-      return words.every((word) => terms.includes(word));
+      return words.every((word2) => terms.includes(word2));
     });
   }
   function mediaDetails(model, english, indicateBusy = true) {
@@ -24873,9 +24896,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             onOpenServers: server ? () => this.setView("servers") : void 0,
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
-          const candidates = project2 && candidatesEnabled ? releaseCandidatesPanel(this.document, this.api, project2, this.english, false) : void 0;
-          if (candidates) element.append(candidates);
-          const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates?.ready]);
+          const candidates2 = project2 && candidatesEnabled ? releaseCandidatesPanel(this.document, this.api, project2, this.english, false) : void 0;
+          if (candidates2) element.append(candidates2);
+          const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates2?.ready]);
           this.workspacePanel = { key, home: { scope, directory }, element, desktopGit, ready };
           if (server && directory) this.workbench.syncRepositorySelection(directory);
         }
@@ -24931,9 +24954,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             onOpenServers: () => this.setView("servers"),
             onBrowseRepositories: () => this.workbench.openRepositories()
           });
-          const candidates = !chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates ? releaseCandidatesPanel(this.document, this.api, project2, this.english, this.operator && this.canConfigureTeam()) : void 0;
-          if (candidates) element.append(candidates);
-          const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates?.ready]);
+          const candidates2 = !chatOptions?.scoped && this.data.workbenchFeatures.releaseCandidates ? releaseCandidatesPanel(this.document, this.api, project2, this.english, this.operator && this.canConfigureTeam()) : void 0;
+          if (candidates2) element.append(candidates2);
+          const ready = Promise.allSettled([element.ready, desktopGit?.ready, candidates2?.ready]);
           this.workspacePanel = { key, element, desktopGit, ready };
         }
         if (page && page.firstChild !== this.workspacePanel.element) page.replaceChildren(this.workspacePanel.element);
@@ -26379,8 +26402,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const personal = new Set(this.data.providers.filter((provider) => provider.kind === kinds[entry.provider] && this.data.accounts.some((account) => account.providerId === provider.id)).map((provider) => provider.id));
         const known = new Set(this.data.models.filter((model) => personal.has(model.providerId) && !model.archived).map((model) => model.label));
         const label2 = names[entry.provider];
-        const models = entry.models.filter((model) => !known.has(model) && words.every((word) => (label2 + " " + model).toLocaleLowerCase().includes(word)));
-        if (!models.length && (personal.size || words.length && !words.every((word) => label2.toLocaleLowerCase().includes(word)))) return [];
+        const models = entry.models.filter((model) => !known.has(model) && words.every((word2) => (label2 + " " + model).toLocaleLowerCase().includes(word2)));
+        if (!models.length && (personal.size || words.length && !words.every((word2) => label2.toLocaleLowerCase().includes(word2)))) return [];
         return [{ id: "team-cloud:" + entry.provider, label: label2, models, provider: entry.provider }];
       });
     }
@@ -26456,7 +26479,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           origin === "local" ? this.t("Locale") : "",
           ...model.capabilities
         ].join(" ").toLocaleLowerCase();
-        return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word) => text.includes(word));
+        return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word2) => text.includes(word2));
       });
       const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
@@ -27151,8 +27174,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!account.accessIssue) return;
       const issue = account.accessIssue, epoch = this.identityEpoch;
       const { dialog, body } = this.modal(this.english ? "Verify restored provider access" : "Verifica accesso al provider ripristinato", this.english ? "After resolving the restriction with the provider, run one recorded chat test using this account. It can consume quota. An unsuccessful test keeps the restriction active." : "Dopo aver risolto la restrizione con il provider, esegui una sola prova chat registrata su questo account. Pu\xF2 consumare quota. Un esito negativo mantiene la restrizione attiva.");
-      const candidates = models.filter((model) => model.enabled && !model.archived && model.discoveryStatus !== "missing" && !model.resourceGroupIds.length && !model.nodeIds.length);
-      const form = this.el("form"), route = this.select(candidates.map((model) => ({ value: model.id, label: model.label })), candidates[0]?.id);
+      const candidates2 = models.filter((model) => model.enabled && !model.archived && model.discoveryStatus !== "missing" && !model.resourceGroupIds.length && !model.nodeIds.length);
+      const form = this.el("form"), route = this.select(candidates2.map((model) => ({ value: model.id, label: model.label })), candidates2[0]?.id);
       route.required = true;
       const note = this.el("textarea");
       note.rows = 4;
@@ -28119,8 +28142,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const roleInputs = {};
       const roles = this.el("div", "form-grid");
       for (const [role, label2] of [["coder", this.t("Sviluppatore (scrittura codice)")], ["reviewer", this.t("Revisore (ispezione verifiche)")], ["researcher", this.t("Ricercatore (analisi & doc)")], ["embedding", this.t("Embedding memoria")]]) {
-        const candidates = this.data.models.filter((item) => role === "embedding" ? item.enabled && item.capabilities.includes("embedding") : this.usableRoute(item, role === "coder", false));
-        const choices = this.groupedOptions(candidates, project2?.routes[role]);
+        const candidates2 = this.data.models.filter((item) => role === "embedding" ? item.enabled && item.capabilities.includes("embedding") : this.usableRoute(item, role === "coder", false));
+        const choices = this.groupedOptions(candidates2, project2?.routes[role]);
         const input = this.select([{ value: "", label: role === "embedding" ? this.t("Solo ricerca lessicale") : this.t("Come l\u2019orchestratore") }, ...choices], project2?.routes[role] ?? "");
         roleInputs[role] = input;
         roles.append(this.field(label2, input));
@@ -28702,7 +28725,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (accountId) {
           const account = this.account(accountId), provider = this.provider(account?.providerId);
           const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
-          const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word) => [
+          const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word2) => [
             item.label,
             item.model.model,
             ...item.tags,
@@ -28711,7 +28734,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             directory.sectionFor(item.model).detail,
             directory.connectionDetail(item.model),
             inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
-          ].join(" ").toLocaleLowerCase().includes(word))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
+          ].join(" ").toLocaleLowerCase().includes(word2))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
           const selectable = (model) => !accountModelReason(model) && (this.usableRoute(model, taskWrites, !task) || !task && this.quotaLimitedChat(model));
           const present = catalogue2.filter((item) => item.model.discoveryStatus === "present");
           const historical = catalogue2.filter((item) => item.model.discoveryStatus === "missing");
@@ -28794,7 +28817,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
           const section = directory.sectionFor(choice.model);
           const keywords = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
-          return (!originFilter || choice.origins.has(originFilter)) && words.every((word) => keywords.includes(word));
+          return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords.includes(word2));
         });
         const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
         const generators = !task && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];
@@ -28802,7 +28825,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
-        if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word) => "modello automatico automatic model auto".includes(word))) {
+        if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
           option.type = "button";
           option.dataset.modelKey = "team-auto";
@@ -29092,7 +29115,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     matchesClaudeHandoff(words) {
       const text = ["Claude Code", ...claudeSubscriptionModels.map((model) => model.label)].join(" ").toLowerCase();
-      return words.every((word) => text.includes(word));
+      return words.every((word2) => text.includes(word2));
     }
     claudeHandoffAction(beforeOpen) {
       const action = this.el("div", "catalog-coverage");

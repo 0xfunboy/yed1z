@@ -1,0 +1,616 @@
+{
+  "scope": "client-audit",
+  "qualifiedAt": "2026-12-17T10:18:28.677Z",
+  "sourceRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+  "sourceTree": "a32861936c7f23a5b7669ac868310ed6092aca98",
+  "sourceTests": {
+    "tests": 2014,
+    "pass": 2014,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove del catalogo su browser e VS Code usano dati simulati e non attestano una sessione reale dal PC Windows con tutti i modelli Linux.",
+    "La simulazione HTTP verifica l’orchestrazione. Non misura la velocità o la qualità dei modelli in produzione. Nessuna rotazione dei pesi del cluster, nessun accesso cloud a consumo e nessun nuovo test di generazione multimediale sul cluster.",
+    "Le prove Windows specifiche del sistema operativo avvengono sul runner CI. La cartella usata dal test combinato con il coordinatore Linux è temporanea e le risposte dei modelli sono simulate."
+  ],
+  "studio": {
+    "newTests": [
+      "Windows chat links keep complete paths with spaces, punctuation and literal separators while streaming",
+      "web opens the complete spaced path directly without searching for a shorter name",
+      "a narrow catalog keeps a resumable first page even when telemetry and a single entry exceed its budget",
+      "Studio classifies unlabelled compatible endpoints separately from confirmed cloud and local installations",
+      "independent output limits after confirmed changes never consume the next step recovery or repeat writes",
+      "repeating the same successful lookup cannot renew output recovery indefinitely"
+    ],
+    "additionalChecks": [
+      "Riprodotto prima della correzione lo stop dopo tre proposte troncate in fasi diverse. La regressione ora verifica quattro scritture distinte, il rispetto del budget, la soppressione di una proposta duplicata e il limite dei tentativi quando il modello ripete la stessa lettura.",
+      "La prova HTTP sul coordinatore compilato ha confrontato le 8 voci locali di inferenza e i 6 generatori con il catalogo configurato. Per le 7 rotte di chat è stato usato un servizio HTTP simulato con le rispettive identità, collocazioni, capacità, finestre di contesto e trasporti.",
+      "Per ognuna delle 7 configurazioni di chat un secondo scenario con cartella Windows simulata ha interrotto tre generazioni distinte durante la creazione del progetto Godot. Verificati 8 file per scenario compreso il manifesto, la richiesta e la conferma di ogni scrittura, i contenuti scritti in cartelle temporanee e il turno successivo. Nessuna scrittura della proposta scartata.",
+      "La cronologia inviata al modello mantiene le proposte compatte del progetto di partenza. Le regressioni su collegamenti Windows e web controllano spazi, parentesi, destinazione e riga del file.",
+      "Le impronte dei file dei quattro ZIP sono state verificate. I progetti HTML scaricati dal coordinatore compilato hanno superato le prove di salvataggio, ripristino e completamento in Chromium Linux con input riprodotti. I sorgenti Godot coincidono con quelli della consegna precedente."
+    ],
+    "views": [
+      {
+        "mode": "vscode",
+        "layout": {
+          "width": 298,
+          "box": 274,
+          "scroll": 272,
+          "client": 272
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [],
+        "filter": true,
+        "nodeFilter": true,
+        "hardwareFilter": true,
+        "querySurvivesRefresh": true,
+        "workspaceUnchanged": true,
+        "workspace": true,
+        "linux": true,
+        "restored": true,
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "1fb0970f45e66aec07b42df8cf3fbad7b16e8aabf15519a058a5677a43972f57"
+      },
+      {
+        "mode": "web",
+        "layout": {
+          "width": 1366,
+          "box": 760,
+          "scroll": 758,
+          "client": 758
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [
+          {
+            "id": "godot",
+            "assets": 7,
+            "revision": "9981fecb33ecd968ff3a0d145a7ea2448fd5d06700b51ea3de75b4a8e12a752e"
+          },
+          {
+            "id": "rpg",
+            "assets": 2,
+            "revision": "db98fec18b6b70de0a3000e31368b0ff6ce5b92c7f46c6b7429a0acc496c2c0b"
+          },
+          {
+            "id": "platformer",
+            "assets": 2,
+            "revision": "0dcc30db327c3900aa24a94bdbcdd98c0d06af9bbb36337cd676c6e166178283"
+          },
+          {
+            "id": "puzzle",
+            "assets": 2,
+            "revision": "307eec5dcc96f081dbb6505b8640f99c4b72eb0468d602407a9469302cb0fbdd"
+          }
+        ],
+        "filter": true,
+        "nodeFilter": true,
+        "hardwareFilter": true,
+        "querySurvivesRefresh": true,
+        "workspaceUnchanged": true,
+        "workspace": true,
+        "linux": true,
+        "restored": true,
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "c4a75c311b4b337847ab28dd7d87272abac642bc1481177fd7e36c95872c01ea"
+      },
+      {
+        "mode": "web",
+        "layout": {
+          "width": 360,
+          "box": 336,
+          "scroll": 334,
+          "client": 334
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [
+          {
+            "id": "godot",
+            "assets": 7,
+            "revision": "9981fecb33ecd968ff3a0d145a7ea2448fd5d06700b51ea3de75b4a8e12a752e"
+          },
+          {
+            "id": "rpg",
+            "assets": 2,
+            "revision": "db98fec18b6b70de0a3000e31368b0ff6ce5b92c7f46c6b7429a0acc496c2c0b"
+          },
+          {
+            "id": "platformer",
+            "assets": 2,
+            "revision": "0dcc30db327c3900aa24a94bdbcdd98c0d06af9bbb36337cd676c6e166178283"
+          },
+          {
+            "id": "puzzle",
+            "assets": 2,
+            "revision": "307eec5dcc96f081dbb6505b8640f99c4b72eb0468d602407a9469302cb0fbdd"
+          }
+        ],
+        "filter": true,
+        "nodeFilter": true,
+        "hardwareFilter": true,
+        "querySurvivesRefresh": true,
+        "workspaceUnchanged": true,
+        "workspace": true,
+        "linux": true,
+        "restored": true,
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "fd2b77422750748fec47da9e6705978aa2ca7005a5f1e4c28a2d62dd44e9af00"
+      }
+    ],
+    "probeSha256": "18aae11b5fda77355e42700c784940b715dedfb2e187f0639d368a3cd2b4a9b3"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1967937,
+  "vsixSha256": "23fd7b5acc65cd5d4d5ca378e733f0a1119a6240868e8cac2988b88b88851739",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+    "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "Windows chat links keep complete paths with spaces, punctuation and literal separators while streaming",
+    "web opens the complete spaced path directly without searching for a shorter name",
+    "a narrow catalog keeps a resumable first page even when telemetry and a single entry exceed its budget",
+    "Studio classifies unlabelled compatible endpoints separately from confirmed cloud and local installations",
+    "independent output limits after confirmed changes never consume the next step recovery or repeat writes",
+    "repeating the same successful lookup cannot renew output recovery indefinitely",
+    "account catalogue Web retains archived choices and restores only the explicitly selected current model",
+    "account catalogue VS Code retains archived choices and restores only the explicitly selected current model",
+    "account catalogue uses coordinator availability and does not promote a missing model",
+    "chat limit drafts a continuation without replay for TOOL_LIMIT",
+    "chat limit drafts a continuation without replay for BUDGET",
+    "chat limit drafts a continuation without replay for INFERENCE_INTERRUPTED",
+    "invalid file targets or reversed line windows stay local without reordering or widening the request",
+    "unknown native quota is unknown; real zero usage remains zero and windows stay separate",
+    "multi-day defaults lift partially spent legacy chat budgets only on resume",
+    "multi-day history overflow offers a compact resume only after recorded work",
+    "resume accepts only an attested bundle refresh on the exact same SSH destination",
+    "resumed receipts must match run, owner, task and destination, independently of display text",
+    "chat resume does not bury the last real operation under pages of its own receipt index",
+    "chat file references normalize Windows and POSIX locations without switching roots or schemes",
+    "explicit resume continues one reply, keeps actions and draft in Web",
+    "explicit resume continues one reply, keeps actions and draft in VS Code",
+    "a settled limit only offers inline resume on the latest reply and refreshes after a conflict",
+    "a queued turn interrupted before its first reply can resume without manufacturing a reply",
+    "automatic editor resume respects the original command permission false",
+    "automatic editor resume respects the original command permission true",
+    "large catalogs have bounded model context and a fresh authorized page for overflow",
+    "Windows workspace and Linux inference retain the actual installation and generator names under catalog pressure",
+    "Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes",
+    "Studio imports immutable starter content through normal workspace writes via tools",
+    "Studio imports immutable starter content through normal workspace writes via JSON",
+    "Studio asset index reuses private receipts without publishing prompts to other chat turns",
+    "a resumed chat follows the new task without overwriting earlier steps",
+    "cloud /status groups Antigravity windows and distinguishes unavailable Claude usage from an empty allowance",
+    "status reads only authorized accounts and observed windows without launching or repairing a profile",
+    "Claude returns only observed 5-hour and weekly windows and only the final message",
+    "Codex requests typed read arguments only, including pagination, host aliases, and exact line windows",
+    "Codex resume uses typed receipt, patch and command variants without nested JSON strings",
+    "metadata refresh preserves the last complete cloud catalogue and updates local models without switching engines",
+    "run-level budgets survive preparation, concurrent dispatch and resumed attempts",
+    "a background mission resumes automatically after a checkpointed runtime restart",
+    "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+    "release authorization is tied to the verified revision, and drift resumes from the same plan",
+    "one thread researches, patches and checks a file before the next model resumes from its receipts",
+    "Windows shell retains the profile and Path without forwarding editor or gateway configuration",
+    "editor protection checks Windows drive roots, relocated system folders, aliases and profile data",
+    "editor protection matches Linux path components and macOS volume aliases and Unicode",
+    "Linux coordinator canonicalizes only Windows editor selectors before approval and receipt identity",
+    "Windows editor proposals never remap other roots, parents, shares, streams or ambiguous names",
+    "Studio template and generated PNG reach the approved editor chat folder with verified bytes",
+    "a Windows editor mount cannot authorize a command on another OS",
+    "queue composer supports send, edit, resume and remove in Web",
+    "queue composer supports send, edit, resume and remove in VS Code",
+    "restart and cancellation require explicit resume, with fresh scope and authority at dispatch",
+    "GitHub editor preference follows the operator and honors explicit sign-out across windows",
+    "optional inference socket uses the same authorized catalogue and routes explicit and omitted chat models",
+    "switching a queued server lookup retains both search and read rounds, including after pause and resume",
+    "chat resume restores a legacy 128-call checkpoint without replay on cloud native",
+    "chat resume restores a legacy 128-call checkpoint without replay on local JSON",
+    "chat resume preserves partial text in place and refuses to replace a newer turn",
+    "chat resume waits for reconciliation and rechecks the workspace before dispatch",
+    "chat resume repairs repeated argument format errors after a write on local",
+    "chat resume repairs repeated argument format errors after a write on cloud",
+    "exhausted tool response length repairs keep the model cap and permit manual resume",
+    "existing interrupted chat resumes with more than 4096 tokens and preserves command evidence",
+    "two game asset paths stay in chat while an additional game remains a mission",
+    "Windows chat keeps confirmed automation after a direct request until Manual is selected",
+    "Windows chat keeps confirmed automation after a queued request until Manual is selected",
+    "Windows chat keeps confirmed automation after a rewrite request until Manual is selected",
+    "Windows chat keeps confirmed automation after a terminal request until Manual is selected",
+    "Windows chat stays manual on unconfirmed automation: cancel",
+    "Windows chat stays manual on unconfirmed automation: close",
+    "Windows chat stays manual on unconfirmed automation: change folder",
+    "Windows chat restores only the same user, device and directory after reopening",
+    "Windows Git shows repositories in the active desktop chat without requiring a registered server",
+    "a resumed critical reviewer cannot reuse source reads from a different attempt",
+    "team catalogue exposes model labels without delegating the private provider account",
+    "independent request and token windows reconcile their own sent attempt and resist late larger balances",
+    "resumed mission dependency exposes reconciled prior-attempt receipts while rejecting unreconciled old attempts",
+    "long continuations retire entire successful read batches only, retaining the latest observation and effect receipts",
+    "a resumed lookup spends a single web repair even after the first 500 events and scopes evidence by run",
+    "a repeated page argument error disables only that tool across pause and resume, never completing required research",
+    "the selected account catalogue drives both model cards and actual context admission",
+    "Comfy via the media queue binds one approved request to its private verified artifact",
+    "Studio titles and recent receipts carry the topic across turns without reading assistant prose",
+    "Studio displays the Windows destination separately and filters every model group across refreshes",
+    "Studio MCP requires negotiation, rejects arbitrary tools and never accepts a path as a recipe",
+    "Studio capacity excludes stale measurements and keeps dedicated and unified budgets separate",
+    "Studio project archive restores all source bytes and rejects a changed object without leaving partial files",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through native tools",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through JSON proposals",
+    "pausing one researcher preserves its sibling, blocks the dependent coder and resumes the same DAG without resetting its budget",
+    "a successful isolated sibling survives another writer pause and is integrated on resume",
+    "a real verify request admits an unknown catalog model to an HTTP coder, and clearing, expiry or contract changes revoke admission",
+    "local desktop advertises its host root, registers an attested device project and reconnects only in local desktop windows",
+    "desktop profiles preserve the standard Windows mount and use the actual home elsewhere",
+    "branch origin resolves an authorized off-page parent and focuses the specific message across history windows",
+    "extracted document windows are byte bounded and can be paged without losing lines",
+    "la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato",
+    "catalogo con modelli omonimi distingue account e ruoli, e usa la rotta scelta in chat",
+    "un collegamento diretto al catalogo richiede l’accesso prima di mostrare i modelli",
+    "Windows desktop PTY stays in the workbench, scoped to the chat even when paths coincide",
+    "desktop Explorer uses the server toolbar and handles Windows paths, nested actions and refresh entirely in the editor",
+    "desktop Explorer previews local Windows images before opening a chat, without a gateway file request",
+    "home scope treats protected Windows directory names case-insensitively"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-17T10:18:20.156Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "e77a439e6a57296403a4526dc8cf23d1b9bd9768eb58d0ea08d244dc9796cc4a",
+      "style.css": "4b47bfc86c8b2c1297131fcf0f5670583c3dc57de3cc6b35dbdfd94c79994cc6",
+      "index.html": "fdb4fd50ec4724249292e60fe4aa7ee207ef92bebf2a4a8bc084ce8f4db50911"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "23fd7b5acc65cd5d4d5ca378e733f0a1119a6240868e8cac2988b88b88851739",
+    "artifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
