@@ -96,6 +96,28 @@ test('abbreviated chat links locate exact basenames including Artifacts without 
         await assert.rejects(desktopFiles(root,'locate',invalid));
 });
 
+test('chat link search keeps exact suffixes reachable past wide adjacent trees without following aliases',async t=>{
+    const root=await localFolder(t);
+    const subtree='team/game/actors';
+    for (const dir of ['archive',subtree,'team/demo','other/actors','.ssh/actors','team/game/hidden']) {
+        await mkdir(join(root,dir),{recursive:true});
+    }
+    for (const dir of [subtree,'other/actors','.ssh/actors','team/game/hidden']) {
+        await writeFile(join(root,dir,'hero.gd'),'');
+    }
+    await symlink(join(root,subtree),join(root,'team/demo/actors'));
+    await Promise.all(Array.from({length:620},(_,i)=>mkdir(join(root,'archive',String(i)))));
+    const matches=await desktopFiles(root,'locatePath','game/actors/hero.gd');
+    assert.equal(matches?.truncated,true);
+    assert.deepEqual(matches?.entries.map(x=>x.path),[join(root,subtree,'hero.gd')]);
+    assert.deepEqual((await desktopFiles(root,'locatePath','actors/hero.gd'))?.entries.map(x=>x.path),
+        [join(root,'other/actors','hero.gd'),join(root,subtree,'hero.gd')]);
+    assert.deepEqual((await locateFile(root,'game/hidden/hero.gd',AbortSignal.timeout(3000),
+        file=>file===join(root,'team/game/hidden'))).entries,[]);
+    for (const invalid of ['../foo','a/../foo','.ssh/bar','a/.env','/usr/bin','a//foo','C:/folder','folder/build/app.exe'])
+        await assert.rejects(desktopFiles(root,'locatePath',invalid));
+});
+
 test('chat link search bounds the combined results of concurrent scans', async t => {
     const root = await localFolder(t);
     await Promise.all(Array.from({length:105},async (_,i) => {

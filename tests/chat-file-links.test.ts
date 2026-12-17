@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FixtureApi, JSDOM, setup } from './fixtures/control-room.ts';
+import { FixtureApi, JSDOM, now, runFixture, setup } from './fixtures/control-room.ts';
 import { renderMarkdown, renderWebMarkdown, updateStreamingMarkdown } from '../web/markdown.ts';
 import { ApiError } from '../web/api.ts';
 import { visitChatDestination } from '../web/workbench/chat-destination.ts';
-import { fileReference, type FileReference } from '../web/chat/file-links.ts';
+import { fileLink, fileReference, type FileReference } from '../web/chat/file-links.ts';
 
 test('chat file references preserve text and open only scoped paths in prose, links, tables and streams', () => {
   const {document} = new JSDOM().window;
@@ -121,6 +121,85 @@ test('chat joins screenshot names to the folder and project in this answer only'
   assert.deepEqual(opened.at(-1),{path:'src/a.ts'});
 });
 
+test('a folded file receipt qualifies an abbreviated chat path before scanning unrelated repositories',async t=>{
+  const api = new FixtureApi(), run = runFixture('succeeded'), chat = api.state.conversations[0]!;
+  run.mode = 'chat';
+  for (const msg of chat.messages) msg.runId = run.id;
+  chat.messages[1]!.text = '## Cosa ho cambiato in `game/scenes/play_rig.gd:2` e `city.gd`';
+  const file = 'demo/game/scenes/play_rig.gd';
+  run.operations = [{id:'change',taskId:run.tasks[0]!.id,kind:'write',state:'succeeded',label:'write_file',digest:'digest',
+    startedAt:now,evidenceId:'proof',fileChanges:[{path:file,kind:'modified'}]}];
+  api.state.runs.push(run);
+  const base = api.request.bind(api);
+  const reads:string[] = [];
+  api.request = async <T>(method:string,path:string,body?:unknown) => {
+    const url = new URL(path,'http://fixture');
+    if (url.pathname.endsWith('/files/find')) {
+      reads.push('scan');
+      return {rootPath:'/opt/project',truncated:true,entries:[]} as T;
+    }
+    if (url.pathname.endsWith('/file')) {
+      const requested = url.searchParams.get('path')!;
+      reads.push(requested);
+      if (requested !== file) throw new ApiError('Assente',404,'PATH_NOT_FOUND');
+      return {path:'/opt/project/'+file,content:'first\nsecond',bytes:12,sha256:'f'.repeat(64)} as T;
+    }
+    if (url.pathname.endsWith('/files')) return {rootPath:'/opt/project',path:'/opt/project',entries:[]} as T;
+    return base<T>(method,path,body);
+  };
+  const {root,flush,buttonText} = await setup(t,api);
+  const folded = root.querySelector<HTMLDetailsElement>('.turn-files')!;
+  assert.equal(folded.open,false);
+  assert.ok(folded.querySelector('.chat-file-link'));
+  buttonText('game/scenes/play_rig.gd:2').click();
+  await flush();
+  assert.deepEqual(reads,[file]);
+  assert.equal(root.querySelector('.wb-code mark')?.textContent,'second');
+});
+
+test('Windows shot links use the same cell and a unique project from receipts, never a folder from a previous row', () => {
+  const {document} = new JSDOM().window;
+  const opened: FileReference[] = [];
+  const root = 'C:\\Users\\Work Folder';
+  const links = {root,open:(ref:FileReference)=>opened.push(ref)};
+  const article = document.createElement('article');
+  article.className = 'message';
+  const receipts = document.createElement('details');
+  receipts.className = 'turn-files';
+  const record = (path:string) => receipts.append(fileLink(document,links,fileReference(path,root,'record')!));
+  const reply = document.createElement('section');
+  reply.className = 'message-body';
+  document.body.append(article);
+  article.append(receipts,reply);
+  record('Demo\\Game\\Scenes\\play_rig.gd');
+  record('Demo/Game/City.gd');
+  reply.append(renderMarkdown(document,[
+    '## Codice `game/scenes/play_rig.gd` e `city.gd`',
+    '', 'Prova | Esito', '---|---',
+    'Test | `game/reports/report_33/`',
+    'Schermate | `Artifacts/shots/start.png` e `orbit.png`',
+    '', 'Riavvia `Artifacts\\build\\Game.exe`. [Radice](./city.gd)',
+  ].join('\n'),undefined,links));
+  for (const button of reply.querySelectorAll<HTMLButtonElement>('.chat-file-link')) button.click();
+  assert.deepEqual(opened,[
+    {path:'game/scenes/play_rig.gd',suggestedPath:'Demo/Game/Scenes/play_rig.gd'},
+    {path:'city.gd',suggestedPath:'Demo/Game/City.gd'},
+    {path:'game/reports/report_33',directory:true,fallbackPath:'Demo/game/reports/report_33'},
+    {path:'Artifacts/shots/start.png',fallbackPath:'Demo/Artifacts/shots/start.png'},
+    {path:'orbit.png',fallbackPath:'Demo/Artifacts/shots/orbit.png'},
+    {path:'Artifacts/build/Game.exe',fallbackPath:'Demo/Artifacts/build/Game.exe'},
+    {path:'city.gd',exact:true},
+  ]);
+  record('Second/game/scenes/play_rig.gd');
+  record('Second/game/city.gd');
+  for (const button of reply.querySelectorAll<HTMLButtonElement>('.chat-file-link')) button.click();
+  assert.deepEqual(opened.slice(7,9),[{path:'game/scenes/play_rig.gd'},{path:'city.gd'}]);
+  assert.deepEqual(opened.at(-2),{path:'Artifacts/build/Game.exe'});
+  reply.replaceChildren(renderMarkdown(document,'Apri `./Source/` e poi `city.gd`.',undefined,links));
+  reply.querySelector<HTMLButtonElement>('.chat-file-link:last-child')!.click();
+  assert.deepEqual(opened.at(-1),{path:'city.gd',suggestedPath:'Source/city.gd'});
+});
+
 test('chat disambiguates only visible matches and never relocates absolute, stale or denied reads', async () => {
   const root = 'C:\\Repos';
   const opened:string[] = [];
@@ -148,8 +227,13 @@ test('chat disambiguates only visible matches and never relocates absolute, stal
       return paths[1];
     },
   };
-  await assert.rejects(visitChatDestination({path:'private/hero.png'},root,ctx),/Accesso negato/);
-  await assert.rejects(visitChatDestination({path:'hero.png',exact:true},root,ctx),/Percorso non trovato/);
+  const fallbackPath = 'B/HERO.png';
+  await assert.rejects(visitChatDestination({path:'private/hero.png',fallbackPath},root,ctx),/Accesso negato/);
+  await assert.rejects(visitChatDestination({path:'hero.png',exact:true,fallbackPath},root,ctx),/Percorso non trovato/);
+  await visitChatDestination({path:'hero.png',fallbackPath},root,ctx);
+  assert.deepEqual(opened.slice(-2),['hero.png',fallbackPath]);
+  await visitChatDestination({path:'B/HERO.png',fallbackPath:'private/hero.png'},root,ctx);
+  assert.equal(opened.at(-1),fallbackPath);
   assert.equal(scans,0);
   await visitChatDestination({path:'hero.png'},root,ctx);
   assert.equal(scans,1);
@@ -272,4 +356,24 @@ test('web opens the complete spaced path directly without searching for a shorte
   await flush();
   assert.deepEqual(requests,['Source files/Main (2).gd']);
   assert.equal(root.querySelector('.wb-code mark')?.textContent,'second');
+});
+
+test('abbreviated build links find only the visible directory and reauthorize the full path', async () => {
+  const calls:string[] = [];
+  await visitChatDestination({path:'Artifacts/build/game.exe'},'C:\\Repos',{
+    current:()=>true,t:it=>it,
+    open:async path=>{
+      calls.push(path);
+      if (path==='Artifacts/build/game.exe') throw new ApiError('Missing',404,'chat_file_missing');
+    },
+    find:async query=>{
+      assert.equal(query,'Artifacts');
+      return {rootPath:'C:\\Repos',truncated:true,entries:[
+        {kind:'directory',path:'C:\\Repos\\Game\\Artifacts',name:'Artifacts'},
+        {kind:'directory',path:'C:\\Repos\\Denied\\Artifacts',name:'Artifacts',restriction:'protected'},
+      ]};
+    },
+    choose:async()=>assert.fail('Only one visible candidate'),
+  });
+  assert.deepEqual(calls,['Artifacts/build/game.exe','Game/Artifacts/build/game.exe']);
 });

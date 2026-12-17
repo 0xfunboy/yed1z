@@ -136,7 +136,7 @@ test('desktop Explorer uses the server toolbar and handles Windows paths, nested
   assert.ok(calls.filter(([action])=>action==='list').length > reads);
   assert.deepEqual(f.calls,[]);
 });
-test('a native chat link keeps the draft and selects the exact paged Windows entry after VS Code opens it',async t=>{
+test('VS Code uses only native Explorer from both activity bars and for Windows chat links',async t=>{
   const f=setup(t,undefined,true);
   const folder='C:\\Users\\Ada\\My Projects';
   const project=f.state.projects[0]!,chat=f.state.conversations[0]!;
@@ -144,42 +144,30 @@ test('a native chat link keeps the draft and selects the exact paged Windows ent
   project.editorFolder={host:'desktop',path:folder,device:'a'.repeat(64),deviceRoot:true};
   f.state.workbenchFeatures!.serverConversations=true;
   const target={userId:f.state.user.id,projectId:project.id,conversationId:chat.id,path:folder};
-  const leaf=Promise.withResolvers<void>();
-  const calls:string[]=[];
+  const calls:unknown[]=[];
   Object.assign(f.api,{
     native:true,
-    openChatFile:async (_target:unknown,path:string)=>{ calls.push('open '+path); },
-    desktopFiles:async (scope:{path:string},action:string,relative:string,cursor?:string)=>{
-      assert.equal(scope.path,folder);
-      assert.equal(action,'list');
-      calls.push('list '+relative);
-      if (cursor) await leaf.promise;
-      const path=relative ? folder+'\\'+relative : folder;
-      const name=relative ? cursor ? 'Hero (2).png' : 'Other.png' : 'Assets';
-      return {rootPath:folder,path,omitted:0,nextCursor:relative && !cursor ? 'second' : undefined,
-        entries:[{kind:relative ? 'file' : 'directory',name,path:path+'\\'+name}]};
+    openIdeSurface:async (surface:string)=>{ calls.push(surface); },
+    openChatFile:async (_target:unknown,path:string,line?:number,column?:number,directory?:boolean)=>{
+      calls.push([path,line,column,directory]);
     },
+    desktopFiles:async ()=>{ calls.push('unexpected desktop listing'); },
   });
   f.view.update(f.state,project,'control',chat.id,undefined,folder);
   const draft=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
   draft.value='Da conservare';
-  await f.view.openChatFile(target,{path:'Assets/hero (2).png'},f.root.querySelector('button')!,'m2');
-  assert.equal(calls[0],'open Assets/hero (2).png');
+  await f.view.preloadExplorer();
+  for(const button of f.root.querySelectorAll<HTMLButtonElement>('[data-activity="explorer"]')) button.click();
+  const origin=f.root.querySelector('button')!;
+  await f.view.openChatFile(target,{path:'Assets/hero (2).png'},origin,'m2');
+  await f.view.openChatFile(target,{path:'game/play.gd',line:9,column:3},origin,'m2');
+  await f.view.openChatFile(target,{path:'game/reports',directory:true},origin,'m2');
+  assert.deepEqual(calls,['explorer','explorer',['Assets/hero (2).png',undefined,undefined,undefined],
+    ['game/play.gd',9,3,undefined],['game/reports',undefined,undefined,true]]);
   assert.deepEqual(f.navigated,[]);
-  assert.equal(f.root.querySelector('.wb-file-tree [aria-selected=true]'),null);
-  leaf.resolve();
-  await tick();
-  assert.equal(f.button('Assets').getAttribute('aria-expanded'),'true');
-  const row=f.root.querySelector<HTMLButtonElement>('.wb-file-tree [aria-selected=true]')!;
-  assert.equal(row.dataset.path,folder+'\\Assets\\Hero (2).png');
-  assert.equal(row.tabIndex,0);
+  assert.equal(f.root.querySelector('.wb-file-tree,.wb-explorer-list'),null);
   assert.equal(draft.value,'Da conservare');
-  assert.deepEqual(calls,['open Assets/hero (2).png','list ','list Assets','list Assets']);
   assert.deepEqual(f.calls,[]);
-  f.state.user.role='viewer';
-  f.view.update(f.state,project,'control',chat.id,undefined,folder);
-  assert.equal(row.isConnected,false);
-  assert.equal(f.root.querySelector('.wb-file-tree [aria-selected=true]'),null);
 });
 test('local terminals follow the displayed chat folder across target and role changes without issuing server shell requests', async t => {
   const f = setup(t, undefined, true);

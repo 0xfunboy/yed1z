@@ -3,7 +3,7 @@ import { isUtf8 } from 'node:buffer';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import * as vscode from 'vscode';
-import type { ChatFileContext, WorkspaceFile } from '../../src/contracts.ts';
+import type { ChatFileContext, DirectoryListing, WorkspaceFile } from '../../src/contracts.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { MAX_FILE_BYTES, Workspace, sha256 } from '../../src/execution/workspace.ts';
 import { binaryFile } from '../../src/shared/chat-destination.ts';
@@ -31,8 +31,8 @@ export function chatFileFailure(error: unknown) {
     return {code,error:failures[code]};
 }
 
-// build and dist are excluded from workspace reads. Only a verified local
-// destination can be selected in the system file manager without reading it.
+// build and dist are excluded from workspace reads. An explicitly verified
+// local destination can still be selected in VS Code without reading it.
 function validDestination(value: string) {
     return value.length <= 4096 && value.split('/').every(part => /^(?:build|dist)$/i.test(part) || portablePath(part));
 }
@@ -45,10 +45,49 @@ function position(value: unknown) {
     return value - 1;
 }
 
+type Preview = Pick<WorkspaceFile,'path'|'content'|'imageMime'>;
+type Destination = {uri:vscode.Uri; reveal:boolean; mounted:boolean} | {remote:Preview};
+
+// Only the coordinator can list a server folder, even when a local path of
+// the same name exists. Never descend into protected build or dist folders.
+async function serverLocation(root:string, relativePath:string, directory:boolean, serverId:string|undefined,
+    readPage:(relative:string,cursor?:string)=>Promise<DirectoryListing|undefined>) {
+    const parts = relativePath.split('/');
+    const blocked = parts.findIndex(part=>/^(?:build|dist)$/i.test(part));
+    const location = blocked >= 0 ? parts.slice(0,blocked+1).join('/') : relativePath;
+    const listChildren = directory && blocked < 0;
+    const parent = listChildren ? location : path.posix.dirname(location);
+    const absolute = path.posix.join(root,location);
+    let cursor: string | undefined;
+    // The coordinator bounds a directory at 20,000 entries, 200 per page.
+    for (let page=0;page<100;page++) {
+        const listing = await readPage(parent,cursor);
+        if (listing?.path !== path.posix.join(root,parent) || (serverId && listing.serverId !== serverId) || !Array.isArray(listing.entries))
+            throw new FileProblem('chat_file_access');
+        if (listChildren) {
+            const names = listing.entries.filter(e=>!e.restriction && portablePath(e.name) && !e.name.includes('/') &&
+                e.path === path.posix.join(absolute,e.name)).map(e=>e.name+(e.kind === 'directory' ? '/' : ''));
+            if (listing.nextCursor) names.push('… Altre voci disponibili sul server.');
+            return {location,kind:'directory' as const,content:[absolute+'/', '', ...names].join('\n')};
+        }
+        const entry = listing.entries.find(e=>e.path === absolute && e.name === path.posix.basename(location));
+        if (entry) {
+            if (blocked >= 0 ? entry.kind !== 'directory' || entry.restriction !== 'protected' : entry.kind !== 'file' || entry.restriction)
+                throw new FileProblem('chat_file_access');
+            return {location,kind:entry.kind,content:absolute+'\n\n'+(blocked >= 0
+                ? 'Cartella protetta. Il contenuto non è stato letto.'
+                : 'Anteprima non disponibile per questo file sul server.')};
+        }
+        if (!listing.nextCursor) throw new FileProblem('chat_file_missing');
+        cursor = listing.nextCursor;
+    }
+    throw new FileProblem('chat_file_preview');
+}
+
 // A server path alone is never permission to access a file on the extension host.
-async function serverFile(client: GatewayClient, data: ChatFileContext,
+async function serverDestination(client: GatewayClient, data: ChatFileContext,
     project: ChatFileContext['projects'][number], chat: ChatFileContext['conversations'][number],
-    target: ChatFileTarget, relativePath: string) {
+    target: ChatFileTarget, relativePath: string, directory:boolean, check:()=>void):Promise<Destination> {
     const scope = chat.serverScope;
     const recorded = scope?.serverId ?? chat.serverId ?? project.serverId;
     const registrations = data.registeredServers ?? [];
@@ -67,33 +106,52 @@ async function serverFile(client: GatewayClient, data: ChatFileContext,
                 (proof.machineIdentity !== server.observation.machineIdentity ||
                  proof.path === server.observation.path && proof.directoryIdentity !== server.observation.directoryIdentity))))
         throw new FileProblem('chat_file_access');
-    if (!portablePath(relativePath) || binaryFile.test(relativePath)) throw new FileProblem('chat_file_preview');
-    const absolute = path.posix.join(root,relativePath);
-    const url = server
-        ? '/api/workbench/servers/'+encodeURIComponent(server.id)+'/file?path='+encodeURIComponent(absolute)
-        : '/api/projects/'+project.id+'/file?path='+encodeURIComponent(relativePath);
-    const response = await client.request('GET',url,undefined,AbortSignal.timeout(35_000));
-    const file = await boundedJson(response) as WorkspaceFile & {code?:string};
-    if (!response.ok) {
+    const base = server ? '/api/workbench/servers/'+encodeURIComponent(server.id) : '/api/projects/'+project.id;
+    const signal = AbortSignal.timeout(35_000);
+    async function read<T>(operation:'tree'|'files'|'file', relative:string, cursor?:string):Promise<T|undefined> {
+        check();
+        const params = new URLSearchParams({path:server ? path.posix.join(target.path,relative) : relative,
+            ...(operation !== 'file' && {view:'explorer'}),...(cursor && {cursor})});
+        const response = await client.request('GET',base+'/'+operation+'?'+params,undefined,signal);
+        const value = await boundedJson(response) as T & {code?:string};
+        check();
+        if (response.ok && value) return value;
         if (response.status === 401 || response.status === 403) throw new FileProblem('chat_file_access');
-        if (response.status === 404 && ['PATH_NOT_FOUND','FILE_NOT_FOUND','ENOENT','ENOTDIR'].includes(file?.code ?? ''))
+        if (response.status === 404 && ['PATH_NOT_FOUND','FILE_NOT_FOUND','ENOENT','ENOTDIR'].includes(value?.code ?? ''))
             throw new FileProblem('chat_file_missing');
-        // Older gateways do not distinguish binary, oversized and missing
-        // files. Let Explorer verify the parent listing, never guess a match.
+        // A declared content limit permits only a new, authorized lookup of the
+        // directory entry. Never retry a denial, a changed target or an outage.
+        if (operation === 'file' && [413,415].includes(response.status) &&
+            ['FILE_ENCODING','FILE_LIMIT','IMAGE_FORMAT','IMAGE_LIMIT'].includes(value?.code ?? '')) return;
         if ([413,415,500,502].includes(response.status)) throw new FileProblem('chat_file_preview');
         throw new FileProblem('chat_file');
     }
+    const identity = proof?.machineIdentity ?? server?.observation?.machineIdentity ??
+        (server?.kind === 'local' ? data.coordinatorMachineIdentity : undefined);
+    const mountedAt = async (absolute:string)=>{
+        const folder = editorFolderForFile(absolute);
+        return folder && identity && identity === await editorMachineIdentity().catch(()=>undefined) ? folder : undefined;
+    };
+    const file = directory || !portablePath(relativePath) || binaryFile.test(relativePath)
+        ? undefined : await read<WorkspaceFile>('file',relativePath);
+    if (!file) {
+        const {location,kind,content} = await serverLocation(root,relativePath,directory,server?.id,
+            (relative,cursor)=>read<DirectoryListing>(server ? 'tree' : 'files',relative,cursor));
+        const absolute = path.posix.join(root,location);
+        const mounted = await mountedAt(absolute);
+        if (mounted) return nativeDestination(root,location,proof?.directoryIdentity,{mounted,kind});
+        return {remote:{path:absolute+'.txt',content}};
+    }
+    const absolute = path.posix.join(root,relativePath);
     const image = explorerImageMime(relativePath);
     if (file?.path !== absolute || typeof file.content !== 'string' || file.mediaMime !== undefined ||
         (image ? file.imageMime !== image || !file.bytes || explorerImageBytes(file.content,image) !== file.bytes
             : file.imageMime !== undefined || file.content.includes('\0') || file.bytes > MAX_FILE_BYTES || Buffer.byteLength(file.content) !== file.bytes) ||
         sha256(image ? Buffer.from(file.content,'base64') : file.content) !== file.sha256)
         throw new Error('File non disponibile.');
-    const identity = proof?.machineIdentity ?? server?.observation?.machineIdentity ??
-        (server?.kind === 'local' ? data.coordinatorMachineIdentity : undefined);
-    const folder = editorFolderForFile(absolute);
-    const mounted = folder && identity && identity === await editorMachineIdentity().catch(()=>undefined) ? folder : undefined;
-    return {file,mounted,directoryIdentity:proof?.directoryIdentity};
+    const mounted = await mountedAt(absolute);
+    if (mounted) return nativeDestination(root,relativePath,proof?.directoryIdentity,{mounted,kind:'file',digest:file.sha256});
+    return {remote:file};
 }
 
 async function nativeEntry(root: string, relativePath: string) {
@@ -118,12 +176,13 @@ async function nativeEntry(root: string, relativePath: string) {
     throw new FileProblem('chat_file_access');
 }
 
-async function nativeDestination(root: string, relativePath: string, identity?: string, server?: {mounted: vscode.Uri; digest: string}) {
+async function nativeDestination(root: string, relativePath: string, identity?: string, server?: {mounted: vscode.Uri; kind:'directory'|'file'; digest?: string}) {
     if (!runsOnEditorHost() || root !== await realpath(root) || root === path.parse(root).root ||
         identity && directoryIdentity(await lstat(root)) !== identity) throw new FileProblem('chat_file_access');
     const {file,info} = await nativeEntry(root,relativePath);
+    if (server && info.isDirectory() !== (server.kind === 'directory')) throw new FileProblem('chat_file_access');
     const image = explorerImageMime(relativePath);
-    let reveal = info.isDirectory() || !portablePath(relativePath) || binaryFile.test(file) ||
+    let reveal = !!server && !server.digest || info.isDirectory() || !portablePath(relativePath) || binaryFile.test(file) ||
         info.size > (image ? MAX_PREVIEW_BYTES : MAX_FILE_BYTES);
     if (!reveal) {
         const workspace = new Workspace(root,AbortSignal.timeout(15_000));
@@ -132,15 +191,16 @@ async function nativeDestination(root: string, relativePath: string, identity?: 
             throw new FileProblem('chat_file_access');
         reveal = image ? explorerImageBytes(bytes.toString('base64'),image) !== bytes.length : bytes.includes(0) || !isUtf8(bytes);
     }
-    if (server && reveal) throw new FileProblem('chat_file_preview');
+    if (server?.digest && reveal) throw new FileProblem('chat_file_preview');
     const after = await nativeEntry(root,relativePath);
     if (file !== after.file || info.dev !== after.info.dev || info.ino !== after.info.ino || info.ctimeMs !== after.info.ctimeMs ||
         (identity && identity !== directoryIdentity(await lstat(root))) ||
         server && editorFolderForFile(file)?.toString() !== server.mounted.toString())
         throw new FileProblem('chat_file_access');
-    const remote = server?.mounted ?? currentEditorFolder()?.uri;
+    const mounted = server?.mounted ?? editorFolderForFile(file);
+    const remote = mounted ?? currentEditorFolder()?.uri;
     const uri = remote?.scheme === 'vscode-remote' ? remote.with({path:file,query:'',fragment:''}) : vscode.Uri.file(file);
-    return {uri,reveal};
+    return {uri,reveal,mounted:!!mounted};
 }
 
 export class ChatFiles {
@@ -153,7 +213,7 @@ export class ChatFiles {
         this.pending.clear();
     }
 
-    private async snapshot(file: WorkspaceFile) {
+    private async snapshot(file: Preview) {
         this.provider ??= vscode.workspace.registerTextDocumentContentProvider('yed1z-file',{
             provideTextDocumentContent: uri => this.pending.get(uri.toString()),
         });
@@ -182,7 +242,7 @@ export class ChatFiles {
         const project = data?.projects?.find(item=>item.id === target.projectId);
         if (data?.user?.id !== target.userId || !project || !chat || chat.ownerId !== target.userId || chat.projectId !== project.id)
             throw new FileProblem('chat_file_access');
-        let uri: vscode.Uri | undefined, remote: WorkspaceFile | undefined, reveal = false;
+        let destination:Destination;
         if (project.editorFolder) {
             if (!['admin','operator'].includes(data.user.role) || project.ownerId !== target.userId || project.targetId ||
                 project.serverId || target.serverId || chat.serverId || chat.serverScope ||
@@ -193,19 +253,33 @@ export class ChatFiles {
                 : await sessions.connect(client,project.id);
             if (folder.path !== target.path) throw new FileProblem('chat_file_access');
             check();
-            ({uri,reveal} = await nativeDestination(folder.path,relativePath,folder.directoryIdentity));
+            destination = await nativeDestination(folder.path,relativePath,folder.directoryIdentity);
         } else {
-            const result = await serverFile(client,data,project,chat,target,relativePath);
-            check();
-            if (result.mounted) ({uri} = await nativeDestination(target.path,relativePath,result.directoryIdentity,
-                {mounted:result.mounted,digest:result.file.sha256}));
-            else remote = result.file;
+            destination = await serverDestination(client,data,project,chat,target,relativePath,request.directory === true,check);
         }
         check();
-        if (uri && reveal) {
-            await vscode.commands.executeCommand(uri.scheme === 'file' ? 'revealFileInOS' : 'revealInExplorer',uri);
-            return {revealed:true};
+        if ('uri' in destination) {
+            const {uri,mounted,reveal} = destination;
+            // Reveal first: VS Code focuses its tree. Opening the document last
+            // leaves keyboard focus in the editor and preserves the selection.
+            if (mounted) {
+                try { await vscode.commands.executeCommand('revealInExplorer',uri); }
+                catch (error) { if (reveal) throw error; }
+                check();
+            }
+            if (reveal) {
+                if (!mounted) {
+                    await vscode.commands.executeCommand('workbench.view.explorer');
+                    void vscode.window.showInformationMessage('Per selezionare questa voce in VS Code, aggiungi la cartella della chat all’area di lavoro.');
+                }
+                return {revealed:true};
+            }
+            if (explorerImageMime(relativePath)) {
+                await vscode.commands.executeCommand('vscode.open',uri,{preview:true});
+                return;
+            }
         }
+        const remote = 'remote' in destination ? destination.remote : undefined;
         if (remote?.imageMime) {
             const panel = vscode.window.createWebviewPanel('yed1z.image',path.posix.basename(remote.path),vscode.ViewColumn.Active,
                 {enableScripts:false,localResourceRoots:[]});
@@ -215,11 +289,7 @@ export class ChatFiles {
                 '<img alt="YED1Z" src="data:'+remote.imageMime+';base64,'+remote.content+'">';
             return;
         }
-        if (uri && explorerImageMime(relativePath)) {
-            await vscode.commands.executeCommand('vscode.open',uri,{preview:true});
-            return;
-        }
-        const document = remote ? await this.snapshot(remote) : await vscode.workspace.openTextDocument(uri!);
+        const document = 'uri' in destination ? await vscode.workspace.openTextDocument(destination.uri) : await this.snapshot(destination.remote);
         check();
         const start = line !== undefined ? document.validatePosition(new vscode.Position(line,column ?? 0)) : undefined;
         await vscode.window.showTextDocument(document,{preview:true,selection:start && new vscode.Range(start,start)});

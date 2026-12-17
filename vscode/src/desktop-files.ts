@@ -70,7 +70,8 @@ export async function desktopFiles(root: string, action: unknown, relativePath: 
     await assertDesktopRoot(root);
 
     const signal = AbortSignal.timeout(15_000);
-    if (action === 'locate')
+    if (action === 'locate' && relativePath.includes('/')) throw new Error('Indica solo il nome del file.');
+    if (action === 'locate' || action === 'locatePath')
         return {...await locateFile(root,relativePath,signal),path:root,omitted:0};
     if (action === 'list' || action === 'find') {
         const result = await executeWorkbenchRead({

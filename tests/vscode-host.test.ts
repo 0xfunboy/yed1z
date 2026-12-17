@@ -338,6 +338,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   assert.equal((await image({...fromChat,path:home})).ok,false);
   assert.equal((await image({...fromChoice,userId:'other'})).ok,false);
   const editors=chatFileEditors(h);
+  h.vscode.workspace.workspaceFolders=[{name:'Work',uri:h.uri(work)}];
   await writeFile(path.join(work,'hello world.ts'),'// first line\nconst localOnly = true;');
   await symlink(path.join(work,'hello world.ts'),path.join(work,'alias.ts'));
   const chatFile = (relativePath='hello world.ts',overrides:Record<string,unknown>={},line=2)=>h.send({
@@ -346,6 +347,8 @@ test('desktop selection is native, scoped to the current profile and verified ag
   });
   const beforeClick = {contexts,bootstraps};
   assert.equal((await chatFile()).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'revealInExplorer');
+  assert.equal(h.commandCalls.at(-1)?.args[0],editors.opened[0].uri);
   assert.equal(editors.opened[0].uri.path,path.join(work,'hello world.ts'));
   assert.deepEqual({...editors.opened[0].selection!.start},{line:1,character:2});
   assert.equal(editors.opened[0].selection!.start,editors.opened[0].selection!.end);
@@ -360,7 +363,8 @@ test('desktop selection is native, scoped to the current profile and verified ag
     assert.equal((await chatFile(undefined,override)).ok,false);
   assert.equal((await chatFile(undefined,{},-1)).ok,false);
   assert.equal(editors.opened.length,1);
-  assert.deepEqual(h.commands,['vscode.open']);
+  assert.deepEqual(h.commands,['revealInExplorer','revealInExplorer','vscode.open']);
+  assert.equal(h.commandCalls.at(-2)?.args[0],h.commandCalls.at(-1)?.args[0]);
   assert.ok(!JSON.stringify(h.posts).includes('localOnly'));
   const output='demo/Artifacts/build', game=output+'/Demo.exe', shots='demo/Artifacts/shots';
   await mkdir(path.join(work,output),{recursive:true});
@@ -392,7 +396,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   for (const name of [game,shots,'archive.bin','big.txt','unknown.data','invalid.png','demo/dist/bundle.js']) {
     const result=await chatFile(name);
     assert.deepEqual(result.data,{revealed:true},name);
-    assert.equal(h.commandCalls.at(-1)?.command,'revealFileInOS');
+    assert.equal(h.commandCalls.at(-1)?.command,'revealInExplorer');
     assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,name));
   }
   const beforeLookup = {contexts,bootstraps};
@@ -411,7 +415,7 @@ test('desktop selection is native, scoped to the current profile and verified ag
   const [stale,latest]=await Promise.all([chatFile(game),chatFile(shots+'/scene.gif')]);
   assert.equal(stale.ok,false);
   assert.equal(latest.ok,true);
-  assert.deepEqual(h.commands.slice(calls),['vscode.open']);
+  assert.deepEqual(h.commands.slice(calls),['revealInExplorer','vscode.open']);
   const codeOf=async(name:string)=>(await chatFile(name)).data as {code:string};
   for (const name of ['scene.gif','Artifacts/shots/scene.gif',output+'/absent.exe','hello world.ts/wrong.ts'])
     assert.equal((await codeOf(name)).code,'chat_file_missing');
@@ -424,6 +428,13 @@ test('desktop selection is native, scoped to the current profile and verified ag
       output+'/.ssh/secret.exe',output+'//x.exe',output+'/bad:stream.exe','/outside/build/Demo.exe',output+'/linked/scene.gif'])
     assert.equal((await codeOf(name)).code,'chat_file_access',name);
   assert.equal(h.commands.length,beforeBlocked);
+  h.vscode.workspace.workspaceFolders=[];
+  assert.equal((await chatFile('archive.bin')).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'workbench.view.explorer');
+  assert.equal((await chatFile('source.ts')).ok,true);
+  assert.equal(editors.opened.at(-1)?.uri.path,path.join(work,'source.ts'));
+  assert.equal(h.commands.includes('revealFileInOS'),false);
+  assert.deepEqual(h.external,[]);
   const git=(target:Record<string,unknown>)=>h.send({type:'desktopGit',id:String(++index),action:'scan',
     target:{userId:'ada',path:work,...target},path:home});
   await mkdir(path.join(work,'nested','.git'),{recursive:true});
@@ -541,9 +552,19 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
         conversations:context?[chat]:[],registeredServers:[registration]}));
       return;
     }
+    const requested=url.searchParams.get('path')!;
+    if(url.pathname==='/api/workbench/servers/configured%3Aalpha/tree') {
+      assert.equal(url.searchParams.get('view'),'explorer');
+      assert.ok([root,root+'/reports',root+'/Artifacts'].includes(requested),'never list inside build');
+      if(denied)res.statusCode=403;
+      const entries=requested===root+'/Artifacts'?[{name:'build',path:requested+'/build',kind:'directory',restriction:'protected'}]:
+        requested===root+'/reports'?[{name:'test.md',path:requested+'/test.md',kind:'file'},
+          {name:'alias',path:requested+'/alias',kind:'file',restriction:'symlink'}]:
+        ['demo.exe','large.gif','binary'].map(name=>({name,path:requested+'/'+name,kind:'file'}));
+      return res.end(JSON.stringify({serverId:target.serverId,path:wrongPath?root+'/invalid':requested,entries}));
+    }
     assert.equal(url.pathname,'/api/workbench/servers/configured%3Aalpha/file');
     ++reads;
-    const requested=url.searchParams.get('path')!;
     const error=errors.get(requested);
     if (error) {
       res.statusCode=error[0];
@@ -558,7 +579,7 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   });
   h.connect(endpoint);
   await h.send({type:'api',id:'boot',method:'GET',path:'/api/bootstrap'});
-  const open=(name=relativePath)=>h.send({type:'openChatFile',id:String(++index),target,relativePath:name,line:1});
+  const open=(name=relativePath,directory=false)=>h.send({type:'openChatFile',id:String(++index),target,relativePath:name,line:1,directory});
   const authority='ssh-remote+alpha';
   const uri={...h.uri(root),scheme:'vscode-remote',authority,with:(change:{path:string})=>({...change,authority,scheme:'vscode-remote'})};
   h.vscode.env.remoteName='ssh-remote';
@@ -585,27 +606,49 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   assert.equal(bootstraps,1,'no transcript fetch during server clicks');
   denied=true;
   assert.equal(((await open()).data as {code:string}).code,'chat_file_access');
+  assert.equal(((await open('reports',true)).data as {code:string}).code,'chat_file_access');
   denied=false;
-  for (const name of ['large.gif','binary','legacy-response','Artifacts/build/game.exe'])
-    assert.equal(((await open(name)).data as {code:string}).code,'chat_file_preview',name);
+  assert.equal(((await open('legacy-response')).data as {code:string}).code,'chat_file_preview');
   assert.equal(((await open('missing.gif')).data as {code:string}).code,'chat_file_missing');
   assert.equal(((await open('inaccessible')).data as {code:string}).code,'chat_file');
   wrongPath=true;
   assert.equal((await open()).ok,false);
+  assert.equal((await open('reports',true)).ok,false);
   wrongPath=false;
   assert.equal(editors.opened.length,1);
+  assert.equal((await open('reports',true)).ok,true);
+  assert.equal(editors.opened.at(-1)?.content,root+'/reports/\n\ntest.md');
+  assert.equal((await open('Artifacts/build/game.exe')).ok,true);
+  assert.match(editors.opened.at(-1)!.content!,/build\n\nCartella protetta/);
+  assert.equal((await open('demo.exe')).ok,true);
+  assert.match(editors.opened.at(-1)!.content!,/demo\.exe\n\nAnteprima/);
+  for (const name of ['large.gif','binary']) {
+    assert.equal((await open(name)).ok,true);
+    assert.ok(editors.opened.at(-1)!.content!.startsWith(root+'/'+name+'\n\nAnteprima'));
+  }
+  assert.equal(((await open('missing.exe')).data as {code:string}).code,'chat_file_missing');
+  assert.deepEqual(h.commands,[],'unmounted servers never reveal files on a different machine');
+  assert.ok(!JSON.stringify(h.posts).includes('test.md'));
   const identity=await machineFingerprint().catch(()=>undefined);
   if(identity) {
+    await mkdir(path.join(root,'reports'));
+    await writeFile(path.join(root,'demo.exe'),Buffer.from('MZ\0binaryOnly'));
     scope.machineIdentity=identity;
     assert.equal((await open()).ok,true);
     assert.equal(editors.opened.at(-1)?.uri.path,file);
     assert.equal(editors.opened.at(-1)?.uri.scheme,'vscode-remote');
     assert.equal(editors.opened.at(-1)?.uri.authority,authority);
+    assert.equal(h.commandCalls.at(-1)?.args[0],editors.opened.at(-1)?.uri);
+    assert.deepEqual((await open('reports',true)).data,{revealed:true});
+    assert.deepEqual((await open('demo.exe')).data,{revealed:true});
+    assert.deepEqual(h.commands,['revealInExplorer','revealInExplorer','revealInExplorer']);
+    assert.ok(h.commandCalls.every(c=>(c.args[0] as {authority:string}).authority===authority));
     await writeFile(file,'changed');
     assert.equal((await open()).ok,false);
-    assert.equal(editors.opened.length,2);
+    assert.equal(editors.opened.length,7);
+    assert.equal(h.commands.length,3,'no reveal when bytes changed');
   }
-  assert.deepEqual(h.commands,[]);
+  assert.deepEqual(h.external,[]);
 });
 test('editor native consent in manual mode prompts for every command in the same folder and after reconnection',async t=>{
   const {h,sessions,mount,client,projectId,confirmations,shells,prompts,receipts,queue,propose}=await editorConsentFixture(t,{

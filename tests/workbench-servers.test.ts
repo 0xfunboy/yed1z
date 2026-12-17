@@ -674,6 +674,11 @@ test('server and project chat lookup include Artifacts in one exact name query w
         const {status,data}=await f.api<WorkbenchScan>(f.owner.token,address);
         assert.equal(status,200);
         assert.deepEqual(data.entries.map(e=>e.path),[path.join(f.root,'repo','Artifacts','shots','hero.png')]);
+        const exact=await f.api<WorkbenchScan>(f.owner.token,address.replace('q=hero.png','q=shots%2Fhero.png'));
+        assert.deepEqual(exact.data.entries,data.entries);
+        const other=await f.api<WorkbenchScan>(f.owner.token,address.replace('q=hero.png','q=portrait%2Fhero.png'));
+        assert.deepEqual(other.data.entries,[]);
+        assert.equal((await f.api(f.owner.token,address.replace('q=hero.png','q=..%2Fhero.png'))).status,400);
     }
     assert.equal((await f.api(f.other.token,url+encodeURIComponent(f.root))).status,404);
 });

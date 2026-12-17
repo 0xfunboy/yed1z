@@ -329,7 +329,7 @@ export class ControlRoom {
         return this.view === view;
       },
       refresh: () => this.refresh(),
-      onFileRevealed: path => this.toast((this.english ? 'Shown in file manager' : 'Mostrato nel gestore file')+' · '+path),
+      onExplorerError: error => this.toast(this.errorMessage(error),true),
       onFilePreviewChange: previewing => {
         this.previewingFile = previewing;
         this.updateNewConversationButtons();
@@ -1608,6 +1608,7 @@ export class ControlRoom {
     }
     const requestedView = hash.get('view');
     if (views.some(view => view === requestedView)) this.view = requestedView as View;
+    if (this.api.native && this.view === 'explorer') this.view = 'control';
   }
 
   private shortcutRoutes(provider: string): ModelRoute[] {
@@ -1625,7 +1626,7 @@ export class ControlRoom {
 
   private applyShortcut(): void {
     const hash = new URLSearchParams(this.win.location.hash.slice(1));
-    const view = hash.get('view'), provider = hash.get('provider') ?? '';
+    const view = this.api.native && hash.get('view') === 'explorer' ? 'control' : hash.get('view'), provider = hash.get('provider') ?? '';
     if (view === 'home' || this.win.location.hash === '#home') {
       const projectId = hash.get('project');
       if (this.serverConversationMode()) {
@@ -4543,6 +4544,10 @@ export class ControlRoom {
   }
 
   private setView(view: View, savePosition = true, remember: boolean | ConversationMenuPosition = true): void {
+    if (view === 'explorer' && this.api.native && this.api.openIdeSurface) {
+      void this.api.openIdeSurface('explorer').catch(error=>this.toast(this.errorMessage(error),true));
+      return;
+    }
     if (view !== 'control' && projectViews.has(view) && !this.project &&
         !(view === 'workspace' && this.choosingHome && this.homeServerId)) return;
     if (view !== this.view && remember && this.data) {

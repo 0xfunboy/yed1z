@@ -7,6 +7,8 @@ export interface FileReference {
   exact?: boolean;
   /** A qualified spelling in the same message, checked only on a user click. */
   suggestedPath?: string;
+  /** Inferred spelling to check only when the direct path is missing. */
+  fallbackPath?: string;
 }
 export interface ChatLinks {
   root: string;
@@ -69,52 +71,94 @@ const destinations = new WeakMap<Element,FileReference>();
 function withContext(button: HTMLButtonElement, ref: FileReference, root: string): FileReference {
   const section = button.closest('.message-body,.trace-summary');
   if (ref.exact || !section) return ref;
-  const paths = new Set<string>();
+  const windows = drive.test(root.replaceAll('\\','/'));
+  const key = (value:string) => windows ? value.toLowerCase() : value;
+  const relative = key(ref.path);
+  const links = new Map<string,string>();
+  const records = new Map<string,string>();
+  const siblings = new Map<string,string>();
+  const block = button.closest('p,li,th,td,h1,h2,h3,h4,h5,h6');
+  const intro = button.closest('ul,ol')?.previousElementSibling;
   let before = true, folder: FileReference | undefined;
   for (const other of section.querySelectorAll('.chat-file-link')) {
     if (other === button) { before = false; continue; }
     const item = destinations.get(other);
     if (!item) continue;
-    if (before && item.directory) folder = item;
-    if (item.path.includes('/')) paths.add(item.path);
+    const sameBlock = block?.contains(other);
+    // A folder introducing a list applies to its entries. A folder in an
+    // unrelated paragraph or a different table cell must never leak across.
+    if (before && item.directory && (sameBlock || intro?.contains(other))) folder = item;
+    if (!item.path.includes('/')) continue;
+    links.set(key(item.path),item.path);
+    if (sameBlock && !item.directory) {
+      const parent = item.path.slice(0,item.path.lastIndexOf('/'));
+      siblings.set(key(parent),parent);
+    }
   }
   for (const other of section.closest('article.message')?.querySelectorAll('.turn-files .chat-file-link') ?? []) {
     const item = destinations.get(other);
-    if (item) paths.add(item.path);
+    if (item?.exact) records.set(key(item.path),item.path);
   }
-  const suggestion = suggestedPath(ref,paths,folder);
-  if (!suggestion || suggestion === ref.path || !fileReference(suggestion,root,'record')) return ref;
-  return {...ref,suggestedPath:suggestion};
+
+  const hint = (path:string, fallback = false) => {
+    if (key(path) === relative || fileReference(path,root,'record')?.path !== path) return ref;
+    return fallback ? {...ref,fallbackPath:path} : {...ref,suggestedPath:path};
+  };
+  // Only actual file changes in this turn can qualify a multi-part path
+  // directly. Never redirect an explicit target or choose between receipts.
+  const bare = !ref.directory && !ref.path.includes('/');
+  const scoped = bare && folder ? folder.path+'/'+ref.path : ref.path;
+  if (bare && folder?.exact) return hint(scoped);
+  if (!ref.directory) {
+    const suffix = key(scoped);
+    const matches = [...records].filter(([path])=>path === suffix || path.endsWith('/'+suffix));
+    if (matches.length) return matches.length === 1 ? hint(matches[0]![1]) : ref;
+  }
+  const suggestion = suggestedPath(ref,links.values(),folder,key);
+  if (suggestion) return hint(suggestion);
+  if (bare && (siblings.size > 1 || [...links.keys()].some(path=>path.endsWith('/'+relative)))) return ref;
+
+  // Match a qualified receipt against another multi-part link in this
+  // answer to infer a project root. Other files (e.g. generated screenshots)
+  // can share it, but only try this spelling after a direct lookup misses.
+  const prefixes = new Map<string,string>();
+  for (const path of records.values()) {
+    for (let i=path.indexOf('/');i>0;i=path.indexOf('/',i+1)) {
+      if (!links.has(key(path.slice(i+1)))) continue;
+      const prefix = path.slice(0,i);
+      prefixes.set(key(prefix),prefix);
+    }
+  }
+  const sibling = bare && siblings.values().next().value;
+  const path = sibling ? sibling+'/'+ref.path : ref.path;
+  const prefix = prefixes.size === 1 && prefixes.values().next().value;
+  return hint(prefix && !key(path).startsWith(key(prefix)+'/') ? prefix+'/'+path : path,true);
 }
 
 /** A sibling build link can supply the missing project prefix of a folder
  * above a list of screenshots. Never pick an arbitrary project on a tie. */
-export function suggestedPath(ref: FileReference, paths: ReadonlySet<string>, folder?: FileReference): string | undefined {
+export function suggestedPath(ref: FileReference, paths: Iterable<string>, folder?: FileReference, key = (s:string)=>s): string | undefined {
   if (ref.exact) return;
-  const qualified = (relative: string) => {
-    const candidates = new Set<string>();
-    const first = relative.split('/')[0]!;
-    for (const known of paths) {
-      if (known.endsWith('/'+relative)) candidates.add(known);
-      if (!relative.includes('/')) continue;
-      const parts = known.split('/');
+  const named = ref.directory ? ref : folder;
+  const bare = !ref.directory && !ref.path.includes('/');
+  const candidates = new Map<string,string>();
+  if (named && (ref.directory || bare || key(ref.path).startsWith(key(named.path)+'/'))) {
+    const first = key(named.path.split('/')[0]!);
+    const scoped = bare ? named.path+'/'+ref.path : ref.path;
+    if (named.exact) return scoped;
+    for (const path of paths) {
+      const parts = path.split('/');
       for (let i=1;i<parts.length-1;i++) {
-        if (parts[i] === first) candidates.add(parts.slice(0,i).join('/')+'/'+relative);
+        if (key(parts[i]!) !== first) continue;
+        const candidate = parts.slice(0,i).join('/')+'/'+scoped;
+        candidates.set(key(candidate),candidate);
         if (candidates.size > 1) return;
       }
     }
-    return candidates.size === 1 ? [...candidates][0] : undefined;
-  };
-  if (folder && !ref.directory && !ref.path.includes('/')) {
-    const parent = folder.exact ? folder.path : qualified(folder.path) ?? folder.path;
-    return parent+'/'+ref.path;
+    return candidates.values().next().value ?? (bare ? scoped : undefined);
   }
-  // A sibling like demo/src/b.ts alone cannot override a link to src/a.ts.
-  // Only a folder named in the reply can qualify an already multi-part file.
-  if (!ref.directory && ref.path.includes('/')) {
-    if (!folder || folder.exact || !ref.path.startsWith(folder.path+'/')) return;
-  }
-  return qualified(ref.path);
+  if (bare) for (const path of paths) if (key(path).endsWith('/'+key(ref.path))) candidates.set(key(path),path);
+  return candidates.size === 1 ? candidates.values().next().value : undefined;
 }
 
 export function fileLink(doc: Document, links: ChatLinks, file: FileReference): HTMLButtonElement {

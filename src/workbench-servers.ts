@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
-import { locateFile } from './execution/locate-file.ts';
+import { locateFile, locationParts } from './execution/locate-file.ts';
 import { workspaceRoot } from './execution/workspace.ts';
 import type { Config } from './config.ts';
 import type { Conversation, Project, Run, User } from './contracts.ts';
@@ -775,14 +775,15 @@ export class WorkbenchServers {
     }
     /** Exact-name lookup is used only after a short chat link misses. Ordinary
      * Explorer queries and agent scans retain their own pagination and filters. */
-    private async locate(user:User,target:ExecutionTarget,workspace:string,name:string,check:()=>void,signal:AbortSignal):Promise<WorkbenchScan> {
+    private async locate(user:User,target:ExecutionTarget,workspace:string,query:string,check:()=>void,signal:AbortSignal):Promise<WorkbenchScan> {
         check();
+        const parts = locationParts(query), name = parts.at(-1)!;
         const hidden = privateProjectFolders(this.store,this.config,this.actor(user),target);
         if (target.kind === 'local') {
             const root = await workspaceRoot(target.workspaceRoot,workspace);
             const state = target.runnerStateDirectory;
             const journal = state && await realpath(state).catch(()=>path.resolve(state));
-            const matches = await locateFile(root,name,signal,absolute=>
+            const matches = await locateFile(root,query,signal,absolute=>
                 !!journal && includesFolder(journal,absolute) || folderHidden(hidden,absolute));
             check();
             return this.filterPrivateEntries(user,target,matches);
@@ -792,17 +793,28 @@ export class WorkbenchServers {
         const scan = async (directory:string,query:string) => this.filterPrivateEntries(user,target,
             await this.run<WorkbenchScan>(target,directory,{kind:'scan-workbench',query,view:'explorer'},check,signal));
         const result = await scan(workspace,name);
-        result.entries = result.entries.filter(entry=>entry.name===name);
+        const matches = (entry:WorkbenchScan['entries'][number]) => entry.name === name && entry.path.endsWith('/'+query);
+        result.entries = result.entries.filter(matches);
         if (!result.truncated || result.entries.length || target.kind!=='ssh') return result;
-        const folders = await scan(workspace,'artifacts');
-        assert(folders.rootPath===result.rootPath,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
-        const visible = folders.entries.filter(entry=>entry.kind==='directory' && entry.name.toLowerCase()==='artifacts');
-        for (const dir of visible.slice(0,12)) {
-            if (result.entries.length>=100) break;
-            const nested = path.posix.join(workspace,relative(result.rootPath,dir.path));
-            const page = await scan(nested,name);
-            assert(page.rootPath===dir.path,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
-            result.entries.push(...page.entries.filter(entry=>entry.name===name).slice(0,100-result.entries.length));
+        // The runner skips generated artifacts when scanning from the root.
+        // Keep this fallback for abbreviated paths like shots/image.png too.
+        const first = parts[0]!;
+        const anchors = parts.length > 1 && first.length >= 2 && first.length <= 120 && first.toLowerCase() !== 'artifacts'
+            ? [first,'artifacts'] : ['artifacts'];
+        let remaining = 12;
+        for (const anchor of anchors) {
+            if (result.entries.length || !remaining) break;
+            const folders = await scan(workspace,anchor);
+            assert(folders.rootPath===result.rootPath,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
+            for (const dir of folders.entries) {
+                if (!remaining || result.entries.length>=100) break;
+                if (dir.restriction || dir.kind!=='directory' || dir.name.toLowerCase()!==anchor.toLowerCase()) continue;
+                remaining--;
+                const nested = path.posix.join(workspace,relative(result.rootPath,dir.path));
+                const page = await scan(nested,name);
+                assert(page.rootPath===dir.path,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
+                result.entries.push(...page.entries.filter(matches).slice(0,100-result.entries.length));
+            }
         }
         return this.filterPrivateEntries(user,target,result);
     }

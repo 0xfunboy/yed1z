@@ -43,23 +43,31 @@ export async function visitChatDestination(ref: FileReference, root: string, con
   if (!ref.exact && context.previous && await attempt(context.previous)) return;
   if (!ref.exact && ref.suggestedPath && await attempt(ref.suggestedPath)) return;
   if (await attempt(ref.path)) return;
+  if (!ref.exact && ref.fallbackPath && await attempt(ref.fallbackPath)) return;
 
   const name = ref.path.split('/').at(-1)!;
   const unavailable = () => new Error(t('Percorso non trovato nella cartella della chat','Path not found in the chat folder')+' · '+ref.path);
   if (ref.exact || name.length < 2 || name.length > 120 || !current()) throw unavailable();
-  const result = await find(name);
+  // A protected build directory is never a search root. Find its visible
+  // parent, then authorize the original destination on the chosen host.
+  const parts = ref.path.split('/');
+  const blocked = parts.findIndex(part=>buildDirectory.test(part));
+  const visible = blocked < 0 ? ref.path : parts.slice(0,blocked).join('/');
+  if (!visible || visible.split('/').at(-1)!.length < 2) throw unavailable();
+  const result = await find(visible.length <= 500 && visible.split('/').length <= 32
+    ? visible : visible.split('/').at(-1)!);
   if (!current()) return;
   const windows = /^[a-z]:[\\/]/i.test(root);
   const normalize = (s:string) => windows ? s.replaceAll('\\','/').toLowerCase() : s;
   if ((windows || root.startsWith('/')) && normalize(result.rootPath) !== normalize(root))
     throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
   const prefix = normalize(result.rootPath).replace(/\/$/,'')+'/';
-  const suffix = '/'+normalize(ref.path);
+  const suffix = '/'+normalize(visible);
   const matches = new Set<string>();
   for (const entry of result.entries) {
-    if (entry.restriction || entry.kind !== (ref.directory ? 'directory' : 'file') ||
+    if (entry.restriction || entry.kind !== (blocked >= 0 || ref.directory ? 'directory' : 'file') ||
         !normalize(entry.path).startsWith(prefix) || !normalize(entry.path).endsWith(suffix)) continue;
-    const relative = entry.path.slice(prefix.length).replaceAll('\\','/');
+    const relative = entry.path.slice(prefix.length).replaceAll('\\','/') + ref.path.slice(visible.length);
     if (!attempts.has(relative) && fileReference(relative,root,'record')?.path === relative) matches.add(relative);
   }
   if (!matches.size && result.truncated) throw new Error(t(

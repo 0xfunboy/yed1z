@@ -35,7 +35,7 @@ export interface WorkbenchOptions {
   homeRepository?(serverId:string, selectPath?:string):string | undefined;
   navigate(view: string): boolean;
   refresh(): void | Promise<void>;
-  onFileRevealed?(path: string): void;
+  onExplorerError?(error: unknown): void;
   onFilePreviewChange?(previewing: boolean): void;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
   hasMission?(): boolean;
@@ -139,6 +139,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const closeSidebarContext = () => {
     if (contextMenuState?.anchor.closest('.sidebar')) contextMenuState.close();
   };
+  // The VS Code bridge owns the Explorer surface, including its tree and selection.
+  const nativeExplorer = () => api.native && !!api.openIdeSurface;
   const layout: Layout = { sidebar: 260, inspector: 300, activity: 'conversations' };
   const setPanelOpen: NonNullable<WorkbenchOptions['setPanelOpen']> = options.setPanelOpen ?? ((name, open) => {
     shell.classList.toggle(`${name}-open`, open);
@@ -151,6 +153,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (['explorer','git','conversations','terminal'].includes(saved.activity)) layout.activity = saved.activity;
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
+  if (nativeExplorer() && layout.activity === 'explorer') layout.activity = 'conversations';
   let lastChromeKey = '';
   const chromeKey = () => JSON.stringify([identity, data?.user.name, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
@@ -369,6 +372,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   const activate = (activity: Activity) => {
     if (activityDisabledReason(activity)) return;
+    if (activity === 'explorer' && nativeExplorer()) {
+      void api.openIdeSurface!('explorer').catch(reason => options.onExplorerError?.(reason));
+      return;
+    }
     const revision = paneRevision;
     const destination = activity === 'git' ? 'workspace' : activity === 'conversations' ? 'control' : activity;
     if ((activity !== 'explorer' || currentView !== 'explorer') && !navigate(destination)) return;
@@ -713,7 +720,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (!data || restrictedServerPath(server,rootPath) || (server && !server.canBrowse) ||
         !target && (serverMode() || !selected?.targetId || !(projectExecution()?.configured || selected.workspace))) return;
     const base = desktop ? '' : server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected!.id)}/files`;
-    const readDesktop = async (target: DesktopTerminalTarget, action: 'list' | 'find' | 'locate', path: string, cursor?: string) => {
+    const readDesktop = async (target: DesktopTerminalTarget, action: 'list' | 'find' | 'locate' | 'locatePath', path: string, cursor?: string) => {
       const result = await api.desktopFiles!(target,action,path,cursor);
       if (!result || result.rootPath !== target.path)
         throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
@@ -728,7 +735,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     const find = async (query: string, locate = false): Promise<WorkbenchScan> => {
       if (desktop) {
-        const result = await readDesktop(desktop,locate ? 'locate' : 'find',query);
+        const result = await readDesktop(desktop,locate ? (query.includes('/') ? 'locatePath' : 'locate') : 'find',query);
         return {...result,truncated:'truncated' in result && result.truncated === true};
       }
       return api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(locate ? {locate:'1'} : {}),...(server && rootPath ? {path:rootPath} : {})}));
@@ -736,6 +743,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     return {selected, server, desktop, target, rootPath, base, fetchPage, find};
   }
   function preloadExplorer(): Promise<void> {
+    if (nativeExplorer()) return Promise.resolve();
     const source = explorerSource();
     if (!source) return Promise.resolve();
     // The first page is sufficient for startup. Remaining pages join the
@@ -1222,7 +1230,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   async function openChatFile(target: ChatFileTarget, ref: FileReference, origin: HTMLButtonElement, messageId: string) {
     closeFileChoices?.();
     const captured = epoch, request = ++previewRequest;
-    const key = JSON.stringify([messageId,ref.path,ref.suggestedPath,ref.directory]);
+    const key = JSON.stringify([messageId,ref.path,ref.suggestedPath,ref.fallbackPath,ref.directory]);
     const source = explorerSource();
     const local = !!project?.editorFolder;
     const matches = () => valid(captured) && currentConversationId === target.conversationId &&
@@ -1267,33 +1275,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     const open = async (path: string) => {
       if (!current()) return;
-      if (!local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
+      if (!api.native && !local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
       let file: WorkspaceFile;
       try {
         if (api.native) {
-          const result = await api.openChatFile!(target,path,ref.line,ref.column);
-          if (!current()) return false;
-          if (result?.revealed) options.onFileRevealed?.(path);
-          // VS Code already opened the verified document. Keep the chat
-          // and draft in place and reveal only its entry in our sidebar.
-          if (source) {
-            const parts = path.split('/');
-            const blocked = parts.findIndex(part=>buildDirectory.test(part));
-            const folder = ref.directory && blocked < 0;
-            treeLocation(parts.slice(0,blocked >= 0 ? blocked : folder ? parts.length : -1).join('/'),
-              folder ? undefined : blocked >= 0 ? parts.slice(0,blocked+1).join('/') : path);
-            fileLocation = undefined;
-            layout.activity = 'explorer';
-            if (win.innerWidth > 720) setPanelOpen('sidebar',true);
-            renderActivity();
-          }
+          await api.openChatFile!(target,path,ref.line,ref.column,ref.directory);
           return current();
         }
         if (!source) throw new Error(t('Cartella non disponibile.','Folder unavailable.'));
         file = await readFile(absolute(path),path);
       } catch (error) {
         if (!current()) return;
-        if (!local && error instanceof ApiError &&
+        if (!api.native && !local && error instanceof ApiError &&
             ['chat_file_preview','FILE_ENCODING','FILE_LIMIT','IMAGE_LIMIT','IMAGE_FORMAT'].includes(error.code))
           return reveal(path);
         throw error;
@@ -2114,6 +2107,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       preparationKey = next.workbenchFeatures?.serverConversations
         ? nextScope || (nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '') : '';
       identity = nextIdentity; desktopGit = nextDesktopGit;
+      if (nativeExplorer()) {
+        if (view === 'explorer') view = 'control';
+        if (layout.activity === 'explorer') layout.activity = 'conversations';
+      }
       const previousView = currentView;
       if (data !== next) names = serverNames(next, doc.documentElement.lang);
       data = next; project = selected; currentView = view;
