@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Contesto Gemini e visualizzazione dei file](evidence/yed1z-file-viewer-2026-12-17/validation.json) | Contesto dei modelli Gemini, visualizzatore comune e selezione in Esplora file dai collegamenti in chat. |
 | [Audit di continuità fra chat, modelli e workspace](evidence/yed1z-client-audit-2026-12-17/validation.json) | Verifica della chat e della cartella selezionata, catalogo dei modelli e continuità tra client. |
 | [Client Windows e modelli locali su Linux](evidence/yed1z-windows-linux-2026-12-17/validation.json) | Cartella di lavoro e nodi di inferenza, filtro dei modelli e controlli su browser e VS Code. |
 | [Catalogo e produzione di giochi in chat](evidence/yed1z-studio-2026-12-17/validation.json) | Catalogo e strumenti della chat per la produzione di giochi. Prove riproducibili, controlli del browser e di VS Code. |

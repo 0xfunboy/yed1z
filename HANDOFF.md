@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**17 dicembre 2026 · Contesto Gemini e visualizzazione dei file**
+
+Il candidato `cc867073d097` dai sorgenti `6ed345f16e49` ha superato 2023 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-file-viewer-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+Il verbale distingue le verifiche del contesto di Gemini dalle prove di apertura dei file dalla chat in Chromium e nel pannello di VS Code. I risultati in ambiente isolato e quelli del servizio attivo sono registrati separatamente.
+
 **17 dicembre 2026 · Audit di continuità fra chat, modelli e workspace**
 
 Il candidato `e7b020b2ff0e` dai sorgenti `76faa649f5bd` ha superato 2014 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-client-audit-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Il verbale documenta le prove di continuità della chat, la verifica del catalogo e i controlli su webapp ed estensione. I risultati delle simulazioni e quelli del servizio attivo sono registrati separatamente.
 
-Il runtime `e7b020b2ff0e` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la ricerca nel catalogo di /studio. Il runner SSH è rimasto invariato.
+Il runtime `e7b020b2ff0e` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la ricerca nel catalogo di /studio. Il runner SSH è rimasto invariato.
 
 **17 dicembre 2026 · Client Windows e modelli locali su Linux**
 

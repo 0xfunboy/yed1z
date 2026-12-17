@@ -16296,11 +16296,47 @@ async function loginCodex(profile3, cwd, signal, requestTimeoutMs, turnTimeoutMs
 
 // src/adapters/antigravity-inspect.ts
 import { mkdtemp as mkdtemp6, rm as rm6 } from "node:fs/promises";
+import { setTimeout as delay4 } from "node:timers/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path20 from "node:path";
+var SessionWindow = class {
+  session = "";
+  expected = "";
+  confirmed = true;
+  initial = /* @__PURE__ */ new Map();
+  sample = deferred();
+  notify(method, params) {
+    const id2 = params.sessionId;
+    if (method !== "session/update" || typeof id2 !== "string" || this.session && id2 !== this.session) return;
+    const update = record2(params.update);
+    if (update.sessionUpdate === "config_option_update" && this.expected && Array.isArray(update.configOptions)) {
+      this.confirmed = acpSelector(update.configOptions.map(record2), "model")?.currentValue === this.expected;
+    } else if (update.sessionUpdate === "usage_update" && this.confirmed) {
+      const size = advertisedWindow({ contextWindow: update.size });
+      if (!size || update.used !== 0) return;
+      if (this.session) this.sample.resolve(size);
+      else if (this.initial.size < 8) this.initial.set(id2, size);
+    }
+  }
+  start(id2) {
+    this.session = id2;
+    const early = this.initial.get(id2);
+    if (early) this.sample.resolve(early);
+    this.initial.clear();
+  }
+  selecting(model2) {
+    this.expected = model2;
+    this.confirmed = false;
+    this.sample = deferred();
+  }
+  read(signal, wait2) {
+    return Promise.race([this.sample.promise, delay4(wait2, void 0, { signal }).catch(() => void 0)]);
+  }
+};
 async function inspectAntigravity(options) {
   const timeoutMs2 = options.timeoutMs ?? 1e4;
   const directory2 = await mkdtemp6(path20.join(tmpdir5(), "yed1z-acp-inspection-"));
+  const window2 = new SessionWindow();
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -16308,8 +16344,7 @@ async function inspectAntigravity(options) {
     cwd: directory2,
     env: options.connection.env,
     requestTimeoutMs: timeoutMs2,
-    onNotification: () => {
-    },
+    onNotification: (method, params) => window2.notify(method, params),
     onRequest: async () => {
       throw new RpcMethodError("Model inspection does not authorize file, terminal or tool actions.");
     }
@@ -16339,6 +16374,7 @@ async function inspectAntigravity(options) {
       };
     }
     if (typeof session.sessionId !== "string" || !session.sessionId) throw new Error("Antigravity did not confirm an ACP session.");
+    window2.start(session.sessionId);
     const models = /* @__PURE__ */ new Map();
     const add = (id2, name) => {
       const key3 = cleanLabel(id2);
@@ -16354,8 +16390,8 @@ async function inspectAntigravity(options) {
     for (const model2 of models.values()) {
       const option = modelOptions.find((row) => row.value === model2.id);
       const variant = variants.find((row) => row.modelId === model2.id);
-      const window2 = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
-      if (window2) model2.contextWindow = window2;
+      const window3 = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
+      if (window3) model2.contextWindow = window3;
     }
     const current = cleanLabel(modelSelector?.currentValue);
     if (modelSelector) for (const model2 of models.values()) {
@@ -16364,25 +16400,55 @@ async function inspectAntigravity(options) {
       if (efforts2.length) model2.supportedReasoningEfforts = [...new Set(efforts2)];
     }
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs2, 6e3))]);
+    const initial = models.get(current);
+    const observed = /* @__PURE__ */ new Map();
+    const measure = async (model2, wait2) => {
+      const size = await window2.read(optionsSignal, wait2);
+      if (!size) return;
+      observed.set(size, model2.id);
+      if (!model2.contextWindow) model2.acpContextWindow = size;
+    };
+    if (initial) await measure(initial, 120);
+    let selected = current;
+    const select = async (model2) => {
+      if (!modelSelector?.id || !initial || optionsSignal.aborted) return;
+      const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1500)]);
+      window2.selecting(model2.id);
+      selected = "";
+      const configured = await rpc.request("session/set_config_option", {
+        sessionId: session.sessionId,
+        configId: modelSelector.id,
+        value: model2.id
+      }, { signal }).then(record2, () => void 0);
+      if (!Array.isArray(configured?.configOptions)) return;
+      const options2 = configured.configOptions.map(record2);
+      const selector = acpSelector(options2, "model");
+      if (selector?.currentValue !== model2.id) return;
+      selected = model2.id;
+      const option = acpChoices(selector.options).find((row) => row.value === model2.id);
+      if (option) model2.contextWindow ??= advertisedWindow(option);
+      if (observed.size) await measure(model2, 65);
+      return options2;
+    };
     for (const model2 of models.values()) {
       if (optionsSignal.aborted) break;
-      let options2 = configs;
-      if (model2.id !== current) {
-        if (!modelSelector?.id || !current) continue;
-        const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1500)]);
-        const configured = await rpc.request("session/set_config_option", {
-          sessionId: session.sessionId,
-          configId: modelSelector.id,
-          value: model2.id
-        }, { signal }).then(record2, () => void 0);
-        if (!Array.isArray(configured?.configOptions)) continue;
-        options2 = configured.configOptions.map(record2);
-        if (acpSelector(options2, "model")?.currentValue !== model2.id) continue;
-      }
+      const options2 = model2.id === current ? configs : await select(model2);
+      if (!options2) continue;
       const offered = acpChoices(acpSelector(options2, "thought_level")?.options).map((option) => option.value);
       const efforts2 = [...new Set(offered.filter(validReasoningEffort))];
       if (efforts2.length) model2.supportedReasoningEfforts = efforts2;
     }
+    if (observed.size >= 2) {
+      const alternatives = [...observed.values()].reverse().slice(0, 2);
+      for (const model2 of models.values()) {
+        for (const alternative of alternatives) {
+          if (optionsSignal.aborted || model2.contextWindow || model2.acpContextWindow) break;
+          if (selected !== alternative && !await select(models.get(alternative))) continue;
+          await select(model2);
+        }
+      }
+    }
+    if (initial && selected !== current) await select(initial);
     const catalogComplete = models.size > 0;
     const warnings = [];
     if (!models.size) {
@@ -18220,7 +18286,7 @@ function checkAutonomousResidency(candidates2, catalog, signal, deadline) {
 }
 
 // src/routing.ts
-import { setTimeout as delay4 } from "node:timers/promises";
+import { setTimeout as delay5 } from "node:timers/promises";
 
 // src/quota-lease.ts
 function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access7 = {}) {
@@ -18622,7 +18688,7 @@ var RouteRouter = class {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
           try {
-            await delay4(Math.min(250, remaining), void 0, { signal: bounded2 });
+            await delay5(Math.min(250, remaining), void 0, { signal: bounded2 });
             await this.catalog.loadMonitor.sampleNow(waiting.filter((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY").flatMap((candidate) => this.relatedLoadTargets(candidate.provider.id, candidate.groups)), bounded2);
           } catch (error) {
             signal.throwIfAborted();
@@ -18818,6 +18884,7 @@ var Catalog = class {
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
   inspectingAccounts = /* @__PURE__ */ new Set();
+  checkedAcpWindows = /* @__PURE__ */ new Set();
   usageAttempts = /* @__PURE__ */ new Map();
   shutdown;
   constructor(store, config2, scheduler, shutdown) {
@@ -19154,6 +19221,10 @@ var Catalog = class {
           declared.contextWindow = window2;
           declared.contextWindowSource = "claude-default";
         }
+      } else if (provider.kind === "antigravity" && declared.acpContextWindow && declared.discoveryStatus === "present") {
+        const neon = /^gemini-4-neon(?:-(?:low|medium|high|xhigh))?$/u.test(declared.model);
+        declared.contextWindow = neon ? Math.min(512e3, declared.acpContextWindow) : declared.acpContextWindow;
+        declared.contextWindowSource = declared.contextWindow < declared.acpContextWindow ? "antigravity-ceiling" : "antigravity-session";
       }
     }
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
@@ -19410,9 +19481,10 @@ var Catalog = class {
       const native = kind4 === "codex" || kind4 === "antigravity";
       const connected = account.status === "ready" || account.status === "cooldown" || !native && account.status === "unknown";
       if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
+      const backfill = kind4 === "antigravity" && account.status === "ready" && account.nativeProfile === "isolated" && !this.checkedAcpWindows.has(account.id) && this.store.all("model").some((m) => m.accountId === account.id && m.enabled && !m.archived && m.discoveryStatus === "present" && m.model.startsWith("gemini-") && !m.contextWindow && !m.acpContextWindow);
       const quotaAt = this.usageAttempts.get(account.id)?.at ?? 0;
       const usageDue = provider && this.canSampleUsage(provider, account) && at - quotaAt >= 4 * 6e4;
-      const catalogAt = dueSince(account.catalogAttemptedAt, (kind4 === "codex" || kind4 === "claude-cli" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
+      const catalogAt = backfill ? -1 : dueSince(account.catalogAttemptedAt, (kind4 === "codex" || kind4 === "claude-cli" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
       const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
       return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
     }).sort((a, b) => a.oldest - b.oldest);
@@ -19437,6 +19509,7 @@ var Catalog = class {
           const check2 = await this.observeAntigravityUsage(provider, account, signal);
           return check2.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
         }
+        if (provider.kind === "antigravity") this.checkedAcpWindows.add(account.id);
         const result2 = await this.discover(owner, account.id, signal, true);
         return result2.standby ? void 0 : result2.account;
       } catch (error) {
@@ -19564,7 +19637,24 @@ var Catalog = class {
           const configured = seed?.models?.find((model2) => model2.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : m.capabilitySource === "unknown" && !m.capabilities.length ? configured?.capabilities ?? old?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, ...!old?.reasoningEffortsOverridden ? { supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort } : {}, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", {
+            ...old,
+            id: old?.id ?? id("mdl"),
+            providerId: provider.id,
+            accountId,
+            label: label3,
+            model: m.id,
+            ...!old?.reasoningEffortsOverridden ? { supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort } : {},
+            mayaAbliteration: configured?.mayaAbliteration,
+            ...routeTopology(old, provider),
+            ...m.acpContextWindow && !old?.archived && { acpContextWindow: m.acpContextWindow },
+            contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow,
+            maxOutputTokens: old?.maxOutputTokens,
+            capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities,
+            capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource,
+            discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified",
+            enabled: provider.enabled && isAuthenticated && !old?.archived
+          });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);
@@ -20303,7 +20393,7 @@ function changeConsultationPolicy(store, userId, projectId, input) {
 }
 
 // src/orchestration/delegation.ts
-import { setTimeout as delay5 } from "node:timers/promises";
+import { setTimeout as delay6 } from "node:timers/promises";
 
 // src/orchestration/authority.ts
 function currentActor(store, userId, scope3 = {}) {
@@ -21740,7 +21830,7 @@ async function executeDelegation(context, name, args2) {
     } else if (pending(job) && worker && Number.isSafeInteger(args2.waitMs) && Number(args2.waitMs) > 0) {
       const stop2 = new AbortController();
       try {
-        await Promise.race([worker.done, delay5(
+        await Promise.race([worker.done, delay6(
           Math.min(maxWait, Number(args2.waitMs)),
           void 0,
           { signal: AbortSignal.any([signal, stop2.signal]) }
@@ -28315,7 +28405,7 @@ import { spawn as spawn7, execFile as execFile8 } from "node:child_process";
 import { createHash as createHash13, randomUUID as randomUUID11 } from "node:crypto";
 import { access as access6, readFile as readFile6, stat as stat3 } from "node:fs/promises";
 import { promisify as promisify6 } from "node:util";
-import { setTimeout as delay6 } from "node:timers/promises";
+import { setTimeout as delay7 } from "node:timers/promises";
 
 // src/web-browser-protocol.ts
 var record3 = (input) => !!input && typeof input === "object" && !Array.isArray(input);
@@ -28547,7 +28637,7 @@ async function renderPublicDocument(input, signal) {
     while (Date.now() < settleDeadline) {
       deadline.throwIfAborted();
       if (loaded && pending2 === 0 && Date.now() - lastActivity >= 750) break;
-      await delay6(50, void 0, { signal: deadline });
+      await delay7(50, void 0, { signal: deadline });
     }
     if (!documentSha256) throw new AppError(502, "WEB_BROWSER_DOCUMENT", "Non \xE8 stata osservata una pagina HTML riuscita.");
     const frameBefore = await browser.call("Page.getFrameTree", {}, mainSession);
@@ -45925,7 +46015,7 @@ function openEventStream(context, req, res, user, after) {
 }
 
 // src/server/inference-facade.ts
-import { setTimeout as delay7 } from "node:timers/promises";
+import { setTimeout as delay8 } from "node:timers/promises";
 
 // src/model-aliases.ts
 var legacy = {
@@ -46517,7 +46607,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   assert(remaining.length, 409, "NATIVE_TARGET", "Questo modello CLI richiede una conversazione con un workspace locale autorizzato.");
   let retryingAdmission = false;
   while (remaining.length) {
-    if (retryingAdmission) await delay7(Math.min(250, Math.max(0, waitUntil - Date.now())), void 0, { signal });
+    if (retryingAdmission) await delay8(Math.min(250, Math.max(0, waitUntil - Date.now())), void 0, { signal });
     const reservation = new RouteRouter(context.catalog).reserve({
       user,
       originalRouteId: preferredId,

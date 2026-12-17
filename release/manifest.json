@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T10:22:34+00:00",
-  "revision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
-  "qualificationRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
-  "sourceRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
-  "sourceTree": "a32861936c7f23a5b7669ac868310ed6092aca98",
+  "generatedAt": "2026-12-17T11:46:44.402Z",
+  "revision": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
+  "qualificationRevision": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
+  "sourceRevision": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
+  "sourceTree": "92ad5a0555feb8b26c25a5cc6fb8a6fe76bb04c0",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+  "runtimeArtifactDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "23fd7b5acc65cd5d4d5ca378e733f0a1119a6240868e8cac2988b88b88851739",
-  "vsixBytes": 1967937,
+  "vsixSha256": "fc1640957ff1e5e55d7dc22a5852beec45453fa1cbe1e3379dbe4c6470378098",
+  "vsixBytes": 1972926,
   "validation": {
     "tests": {
-      "tests": 2014,
-      "pass": 2014,
+      "tests": 2023,
+      "pass": 2023,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,42 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-client-audit-2026-12-17/validation.json"
+    "detail": "release/evidence/yed1z-file-viewer-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+    "head": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-client-audit-2026-12-17/validation.json"
+    "release/evidence/yed1z-file-viewer-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-client-audit-2026-12-17",
-  "operationalIncrement": "Audit di continuità fra chat, modelli e workspace",
+  "evidenceDirectory": "release/evidence/yed1z-file-viewer-2026-12-17",
+  "operationalIncrement": "Contesto Gemini e visualizzazione dei file",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-client-audit-2026-12-17/validation.json",
+  "verification": "release/evidence/yed1z-file-viewer-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
-    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
-    "vsixSha256": "00bf230c86059509f22da894f78c3dfb37f58dc48fad703b2e6c61f1c974a585",
-    "evidence": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
+    "sourceRevision": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+    "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
+    "vsixSha256": "23fd7b5acc65cd5d4d5ca378e733f0a1119a6240868e8cac2988b88b88851739",
+    "evidence": "release/evidence/yed1z-client-audit-2026-12-17/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
-    "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
-    "Il ripristino è verificato su SQLite temporaneo. Le prove del catalogo su browser e VS Code usano dati simulati e non attestano una sessione reale dal PC Windows con tutti i modelli Linux.",
-    "La simulazione HTTP verifica l’orchestrazione. Non misura la velocità o la qualità dei modelli in produzione. Nessuna rotazione dei pesi del cluster, nessun accesso cloud a consumo e nessun nuovo test di generazione multimediale sul cluster.",
-    "Le prove Windows specifiche del sistema operativo avvengono sul runner CI. La cartella usata dal test combinato con il coordinatore Linux è temporanea e le risposte dei modelli sono simulate."
+    "I test di interfaccia usano dati di prova. Il limite accettato da un account Gemini dipende dal modello e dal servizio utilizzato.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "La misura ACP conferma i metadati della sessione. La prova non ha inviato un prompt di un milione di token né consumato una generazione Gemini.",
+    "Il percorso desktop Windows è riprodotto in test. Le prove visive hanno usato Chromium a 360 e 1366 pixel di larghezza e una finestra di VS Code per Linux."
   ],
   "priorArchive": {
     "historical": true,
@@ -122,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "76faa649f5bdde9006df5c05483fb15b718f4a6f",
+    "sourceCommit": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
     "status": "qualified",
-    "runtimeArtifactDigest": "e7b020b2ff0e98e0ee35a4b77d4d403f8dcc49944d6daedfd7882bc767b73493",
-    "commit": "77cf473477836752da6bb4184d50a3f009c45acd"
+    "runtimeArtifactDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "77cf473477836752da6bb4184d50a3f009c45acd",
-    "observedAt": "2026-12-17T10:22:34+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50029918404"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "client-audit",
+  "qualificationScope": "file-viewer",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

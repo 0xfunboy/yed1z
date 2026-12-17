@@ -4735,6 +4735,15 @@ button.activity-compact-model:hover { color:var(--text); }
   min-inline-size: 0;
 }
 .wb-explorer-list > .wb-file-tree { flex: 1 0 auto; padding-block-end: 8px; }
+/* Keep the server, path and filter visible while revealing deep files.
+   In short windows a single scroll surface keeps all controls reachable. */
+@media (min-height: 420px) {
+  .wb-context-panel:has(> .wb-explorer-list), .wb-explorer-list, .wb-explorer-list > .wb-file-tree {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+  .wb-explorer-list > .wb-file-tree { overflow: auto; overscroll-behavior: contain; }
+}
 :root[data-theme] .workbench-shell > .workspace { grid-column: 3; grid-row: 2; min-height: 0; min-width: 0; }
 :root[data-theme] .workbench-shell .topbar { block-size: var(--heading-height); min-block-size: 0; padding: 0 16px; }
 :root[data-theme] .workbench-shell .topbar h1 { font-size: 14px; line-height: 1.3; }
@@ -4919,6 +4928,13 @@ button.activity-compact-model:hover { color:var(--text); }
 .wb-tree-row[aria-disabled="true"] { cursor: default; }
 .wb-tree-row .wb-tree-restriction { margin-inline-start: auto; order: 1; width: 13px; height: 13px; flex-basis: 13px; }
 .wb-tree-row:focus { background: var(--hover); outline-offset: -1px; }
+.wb-tree-row[aria-selected="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  box-shadow: inset 2px 0 var(--accent);
+  scroll-margin-block: 6px;
+}
+.wb-tree-row[aria-selected="true"] svg { color: currentColor; }
 .wb-explorer-list input { width: 100%; padding: 5px 7px; font-size: 12px; }
 .wb-server-state { font-size: 10px; color: var(--muted); }
 .wb-server-state[data-state="verified"] { color: var(--lime); }
@@ -9026,3 +9042,137 @@ code.chat-folder-path {
 }
 .wb-image-preview figcaption > span { flex: 1 1 140px; overflow-wrap: anywhere; }
 .wb-image-preview button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.wb-file-editor { min-inline-size: 0; container-type: inline-size; }
+.wb-preview-dialog.wb-dialog { width: min(1050px, calc(100vw - 24px)); }
+.wb-file-toolbar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  background: var(--panel);
+  font-size: 12px;
+  min-inline-size: 0;
+  padding: 5px 12px;
+}
+.wb-file-toolbar .icon { flex: none; }
+.wb-file-toolbar .wb-reader-path {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: calc(100% - 66px);
+  font: 12px/1.6 var(--mono);
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+.wb-reader-access {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 5px;
+  color: var(--muted);
+}
+.wb-reader-access .icon { width: 14px; }
+.wb-reader {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  container-type: inline-size;
+  height: min(58dvh, 620px);
+  background: var(--bg);
+  color: var(--text);
+}
+.wb-reader [hidden] { display: none !important; }
+.wb-file-editor > .wb-reader { flex: 1; }
+.wb-reader-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--nav);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.wb-reader-controls .wb-button { min-height: 28px; padding: 4px 8px; font-size: inherit; }
+.wb-reader-controls .wb-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.wb-reader-controls label { display: inline-flex; gap: 6px; align-items: center; }
+.wb-reader-controls input[type="number"] {
+  inline-size: 9ch;
+  min-height: 28px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  font: 12px var(--mono);
+  color: var(--text);
+  background: var(--panel);
+}
+.wb-reader-info { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.wb-reader > .wb-code {
+  min-inline-size: 0;
+  padding: 10px 0 22px;
+  font: 13px/1.65 var(--mono);
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  tab-size: 4;
+  text-align: start;
+  direction: ltr;
+}
+.wb-reader-lines { display: block; min-width: 100%; width: max-content; }
+.is-wrapped .wb-reader-lines { width: 100%; }
+.wb-source-line {
+  display: grid;
+  grid-template-columns: 6.5ch minmax(0, 1fr);
+  min-height: 1lh;
+  padding-inline-end: 14px;
+}
+.wb-source-line::before {
+  content: attr(data-line);
+  position: sticky;
+  inset-inline-start: 0;
+  padding-inline-end: 1.3ch;
+  color: var(--muted);
+  background: var(--bg);
+  border-inline-end: 1px solid var(--line);
+  text-align: end;
+  user-select: none;
+  z-index: 1;
+}
+.wb-source-line > span { padding-inline-start: 1.7ch; white-space: pre; }
+.is-wrapped .wb-source-line > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-source-line:hover { background: var(--panel); }
+.wb-source-line.is-target,
+.wb-source-line.is-target::before { background: var(--raised); }
+.wb-source-line.is-target::before { color: var(--accent); border-inline-end-color: var(--accent); }
+.wb-source-line.is-target mark { background: transparent; color: var(--text); outline: none; }
+.wb-source-line.is-target mark.wb-column { background: var(--accent); color: var(--bg); }
+.wb-token-keyword { color: var(--accent); font-weight: 600; }
+.wb-token-string { color: var(--lime); }
+.wb-token-number { color: var(--amber); }
+.wb-token-comment { color: var(--muted); font-style: italic; }
+.wb-token-call { color: var(--cyan); }
+.wb-reader-markdown {
+  flex: 1;
+  overflow: auto;
+  min-block-size: 0;
+  padding: 24px max(16px, (100% - 82ch)/2);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.wb-reader-markdown pre { overflow: auto; padding: 12px; border: 1px solid var(--line); background: var(--panel); }
+.wb-reader-markdown pre code { padding: 0; background: transparent; }
+.wb-reader .wb-help { padding: 16px; }
+@container (max-width: 440px) {
+  .wb-file-toolbar { padding: 4px 8px; gap: 5px; }
+  .wb-file-toolbar .wb-reader-access > span { display: none; }
+  .wb-file-toolbar .wb-button { flex: none; }
+  .wb-file-toolbar .wb-button:not(.wb-icon-button) > span { display:none; }
+  .wb-reader-info { width: 100%; }
+  .wb-reader-controls { gap: 4px; padding: 6px 8px; }
+  .wb-reader-controls .wb-button { padding: 4px 6px; }
+  .wb-reader > .wb-code { font-size: 12px; }
+  .wb-source-line { grid-template-columns: 5ch minmax(0, 1fr); }
+  .wb-source-line::before { padding-inline-end: .6ch; }
+  .wb-source-line > span { padding-inline-start: 1ch; }
+}

@@ -7407,11 +7407,47 @@ async function loginCodex(profile2, cwd, signal, requestTimeoutMs, turnTimeoutMs
 
 // src/adapters/antigravity-inspect.ts
 import { mkdtemp as mkdtemp3, rm as rm3 } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir as tmpdir3 } from "node:os";
 import path6 from "node:path";
+var SessionWindow = class {
+  session = "";
+  expected = "";
+  confirmed = true;
+  initial = /* @__PURE__ */ new Map();
+  sample = deferred();
+  notify(method, params) {
+    const id2 = params.sessionId;
+    if (method !== "session/update" || typeof id2 !== "string" || this.session && id2 !== this.session) return;
+    const update = record2(params.update);
+    if (update.sessionUpdate === "config_option_update" && this.expected && Array.isArray(update.configOptions)) {
+      this.confirmed = acpSelector(update.configOptions.map(record2), "model")?.currentValue === this.expected;
+    } else if (update.sessionUpdate === "usage_update" && this.confirmed) {
+      const size = advertisedWindow({ contextWindow: update.size });
+      if (!size || update.used !== 0) return;
+      if (this.session) this.sample.resolve(size);
+      else if (this.initial.size < 8) this.initial.set(id2, size);
+    }
+  }
+  start(id2) {
+    this.session = id2;
+    const early = this.initial.get(id2);
+    if (early) this.sample.resolve(early);
+    this.initial.clear();
+  }
+  selecting(model) {
+    this.expected = model;
+    this.confirmed = false;
+    this.sample = deferred();
+  }
+  read(signal, wait2) {
+    return Promise.race([this.sample.promise, delay(wait2, void 0, { signal }).catch(() => void 0)]);
+  }
+};
 async function inspectAntigravity(options) {
   const timeoutMs = options.timeoutMs ?? 1e4;
   const directory = await mkdtemp3(path6.join(tmpdir3(), "yed1z-acp-inspection-"));
+  const window = new SessionWindow();
   const rpc = new JsonRpcProcess({
     label: "Antigravity inspection",
     command: options.connection.command || "agy",
@@ -7419,8 +7455,7 @@ async function inspectAntigravity(options) {
     cwd: directory,
     env: options.connection.env,
     requestTimeoutMs: timeoutMs,
-    onNotification: () => {
-    },
+    onNotification: (method, params) => window.notify(method, params),
     onRequest: async () => {
       throw new RpcMethodError("Model inspection does not authorize file, terminal or tool actions.");
     }
@@ -7450,6 +7485,7 @@ async function inspectAntigravity(options) {
       };
     }
     if (typeof session.sessionId !== "string" || !session.sessionId) throw new Error("Antigravity did not confirm an ACP session.");
+    window.start(session.sessionId);
     const models = /* @__PURE__ */ new Map();
     const add = (id2, name) => {
       const key2 = cleanLabel(id2);
@@ -7465,8 +7501,8 @@ async function inspectAntigravity(options) {
     for (const model of models.values()) {
       const option = modelOptions.find((row) => row.value === model.id);
       const variant = variants.find((row) => row.modelId === model.id);
-      const window = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
-      if (window) model.contextWindow = window;
+      const window2 = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
+      if (window2) model.contextWindow = window2;
     }
     const current = cleanLabel(modelSelector?.currentValue);
     if (modelSelector) for (const model of models.values()) {
@@ -7475,25 +7511,55 @@ async function inspectAntigravity(options) {
       if (efforts2.length) model.supportedReasoningEfforts = [...new Set(efforts2)];
     }
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6e3))]);
+    const initial = models.get(current);
+    const observed = /* @__PURE__ */ new Map();
+    const measure = async (model, wait2) => {
+      const size = await window.read(optionsSignal, wait2);
+      if (!size) return;
+      observed.set(size, model.id);
+      if (!model.contextWindow) model.acpContextWindow = size;
+    };
+    if (initial) await measure(initial, 120);
+    let selected = current;
+    const select = async (model) => {
+      if (!modelSelector?.id || !initial || optionsSignal.aborted) return;
+      const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1500)]);
+      window.selecting(model.id);
+      selected = "";
+      const configured = await rpc.request("session/set_config_option", {
+        sessionId: session.sessionId,
+        configId: modelSelector.id,
+        value: model.id
+      }, { signal }).then(record2, () => void 0);
+      if (!Array.isArray(configured?.configOptions)) return;
+      const options2 = configured.configOptions.map(record2);
+      const selector = acpSelector(options2, "model");
+      if (selector?.currentValue !== model.id) return;
+      selected = model.id;
+      const option = acpChoices(selector.options).find((row) => row.value === model.id);
+      if (option) model.contextWindow ??= advertisedWindow(option);
+      if (observed.size) await measure(model, 65);
+      return options2;
+    };
     for (const model of models.values()) {
       if (optionsSignal.aborted) break;
-      let options2 = configs;
-      if (model.id !== current) {
-        if (!modelSelector?.id || !current) continue;
-        const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1500)]);
-        const configured = await rpc.request("session/set_config_option", {
-          sessionId: session.sessionId,
-          configId: modelSelector.id,
-          value: model.id
-        }, { signal }).then(record2, () => void 0);
-        if (!Array.isArray(configured?.configOptions)) continue;
-        options2 = configured.configOptions.map(record2);
-        if (acpSelector(options2, "model")?.currentValue !== model.id) continue;
-      }
+      const options2 = model.id === current ? configs : await select(model);
+      if (!options2) continue;
       const offered = acpChoices(acpSelector(options2, "thought_level")?.options).map((option) => option.value);
       const efforts2 = [...new Set(offered.filter(validReasoningEffort))];
       if (efforts2.length) model.supportedReasoningEfforts = efforts2;
     }
+    if (observed.size >= 2) {
+      const alternatives = [...observed.values()].reverse().slice(0, 2);
+      for (const model of models.values()) {
+        for (const alternative of alternatives) {
+          if (optionsSignal.aborted || model.contextWindow || model.acpContextWindow) break;
+          if (selected !== alternative && !await select(models.get(alternative))) continue;
+          await select(model);
+        }
+      }
+    }
+    if (initial && selected !== current) await select(initial);
     const catalogComplete = models.size > 0;
     const warnings = [];
     if (!models.size) {
@@ -7798,7 +7864,7 @@ async function sampleTelemetry(target, signal) {
 }
 
 // src/adapters/lifecycle.ts
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay2 } from "node:timers/promises";
 import { randomUUID as randomUUID4 } from "node:crypto";
 
 // src/adapters/engine-model-status.ts
@@ -7956,7 +8022,7 @@ async function waitEngineReady(spec, signal, onStatus = () => {
   if (!Number.isSafeInteger(pollMs) || pollMs < 20 || pollMs > 3e4) throw new AdapterError("Invalid readiness polling interval.");
   try {
     onStatus("loading");
-    while (!await isEngineReady(spec, scoped)) await delay(pollMs, void 0, { signal: scoped });
+    while (!await isEngineReady(spec, scoped)) await delay2(pollMs, void 0, { signal: scoped });
     onStatus("ready");
   } catch (error) {
     signal.throwIfAborted();
@@ -9902,7 +9968,7 @@ import os3 from "node:os";
 
 // src/execution/infra-rpc.ts
 import { request } from "node:http";
-import { setTimeout as delay2 } from "node:timers/promises";
+import { setTimeout as delay3 } from "node:timers/promises";
 var invalid = () => new Error("Invalid RPC health response.");
 var Unavailable = class extends Error {
   reason;
@@ -9984,7 +10050,7 @@ async function collectRpcHealth(target, signal) {
     const start = performance.now();
     const syncing = await optional("eth_syncing", 3, syncProgress);
     const peerCount = await optional("net_peerCount", 4, quantity);
-    await delay2(Math.max(0, 1200 - (performance.now() - start)), void 0, { signal: deadline });
+    await delay3(Math.max(0, 1200 - (performance.now() - start)), void 0, { signal: deadline });
     const blockNumber = quantity(await call2(port, "eth_blockNumber", 5, deadline));
     return {
       chainId,
@@ -12830,7 +12896,7 @@ function checkAutonomousResidency(candidates, catalog, signal, deadline) {
 }
 
 // src/routing.ts
-import { setTimeout as delay3 } from "node:timers/promises";
+import { setTimeout as delay4 } from "node:timers/promises";
 
 // src/quota-lease.ts
 function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access3 = {}) {
@@ -13223,7 +13289,7 @@ var RouteRouter = class {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
           try {
-            await delay3(Math.min(250, remaining), void 0, { signal: bounded2 });
+            await delay4(Math.min(250, remaining), void 0, { signal: bounded2 });
             await this.catalog.loadMonitor.sampleNow(waiting.filter((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY").flatMap((candidate) => this.relatedLoadTargets(candidate.provider.id, candidate.groups)), bounded2);
           } catch (error) {
             signal.throwIfAborted();
@@ -13419,6 +13485,7 @@ var Catalog = class {
   loadMonitor = new InferenceLoadMonitor(this.loadObservations);
   refreshing;
   inspectingAccounts = /* @__PURE__ */ new Set();
+  checkedAcpWindows = /* @__PURE__ */ new Set();
   usageAttempts = /* @__PURE__ */ new Map();
   shutdown;
   constructor(store, config2, scheduler, shutdown) {
@@ -13755,6 +13822,10 @@ var Catalog = class {
           declared.contextWindow = window;
           declared.contextWindowSource = "claude-default";
         }
+      } else if (provider.kind === "antigravity" && declared.acpContextWindow && declared.discoveryStatus === "present") {
+        const neon = /^gemini-4-neon(?:-(?:low|medium|high|xhigh))?$/u.test(declared.model);
+        declared.contextWindow = neon ? Math.min(512e3, declared.acpContextWindow) : declared.acpContextWindow;
+        declared.contextWindowSource = declared.contextWindow < declared.acpContextWindow ? "antigravity-ceiling" : "antigravity-session";
       }
     }
     return effective.length === declared.capabilities.length && effective.every((cap) => declared.capabilities.includes(cap)) ? declared : { ...declared, effectiveCapabilities: effective };
@@ -14011,9 +14082,10 @@ var Catalog = class {
       const native = kind === "codex" || kind === "antigravity";
       const connected = account.status === "ready" || account.status === "cooldown" || !native && account.status === "unknown";
       if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
+      const backfill = kind === "antigravity" && account.status === "ready" && account.nativeProfile === "isolated" && !this.checkedAcpWindows.has(account.id) && this.store.all("model").some((m) => m.accountId === account.id && m.enabled && !m.archived && m.discoveryStatus === "present" && m.model.startsWith("gemini-") && !m.contextWindow && !m.acpContextWindow);
       const quotaAt = this.usageAttempts.get(account.id)?.at ?? 0;
       const usageDue = provider && this.canSampleUsage(provider, account) && at - quotaAt >= 4 * 6e4;
-      const catalogAt = dueSince(account.catalogAttemptedAt, (kind === "codex" || kind === "claude-cli" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
+      const catalogAt = backfill ? -1 : dueSince(account.catalogAttemptedAt, (kind === "codex" || kind === "claude-cli" ? 4 : 15) * 6e4) ? Date.parse(account.catalogAttemptedAt ?? "") || 0 : Infinity;
       const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
       return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
     }).sort((a, b) => a.oldest - b.oldest);
@@ -14038,6 +14110,7 @@ var Catalog = class {
           const check2 = await this.observeAntigravityUsage(provider, account, signal);
           return check2.state === "quota-observed" ? this.store.get("account", account.id) : void 0;
         }
+        if (provider.kind === "antigravity") this.checkedAcpWindows.add(account.id);
         const result2 = await this.discover(owner, account.id, signal, true);
         return result2.standby ? void 0 : result2.account;
       } catch (error) {
@@ -14165,7 +14238,24 @@ var Catalog = class {
           const configured = seed?.models?.find((model) => model.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : m.capabilitySource === "unknown" && !m.capabilities.length ? configured?.capabilities ?? old?.capabilities : void 0;
-          return this.store.put("model", { ...old, id: old?.id ?? id("mdl"), providerId: provider.id, accountId, label: label3, model: m.id, ...!old?.reasoningEffortsOverridden ? { supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort } : {}, mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities, capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource, discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified", enabled: provider.enabled && isAuthenticated && !old?.archived });
+          return this.store.put("model", {
+            ...old,
+            id: old?.id ?? id("mdl"),
+            providerId: provider.id,
+            accountId,
+            label: label3,
+            model: m.id,
+            ...!old?.reasoningEffortsOverridden ? { supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort } : {},
+            mayaAbliteration: configured?.mayaAbliteration,
+            ...routeTopology(old, provider),
+            ...m.acpContextWindow && !old?.archived && { acpContextWindow: m.acpContextWindow },
+            contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow,
+            maxOutputTokens: old?.maxOutputTokens,
+            capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities,
+            capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource,
+            discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified",
+            enabled: provider.enabled && isAuthenticated && !old?.archived
+          });
         });
       }
       return this.store.all("model").filter((m) => m.accountId === accountId);

@@ -2938,6 +2938,7 @@
       desktopRepositories: (target, cursor) => hostRequest({ type: "desktopGit", target, action: "scan", cursor }),
       openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest({ type: "desktopGit", target, repositoryId, action, relativePath }),
       desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
+      desktopText: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "text", relativePath }),
       desktopImage: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "image", relativePath }),
       desktopPreview: (target, relativePath, sha256) => hostRequest({ type: "desktopFiles", target, action: "preview", relativePath, sha256 }),
       openChatFile: (target, relativePath, line, column) => hostRequest({ type: "openChatFile", target, relativePath, line, column }),
@@ -9806,7 +9807,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (signal.source === "manual" && signal.remaining !== void 0 && signal.remaining > 0) manualAvailable++;
         else unreported++;
       }
-      const keywords = members.flatMap((r) => [r.model, r.label, providers.get(r.providerId)?.label ?? "", ...r.nodeIds]).concat(tags).join(" ").toLocaleLowerCase();
+      const keywords2 = members.flatMap((r) => [r.model, r.label, providers.get(r.providerId)?.label ?? "", ...r.nodeIds]).concat(tags).join(" ").toLocaleLowerCase();
       return {
         key,
         model,
@@ -9814,7 +9815,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tier,
         tags,
         ids: members.map((r) => r.id),
-        keywords,
+        keywords: keywords2,
         eligibleAccounts: counted.size,
         observedAvailable,
         manualAvailable,
@@ -10747,16 +10748,213 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return { start, show, search, message, content: content2, reveal };
   }
 
+  // web/workbench/source-view.ts
+  var languages = {
+    ts: "TypeScript",
+    tsx: "TypeScript",
+    mts: "TypeScript",
+    js: "JavaScript",
+    jsx: "JavaScript",
+    mjs: "JavaScript",
+    cjs: "JavaScript",
+    json: "JSON",
+    jsonc: "JSON",
+    py: "Python",
+    gd: "GDScript",
+    cs: "C#",
+    cpp: "C++",
+    c: "C",
+    rs: "Rust",
+    go: "Go",
+    java: "Java",
+    sh: "Shell",
+    ps1: "PowerShell",
+    bash: "Shell",
+    yml: "YAML",
+    yaml: "YAML",
+    css: "CSS",
+    md: "Markdown",
+    markdown: "Markdown"
+  };
+  var keywords = new Set("abstract as async await break case catch class const continue def default do elif else enum export extends false finally for from func function if implements import in interface is let match namespace new None null of pass private public raise readonly return signal static struct super switch this throw true try type typeof undefined using var void while yield".split(" "));
+  function paint(target, value, hashComments, remaining) {
+    if (value.length > 2e3 || remaining.tokens <= 0) {
+      target.textContent = value;
+      return;
+    }
+    const tokens = /\/\/|#|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\b(?:0x[\da-fA-F]+|\d+(?:\.\d+)?)\b|[A-Za-z_$][\w$]*/g;
+    let start = 0;
+    for (const match of value.matchAll(tokens)) {
+      const word2 = match[0], at2 = match.index;
+      const comment = hashComments ? word2 === "#" : word2 === "//";
+      const kind = comment ? "comment" : /^["'`]/.test(word2) ? "string" : /^\d/.test(word2) ? "number" : keywords.has(word2) ? "keyword" : value[at2 + word2.length] === "(" ? "call" : "";
+      if (!kind) continue;
+      if (start < at2) target.append(value.slice(start, at2));
+      const token = target.ownerDocument.createElement("span");
+      token.className = "wb-token-" + kind;
+      start = comment ? value.length : at2 + word2.length;
+      token.textContent = value.slice(at2, start);
+      target.append(token);
+      if (--remaining.tokens === 0 || comment) break;
+    }
+    if (start < value.length) target.append(value.slice(start));
+  }
+  function sourceView(doc, file, t, ref) {
+    const view = doc.createElement("section");
+    view.className = "wb-reader";
+    const actions = doc.createElement("div");
+    actions.className = "wb-reader-controls";
+    const text = doc.createElement("pre");
+    text.className = "wb-code";
+    text.tabIndex = 0;
+    text.setAttribute("aria-label", t("Contenuto del file", "File content"));
+    const lines = doc.createElement("span");
+    lines.className = "wb-reader-lines";
+    text.append(lines);
+    text.addEventListener("copy", (event) => {
+      const selection = doc.getSelection();
+      if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!text.contains(range.commonAncestorContainer)) return;
+      event.clipboardData.setData("text/plain", range.toString());
+      event.preventDefault();
+    });
+    const input = file.content;
+    const extension = file.path.split(/[\\/]/).at(-1)?.split(".").at(-1)?.toLowerCase() ?? "";
+    const language = Object.hasOwn(languages, extension) ? languages[extension] : void 0;
+    const markdown = language === "Markdown";
+    const offsets = [0];
+    for (let at2 = input.indexOf("\n"); at2 >= 0; at2 = input.indexOf("\n", at2 + 1)) offsets.push(at2 + 1);
+    const count2 = offsets.length;
+    const meta = doc.createElement("span");
+    meta.className = "wb-reader-info";
+    const size = file.bytes < 1024 ? file.bytes + " B" : Math.ceil(file.bytes / 1024) + " KiB";
+    meta.textContent = [language ?? t("Testo", "Text"), count2 + " " + (count2 === 1 ? t("riga", "line") : t("righe", "lines")), size].join(" \xB7 ");
+    actions.append(meta);
+    const control = (label3, icon, action) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.title = label3;
+      button.className = "wb-button";
+      button.append(createIcon(doc, icon), label3);
+      button.addEventListener("click", action);
+      actions.append(button);
+      return button;
+    };
+    const pageSize = count2 > 4e3 ? 1e3 : count2;
+    const go = doc.createElement("input");
+    go.type = "number";
+    go.min = "1";
+    go.max = String(count2);
+    go.inputMode = "numeric";
+    go.setAttribute("aria-label", t("Vai alla riga", "Go to line"));
+    go.title = t("Vai alla riga con Invio", "Press Enter to go to line");
+    const label2 = doc.createElement("label");
+    label2.append(t("Riga", "Line"), go);
+    actions.append(label2);
+    const prev = count2 > pageSize ? control(t("Indietro", "Previous"), "up", () => render(first)) : void 0;
+    const next = count2 > pageSize ? control(t("Avanti", "Next"), "down", () => render(first + pageSize + 1)) : void 0;
+    let first = 0;
+    function render(line, column) {
+      const row = Math.min(count2, Math.max(1, line ?? 1));
+      go.value = String(row);
+      first = Math.floor((row - 1) / pageSize) * pageSize;
+      if (prev && next) {
+        prev.disabled = first === 0;
+        next.disabled = first + pageSize >= count2;
+      }
+      const fragment = doc.createDocumentFragment();
+      const remaining = { tokens: 1e4 };
+      const hashComments = /^(?:py|gd|yml|yaml|sh|bash|ps1)$/.test(extension);
+      const highlight = !!language && !markdown;
+      let marker;
+      for (let n = first; n < Math.min(count2, first + pageSize); n++) {
+        const raw = input.slice(offsets[n], offsets[n + 1]);
+        const value = raw.replace(/\r?\n$/, "");
+        const span = doc.createElement("span");
+        span.className = "wb-source-line";
+        span.dataset.line = String(n + 1);
+        const body = doc.createElement("span");
+        if (line && n + 1 === row) {
+          span.classList.add("is-target");
+          marker = doc.createElement("mark");
+          const offset2 = column ? Math.max(0, Math.min(value.length - 1, column - 1)) : 0;
+          const from = column && offset2 && /[\uDC00-\uDFFF]/u.test(value.charAt(offset2)) ? offset2 - 1 : offset2;
+          const end = column ? from + ((value.codePointAt(from) ?? 0) > 65535 ? 2 : 1) : value.length;
+          marker.textContent = value.slice(from, end);
+          if (column) marker.className = "wb-column";
+          body.append(value.slice(0, from), marker, value.slice(end));
+        } else if (highlight) paint(body, value, hashComments, remaining);
+        else body.textContent = value;
+        if (raw.length > value.length) body.append(raw.slice(value.length));
+        span.append(body);
+        fragment.append(span);
+      }
+      lines.replaceChildren(fragment);
+      if (marker) doc.defaultView?.requestAnimationFrame?.(() => {
+        if (!marker.isConnected || text.hidden) return;
+        const rect = marker.getBoundingClientRect(), box = text.getBoundingClientRect();
+        text.scrollTop += rect.top - box.top - text.clientHeight / 2 + rect.height / 2;
+        text.scrollLeft = column ? text.scrollLeft + rect.left - box.left - text.clientWidth / 2 : 0;
+      });
+    }
+    go.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (!go.value || !go.reportValidity()) return;
+      render(go.valueAsNumber);
+      text.focus({ preventScroll: true });
+    });
+    const wrap = control(t("A capo", "Wrap"), "code", () => {
+      wrap.setAttribute("aria-pressed", String(text.classList.toggle("is-wrapped")));
+    });
+    const compact = (doc.defaultView?.innerWidth ?? 1024) <= 540;
+    text.classList.toggle("is-wrapped", compact || !language || markdown);
+    wrap.setAttribute("aria-pressed", String(text.classList.contains("is-wrapped")));
+    view.append(actions, text);
+    render(ref?.line, ref?.column);
+    if (!input) {
+      const empty = doc.createElement("p");
+      empty.className = "wb-help";
+      empty.textContent = t("Il file \xE8 vuoto.", "This file is empty.");
+      text.hidden = true;
+      label2.hidden = wrap.hidden = true;
+      view.append(empty);
+    } else if (markdown && input.length <= 12e4 && count2 <= 4e3) {
+      let select2 = function(preview) {
+        label2.hidden = wrap.hidden = text.hidden = preview;
+        article2.hidden = !preview;
+        toggle.title = preview ? t("Mostra sorgente", "Show source") : t("Mostra anteprima", "Show preview");
+        toggle.lastChild.textContent = preview ? t("Sorgente", "Source") : t("Anteprima", "Preview");
+        toggle.firstElementChild.replaceWith(createIcon(doc, preview ? "code" : "eye"));
+      };
+      var select = select2;
+      const article2 = doc.createElement("article");
+      article2.className = "wb-reader-markdown web-result-text";
+      article2.tabIndex = 0;
+      try {
+        article2.append(renderWebMarkdown(doc, input));
+      } catch {
+        return view;
+      }
+      view.append(article2);
+      const toggle = control(t("Anteprima", "Preview"), "eye", () => select2(!text.hidden));
+      select2(!ref?.line);
+    }
+    return view;
+  }
+
   // web/workbench/file-preview.ts
-  function filePreview(doc, file, t) {
+  function filePreview(doc, file, t, ref) {
     const { imageMime, content: content2 } = file;
     if (!imageMime) {
-      const text = doc.createElement("pre");
-      text.className = "wb-code";
-      text.tabIndex = 0;
-      text.setAttribute("aria-label", t("Contenuto del file", "File content"));
-      text.textContent = !file.bytes && explorerImageMime(file.path) ? t("Il file immagine \xE8 vuoto.", "The image file is empty.") : content2;
-      return text;
+      if (!file.bytes && explorerImageMime(file.path)) {
+        const empty = doc.createElement("p");
+        empty.className = "wb-error";
+        empty.textContent = t("Il file immagine \xE8 vuoto.", "The image file is empty.");
+        return empty;
+      }
+      return sourceView(doc, file, t, ref);
     }
     const figure = doc.createElement("figure");
     figure.className = "wb-image-preview";
@@ -10825,6 +11023,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     invalidate(key) {
       this.folders.delete(key);
+    }
+    /** A verified chat link can point to a newly created file or folder.
+     * Keep warm pages which already contain it and any in-flight readers. */
+    invalidateMissingChild(key, name) {
+      const folder = this.folders.get(key);
+      if (folder?.page && !folder.pending && !folder.page.nextCursor && !folder.page.entries.some((entry) => entry.name === name))
+        this.invalidate(key);
     }
     async load(key, read, current, render, ready) {
       let folder = this.folders.get(key);
@@ -12323,7 +12528,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let selectedDesktopRoot;
     let desktopTerminal;
     let desktopGit;
-    const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+    const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && (api.openDesktopRoot || api.desktopFiles && desktopTerminal));
     function restrictedRootNotice() {
       const note = el("p", t(restrictedRootMessage, "Access to the starting folder is restricted. You can read conversations you have access to."), "wb-help");
       note.dataset.serverRootAccess = "restricted";
@@ -12337,6 +12542,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const expandedFolders = /* @__PURE__ */ new Set();
     const treePages = new FolderPages(() => t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
     let folderKey = "", folderScope = "", rootRevision = 0;
+    let selectedEntry = "";
     const resolvedLinks = /* @__PURE__ */ new Map();
     let closeFileChoices;
     let fileLocation;
@@ -12420,6 +12626,48 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     };
     const projectExecution = () => data?.executionContexts?.find((item) => item.projectId === project2?.id);
     const projectPath = () => projectExecution()?.directory ?? project2?.workspace ?? "";
+    const treeKey = (path) => /^[a-z]:\\/i.test(selectedDesktopRoot ?? "") ? path.toLowerCase() : path;
+    function treeLocation(folder, entry = "") {
+      selectedEntry = entry;
+      folderKey = folder;
+      let parent = "";
+      for (const part of folder ? folder.split("/") : []) {
+        treePages.invalidateMissingChild(parent, part);
+        parent = parent ? parent + "/" + part : part;
+        expandedFolders.add(treeKey(parent));
+      }
+      if (entry) treePages.invalidateMissingChild(parent, entry.split("/").at(-1));
+    }
+    function scrollToSelection(row) {
+      const scroll = () => {
+        if (panel.contains(row) && row.getAttribute("aria-selected") === "true" && shell.classList.contains("sidebar-open") && !row.closest("[hidden]"))
+          row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      };
+      if (win.requestAnimationFrame) win.requestAnimationFrame(scroll);
+      else scroll();
+    }
+    function markTreeEntry(tree, row) {
+      const previous = tree.querySelector('[aria-selected="true"]');
+      previous?.removeAttribute("aria-selected");
+      previous?.removeAttribute("aria-current");
+      tree.querySelector('.wb-tree-row[tabindex="0"]')?.setAttribute("tabindex", "-1");
+      row.tabIndex = 0;
+      row.setAttribute("aria-selected", "true");
+      row.setAttribute("aria-current", selectedEntry ? "true" : "page");
+      scrollToSelection(row);
+    }
+    function selectOpenedFile(path) {
+      if (layout.activity !== "explorer") return;
+      const previous = folderKey;
+      treeLocation(path.split("/").slice(0, -1).join("/"), path);
+      const tree = panel.querySelector(".wb-file-tree");
+      const base = selectedDesktopRoot ?? directory?.rootPath ?? serverRoot ?? projectPath();
+      const key = treeKey(path);
+      const row = tree && [...tree.querySelectorAll(".wb-tree-row")].find((item) => treeKey(relativePath(item.dataset.path, base)) === key && !item.closest("[hidden]"));
+      const searching = panel.querySelector(".wb-explorer-list input")?.value.trim();
+      if (tree && row && (previous === folderKey || searching)) markTreeEntry(tree, row);
+      else void renderProjectFiles();
+    }
     const activities = ["conversations", "explorer", "git", "terminal"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations"), terminal: t("Terminale", "Terminal") })[id];
     const isOperator = () => ["admin", "operator"].includes(data?.user.role ?? "");
@@ -12916,12 +13164,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void renderProjectFiles();
         return;
       }
-      if (layout.activity === "explorer" && selectedDesktopRoot && api.openDesktopRoot) {
+      if (layout.activity === "explorer" && selectedDesktopRoot && canBrowseFiles()) {
         const path = selectedDesktopRoot;
         if (api.desktopFiles && desktopTerminal?.path === path) {
           panel.append(explorerToolbar(desktopTerminal, path));
           void renderProjectFiles();
-        } else {
+        } else if (api.openDesktopRoot) {
           panel.append(editorExplorer(path, () => api.openDesktopRoot(path)));
           folders.replaceChildren(editorExplorer(path, () => api.openDesktopRoot(path)));
         }
@@ -13019,12 +13267,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           grid.message(reason instanceof Error ? reason.message : String(reason), () => openFile(entry));
         };
         panel.querySelector(".wb-error")?.remove();
-        if (!desktop || explorerImageMime(entry.name) && api.desktopImage) {
+        if (!desktop || (explorerImageMime(entry.name) ? api.desktopImage : api.desktopText)) {
           void openProjectFile(entry, report, desktop);
           return;
         }
         const request2 = ++previewRequest;
-        void api.desktopFiles(desktop, "open", relativePath(entry.path, desktop.path)).catch((reason) => {
+        const path = relativePath(entry.path, desktop.path);
+        void api.desktopFiles(desktop, "open", path).then(() => {
+          if (request2 === previewRequest && validPane()) selectOpenedFile(path);
+        }).catch((reason) => {
           if (request2 === previewRequest) report(reason);
         });
       };
@@ -13066,7 +13317,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (target && entry.kind === "directory" && (desktop || canCreateFolder(server))) {
           const refreshBranch = () => {
             const rel = relativePath(entry.path, baseRoot2);
-            if (rel) expandedFolders.add(rel);
+            if (rel) expandedFolders.add(treeKey(rel));
             directory = void 0;
             treePages.clear();
             search.value = "";
@@ -13160,16 +13411,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           resumeExplorerSearch = void 0;
         }
         fileLocation = void 0;
-        folderKey = key;
-        const parts = key ? key.split("/") : [];
-        for (let i = 1; i <= parts.length; i++) expandedFolders.add(parts.slice(0, i).join("/"));
+        treeLocation(key);
         if (reset) void loadBranch(tree, "");
         else {
           tree.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          tree.querySelector("[aria-selected]")?.removeAttribute("aria-selected");
           const branch = doc.getElementById("wb-folder-" + encodeURIComponent(key));
           if (branch && tree.contains(branch)) {
             branch.previousElementSibling?.setAttribute("aria-expanded", "true");
-            branch.previousElementSibling?.setAttribute("aria-current", "page");
+            markTreeEntry(tree, branch.previousElementSibling);
             branch.hidden = false;
             if (!branch.childNodes.length) void loadBranch(branch, key);
           }
@@ -13215,19 +13465,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               actions,
               !more ? partialMessage(result2) : void 0,
               (entry, row) => {
+                const relative = relativePath(entry.path, result2.rootPath);
+                if (treeKey(relative) === treeKey(selectedEntry || folderKey)) markTreeEntry(tree, row);
+                if (entry.kind !== "directory" || entry.restriction) return;
                 const child = el("div", void 0, "wb-tree-group");
                 child.setAttribute("role", "group");
-                const relative = relativePath(entry.path, result2.rootPath);
                 child.id = "wb-folder-" + encodeURIComponent(relative);
                 row.setAttribute("aria-controls", child.id);
-                if (relative === folderKey) row.setAttribute("aria-current", "page");
                 const toggle = (open) => {
                   row.setAttribute("aria-expanded", String(open));
                   child.hidden = !open;
                   if (open) chooseFolder(relative);
                   else {
-                    expandedFolders.delete(relative);
-                    if (folderKey === relative || folderKey.startsWith(relative + "/")) chooseFolder(key);
+                    expandedFolders.delete(treeKey(relative));
+                    if (treeKey(folderKey) === treeKey(relative) || treeKey(folderKey).startsWith(treeKey(relative) + "/")) chooseFolder(key);
                   }
                 };
                 row.addEventListener("click", () => toggle(child.hidden));
@@ -13241,7 +13492,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 });
                 row.append(svg("chevron"));
                 row.lastElementChild.classList.add("wb-tree-chevron");
-                child.hidden = !expandedFolders.has(relative);
+                child.hidden = !expandedFolders.has(treeKey(relative));
                 row.setAttribute("aria-expanded", String(!child.hidden));
                 row.after(child);
                 if (!child.hidden) void loadBranch(child, relative);
@@ -13289,6 +13540,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             grid.show(results, true);
             for (const row of tree.querySelectorAll(".wb-tree-row")) {
               const path = relativePath(row.dataset.path ?? "", result2.rootPath);
+              if (treeKey(path) === treeKey(selectedEntry || folderKey)) markTreeEntry(tree, row);
               const parent = path.split("/").slice(0, -1).join("/");
               if (parent) row.append(el("small", parent, "wb-search-parent"));
             }
@@ -13553,14 +13805,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       return row;
     }
-    function renderTree(parent, result2, open, actions, partialNotice, directoryRow, append2 = false) {
+    function renderTree(parent, result2, open, actions, partialNotice, onRow, append2 = false) {
       if (!append2) parent.replaceChildren();
       for (const entry of result2.entries) {
         const folder = entry.kind === "directory", restriction = entry.restriction;
         const row = entryButton(entry, open, actions);
         row.classList.add("wb-tree-row");
         row.setAttribute("role", "treeitem");
-        row.tabIndex = parent.children.length ? -1 : 0;
+        row.tabIndex = parent.children.length || parent.getAttribute("role") === "group" ? -1 : 0;
         row.addEventListener("keydown", (event) => {
           const tree = parent.closest('[role="tree"]') ?? parent;
           const rows = [...tree.querySelectorAll(".wb-tree-row")].filter((item) => !item.closest("[hidden]")), at2 = rows.indexOf(row);
@@ -13575,13 +13827,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             target.tabIndex = 0;
             target.focus();
           }
-          if (event.key === "ArrowRight" && !restriction && folder && !directoryRow) {
+          if (event.key === "ArrowRight" && !restriction && folder && !onRow) {
             event.preventDefault();
             open(entry);
           }
         });
         parent.append(row);
-        if (directoryRow && folder && !restriction) directoryRow(entry, row);
+        onRow?.(entry, row);
       }
       if (partialNotice) info(parent, partialNotice);
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
@@ -13599,10 +13851,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => matches() && currentView === "control" && request === previewRequest;
       if (!current()) return;
       const absolute = (path) => target.path.replace(/\/$/, "") + "/" + path;
-      const show = (key2) => {
-        folderKey = key2;
-        const parents = key2 ? key2.split("/") : [];
-        for (let i = 1; i <= parents.length; i++) expandedFolders.add(parents.slice(0, i).join("/"));
+      const show = (key2, entry) => {
+        treeLocation(key2, entry);
         activate("explorer");
         if (layout.activity !== "explorer" || !matches()) return false;
         if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
@@ -13630,7 +13880,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!current()) return false;
         if (!found) throw new ApiError(t("Percorso non trovato", "Path not found"), 404, "PATH_NOT_FOUND");
         fileLocation = select ? { name: select, path: absolute(path), notice: blocked >= 0 ? t("Cartella protetta. Percorso indicato nella chat", "Protected folder. Path shown in chat") : t("File senza anteprima", "File without a preview") } : void 0;
-        return show(key2);
+        return show(key2, select ? [key2, select].filter(Boolean).join("/") : void 0);
       };
       const open = async (path) => {
         if (!current()) return;
@@ -13639,7 +13889,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         try {
           if (api.native) {
             const result2 = await api.openChatFile(target, path, ref.line, ref.column);
-            if (current() && result2?.revealed) options.onFileRevealed?.(path);
+            if (!current()) return false;
+            if (result2?.revealed) options.onFileRevealed?.(path);
+            if (source) {
+              const parts = path.split("/");
+              const blocked = parts.findIndex((part) => buildDirectory.test(part));
+              const folder = ref.directory && blocked < 0;
+              treeLocation(
+                parts.slice(0, blocked >= 0 ? blocked : folder ? parts.length : -1).join("/"),
+                folder ? void 0 : blocked >= 0 ? parts.slice(0, blocked + 1).join("/") : path
+              );
+              fileLocation = void 0;
+              layout.activity = "explorer";
+              if (win.innerWidth > 720) setPanelOpen("sidebar", true);
+              renderActivity();
+            }
             return current();
           }
           if (!source) throw new Error(t("Cartella non disponibile.", "Folder unavailable."));
@@ -13652,7 +13916,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (!current()) return false;
         fileLocation = void 0;
-        if (!show(path.split("/").slice(0, -1).join("/"))) return false;
+        if (!show(path.split("/").slice(0, -1).join("/"), path)) return false;
         files.set(absolute(path), file);
         showFile(absolute(path), ref);
       };
@@ -13716,9 +13980,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current = () => valid2(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
       try {
-        const file = desktop ? await api.desktopImage(desktop, path) : await readFile(entry.path, path);
+        const file = !desktop ? await readFile(entry.path, path) : explorerImageMime(entry.name) ? await api.desktopImage(desktop, path) : await api.desktopText(desktop, path);
         if (!current()) return;
         if (shell.hasAttribute("data-awaiting-chat")) {
+          selectOpenedFile(path);
           const preview = dialog(entry.name, entry.path);
           fileDialogs.add(preview.dialog);
           updatePreview();
@@ -13726,7 +13991,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             fileDialogs.delete(preview.dialog);
             updatePreview();
           }, { once: true });
+          preview.dialog.classList.add("wb-preview-dialog");
           preview.body.append(filePreview(doc, file, t));
+          if (desktop && !file.imageMime) preview.body.append(nativeFileButton(desktop, path));
           return;
         }
         files.set(entry.path, file);
@@ -13736,8 +14003,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (current()) report(reason);
       }
     }
+    function nativeFileButton(target, relative) {
+      return button(t("Apri in VS Code", "Open in VS Code"), () => {
+        void api.desktopFiles(target, "open", relative).catch((reason) => {
+          if (target === desktopTerminal) error(panel, reason);
+        });
+      }, "edit");
+    }
     function showFile(path, ref) {
       ++previewRequest;
+      if (path && !ref) selectOpenedFile(relativePath(path, selectedDesktopRoot ?? directory?.rootPath ?? serverRoot ?? projectPath()));
       currentFile = path;
       const conversation = q2(".conversation");
       conversation.dataset.document = path ? "file" : "chat";
@@ -13776,32 +14051,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const file = path ? files.get(path) : void 0;
       if (file) {
+        const local = !fileServer && desktopTerminal;
+        const relative = relativePath(path, local ? local.path : directory?.rootPath ?? serverRoot ?? projectPath());
         const toolbar = el("div", void 0, "wb-file-toolbar");
-        toolbar.append(el("span", file.path), iconButton(t("Copia percorso relativo", "Copy relative path"), () => {
-          void copy(relativePath(path, directory?.rootPath ?? projectPath()));
-        }, "copy"));
-        editor.append(toolbar, el("p", t("Anteprima in sola lettura \xB7 le modifiche passano dagli agenti o dall\u2019editor collegato.", "Read-only preview \xB7 changes use agents or the connected editor."), "wb-help"));
-        const preview = filePreview(doc, file, t);
-        editor.append(preview, el("small", `SHA-256 ${file.sha256}`, "wb-file-digest"));
-        if (ref && preview.matches("pre")) {
-          const text = preview.textContent ?? "";
-          if (ref.line) {
-            let start = 0;
-            for (let n = 1; n < ref.line; n++) {
-              const end2 = text.indexOf("\n", start);
-              if (end2 === -1) break;
-              start = end2 + 1;
-            }
-            const end = text.indexOf("\n", start);
-            const stop = end < 0 ? text.length : end;
-            const offset2 = ref.column ? Math.max(start, Math.min(stop - 1, start + ref.column - 1)) : start;
-            const after = ref.column ? Math.min(stop, offset2 + 1) : stop;
-            const marker = el("mark", text.slice(offset2, after));
-            preview.replaceChildren(text.slice(0, offset2), marker, text.slice(after));
-            win.requestAnimationFrame(() => marker.isConnected && marker.scrollIntoView?.({ block: "center", inline: "center" }));
-          }
-          preview.focus({ preventScroll: true });
-        }
+        const location = el("span", relative, "wb-reader-path");
+        location.title = path;
+        const readonly = el("span", void 0, "wb-reader-access");
+        readonly.title = t("Sola lettura", "Read only");
+        readonly.append(svg("lock"), el("span", readonly.title));
+        toolbar.append(
+          svg(file.imageMime ? "image" : "file"),
+          location,
+          iconButton(t("Copia percorso relativo", "Copy relative path"), () => void copy(relative), "copy"),
+          readonly
+        );
+        if (local && !file.imageMime) toolbar.append(nativeFileButton(local, relative));
+        const digest = iconButton(t("Copia SHA-256", "Copy SHA-256"), () => void copy(file.sha256), "shield");
+        digest.title += " \xB7 " + file.sha256;
+        toolbar.append(digest);
+        const preview = filePreview(doc, file, t, ref);
+        editor.append(toolbar, preview);
+        tabs.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (ref) preview.querySelector('[tabindex="0"]:not([hidden])')?.focus({ preventScroll: true });
       }
       renderStatus();
     }
@@ -14822,6 +15093,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const resume = resumeExplorerSearch;
         resumeExplorerSearch = void 0;
         resume?.();
+        const selected = panel.querySelector('.wb-tree-row[aria-selected="true"]');
+        if (selected) scrollToSelection(selected);
       }
       if (!open && sidebarOpen) closeSidebarContext();
       sidebarOpen = open;
@@ -14874,7 +15147,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       directory = void 0;
       fileLocation = void 0;
       expandedFolders.clear();
-      folderKey = folderScope = "";
+      selectedEntry = folderKey = folderScope = "";
       folders.replaceChildren();
       files.clear();
       identity2 = "";
@@ -14922,7 +15195,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const chat = conversationId ? next.conversations.find((item) => item.id === conversationId) : void 0;
         const scope = chat?.serverScope;
         let nativeTarget;
-        if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal || api.desktopRepositories) && ["admin", "operator"].includes(next.user.role)) {
+        if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal || api.desktopRepositories || api.desktopFiles) && ["admin", "operator"].includes(next.user.role)) {
           const userId = next.user.id;
           if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId && selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId && desktopRoot === (chat.editorChatFolder?.path ?? selected.editorFolder.path)) {
             nativeTarget = { userId, path: desktopRoot, conversationId };
@@ -16846,9 +17119,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     try {
       decoded.width = image.width;
       decoded.height = image.height;
-      const paint = decoded.getContext("2d");
-      paint.drawImage(image, 0, 0);
-      pixels = paint.getImageData(0, 0, image.width, image.height);
+      const paint2 = decoded.getContext("2d");
+      paint2.drawImage(image, 0, 0);
+      pixels = paint2.getImageData(0, 0, image.width, image.height);
     } finally {
       image.close();
     }
@@ -25266,6 +25539,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     windowDescription(route) {
       if (!route.contextWindow) return this.english ? "YED1Z fallback limit" : "Limite prudenziale di YED1Z";
+      if (route.contextWindowSource === "antigravity-session") return this.english ? "Antigravity session window" : "Finestra della sessione Antigravity";
+      if (route.contextWindowSource === "antigravity-ceiling") return this.english ? "Antigravity model limit" : "Limite del modello su Antigravity";
       if (route.contextWindowSource === "claude-default") return this.english ? "Claude default window" : "Finestra predefinita di Claude";
       return this.english ? "Context window" : "Finestra di contesto";
     }
@@ -25275,7 +25550,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (meter.hidden) return;
       const task = this.latestChatContext(), report = task?.context;
       const window2 = route?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
-      const value = route ? (route.contextWindow ? "" : "\u2248") + (window2 >= 1e4 ? this.formatNumber(window2 / 1e3, 1) + "k" : this.formatNumber(window2)) : automatic ? "Auto" : "\u2014";
+      const value = route ? (route.contextWindow ? "" : "\u2248") + (window2 >= 1e6 ? this.formatNumber(window2 / 1e6, 2) + "M" : window2 >= 1e4 ? this.formatNumber(window2 / 1e3, 1) + "k" : this.formatNumber(window2)) : automatic ? "Auto" : "\u2014";
       const title = route ? [this.inferenceModelLabel(route), this.windowDescription(route) + " \xB7 " + this.formatNumber(window2) + (this.english ? " tokens" : " token")] : [automatic ? this.t("Modello automatico") : this.t("Seleziona modello")];
       let percent;
       if (report?.requestBudgetTokens && report.requestTokens !== void 0 && (automatic || route && task?.routeId === route.id && route.contextWindow === report.contextWindow)) {
@@ -25324,6 +25599,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.el("strong", "", this.formatNumber(window2) + (this.english ? " tokens" : " token"))
         );
         summary.append(capacity, this.el("span", "fine-print", (this.english ? "Estimated maximum input before tools" : "Input massimo stimato prima degli strumenti") + " \xB7 " + this.formatNumber(budget)));
+        if (route.contextWindowSource === "antigravity-ceiling" && route.acpContextWindow) {
+          const reported = this.formatNumber(route.acpContextWindow);
+          summary.append(this.el("span", "fine-print", this.english ? `The CLI reports ${reported} tokens. YED1Z uses the lower limit published by Google for this model.` : `La CLI indica ${reported} token. YED1Z applica il limite pi\xF9 basso pubblicato da Google per questo modello.`));
+        }
         if (!route.contextWindow) summary.append(this.el("span", "fine-print", this.english ? "The provider did not report a window." : "Il provider non ha dichiarato la finestra."));
       } else if (automatic) summary.append(this.el("span", "fine-print", this.english ? "YED1Z selects the model and its context window when you send the message." : "YED1Z sceglie il modello e la relativa finestra di contesto all\u2019invio."));
       body.append(summary);
@@ -28816,8 +29095,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const originsByRoute = new Map([...routes, ...archivedPersonal].map((route) => [route.id, inferenceOrigin(this.provider(route.providerId))]));
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
           const section = directory.sectionFor(choice.model);
-          const keywords = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
-          return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords.includes(word2));
+          const keywords2 = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+          return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords2.includes(word2));
         });
         const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
         const generators = !task && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];

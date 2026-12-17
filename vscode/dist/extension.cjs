@@ -6190,6 +6190,14 @@ async function assertDesktopRoot(root) {
       throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
   }
 }
+async function desktopText(root, relativePath2) {
+  if (typeof relativePath2 !== "string" || !portablePath(relativePath2) || explorerImageMime(relativePath2))
+    throw new Error("Percorso del file non consentito per questa cartella.");
+  await assertDesktopRoot(root);
+  const workspace8 = new Workspace(root, AbortSignal.timeout(15e3));
+  const content = await workspace8.read(relativePath2);
+  return { path: relativePath2, content, sha256: sha256(content), bytes: Buffer.byteLength(content) };
+}
 async function desktopImage(root, relativePath2) {
   if (typeof relativePath2 !== "string" || !portablePath(relativePath2) || !explorerImageMime(relativePath2))
     throw new Error("Percorso immagine non consentito per questa cartella.");
@@ -6942,8 +6950,8 @@ var CommandView = class {
               current,
               message.action === "scan" ? message.cursor : message.relativePath
             );
-          } else if (message.action === "image" || message.action === "preview") {
-            data = message.action === "image" ? await desktopImage(root, message.relativePath) : await desktopPreview(root, message.relativePath, message.sha256);
+          } else if (message.action === "image" || message.action === "preview" || message.action === "text") {
+            data = message.action === "text" ? await desktopText(root, message.relativePath) : message.action === "image" ? await desktopImage(root, message.relativePath) : await desktopPreview(root, message.relativePath, message.sha256);
             if (!current()) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
           } else {
             data = await desktopFiles(root, message.action, message.relativePath, message.cursor);
