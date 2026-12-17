@@ -1,13 +1,53 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts';
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../src/execution/editor-files.ts';
 import { editorNativeShell } from '../src/execution/editor-native-command.ts';
+import { desktopFiles, desktopText } from '../vscode/src/desktop-files.ts';
+import { fileReference } from '../web/chat/file-links.ts';
+import { visitChatDestination } from '../web/workbench/chat-destination.ts';
+import { ApiError } from '../web/api.ts';
 
 if (process.env.YED1Z_WINDOWS_SMOKE === '1') assert.equal(process.platform, 'win32');
+
+test('native chat resolves a shortened scene path in a real project folder with spaces', async t => {
+    const windows = process.platform === 'win32';
+    const base = await realpath(windows ? homedir() : tmpdir());
+    const root = await realpath(await mkdtemp(path.join(base,'YED1Z file links ')));
+    t.after(() => rm(root,{recursive:true,force:true,maxRetries:3}));
+    const file = path.join(root,'Game demo','Game','Scenes','city.gd');
+    await mkdir(path.dirname(file),{recursive:true});
+    await writeFile(file,'extends Node\n# City');
+    // Keep Windows separators and spelling in the message while the
+    // extension bridge transports workspace-relative paths with slashes.
+    const ref = fileReference(windows ? 'game\\scenes\\CITY.gd:2:4' : 'Game/Scenes/city.gd:2:4',root,'code')!;
+    assert.equal(ref.line,2);
+    assert.equal(ref.column,4);
+    let opened = '';
+    await visitChatDestination(ref,root,{
+        current:()=>true,t:it=>it,
+        open:async relative=>{
+            try {
+                const doc = await desktopText(root,relative);
+                assert.equal(doc.content,'extends Node\n# City');
+                opened = await realpath(path.join(root,relative));
+            } catch (reason) {
+                if ((reason as NodeJS.ErrnoException).code!=='ENOENT') throw reason;
+                throw new ApiError('Missing',404,'chat_file_missing');
+            }
+        },
+        find:async query=>{
+            const result = await desktopFiles(root,'locatePath',query);
+            assert.ok(result);
+            return {...result,truncated:!!result.truncated};
+        },
+        choose:async()=>assert.fail('Only one matching project'),
+    });
+    assert.equal(path.relative(file,opened),'');
+});
 
 if (process.platform !== 'win32') {
     test('a Windows editor mount cannot authorize a command on another OS', async t => {
