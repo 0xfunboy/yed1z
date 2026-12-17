@@ -29,11 +29,12 @@ export async function locateFile(root: string, name: string, signal: AbortSignal
     const entries: WorkbenchScan['entries'] = [];
     const key = (part:string) => process.platform === 'win32' ? part.toLowerCase() : part;
     const expected = key(parts[0]!);
+    const directoryLimit = 600;
     // When the link already gives a directory, probe its remaining components
     // directly. Do not spend the traversal budget on unrelated siblings first.
     let probes = 0;
     async function probe(directory: string) {
-        if (++probes > 600) { truncated = true; return; }
+        if (++probes > directoryLimit) { truncated = true; return; }
         let file = directory;
         for (const part of parts.slice(1)) {
             signal.throwIfAborted();
@@ -53,11 +54,10 @@ export async function locateFile(root: string, name: string, signal: AbortSignal
             if (!['ENOENT','ENOTDIR'].includes((reason as NodeJS.ErrnoException).code ?? '')) truncated = true;
         }
     }
-    let examined = 0, truncated = false;
-    const pending = [{relative:'.',depth:0}];
-    const overflow: typeof pending = [];
+    let examined = 0, visited = 0, truncated = false;
+    const pending = [{relative:'.',depth:0,priority:0}];
     const full = () => examined >= 12_000 || entries.length >= 100;
-    const visit = async ({relative,depth}:typeof pending[number]) => {
+    const visit = async ({relative,depth,priority}:typeof pending[number]) => {
         signal.throwIfAborted();
         const folder = await workspace.resolve(relative).catch(()=>undefined);
         if (!folder || folder !== path.resolve(root,relative)) { truncated = true; return; }
@@ -80,28 +80,31 @@ export async function locateFile(root: string, name: string, signal: AbortSignal
             if (!item.isDirectory()) continue;
             // Spend the same bounded effort as Explorer on project files,
             // including generated images that the generic index skips.
-            if (depth >= 8 || pending.length >= 600 || absolute.length > 4096 ||
+            if (depth >= 8 || children >= directoryLimit - visited || absolute.length > 4096 ||
                 /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
                 truncated = true;
                 continue;
             }
-            // Give each project a chance before a wide generated subtree
-            // consumes all 600 visits. The overflow uses the same budget.
-            const queue = depth > 0 && ++children > 32 ? overflow : pending;
-            if (queue.length < 600) queue.push({relative:path.posix.join(relative,item.name),depth:depth+1});
-            else truncated = true;
+            // Start every top-level project equally. Below it, interleave
+            // siblings with deeper branches instead of letting the first
+            // few wide projects reserve every remaining directory visit.
+            const rank = priority + 1 + (depth ? children : 0);
+            pending.push({relative:path.posix.join(relative,item.name),depth:depth+1,priority:rank});
+            ++children;
         }
     };
     // Small batches overlap filesystem latency while retaining global limits.
-    for (let index=0; index<600;) {
-        if (index === pending.length && overflow.length) pending.push(...overflow.splice(0,Math.min(6,600-index)));
-        if (index === pending.length) break;
+    while (pending.length) {
         if (full()) { truncated = true; break; }
-        const batch = pending.slice(index,index+6);
-        index += batch.length;
+        const batch = pending.splice(0,6);
+        visited += batch.length;
         await Promise.all(batch.map(visit));
+        pending.sort((a,b)=>a.priority-b.priority);
+        if (pending.length > directoryLimit - visited) {
+            pending.length = directoryLimit - visited;
+            truncated = true;
+        }
     }
-    if (overflow.length) truncated = true;
     signal.throwIfAborted();
     assert(await realpath(root) === root && directoryIdentity(await lstat(root)) === directoryIdentity(before),
         409, 'DIRECTORY_CHANGED', 'La cartella è cambiata. Aggiorna la vista.');

@@ -130,6 +130,21 @@ test('chat link search bounds the combined results of concurrent scans', async t
     assert.equal(scan?.truncated,true);
 });
 
+test('a short chat link can reach a nested scene among many projects in a shared folder',async t=>{
+    const root=await localFolder(t);
+    for (let i=0;i<20;i++) {
+        const project=join(root,'other-'+i);
+        await mkdir(project);
+        await Promise.all(Array.from({length:35},(_,j)=>mkdir(join(project,String(j)))));
+    }
+    const scene=join(root,'team','game','scenes');
+    await mkdir(scene,{recursive:true});
+    await writeFile(join(scene,'city.gd'),'');
+    const scan=await desktopFiles(root,'locate','city.gd');
+    assert.equal(scan?.truncated,true);
+    assert.deepEqual(scan?.entries,[{name:'city.gd',kind:'file',path:join(scene,'city.gd')}]);
+});
+
 test('local Explorer lists, searches and creates entries only in the selected directory without overwriting', async t => {
     const root = await localFolder(t);
     await desktopFiles(root,'directory','Test folder');

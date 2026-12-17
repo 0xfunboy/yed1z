@@ -46,7 +46,14 @@ function position(value: unknown) {
 }
 
 type Preview = Pick<WorkspaceFile,'path'|'content'|'imageMime'>;
-type Destination = {uri:vscode.Uri; reveal:boolean; mounted:boolean} | {remote:Preview};
+type NativeTarget = {
+    root:string;
+    relativePath:string;
+    identity?:string;
+    directory?:boolean;
+    server?:{mounted:vscode.Uri; kind:'directory'|'file'; digest?:string};
+};
+type Destination = NativeTarget | {remote:Preview};
 
 // Only the coordinator can list a server folder, even when a local path of
 // the same name exists. Never descend into protected build or dist folders.
@@ -117,6 +124,8 @@ async function serverDestination(client: GatewayClient, data: ChatFileContext,
         check();
         if (response.ok && value) return value;
         if (response.status === 401 || response.status === 403) throw new FileProblem('chat_file_access');
+        if (operation !== 'file' && response.status === 400 && value?.code === 'DIRECTORY')
+            throw new FileProblem('chat_file_missing');
         if (response.status === 404 && ['PATH_NOT_FOUND','FILE_NOT_FOUND','ENOENT','ENOTDIR'].includes(value?.code ?? ''))
             throw new FileProblem('chat_file_missing');
         // A declared content limit permits only a new, authorized lookup of the
@@ -139,7 +148,7 @@ async function serverDestination(client: GatewayClient, data: ChatFileContext,
             (relative,cursor)=>read<DirectoryListing>(server ? 'tree' : 'files',relative,cursor));
         const absolute = path.posix.join(root,location);
         const mounted = await mountedAt(absolute);
-        if (mounted) return nativeDestination(root,location,proof?.directoryIdentity,{mounted,kind});
+        if (mounted) return {root,relativePath:location,identity:proof?.directoryIdentity,server:{mounted,kind}};
         return {remote:{path:absolute+'.txt',content}};
     }
     const absolute = path.posix.join(root,relativePath);
@@ -150,7 +159,7 @@ async function serverDestination(client: GatewayClient, data: ChatFileContext,
         sha256(image ? Buffer.from(file.content,'base64') : file.content) !== file.sha256)
         throw new Error('File non disponibile.');
     const mounted = await mountedAt(absolute);
-    if (mounted) return nativeDestination(root,relativePath,proof?.directoryIdentity,{mounted,kind:'file',digest:file.sha256});
+    if (mounted) return {root,relativePath,identity:proof?.directoryIdentity,server:{mounted,kind:'file',digest:file.sha256}};
     return {remote:file};
 }
 
@@ -176,10 +185,11 @@ async function nativeEntry(root: string, relativePath: string) {
     throw new FileProblem('chat_file_access');
 }
 
-async function nativeDestination(root: string, relativePath: string, identity?: string, server?: {mounted: vscode.Uri; kind:'directory'|'file'; digest?: string}) {
+async function nativeDestination({root,relativePath,identity,server,directory}: NativeTarget) {
     if (!runsOnEditorHost() || root !== await realpath(root) || root === path.parse(root).root ||
         identity && directoryIdentity(await lstat(root)) !== identity) throw new FileProblem('chat_file_access');
     const {file,info} = await nativeEntry(root,relativePath);
+    if (directory && !info.isDirectory()) throw new FileProblem('chat_file_missing');
     if (server && info.isDirectory() !== (server.kind === 'directory')) throw new FileProblem('chat_file_access');
     const image = explorerImageMime(relativePath);
     let reveal = !!server && !server.digest || info.isDirectory() || !portablePath(relativePath) || binaryFile.test(file) ||
@@ -199,7 +209,8 @@ async function nativeDestination(root: string, relativePath: string, identity?: 
         throw new FileProblem('chat_file_access');
     const mounted = server?.mounted ?? editorFolderForFile(file);
     const remote = mounted ?? currentEditorFolder()?.uri;
-    const uri = remote?.scheme === 'vscode-remote' ? remote.with({path:file,query:'',fragment:''}) : vscode.Uri.file(file);
+    const local = vscode.Uri.file(file);
+    const uri = remote?.scheme === 'vscode-remote' ? remote.with({path:local.path,query:'',fragment:''}) : local;
     return {uri,reveal,mounted:!!mounted};
 }
 
@@ -207,6 +218,7 @@ export class ChatFiles {
     // Virtual documents only resolve during the explicit click that obtained this snapshot.
     private readonly pending = new Map<string,string>();
     private provider?: vscode.Disposable;
+    private presentation = Promise.resolve();
 
     dispose() {
         this.provider?.dispose();
@@ -253,10 +265,26 @@ export class ChatFiles {
                 : await sessions.connect(client,project.id);
             if (folder.path !== target.path) throw new FileProblem('chat_file_access');
             check();
-            destination = await nativeDestination(folder.path,relativePath,folder.directoryIdentity);
+            destination = {root:folder.path,relativePath,identity:folder.directoryIdentity,directory:request.directory === true};
         } else {
             destination = await serverDestination(client,data,project,chat,target,relativePath,request.directory === true,check);
         }
+        check();
+        // VS Code cannot cancel a reveal or an editor activation already in
+        // progress. Serialize only the handoff so the last click keeps focus.
+        const opening = this.presentation.then(async () => {
+            check();
+            const result = await this.present(destination,line,column,check);
+            check();
+            return result;
+        });
+        this.presentation = opening.then(()=>{},()=>{});
+        return opening;
+    }
+
+    private async present(target:Destination, line:number|undefined, column:number|undefined, check:()=>void) {
+        // Verify the live filesystem and mount after waiting for any earlier command.
+        const destination = 'remote' in target ? target : await nativeDestination(target);
         check();
         if ('uri' in destination) {
             const {uri,mounted,reveal} = destination;
@@ -270,11 +298,13 @@ export class ChatFiles {
             if (reveal) {
                 if (!mounted) {
                     await vscode.commands.executeCommand('workbench.view.explorer');
+                    check();
                     void vscode.window.showInformationMessage('Per selezionare questa voce in VS Code, aggiungi la cartella della chat all’area di lavoro.');
+                    return;
                 }
                 return {revealed:true};
             }
-            if (explorerImageMime(relativePath)) {
+            if (explorerImageMime(uri.path)) {
                 await vscode.commands.executeCommand('vscode.open',uri,{preview:true});
                 return;
             }

@@ -428,8 +428,44 @@ test('desktop selection is native, scoped to the current profile and verified ag
       output+'/.ssh/secret.exe',output+'//x.exe',output+'/bad:stream.exe','/outside/build/Demo.exe',output+'/linked/scene.gif'])
     assert.equal((await codeOf(name)).code,'chat_file_access',name);
   assert.equal(h.commands.length,beforeBlocked);
+  h.vscode.workspace.workspaceFolders=[{name:'Shots',uri:h.uri(path.join(work,shots))}];
+  const folderLink = (relativePath:string)=>h.send({
+    type:'openChatFile',id:String(++index),target:{userId:'ada',path:work,projectId:'mine',...fromChat},
+    relativePath,directory:true,
+  });
+  assert.equal((await folderLink(shots)).ok,true);
+  assert.equal(h.commandCalls.at(-1)?.command,'revealInExplorer','the requested folder itself is open in VS Code');
+  assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,path.join(work,shots));
+  assert.equal(((await folderLink('source.ts')).data as {code:string}).code,'chat_file_missing',
+    'a folder link must not open a same-named regular file');
+
+  // Simulate an image editor that is still activating when the next click arrives.
+  h.vscode.workspace.workspaceFolders=[{name:'Work',uri:h.uri(work)}];
+  const execute=h.vscode.commands.executeCommand;
+  const activated=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
+  const sequence:string[]=[];
+  h.vscode.commands.executeCommand=async(command,...args)=>{
+    await execute(command,...args);
+    if(command==='vscode.open'){
+      activated.resolve();
+      await finish.promise;
+    }
+    sequence.push(command);
+  };
+  const first=chatFile('photo.gif');
+  await activated.promise;
+  const count=contexts, second=chatFile('source.ts');
+  await h.wait(()=>contexts>count);
+  finish.resolve();
+  assert.equal((await first).ok,false);
+  assert.equal((await second).ok,true);
+  assert.deepEqual(sequence,['revealInExplorer','vscode.open','revealInExplorer']);
+  assert.equal(editors.opened.at(-1)?.uri.path,path.join(work,'source.ts'));
+  h.vscode.commands.executeCommand=execute;
   h.vscode.workspace.workspaceFolders=[];
-  assert.equal((await chatFile('archive.bin')).ok,true);
+  const outside=await chatFile('archive.bin');
+  assert.equal(outside.ok,true);
+  assert.equal(outside.data,undefined,'an external binary is not reported as selected');
   assert.equal(h.commandCalls.at(-1)?.command,'workbench.view.explorer');
   assert.equal((await chatFile('source.ts')).ok,true);
   assert.equal(editors.opened.at(-1)?.uri.path,path.join(work,'source.ts'));
@@ -555,6 +591,10 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
     const requested=url.searchParams.get('path')!;
     if(url.pathname==='/api/workbench/servers/configured%3Aalpha/tree') {
       assert.equal(url.searchParams.get('view'),'explorer');
+      if(requested===root+'/binary') {
+        res.statusCode=400;
+        return res.end(JSON.stringify({code:'DIRECTORY'}));
+      }
       assert.ok([root,root+'/reports',root+'/Artifacts'].includes(requested),'never list inside build');
       if(denied)res.statusCode=403;
       const entries=requested===root+'/Artifacts'?[{name:'build',path:requested+'/build',kind:'directory',restriction:'protected'}]:
@@ -609,6 +649,7 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   assert.equal(((await open('reports',true)).data as {code:string}).code,'chat_file_access');
   denied=false;
   assert.equal(((await open('legacy-response')).data as {code:string}).code,'chat_file_preview');
+  assert.equal(((await open('binary',true)).data as {code:string}).code,'chat_file_missing');
   assert.equal(((await open('missing.gif')).data as {code:string}).code,'chat_file_missing');
   assert.equal(((await open('inaccessible')).data as {code:string}).code,'chat_file');
   wrongPath=true;
@@ -639,7 +680,11 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
     assert.equal(editors.opened.at(-1)?.uri.scheme,'vscode-remote');
     assert.equal(editors.opened.at(-1)?.uri.authority,authority);
     assert.equal(h.commandCalls.at(-1)?.args[0],editors.opened.at(-1)?.uri);
+    const mounted=h.vscode.workspace.workspaceFolders;
+    h.vscode.workspace.workspaceFolders=[{name:'Reports',uri:{...uri,...h.uri(root+'/reports'),scheme:'vscode-remote'}}];
     assert.deepEqual((await open('reports',true)).data,{revealed:true});
+    assert.equal((h.commandCalls.at(-1)?.args[0] as {path:string}).path,root+'/reports');
+    h.vscode.workspace.workspaceFolders=mounted;
     assert.deepEqual((await open('demo.exe')).data,{revealed:true});
     assert.deepEqual(h.commands,['revealInExplorer','revealInExplorer','revealInExplorer']);
     assert.ok(h.commandCalls.every(c=>(c.args[0] as {authority:string}).authority===authority));

@@ -326,6 +326,24 @@ export class WorkbenchServers {
             if (operation.kind === 'read-output' && error instanceof Error && error.message.includes('Expected a regular file'))
                 throw new AppError(413,'IMAGE_LIMIT','Scegli un file fino a 8 MiB senza collegamenti fisici.');
             if (error instanceof AppError || target.kind !== 'ssh') throw error;
+            // SSH serializes the error code but loses the AppError prototype.
+            // Restore known read outcomes without forwarding raw runner text.
+            // An inaccessible path must never be treated as a missing one.
+            if (operation.kind === 'inspect-file' || operation.kind === 'inspect-workbench-entry' ||
+                operation.kind === 'browse-directory' || operation.kind === 'scan-workbench') {
+                const code = (error as NodeJS.ErrnoException)?.code;
+                switch (code) {
+                    case 'PATH_NOT_FOUND': throw new AppError(404,code,'La cartella o il file non esiste su questo server.');
+                    case 'PATH_BOUNDARY':
+                    case 'PROTECTED_PATH':
+                    case 'RUNNER_STATE_PROTECTED': throw new AppError(403,code,'Percorso non accessibile in questa cartella.');
+                    case 'FILE_ENCODING': throw new AppError(415,code,'L’anteprima richiede un file di testo UTF-8.');
+                    case 'FILE_LIMIT': throw new AppError(413,code,'L’anteprima supporta file regolari fino a 500 KB, senza hard link.');
+                    case 'DIRECTORY': throw new AppError(400,code,'Seleziona una directory reale.');
+                    case 'DIRECTORY_CHANGED': throw new AppError(409,code,'La cartella è cambiata. Aggiorna la vista.');
+                    case 'DIRECTORY_LARGE': throw new AppError(413,code,'Directory con oltre 20.000 elementi: scegli una sottocartella.');
+                }
+            }
             if (operation.kind === 'scan-workbench' && error instanceof Error && error.message.includes('Runner capabilities')) {
                 throw new AppError(409,'RUNNER_SCAN_REQUIRED','Aggiorna il runner per cercare file e repository su questo server.');
             }
@@ -809,9 +827,34 @@ export class WorkbenchServers {
             for (const dir of folders.entries) {
                 if (!remaining || result.entries.length>=100) break;
                 if (dir.restriction || dir.kind!=='directory' || dir.name.toLowerCase()!==anchor.toLowerCase()) continue;
+                // With a known suffix, check just that entry inside the
+                // original workspace. Speculative parents can be regular
+                // files or deeper than the runner's recursive scan limit.
+                const direct = parts.length > 1 && dir.name === first;
+                const candidate = direct ? path.posix.join(dir.path,...parts.slice(1)) : dir.path;
+                if (folderHidden(hidden,candidate)) continue;
+                const nested = relative(result.rootPath,candidate);
                 remaining--;
-                const nested = path.posix.join(workspace,relative(result.rootPath,dir.path));
-                const page = await scan(nested,name);
+                if (direct) {
+                    let entry:WorkbenchEntryIdentity;
+                    try {
+                        entry = await this.run<WorkbenchEntryIdentity>(target,workspace,
+                            {kind:'inspect-workbench-entry',path:nested},check,signal);
+                    } catch (error) {
+                        // Ignore unrelated missing paths and symlink branches
+                        // just as scan does. Never retry a failed transport.
+                        if (error instanceof AppError && ['PATH_NOT_FOUND','PATH_BOUNDARY'].includes(error.code)) {
+                            check();
+                            continue;
+                        }
+                        throw error;
+                    }
+                    assert(entry.path===candidate && entry.name===name && !entry.restriction &&
+                        (entry.kind==='file' || entry.kind==='directory'),409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
+                    result.entries.push({path:candidate,name,kind:entry.kind});
+                    continue;
+                }
+                const page = await scan(path.posix.join(workspace,nested),name);
                 assert(page.rootPath===dir.path,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
                 result.entries.push(...page.entries.filter(matches).slice(0,100-result.entries.length));
             }

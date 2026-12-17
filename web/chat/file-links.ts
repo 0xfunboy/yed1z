@@ -77,20 +77,25 @@ function withContext(button: HTMLButtonElement, ref: FileReference, root: string
   const links = new Map<string,string>();
   const records = new Map<string,string>();
   const siblings = new Map<string,string>();
-  const block = button.closest('p,li,th,td,h1,h2,h3,h4,h5,h6');
+  const localFiles = new Set<string>();
+  const prose = 'p,h1,h2,h3,h4,h5,h6';
+  const blockSelector = prose+',li,th,td';
+  const block = button.closest(blockSelector);
   const intro = button.closest('ul,ol')?.previousElementSibling;
+  const listHeading = intro?.matches(prose) ? intro : undefined;
   let before = true, folder: FileReference | undefined;
   for (const other of section.querySelectorAll('.chat-file-link')) {
     if (other === button) { before = false; continue; }
     const item = destinations.get(other);
     if (!item) continue;
-    const sameBlock = block?.contains(other);
+    const sameBlock = block?.contains(other) && other.closest(blockSelector) === block;
     // A folder introducing a list applies to its entries. A folder in an
     // unrelated paragraph or a different table cell must never leak across.
-    if (before && item.directory && (sameBlock || intro?.contains(other))) folder = item;
+    if (before && item.directory && (sameBlock || listHeading?.contains(other))) folder = item;
     if (!item.path.includes('/')) continue;
     links.set(key(item.path),item.path);
     if (sameBlock && !item.directory) {
+      localFiles.add(item.path);
       const parent = item.path.slice(0,item.path.lastIndexOf('/'));
       siblings.set(key(parent),parent);
     }
@@ -109,14 +114,18 @@ function withContext(button: HTMLButtonElement, ref: FileReference, root: string
   const bare = !ref.directory && !ref.path.includes('/');
   const scoped = bare && folder ? folder.path+'/'+ref.path : ref.path;
   if (bare && folder?.exact) return hint(scoped);
-  if (!ref.directory) {
-    const suffix = key(scoped);
-    const matches = [...records].filter(([path])=>path === suffix || path.endsWith('/'+suffix));
-    if (matches.length) return matches.length === 1 ? hint(matches[0]![1]) : ref;
-  }
-  const suggestion = suggestedPath(ref,links.values(),folder,key);
-  if (suggestion) return hint(suggestion);
-  if (bare && (siblings.size > 1 || [...links.keys()].some(path=>path.endsWith('/'+relative)))) return ref;
+  const sibling = bare && !folder && siblings.size === 1 && siblings.values().next().value;
+  const contextualPath = sibling ? sibling+'/'+ref.path : scoped;
+  const suffix = key(scoped);
+  const matches = ref.directory ? [] : [...records].filter(([name])=>name === suffix || name.endsWith('/'+suffix));
+  if (matches.length > 1) return ref;
+  const [receiptKey,receipt] = matches[0] ?? [];
+  if (receipt && (!sibling || receiptKey === key(contextualPath) || receiptKey.endsWith('/'+key(contextualPath)))) return hint(receipt);
+  // A file in another row can have the same name as a sibling in this
+  // cell. Name-only matches must stay local to the text block.
+  const suggestion = suggestedPath(ref,bare && !folder ? localFiles : links.values(),folder,key);
+  if (suggestion && (!bare || suggestion !== scoped)) return hint(suggestion);
+  if (bare && !folder && siblings.size > 1) return ref;
 
   // Match a qualified receipt against another multi-part link in this
   // answer to infer a project root. Other files (e.g. generated screenshots)
@@ -129,10 +138,19 @@ function withContext(button: HTMLButtonElement, ref: FileReference, root: string
       prefixes.set(key(prefix),prefix);
     }
   }
-  const sibling = bare && siblings.values().next().value;
-  const path = sibling ? sibling+'/'+ref.path : ref.path;
   const prefix = prefixes.size === 1 && prefixes.values().next().value;
-  return hint(prefix && !key(path).startsWith(key(prefix)+'/') ? prefix+'/'+path : path,true);
+  // A receipt with the same basename in a different folder must belong
+  // to the same project as a confirmed file from this block.
+  if (receipt) {
+    const sameProject = prefix && receiptKey.startsWith(key(prefix)+'/') &&
+      [...localFiles].some(file=>records.has(key(prefix+'/'+file)));
+    return sameProject ? hint(receipt) : hint(contextualPath,true);
+  }
+  const qualified = prefix && !key(contextualPath).startsWith(key(prefix)+'/') ? prefix+'/'+contextualPath : contextualPath;
+  // A file listed under a named folder inherits the same project fallback
+  // as the folder, even when its own name is absent from the receipts.
+  if (suggestion) return qualified === suggestion ? hint(suggestion) : {...hint(suggestion),...hint(qualified,true)};
+  return hint(qualified,true);
 }
 
 /** A sibling build link can supply the missing project prefix of a folder
@@ -175,10 +193,10 @@ export function fileLink(doc: Document, links: ChatLinks, file: FileReference): 
 
 // Consume a whole path before trying individual words. A suffix such as
 // "Marea/image.png" is never a substitute for an invalid absolute path.
-// Keep unquoted phrases conservative: require a path prefix and stop at
-// the first filename boundary, even if the next word is another file.
+// Stop at the first filename or trailing folder separator before prose.
+// Opening brackets after separators can start a directory such as [id].
 const pathStart = /(?:file:\/\/\/(?:[a-z]:\/)?|\/?[a-z]:[\\/]|[\\/]|[\p{L}\p{N}_.+-]+[\\/])(?!\s)/iu;
-const pathEnd = /\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
+const pathEnd = /(?:\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?|[\\/](?![([{]))(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
 const wholePath = new RegExp(pathStart.source + /[^\r\n<>"«»“”‘’,;!?|:]{0,4096}?/.source + pathEnd.source,'iu');
 const quotedPath = /"([^"\r\n]{1,4096})"|(?<![\p{L}\p{N}])'([^'\r\n]{1,4096})'|«([^»\r\n]{1,4096})»|“([^”\r\n]{1,4096})”|‘([^’\r\n]{1,4096})’/u;
 const word = /[^\s<>"'«»“”‘’()[\]{},;]+/u;

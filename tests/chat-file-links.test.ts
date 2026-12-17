@@ -200,6 +200,97 @@ test('Windows shot links use the same cell and a unique project from receipts, n
   assert.deepEqual(opened.at(-1),{path:'city.gd',suggestedPath:'Source/city.gd'});
 });
 
+test('links in another table cell never override a sibling or introduce a following list',()=>{
+  const {document} = new JSDOM().window;
+  const opened:FileReference[] = [];
+  const links = {root:'/work',open:(ref:FileReference)=>opened.push(ref)};
+  const reply = document.createElement('section');
+  reply.className = 'message-body';
+  reply.append(renderMarkdown(document,[
+    'Progetto | Immagini','---|---',
+    'A | `A/shots/start.png` e `orbit.png`',
+    'B | `B/shots/orbit.png` e `start.png`',
+    'C | `start.png`',
+    'Log | `B/reports/`',
+    '', '- `intro.png`',
+  ].join('\n'),undefined,links));
+  for (const button of reply.querySelectorAll<HTMLButtonElement>('.chat-file-link')) button.click();
+  assert.deepEqual(opened,[
+    {path:'A/shots/start.png'},
+    {path:'orbit.png',fallbackPath:'A/shots/orbit.png'},
+    {path:'B/shots/orbit.png'},
+    {path:'start.png',fallbackPath:'B/shots/start.png'},
+    {path:'start.png'},
+    {path:'B/reports',directory:true},
+    {path:'intro.png'},
+  ]);
+  const article = document.createElement('article');
+  article.className = 'message';
+  const receipts = document.createElement('details');
+  receipts.className = 'turn-files';
+  receipts.append(fileLink(document,links,fileReference('B/shots/orbit.png',links.root,'record')!));
+  article.append(receipts,reply);
+  const orbit = reply.querySelector<HTMLButtonElement>('tbody tr:first-child .chat-file-link:last-child')!;
+  orbit.click();
+  assert.deepEqual(opened.at(-1),{path:'orbit.png',fallbackPath:'A/shots/orbit.png'});
+});
+
+test('a project prefix from a folded receipt also qualifies a folder’s listed screenshots',async()=>{
+  const {document} = new JSDOM().window;
+  const root = 'C:\\Repos';
+  const opened:FileReference[] = [];
+  const links = {root,open:(ref:FileReference)=>opened.push(ref)};
+  const article = document.createElement('article');
+  article.className = 'message';
+  const receipts = document.createElement('details');
+  receipts.className = 'turn-files';
+  receipts.append(fileLink(document,links,fileReference('Project/Game/city.gd',root,'record')!));
+  const reply = document.createElement('section');
+  reply.className = 'message-body';
+  article.append(receipts,reply);
+  reply.append(renderMarkdown(document,[
+    'Modifica a `game/city.gd`.',
+    '', 'Screenshot in `Artifacts/shots/`',
+    '', '- `orbit.png`',
+  ].join('\n'),undefined,links));
+  reply.querySelector<HTMLButtonElement>('li .chat-file-link')!.click();
+  const found = 'Project/Artifacts/shots/orbit.png';
+  const attempts:string[] = [];
+  await visitChatDestination(opened[0]!,root,{
+    current:()=>true,t:it=>it,
+    open:async path=>{
+      attempts.push(path);
+      if (path!==found) throw new ApiError('Missing',404,'chat_file_missing');
+    },
+    find:async()=>assert.fail('The folder and listed file should share the same qualified spelling'),
+    choose:async()=>assert.fail('Only one project'),
+  });
+  assert.equal(attempts.at(-1),found);
+});
+
+test('a trailing path separator ends an unquoted folder before prose and the next file',()=>{
+  const {document} = new JSDOM().window;
+  const opened:FileReference[] = [];
+  const links = {root:'C:\\Repos',open:(ref:FileReference)=>opened.push(ref)};
+  const reply = document.createElement('section');
+  reply.className = 'message-body';
+  const text = 'In C:\\Repos\\Work Folder\\art\\ trovi hero.png e shadow.png. In demo/assets/ trovi scena.jpg.';
+  assert.ok(updateStreamingMarkdown(reply,text,links));
+  assert.equal(reply.textContent,text);
+  for (const button of reply.querySelectorAll<HTMLButtonElement>('.chat-file-link')) button.click();
+  assert.deepEqual(opened,[
+    {path:'Work Folder/art',directory:true,exact:true},
+    {path:'hero.png',suggestedPath:'Work Folder/art/hero.png'},
+    {path:'shadow.png',suggestedPath:'Work Folder/art/shadow.png'},
+    {path:'demo/assets',directory:true},
+    {path:'scena.jpg',suggestedPath:'demo/assets/scena.jpg'},
+  ]);
+  reply.replaceChildren(renderMarkdown(document,'Apri src/screens/[game]/index.tsx e poi src/screens/(player)/style.css.',undefined,links));
+  assert.deepEqual([...reply.querySelectorAll('.chat-file-link')].map(b=>b.textContent),[
+    'src/screens/[game]/index.tsx','src/screens/(player)/style.css',
+  ]);
+});
+
 test('chat disambiguates only visible matches and never relocates absolute, stale or denied reads', async () => {
   const root = 'C:\\Repos';
   const opened:string[] = [];

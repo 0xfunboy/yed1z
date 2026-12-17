@@ -187,7 +187,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     folderKey = folder;
     let parent = '';
     for (const part of folder ? folder.split('/') : []) {
-      treePages.invalidateMissingChild(parent,part);
+      treePages.invalidateMissingChild(parent,part,true);
       parent = parent ? parent+'/'+part : part;
       expandedFolders.add(treeKey(parent));
     }

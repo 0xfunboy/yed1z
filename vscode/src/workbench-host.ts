@@ -28,11 +28,11 @@ export function currentEditorFolder(folders = hostFolders()): vscode.WorkspaceFo
   return activeEditorFolder(folders) ?? folders[0];
 }
 
-/** A server link can belong to a different root than the active editor. */
+/** A link can point to another workspace folder or to the folder itself. */
 export function editorFolderForFile(file: string): vscode.Uri | undefined {
   return hostFolders().find(folder => {
     const relative = path.relative(folder.uri.fsPath,file);
-    return relative && relative !== '..' && !relative.startsWith('..'+path.sep) && !path.isAbsolute(relative);
+    return relative !== '..' && !relative.startsWith('..'+path.sep) && !path.isAbsolute(relative);
   })?.uri;
 }
 

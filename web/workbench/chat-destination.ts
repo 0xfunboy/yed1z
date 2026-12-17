@@ -15,7 +15,11 @@ type Destination = {
 };
 
 function missing(error: unknown): boolean {
-  return error instanceof ApiError && ['PATH_NOT_FOUND','chat_file_missing'].includes(error.code);
+  // A regular file in place of a directory also means the requested
+  // folder does not exist. Keep permission and transport failures final.
+  return error instanceof ApiError && (error.code === 'chat_file_missing' ||
+    error.status === 404 && error.code === 'PATH_NOT_FOUND' ||
+    error.status === 400 && error.code === 'DIRECTORY');
 }
 
 /** A search result is a spelling, not a grant. Every choice goes through
