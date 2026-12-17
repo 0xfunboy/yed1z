@@ -57,6 +57,7 @@ export class Catalog {
     loadMonitor = new InferenceLoadMonitor(this.loadObservations);
     refreshing?: Promise<Telemetry[]>;
     private readonly inspectingAccounts = new Set<string>();
+    private readonly checkedAcpWindows = new Set<string>();
     private readonly usageAttempts = new Map<string, UsageAttempt>();
     readonly shutdown?: AbortSignal;
     constructor(store: Store, config: Config, scheduler: Scheduler, shutdown?: AbortSignal) {
@@ -404,6 +405,12 @@ export class Catalog {
             } else if (provider.kind === 'claude-cli') {
                 const window = claudeDefaultWindow(claude ? claude.upstreamId : declared.model);
                 if (window) { declared.contextWindow = window; declared.contextWindowSource = 'claude-default'; }
+            } else if (provider.kind === 'antigravity' && declared.acpContextWindow && declared.discoveryStatus === 'present') {
+                // agy can report a larger session than the product allows.
+                // https://antigravity.google/docs/models/ limits Gemini 4 Neon to 512K.
+                const neon = /^gemini-4-neon(?:-(?:low|medium|high|xhigh))?$/u.test(declared.model);
+                declared.contextWindow = neon ? Math.min(512_000, declared.acpContextWindow) : declared.acpContextWindow;
+                declared.contextWindowSource = declared.contextWindow < declared.acpContextWindow ? 'antigravity-ceiling' : 'antigravity-session';
             }
         }
         return effective.length===declared.capabilities.length && effective.every(cap=>declared.capabilities.includes(cap)) ? declared : {...declared,effectiveCapabilities:effective};
@@ -676,9 +683,16 @@ export class Catalog {
             const native = kind === 'codex' || kind === 'antigravity';
             const connected = account.status === 'ready' || account.status === 'cooldown' || !native && account.status === 'unknown';
             if (!connected || account.removedAt || account.accessIssue || this.inspectingAccounts.has(account.id)) return [];
+            // Existing installations can have a fresh catalog without session
+            // windows. Advance the next passive inspection once, on an idle
+            // linked profile, rather than holding up a chat or boot request.
+            const backfill = kind === 'antigravity' && account.status === 'ready' && account.nativeProfile === 'isolated'
+                && !this.checkedAcpWindows.has(account.id) && this.store.all<ModelRoute>('model').some(m =>
+                    m.accountId === account.id && m.enabled && !m.archived && m.discoveryStatus === 'present' &&
+                    m.model.startsWith('gemini-') && !m.contextWindow && !m.acpContextWindow);
             const quotaAt = this.usageAttempts.get(account.id)?.at ?? 0;
             const usageDue = provider && this.canSampleUsage(provider,account) && at - quotaAt >= 4 * 60_000;
-            const catalogAt = dueSince(account.catalogAttemptedAt, (kind === 'codex' || kind === 'claude-cli' ? 4 : 15) * 60_000)
+            const catalogAt = backfill ? -1 : dueSince(account.catalogAttemptedAt, (kind === 'codex' || kind === 'claude-cli' ? 4 : 15) * 60_000)
                 ? Date.parse(account.catalogAttemptedAt ?? '') || 0 : Infinity;
             const oldest = usageDue ? Math.min(quotaAt, catalogAt) : catalogAt;
             return Number.isFinite(oldest) ? [{ account, oldest, readUsage: usageDue && quotaAt <= catalogAt }] : [];
@@ -705,6 +719,7 @@ export class Catalog {
                     const check = await this.observeAntigravityUsage(provider, account, signal);
                     return check.state === 'quota-observed' ? this.store.get<Account>('account', account.id) : undefined;
                 }
+                if (provider.kind === 'antigravity') this.checkedAcpWindows.add(account.id);
                 const result = await this.discover(owner, account.id, signal, true);
                 return result.standby ? undefined : result.account;
             } catch (error) {
@@ -843,7 +858,9 @@ export class Catalog {
                     const label = m.label === m.id && configured ? configured.label : m.label;
                     const declared = keepDeclaration ? old!.capabilities : m.capabilitySource === 'unknown' && !m.capabilities.length
                         ? configured?.capabilities ?? old?.capabilities : undefined;
-                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider), contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                    return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider),
+                        ...(m.acpContextWindow && !old?.archived && {acpContextWindow:m.acpContextWindow}),
+                        contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

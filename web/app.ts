@@ -5754,6 +5754,8 @@ export class ControlRoom {
   }
   private windowDescription(route: ModelRoute): string {
     if (!route.contextWindow) return this.english ? 'YED1Z fallback limit' : 'Limite prudenziale di YED1Z';
+    if (route.contextWindowSource === 'antigravity-session') return this.english ? 'Antigravity session window' : 'Finestra della sessione Antigravity';
+    if (route.contextWindowSource === 'antigravity-ceiling') return this.english ? 'Antigravity model limit' : 'Limite del modello su Antigravity';
     if (route.contextWindowSource === 'claude-default') return this.english ? 'Claude default window' : 'Finestra predefinita di Claude';
     return this.english ? 'Context window' : 'Finestra di contesto';
   }
@@ -5763,7 +5765,7 @@ export class ControlRoom {
     if (meter.hidden) return;
     const task = this.latestChatContext(), report = task?.context;
     const window = route?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
-    const value = route ? (route.contextWindow ? '' : '≈') + (window >= 10000 ? this.formatNumber(window / 1000, 1) + 'k' : this.formatNumber(window)) : automatic ? 'Auto' : '—';
+    const value = route ? (route.contextWindow ? '' : '≈') + (window >= 1_000_000 ? this.formatNumber(window / 1_000_000, 2) + 'M' : window >= 10000 ? this.formatNumber(window / 1000, 1) + 'k' : this.formatNumber(window)) : automatic ? 'Auto' : '—';
     const title = route ? [this.inferenceModelLabel(route), this.windowDescription(route) + ' · ' + this.formatNumber(window) + (this.english ? ' tokens' : ' token')]
       : [automatic ? this.t('Modello automatico') : this.t('Seleziona modello')];
     let percent: string | undefined;
@@ -5814,6 +5816,12 @@ export class ControlRoom {
       capacity.append(this.el('span', '', this.windowDescription(route)),
         this.el('strong', '', this.formatNumber(window) + (this.english ? ' tokens' : ' token')));
       summary.append(capacity, this.el('span', 'fine-print', (this.english ? 'Estimated maximum input before tools' : 'Input massimo stimato prima degli strumenti') + ' · ' + this.formatNumber(budget)));
+      if (route.contextWindowSource === 'antigravity-ceiling' && route.acpContextWindow) {
+        const reported = this.formatNumber(route.acpContextWindow);
+        summary.append(this.el('span', 'fine-print', this.english
+          ? `The CLI reports ${reported} tokens. YED1Z uses the lower limit published by Google for this model.`
+          : `La CLI indica ${reported} token. YED1Z applica il limite più basso pubblicato da Google per questo modello.`));
+      }
       if (!route.contextWindow) summary.append(this.el('span','fine-print',this.english ? 'The provider did not report a window.' : 'Il provider non ha dichiarato la finestra.'));
     } else if (automatic) summary.append(this.el('span', 'fine-print', this.english
       ? 'YED1Z selects the model and its context window when you send the message.'

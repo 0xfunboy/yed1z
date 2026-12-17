@@ -29,6 +29,7 @@ export interface DiscoveredModel {
   id: string;
   label: string;
   contextWindow?: number;
+  acpContextWindow?: number;
   capabilities: Array<'chat' | 'tools' | 'embedding' | 'vision'>;
   supportedReasoningEfforts?: string[];
   defaultReasoningEffort?: string;

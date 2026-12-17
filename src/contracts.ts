@@ -236,8 +236,10 @@ export interface ModelRoute {
     nodeIds: string[];
     resourceGroupIds: string[];
     contextWindow?: number;
+    /** Observed for this account and selector in an empty ACP session. */
+    acpContextWindow?: number;
     /** Derived on lookup only when no explicit window was configured or advertised. */
-    contextWindowSource?: 'codex-catalog' | 'claude-default';
+    contextWindowSource?: 'codex-catalog' | 'claude-default' | 'antigravity-session' | 'antigravity-ceiling';
     maxOutputTokens?: number;
     capabilities: string[];
     capabilitySource?: 'provider' | 'operator' | 'unknown';

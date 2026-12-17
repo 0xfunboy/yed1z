@@ -110,3 +110,19 @@ test('automatic selection shows the last input without promising a fixed next wi
   assert.match(root.querySelector('.chat-context-summary')!.textContent!,/Modello automatico.*invio/);
   assert.equal(root.querySelector('.chat-context-capacity'),null);
 });
+
+for (const native of [false,true]) test('Antigravity reports the usable session window and explains a lower published ceiling in '+(native?'VS Code':'web'), async t=>{
+  const api=chat(native);
+  const model=api.state.models[0];
+  Object.assign(model,{model:'gemini-4-neon',contextWindow:512000,acpContextWindow:1048576,contextWindowSource:'antigravity-ceiling'});
+  const {root,click,app}=await setup(t,api);
+  const meter=root.querySelector<HTMLButtonElement>('#composer-context')!;
+  assert.match(meter.textContent!,/512k/);
+  click('#composer-context');
+  assert.match(root.querySelector('.chat-context-summary')!.textContent!,/Limite del modello su Antigravity.*512\.000.*1\.048\.576.*Google/);
+  root.querySelector('dialog')!.close();
+  Object.assign(model,{model:'gemini-4-carbon',contextWindow:1048576,contextWindowSource:'antigravity-session'});
+  await app.refresh();
+  assert.match(meter.title,/Finestra della sessione Antigravity.*1\.048\.576/);
+  assert.match(meter.textContent!,/1,05M/);
+});

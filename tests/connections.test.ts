@@ -1025,3 +1025,37 @@ test('CPU host placement is validated and persisted without booking the GPU on t
     assert.throws(() => loadConfig(file), (err: unknown) => err instanceof AppError && err.code === 'CONFIG');
   }
 });
+
+test('existing Gemini routes learn the session windows per selection on one passive ACP inspection', async t => {
+  const f = await fixture(t, [{id:'agy',label:'Antigravity',kind:'antigravity',command:process.execPath,
+    args:[cliFixture,'session-windows'],nodeIds:[],resourceGroupIds:[],enabled:true}]);
+  const account = f.store.all<Account>('account')[0]!;
+  const provider = f.store.require<Provider>('provider','agy');
+  const starting = {...account, nativeProfile:'isolated' as const, catalogAttemptedAt:now()};
+  f.store.put<Account>('account',starting);
+  const route: ModelRoute = {id:'existing',accountId:account.id,providerId:provider.id,model:'gemini-4-neon',label:'Gemini 4 Neon',
+    nodeIds:[],resourceGroupIds:[],capabilities:['chat'],enabled:true,discoveryStatus:'present'};
+  f.store.put('model',route);
+  f.store.put('model',{...route,id:'manual',model:'gemini-4-carbon',contextWindow:128000});
+  assert.equal(await f.catalog.refreshDueAccount(signal()), undefined, 'do not inspect signed-out accounts');
+  f.store.put<Account>('account',{...starting,status:'ready'});
+  const checked = await f.catalog.refreshDueAccount(signal());
+  assert.equal(checked?.id,account.id);
+  const models = f.catalog.models(f.owner);
+  const model = (name:string) => models.find(row=>row.model===name)!;
+  assert.equal(model(route.model).id,route.id);
+  assert.equal(model(route.model).acpContextWindow,1048576);
+  assert.equal(model(route.model).contextWindow,512000);
+  assert.equal(model(route.model).contextWindowSource,'antigravity-ceiling');
+  assert.equal(f.catalog.resolve(f.owner,route.id).route.contextWindow,512000);
+  assert.equal(model('gemini-4-carbon').contextWindow,128000,'operator settings take precedence');
+  assert.equal(model('gemini-4-hydrogen').contextWindow,1048576,'same size as initial model, independently observed');
+  assert.equal(model('gemini-4-hydrogen').contextWindowSource,'antigravity-session');
+  assert.equal(model('claude-test').contextWindow,200000);
+  assert.equal(model('no-window').contextWindow,undefined,'never reuse a nearby selection or a foreign session');
+  const profile = f.catalog.connection(provider, checked!).isolatedProfilePath!;
+  assert.equal(await readFile(path.join(profile,'gemini','fixture-selector'),'utf8'),route.model);
+  f.store.put('model',route);
+  assert.equal(await f.catalog.refreshDueAccount(signal()),undefined,'no hot loop when metadata is missing');
+  assert.equal(f.store.require<ModelRoute>('model',route.id).acpContextWindow,undefined);
+});
