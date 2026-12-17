@@ -69,6 +69,7 @@ export interface ClientApi {
   desktopRepositories?(target: DesktopTerminalTarget, cursor?: string): Promise<DesktopRepositories>;
   openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action'], relativePath: string): Promise<void>;
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find'|'locate', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
+  desktopText?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopImage?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopPreview?(target: DesktopTerminalTarget, relativePath: string, sha256: string): Promise<WorkspaceFile>;
   openChatFile?(target: ChatFileTarget, relativePath: string, line?: number, column?: number): Promise<void | {revealed:true}>;
@@ -293,6 +294,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     desktopRepositories: (target,cursor) => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan',cursor}),
     openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest<void>({type:'desktopGit', target, repositoryId, action, relativePath}),
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
+    desktopText: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'text', relativePath }),
     desktopImage: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'image', relativePath }),
     desktopPreview: (target, relativePath, sha256) => hostRequest({ type:'desktopFiles', target, action:'preview', relativePath, sha256 }),
     openChatFile: (target, relativePath, line, column) => hostRequest<void | {revealed:true}>({ type:'openChatFile', target, relativePath, line, column }),

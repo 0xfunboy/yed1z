@@ -107,7 +107,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   let selectedDesktopRoot: string | undefined;
   let desktopTerminal: DesktopTerminalTarget | undefined;
   let desktopGit: DesktopGitView | undefined;
-  const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && api.openDesktopRoot);
+  const canBrowseFiles = () => Boolean(fileServer?.canBrowse || selectedDesktopRoot && (api.openDesktopRoot || api.desktopFiles && desktopTerminal));
   function restrictedRootNotice(): HTMLElement {
     const note = el('p',t(restrictedRootMessage,'Access to the starting folder is restricted. You can read conversations you have access to.'),'wb-help');
     note.dataset.serverRootAccess = 'restricted'; return note;
@@ -120,6 +120,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const expandedFolders = new Set<string>();
   const treePages = new FolderPages(() => t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
   let folderKey = '', folderScope = '', rootRevision = 0;
+  let selectedEntry = '';
   const resolvedLinks = new Map<string,string>();
   let closeFileChoices: (()=>void) | undefined;
   let fileLocation: {name: string; path: string; notice: string} | undefined;
@@ -177,6 +178,52 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   };
   const projectExecution = () => data?.executionContexts?.find(item => item.projectId === project?.id);
   const projectPath = () => projectExecution()?.directory ?? project?.workspace ?? '';
+  const treeKey = (path: string) => /^[a-z]:\\/i.test(selectedDesktopRoot ?? '') ? path.toLowerCase() : path;
+  function treeLocation(folder: string, entry = '') {
+    selectedEntry = entry;
+    folderKey = folder;
+    let parent = '';
+    for (const part of folder ? folder.split('/') : []) {
+      treePages.invalidateMissingChild(parent,part);
+      parent = parent ? parent+'/'+part : part;
+      expandedFolders.add(treeKey(parent));
+    }
+    if (entry) treePages.invalidateMissingChild(parent,entry.split('/').at(-1)!);
+  }
+  function scrollToSelection(row: HTMLElement) {
+    // Keep focus on the preview or native editor. Defer scrolling until
+    // both the sidebar and the page that contains this entry are visible.
+    const scroll = () => {
+      if (panel.contains(row) && row.getAttribute('aria-selected') === 'true' &&
+          shell.classList.contains('sidebar-open') && !row.closest('[hidden]'))
+        row.scrollIntoView?.({block:'nearest',inline:'nearest'});
+    };
+    if (win.requestAnimationFrame) win.requestAnimationFrame(scroll);
+    else scroll();
+  }
+  function markTreeEntry(tree: Element, row: HTMLElement) {
+    const previous = tree.querySelector('[aria-selected="true"]');
+    previous?.removeAttribute('aria-selected');
+    previous?.removeAttribute('aria-current');
+    tree.querySelector<HTMLElement>('.wb-tree-row[tabindex="0"]')?.setAttribute('tabindex','-1');
+    row.tabIndex = 0;
+    row.setAttribute('aria-selected','true');
+    row.setAttribute('aria-current',selectedEntry ? 'true' : 'page');
+    scrollToSelection(row);
+  }
+  function selectOpenedFile(path: string) {
+    if (layout.activity !== 'explorer') return;
+    const previous = folderKey;
+    treeLocation(path.split('/').slice(0,-1).join('/'),path);
+    const tree = panel.querySelector('.wb-file-tree');
+    const base = selectedDesktopRoot ?? directory?.rootPath ?? serverRoot ?? projectPath();
+    const key = treeKey(path);
+    const row = tree && [...tree.querySelectorAll<HTMLElement>('.wb-tree-row')].find(item =>
+      treeKey(relativePath(item.dataset.path!,base)) === key && !item.closest('[hidden]'));
+    const searching = panel.querySelector<HTMLInputElement>('.wb-explorer-list input')?.value.trim();
+    if (tree && row && (previous === folderKey || searching)) markTreeEntry(tree,row);
+    else void renderProjectFiles();
+  }
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'terminal'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', conversations: t('Conversazioni', 'Conversations'), terminal: t('Terminale', 'Terminal') })[id];
   const isOperator = () => ['admin', 'operator'].includes(data?.user.role ?? '');
@@ -625,12 +672,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       void renderProjectFiles();
       return;
     }
-    if (layout.activity === 'explorer' && selectedDesktopRoot && api.openDesktopRoot) {
+    if (layout.activity === 'explorer' && selectedDesktopRoot && canBrowseFiles()) {
       const path = selectedDesktopRoot;
       if (api.desktopFiles && desktopTerminal?.path === path) {
         panel.append(explorerToolbar(desktopTerminal,path));
         void renderProjectFiles();
-      } else {
+      } else if (api.openDesktopRoot) {
         panel.append(editorExplorer(path, () => api.openDesktopRoot!(path)));
         folders.replaceChildren(editorExplorer(path, () => api.openDesktopRoot!(path)));
       }
@@ -713,12 +760,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         grid.message(reason instanceof Error ? reason.message : String(reason),()=>openFile(entry));
       };
       panel.querySelector('.wb-error')?.remove();
-      if (!desktop || (explorerImageMime(entry.name) && api.desktopImage)) {
+      if (!desktop || (explorerImageMime(entry.name) ? api.desktopImage : api.desktopText)) {
         void openProjectFile(entry,report,desktop);
         return;
       }
       const request=++previewRequest;
-      void api.desktopFiles!(desktop,'open',relativePath(entry.path,desktop.path)).catch(reason => {
+      const path = relativePath(entry.path,desktop.path);
+      void api.desktopFiles!(desktop,'open',path).then(() => {
+        if (request===previewRequest && validPane()) selectOpenedFile(path);
+      }).catch(reason => {
         if (request===previewRequest) report(reason);
       });
     };
@@ -754,7 +804,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (target && entry.kind === 'directory' && (desktop || canCreateFolder(server))) {
         const refreshBranch = () => {
           const rel = relativePath(entry.path, baseRoot);
-          if (rel) expandedFolders.add(rel);
+          if (rel) expandedFolders.add(treeKey(rel));
           directory = undefined;
           treePages.clear();
           search.value = '';
@@ -829,16 +879,15 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       search.value = '';
       if (reset) { ++searchRevision; searching=false; resumeExplorerSearch=undefined; }
       fileLocation = undefined;
-      folderKey = key;
-      const parts = key ? key.split('/') : [];
-      for (let i=1;i<=parts.length;i++) expandedFolders.add(parts.slice(0,i).join('/'));
+      treeLocation(key);
       if (reset) void loadBranch(tree,'');
       else {
         tree.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        tree.querySelector('[aria-selected]')?.removeAttribute('aria-selected');
         const branch = doc.getElementById('wb-folder-'+encodeURIComponent(key));
         if (branch && tree.contains(branch)) {
           branch.previousElementSibling?.setAttribute('aria-expanded','true');
-          branch.previousElementSibling?.setAttribute('aria-current','page');
+          markTreeEntry(tree,branch.previousElementSibling as HTMLElement);
           branch.hidden=false;
           if (!branch.childNodes.length) void loadBranch(branch,key);
         }
@@ -876,18 +925,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           shown += result.entries.length;
           renderTree(container,result,entry=>{if(entry.kind==='file')openFile(entry);},actions,
             !more ? partialMessage(result) : undefined,(entry,row)=>{
+            const relative = relativePath(entry.path,result.rootPath);
+            if (treeKey(relative)===treeKey(selectedEntry || folderKey)) markTreeEntry(tree,row);
+            if (entry.kind!=='directory' || entry.restriction) return;
             const child = el('div',undefined,'wb-tree-group');
             child.setAttribute('role','group');
-            const relative = relativePath(entry.path,result.rootPath);
             child.id='wb-folder-'+encodeURIComponent(relative);
             row.setAttribute('aria-controls',child.id);
-            if (relative===folderKey) row.setAttribute('aria-current','page');
             const toggle = (open: boolean) => {
               row.setAttribute('aria-expanded',String(open)); child.hidden=!open;
               if (open) chooseFolder(relative);
               else {
-                expandedFolders.delete(relative);
-                if (folderKey===relative || folderKey.startsWith(relative+'/')) chooseFolder(key);
+                expandedFolders.delete(treeKey(relative));
+                if (treeKey(folderKey)===treeKey(relative) || treeKey(folderKey).startsWith(treeKey(relative)+'/')) chooseFolder(key);
               }
             };
             row.addEventListener('click',()=>toggle(child.hidden));
@@ -900,7 +950,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
               }
             });
             row.append(svg('chevron')); row.lastElementChild!.classList.add('wb-tree-chevron');
-            child.hidden=!expandedFolders.has(relative);
+            child.hidden=!expandedFolders.has(treeKey(relative));
             row.setAttribute('aria-expanded',String(!child.hidden));
             row.after(child);
             if (!child.hidden) void loadBranch(child,relative);
@@ -940,6 +990,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           grid.show(results,true);
           for (const row of tree.querySelectorAll<HTMLButtonElement>('.wb-tree-row')) {
             const path = relativePath(row.dataset.path ?? '',result.rootPath);
+            if (treeKey(path)===treeKey(selectedEntry || folderKey)) markTreeEntry(tree,row);
             const parent = path.split('/').slice(0,-1).join('/');
             if (parent) row.append(el('small',parent,'wb-search-parent'));
           }
@@ -1137,14 +1188,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       });
       return row;
   }
-  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => ContextAction[], partialNotice?: string, directoryRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void, append = false) {
+  function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => ContextAction[], partialNotice?: string, onRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void, append = false) {
     if (!append) parent.replaceChildren();
     for (const entry of result.entries) {
       const folder = entry.kind === 'directory', restriction = entry.restriction;
       const row = entryButton(entry,open,actions);
       row.classList.add('wb-tree-row');
       row.setAttribute('role','treeitem');
-      row.tabIndex = parent.children.length ? -1 : 0;
+      row.tabIndex = parent.children.length || parent.getAttribute('role') === 'group' ? -1 : 0;
       row.addEventListener('keydown', event => {
         const tree = parent.closest('[role="tree"]') ?? parent;
         const rows = [...tree.querySelectorAll<HTMLButtonElement>('.wb-tree-row')].filter(item=>!item.closest('[hidden]')), at = rows.indexOf(row);
@@ -1153,9 +1204,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (event.key === 'ArrowUp') target = rows[Math.max(at - 1, 0)];
         if (event.key === 'Home') target = rows[0]; if (event.key === 'End') target = rows.at(-1);
         if (target) { event.preventDefault(); row.tabIndex = -1; target.tabIndex = 0; target.focus(); }
-        if (event.key === 'ArrowRight' && !restriction && folder && !directoryRow) { event.preventDefault(); open(entry); }
+        if (event.key === 'ArrowRight' && !restriction && folder && !onRow) { event.preventDefault(); open(entry); }
       }); parent.append(row);
-      if (directoryRow && folder && !restriction) directoryRow(entry,row);
+      onRow?.(entry,row);
     }
     if (partialNotice) info(parent, partialNotice);
     else if (!parent.children.length) info(parent, result.omitted || result.nextCursor
@@ -1180,10 +1231,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const current = () => matches() && currentView === 'control' && request === previewRequest;
     if (!current()) return;
     const absolute = (path: string) => target.path.replace(/\/$/,'') + '/' + path;
-    const show = (key: string) => {
-      folderKey = key;
-      const parents = key ? key.split('/') : [];
-      for (let i=1;i<=parents.length;i++) expandedFolders.add(parents.slice(0,i).join('/'));
+    const show = (key: string, entry?: string) => {
+      treeLocation(key,entry);
       activate('explorer');
       if (layout.activity !== 'explorer' || !matches()) return false;
       if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
@@ -1214,7 +1263,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       fileLocation = select ? {name:select,path:absolute(path),notice:blocked >= 0
         ? t('Cartella protetta. Percorso indicato nella chat','Protected folder. Path shown in chat')
         : t('File senza anteprima','File without a preview')} : undefined;
-      return show(key);
+      return show(key,select ? [key,select].filter(Boolean).join('/') : undefined);
     };
     const open = async (path: string) => {
       if (!current()) return;
@@ -1223,7 +1272,21 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       try {
         if (api.native) {
           const result = await api.openChatFile!(target,path,ref.line,ref.column);
-          if (current() && result?.revealed) options.onFileRevealed?.(path);
+          if (!current()) return false;
+          if (result?.revealed) options.onFileRevealed?.(path);
+          // VS Code already opened the verified document. Keep the chat
+          // and draft in place and reveal only its entry in our sidebar.
+          if (source) {
+            const parts = path.split('/');
+            const blocked = parts.findIndex(part=>buildDirectory.test(part));
+            const folder = ref.directory && blocked < 0;
+            treeLocation(parts.slice(0,blocked >= 0 ? blocked : folder ? parts.length : -1).join('/'),
+              folder ? undefined : blocked >= 0 ? parts.slice(0,blocked+1).join('/') : path);
+            fileLocation = undefined;
+            layout.activity = 'explorer';
+            if (win.innerWidth > 720) setPanelOpen('sidebar',true);
+            renderActivity();
+          }
           return current();
         }
         if (!source) throw new Error(t('Cartella non disponibile.','Folder unavailable.'));
@@ -1237,7 +1300,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
       if (!current()) return false;
       fileLocation = undefined;
-      if (!show(path.split('/').slice(0,-1).join('/'))) return false;
+      if (!show(path.split('/').slice(0,-1).join('/'),path)) return false;
       files.set(absolute(path),file);
       showFile(absolute(path),ref);
     };
@@ -1290,22 +1353,37 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const current = () => valid(captured) && revision === paneRevision && request === previewRequest;
     const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
     try {
-      const file = desktop ? await api.desktopImage!(desktop,path) : await readFile(entry.path,path);
+      const file = !desktop ? await readFile(entry.path,path) : explorerImageMime(entry.name)
+        ? await api.desktopImage!(desktop,path) : await api.desktopText!(desktop,path);
       if (!current()) return;
       if (shell.hasAttribute('data-awaiting-chat')) {
+        selectOpenedFile(path);
         const preview = dialog(entry.name,entry.path);
         fileDialogs.add(preview.dialog);
         updatePreview();
         preview.dialog.addEventListener('close', () => { fileDialogs.delete(preview.dialog); updatePreview(); }, { once: true });
-        preview.body.append(filePreview(doc,file,t)); return;
+        preview.dialog.classList.add('wb-preview-dialog');
+        preview.body.append(filePreview(doc,file,t));
+        if (desktop && !file.imageMime) preview.body.append(nativeFileButton(desktop,path));
+        return;
       }
       files.set(entry.path, file);
       showFile(entry.path);
       if (win.innerWidth <= 720) setPanelOpen('sidebar',false);
     } catch (reason) { if (current()) report(reason); }
   }
+  function nativeFileButton(target: DesktopTerminalTarget, relative:string) {
+    return button(t('Apri in VS Code','Open in VS Code'),()=>{
+      void api.desktopFiles!(target,'open',relative).catch(reason=>{
+        if (target === desktopTerminal) error(panel,reason);
+      });
+    },'edit');
+  }
   function showFile(path: string | undefined, ref?: FileReference) {
     ++previewRequest;
+    // Chat navigation already set the verified relative path before
+    // activating Explorer. Tree data may still be on its way.
+    if (path && !ref) selectOpenedFile(relativePath(path,selectedDesktopRoot ?? directory?.rootPath ?? serverRoot ?? projectPath()));
     currentFile = path; const conversation = q('.conversation'); conversation.dataset.document = path ? 'file' : 'chat';
     updatePreview();
     folders.hidden = !!path;
@@ -1333,28 +1411,24 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const file = path ? files.get(path) : undefined;
     if (file) {
-      const toolbar = el('div', undefined, 'wb-file-toolbar'); toolbar.append(el('span', file.path), iconButton(t('Copia percorso relativo', 'Copy relative path'), () => { void copy(relativePath(path!, directory?.rootPath ?? projectPath())); }, 'copy')); editor.append(toolbar, el('p', t('Anteprima in sola lettura · le modifiche passano dagli agenti o dall’editor collegato.', 'Read-only preview · changes use agents or the connected editor.'), 'wb-help'));
-      const preview = filePreview(doc,file,t);
-      editor.append(preview, el('small', `SHA-256 ${file.sha256}`, 'wb-file-digest'));
-      if (ref && preview.matches('pre')) {
-        const text = preview.textContent ?? '';
-        if (ref.line) {
-          let start = 0;
-          for (let n=1;n<ref.line;n++) {
-            const end = text.indexOf('\n',start);
-            if (end === -1) break;
-            start = end+1;
-          }
-          const end = text.indexOf('\n',start);
-          const stop = end < 0 ? text.length : end;
-          const offset = ref.column ? Math.max(start,Math.min(stop-1,start+ref.column-1)) : start;
-          const after = ref.column ? Math.min(stop,offset+1) : stop;
-          const marker = el('mark',text.slice(offset,after));
-          preview.replaceChildren(text.slice(0,offset),marker,text.slice(after));
-          win.requestAnimationFrame(()=>marker.isConnected && marker.scrollIntoView?.({block:'center',inline:'center'}));
-        }
-        preview.focus({preventScroll:true});
-      }
+      const local = !fileServer && desktopTerminal;
+      const relative = relativePath(path!,local ? local.path : directory?.rootPath ?? serverRoot ?? projectPath());
+      const toolbar = el('div',undefined,'wb-file-toolbar');
+      const location = el('span',relative,'wb-reader-path');
+      location.title = path!;
+      const readonly = el('span',undefined,'wb-reader-access');
+      readonly.title = t('Sola lettura','Read only');
+      readonly.append(svg('lock'),el('span',readonly.title));
+      toolbar.append(svg(file.imageMime ? 'image' : 'file'),location,
+        iconButton(t('Copia percorso relativo','Copy relative path'),()=>void copy(relative),'copy'),readonly);
+      if (local && !file.imageMime) toolbar.append(nativeFileButton(local,relative));
+      const digest = iconButton(t('Copia SHA-256','Copy SHA-256'),()=>void copy(file.sha256),'shield');
+      digest.title += ' · '+file.sha256;
+      toolbar.append(digest);
+      const preview = filePreview(doc,file,t,ref);
+      editor.append(toolbar,preview);
+      tabs.querySelector('[aria-selected="true"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+      if (ref) preview.querySelector<HTMLElement>('[tabindex="0"]:not([hidden])')?.focus({preventScroll:true});
     }
     renderStatus();
   }
@@ -1932,6 +2006,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const resume = resumeExplorerSearch;
       resumeExplorerSearch = undefined;
       resume?.();
+      const selected = panel.querySelector<HTMLElement>('.wb-tree-row[aria-selected="true"]');
+      if (selected) scrollToSelection(selected);
     }
     if (!open && sidebarOpen) closeSidebarContext();
     sidebarOpen = open;
@@ -1964,7 +2040,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined;
     selectedDesktopRoot = undefined; desktopTerminal = undefined; desktopGit = undefined;
     resolvedLinks.clear(); closeFileChoices?.();
-    directory = undefined; fileLocation = undefined; expandedFolders.clear(); folderKey = folderScope = '';
+    directory = undefined; fileLocation = undefined; expandedFolders.clear(); selectedEntry = folderKey = folderScope = '';
     folders.replaceChildren(); files.clear(); identity = ''; currentConversationId = undefined;
     q('#wb-profile-menu')?.remove(); panel.replaceChildren();
     showFile(undefined); renderStatus();
@@ -1995,7 +2071,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const chat = conversationId ? next.conversations.find(item=>item.id===conversationId) : undefined;
       const scope = chat?.serverScope;
       let nativeTarget: DesktopTerminalTarget | undefined;
-      if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal || api.desktopRepositories) && ['admin','operator'].includes(next.user.role)) {
+      if (desktopRoot && !selectedServer && api.native && (api.desktopPty || api.openDesktopTerminal || api.desktopRepositories || api.desktopFiles) && ['admin','operator'].includes(next.user.role)) {
         const userId = next.user.id;
         if (conversationId && chat?.ownerId === userId && !chat.serverId && !scope && selected?.ownerId === userId &&
             selected.id === chat.projectId && selected.editorFolder?.deviceRoot && !selected.serverId && !selected.targetId &&

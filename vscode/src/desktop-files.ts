@@ -5,7 +5,7 @@ import path from 'node:path';
 import { validFolderName } from '../../src/shared/folder-name.ts';
 import { executeWorkbenchRead, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { locateFile } from '../../src/execution/locate-file.ts';
-import { Workspace } from '../../src/execution/workspace.ts';
+import { sha256, Workspace } from '../../src/execution/workspace.ts';
 import { explorerImageMime } from '../../src/shared/explorer-image.ts';
 import { previewMime } from '../../src/shared/preview-media.ts';
 import { previewDigest } from '../../src/shared/preview-query.ts';
@@ -29,6 +29,15 @@ export async function assertDesktopRoot(root: string) {
 }
 
 /** Local previews stay between the authorized extension host and its webview. */
+export async function desktopText(root: string, relativePath: unknown) {
+    if (typeof relativePath !== 'string' || !portablePath(relativePath) || explorerImageMime(relativePath))
+        throw new Error('Percorso del file non consentito per questa cartella.');
+    await assertDesktopRoot(root);
+    const workspace = new Workspace(root,AbortSignal.timeout(15_000));
+    const content = await workspace.read(relativePath);
+    return {path:relativePath,content,sha256:sha256(content),bytes:Buffer.byteLength(content)};
+}
+
 export async function desktopImage(root: string, relativePath: unknown) {
     if (typeof relativePath !== 'string' || !portablePath(relativePath) || !explorerImageMime(relativePath))
         throw new Error('Percorso immagine non consentito per questa cartella.');

@@ -17,6 +17,13 @@ export class FolderPages {
   constructor(invalidPage: () => string) { this.invalidPage = invalidPage; }
   clear() { this.folders.clear(); }
   invalidate(key: string) { this.folders.delete(key); }
+  /** A verified chat link can point to a newly created file or folder.
+   * Keep warm pages which already contain it and any in-flight readers. */
+  invalidateMissingChild(key: string, name: string) {
+    const folder = this.folders.get(key);
+    if (folder?.page && !folder.pending && !folder.page.nextCursor && !folder.page.entries.some(entry => entry.name === name))
+      this.invalidate(key);
+  }
 
   async load(key: string, read: FolderReader, current: () => boolean,
     render?: (snapshot: DirectoryListing, append: boolean, more: boolean) => void, ready?: () => void) {

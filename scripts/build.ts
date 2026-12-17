@@ -46,7 +46,7 @@ for(const file of ['index.html','style.css','favicon.svg','logo.png','cockpit.ht
 const styles = await Promise.all([
     'style.css', 'manual.css', 'workspace-git.css', 'control-room.css', 'composer-shortcuts.css',
     'project-shell.css', 'project-pages.css', 'project-journey.css', 'chat/status-dialog.css', 'workbench/folder-view.css',
-    'workbench/image-preview.css'
+    'workbench/image-preview.css', 'workbench/source-view.css'
 ].map(file => readFile(path.join(root, 'web', file), 'utf8')));
 const logoVersion = createHash('sha256').update(await readFile(path.join(buildRoot, 'dist/web/logo.png'))).digest('hex').slice(0, 16);
 await writeFile(path.join(buildRoot, 'dist/web/style.css'), styles.join('\n').replaceAll("url('./logo.png')", `url('./logo.png?v=${logoVersion}')`));

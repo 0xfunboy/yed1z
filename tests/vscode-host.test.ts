@@ -372,6 +372,22 @@ test('desktop selection is native, scoped to the current profile and verified ag
   await writeFile(path.join(work,'invalid.png'),Buffer.from('binaryOnly\0'));
   await writeFile(path.join(work,'unknown.data'),Buffer.from('binaryOnly\0'));
   await writeFile(path.join(work,'big.txt'),'a'.repeat(500_001));
+  const readText=(target:Record<string,unknown>,relativePath='source.ts')=>h.send({
+    type:'desktopFiles',id:String(++index),action:'text',target:{userId:'ada',path:work,...target},relativePath,
+  });
+  const source='const title = "Città";';
+  await writeFile(path.join(work,'source.ts'),source);
+  for(const target of [fromChoice,fromChat]){
+    const result=await readText(target);
+    assert.equal(result.ok,true);
+    assert.deepEqual(result.data,{path:'source.ts',content:source,bytes:Buffer.byteLength(source),sha256:createHash('sha256').update(source).digest('hex')});
+  }
+  for(const bad of [{...fromChat,path:home},{...fromChoice,userId:'other'},{conversationId:'removed'}])
+    assert.equal((await readText(bad)).ok,false);
+  for(const name of ['alias.ts','../source.ts','photo.gif','unknown.data','big.txt','demo/dist/bundle.js'])
+    assert.equal((await readText(fromChat,name)).ok,false,name);
+  assert.equal(editors.opened.length,1);
+
   await writeFile(path.join(work,shots,'scene.gif'),Buffer.from(logo,'base64'));
   for (const name of [game,shots,'archive.bin','big.txt','unknown.data','invalid.png','demo/dist/bundle.js']) {
     const result=await chatFile(name);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -153,6 +153,43 @@ test('the chat folder picker selects a real server subfolder and returns to the 
   assert.deepEqual(changes.map(call=>[call.status,call.body.path]),[[200,child],[200,null]]);
   assert.ok(changes.every(call=>typeof call.body.expectedWorkspace==='string'));
   assert.notEqual(changes[0].body.expectedWorkspace,changes[1].body.expectedWorkspace);
+});
+
+test('a chat link reveals the exact new file in the server tree after a warm startup without a recursive search',async t=>{
+  const f=await realUi(t,'admin','Leggi [primo](App%20One/game/main.gd:2) e [secondo](App%20Two/game/main.gd).');
+  const base=f.app.config.targets[0]!.workspaceRoot;
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(()=>f.dom.window.location.hash.includes('conversation=') &&
+    f.requests.some(request=>request.path.includes('/tree?') && request.status===200),'Server folder was not prepared');
+  for (const app of ['App One','App Two']) {
+    await mkdir(path.join(base,app,'game'),{recursive:true});
+    await writeFile(path.join(base,app,'game','main.gd'),'# header\n'+app);
+  }
+  const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Racconta una storia di robot antichi';input.dispatchEvent(new f.dom.window.Event('input'));
+  f.submit(f.root.querySelector<HTMLFormElement>('#composer')!);
+  await eventually(()=>f.root.querySelectorAll('#messages .chat-file-link').length===2,'Links not received');
+  const scrolled:string[]=[];
+  f.dom.window.HTMLElement.prototype.scrollIntoView=function(this:HTMLElement) {
+    if (this.classList.contains('wb-tree-row')) scrolled.push(this.dataset.path!);
+  };
+  const selected=()=>f.root.querySelector<HTMLButtonElement>('.wb-file-tree [aria-selected=true]');
+  for (const app of ['App One','App Two']) {
+    const file=path.join(base,app,'game','main.gd');
+    f.button(app==='App One'?'primo':'secondo',f.root.querySelector('#messages')!).click();
+    await eventually(()=>selected()?.dataset.path===file && scrolled.at(-1)===file,'Tree did not reveal '+file);
+    assert.equal(selected()!.closest('[hidden]'),null);
+    assert.equal(selected()!.tabIndex,0);
+    assert.equal(f.root.querySelectorAll('.wb-file-tree [aria-current]').length,1);
+    assert.equal(f.button(app,f.root.querySelector('.wb-file-tree')!).getAttribute('aria-expanded'),'true');
+    assert.ok(f.root.querySelector('#wb-file-editor')?.textContent?.includes(app));
+    if (app==='App One') f.button('Chat',f.root.querySelector('#wb-document-tabs')!).click();
+  }
+  f.root.querySelector<HTMLButtonElement>('.wb-file-tab [role=tab]')!.click();
+  await eventually(()=>selected()?.dataset.path===path.join(base,'App One','game','main.gd'),'File tab did not restore selection');
+  assert.equal(f.requests.filter(request=>request.path.includes('/file?')).length,2);
+  assert.equal(f.requests.some(request=>request.path.includes('/files/find?')),false);
 });
 
 test('successive image pastes retain all files in order as private chat attachments over HTTP',async t=>{

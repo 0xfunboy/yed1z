@@ -136,6 +136,51 @@ test('desktop Explorer uses the server toolbar and handles Windows paths, nested
   assert.ok(calls.filter(([action])=>action==='list').length > reads);
   assert.deepEqual(f.calls,[]);
 });
+test('a native chat link keeps the draft and selects the exact paged Windows entry after VS Code opens it',async t=>{
+  const f=setup(t,undefined,true);
+  const folder='C:\\Users\\Ada\\My Projects';
+  const project=f.state.projects[0]!,chat=f.state.conversations[0]!;
+  delete project.targetId;
+  project.editorFolder={host:'desktop',path:folder,device:'a'.repeat(64),deviceRoot:true};
+  f.state.workbenchFeatures!.serverConversations=true;
+  const target={userId:f.state.user.id,projectId:project.id,conversationId:chat.id,path:folder};
+  const leaf=Promise.withResolvers<void>();
+  const calls:string[]=[];
+  Object.assign(f.api,{
+    native:true,
+    openChatFile:async (_target:unknown,path:string)=>{ calls.push('open '+path); },
+    desktopFiles:async (scope:{path:string},action:string,relative:string,cursor?:string)=>{
+      assert.equal(scope.path,folder);
+      assert.equal(action,'list');
+      calls.push('list '+relative);
+      if (cursor) await leaf.promise;
+      const path=relative ? folder+'\\'+relative : folder;
+      const name=relative ? cursor ? 'Hero (2).png' : 'Other.png' : 'Assets';
+      return {rootPath:folder,path,omitted:0,nextCursor:relative && !cursor ? 'second' : undefined,
+        entries:[{kind:relative ? 'file' : 'directory',name,path:path+'\\'+name}]};
+    },
+  });
+  f.view.update(f.state,project,'control',chat.id,undefined,folder);
+  const draft=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value='Da conservare';
+  await f.view.openChatFile(target,{path:'Assets/hero (2).png'},f.root.querySelector('button')!,'m2');
+  assert.equal(calls[0],'open Assets/hero (2).png');
+  assert.deepEqual(f.navigated,[]);
+  assert.equal(f.root.querySelector('.wb-file-tree [aria-selected=true]'),null);
+  leaf.resolve();
+  await tick();
+  assert.equal(f.button('Assets').getAttribute('aria-expanded'),'true');
+  const row=f.root.querySelector<HTMLButtonElement>('.wb-file-tree [aria-selected=true]')!;
+  assert.equal(row.dataset.path,folder+'\\Assets\\Hero (2).png');
+  assert.equal(row.tabIndex,0);
+  assert.equal(draft.value,'Da conservare');
+  assert.deepEqual(calls,['open Assets/hero (2).png','list ','list Assets','list Assets']);
+  assert.deepEqual(f.calls,[]);
+  f.state.user.role='viewer';
+  f.view.update(f.state,project,'control',chat.id,undefined,folder);
+  assert.equal(row.isConnected,false);
+  assert.equal(f.root.querySelector('.wb-file-tree [aria-selected=true]'),null);
+});
 test('local terminals follow the displayed chat folder across target and role changes without issuing server shell requests', async t => {
   const f = setup(t, undefined, true);
   const paths: string[] = [];
@@ -689,6 +734,7 @@ test('Explorer grid and tree share warm pages and navigation, retain preview and
   tile('guide.txt').click();
   await tick();
   assert.equal(f.root.querySelector('#wb-file-editor .wb-code')?.textContent,'Guide');
+  assert.equal(tree.querySelector('[aria-selected=true]')?.getAttribute('data-path'),file.path);
   assert.equal(f.view.closeFilePreview(),true);
   assert.equal(grid.firstChild?.textContent,'guide.txt');
   f.root.querySelector<HTMLButtonElement>('.wb-folder-breadcrumbs button')!.click();
@@ -725,4 +771,30 @@ test('Explorer drops previous root results on changes of server, user grants or 
   f.view.update(f.state,f.state.projects[0],'explorer',undefined,server);
   await tick();
   assert.equal(f.calls.length,3);
+});
+
+test('This PC uses the shared text viewer and opens the native editor on explicit request',async t=>{
+  const f=setup(t,undefined,true);
+  const folder='C:\\Users\\Cooper\\Source';
+  const actions:string[]=[];
+  Object.assign(f.api,{
+    native:true,openDesktopTerminal:async()=>{},openDesktopRoot:async()=>{},
+    desktopFiles:async (_target:unknown,action:string,relative:string)=>{
+      if(action==='open'){ actions.push(relative);return; }
+      return {rootPath:folder,path:folder,omitted:0,entries:[{kind:'file',name:'app.ts',path:folder+'\\app.ts'}]};
+    },
+    desktopText:async (_target:unknown,path:string)=>({path,content:'export const n = 1;',bytes:19,sha256:'f'.repeat(64)}),
+  });
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.view.update(f.state,undefined,'control',undefined,undefined,folder,'selection');
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="explorer"]')!.click();
+  await tick();
+  f.button('app.ts').click();await tick();
+  assert.equal(f.root.querySelector('.wb-code .wb-token-keyword')?.textContent,'export');
+  assert.equal(f.root.querySelector('.wb-reader-path')?.textContent,'app.ts');
+  assert.equal(f.root.querySelector('.wb-file-tree [aria-selected="true"]')?.getAttribute('data-path'),folder+'\\app.ts');
+  assert.deepEqual(actions,[]);
+  f.button('Apri in VS Code').click();await tick();
+  assert.deepEqual(actions,['app.ts']);
+  assert.deepEqual(f.calls,[]);
 });

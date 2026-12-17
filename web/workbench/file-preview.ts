@@ -1,19 +1,20 @@
+import { sourceView, type Position } from './source-view.ts';
 import { explorerImageBytes, explorerImageMime } from '../../src/shared/explorer-image.ts';
 import type { WorkspaceFile } from '../../src/workbench-types.ts';
 
 type Translate = (it: string, en: string) => string;
 
 /** Explorer, pre-chat previews and folder selection share the same renderer. */
-export function filePreview(doc: Document, file: WorkspaceFile, t: Translate): HTMLElement {
+export function filePreview(doc: Document, file: WorkspaceFile, t: Translate, ref?: Position): HTMLElement {
   const {imageMime, content} = file;
   if (!imageMime) {
-    const text = doc.createElement('pre');
-    text.className = 'wb-code';
-    text.tabIndex = 0;
-    text.setAttribute('aria-label', t('Contenuto del file', 'File content'));
-    text.textContent = !file.bytes && explorerImageMime(file.path)
-      ? t('Il file immagine è vuoto.','The image file is empty.') : content;
-    return text;
+    if (!file.bytes && explorerImageMime(file.path)) {
+      const empty = doc.createElement('p');
+      empty.className = 'wb-error';
+      empty.textContent = t('Il file immagine è vuoto.','The image file is empty.');
+      return empty;
+    }
+    return sourceView(doc,file,t,ref);
   }
   const figure = doc.createElement('figure');
   figure.className = 'wb-image-preview';
