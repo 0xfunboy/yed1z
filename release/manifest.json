@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T10:00:43.766Z",
+  "generatedAt": "2026-12-17T10:06:22+00:00",
   "revision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
   "qualificationRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
   "sourceRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -124,10 +124,14 @@
   "artifactPublication": {
     "sourceCommit": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
     "status": "qualified",
-    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3"
+    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
+    "commit": "52534be2628115e7526821abce1e33bc19cb76af"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "52534be2628115e7526821abce1e33bc19cb76af",
+    "observedAt": "2026-12-17T10:06:22+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50026669961"
   },
   "qualificationScope": "windows-linux",
   "historicalOperationalConfiguration": {
