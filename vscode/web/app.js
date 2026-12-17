@@ -280,7 +280,9 @@
     cancel_task: [],
     search_web: ["query"],
     generate_asset: ["type", "modelId", "savePath", "seed", "width", "height"],
-    list_models: ["offset"],
+    list_models: ["offset", "tool"],
+    studio_assets: ["offset"],
+    studio_manifest: ["recipe"],
     export_asset: ["jobId", "outputIndex", "path"],
     ask_model: ["modelId", "source", "reasoning", "responseFormat"],
     ask_models: ["responseFormat"],
@@ -461,6 +463,10 @@
         return ["Calcolo i vettori semantici dei testi", "calcolare i vettori semantici dei testi", "compute text embeddings"];
       case "export_asset":
         return ["Salvo il file generato nel progetto", "salvare il file generato nel progetto", "save the generated file in the project"];
+      case "studio_assets":
+        return ["Consulto gli asset della chat", "consultare gli asset della chat", "inspect chat assets"];
+      case "studio_manifest":
+        return ["Consulto i file del progetto iniziale", "consultare i file del progetto iniziale", "inspect starter project files"];
       case "list_models":
         return ["Consulto i modelli disponibili", "consultare i modelli disponibili", "check available models"];
       case "generate_asset":
@@ -634,6 +640,8 @@
     ["get_task", ["Stato della delega", "Delegation status"]],
     ["embed", ["Vettori semantici", "Text embeddings"]],
     ["export_asset", ["Esportazione nel progetto", "Export to workspace"]],
+    ["studio_assets", ["Registro degli asset", "Asset registry"]],
+    ["studio_manifest", ["Progetto di partenza", "Starter project"]],
     ["list_models", ["Catalogo modelli", "Model catalogue"]],
     ["generate_asset", ["Generazione multimediale", "Media generation"]],
     ["system_info", ["Sistema", "System"]],
@@ -2664,7 +2672,7 @@
     return /^\/api\/media\/media_[a-f0-9]{32,64}\/preview\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4)$/.test(path);
   }
   function isDeliveryDownload(path) {
-    return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || isMediaManifest(path) || isMediaFile(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
+    return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || /^\/api\/studio\/(?:godot|rpg|platformer|puzzle)\/download$/.test(path) || isMediaManifest(path) || isMediaFile(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
   }
   function downloadFilename(input) {
     const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
@@ -7383,6 +7391,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
       steps: [
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
+        c("Digita /studio per consultare i nodi, i modelli autorizzati e i progetti iniziali. Estrai lo ZIP e apri project.godot in Godot 4 oppure index.html nel browser. In una chat con scrittura puoi anche chiedere di creare i file in una nuova cartella. Verifica le licenze prima della distribuzione.", "Type /studio to inspect nodes, authorized models and starter projects. Unzip and open project.godot in Godot 4 or index.html in your browser. In a write-enabled chat you can also ask to create files in a new folder. Review licenses before distribution."),
         c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
         c("Apri il passaggio per vedere l\u2019anteprima. Per i file necessari al progetto, il modello pu\xF2 indicare la destinazione nella cartella di lavoro locale o di VS Code. Una seconda ricevuta conferma la scrittura secondo le approvazioni della chat.", "Open the step to see the preview. For files the project needs, the model can specify a destination in the local or VS Code workspace. A separate receipt confirms the write under the chat\u2019s approval settings."),
         c("Apri \xABFile interessati\xBB e scegli un file per ingrandire un\u2019immagine, ruotare un modello GLB o riprodurre audio e video compatibili. L\u2019anteprima richiede la versione registrata e arriva a 8 MiB.", "In Changed files, select a file to enlarge an image, rotate a GLB model or play supported audio and video. Previews require the recorded version and support files up to 8 MiB."),
@@ -16589,6 +16598,137 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/chat/studio.ts
+  function showStudio(dialog, body, api, english, current) {
+    const t = (it2, en) => english ? en : it2;
+    const live = () => dialog.open && current();
+    const add = (parent, tag, value = "", cls = "") => {
+      const child = body.ownerDocument.createElement(tag);
+      child.className = cls;
+      child.textContent = value;
+      parent.append(child);
+      return child;
+    };
+    const top = add(body, "div", "", "studio-top");
+    add(top, "strong", t("Progetti iniziali", "Starter projects"));
+    const refresh = add(top, "button", t("Aggiorna", "Refresh"), "button subtle");
+    refresh.dataset.studioRefresh = "";
+    const notice = add(body, "p", "", "studio-note");
+    notice.setAttribute("role", "status");
+    const content2 = add(body, "div", "", "studio-content");
+    const labels2 = english ? {} : {
+      busy: "occupato",
+      available: "disponibile",
+      stale: "dati scaduti",
+      unknown: "da verificare",
+      unavailable: "non disponibile",
+      cooldown: "in pausa",
+      local: "locale"
+    };
+    const render = (data) => {
+      content2.replaceChildren();
+      const recipes = add(content2, "div", "", "studio-recipes");
+      for (const r of data.recipes) {
+        const button = add(recipes, "button");
+        add(button, "strong", r.title);
+        add(button, "small", [r.engine, r.genre, r.entry].join(" \xB7 "));
+        add(button, "span", t("Scarica ZIP", "Download ZIP"));
+        button.disabled = !api.downloadFile;
+        button.onclick = async () => {
+          if (!live() || !api.downloadFile) return;
+          button.disabled = true;
+          try {
+            await api.downloadFile("/api/studio/" + r.id + "/download", "yed1z-" + r.id + ".zip");
+          } catch {
+            if (live()) notice.textContent = t("Download non riuscito. Riprova.", "Download failed. Try again.");
+          } finally {
+            button.disabled = false;
+          }
+        };
+      }
+      add(content2, "p", t(
+        "Estrai lo ZIP e apri il file indicato. Puoi anche chiedere in chat di creare il progetto in una cartella nuova.",
+        "Unzip and open the file shown. Or ask in chat to create the project in a new folder."
+      ), "studio-note");
+      add(content2, "strong", t("Nodi di inferenza", "Inference nodes"));
+      const nodes = add(content2, "div", "", "studio-nodes");
+      if (!data.nodes.length) add(nodes, "small", t("Nessun nodo locale associato.", "No local node assigned."));
+      for (const n of data.nodes) {
+        const card = add(nodes, "div");
+        add(card, "strong", n.name);
+        add(card, "small", [n.backend, labels2[n.status] ?? n.status].join(" \xB7 "));
+        if (n.profileCpu) add(card, "small", t("Profilo ", "Profile ") + [n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" \xB7 "));
+        else if (n.gpu) add(card, "small", n.gpu);
+        const memory = (label2, total, free) => {
+          if (total) add(card, "small", label2 + " " + total + " GiB" + (free === void 0 ? "" : " \xB7 " + free + " " + t("liberi", "free")));
+        };
+        memory("RAM", n.ramGiB, n.freeRamGiB);
+        memory("VRAM", n.vramGiB, n.freeVramGiB);
+      }
+      const models = add(content2, "div", "", "studio-models");
+      function group(title, count2, open) {
+        const details = add(models, "details");
+        details.open = open;
+        add(details, "summary", title + " \xB7 " + count2);
+        return details;
+      }
+      for (const local of [true, false]) {
+        const entries = data.inference.filter((r) => r.source === "local" === local);
+        if (!entries.length) continue;
+        const section = group(local ? t("Modelli locali", "Local models") : "Cloud", entries.length, local);
+        for (const row of entries) {
+          const item = add(section, "div", "", "studio-model");
+          add(item, "strong", row.name);
+          add(item, "small", [
+            row.nodes?.join(" + ") || labels2[row.source] || row.source,
+            row.capabilities.join(", "),
+            labels2[row.status] ?? row.status,
+            row.resident ? t("in memoria", "loaded") : "",
+            row.queued ? row.queued + t(" in coda", " queued") : ""
+          ].filter(Boolean).join(" \xB7 "));
+        }
+      }
+      if (data.media.length) {
+        const section = group(t("Multimediali locali", "Local media"), data.media.length, true);
+        for (const row of data.media) {
+          const item = add(section, "div", "", "studio-model");
+          add(item, "strong", row.name || row.modelId);
+          add(item, "small", [
+            row.node,
+            row.types.join(", "),
+            row.busy ? t("occupato", "busy") : "",
+            row.queued ? row.queued + t(" in coda", " queued") : ""
+          ].filter(Boolean).join(" \xB7 "));
+        }
+      }
+      add(content2, "small", ["MCP", ...data.mcp].join(" \xB7 "));
+      add(content2, "p", t(
+        "Le disponibilit\xE0 possono cambiare. Usa /status per le code e le quote.",
+        "Availability can change. Use /status for queues and quotas."
+      ), "studio-note");
+    };
+    async function load() {
+      if (!live() || refresh.disabled) return;
+      refresh.disabled = true;
+      notice.textContent = t("Aggiornamento in corso\u2026", "Refreshing\u2026");
+      try {
+        const data = await api.request("GET", "/api/studio");
+        if (!live()) return;
+        notice.textContent = "";
+        render(data);
+      } catch {
+        if (live()) {
+          content2.replaceChildren();
+          notice.textContent = t("Catalogo non disponibile. Riprova con Aggiorna.", "Catalogue unavailable. Try Refresh.");
+        }
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    refresh.onclick = load;
+    void load();
+  }
+
   // web/chat/media-output.ts
   async function readMediaPreview(api, path, file) {
     const preview = path + "/preview/" + file.name;
@@ -22894,7 +23034,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite && scope === this.routingKey && !this.readingSharedChat
           });
         } },
-        { name: "journey", label: this.t("Percorso di lavoro"), open: () => this.goToView("journey") }
+        { name: "journey", label: this.t("Percorso di lavoro"), open: () => this.goToView("journey") },
+        { name: "studio", label: "Game Studio", open: () => {
+          const epoch = this.identityEpoch, scope = this.routingKey;
+          const { dialog, body } = this.modal("Game Studio", "", "studio-dialog");
+          showStudio(dialog, body, this.api, this.english, () => !this.disposed && epoch === this.identityEpoch && scope === this.routingKey && this.canWrite && !this.readingSharedChat);
+        } }
       ];
       if (this.canConfigureNextMission) commands.splice(
         3,

@@ -13088,6 +13088,7 @@ var RouteRouter = class {
       ...base,
       status: unavailable2.status,
       reason: unavailable2.reason,
+      ...["LOAD_UNAVAILABLE", "NODE_QUARANTINED", "LIFECYCLE_UNCERTAIN"].includes(unavailable2.code) ? { engineUnavailable: true } : {},
       ...unavailable2.code === "LIFECYCLE_UNCERTAIN" ? { lifecycleUncertain: true } : {},
       ...candidate.quotaLimited || ["QUOTA", "QUOTA_RESERVE"].includes(unavailable2.code) ? { quotaLimited: true } : {},
       source: unavailable2.status === "cooldown" || ["EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "NODE_QUARANTINED"].includes(unavailable2.code) ? "provider" : "configuration",

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Catalogo e produzione di giochi in chat](evidence/yed1z-studio-2026-12-17/validation.json) | Catalogo e strumenti della chat per la produzione di giochi. Prove riproducibili, controlli del browser e di VS Code. |
 | [Apertura diretta dei file dalla chat](evidence/yed1z-instant-files-2026-12-16/validation.json) | Apertura diretta in Esplora file sul sito e in VS Code. Confronto con il comportamento precedente per percorsi completi e nomi abbreviati. |
 | [Collegamenti ai file nelle sottocartelle](evidence/yed1z-file-destinations-2026-12-16/validation.json) | Apertura dei file citati per nome nella chat e individuazione dei file binari nella cartella del progetto, su web e in VS Code. |
 | [Percorsi in chat, immagini incollate e schede Git](evidence/yed1z-chat-links-2026-12-16/validation.json) | I percorsi nella chat aprono i file in VS Code o in Esplora file sul sito. Le immagini incollate diventano allegati. In Git il passaggio del mouse evidenzia la scheda e mantiene lo sfondo dei dettagli. |

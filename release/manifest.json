@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-16T21:06:43+00:00",
-  "revision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
-  "qualificationRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
-  "sourceRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
-  "sourceTree": "100eeaf050ec19c4f3960665adb6b208c989c9ab",
+  "generatedAt": "2026-12-17T09:39:04.910Z",
+  "revision": "fb31c223982feee9a27c5e218f8c868f911dd065",
+  "qualificationRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
+  "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
+  "sourceTree": "c489f75d452f614ef077414f22a207eb479be0fb",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+  "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
-  "vsixBytes": 1963750,
+  "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+  "vsixBytes": 1965966,
   "validation": {
     "tests": {
-      "tests": 1985,
-      "pass": 1985,
+      "tests": 1999,
+      "pass": 1999,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,55 +41,44 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
+    "detail": "release/evidence/yed1z-studio-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+    "head": "fb31c223982feee9a27c5e218f8c868f911dd065",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
+    "release/evidence/yed1z-studio-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-instant-files-2026-12-16",
-  "operationalIncrement": "Apertura diretta dei file dalla chat",
+  "evidenceDirectory": "release/evidence/yed1z-studio-2026-12-17",
+  "operationalIncrement": "Catalogo e produzione di giochi in chat",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-instant-files-2026-12-16/validation.json",
+  "verification": "release/evidence/yed1z-studio-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "c3a599ff775d2f7a4ef74d5e0d2cbd6eb11830bd",
-    "runtimeArtifactDigest": "32b38f1d2905dd68b22fb23f4e4bcd695db292b4be634e92e45a65748e77ae34",
-    "vsixSha256": "b653b1dee6c372bc5a4e0736fc54c48f3d16493c14b7eb0330bc3689f2b35acf",
-    "evidence": "release/evidence/yed1z-file-destinations-2026-12-16/validation.json"
+    "sourceRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+    "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "vsixSha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
+    "evidence": "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
   },
   "limits": [
-    "I tempi misurati usano file temporanei, un coordinatore locale isolato, Chromium e VS Code su Linux. Non è stato aperto il progetto originale sul PC Windows. Disco, rete, server e dimensione del file possono variare.",
-    "Un nome abbreviato potrebbe corrispondere a più file. Gli eseguibili non vengono avviati. Su server con cartella di compilazione protetta si può copiare il percorso indicato senza verificarne il contenuto.",
-    "I test dei percorsi, delle immagini incollate e delle schede Git usano risposte simulate, la clipboard di sistema e file temporanei su Linux. Le copie di server esterni al workspace si aprono in sola lettura.",
-    "Nei file interessati, Chromium verifica PNG e MP4 a 360 e 1366 pixel. VS Code su Linux verifica PNG e GLB. Le prove usano file di test e includono il ricaricamento della finestra.",
-    "Le prove del filtro dei tentativi e del caricamento Git usano risposte simulate, un coordinatore isolato e repository temporanei. Coprono Chromium e VS Code su Linux prima della pubblicazione.",
-    "Le prove delle anteprime e dei comandi usano risposte simulate e file di prova.",
-    "Le anteprime si caricano fino a 8 MiB. Il salvataggio nel progetto supporta il workspace locale del coordinatore e quello esposto da VS Code. Per il runner SSH resta disponibile il download.",
-    "Le prove con l’interfaccia completa usano un PNG in Chromium e in VS Code su Linux. Un test separato del componente in Chromium verifica la decodifica e i controlli di zoom su otto formati. Nessun account cloud è stato impegnato per le prove delle preferenze di attesa.",
-    "Le prove del caricamento e della griglia usano un server locale configurato, un filesystem temporaneo e un terminale PTY reale del coordinatore di prova. Il test verifica il caricamento delle conversazioni personali e del team, della cartella iniziale e di più pagine Git. Verifica inoltre che la sessione del terminale sia aperta prima di visitare le sezioni e resti la stessa dopo il ricaricamento. In VS Code verifica anche l’indicatore durante la selezione del server. Il collaudo del terminale non esegue comandi utente.",
-    "Le prove desktop delle chat lunghe usano risposte simulate. I tempi di rete e di inferenza in produzione dipendono dal server e dal modello selezionati.",
-    "Il collaudo di /status usa account e osservazioni sintetiche nel database isolato del coordinatore. Verifica le finestre di Claude Code e Antigravity, i valori limite dello 0% e del 100%, i rinnovi, i filtri di origine e l’esclusione degli account rimossi.",
-    "Disponibilità e dettaglio delle quote dipendono dai dati del provider. Gli orari di rinnovo e le percentuali sono visualizzati solo quando disponibili.",
-    "La prova HTTP usa un provider simulato con proposte JSON. Dopo una scrittura e 127 letture, il turno interrotto riparte con una lettura valida e recupera due risposte di formato errato senza rieseguire la scrittura.",
-    "La prova di navigazione verifica due repository temporanei, uno annidato a otto livelli di profondità dopo 1.024 cartelle intermedie. La scansione rispetta il perimetro di accesso del server e della cartella.",
-    "Restano in vigore quote dei provider, controlli di inattività, approvazioni ed esiti da verificare. I turni interrotti attendono la scelta esplicita di riprendere.",
-    "La prova con VS Code su Linux verifica i timer effettivi del coordinatore all’avvio e alla ripresa. La durata di sette giorni non è stata osservata in tempo reale.",
-    "Chromium a 1366 e 360 pixel e VS Code su Linux hanno usato un coordinatore isolato, risposte simulate e dati di prova. Nessun consumo di quote dei provider.",
-    "Il ripristino è stato verificato su un database SQLite temporaneo. Le verifiche di produzione sono separate."
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove del client non attestano qualità artistica, compatibilità dei motori esterni o un gioco pronto per la distribuzione.",
+    "Il test del nuovo adattatore Comfy ha usato il servizio di coda con worker simulato. Nessuna nuova prova pesante sulla RTX occupata, nessuna generazione end-to-end con tutti i provider.",
+    "Il kit Blender e Godot resta separato. Gli ZIP includono sorgenti. Restano aperti i test di lunga durata, controller fisico, licenze di distribuzione e fasi avanzate indicate in docs/GAME-STUDIO.md.",
+    "Screening dei requisiti GPU NVIDIA dichiarati dai progetti. TRELLIS.2 richiede almeno 24 GB (https://github.com/microsoft/TRELLIS.2), UniRig indica almeno 8 GB per generazione (https://github.com/VAST-AI-Research/UniRig). La RTX aveva 2.542 MiB liberi al rilievo.",
+    "Prima di abilitare i pesi occorre confermare le condizioni applicabili ai singoli asset e alle dipendenze. Riferimenti per Kimodo https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2, Qwen3-TTS https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice e Stable Audio https://github.com/Stability-AI/stable-audio-3#license. Nessuno dei tre è stato attivato."
   ],
   "priorArchive": {
     "historical": true,
@@ -135,18 +124,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
+    "sourceCommit": "fb31c223982feee9a27c5e218f8c868f911dd065",
     "status": "qualified",
-    "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
-    "commit": "c110fbdf9f112aaf0f3263c226783f2460e54f22"
+    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa"
   },
   "ci": {
-    "status": "success",
-    "commit": "c110fbdf9f112aaf0f3263c226783f2460e54f22",
-    "observedAt": "2026-12-16T21:06:43+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/49903913215"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-instant-files",
+  "qualificationScope": "studio-capabilities",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

@@ -1,0 +1,523 @@
+{
+  "scope": "studio-capabilities",
+  "qualifiedAt": "2026-12-17T09:39:04.910Z",
+  "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
+  "sourceTree": "c489f75d452f614ef077414f22a207eb479be0fb",
+  "sourceTests": {
+    "tests": 1999,
+    "pass": 1999,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove del client non attestano qualità artistica, compatibilità dei motori esterni o un gioco pronto per la distribuzione.",
+    "Il test del nuovo adattatore Comfy ha usato il servizio di coda con worker simulato. Nessuna nuova prova pesante sulla RTX occupata, nessuna generazione end-to-end con tutti i provider.",
+    "Il kit Blender e Godot resta separato. Gli ZIP includono sorgenti. Restano aperti i test di lunga durata, controller fisico, licenze di distribuzione e fasi avanzate indicate in docs/GAME-STUDIO.md.",
+    "Screening dei requisiti GPU NVIDIA dichiarati dai progetti. TRELLIS.2 richiede almeno 24 GB (https://github.com/microsoft/TRELLIS.2), UniRig indica almeno 8 GB per generazione (https://github.com/VAST-AI-Research/UniRig). La RTX aveva 2.542 MiB liberi al rilievo.",
+    "Prima di abilitare i pesi occorre confermare le condizioni applicabili ai singoli asset e alle dipendenze. Riferimenti per Kimodo https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2, Qwen3-TTS https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice e Stable Audio https://github.com/Stability-AI/stable-audio-3#license. Nessuno dei tre è stato attivato."
+  ],
+  "studio": {
+    "newTests": [
+      "Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes",
+      "Studio asset index reuses private receipts without publishing prompts to other chat turns",
+      "Comfy via the media queue binds one approved request to its private verified artifact",
+      "native adapter refuses unknown toolchain before executing and has only flat project files",
+      "the village quest survives defeat, a mid-boss save and the return to Mira",
+      "both rooftops can be completed using only directional movement and timed jumps",
+      "the solver handles pointer mistakes and all ten boards after reload",
+      "reject malformed, excessive or impossible saves",
+      "native stripped TypeScript and minified bundles both generate self-contained browser code",
+      "Studio MCP requires negotiation, rejects arbitrary tools and never accepts a path as a recipe",
+      "Studio capacity excludes stale measurements and keeps dedicated and unified budgets separate",
+      "Studio project archive restores all source bytes and rejects a changed object without leaving partial files"
+    ],
+    "additionalChecks": [
+      "Il coordinatore compilato ha restituito tutte le 8 rotte di inferenza locali e i 6 generatori. Test HTTP in ambiente temporaneo con topologia e nomi del catalogo del 17 dicembre e trasporti simulati.",
+      "Gli ZIP scaricati dal coordinatore compilato hanno superato la verifica delle impronte. In Chromium i tre progetti HTML hanno conservato lo stato dopo il ricaricamento e raggiunto le tre scene finali con riproduzione di comandi e avanzamento temporale controllato.",
+      "I sette sorgenti Godot dello ZIP coincidono con quelli collaudati in laboratorio. Godot 4.5.1 e Blender 4.5.3 isolati su Linux con Mesa software. GLB importato, missione completata e tre schermate acquisite dalla build Linux.",
+      "Archiviazione e ripristino del pacchetto Linux di laboratorio con confronto dei file. Il test di una copia alterata ha impedito un ripristino incompleto.",
+      "Il processo MCP locale ha negoziato il protocollo, elencato e letto il manifesto e rifiutato la richiesta di scrittura.",
+      "Prove svolte senza acquisti o richieste di inferenza a pagamento. Costo di energia, traffico e storage non misurato. Il tempo sommato delle fasi Blender, import, test, export e catture su Linux è stato di 11,073 secondi. Nessuna attestazione di durata del gameplay."
+    ],
+    "views": [
+      {
+        "mode": "vscode",
+        "layout": {
+          "width": 298,
+          "box": 274,
+          "scroll": 272,
+          "client": 272
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [],
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "426bf62f1b5272f8dde1d1948c9efbb0a1617ab6200b1804a9f7ef7f838e575e"
+      },
+      {
+        "mode": "web",
+        "layout": {
+          "width": 1366,
+          "box": 760,
+          "scroll": 758,
+          "client": 758
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [
+          {
+            "id": "godot",
+            "assets": 7,
+            "revision": "9981fecb33ecd968ff3a0d145a7ea2448fd5d06700b51ea3de75b4a8e12a752e"
+          },
+          {
+            "id": "rpg",
+            "assets": 2,
+            "revision": "db98fec18b6b70de0a3000e31368b0ff6ce5b92c7f46c6b7429a0acc496c2c0b"
+          },
+          {
+            "id": "platformer",
+            "assets": 2,
+            "revision": "0dcc30db327c3900aa24a94bdbcdd98c0d06af9bbb36337cd676c6e166178283"
+          },
+          {
+            "id": "puzzle",
+            "assets": 2,
+            "revision": "307eec5dcc96f081dbb6505b8640f99c4b72eb0468d602407a9469302cb0fbdd"
+          }
+        ],
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "f68a278b5160dffcbf8b6cfef1120353219bf45cc6d671c4e7e1360814225b5e"
+      },
+      {
+        "mode": "web",
+        "layout": {
+          "width": 360,
+          "box": 336,
+          "scroll": 334,
+          "client": 334
+        },
+        "gets": [
+          200,
+          200
+        ],
+        "downloads": [
+          {
+            "id": "godot",
+            "assets": 7,
+            "revision": "9981fecb33ecd968ff3a0d145a7ea2448fd5d06700b51ea3de75b4a8e12a752e"
+          },
+          {
+            "id": "rpg",
+            "assets": 2,
+            "revision": "db98fec18b6b70de0a3000e31368b0ff6ce5b92c7f46c6b7429a0acc496c2c0b"
+          },
+          {
+            "id": "platformer",
+            "assets": 2,
+            "revision": "0dcc30db327c3900aa24a94bdbcdd98c0d06af9bbb36337cd676c6e166178283"
+          },
+          {
+            "id": "puzzle",
+            "assets": 2,
+            "revision": "307eec5dcc96f081dbb6505b8640f99c4b72eb0468d602407a9469302cb0fbdd"
+          }
+        ],
+        "refresh": true,
+        "escape": true,
+        "recipes": 4,
+        "gpu": true,
+        "cards": 1,
+        "sent": 0,
+        "screenshotSha256": "face15bb26c169785314f7d462d0353f69c5588127cbe5e629bc52ae405109bb"
+      }
+    ],
+    "probeSha256": "b3c544d8f46aa229110e265cb1a72bc90f286a1bc535d3925663ba860b33f6ce"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1965966,
+  "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
+    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes",
+    "Studio asset index reuses private receipts without publishing prompts to other chat turns",
+    "Comfy via the media queue binds one approved request to its private verified artifact",
+    "native adapter refuses unknown toolchain before executing and has only flat project files",
+    "the village quest survives defeat, a mid-boss save and the return to Mira",
+    "both rooftops can be completed using only directional movement and timed jumps",
+    "the solver handles pointer mistakes and all ten boards after reload",
+    "reject malformed, excessive or impossible saves",
+    "native stripped TypeScript and minified bundles both generate self-contained browser code",
+    "Studio MCP requires negotiation, rejects arbitrary tools and never accepts a path as a recipe",
+    "Studio capacity excludes stale measurements and keeps dedicated and unified budgets separate",
+    "Studio project archive restores all source bytes and rejects a changed object without leaving partial files",
+    "account catalogue Web retains archived choices and restores only the explicitly selected current model",
+    "account catalogue VS Code retains archived choices and restores only the explicitly selected current model",
+    "account catalogue uses coordinator availability and does not promote a missing model",
+    "large catalogs have bounded model context and a fresh authorized page for overflow",
+    "Studio imports immutable starter content through normal workspace writes via tools",
+    "Studio imports immutable starter content through normal workspace writes via JSON",
+    "metadata refresh preserves the last complete cloud catalogue and updates local models without switching engines",
+    "optional inference socket uses the same authorized catalogue and routes explicit and omitted chat models",
+    "two game asset paths stay in chat while an additional game remains a mission",
+    "team catalogue exposes model labels without delegating the private provider account",
+    "the selected account catalogue drives both model cards and actual context admission",
+    "a real verify request admits an unknown catalog model to an HTTP coder, and clearing, expiry or contract changes revoke admission",
+    "la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato",
+    "catalogo con modelli omonimi distingue account e ruoli, e usa la rotta scelta in chat",
+    "un collegamento diretto al catalogo richiede l’accesso prima di mostrare i modelli"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-17T09:38:48.626Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "cece8210ce665dde44ba5290a4eab66683ac85cd64afd9192a86267d9d5c03e6",
+      "style.css": "0b8bec04ba140deb8d8708fd50ee593956b3a72a359b2ea5ddc35a253e55ca88",
+      "index.html": "0bf8f4d2c566407ebcfe6a0ddf745e6e5e607cd42ba4131a7a319b0cc18ca787"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+    "artifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

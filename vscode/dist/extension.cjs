@@ -281,7 +281,7 @@ function isMediaPreview(path27) {
   return /^\/api\/media\/media_[a-f0-9]{32,64}\/preview\/[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4)$/.test(path27);
 }
 function isDeliveryDownload(path27) {
-  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path27) || isMediaManifest(path27) || isMediaFile(path27) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path27);
+  return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path27) || /^\/api\/studio\/(?:godot|rpg|platformer|puzzle)\/download$/.test(path27) || isMediaManifest(path27) || isMediaFile(path27) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path27);
 }
 function downloadFilename(input) {
   const basename2 = input.replaceAll("\\", "/").split("/").pop() ?? "";
