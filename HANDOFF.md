@@ -6,6 +6,8 @@ Il candidato `cc867073d097` dai sorgenti `6ed345f16e49` ha superato 2023 test, 8
 
 Il verbale distingue le verifiche del contesto di Gemini dalle prove di apertura dei file dalla chat in Chromium e nel pannello di VS Code. I risultati in ambiente isolato e quelli del servizio attivo sono registrati separatamente.
 
+Il runtime `cc867073d097` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e il visualizzatore di file. Il runner SSH è rimasto invariato.
+
 **17 dicembre 2026 · Audit di continuità fra chat, modelli e workspace**
 
 Il candidato `e7b020b2ff0e` dai sorgenti `76faa649f5bd` ha superato 2014 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-client-audit-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

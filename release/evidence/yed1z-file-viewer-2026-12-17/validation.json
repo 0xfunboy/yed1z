@@ -580,5 +580,177 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "4bfacd1c6ad41d885ad046a25d1590b2312d57b7",
+    "observedAt": "2026-12-17T11:51:36+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50045530908"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 154278452681,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 154278453070,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 154278453092,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T11:47:31+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
+    "publicHealthDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
+    "apiHealthDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
+    "inferenceHealthDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 1,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-17T11:51:35+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T11:47:32+00:00",
+    "vsixSha256": "fc1640957ff1e5e55d7dc22a5852beec45453fa1cbe1e3379dbe4c6470378098",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "observedAntigravityContext": {
+    "checkedAt": "2026-12-17T11:49:00.445Z",
+    "method": "Read-only stored ACP session sizes and effective limits rechecked with the qualified catalog source. No prompts submitted.",
+    "windows": [
+      {
+        "model": "gemini-4-neon",
+        "observed": 1048576,
+        "applied": 512000,
+        "source": "antigravity-ceiling"
+      },
+      {
+        "model": "gemini-4-carbon",
+        "observed": 1048576,
+        "applied": 1048576,
+        "source": "antigravity-session"
+      },
+      {
+        "model": "gemini-4-hydrogen",
+        "observed": 1048576,
+        "applied": 1048576,
+        "source": "antigravity-session"
+      },
+      {
+        "model": "gemini-pro-orchestrator-neon",
+        "observed": 1048576,
+        "applied": 1048576,
+        "source": "antigravity-session"
+      },
+      {
+        "model": "gemini-pro-orchestrator",
+        "observed": 1048576,
+        "applied": 1048576,
+        "source": "antigravity-session"
+      },
+      {
+        "model": "gemini-pro-orchestrator-argon",
+        "observed": 1048576,
+        "applied": 1048576,
+        "source": "antigravity-session"
+      }
+    ]
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/4bfacd1c6ad41d885ad046a25d1590b2312d57b7/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "fc1640957ff1e5e55d7dc22a5852beec45453fa1cbe1e3379dbe4c6470378098",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "viewer": {
+      "mode": "vscode",
+      "ok": true,
+      "layout": {
+        "width": 298,
+        "reader": 298,
+        "scroll": 298,
+        "code": 283,
+        "sourceWidth": 283,
+        "targetVisible": true,
+        "spacing": 19,
+        "contentHeight": 516
+      },
+      "screenshotSha256": "b539507d53756063d26c3238c2933843231a60e3145374118919469051aa17e9",
+      "deepLink": true,
+      "nativeOpened": true,
+      "treeSelection": true,
+      "sourceUnchanged": true,
+      "jumpToLine": true,
+      "wrap": true,
+      "markdown": true,
+      "draftPreserved": true
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
   }
 }
