@@ -5598,6 +5598,18 @@ dialog.studio-dialog {
 .studio-note:empty { display: none; }
 .studio-recipes button span { display: block; color: var(--cyan); margin-top: 7px; }
 .studio-model { border-top: 1px solid var(--line); }
+.studio-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 11px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.studio-workspace code { color: var(--cyan); white-space: pre-wrap; overflow-wrap: anywhere; }
+.studio-workspace .studio-note { margin: 0; }
+#studio-filter { box-sizing: border-box; width: 100%; min-width: 0; }
+.studio-models [hidden] { display: none; }
 
 .product-manual { color:var(--text); margin-inline:auto; width:100%; max-width:1280px; container-type:inline-size; }
 .guide-header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:var(--room-group-gap) var(--room-section-gap); }

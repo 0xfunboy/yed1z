@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T09:43:42+00:00",
-  "revision": "fb31c223982feee9a27c5e218f8c868f911dd065",
-  "qualificationRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
-  "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
-  "sourceTree": "c489f75d452f614ef077414f22a207eb479be0fb",
+  "generatedAt": "2026-12-17T10:00:43.766Z",
+  "revision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+  "qualificationRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+  "sourceRevision": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
+  "sourceTree": "726cb0747d31341f71b8e86181b5f8150d15336e",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+  "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
-  "vsixBytes": 1965966,
+  "vsixSha256": "00bf230c86059509f22da894f78c3dfb37f58dc48fad703b2e6c61f1c974a585",
+  "vsixBytes": 1967268,
   "validation": {
     "tests": {
-      "tests": 1999,
-      "pass": 1999,
+      "tests": 2008,
+      "pass": 2008,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,44 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-studio-2026-12-17/validation.json"
+    "detail": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "fb31c223982feee9a27c5e218f8c868f911dd065",
+    "head": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-studio-2026-12-17/validation.json"
+    "release/evidence/yed1z-windows-linux-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-studio-2026-12-17",
-  "operationalIncrement": "Catalogo e produzione di giochi in chat",
+  "evidenceDirectory": "release/evidence/yed1z-windows-linux-2026-12-17",
+  "operationalIncrement": "Client Windows e modelli locali su Linux",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-studio-2026-12-17/validation.json",
+  "verification": "release/evidence/yed1z-windows-linux-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "dfaf81d3cba95422fd9fa582a95ccb7028773071",
-    "runtimeArtifactDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
-    "vsixSha256": "347e1b58a0e134e528204aa9d0b886a6ebd6f4861ae9afbd0a1a1c6149eac9c9",
-    "evidence": "release/evidence/yed1z-instant-files-2026-12-16/validation.json"
+    "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
+    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+    "evidence": "release/evidence/yed1z-studio-2026-12-17/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
     "Le osservazioni del catalogo dipendono da permessi e telemetria al momento della richiesta. Nessuna nuova sessione cloud è stata autorizzata dalle procedure di rilascio.",
-    "Il ripristino è verificato su SQLite temporaneo. Le prove del client non attestano qualità artistica, compatibilità dei motori esterni o un gioco pronto per la distribuzione.",
-    "Il test del nuovo adattatore Comfy ha usato il servizio di coda con worker simulato. Nessuna nuova prova pesante sulla RTX occupata, nessuna generazione end-to-end con tutti i provider.",
-    "Il kit Blender e Godot resta separato. Gli ZIP includono sorgenti. Restano aperti i test di lunga durata, controller fisico, licenze di distribuzione e fasi avanzate indicate in docs/GAME-STUDIO.md.",
-    "Screening dei requisiti GPU NVIDIA dichiarati dai progetti. TRELLIS.2 richiede almeno 24 GB (https://github.com/microsoft/TRELLIS.2), UniRig indica almeno 8 GB per generazione (https://github.com/VAST-AI-Research/UniRig). La RTX aveva 2.542 MiB liberi al rilievo.",
-    "Prima di abilitare i pesi occorre confermare le condizioni applicabili ai singoli asset e alle dipendenze. Riferimenti per Kimodo https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2, Qwen3-TTS https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice e Stable Audio https://github.com/Stability-AI/stable-audio-3#license. Nessuno dei tre è stato attivato."
+    "Il ripristino è verificato su SQLite temporaneo. Le prove del catalogo su browser e VS Code usano dati simulati e non attestano una sessione reale dal PC Windows con tutti i modelli Linux.",
+    "Le simulazioni HTTP isolano il coordinatore e il bridge editor. Non attestano qualità o tempi di generazione dei modelli reali, né disponibilità simultanea. I pesi in uso, le configurazioni e gli account sono rimasti invariati.",
+    "I prototipi scaricabili sono sorgenti. Non è stato eseguito un export di gioco per Windows. Le prove esterne su kit, hardware e licenze della roadmap restano distinte dal rilascio del client."
   ],
   "priorArchive": {
     "historical": true,
@@ -124,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "fb31c223982feee9a27c5e218f8c868f911dd065",
+    "sourceCommit": "b53b7b1e24f7109fed8db008efa609b13d72f4de",
     "status": "qualified",
-    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
-    "commit": "dfc7f6f3783ec635810e698ced30c9f9f5093552"
+    "runtimeArtifactDigest": "198e2c3df007f4bd38a7f173ae533e57e13773dfc5bdb5a0bc341ec3120459b3"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "dfc7f6f3783ec635810e698ced30c9f9f5093552",
-    "observedAt": "2026-12-17T09:43:42+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50022747297"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "studio-capabilities",
+  "qualificationScope": "windows-linux",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

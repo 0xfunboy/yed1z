@@ -7018,7 +7018,7 @@ var CommandView = class {
         const image = typeof message.mime === "string" && message.mime.startsWith("image/") ? message.mime : void 0;
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
           throw new Error("Immagine non valida per questo formato.");
-        const destination = await vscode9.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode9.Uri.file(name) });
+        const destination = await vscode9.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode9.Uri.joinPath(currentEditorFolder()?.uri ?? vscode9.Uri.file((0, import_node_os17.homedir)()), downloadFilename(name)) });
         if (!destination) {
           await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
@@ -7073,7 +7073,7 @@ var CommandView = class {
           return;
         }
         const bytes = await downloadBytes(response2);
-        const destination = await vscode9.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode9.Uri.file(name) });
+        const destination = await vscode9.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode9.Uri.joinPath(currentEditorFolder()?.uri ?? vscode9.Uri.file((0, import_node_os17.homedir)()), name) });
         controller.signal.throwIfAborted();
         if (destination) await vscode9.workspace.fs.writeFile(destination, bytes);
         await this.post({ type: "api.result", id, ok: true, status: 200 });

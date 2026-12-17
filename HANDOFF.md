@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**17 dicembre 2026 · Client Windows e modelli locali su Linux**
+
+Il candidato `198e2c3df007` dai sorgenti `b53b7b1e24f7` ha superato 2008 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-windows-linux-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+La scelta dei modelli è distinta dalla macchina che ospita i file. Il verbale separa i controlli in ambiente isolato dalle prove sul servizio attivo.
+
 **17 dicembre 2026 · Catalogo e produzione di giochi in chat**
 
 Il candidato `8d4a5c65a524` dai sorgenti `fb31c223982f` ha superato 1999 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-studio-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Il catalogo usa le autorizzazioni della conversazione. Il verbale distingue le prove del codice, le verifiche di interfaccia su profili isolati e le limitazioni dei componenti esterni.
 
-Il runtime `8d4a5c65a524` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato la visualizzazione delle conversazioni. Il runner SSH è rimasto invariato.
+Il runtime `8d4a5c65a524` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato la visualizzazione delle conversazioni. Il runner SSH è rimasto invariato.
 
 **16 dicembre 2026 · Apertura diretta dei file dalla chat**
 

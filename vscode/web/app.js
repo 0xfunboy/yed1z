@@ -7391,6 +7391,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
       steps: [
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
+        c("Su Windows collega il gateway in VS Code, scegli Questo PC e la cartella, poi digita /model e seleziona Locale. Puoi usare i modelli su Linux senza installarli sul PC. In /studio controlla la destinazione dei file e cerca i modelli per nome, nodo o capacit\xE0. Dal sito scegli un server accessibile.", "On Windows, connect the gateway in VS Code, select This PC and a folder, then type /model and select Local. You can use models running on Linux without installing them on the PC. In /studio check the file destination and search models by name, node or capability. On the web select an accessible server."),
         c("Digita /studio per consultare i nodi, i modelli autorizzati e i progetti iniziali. Estrai lo ZIP e apri project.godot in Godot 4 oppure index.html nel browser. In una chat con scrittura puoi anche chiedere di creare i file in una nuova cartella. Verifica le licenze prima della distribuzione.", "Type /studio to inspect nodes, authorized models and starter projects. Unzip and open project.godot in Godot 4 or index.html in your browser. In a write-enabled chat you can also ask to create files in a new folder. Review licenses before distribution."),
         c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
         c("Apri il passaggio per vedere l\u2019anteprima. Per i file necessari al progetto, il modello pu\xF2 indicare la destinazione nella cartella di lavoro locale o di VS Code. Una seconda ricevuta conferma la scrittura secondo le approvazioni della chat.", "Open the step to see the preview. For files the project needs, the model can specify a destination in the local or VS Code workspace. A separate receipt confirms the write under the chat\u2019s approval settings."),
@@ -16599,7 +16600,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/chat/studio.ts
-  function showStudio(dialog, body, api, english, current) {
+  function showStudio(dialog, body, api, english, current, destination) {
     const t = (it2, en) => english ? en : it2;
     const live = () => dialog.open && current();
     const add = (parent, tag, value = "", cls = "") => {
@@ -16609,6 +16610,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       parent.append(child);
       return child;
     };
+    const workspace = add(body, "div", "", "studio-workspace");
+    const folder = destination?.kind === "missing" ? void 0 : destination?.path;
+    const host = destination?.kind === "editor" && folder && /^[a-z]:[\\/]/i.test(folder) ? "VS Code \xB7 Windows" : destination?.kind === "editor" ? "VS Code" : destination?.kind === "ssh" ? "SSH" : "";
+    add(workspace, "strong", [t("File e comandi", "Files and commands"), host, destination?.machine].filter(Boolean).join(" \xB7 "));
+    if (folder) add(workspace, "code", folder);
+    else add(workspace, "small", destination?.notice || destination?.text || t("Nessuna cartella collegata", "No folder connected"));
+    add(workspace, "p", t(
+      "Puoi usare i modelli locali sui nodi Linux anche da Windows. File e comandi seguono la cartella della chat.",
+      "You can use local models on Linux nodes from Windows. Files and commands use the chat folder."
+    ), "studio-note studio-inference-note");
+    let query = "";
+    const openGroups = /* @__PURE__ */ new Map();
     const top = add(body, "div", "", "studio-top");
     add(top, "strong", t("Progetti iniziali", "Starter projects"));
     const refresh = add(top, "button", t("Aggiorna", "Refresh"), "button subtle");
@@ -16665,10 +16678,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         memory("RAM", n.ramGiB, n.freeRamGiB);
         memory("VRAM", n.vramGiB, n.freeVramGiB);
       }
+      const filter = add(content2, "input");
+      filter.type = "search";
+      filter.id = "studio-filter";
+      filter.placeholder = t("Cerca per modello, nodo o capacit\xE0\u2026", "Search by model, node or capability\u2026");
+      filter.setAttribute("aria-label", filter.placeholder);
+      filter.value = query;
       const models = add(content2, "div", "", "studio-models");
+      const groups2 = /* @__PURE__ */ new Map();
       function group(title, count2, open) {
         const details = add(models, "details");
-        details.open = open;
+        groups2.set(details, title);
+        if (!openGroups.has(title)) openGroups.set(title, open);
+        details.open = openGroups.get(title);
+        details.ontoggle = () => {
+          if (!query.trim() && details.isConnected) openGroups.set(title, details.open);
+        };
         add(details, "summary", title + " \xB7 " + count2);
         return details;
       }
@@ -16681,6 +16706,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           add(item, "strong", row.name);
           add(item, "small", [
             row.nodes?.join(" + ") || labels2[row.source] || row.source,
+            row.device,
             row.capabilities.join(", "),
             labels2[row.status] ?? row.status,
             row.resident ? t("in memoria", "loaded") : "",
@@ -16692,6 +16718,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const section = group(t("Multimediali locali", "Local media"), data.media.length, true);
         for (const row of data.media) {
           const item = add(section, "div", "", "studio-model");
+          item.dataset.modelId = row.modelId;
           add(item, "strong", row.name || row.modelId);
           add(item, "small", [
             row.node,
@@ -16701,6 +16728,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ].filter(Boolean).join(" \xB7 "));
         }
       }
+      const matches = add(content2, "p", "", "studio-note");
+      matches.setAttribute("role", "status");
+      const search = () => {
+        query = filter.value;
+        const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let total = 0;
+        for (const [section, title] of groups2) {
+          let count2 = 0;
+          for (const item of section.querySelectorAll(".studio-model")) {
+            const text = [title, item.dataset.modelId, item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
+            item.hidden = !terms.every((term) => text.includes(term));
+            if (!item.hidden) count2++;
+          }
+          total += count2;
+          section.hidden = !count2;
+          section.querySelector("summary").textContent = title + " \xB7 " + count2;
+          if (terms.length) section.open = !!count2;
+          else section.open = openGroups.get(title);
+        }
+        matches.textContent = total ? "" : t("Nessun modello corrispondente", "No matching models");
+      };
+      filter.oninput = () => {
+        if (!query.trim()) for (const [section, title] of groups2) openGroups.set(title, section.open);
+        search();
+      };
+      if (query || !groups2.size) search();
       add(content2, "small", ["MCP", ...data.mcp].join(" \xB7 "));
       add(content2, "p", t(
         "Le disponibilit\xE0 possono cambiare. Usa /status per le code e le quote.",
@@ -23038,7 +23091,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         { name: "studio", label: "Game Studio", open: () => {
           const epoch = this.identityEpoch, scope = this.routingKey;
           const { dialog, body } = this.modal("Game Studio", "", "studio-dialog");
-          showStudio(dialog, body, this.api, this.english, () => !this.disposed && epoch === this.identityEpoch && scope === this.routingKey && this.canWrite && !this.readingSharedChat);
+          showStudio(
+            dialog,
+            body,
+            this.api,
+            this.english,
+            () => !this.disposed && epoch === this.identityEpoch && scope === this.routingKey && this.canWrite && !this.readingSharedChat,
+            this.chatWorkspace() ?? (this.project && this.workspaceDestination(this.project, this.usesEditorWorkspace))
+          );
         } }
       ];
       if (this.canConfigureNextMission) commands.splice(
@@ -28392,9 +28452,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const filters = this.el("div", "model-origin-filter");
         filters.setAttribute("role", "group");
         filters.setAttribute("aria-label", this.t("Origine del modello"));
+        const locationHint = this.el("p", "fine-print local-inference-hint", this.english ? "Local models can run on Linux. Changing the model keeps your chat folder." : "I modelli locali possono girare su Linux. Se cambi modello, la cartella della chat rimane la stessa.");
+        locationHint.hidden = true;
         for (const [value, label2, icon] of [["", this.t("Tutti"), void 0], ["cloud", "Cloud", "cloud"], ["local", this.t("Locale"), "chip"]]) {
           const filter = this.button(label2, () => {
             originFilter = value;
+            locationHint.hidden = value !== "local";
             for (const button of filters.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === filter));
             list.scrollTop = 0;
             render();
@@ -28403,7 +28466,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           filter.setAttribute("aria-pressed", String(value === originFilter));
           filters.append(filter);
         }
-        searchWrap.append(filters);
+        searchWrap.append(filters, locationHint);
       }
       const footer = this.el("div", "model-choice-footer");
       const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
