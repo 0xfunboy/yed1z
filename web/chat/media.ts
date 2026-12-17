@@ -17,20 +17,24 @@ const types: Record<MediaType, [string,string]> = {
   'video.generate': ['Generazione video', 'Video generation'],
 };
 
+export function mediaTypeLabel(type:MediaType, english:boolean) {
+  return Object.hasOwn(types,type) ? types[type][Number(english)]! : type;
+}
+
 export const mediaTitle = (english: boolean) => english ? 'Local media models' : 'Multimediali locali';
 
 export function mediaChoices(models: MediaModel[], words: string[], english: boolean) {
   return models.filter(model => {
     const terms = [model.name, model.id, model.license, model.node, model.description, model.procedural ? 'CPU procedurale procedural' : '',
-      'locale local', ...model.types, mediaTitle(english),
-      ...model.types.flatMap(type => types[type])].join(' ').toLocaleLowerCase();
+      'locale local grafica grafici graphics', ...model.types, mediaTitle(english),
+      ...model.types.flatMap(type => [mediaTypeLabel(type,false),mediaTypeLabel(type,true)])].join(' ').toLocaleLowerCase();
     return words.every(word => terms.includes(word));
   });
 }
 
 export function mediaDetails(model: MediaModel, english: boolean, indicateBusy = true) {
   return [model.procedural ? (english ? 'Procedural CPU tool' : 'Strumento procedurale CPU') : '',
-    model.types.map(type => types[type][Number(english)]).join(', '), model.description, model.node, model.license,
+    model.types.map(type => mediaTypeLabel(type,english)).join(', '), model.description, model.node, model.license,
     model.vram_mb ? (english ? 'Estimated VRAM ' : 'VRAM stimata ') + model.vram_mb + ' MiB' : '',
     indicateBusy && model.busy ? (english ? 'Busy' : 'Occupato') : '',
     model.queue ? model.queue + (english ? ' queued' : ' in coda') : ''].filter(Boolean).join(' · ');
@@ -98,7 +102,7 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
   status.setAttribute('role','status');
   if (!actions.embedded) title.append(el('strong','',job.model.name));
   title.append(status);
-  const details = [types[job.type][Number(en)], 'Seed ' + job.seed];
+  const details = [mediaTypeLabel(job.type,en), 'Seed ' + job.seed];
   if (job.model.procedural) details.unshift(en ? 'Procedural CPU tool' : 'Strumento procedurale CPU');
   const metrics = job.metrics;
   const count = (value: number | null | undefined, singular: string, plural: string) => {

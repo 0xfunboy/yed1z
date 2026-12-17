@@ -492,7 +492,13 @@ test('Studio HTTP keeps a configured GPU visible without claiming residency and 
     assert.equal((await get('',f.app.store.createUser('Viewer','viewer').token)).status,403);
     const response=await get();
     assert.equal(response.status,200);
-    const body=await response.json() as {inference:{name:string;status:string;resident?:boolean}[];recipes:{id:string}[]};
+    const body=await response.json() as {inference:{name:string;status:string;resident?:boolean}[];recipes:{id:string}[];
+        mcp:string[];tools:import('../src/contracts.ts').SettingsTool[]};
+    assert.deepEqual(body.tools.filter(tool=>tool.kind==='mcp').map(tool=>tool.name),body.mcp);
+    assert.ok(body.tools.some(tool=>tool.name==='studio_file' && tool.kind==='studio'));
+    assert.deepEqual(body.tools.find(tool=>tool.name==='generate_asset')?.required,['type','prompt']);
+    assert.equal(f.calls.length,0);
+    assert.equal(f.jobs.length,0);
     assert.match(JSON.stringify(body),/Server-Prod-GPU/);
     assert.doesNotMatch(JSON.stringify(body),/private-probe|127\.0|private-model-repo|Private Provider|http-only-private/);
     assert.equal(body.inference[0].status,'unavailable');

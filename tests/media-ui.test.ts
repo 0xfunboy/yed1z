@@ -413,3 +413,71 @@ test('a command audio preview requires the recorded bytes and pauses when the fi
   recorded.sha256='f'.repeat(64);
   assert.equal(await changedFileSource(api,run,operation,proof,path),undefined);
 });
+
+test('settings combine machine and media type, refresh the registry and keep chat selection for one message', async t=>{
+  const api = new MediaApi();
+  const mesh:MediaModel = {...model,id:'mesh',name:'Mesh QA',types:['mesh.from_image'],vram_mb:0};
+  api.state.mediaModels!.push(mesh);
+  const ui=await setup(t,api);
+  const field=ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  field.value='Genera un logo';
+  field.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('[data-view="models"]');
+  const media=()=>[...ui.root.querySelectorAll<HTMLElement>('[data-catalog-media]')].map(e=>e.dataset.catalogMedia);
+  const select=(id:string,value:string)=>{
+    const el=ui.root.querySelector<HTMLSelectElement>(id)!;
+    el.value=value;
+    el.dispatchEvent(new ui.dom.window.Event('change'));
+  };
+  assert.deepEqual(media(),['fixture','mesh']);
+  assert.ok(ui.root.querySelector('[data-model-section="machine:strix02"]:not([open]) [data-catalog-media="mesh"]'));
+  select('#catalog-kind','mesh.from_image');
+  assert.deepEqual(media(),['mesh']);
+  assert.equal(ui.root.querySelector('[data-catalog-route]'),null);
+  assert.doesNotMatch(ui.root.querySelector('[data-catalog-media]')!.textContent!, /VRAM/);
+  select('#catalog-source','machine:strix01+strix02');
+  assert.deepEqual(media(),[]);
+  select('#catalog-source','machine:strix02');
+  assert.deepEqual(media(),['mesh']);
+  select('#catalog-kind','image.texture');
+  const row=ui.root.querySelector('[data-catalog-media]')!;
+  assert.match(row.textContent!,/Occupato.*3 in coda/);
+  assert.equal(ui.root.querySelectorAll('[data-catalog-media]').length,1);
+  api.state.mediaModels=[{...model,busy:false,queue:0}];
+  ui.click('#catalog-refresh');await ui.flush();
+  assert.equal(ui.root.querySelector('#catalog-kind option[value="mesh.from_image"]'),null);
+  assert.equal(ui.root.querySelector<HTMLSelectElement>('#catalog-kind')!.value,'image.texture');
+  assert.doesNotMatch(ui.root.querySelector('[data-catalog-media]')!.textContent!,/Occupato|in coda/);
+  ui.click('#view-back');
+  assert.equal(ui.root.querySelector<HTMLDetailsElement>('#settings-models')!.open,true);
+  assert.equal(ui.dom.window.document.activeElement,ui.root.querySelector('#settings-models [data-view="models"]'));
+  ui.click('[data-view="models"]');
+  assert.ok(ui.root.querySelector('details[open] [data-catalog-media]'));
+  ui.buttonText('Usa in chat', ui.root.querySelector('[data-catalog-media]')!).click();
+  assert.equal(field.value,'Genera un logo');
+  assert.match(ui.root.querySelector('#media-choice')!.textContent!,/Generatore QA/);
+  assert.equal(api.calls.filter(c=>c.path.endsWith('/messages')).length,0);
+  ui.click('#send'); await ui.flush();
+  const post=api.calls.find(c=>c.path.endsWith('/messages'))!;
+  assert.equal(post.body.mediaModelId,'fixture');
+  assert.equal(post.body.routeId,'qwen');
+  assert.equal(ui.root.querySelector<HTMLElement>('#media-choice')!.hidden,true);
+});
+
+test('settings keep one section for text and graphics on a single node and respect effective capabilities', async t=>{
+  const api=new MediaApi();
+  api.state.models.push({...api.state.models[0]!, id:'on-second', model:'on-second', label:'Solo',nodeIds:['strix02'],
+    resourceGroupIds:[],capabilities:['chat','tools'],effectiveCapabilities:['chat']});
+  const ui=await setup(t,api);
+  ui.click('[data-view="models"]');
+  const group='[data-model-section="machine:strix02"]';
+  assert.equal(ui.root.querySelectorAll(group).length,1);
+  assert.ok(ui.root.querySelector(group+' [data-catalog-route="on-second"]'));
+  assert.ok(ui.root.querySelector(group+' [data-catalog-media]'));
+  const search=ui.root.querySelector<HTMLInputElement>('#catalog-search')!;
+  search.value='tools';
+  search.dispatchEvent(new ui.dom.window.Event('input'));
+  assert.equal(ui.root.querySelector('[data-catalog-route="on-second"]'),null);
+  assert.equal(ui.root.querySelector('[data-catalog-media]'),null);
+  assert.ok(ui.root.querySelector('[data-catalog-route="remote"]'));
+});

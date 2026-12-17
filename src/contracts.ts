@@ -11,6 +11,13 @@ export interface ControlRoomLink {
     view: 'workspace' | 'servers' | 'control';
     projectId?: string;
 }
+/** Discoverable argument names only. A chat must still obtain its own scoped tools. */
+export interface SettingsTool {
+    kind: 'mcp' | 'studio' | 'workspace' | 'web' | 'media' | 'models' | 'infrastructure' | 'team';
+    name: string;
+    required: string[];
+    optional: string[];
+}
 export type { RouteAvailability, RouteDecision } from './routing-types.ts';
 export type * from './media-contracts.ts';
 export type { ConnectionInput, ConnectionResult, ConnectionOptions, ConnectionDetection, ConnectionPreset } from './connection-types.ts';

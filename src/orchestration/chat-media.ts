@@ -16,7 +16,7 @@ export function mediaInputs(images: ReadonlyMap<string,Artifact>) {
     return [...images.values()].filter(image => ['image/png','image/jpeg','image/webp'].includes(image.mime)).map(image => image.id);
 }
 
-export function mediaTools(models: readonly MediaModel[], selected: string | undefined, attachments: string[], allowPlacement=false): ToolDefinition[] {
+export function mediaTools(models: readonly Pick<MediaModel,'id'|'types'>[], selected: string | undefined, attachments: string[], allowPlacement=false): ToolDefinition[] {
     const allowed = selected ? models.filter(model => model.id === selected) : models;
     const types = [...new Set(allowed.flatMap(model => model.types))];
     if (!types.length) return [];

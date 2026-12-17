@@ -70,6 +70,7 @@ import { Store } from './store.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
 import { chatModelDirectory } from './orchestration/chat-models.ts';
 import { recipes, blueprint } from './studio/recipes.ts';
+import { settingsTools } from './studio/settings-tools.ts';
 import { studioMcpTools } from './studio/gateway.ts';
 import { zipEntries,deliveryZip,threadDeliveries } from './thread-deliveries.ts';
 import { accountUsage } from './usage.ts';
@@ -772,7 +773,9 @@ export class Application {
             res.setHeader('Cache-Control','private, no-store');
             if (pathname === '/api/studio') {
                 const {inference,media,nodes}=chatModelDirectory(this.catalog,user,false);
-                json(res,200,{inference,media,nodes,recipes,mcp:studioMcpTools.map(t=>t.name)});
+                const targets=this.config.targets.filter(t=>t.kind!=='editor' && this.workbench.canBrowseTarget(user,t.id));
+                const tools=settingsTools(user, media, targets);
+                json(res,200,{inference,media,nodes,recipes,mcp:studioMcpTools.map(t=>t.name),tools});
                 return;
             }
             assert(segments.length===4 && segments[3]==='download',404,'NOT_FOUND','Download non disponibile.');
