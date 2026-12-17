@@ -67,11 +67,18 @@ export function conversationDeliveries(store: Store, user: User, conversation: C
 /** ZIP32 STORE, UTF-8 names. Check every immutable blob before sending the HTTP headers. */
 export function deliveryZip(knowledge: Knowledge, user: User, manifest: ConversationDeliveries): { chunks: Buffer[]; length: number } {
     assert(manifest.files.length > 0, 404, 'NO_DELIVERIES', 'Nessun file consegnato disponibile.');
-    const local: Buffer[] = [], central: Buffer[] = [];
-    let offset = 0, directorySize = 0;
-    for (const entry of manifest.files) {
+    return zipEntries(manifest.files.map(entry=>{
         const { artifact, bytes } = knowledge.artifactBytes(user, entry.artifactId);
         assert(bytes.length === entry.bytes && artifact.sha256 === entry.sha256, 409, 'DELIVERY_INTEGRITY', 'Il file scaricato non coincide con la consegna.');
+        return {archivePath:entry.archivePath,bytes};
+    }));
+}
+
+export function zipEntries(files:readonly {archivePath:string;bytes:Buffer}[]) {
+    const local: Buffer[] = [], central: Buffer[] = [];
+    let offset = 0, directorySize = 0;
+    for (const entry of files) {
+        const bytes=entry.bytes;
         const name = Buffer.from(entry.archivePath, 'utf8');
         assert(name.length <= 0xffff, 413, 'ZIP_PATH', 'Nome del file troppo lungo.');
         const header = Buffer.alloc(30);
@@ -87,7 +94,7 @@ export function deliveryZip(knowledge: Knowledge, user: User, manifest: Conversa
         directorySize += directory.length + name.length;
     }
     const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50); end.writeUInt16LE(manifest.files.length, 8); end.writeUInt16LE(manifest.files.length, 10);
+    end.writeUInt32LE(0x06054b50); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
     end.writeUInt32LE(directorySize, 12); end.writeUInt32LE(offset, 16);
     return { chunks: [...local, ...central, end], length: offset + directorySize + end.length };
 }

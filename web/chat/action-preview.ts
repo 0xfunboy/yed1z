@@ -25,6 +25,8 @@ const toolNames = new Map<string, [string,string]>([
     ['get_task',['Stato della delega','Delegation status']],
     ['embed',['Vettori semantici','Text embeddings']],
     ['export_asset',['Esportazione nel progetto','Export to workspace']],
+    ['studio_assets',['Registro degli asset','Asset registry']],
+    ['studio_manifest',['Progetto di partenza','Starter project']],
     ['list_models',['Catalogo modelli','Model catalogue']],
     ['generate_asset',['Generazione multimediale','Media generation']],
     ['system_info',['Sistema','System']], ['disk_usage',['Spazio su disco','Disk usage']],

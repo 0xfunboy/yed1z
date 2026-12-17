@@ -14,6 +14,7 @@ export function isMediaPreview(path: string): boolean {
 /** Routes which return opaque user downloads from the configured coordinator. */
 export function isDeliveryDownload(path: string): boolean {
   return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path)
+    || /^\/api\/studio\/(?:godot|rpg|platformer|puzzle)\/download$/.test(path)
     || isMediaManifest(path) || isMediaFile(path)
     || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
 }

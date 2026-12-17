@@ -424,3 +424,67 @@ for(const combined of [false,true])test(combined?'cloud generation with savePath
     assert.equal((await readFile(path.join(pc,'sky.png'))).toString('base64'),png);
     assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
 });
+
+test('Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const provider=f.app.catalog.config.providers[0];
+    provider.loadProbe={kind:'json',url:'http://127.0.0.1:1/private-probe'};
+    const route={...f.route,resourceGroupIds:['cuda3090-memory']};
+    f.app.store.put('model',route);
+    const url='http://127.0.0.1:'+f.port+'/api/studio';
+    const get=(suffix='',token=f.owner.token)=>fetch(url+suffix,{headers:{Authorization:'Bearer '+token}});
+    assert.ok((await fetch(url)).status>=400);
+    assert.equal((await get('',f.app.store.createUser('Viewer','viewer').token)).status,403);
+    const response=await get();
+    assert.equal(response.status,200);
+    const body=await response.json() as {inference:{name:string;status:string;resident?:boolean}[];recipes:{id:string}[]};
+    assert.match(JSON.stringify(body),/Server-Prod-GPU/);
+    assert.doesNotMatch(JSON.stringify(body),/private-probe|127\.0|private-model-repo|Private Provider|http-only-private/);
+    assert.equal(body.inference[0].status,'unavailable');
+    assert.equal(body.inference[0].resident,undefined);
+    f.app.catalog.loadObservations.set(provider.id,{kind:'json',providerId:provider.id,source:'engine',residentModel:route.model,
+        observedAt:now(),lastAttemptAt:now(),status:'available',reason:'OK',activeRequests:0,capacity:1});
+    assert.match(await (await get()).text(),/"resident":true/);
+    assert.equal(body.recipes.length,4);
+    for(const recipe of body.recipes){
+        const r=await get('/'+recipe.id+'/download');
+        assert.equal(r.headers.get('content-type'),'application/zip');
+        const zip=Buffer.from(await r.arrayBuffer());
+        assert.ok(zip.includes('yed1z-'+recipe.id+'/studio.json'));
+    }
+    assert.equal((await get('/unknown/download')).status,404);
+});
+
+for (const json of [false,true]) test('Studio imports immutable starter content through normal workspace writes via '+(json?'JSON':'tools'),async t=>{
+    const root=await mkdtemp(path.join(tmpdir(),'yed1z-studio-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    const f=await fixture(t,(request,n)=>{
+        if(n>2)return answer(json?JSON.stringify({answer:'File pronto.'}):'File pronto.');
+        const tool=n===1?'studio_manifest':'studio_file';
+        const args=n===1?{recipe:'puzzle'}:{recipe:'puzzle',directory:'.',file:'index.html'};
+        return json?answer(JSON.stringify({tool,arguments:args})):answer('',{id:'call-'+n,name:tool,arguments:JSON.stringify(args)});
+    },json);
+    const chat=await localAssetChat(f,root);
+    const run=(await f.send('Crea un gioco puzzle nel file index.html.',{mode:'chat',permissions:{write:true}},202,chat))!;
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.operations?.length,1,JSON.stringify(run.tasks[0].actions?.map(a=>a.title)));
+    assert.equal(run.operations[0].kind,'write');
+    const {blueprint}=await import('../src/studio/recipes.ts');
+    assert.equal(await readFile(path.join(root,'index.html'),'utf8'),blueprint('puzzle').files['index.html']);
+    assert.match(prompt(f.calls[0]),/studio_manifest/);
+});
+
+test('Studio asset index reuses private receipts without publishing prompts to other chat turns', async t=>{
+    const f=await fixture(t,(_,round)=>round===1 ? answer('',toolCall('art',generator))
+        : round===2 ? answer('',{id:'assets',name:'studio_assets',arguments:'{}'}) : answer('Pronto.'));
+    const run=(await f.send('Genera un’immagine per un gioco RPG e controlla il registro degli asset.',{mediaModelId:image.id}))!;
+    assert.equal(run.status,'succeeded',run.error);
+    const record=f.calls[2].messages.find(m=>m.role==='tool' && m.toolCallId==='assets')!;
+    assert.match(record.content,/review_required/);
+    assert.match(record.content,new RegExp(hash(Buffer.from(png,'base64'))));
+    assert.doesNotMatch(record.content,/A watercolor sky|private-model-repo|base64/);
+    const other=await mkdtemp(path.join(tmpdir(),'yed1z-studio-scope-'));
+    t.after(()=>rm(other,{recursive:true,force:true}));
+    const second=await localAssetChat(f,other);
+    assert.deepEqual(f.app.media!.list(f.owner.user,second),[]);
+});

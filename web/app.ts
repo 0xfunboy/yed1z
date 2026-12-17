@@ -69,6 +69,7 @@ import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, re
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
+import { showStudio } from './chat/studio.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
 import { changedFilePreview } from './chat/file-preview.ts';
 import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, mediaTitle, updateMediaProgress, type StepMedia } from './chat/media.ts';
@@ -3871,6 +3872,12 @@ export class ControlRoom {
         });
       } },
       { name: 'journey', label: this.t('Percorso di lavoro'), open: () => this.goToView('journey') },
+      { name: 'studio', label: 'Game Studio', open: () => {
+        const epoch=this.identityEpoch, scope=this.routingKey;
+        const {dialog,body}=this.modal('Game Studio','','studio-dialog');
+        showStudio(dialog,body,this.api,this.english,()=>!this.disposed && epoch===this.identityEpoch &&
+          scope===this.routingKey && this.canWrite && !this.readingSharedChat);
+      } },
     ];
     if (this.canConfigureNextMission) commands.splice(3, 0,
       { name: 'permissions', label: this.t('Autonomia e limiti'), open: () => this.autonomyDialog() });

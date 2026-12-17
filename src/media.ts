@@ -1,3 +1,4 @@
+import {capacity} from './studio/capacity.ts';
 import {randomInt} from 'node:crypto';
 import {mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -251,6 +252,11 @@ export class MediaService {
             release=await this.admission.reserve(signal,{scope:{userId:e.ownerId,projectId:e.projectId},
                 onQueued:wait=>{if(job.position!==wait.position){job.position=wait.position;persist();}}},check,job.model.vram_mb===0);
             check();
+            if (this.worker===runOnEvo && job.model.node==='EVO02') {
+                const budget=capacity(this.catalog.telemetry.get('strix02'),'unified',job.model.vram_mb);
+                assert(budget!=='disk',503,'MEDIA_DISK','Spazio insufficiente sul nodo multimediale.');
+                assert(budget!=='memory',503,'MEDIA_MEMORY','Memoria condivisa insufficiente per questo generatore.');
+            }
             const inputs=job.inputs.map((file,i)=>{
                 const data=readFileSync(join(this.dir(e.id),'input-'+i));
                 assert(hash(data)===file.sha256,409,'MEDIA_DIGEST','File di origine cambiato.');

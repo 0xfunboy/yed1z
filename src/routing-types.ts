@@ -48,6 +48,7 @@ export interface RouteAvailability {
     quotaLimited?: true;
     /** A recorded engine switch needs operator review before reuse. */
     lifecycleUncertain?: true;
+    engineUnavailable?: true;
     reason: string;
     observedAt: string;
     source: 'coordinator' | 'provider' | 'configuration';

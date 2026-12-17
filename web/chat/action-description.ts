@@ -100,6 +100,8 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         case 'get_task': return ['Controllo il lavoro delegato','controllare il lavoro delegato','check the delegated task'];
         case 'embed': return ['Calcolo i vettori semantici dei testi','calcolare i vettori semantici dei testi','compute text embeddings'];
         case 'export_asset': return ['Salvo il file generato nel progetto','salvare il file generato nel progetto','save the generated file in the project'];
+        case 'studio_assets': return ['Consulto gli asset della chat','consultare gli asset della chat','inspect chat assets'];
+        case 'studio_manifest': return ['Consulto i file del progetto iniziale','consultare i file del progetto iniziale','inspect starter project files'];
         case 'list_models': return ['Consulto i modelli disponibili','consultare i modelli disponibili','check available models'];
         case 'generate_asset': return ['Avvio la generazione multimediale locale','avviare la generazione multimediale locale','start local media generation'];
         case 'system_info': return ['Controllo le risorse del server','controllare le risorse del server','check the server resources'];

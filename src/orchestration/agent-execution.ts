@@ -1,3 +1,5 @@
+import {assetIndex,assetTool} from '../studio/assets.ts';
+import {gameIntent,manifestTool,readStudioManifest,studioFileTool,studioWrite,studioMcpTools} from '../studio/gateway.ts';
 import { chatConsultation, consultationFile, consultationInstructions, consultationTools, requestsConsultation } from './chat-consultation.ts';
 import { exportAssetTool, assetForExport, placementInstructions } from './export-asset.ts';
 import { generationLimit, smallerProposal, toolResponseAllowance } from './generation-limit.ts';
@@ -372,13 +374,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             reservation = await selectRoute(selectedId, false);
         }
         let { route, provider, account, connection, secret } = reservation;
-        const directoryForChat = (forConsultation=false) => isChat ? chatModelDirectory(this.catalog,this.store.require<User>('user',user.id),
+        const directoryForChat = (forConsultation=false) => chatModelDirectory(this.catalog,this.store.require<User>('user',user.id),
             !editorRoot && localTarget?.kind === 'local' && ['admin','operator'].includes(user.role),
-            forConsultation ? this.store.require<Project>('project',run.projectId).consultation ?? true : false) : undefined;
+            forConsultation ? this.store.require<Project>('project',run.projectId).consultation ?? true : false);
         let directory = directoryForChat();
         const catalogBudget = () => Math.min(4800, Math.floor((route.contextWindow ?? DEFAULT_CONTEXT_WINDOW)/4));
         const consultationRequested = isChat && user.role!=='viewer' && !run.spec?.terminal && requestsConsultation(run.goal,directory?.inference);
-        const needsModelList = () => consultationRequested || !!directory?.page(0,catalogBudget()).nextOffset;
+        const studioRequested = gameIntent(run.goal);
+        const inspectCapabilities = studioRequested || /\b(?:modelli|models|hardware|gpu|risorse|strumenti|tools|nodi|engines|provider|capacità|capabilities)\b/iu.test(run.goal);
+        const needsModelList = () => isChat && (inspectCapabilities || !!directory?.nodes.length || consultationRequested || !!directory?.page(0,catalogBudget()).nextOffset);
         const handoffFor = (routeId:string) => isChat || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
         let handoff = handoffFor(route.id);
         let executionTarget = run.mode === 'mission' || canInspect || workspaceActions || run.spec?.editorWorkspace?.windowRoot ? this.target(project) : localTarget;
@@ -472,12 +476,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     .filter(tool=>!webRecovery.suppressed(tool.name) && (!role || role.tools.includes(tool.name))) : [];
             const history = receiptDefinitions();
             if (isChat && !role && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))) {
-                if (needsModelList()) history.push(modelListTool);
+                if (needsModelList() || workspace.length) history.push(modelListTool);
                 if (consultationRequested) history.push(...consultationTools);
                 const canExport = !!this.catalog.media && workspace.some(tool=>tool.name==='write_file') &&
                     (target?.kind==='local' || target?.kind==='editor' && target.editorAssetExport===true);
                 history.push(...mediaTools(mediaModels(),run.spec?.mediaModelId,mediaAttachments,canExport && !run.spec?.mediaRequest));
                 if (canExport) history.push(exportAssetTool);
+            }
+            if (!role && (isChat || run.mode==='mission') && (studioRequested || inspectCapabilities)) {
+                history.push(...studioMcpTools);
+                if (!history.includes(modelListTool)) history.push(modelListTool);
+                if (mediaModels().length) history.push(assetTool);
+                if (workspace.some(tool=>tool.name==='write_file')) history.push(studioFileTool);
             }
             return role && !isChat
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
@@ -513,6 +523,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const role = effectiveTaskRole(this.store, run, task);
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
             const tools = effectiveTools();
+            if (tools.some(t=>t.name===manifestTool.name)) instructions.push(
+                'For an original game starter use studio_manifest first. Godot 4 by default, or web for standalone HTML. Use studio_file once per file only for a requested new project. Never overwrite an existing project. Verify the import, input, save and replay before claiming a playable result. /studio offers ZIPs directly. Publishing or purchases require explicit human approval.');
             const generator = tools.find(tool=>tool.name==='generate_asset');
             const imageReferencesOnly = canReferenceImages &&
                 (['codex','antigravity'].includes(provider.kind) || provider.kind === 'claude-cli' && !provider.claudeSubscription ||
@@ -595,7 +607,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('This route has text context only. Use supplied documents and task reports and identify any verification you cannot perform directly.');
             }
             const input: ContextInput = {
-                modelCatalog:directory && chatModelPrompt(directory,chosen,tools,catalogBudget()),
+                modelCatalog:chatModelPrompt(directory,chosen,tools,catalogBudget()),
                 reviewScope:reviewContext(this.store,run,task,retrieved,tools.some(tool=>tool.name===reviewEvidenceTool.name)),
                 provenance:runContextProvenance(this.store,run,retrieved,conversation.messages.filter(message=>message.runId!==run.id)),
                 previousFiles, handoff, resume:resume?.context,
@@ -1473,6 +1485,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
                 preparedActions = prepareActionBatch(reply.calls, registry, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
+                // Expand only schema-checked recipe entries and validate the
+                // entire write batch again before dispatching its first effect.
+                if (preparedActions.some(a=>a.call.name===studioFileTool.name)) {
+                    const calls=preparedActions.map(a=>a.call.name===studioFileTool.name
+                        ? {id:a.call.id,name:'write_file',arguments:JSON.stringify(studioWrite(a.arguments))}:a.call);
+                    preparedActions=prepareActionBatch(calls,registry,actionScope('coordinator'),attemptedToolCalls);
+                }
                 for (const action of preparedActions) if (action.call.name === 'generate_asset') {
                     const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
                     assert(this.catalog.media,403,'MEDIA_ACCESS','Generazione non disponibile.');
@@ -1485,7 +1504,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 // invalid batches atomic, and never retry privileged effects.
                 const unavailableCall = code==='ACTION_TOOL_UNAVAILABLE' && isChat && canInspect && tools.length>0 &&
                     !approved && !coordinatorLookup && !mutatingToolCompleted && !partialOutput.trim() && !output.trim() &&
-                    reply.calls.length===1 && !['run_command','write_file','apply_patch','create_directory','service_restart','generate_asset','export_asset','ask_model','ask_models','embed','delegate_task','cancel_task'].includes(reply.calls[0].name);
+                    reply.calls.length===1 && !['studio_file','run_command','write_file','apply_patch','create_directory','service_restart','generate_asset','export_asset','ask_model','ask_models','embed','delegate_task','cancel_task'].includes(reply.calls[0].name);
                 const repairTool = unavailableCall && !unavailableRetry && anotherRound(round);
                 const webFailure = code==='ACTION_ARGUMENTS_INVALID' ? webRecovery.reject(error instanceof ActionValidationError
                     ? error.toolName : reply.calls.find(call=>typeof call.arguments==='string' && !canonicalToolArguments(call.arguments))?.name) : undefined;
@@ -1692,8 +1711,18 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
-                if (call.name === modelListTool.name) {
-                    const listing = directoryForChat(consultationRequested)!.page(Number(args.offset ?? 0));
+                if (call.name === modelListTool.name || call.name===manifestTool.name || call.name===assetTool.name) {
+                    const fresh=directoryForChat(consultationRequested);
+                    const allowed=new Set(scopedTools().map(t=>t.name));
+                    const active=tools.filter(t=>allowed.has(t.name));
+                    assert(active.some(t=>t.name===call.name),403,'ACTION_TOOL_UNAVAILABLE','Strumento non disponibile.');
+                    const listing = call.name===assetTool.name ? assetIndex(this.catalog.media!.list(
+                        this.store.require<User>('user',user.id),conversation.id),Number(args.offset??0))
+                        : call.name===manifestTool.name ? readStudioManifest(args) : {
+                        ...fresh.page(Number(args.offset ?? 0)),inferenceNodes:fresh.nodes,
+                        tools:active.map(t=>t.name),mcp:studioMcpTools.filter(t=>allowed.has(t.name)).map(t=>t.name),
+                        ...(typeof args.tool==='string' && {schema:active.find(t=>t.name===args.tool)??null})
+                    };
                     const content = JSON.stringify(listing);
                     const proof = this.evidence(run,task,'tool',call.name,true,content,{action:preparedAction.provenance});
                     task.actions.push({id:id('act'),kind:'tool',title:call.name,status:'succeeded',evidenceId:proof.id,

@@ -68,7 +68,10 @@ import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
 import { Store } from './store.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
-import { deliveryZip,threadDeliveries } from './thread-deliveries.ts';
+import { chatModelDirectory } from './orchestration/chat-models.ts';
+import { recipes, blueprint } from './studio/recipes.ts';
+import { studioMcpTools } from './studio/gateway.ts';
+import { zipEntries,deliveryZip,threadDeliveries } from './thread-deliveries.ts';
 import { accountUsage } from './usage.ts';
 import { AppError,assert,hash,id,integer,now,object,safeError,str,textList } from './util.ts';
 import { VERSION } from './version.ts';
@@ -764,6 +767,24 @@ export class Application {
             return;
         }
 
+        if (segments[1] === 'studio' && method === 'GET') {
+            assert(user.id !== 'guest' && user.role !== 'viewer',403,'FORBIDDEN','Accesso riservato.');
+            res.setHeader('Cache-Control','private, no-store');
+            if (pathname === '/api/studio') {
+                const {inference,media,nodes}=chatModelDirectory(this.catalog,user,false);
+                json(res,200,{inference,media,nodes,recipes,mcp:studioMcpTools.map(t=>t.name)});
+                return;
+            }
+            assert(segments.length===4 && segments[3]==='download',404,'NOT_FOUND','Download non disponibile.');
+            const {files,manifest}=blueprint(key);
+            const zip=zipEntries(Object.entries(files).map(([name,value])=>({
+                archivePath:'yed1z-'+manifest.id+'/'+name, bytes:Buffer.from(value)
+            })));
+            res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="yed1z-'+manifest.id+'.zip"',
+                'Content-Length':zip.length,'X-Content-Type-Options':'nosniff'});
+            res.end(Buffer.concat(zip.chunks,zip.length));
+            return;
+        }
         if (pathname === '/api/chat-status' && method === 'GET') {
             json(res,200,chatStatus(this.catalog,this.dashboardUsage,user,id=>this.engineStatus(id)));
             return;

@@ -263,3 +263,7 @@ Le [consultazioni tra modelli](TOOL-CALLING.md) mantengono il modello principale
 - [Indice documentazione](README.md) e [manifest](../release/manifest.json): orientamento; lo stato live si verifica nuovamente sul candidato interessato.
 
 I riferimenti RC descrivono anche limiti e prove del proprio periodo. Se una modifica cambia un comportamento normativo, aggiornare questo documento e l’handoff pertinente; se cambia soltanto l’esito di un test, registrarlo nelle evidenze del candidato senza riscrivere gli intenti del prodotto.
+
+## Game Studio
+
+[Game Studio](GAME-STUDIO.md) condivide la chat di webapp ed estensione. Il catalogo distingue capacità autorizzate, strumenti offerti, campioni di carico e nodi di inferenza. Un manifesto non concede accesso al workspace. Le scritture seguono la politica del turno. I progetti iniziali richiedono revisione prima della distribuzione.
