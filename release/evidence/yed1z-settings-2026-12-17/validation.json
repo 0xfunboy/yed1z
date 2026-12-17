@@ -279,7 +279,79 @@
         "draftPreserved": true
       }
     ],
-    "probeSha256": "07411b0530cd4b975b9a1f96b331380d784c212c3a58e3b6d2f5eeed4549d018"
+    "probeSha256": "07411b0530cd4b975b9a1f96b331380d784c212c3a58e3b6d2f5eeed4549d018",
+    "thisPC": {
+      "mode": "vscode",
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "eb65ce84e0746c7bd075873757abc47f06fa2cf196270fe6883c7e4d90832607",
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "siblingFolders": 620,
+      "ok": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeImage": true,
+      "nativeBinarySelected": true,
+      "noAppExplorer": true,
+      "nativeShortcut": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "draftPreserved": true,
+      "settings": {
+        "ok": true,
+        "language": "it",
+        "hashes": {
+          "settings": "75313cad464809b1c59901be881a0a2aeaa1b6d19f81ba9b04e3176b530646b7",
+          "machine": "65764647a7cab6f75df78f4d39426a79b6c7eb3c96fde85746b163e639c00562",
+          "catalog": "6f029db5b77dd26510392533ac0d07c13fe1eef52d36256e857214d519c54657",
+          "tools": "187f71a4416d312d7f5854833a609ec26dc4e9b21c394fe8d33317b46bc6531d",
+          "workspace-tool": "e9552c3cfe189f95071b849df4ff514cd65d81769f8a5cdda0b8e56b04798b40"
+        },
+        "screens": {
+          "settings": {
+            "client": 298,
+            "scroll": 298
+          },
+          "machine": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog": {
+            "client": 288,
+            "scroll": 288
+          },
+          "tools": {
+            "client": 298,
+            "scroll": 298
+          },
+          "workspace-tool": {
+            "client": 298,
+            "scroll": 298
+          }
+        },
+        "noOverflow": true,
+        "mediaCount": 4,
+        "machineFilter": true,
+        "mediaTypeFilters": 6,
+        "settingsFocusRestored": true,
+        "textSearch": true,
+        "mediaSearch": true,
+        "mcpSearch": true,
+        "refreshPreserved": true,
+        "workspaceSearch": true,
+        "clipboardExample": true,
+        "clipboardCommand": true,
+        "studioDialog": true,
+        "emptySearch": true,
+        "returnedToChat": true,
+        "mediaRegistryRefresh": true,
+        "mediaChoiceCleared": true,
+        "textModelPreserved": true,
+        "draftPreserved": true
+      }
+    }
   },
   "version": "1.0.0-rc.6",
   "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
@@ -664,5 +736,187 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "bba72cbf71d6da2c1f2afd6e191602910b549621",
+    "observedAt": "2026-12-17T17:50:59+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50117719343"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 154531294170,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "windows-editor",
+      "id": 154531294512,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 154531294790,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T17:46:19+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "publicHealthDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "apiHealthDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "inferenceHealthDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-17T17:50:59+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T17:46:19+00:00",
+    "vsixSha256": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/bba72cbf71d6da2c1f2afd6e191602910b549621/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "viewer": {
+      "mode": "vscode",
+      "ok": true,
+      "settings": {
+        "ok": true,
+        "language": "it",
+        "hashes": {
+          "settings": "71359d4ba91d45c8d5aee277ddb649bca1e459832ac23fd0c3650abe685c9572",
+          "machine": "fc3f2ebef6bb747116a603943bc237f42f45c1326248c50ba6731c3f10cc5356",
+          "catalog": "f88153f8469c0a0c28e7aab49116de4e4e8848e973f714509c962b1b8d21710a",
+          "tools": "a7ac1ee67c520ca04bb06654dfd36d4cf33aedda0b44dea33805739e0714a896",
+          "workspace-tool": "b031ceb92bf227999888ae59695a09f4a35e0588e6e5083c7f96ef42b279ef8b"
+        },
+        "screens": {
+          "settings": {
+            "client": 298,
+            "scroll": 298
+          },
+          "machine": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog": {
+            "client": 288,
+            "scroll": 288
+          },
+          "tools": {
+            "client": 298,
+            "scroll": 298
+          },
+          "workspace-tool": {
+            "client": 298,
+            "scroll": 298
+          }
+        },
+        "noOverflow": true,
+        "mediaCount": 4,
+        "machineFilter": true,
+        "mediaTypeFilters": 6,
+        "settingsFocusRestored": true,
+        "textSearch": true,
+        "mediaSearch": true,
+        "mcpSearch": true,
+        "refreshPreserved": true,
+        "workspaceSearch": true,
+        "clipboardExample": true,
+        "clipboardCommand": true,
+        "studioDialog": true,
+        "emptySearch": true,
+        "returnedToChat": true,
+        "mediaRegistryRefresh": true,
+        "mediaChoiceCleared": true,
+        "textModelPreserved": true,
+        "draftPreserved": true
+      },
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "21b95f9c86553163301bad602106c795a8e0cecd1e3d84a2e96c2400690ec7d4",
+      "deepLink": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "siblingFolders": 620,
+      "nativeShortcut": true,
+      "nativeBinarySelected": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "nativeFolder": true,
+      "nativeImage": true,
+      "noAppExplorer": true,
+      "draftPreserved": true
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
