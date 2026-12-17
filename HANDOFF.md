@@ -6,6 +6,8 @@ Il candidato `b0a3210d97b2` dai sorgenti `d344f46f9ae1` ha superato 2035 test, 8
 
 Il collaudo comprende percorsi Windows, cartelle con molti progetti e il caso di un file appena creato mentre il sito carica ancora l’albero. In VS Code verifica l’apertura e la selezione nella finestra dell’editor. I risultati in ambiente isolato e quelli del servizio attivo sono registrati separatamente.
 
+Il runtime `b0a3210d97b2` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la selezione dei file in Explorer nativo. Il runner SSH è rimasto invariato.
+
 **17 dicembre 2026 · Collegamenti abbreviati ed Explorer nativo**
 
 Il candidato `f42380a33eaa` dai sorgenti `06b1adf98335` ha superato 2027 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-native-links-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

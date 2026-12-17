@@ -120,7 +120,27 @@
         "draftPreserved": true
       }
     ],
-    "probeSha256": "d6a0b8bc7114b3a298615d7ad24996e511c6e9d19706ea607dde876b7fa18763"
+    "probeSha256": "d6a0b8bc7114b3a298615d7ad24996e511c6e9d19706ea607dde876b7fa18763",
+    "thisPC": {
+      "mode": "vscode",
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "e4ac7e1504fc8334f57cf2e59694eb954074f8a90ad74982d0ae3dff5abbcdb9",
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "siblingFolders": 620,
+      "ok": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeImage": true,
+      "nativeBinarySelected": true,
+      "noAppExplorer": true,
+      "nativeShortcut": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "draftPreserved": true
+    }
   },
   "version": "1.0.0-rc.6",
   "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
@@ -559,5 +579,139 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "e7ad3092907e279e90ce1b6b105ba0f14b0879d5",
+    "observedAt": "2026-12-17T16:30:48+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50100741834"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 154471387497,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 154471388451,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 154471388580,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "windowsFileLink": {
+    "job": 154471388451,
+    "result": "2026-12-17T16:26:38.6288832Z ✔ native chat resolves a shortened scene path in a real project folder with spaces (28.7664ms)",
+    "scope": "Test con filesystem Windows, spazi nel percorso e maiuscole diverse. La finestra interattiva di VS Code è stata verificata su Linux."
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T16:26:25+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "publicHealthDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "apiHealthDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "inferenceHealthDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-17T16:30:48+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T16:26:25+00:00",
+    "vsixSha256": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/e7ad3092907e279e90ce1b6b105ba0f14b0879d5/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "viewer": {
+      "mode": "vscode",
+      "ok": true,
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "f1b66aa1051cabea50c4182e90b8e98494ea69dd448d8ed48148018e0d818f2f",
+      "deepLink": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "siblingFolders": 620,
+      "nativeShortcut": true,
+      "nativeBinarySelected": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "nativeFolder": true,
+      "nativeImage": true,
+      "noAppExplorer": true,
+      "draftPreserved": true
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
   }
 }
