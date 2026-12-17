@@ -129,6 +129,11 @@ async function exercise(t:test.TestContext,json:boolean) {
     assert.equal(done.status,'succeeded',done.error);
     assert.deepEqual(done.operations?.map(o=>[o.kind,o.state]),[['write','succeeded']]);
     assert.equal(await readFile(file,'utf8'),content);
+    const history=calls[2].messages.filter(message=>message.role==='assistant');
+    const proposal=JSON.stringify(history.at(-1));
+    assert.match(proposal,/studio_file/);
+    assert.ok(proposal.includes(target));
+    assert.ok(!proposal.includes('write_file') && !proposal.includes('config_version'));
     const next=await send('Continua');
     await app.orchestrator.idle(next.id);
     const resumed=app.store.require<Run>('run',next.id);

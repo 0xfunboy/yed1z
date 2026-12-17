@@ -2193,3 +2193,45 @@ test('automatic workspace grant never approves a cloud consultation and denial l
     assert.equal(n,2);
     assert.equal(run.tasks[0].actions?.[0]?.status,'failed');
 });
+
+test('independent output limits after confirmed changes never consume the next step recovery or repeat writes',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        const i=++n;
+        const write=(file:string)=>answer('',[{id:'effect-'+i,name:'write_file',arguments:JSON.stringify({path:file,content:file})}]);
+        assert.doesNotMatch(JSON.stringify(request.messages),/truncated\.txt/);
+        if(i===2 || i===6) return {...write('truncated.txt'),finishReason:'length'};
+        if(i===4) throw new AdapterError('truncated',200,undefined,'tool_output_limit');
+        if(i===1 || i===7) return write('first.txt');
+        if(i===3 || i===5 || i===8) return write('step-'+i+'.txt');
+        return answer('Tutti i file salvati.');
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Crea quattro file nel progetto.',permissions:{write:true}});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(n,9);
+    assert.equal(run.operations?.length,4);
+    assert.equal(run.budget.callsUsed,n);
+    assert.ok(run.operations?.every(item=>item.state==='succeeded'));
+    assert.ok(!(await readdir(f.workspace)).includes('truncated.txt'));
+    for(const file of ['first.txt','step-3.txt','step-5.txt','step-8.txt'])
+        assert.equal(await readFile(path.join(f.workspace,file),'utf8'),file);
+});
+
+test('repeating the same successful lookup cannot renew output recovery indefinitely',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async ()=>{
+        const i=++n;
+        if(i%2===0 || i>=8) return {...answer(''),finishReason:'length'};
+        return answer('',[{id:'read-'+i,name:'list_files',arguments:'{"directory":"."}'}]);
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,text:'Controlla il progetto di gioco e suggerisci le modifiche.'});
+    const run=await f.done(sent.data);
+    assert.equal(run.errorCode,'OUTPUT_LIMIT',run.error);
+    assert.equal(n,6);
+    assert.equal(run.operations?.length??0,0);
+});

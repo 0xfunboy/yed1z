@@ -16,8 +16,14 @@ Le guide sono incluse. I prototipi sono in italiano. Verifica il salvataggio pri
 1. Apri una finestra locale di VS Code. Se devi collegarti per la prima volta, esegui **YED1Z: Collega il gateway** dalla tavolozza e indica `https://yed1z.ai` per l'installazione di questo team. Usa il tuo accesso personale. In una finestra Remote SSH l'estensione opera sull'host remoto.
 2. Scegli **Questo PC** e la cartella di lavoro. Nel sito scegli invece un server autorizzato. Il browser da solo non dà accesso al disco del PC.
 3. Digita `/model` e scegli **Locale**. Sul PC non occorre installare i pesi né avviare un motore. I nodi Linux eseguono l'inferenza. I permessi della chat regolano file e comandi sulla macchina selezionata. Installa Godot sulla macchina dove aprirai il progetto se devi eseguirlo.
-4. In `/studio` controlla **File e comandi**. Cerca un modello per nome, nodo o capacità. **Aggiorna** rilegge il catalogo autorizzato. Per la coda usa `/status`. La presenza di un modello indica che è configurato. La disponibilità dipende dal carico e dalle autorizzazioni al momento della richiesta.
+4. In `/studio` controlla **File e comandi**. Cerca un modello per nome, nodo, CPU, GPU o capacità. Per esempio, cerca `RTX 3090` per trovare le installazioni associate alla scheda. **Aggiorna** rilegge il catalogo autorizzato. Per la coda usa `/status`. La presenza di un modello indica che è configurato. La disponibilità dipende dal carico e dalle autorizzazioni al momento della richiesta.
 5. Con la cartella `C:\Progetti` selezionata puoi chiedere «Crea Lume di Marea nella sottocartella Giochi/Marea». L'harness traduce i separatori dei percorsi strutturati per l'editor Windows. Conserva invariati script, argomenti e contenuto dei file. Un percorso assoluto deve iniziare con la cartella esatta della chat. Usa percorsi relativi per evitare ambiguità.
+
+### Ripresa dei progetti lunghi
+
+Se una proposta supera il limite di generazione, il coordinatore la scarta interamente. Può chiedere al modello di dividerla in passi più piccoli, entro i limiti del turno. Un’operazione distinta e riuscita rinnova i tentativi di recupero. Ripetere la stessa consultazione non li rinnova. Restano valide le ricevute delle operazioni precedenti e le verifiche di autorizzazione.
+
+Quando il modello chiede un file del progetto iniziale, la chat conserva il riferimento al modello di partenza e al file. Il coordinatore espande la richiesta per la scrittura e registra la ricevuta. Per esaminare il contenuto corrente il modello può leggere il file nella cartella autorizzata.
 
 ## Decisioni tecniche
 

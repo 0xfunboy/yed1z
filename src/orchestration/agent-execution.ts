@@ -1040,6 +1040,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const maximumRounds = effectiveTaskRole(this.store, run, task)?.maxToolRounds ??
             (isChat ? run.budget.maxModelCalls + 1 : DEFAULT_TOOL_ROUNDS);
         const observations = new Set<string>();
+        // Limit retries per stalled step. A later, distinct success is a new
+        // recovery boundary, even during a very long chat. The run ledger and
+        // the replay fence survive this reset, including across reads.
+        const confirmedSteps = new Set<string>();
+        const recordProgress = (action: PreparedAction) => {
+            if (!isChat || confirmedSteps.has(action.digest)) return;
+            confirmedSteps.add(action.digest);
+            structuredLimitRepaired = false;
+            lengthRepairs = 0;
+        };
         let staleRounds = 0;
         const anotherRound = (round:number) => round + 1 < maximumRounds && run.budget.callsUsed < run.budget.maxModelCalls;
         // A final answer can salvage verified observations, never a pending change,
@@ -1184,7 +1194,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             };
             const outputLimit = () => new AppError(409,'OUTPUT_LIMIT',
                 'Il modello ha raggiunto il limite di generazione. La risposta è incompleta. Nessuna azione della proposta troncata è stata eseguita.'+
-                (lengthRepairs ? ' Ho esaurito i tentativi con passaggi più piccoli. Puoi riprendere dalle ricevute salvate.' : ''));
+                (lengthRepairs >= 2 ? ' Ho esaurito i tentativi con passaggi più piccoli. Puoi riprendere dalle ricevute salvate.' : ''));
             try {
                 if (!initialCalls.length) {
                     const history = messages.slice(contextPrefixLength);
@@ -1496,6 +1506,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
                 preparedActions = prepareActionBatch(reply.calls, registry, preparationScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
+                // Keep the model's normalized calls in its own transcript.
+                // Expanded starter sources belong to the executor and approval
+                // record. Echoing them as model output wastes the next context.
+                reply.calls = preparedActions.map(action=>action.call);
                 // Expand only schema-checked recipe entries and validate the
                 // entire write batch again before dispatching its first effect.
                 if (preparedActions.some(a=>a.call.name===studioFileTool.name)) {
@@ -1578,7 +1592,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
             }
             repairEmptyWebCall = false;
-            reply.calls = preparedActions.map(action=>action.call);
             for (const call of reply.calls) attemptedToolCalls.add(call.id);
             messages.push({ role: 'assistant', content: reply.text, toolCalls: reply.calls.length ? reply.calls : undefined, providerMetadata: result.providerMetadata });
             if (!isChat || !reply.calls.length) output += reply.text;
@@ -1677,6 +1690,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const previousObservationCount = observations.size;
             const effectsBeforeBatch = run.operations?.length ?? 0;
             for (const proposal of preparedActions) {
+                const firstAction = task.actions.length;
                 let preparedAction = proposal;
                 let {call, arguments:args} = proposal;
                 let publicUpdate = notes.get(call.id);
@@ -1719,6 +1733,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             return text;
                         } : undefined,
                     },preparedAction,publicUpdate);
+                    if (task.actions[firstAction]?.status==='succeeded') recordProgress(preparedAction);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1740,6 +1755,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         invocation:workspaceInvocation(call.name,args),publicUpdate,progressOffset:task.reasoningSummary?.text.length ?? 0});
                     this.store.put('run',run);
                     this.emit(run,'tool.completed',call.name,{evidenceId:proof.id,status:'succeeded'},task.id);
+                    recordProgress(preparedAction);
                     messages.push({role:'tool',toolCallId:call.id,content:JSON.stringify({...listing,evidenceId:proof.id})});
                     continue;
                 }
@@ -1756,6 +1772,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             403,'MEDIA_ACCESS','Autorizzazione alla generazione revocata.');
                     });
                     mutatingToolCompleted = true;
+                    if (generation.ok && !generation.notRepeated) recordProgress(preparedAction);
                     if (!generation.ok || typeof generation.job_id!=='string' || !args.savePath) {
                         if (generation.ok && !run.spec?.mediaRequest && registry.some(tool=>tool.name===exportAssetTool.name))
                             generation.workspace={saved:false,instruction:'The result is in chat. For project assets use export_asset with this job_id and the workspace-relative destination including the repository folder. Keep intermediate inputs and preview-only results in chat.'};
@@ -1785,6 +1802,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di ricerca web revocato.');
                     }, publicUpdate);
                     chatSources=undefined;
+                    if (task.actions[firstAction]?.status==='succeeded') recordProgress(preparedAction);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1795,6 +1813,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         assert(scopedTools().some(tool=>tool.name===call.name),403,'TEAM_TOOL_REVOKED','Permesso di consultazione web revocato.');
                     },{current:offeredWebSnapshot,unavailable:localReader ? unavailablePages : undefined}, publicUpdate);
                     chatSources=undefined;
+                    if (task.actions[firstAction]?.status==='succeeded') recordProgress(preparedAction);
                     messages.push({role:'tool',toolCallId:call.id,content});
                     continue;
                 }
@@ -1976,6 +1995,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(call.name==='export_asset' && {mediaJobId:args.jobId,outputIndex:args.outputIndex ?? 0}), ...(readScope && {readScope}), ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...((lookup || host) && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
                     outputSha256, originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });
                 action.evidenceId = evidence.id;
+                if (resultTool.ok && !completed) recordProgress(preparedAction);
                 if (host && !operation && !resultTool.denied) attemptedHostRead=true;
                 if (isChat && run.spec?.serverId && resultTool.ok && !completed &&
                     (inspectingFiles || call.name==='run_command' || infrastructureReads.some(name=>name===call.name))) serverObserved=true;
