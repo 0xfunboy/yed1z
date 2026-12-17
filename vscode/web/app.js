@@ -1215,6 +1215,8 @@
     Lingua: "Language",
     Generali: "General",
     "Team del progetto": "Project team",
+    "Modelli e strumenti": "Models and tools",
+    "Strumenti e MCP": "Tools and MCP",
     "Account e modelli": "Accounts and models",
     Infrastruttura: "Infrastructure",
     "Integrazione con VS Code": "VS Code integration",
@@ -2274,6 +2276,13 @@
     "Catalogo aggiornato per questo account.": "Catalog refreshed for this account.",
     "Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.": "You are viewing the public cluster models. Sign in to see your cloud and CLI connections.",
     "Scegli il modello e l\u2019account per una chat o assegna il modello a un agente del progetto.": "Choose a model and an account for chat, or assign a model to a project agent.",
+    "Accedi con Google": "Sign in with Google",
+    "Configura workspace": "Configure workspace",
+    "In attesa": "Waiting",
+    "Nuova cartella": "New folder",
+    "Scegli una sottocartella": "Choose a subfolder",
+    Aggiorna: "Refresh",
+    Dettagli: "Details",
     "Gestisci account": "Manage accounts",
     "Cerca nome, ID, account o capacit\xE0": "Search name, ID, account or capability",
     "Cerca nel catalogo modelli": "Search the model catalog",
@@ -5731,14 +5740,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const summary = document2.createElement("summary");
     summary.textContent = english && value.checks.chat.state === "failed" && value.stage === "catalog" ? "Catalogue available \xB7 last reply failed" : t(readinessLabel(value));
     details.append(summary);
-    const labels2 = { reachability: "Servizio", identity: "Accesso", catalog: "Catalogo", chat: "Risposta", tools: "Strumenti", cancellation: "Arresto del lavoro remoto", metrics: "Metriche", readOnly: "Sola lettura" };
+    const labels3 = { reachability: "Servizio", identity: "Accesso", catalog: "Catalogo", chat: "Risposta", tools: "Strumenti", cancellation: "Arresto del lavoro remoto", metrics: "Metriche", readOnly: "Sola lettura" };
     const status = { verified: "Verificato", declared: "Dichiarato", unknown: "Da verificare", unavailable: "Non disponibile", failed: "Non riuscito" };
     for (const [key, check] of Object.entries(value.checks)) {
       const row = document2.createElement("div");
       row.className = "readiness-check";
       row.dataset.state = check.state;
       const title = document2.createElement("strong");
-      title.textContent = t(labels2[key]);
+      title.textContent = t(labels3[key]);
       const state = document2.createElement("span");
       state.textContent = t(status[check.state]);
       const detail = document2.createElement("small");
@@ -7300,7 +7309,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var groups = {
     start: c("Iniziare", "Getting started"),
     workspace: c("Cartella e Git", "Folder and Git"),
-    models: c("Account e connessioni", "Accounts and connections"),
+    models: c("Modelli e strumenti", "Models and tools"),
     mission: c("Agenti e consegne", "Agents and deliveries"),
     admin: c("Conoscenza e operativit\xE0", "Knowledge and operations")
   };
@@ -7316,6 +7325,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Dalla Home scegli il server e apri o crea una conversazione. La testata della chat mostra nell\u2019ordine il server, il percorso e il titolo.", "Choose a server on Home, then open or start a conversation. The chat header shows the server, working path and title in that order."),
       steps: [
         c("Sul Web la barra a sinistra apre Conversazioni, Esplora file, Controllo sorgente e Terminale. La freccia Indietro risale dalla chat alle conversazioni del server. Home torna ai server.", "On the Web the activity bar opens Conversations, Explorer, Source Control and Terminal. Back takes you to the server\u2019s conversations. Home returns to the server list."),
+        c("L\u2019ingranaggio apre Impostazioni app anche dalla Home. Per gestire le connessioni e consultare il catalogo scegli Modelli e strumenti. Apri Infrastruttura per trovare Gestisci server e Dashboard cluster.", "Use the gear to open App settings, including from Home. Choose Models and tools to manage connections and browse the catalog. Open Infrastructure to find Manage servers and Cluster dashboard."),
         c("Nella chat apri i tre puntini e verifica server e percorso. In Strumenti della cartella trovi Cartella e Git, Agenti, Conoscenza, Percorso di lavoro e Consegne e rilasci secondo i tuoi permessi. Indietro riapre le impostazioni sulla voce scelta. Chiudi o Esc torna alla chat. Missioni e consegne seguono la chat. La squadra e la conoscenza approvata restano condivise.", "Open the three dots in a conversation and check the server and path. Folder tools lists Folder and Git, Agents, Knowledge, Work journey, and Deliveries and releases according to your permissions. Back returns to the selected item in conversation settings. Choose Close or press Esc to return to the chat. Missions and deliveries follow this conversation. The team and approved knowledge remain shared."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce. Home ripristina la larghezza del pannello. Per ripristinarli entrambi, apri Impostazioni app, Generali, Aspetto.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys. Home restores the panel width. To reset both panels, open App settings, General, Appearance."),
         c("Nell\u2019estensione i file si aprono nell\u2019editor ed Esplora file usa Explorer di VS Code. Sul sito i file si aprono in anteprima accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "In the extension, files open in the editor and Explorer uses the VS Code sidebar. On the web, files open in a preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
@@ -7399,17 +7409,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       image: "models",
       destination: "models",
       action: c("Apri il catalogo", "Open the catalog"),
-      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby quarantena quarantine",
-      summary: c("Il catalogo riunisce le rotte visibili alla tua identit\xE0. Una rotta abbina modello, provider e account.", "The catalog brings together the routes your identity can access. A route pairs a model with a provider and account."),
+      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby quarantena quarantine immagini grafica multimedia image video 3d generatori sprite flux MCP Game Studio studio_manifest",
+      summary: c("Apri Impostazioni app \u2192 Modelli e strumenti \u2192 Catalogo modelli. Puoi cercare un modello per la conversazione o un generatore locale per immagini, video e oggetti 3D.", "Open App settings \u2192 Models and tools \u2192 Model catalog. Find a conversation model or a local generator for images, video or 3D objects."),
       steps: [
-        c("Apri Modelli e cerca il nome o l\u2019ID. Per esempio, cerca \u201Chydrogen\u201D per trovare gli account che lo espongono oppure \u201CGLM\u201D per il motore CUDA.", "Open Models and search for the name or ID. Try \u201Chydrogen\u201D to find the accounts that expose it, or \u201CGLM\u201D for the CUDA engine."),
-        c("Apri la sezione del provider. Hydrogen compare se Antigravity lo restituisce per il tuo account. Il contatore di ogni riga riguarda gli account di quella fonte. Un motore locale in standby pu\xF2 richiedere un caricamento.", "Open the provider section. Hydrogen appears when Antigravity reports it for your account. Each row counts the accounts for that source. A local engine on standby may need to load."),
-        c("Per un modello locale cerca il nome del server che vedi in Home. I modelli CPU e GPU della stessa macchina sono raggruppati insieme. Dual Strix riunisce i modelli che richiedono entrambi i nodi. La cartella del progetto pu\xF2 trovarsi su un altro server.", "For a local model, look for the server name shown in Home. CPU and GPU models on the same machine are grouped together. Dual Strix lists models that need both nodes. The project folder can be on another server."),
+        c("Filtra per tipo e per macchina o provider. Cerca il nome o l\u2019ID del modello. Usa Azzera filtri per tornare all\u2019elenco completo. Aggiorna ricarica il catalogo e lo stato delle code dal coordinatore.", "Filter by type and by machine or provider. Search for a model name or ID. Choose Clear filters to return to the full list. Refresh reloads the catalog and queue status from the coordinator."),
+        c("La macchina indicata nel catalogo esegue il modello. Dual Strix usa due nodi insieme. Puoi lavorare in una cartella Windows da VS Code e usare un modello su Linux. In chat digita /studio per controllare la destinazione dei file e /status per le code.", "The machine in the catalog runs the model. Dual Strix uses two nodes together. You can work in a Windows folder in VS Code while running a model on Linux. In chat, enter /studio to check the file destination and /status to view queues."),
+        c("Per generare un\u2019immagine, scegli un generatore compatibile e descrivi il risultato nel prossimo messaggio. La scelta vale per quel messaggio. Il modello della conversazione resta attivo. Apri Passaggi per vedere l\u2019anteprima e verificare il salvataggio nel progetto.", "To generate an image, choose a compatible generator and describe the result in your next message. The selection applies to that message only. Your conversation model stays active. Expand Steps to preview the result and check whether it was saved to your project."),
+        c("Se hai accesso alla chat, apri Modelli e strumenti \u2192 Strumenti e MCP. Filtra per tipo o cerca il comando. Seleziona Copia esempio o Copia comando, incolla il testo in chat e adattalo prima di inviarlo.", "If you have chat access, open Models and tools \u2192 Tools and MCP. Filter by type or search for a command. Choose Copy example or Copy command, paste the text into chat and edit it before sending."),
+        c("Lo strumento MCP studio_manifest consulta i progetti iniziali in sola lettura. Per creare file serve una chat con permessi di scrittura. Chiedi \xABQuali strumenti hai in questa chat?\xBB per verificare cosa puoi fare con il modello e la cartella attuali.", "The read-only MCP tool studio_manifest lists starter projects. Creating files requires a chat with write access. Ask \u201CWhat tools are available in this chat?\u201D to check what you can do with the current model and folder."),
         c("Se nel selettore compare \xABIn quarantena\xBB, il cambio di modello ha un esito incerto. Un operatore pu\xF2 aprire \xABOperazioni sui modelli\xBB dal gruppo bloccato. Prima di riconciliare deve verificare sia lo stato del motore sia il termine del processo precedente.", "If the picker says \u201CQuarantined\u201D, the outcome of a model switch is uncertain. An operator can open \u201CModel operations\u201D from the affected group. Before reconciling, verify the engine state and confirm that the previous process has stopped."),
         c("Apri Dettagli per distinguere le prove di accesso dalle capacit\xE0 dichiarate. In Impostazioni e stime di routing puoi modificare nome, finestra di contesto e capacit\xE0, se autorizzato. Attiva le stime solo se conosci costo e velocit\xE0, poi seleziona Salva impostazioni.", "Open Details to distinguish access checks from declared capabilities. With permission, use Routing settings and estimates to edit the name, context window and capabilities. Enable estimates only if you know the cost and speed, then choose Save settings."),
-        c("Scegli la rotta in base al lavoro. Puoi usare modelli locali o cloud secondo le capacit\xE0 e i permessi della rotta. Per aggiornare l\u2019elenco apri l\u2019account in Account e connessioni e verifica il catalogo.", "Choose the route for the job. You can use local or cloud models according to the route\u2019s capabilities and permissions. To refresh the list, open the account in Accounts and connections and check its catalog.")
+        c("Per un modello cloud apri il gruppo del provider e verifica quali account puoi usare. Per aggiornare i modelli di un account che puoi gestire, apri Account e connessioni e segui il percorso Scegli modello \u2192 Opzioni account \u2192 Aggiorna catalogo.", "For a cloud model, expand its provider to check which accounts you can use. To refresh the models for an account you manage, open Accounts and connections and choose Select model \u2192 Account options \u2192 Refresh catalog.")
       ],
-      caption: c("Leggi insieme fonte, account e ruolo disponibile nella scheda di ciascun risultato.", "Read the source, account and available role together on each result."),
+      caption: c("Apri il gruppo del provider per controllare i modelli disponibili.", "Expand the provider group to check available models."),
       check: c("Se vedi il modello nel monitor hardware ma manca nel catalogo, confronta gateway, utente e deleghe. Un\u2019anteprima con uno stato separato pu\xF2 esporre solo modelli di collaudo.", "If the hardware monitor shows a model that you cannot find, compare gateway, identity and account grants. A preview with a separate database may expose only test models.")
     },
     {
@@ -7422,9 +7434,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "ollama lm studio rete locale endpoint URL secret key token chiave API models discovery adapter",
       summary: c("Il coordinator contatta il servizio con la credenziale dell\u2019account scelto e registra i modelli restituiti.", "The coordinator contacts the service with the chosen account credential and records the returned models."),
       steps: [
-        c("In Account e connessioni scegli di collegare un account. Se il provider esiste gi\xE0, apri la sua scheda e aggiungi un account a quel provider. Assegna un nome riconoscibile, per esempio \u201CLavoro\u201D.", "In Accounts and connections choose to connect an account. If its provider already exists, open the provider card and add another account there. Give it a recognizable name such as \u201CWork\u201D."),
+        c("In Modelli e strumenti \u2192 Account e connessioni scegli Collega un account. Per un servizio gi\xE0 configurato puoi scegliere Aggiungi account sulla sua scheda. Le opzioni disponibili dipendono dal tuo ruolo e dai servizi abilitati sul gateway.", "Under Models and tools \u2192 Accounts and connections, select Connect an account. For an existing service you can choose Add account on its card. The available options depend on your role and the services enabled on your gateway."),
         c("Seleziona Ollama, LM Studio o Altro server locale. Inserisci l\u2019URL raggiungibile dal coordinator e, se richiesta, la chiave API. In VS Code usa la finestra protetta per la credenziale.", "Select Ollama, LM Studio or Other local server. Enter a URL reachable from the coordinator and the API key if required. In VS Code use the protected credential prompt."),
-        c("Premi \u201CCollega e trova modelli\u201D. Controlla il risultato della discovery. Per servizi senza catalogo puoi indicare gli ID nelle opzioni avanzate. Apri il modello e prova risposta e strumenti quando vuoi verificarli.", "Choose \u201CConnect and find models\u201D. Check the discovery result. For services without a catalog, specify model IDs under advanced options. Open a model and run the response and tools checks when you want to verify them.")
+        c("Premi Collega e trova modelli. Controlla l\u2019elenco restituito. Per servizi senza catalogo puoi indicare gli ID nelle opzioni avanzate. Apri un modello per verificare la risposta e gli strumenti.", "Choose Connect and discover models. Check the returned list. For services without a catalog, specify model IDs under advanced options. Open a model to check its responses and tools.")
       ],
       caption: c("Nel wizard scegli il tipo di servizio. Il modulo sottostante cambia per URL, chiave API o login ufficiale.", "The service selected in the wizard determines whether the rest of the form asks for an endpoint, API key or official sign-in."),
       check: c("Una prova di generazione pu\xF2 consumare quota o caricare un modello. Se l\u2019accesso fallisce, ripara la connessione esistente per conservare le rotte gi\xE0 usate dai progetti.", "A generation check may consume quota or load a model. If access fails, repair the existing connection to preserve routes already used by projects.")
@@ -7458,7 +7470,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
       summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
       steps: [
-        c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali usano i nomi della Home. Dual Strix indica entrambi i server.", "In the chat picker, filter by All, Cloud or Local. Local groups use the names shown on Home. Dual Strix lists both servers."),
+        c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali indicano dove gira il modello. Dual Strix riunisce i modelli che richiedono entrambi i nodi.", "In the chat picker, filter by All, Cloud or Local. Local groups show where a model runs. Dual Strix groups models that need both nodes."),
         c("Su Windows collega il gateway in VS Code, scegli Questo PC e la cartella, poi digita /model e seleziona Locale. Puoi usare i modelli su Linux senza installarli sul PC. In /studio controlla la destinazione dei file e cerca i modelli per nome, nodo o capacit\xE0. Dal sito scegli un server accessibile.", "On Windows, connect the gateway in VS Code, select This PC and a folder, then type /model and select Local. You can use models running on Linux without installing them on the PC. In /studio check the file destination and search models by name, node or capability. On the web select an accessible server."),
         c("Digita /studio per consultare i nodi, i modelli autorizzati e i progetti iniziali. Estrai lo ZIP e apri project.godot in Godot 4 oppure index.html nel browser. In una chat con scrittura puoi anche chiedere di creare i file in una nuova cartella. Verifica le licenze prima della distribuzione.", "Type /studio to inspect nodes, authorized models and starter projects. Unzip and open project.godot in Godot 4 or index.html in your browser. In a write-enabled chat you can also ask to create files in a new folder. Review licenses before distribution."),
         c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
@@ -7505,12 +7517,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "ruolo role admin member viewer monitor telemetry chiave login tema inglese lingua",
       summary: c("L\u2019indirizzo e la chiave personale identificano l\u2019installazione e l\u2019utente. La dashboard hardware pu\xF2 essere consultabile anche come ospite.", "The address and personal key identify the installation and user. The hardware dashboard can also be accessible to guests."),
       steps: [
-        c("Dal monitor apri Control Room. Verifica l\u2019indirizzo del gateway nella barra del browser o nelle impostazioni dell\u2019estensione. Usa la tua chiave personale per accedere.", "Open Control Room from the monitor. Verify the gateway address in the browser or extension settings. Sign in using your personal key."),
+        c("Dal monitor apri Control Room. Controlla l\u2019indirizzo del gateway nella barra del browser. Nell\u2019estensione apri Impostazioni app \u2192 VS Code \u2192 Connessione al gateway di VS Code. Per accedere usa la tua chiave personale.", "Open Control Room from the monitor. Check the gateway address in the browser address bar. In the extension, open App settings \u2192 VS Code \u2192 VS Code gateway connection. Sign in with your personal key."),
         c("Seleziona il server dalla Home e apri una conversazione. Le azioni disponibili dipendono dal tuo ruolo e dai permessi su quel server.", "Choose a server on Home and open a conversation. Your role and permissions on that server determine which actions are available."),
         c("Apri Le mie chat o Chat del team nella cronologia della macchina. Se ci sono chat archiviate per quella macchina, accanto ai due filtri trovi Archiviate.", "Choose My chats or Team chats in the machine\u2019s history. If that machine has archived chats, Archived appears next to these two filters."),
-        c("Usa i controlli di lingua e aspetto per impostare IT/EN, tema e movimento. Su una finestra stretta apri il menu per accedere alle sezioni.", "Use language and appearance controls for IT/EN, theme and motion. Open the navigation menu in a narrow window.")
+        c("Apri Impostazioni app \u2192 Generali per scegliere la lingua e personalizzare tema e movimento in Aspetto. In Aiuto trovi il Manuale interattivo con la ricerca per attivit\xE0.", "Open App settings \u2192 General to choose your language and adjust the theme and motion in Appearance. Under Help, use the Interactive guide to search by task.")
       ],
-      check: c("Se manca una chat, verifica la macchina, il filtro e il tuo account. YED1Z conserva le chat di origine incerta senza mostrarle negli elenchi.", "If a chat is missing, check the machine, filter and account. YED1Z keeps chats whose origin is unclear and leaves them out of the lists.")
+      check: c("Se manca una chat, verifica la macchina, il filtro e il tuo account. YED1Z conserva le chat di origine incerta senza mostrarle negli elenchi.", "If a chat is missing, check the machine, filter and account. YED1Z keeps chats whose origin is unknown and leaves them out of the lists.")
     },
     {
       id: "team",
@@ -7663,7 +7675,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
-        c("Seleziona un percorso nella chat per aprire il file in Esplora file sul sito o nell\u2019editor di VS Code. Per esempio, src/main.ts:12:3 porta alla riga 12, colonna 3. Se il server \xE8 esterno al workspace di VS Code, vedi una copia in sola lettura.", "Select a path in chat to open the file in Explorer on the web or in the VS Code editor. For example, src/main.ts:12:3 opens line 12, column 3. Files on a server outside the VS Code workspace open read-only."),
+        c("Seleziona un percorso nella chat per aprire il file in Esplora file sul sito o nell\u2019editor di VS Code. Il link src/main.ts:12:3 porta alla riga 12, colonna 3. Se il server \xE8 esterno al workspace di VS Code, vedi una copia in sola lettura.", "Select a path in chat to open the file in Explorer on the web or in the VS Code editor. The link src/main.ts:12:3 opens line 12, column 3. Files on a server outside the VS Code workspace open read-only."),
         c("Se compare solo il nome, YED1Z usa la cartella indicata nella risposta. Un unico risultato si apre subito. Con pi\xF9 risultati puoi scegliere il percorso accanto al link. Nel workspace di VS Code gli eseguibili vengono selezionati in Explorer senza avviarli. Sul sito puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply. A single match opens directly. For multiple matches, choose a path next to the link. In a VS Code workspace, Explorer selects executables without running them. On the web you can copy the path even when the build folder is protected."),
         c("Incolla un\u2019immagine nel messaggio con Ctrl+V o su Mac con \u2318V. La trovi tra gli allegati anche quando modifichi una richiesta. Attendi il caricamento prima di inviare.", "Paste an image into your message with Ctrl+V or \u2318V on Mac. It appears in the attachments, including when you edit a request. Wait for the upload to finish before sending."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
@@ -7889,7 +7901,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       destination: "infrastructure",
       action: c("Apri il cluster", "Open the cluster"),
       keywords: "dashboard telemetry rpm mesh Strix GPU CUDA node bridge memory slot load idle queue switch stop",
-      summary: c("Il monitor mostra misure dei nodi. Il router prenota i gruppi fisici che servono alla singola richiesta. Evita di sommare le richieste del coordinatore a quelle del motore perch\xE9 possono sovrapporsi.", "The monitor shows node observations. The router reserves the physical groups needed by each request. Coordinator and engine counts can overlap, so avoid adding them together."),
+      summary: c("Apri Impostazioni app \u2192 Infrastruttura \u2192 Dashboard cluster per controllare i nodi di inferenza. Il coordinatore prenota le risorse che servono alla singola richiesta. I conteggi del motore e del coordinatore possono includere le stesse richieste.", "Open App settings \u2192 Infrastructure \u2192 Cluster dashboard to inspect inference nodes. The coordinator reserves resources for each request. Engine and coordinator counts may include the same requests."),
       steps: [c("Nella Dashboard cluster scegli \xABDettagli nodo\xBB. Controlla orario, sensori, memoria e traffico di rete. Cerca il valore osservato pi\xF9 recente se la sonda \xE8 indisponibile.", "In the cluster dashboard, open \u201CNode details\u201D. Check sample time, sensors, memory and network traffic. Look for the latest observed value if a probe is unavailable."), c("Apri disponibilit\xE0 e coda per distinguere occupazione del motore, dell\u2019account e delle risorse. Il lavoro Dual Strix pu\xF2 richiedere entrambi i nodi; la GPU CUDA ha un gruppo separato.", "Inspect availability and queue to distinguish engine, account and resource occupancy. Dual Strix work can require both nodes; CUDA has a separate group."), c("Per una commutazione, verifica il motore richiesto e le richieste in corso. Usa i controlli del gateway con il ruolo autorizzato e segui l\u2019esito registrato.", "For a switch, verify the requested engine and current requests. Use the gateway controls under an authorized role and follow the recorded outcome.")],
       check: c("Un modello configurato pu\xF2 trovarsi in standby. I campioni datati hanno un orario e le metriche sconosciute rimangono distinte dalle misure a zero.", "A configured model can be on standby. Older samples have timestamps, and unknown metrics are distinct from measured zeroes.")
     },
@@ -15826,11 +15838,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const heading = ui.el("summary", "", en ? "Changed files" : "File interessati");
     if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
     panel.append(heading);
-    const labels2 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
+    const labels3 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
     function file(change) {
       const { operation, evidenceId } = change;
       const line = ui.el("span", "turn-file-line");
-      line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels2[change.kind]));
+      line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels3[change.kind]));
       const ref = access.links && operation && change.kind !== "deleted" && fileReference(change.path, access.links.root, "record");
       if (ref && access.links) {
         const open = fileLink(ui.document, access.links, ref);
@@ -16941,193 +16953,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
-  // web/chat/studio.ts
-  function showStudio(dialog, body, api, english, current, destination) {
-    const t = (it2, en) => english ? en : it2;
-    const live = () => dialog.open && current();
-    const add = (parent, tag, value = "", cls = "") => {
-      const child = body.ownerDocument.createElement(tag);
-      child.className = cls;
-      child.textContent = value;
-      parent.append(child);
-      return child;
-    };
-    const workspace = add(body, "div", "", "studio-workspace");
-    const folder = destination?.kind === "missing" ? void 0 : destination?.path;
-    const host = destination?.kind === "editor" && folder && /^[a-z]:[\\/]/i.test(folder) ? "VS Code \xB7 Windows" : destination?.kind === "editor" ? "VS Code" : destination?.kind === "ssh" ? "SSH" : "";
-    add(workspace, "strong", [t("File e comandi", "Files and commands"), host, destination?.machine].filter(Boolean).join(" \xB7 "));
-    if (folder) add(workspace, "code", folder);
-    else add(workspace, "small", destination?.notice || destination?.text || t("Nessuna cartella collegata", "No folder connected"));
-    add(workspace, "p", t(
-      "Puoi usare i modelli locali sui nodi Linux anche da Windows. File e comandi seguono la cartella della chat.",
-      "You can use local models on Linux nodes from Windows. Files and commands use the chat folder."
-    ), "studio-note studio-inference-note");
-    let query = "";
-    const openGroups = /* @__PURE__ */ new Map();
-    const top = add(body, "div", "", "studio-top");
-    add(top, "strong", t("Progetti iniziali", "Starter projects"));
-    const refresh = add(top, "button", t("Aggiorna", "Refresh"), "button subtle");
-    refresh.dataset.studioRefresh = "";
-    const notice = add(body, "p", "", "studio-note");
-    notice.setAttribute("role", "status");
-    const content2 = add(body, "div", "", "studio-content");
-    const labels2 = english ? {} : {
-      busy: "occupato",
-      available: "disponibile",
-      stale: "dati scaduti",
-      unknown: "da verificare",
-      unavailable: "non disponibile",
-      cooldown: "in pausa",
-      local: "locale"
-    };
-    const render = (data) => {
-      content2.replaceChildren();
-      const recipes = add(content2, "div", "", "studio-recipes");
-      for (const r of data.recipes) {
-        const button = add(recipes, "button");
-        add(button, "strong", r.title);
-        add(button, "small", [r.engine, r.genre, r.entry].join(" \xB7 "));
-        add(button, "span", t("Scarica ZIP", "Download ZIP"));
-        button.disabled = !api.downloadFile;
-        button.onclick = async () => {
-          if (!live() || !api.downloadFile) return;
-          button.disabled = true;
-          try {
-            await api.downloadFile("/api/studio/" + r.id + "/download", "yed1z-" + r.id + ".zip");
-          } catch {
-            if (live()) notice.textContent = t("Download non riuscito. Riprova.", "Download failed. Try again.");
-          } finally {
-            button.disabled = false;
-          }
-        };
-      }
-      add(content2, "p", t(
-        "Estrai lo ZIP e apri il file indicato. Puoi anche chiedere in chat di creare il progetto in una cartella nuova.",
-        "Unzip and open the file shown. Or ask in chat to create the project in a new folder."
-      ), "studio-note");
-      add(content2, "strong", t("Nodi di inferenza", "Inference nodes"));
-      const nodes = add(content2, "div", "", "studio-nodes");
-      if (!data.nodes.length) add(nodes, "small", t("Nessun nodo locale associato.", "No local node assigned."));
-      for (const n of data.nodes) {
-        const card = add(nodes, "div");
-        add(card, "strong", n.name);
-        add(card, "small", [n.backend, labels2[n.status] ?? n.status].join(" \xB7 "));
-        if (n.profileCpu) add(card, "small", t("Profilo ", "Profile ") + [n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" \xB7 "));
-        else if (n.gpu) add(card, "small", n.gpu);
-        const memory = (label2, total, free) => {
-          if (total) add(card, "small", label2 + " " + total + " GiB" + (free === void 0 ? "" : " \xB7 " + free + " " + t("liberi", "free")));
-        };
-        memory("RAM", n.ramGiB, n.freeRamGiB);
-        memory("VRAM", n.vramGiB, n.freeVramGiB);
-      }
-      const filter = add(content2, "input");
-      filter.type = "search";
-      filter.id = "studio-filter";
-      filter.placeholder = t("Cerca per modello, nodo o capacit\xE0\u2026", "Search by model, node or capability\u2026");
-      filter.setAttribute("aria-label", filter.placeholder);
-      filter.value = query;
-      const models = add(content2, "div", "", "studio-models");
-      const groups2 = /* @__PURE__ */ new Map();
-      function group(title, count2, open) {
-        const details = add(models, "details");
-        groups2.set(details, title);
-        if (!openGroups.has(title)) openGroups.set(title, open);
-        details.open = openGroups.get(title);
-        details.ontoggle = () => {
-          if (!query.trim() && details.isConnected) openGroups.set(title, details.open);
-        };
-        add(details, "summary", title + " \xB7 " + count2);
-        return details;
-      }
-      const hardware = new Map(data.nodes.map((n) => [n.name, [n.backend, n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" ")]));
-      const searchIndex = /* @__PURE__ */ new Map();
-      for (const origin of ["local", "cloud", "endpoint"]) {
-        const entries = data.inference.filter((r) => (r.origin ?? (r.source === "local" ? "local" : "cloud")) === origin);
-        if (!entries.length) continue;
-        const section = group(origin === "local" ? t("Modelli locali", "Local models") : origin === "cloud" ? "Cloud" : "Endpoint", entries.length, origin === "local");
-        for (const row of entries) {
-          const item = add(section, "div", "", "studio-model");
-          searchIndex.set(item, (row.nodes ?? []).map((name) => hardware.get(name)).join(" "));
-          add(item, "strong", row.name);
-          add(item, "small", [
-            row.nodes?.join(" + ") || labels2[row.source] || row.source,
-            row.device,
-            row.capabilities.join(", "),
-            labels2[row.status] ?? row.status,
-            row.resident ? t("in memoria", "loaded") : "",
-            row.queued ? row.queued + t(" in coda", " queued") : ""
-          ].filter(Boolean).join(" \xB7 "));
-        }
-      }
-      if (data.media.length) {
-        const section = group(t("Multimediali locali", "Local media"), data.media.length, true);
-        for (const row of data.media) {
-          const item = add(section, "div", "", "studio-model");
-          item.dataset.modelId = row.modelId;
-          if (row.node) searchIndex.set(item, hardware.get(row.node) ?? "");
-          add(item, "strong", row.name || row.modelId);
-          add(item, "small", [
-            row.node,
-            row.types.join(", "),
-            row.busy ? t("occupato", "busy") : "",
-            row.queued ? row.queued + t(" in coda", " queued") : ""
-          ].filter(Boolean).join(" \xB7 "));
-        }
-      }
-      const matches = add(content2, "p", "", "studio-note");
-      matches.setAttribute("role", "status");
-      const search = () => {
-        query = filter.value;
-        const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        let total = 0;
-        for (const [section, title] of groups2) {
-          let count2 = 0;
-          for (const item of section.querySelectorAll(".studio-model")) {
-            const text = [title, item.dataset.modelId, searchIndex.get(item), item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
-            item.hidden = !terms.every((term) => text.includes(term));
-            if (!item.hidden) count2++;
-          }
-          total += count2;
-          section.hidden = !count2;
-          section.querySelector("summary").textContent = title + " \xB7 " + count2;
-          if (terms.length) section.open = !!count2;
-          else section.open = openGroups.get(title);
-        }
-        matches.textContent = total ? "" : t("Nessun modello corrispondente", "No matching models");
-      };
-      filter.oninput = () => {
-        if (!query.trim()) for (const [section, title] of groups2) openGroups.set(title, section.open);
-        search();
-      };
-      if (query || !groups2.size) search();
-      if (data.mcp.length) add(content2, "small", [t("MCP in sola lettura", "Read-only MCP"), ...data.mcp].join(" \xB7 "));
-      add(content2, "p", t(
-        "Chiedi \xABQuali strumenti hai?\xBB in chat per vedere quelli attivi. Usa /status per le code e le quote.",
-        "Ask \u201CWhat tools can you use?\u201D in chat to see active tools. Use /status for queues and quotas."
-      ), "studio-note");
-    };
-    async function load() {
-      if (!live() || refresh.disabled) return;
-      refresh.disabled = true;
-      notice.textContent = t("Aggiornamento in corso\u2026", "Refreshing\u2026");
-      try {
-        const data = await api.request("GET", "/api/studio");
-        if (!live()) return;
-        notice.textContent = "";
-        render(data);
-      } catch {
-        if (live()) {
-          content2.replaceChildren();
-          notice.textContent = t("Catalogo non disponibile. Riprova con Aggiorna.", "Catalogue unavailable. Try Refresh.");
-        }
-      } finally {
-        refresh.disabled = false;
-      }
-    }
-    refresh.onclick = load;
-    void load();
-  }
-
   // web/chat/media-output.ts
   async function readMediaPreview(api, path, file) {
     const preview = path + "/preview/" + file.name;
@@ -17549,6 +17374,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     "rig.auto": ["Rigging automatico", "Automatic rigging"],
     "video.generate": ["Generazione video", "Video generation"]
   };
+  function mediaTypeLabel(type, english) {
+    return Object.hasOwn(types, type) ? types[type][Number(english)] : type;
+  }
   var mediaTitle = (english) => english ? "Local media models" : "Multimediali locali";
   function mediaChoices(models, words, english) {
     return models.filter((model) => {
@@ -17559,10 +17387,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         model.node,
         model.description,
         model.procedural ? "CPU procedurale procedural" : "",
-        "locale local",
+        "locale local grafica grafici graphics",
         ...model.types,
         mediaTitle(english),
-        ...model.types.flatMap((type) => types[type])
+        ...model.types.flatMap((type) => [mediaTypeLabel(type, false), mediaTypeLabel(type, true)])
       ].join(" ").toLocaleLowerCase();
       return words.every((word2) => terms.includes(word2));
     });
@@ -17570,7 +17398,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function mediaDetails(model, english, indicateBusy = true) {
     return [
       model.procedural ? english ? "Procedural CPU tool" : "Strumento procedurale CPU" : "",
-      model.types.map((type) => types[type][Number(english)]).join(", "),
+      model.types.map((type) => mediaTypeLabel(type, english)).join(", "),
       model.description,
       model.node,
       model.license,
@@ -17621,7 +17449,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     status.setAttribute("role", "status");
     if (!actions.embedded) title.append(el("strong", "", job.model.name));
     title.append(status);
-    const details = [types[job.type][Number(en)], "Seed " + job.seed];
+    const details = [mediaTypeLabel(job.type, en), "Seed " + job.seed];
     if (job.model.procedural) details.unshift(en ? "Procedural CPU tool" : "Strumento procedurale CPU");
     const metrics = job.metrics;
     const count2 = (value, singular, plural) => {
@@ -17771,6 +17599,571 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.win.document.removeEventListener("visibilitychange", this.visibility);
     }
   };
+
+  // web/settings-tools.ts
+  var examples = {
+    studio_manifest: ["Elenca i progetti iniziali di Game Studio e i controlli previsti per Godot.", "List the Game Studio starter projects and the checks for Godot."],
+    studio_file: ["Crea il file iniziale del puzzle di Game Studio nella cartella demo.", "Create the Game Studio puzzle starter file in the demo folder."],
+    studio_assets: ["Mostrami gli asset di Game Studio generati in questa chat e le loro dipendenze.", "Show the Game Studio assets generated in this chat and their dependencies."],
+    generate_asset: ["Genera un\u2019anteprima di un bosco al tramonto per il mio gioco.", "Generate a preview of a forest at sunset for my game."],
+    export_asset: ["Salva l\u2019immagine appena generata in assets/bosco.png.", "Save the image you just generated to assets/forest.png."],
+    list_models: ["Quali modelli, generatori e strumenti puoi usare in questa chat?", "Which models, generators and tools can you use in this chat?"],
+    ask_model: ["Chiedi a un altro modello locale un secondo parere sulla soluzione.", "Ask another local model for a second opinion on the solution."],
+    ask_models: ["Confronta le proposte di due modelli locali per il sistema di salvataggio.", "Compare two local models\u2019 proposals for a save system."],
+    embed: ["Calcola gli embedding di \xABmare\xBB e \xABoceano\xBB con un modello locale.", "Calculate embeddings for \u201Csea\u201D and \u201Cocean\u201D using a local model."],
+    delegate_task: ["Delega a un modello locale una revisione del piano.", "Delegate a review of the plan to a local model."],
+    get_task: ["Controlla se \xE8 pronto il secondo parere del modello delegato.", "Check whether the delegated model\u2019s second opinion is ready."],
+    cancel_task: ["Annulla la consultazione delegata ancora in coda.", "Cancel the delegated consultation still in the queue."],
+    list_files: ["Elenca i file e le cartelle del progetto.", "List the files and folders in this project."],
+    read_file: ["Leggi le prime 40 righe di README.md.", "Read the first 40 lines of README.md."],
+    search_files: ["Cerca \xABTODO\xBB nel codice del progetto.", "Search the project code for \u201CTODO\u201D."],
+    find_files: ["Trova i file e le cartelle con \xABscene\xBB nel nome.", "Find files and folders with \u201Cscene\u201D in their names."],
+    query_typescript: ["Elenca i simboli TypeScript definiti in src/main.ts.", "List the TypeScript symbols defined in src/main.ts."],
+    create_directory: ["Crea la cartella assets nel progetto.", "Create the assets folder in the project."],
+    write_file: ["Crea NOTE.md con le istruzioni per avviare il progetto.", "Create NOTES.md with instructions for starting the project."],
+    apply_patch: ["Aggiorna solo la sezione dei test nel README.md.", "Update just the testing section in README.md."],
+    run_command: ["Esegui i test del progetto e mostrami il risultato.", "Run the project tests and show me the result."],
+    read_turn_evidence: ["Recupera l\u2019esito dell\u2019ultimo test senza eseguirlo di nuovo.", "Retrieve the last test result without running it again."],
+    search_web: ["Cerca nel web la documentazione ufficiale di Godot.", "Search the web for the official Godot documentation."],
+    open_web_source: ["Apri la prima fonte della ricerca web e riassumila.", "Open the first web search result and summarize it."],
+    system_info: ["Controlla CPU, memoria e sistema operativo del server.", "Check the server CPU, memory and operating system."],
+    disk_usage: ["Quanto spazio libero rimane sul disco del progetto?", "How much space is left on the project drive?"],
+    process_list: ["Elenca i processi visibili sul server.", "List the visible processes on the server."],
+    network_status: ["Mostra lo stato delle interfacce di rete del server.", "Show the status of the server network interfaces."],
+    container_status: ["Controlla i container Docker visibili sul server.", "Check the Docker containers visible on the server."],
+    service_status: ["Controlla lo stato del servizio indicato.", "Check the status of the specified service."],
+    service_logs: ["Riassumi gli ultimi eventi del servizio indicato.", "Summarize recent events for the specified service."],
+    rpc_health: ["Controlla lo stato di sincronizzazione del nodo RPC.", "Check the synchronization status of the RPC node."],
+    infra_read_file: ["Leggi il documento del server con l\u2019alias indicato.", "Read the server document with the specified alias."],
+    service_restart: ["Riavvia il servizio <alias>", "Restart the service <alias>"],
+    inspect_task: ["Controlla lo stato dell\u2019attivit\xE0 di revisione.", "Check the status of the review task."],
+    send_task_message: ["Invia al revisore i riferimenti ai risultati dei test.", "Send the test result references to the reviewer."],
+    read_task_messages: ["Leggi i messaggi ricevuti per questa attivit\xE0.", "Read the messages for this task."],
+    "team/delegate_task": ["Assegna la revisione del codice a un agente della squadra.", "Assign a code review to a team agent."],
+    "team/cancel_task": ["Annulla la sottoattivit\xE0 di revisione.", "Cancel the review subtask."]
+  };
+  function searchKey(value) {
+    return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  }
+  var mounted = /* @__PURE__ */ new WeakMap();
+  function renderSettingsTools(page, api, english, identity2, openStudio, copy, commands) {
+    if (page.firstElementChild && mounted.get(page.firstElementChild) === identity2) return;
+    const doc = page.ownerDocument;
+    const t = (it2, en) => english ? en : it2;
+    const kinds = {
+      commands: [
+        "terminal",
+        t("Comandi della chat", "Chat commands"),
+        t(
+          "In una chat scrivi / e scegli il comando. Le opzioni dipendono dal progetto e dal ruolo.",
+          "In a chat, type / and choose a command. Options depend on the project and role."
+        )
+      ],
+      mcp: [
+        "plug",
+        t("MCP in sola lettura", "Read-only MCP"),
+        t(
+          "Game Studio consulta il catalogo dei progetti iniziali. Le scritture passano dagli strumenti della cartella.",
+          "Game Studio reads the starter project catalogue. File creation uses workspace tools."
+        )
+      ],
+      workspace: [
+        "explorer",
+        t("File, codice e terminale", "Files, code and terminal"),
+        t(
+          "La cartella della chat determina dove leggere e scrivere. Per i comandi serve un ambiente abilitato.",
+          "The chat folder determines where to read and write. Commands need an enabled environment."
+        )
+      ],
+      web: [
+        "search",
+        t("Ricerca sul web", "Web research"),
+        t(
+          "Chiedi una ricerca pubblica o indica un indirizzo HTTPS pubblico. Evita dati privati.",
+          "Ask for a public search or provide a public HTTPS address. Keep private data out of searches."
+        )
+      ],
+      media: [
+        "layers",
+        t("Multimediali locali", "Local media"),
+        t(
+          "Il generatore lavora nella chat corrente. Per salvare un risultato nel progetto serve il permesso di scrittura su un server locale o in VS Code.",
+          "The generator works in the current chat. Saving to the project requires write access on a local server or in VS Code."
+        )
+      ],
+      studio: [
+        "code",
+        "Game Studio",
+        t(
+          "Scegli un progetto iniziale con /studio e indica la cartella di destinazione. Ogni nuovo file richiede accesso in scrittura.",
+          "Choose a starter project with /studio and specify a destination folder. Each new file requires write access."
+        )
+      ],
+      models: [
+        "chip",
+        t("Modelli e consultazioni", "Models and consultations"),
+        t(
+          "Il modello della chat pu\xF2 chiedere un parere ai modelli autorizzati. Ogni consultazione ha un budget e riceve solo i dati forniti.",
+          "The chat model can consult authorized models. Each consultation has a budget and sees only the supplied inputs."
+        )
+      ],
+      infrastructure: [
+        "server",
+        t("Stato e servizi dei server", "Server health and services"),
+        t(
+          "Usa una chat privata sul server abilitato. Le risorse dipendono dai permessi e dalla configurazione del server.",
+          "Use a private chat on the enabled server. Resources depend on permissions and server configuration."
+        )
+      ],
+      team: [
+        "people",
+        t("Missioni di squadra", "Team missions"),
+        t(
+          "Durante una missione gli agenti possono collaborare entro i limiti del loro ruolo.",
+          "During a mission, agents can collaborate within their role limits."
+        )
+      ]
+    };
+    const make = (tag, cls = "", text = "") => {
+      const element = doc.createElement(tag);
+      element.className = cls;
+      element.textContent = text;
+      return element;
+    };
+    const button = (icon, label2) => {
+      const control = make("button", "button subtle", label2);
+      control.type = "button";
+      control.prepend(createIcon(doc, icon));
+      return control;
+    };
+    const root = make("section", "tools-directory");
+    const intro = make("header", "page-intro page-intro-inline");
+    const help = make("div");
+    help.append(make("p", "", t(
+      "Copia un esempio e incollalo nella chat. Il modello, la cartella e i permessi determinano quali strumenti puoi usare.",
+      "Copy an example and paste it into chat. The model, folder and permissions determine which tools you can use."
+    )));
+    const actions = make("div", "page-intro-actions");
+    if (openStudio) {
+      const studio = button("layers", "Game Studio");
+      studio.onclick = openStudio;
+      actions.append(studio);
+    }
+    const refresh = button("refresh", t("Aggiorna", "Refresh"));
+    refresh.id = "tools-refresh";
+    actions.append(refresh);
+    intro.append(help, actions);
+    const toolbar = make("div", "catalog-toolbar");
+    const search = make("input");
+    search.type = "search";
+    search.id = "tools-search";
+    search.placeholder = t("Cerca strumento o comando", "Search tools or commands");
+    search.setAttribute("aria-label", search.placeholder);
+    const filter = make("select");
+    filter.id = "tools-kind";
+    filter.setAttribute("aria-label", t("Filtra per tipo", "Filter by type"));
+    toolbar.append(search, filter);
+    const matches = make("div", "fine-print tools-matches");
+    matches.setAttribute("role", "status");
+    const notice = make("div", "tools-notice");
+    notice.setAttribute("role", "alert");
+    const groups2 = make("div", "tools-groups");
+    root.append(intro, toolbar, matches, notice, groups2);
+    page.replaceChildren(root);
+    mounted.set(root, identity2);
+    const opened = /* @__PURE__ */ new Set();
+    const entries = /* @__PURE__ */ new Map();
+    const update = () => {
+      const terms = searchKey(search.value.trim()).split(/\s+/).filter(Boolean);
+      const filtering = !!filter.value || !!terms.length;
+      const sections = [];
+      let count2 = 0;
+      for (const [kind, rows] of entries) {
+        if (filter.value && filter.value !== kind) continue;
+        const visible = rows.filter((row) => terms.every((term) => row.index.includes(term)));
+        if (!visible.length) continue;
+        count2 += visible.length;
+        const [icon, label2, description] = kinds[kind];
+        const section = make("details", "settings-group tools-group");
+        section.dataset.kind = kind;
+        section.open = filtering || opened.has(kind);
+        section.ontoggle = () => {
+          if (!filtering && section.isConnected) {
+            if (section.open) opened.add(kind);
+            else opened.delete(kind);
+          }
+        };
+        const title = make("summary");
+        title.append(createIcon(doc, icon), make("span", "", label2), make("span", "tools-count", String(visible.length)));
+        const cards = make("div", "tools-cards");
+        for (const { entry, example, capabilities } of visible) {
+          const card = make("article", "tools-card");
+          const command = entry.kind === "commands";
+          const id = command ? "/" + entry.name : entry.name;
+          if (command) card.dataset.command = entry.name;
+          else card.dataset.tool = id;
+          const header = make("div", "tools-card-header");
+          const action = button("copy", command ? t("Copia comando", "Copy command") : t("Copia esempio", "Copy example"));
+          action.setAttribute("aria-label", action.textContent + " \xB7 " + id);
+          action.dataset.copy = "";
+          action.onclick = async () => {
+            notice.textContent = "";
+            try {
+              await copy(command ? id : example);
+            } catch {
+              notice.textContent = t("Seleziona il testo e copialo manualmente.", "Select the text and copy it manually.");
+            }
+          };
+          header.append(make("code", "", id), action);
+          card.append(header, make("p", "", example));
+          if (capabilities) card.append(make("p", "fine-print", capabilities));
+          if (!command) {
+            for (const [fields, caption] of [[entry.required, t("Richiesti", "Required")], [entry.optional, t("Altri parametri", "Other parameters")]]) {
+              if (!fields.length) continue;
+              const line = make("div", "tools-parameters");
+              line.append(make("span", "", caption), ...fields.map((field2) => make("code", "", field2)));
+              card.append(line);
+            }
+          }
+          cards.append(card);
+        }
+        section.append(title, make("p", "tools-hint", description), cards);
+        sections.push(section);
+      }
+      groups2.replaceChildren(...sections);
+      matches.textContent = !count2 ? t("Nessuna corrispondenza", "No matches") : count2 + (count2 === 1 ? t(" voce", " entry") : t(" voci", " entries"));
+    };
+    function populate(tools, media = []) {
+      const types2 = [...new Set(media.flatMap((model) => model.types))];
+      const items = [...tools, ...commands.map((command) => ({ ...command, kind: "commands" }))];
+      entries.clear();
+      const previous = filter.value;
+      const all = make("option", "", t("Tutti i tipi", "All types"));
+      all.value = "";
+      filter.replaceChildren(all);
+      for (const kind of Object.keys(kinds)) {
+        const [, title] = kinds[kind];
+        const rows = items.filter((item) => item.kind === kind).map((entry) => {
+          const command = entry.kind === "commands";
+          const key = kind + "/" + entry.name;
+          const phrase = Object.hasOwn(examples, key) ? examples[key] : Object.hasOwn(examples, entry.name) ? examples[entry.name] : void 0;
+          const example = command ? entry.label : phrase ? t(...phrase) : t("Come posso usare ", "How can I use ") + entry.name + t(" nella chat?", " in chat?");
+          const mediaTypes = entry.name === "generate_asset" ? types2 : [];
+          const capabilities = mediaTypes.map((type) => mediaTypeLabel(type, english)).join(" \xB7 ");
+          const index = searchKey([
+            title,
+            command ? "/" + entry.name : entry.name,
+            example,
+            capabilities,
+            ...mediaTypes.flatMap((type) => [type, mediaTypeLabel(type, !english)]),
+            ...command ? [] : [...entry.required, ...entry.optional]
+          ].join(" "));
+          return { entry, example, index, capabilities };
+        });
+        if (!rows.length) continue;
+        entries.set(kind, rows);
+        const option = make("option", "", title);
+        option.value = kind;
+        filter.append(option);
+        if (kind === previous) filter.value = kind;
+      }
+      update();
+    }
+    async function load() {
+      if (refresh.disabled) return;
+      refresh.disabled = true;
+      search.disabled = filter.disabled = true;
+      matches.textContent = t("Aggiornamento in corso\u2026", "Refreshing\u2026");
+      notice.textContent = "";
+      try {
+        const data = await api.request("GET", "/api/studio");
+        if (!root.isConnected) return;
+        if (!data.tools) notice.textContent = t(
+          "Il server espone solo il catalogo MCP. Aggiorna il coordinatore.",
+          "This server only provides the MCP catalogue. Update the coordinator."
+        );
+        populate(data.tools ?? (data.mcp ?? []).map((name) => ({ kind: "mcp", name, required: [], optional: [] })), data.media);
+      } catch {
+        if (!root.isConnected) return;
+        populate([]);
+        notice.textContent = t(
+          "Elenco strumenti non disponibile. Riprova con Aggiorna.",
+          "Tool list unavailable. Try Refresh."
+        );
+      } finally {
+        refresh.disabled = search.disabled = filter.disabled = false;
+      }
+    }
+    refresh.onclick = load;
+    search.oninput = filter.onchange = update;
+    void load();
+  }
+
+  // web/catalog-inventory.ts
+  var labels = {
+    chat: ["Chat", "Chat"],
+    vision: ["Analisi immagini", "Image analysis"],
+    tools: ["Uso di strumenti", "Tool use"],
+    embedding: ["Embedding", "Embeddings"]
+  };
+  function capabilityLabel(key, english) {
+    return Object.hasOwn(labels, key) ? labels[key][Number(english)] : key;
+  }
+  function catalogInventory(data, routes, sections, english) {
+    const media = data.user.id === "guest" || data.user.role === "viewer" ? [] : data.mediaModels ?? [];
+    const names = serverNames(data, english ? "en" : "it");
+    const families = new Map(sections.map((section) => [section.id, section]));
+    const byHost = /* @__PURE__ */ new Map();
+    for (const model of media) {
+      const nodeId = model.node === "EVO02" ? "strix02" : model.node;
+      const node = data.nodes.find((n) => n.id === nodeId);
+      const id = "machine:" + encodeURIComponent(nodeId);
+      const title = node && names.node(node.id) || model.node;
+      if (!families.has(id)) families.set(id, { id, title, order: 1 });
+      const group = byHost.get(id) ?? [];
+      group.push(model);
+      byHost.set(id, group);
+    }
+    const capabilities = new Set(routes.flatMap((route) => route.effectiveCapabilities ?? route.capabilities));
+    const types2 = new Set(media.flatMap((model) => model.types));
+    const kinds = [
+      { value: "", label: english ? "All types" : "Tutti i tipi" },
+      { value: "inference", label: english ? "Chat and inference" : "Chat e inferenza" },
+      ...[...capabilities].map((key) => ({ value: "cap:" + key, label: capabilityLabel(key, english) })),
+      ...media.length ? [{ value: "media", label: mediaTitle(english) }] : [],
+      ...[...types2].map((type) => ({ value: type, label: mediaTypeLabel(type, english) }))
+    ];
+    function selectMedia(words, kind, source) {
+      const result2 = /* @__PURE__ */ new Map();
+      for (const [id, models] of byHost) {
+        if (source && id !== source) continue;
+        const section = families.get(id);
+        const host = [section.title, section.detail, ...section.aliases ?? []].join(" ").toLocaleLowerCase();
+        const matches = mediaChoices(models, words.filter((word2) => !host.includes(word2)), english).filter((m) => !kind || kind === "media" || m.types.some((type) => type === kind));
+        if (matches.length) result2.set(id, matches);
+      }
+      return result2;
+    }
+    return { kinds, families: [...families.values()], selectMedia };
+  }
+  function mediaRows(ui, models, english, use) {
+    const { el, t, formatNumber } = ui;
+    const intro = el("div", "catalog-media-intro");
+    intro.append(el("span", "", t("La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.")));
+    return [intro, ...models.map((model) => {
+      const row = el("article", "catalog-route catalog-media");
+      row.dataset.catalogMedia = model.id;
+      const name = el("div", "catalog-name");
+      name.append(el("strong", "", model.name));
+      const facts = el("div", "catalog-facts");
+      for (const type of model.types) facts.append(el("span", "", mediaTypeLabel(type, english)));
+      if (model.procedural) facts.append(el("span", "", english ? "Procedural CPU tool" : "Strumento procedurale CPU"));
+      if (model.busy) facts.append(ui.pill("pending", english ? "Busy" : "Occupato"));
+      if (model.queue > 0) facts.append(el("span", "", formatNumber(model.queue) + (english ? " queued" : " in coda")));
+      name.append(facts);
+      if (model.description) name.append(el("p", "fine-print", model.description));
+      name.append(el("small", "catalog-provenance", [
+        model.node,
+        model.id,
+        model.license,
+        model.vram_mb > 0 && (english ? "Estimated VRAM " : "VRAM stimata ") + formatNumber(model.vram_mb) + " MiB"
+      ].filter(Boolean).join(" \xB7 ")));
+      row.append(name);
+      if (use) {
+        const actions = el("div", "catalog-actions");
+        actions.append(use(model));
+        row.append(actions);
+      }
+      return row;
+    })];
+  }
+
+  // web/chat/studio.ts
+  function showStudio(dialog, body, api, english, current, destination) {
+    const t = (it2, en) => english ? en : it2;
+    const live = () => dialog.open && current();
+    const add = (parent, tag, value = "", cls = "") => {
+      const child = body.ownerDocument.createElement(tag);
+      child.className = cls;
+      child.textContent = value;
+      parent.append(child);
+      return child;
+    };
+    const workspace = add(body, "div", "", "studio-workspace");
+    const folder = destination?.kind === "missing" ? void 0 : destination?.path;
+    const host = destination?.kind === "editor" && folder && /^[a-z]:[\\/]/i.test(folder) ? "VS Code \xB7 Windows" : destination?.kind === "editor" ? "VS Code" : destination?.kind === "ssh" ? "SSH" : "";
+    add(workspace, "strong", [t("File e comandi", "Files and commands"), host, destination?.machine].filter(Boolean).join(" \xB7 "));
+    if (folder) add(workspace, "code", folder);
+    else add(workspace, "small", destination?.notice || destination?.text || t("Nessuna cartella collegata", "No folder connected"));
+    add(workspace, "p", t(
+      "Puoi usare i modelli locali sui nodi Linux anche da Windows. File e comandi seguono la cartella della chat.",
+      "You can use local models on Linux nodes from Windows. Files and commands use the chat folder."
+    ), "studio-note studio-inference-note");
+    let query = "";
+    const openGroups = /* @__PURE__ */ new Map();
+    const top = add(body, "div", "", "studio-top");
+    add(top, "strong", t("Progetti iniziali", "Starter projects"));
+    const refresh = add(top, "button", t("Aggiorna", "Refresh"), "button subtle");
+    refresh.dataset.studioRefresh = "";
+    const notice = add(body, "p", "", "studio-note");
+    notice.setAttribute("role", "status");
+    const content2 = add(body, "div", "", "studio-content");
+    const labels3 = english ? {} : {
+      busy: "occupato",
+      available: "disponibile",
+      stale: "dati scaduti",
+      unknown: "da verificare",
+      unavailable: "non disponibile",
+      cooldown: "in pausa",
+      local: "locale"
+    };
+    const render = (data) => {
+      content2.replaceChildren();
+      const recipes = add(content2, "div", "", "studio-recipes");
+      for (const r of data.recipes) {
+        const button = add(recipes, "button");
+        add(button, "strong", r.title);
+        add(button, "small", [r.engine, r.genre, r.entry].join(" \xB7 "));
+        add(button, "span", t("Scarica ZIP", "Download ZIP"));
+        button.disabled = !api.downloadFile;
+        button.onclick = async () => {
+          if (!live() || !api.downloadFile) return;
+          button.disabled = true;
+          try {
+            await api.downloadFile("/api/studio/" + r.id + "/download", "yed1z-" + r.id + ".zip");
+          } catch {
+            if (live()) notice.textContent = t("Download non riuscito. Riprova.", "Download failed. Try again.");
+          } finally {
+            button.disabled = false;
+          }
+        };
+      }
+      add(content2, "p", t(
+        "Estrai lo ZIP e apri il file indicato. Puoi anche chiedere in chat di creare il progetto in una cartella nuova.",
+        "Unzip and open the file shown. Or ask in chat to create the project in a new folder."
+      ), "studio-note");
+      add(content2, "strong", t("Nodi di inferenza", "Inference nodes"));
+      const nodes = add(content2, "div", "", "studio-nodes");
+      if (!data.nodes.length) add(nodes, "small", t("Nessun nodo locale associato.", "No local node assigned."));
+      for (const n of data.nodes) {
+        const card = add(nodes, "div");
+        add(card, "strong", n.name);
+        add(card, "small", [n.backend, labels3[n.status] ?? n.status].join(" \xB7 "));
+        if (n.profileCpu) add(card, "small", t("Profilo ", "Profile ") + [n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" \xB7 "));
+        else if (n.gpu) add(card, "small", n.gpu);
+        const memory = (label2, total, free) => {
+          if (total) add(card, "small", label2 + " " + total + " GiB" + (free === void 0 ? "" : " \xB7 " + free + " " + t("liberi", "free")));
+        };
+        memory("RAM", n.ramGiB, n.freeRamGiB);
+        memory("VRAM", n.vramGiB, n.freeVramGiB);
+      }
+      const filter = add(content2, "input");
+      filter.type = "search";
+      filter.id = "studio-filter";
+      filter.placeholder = t("Cerca per modello, nodo o capacit\xE0\u2026", "Search by model, node or capability\u2026");
+      filter.setAttribute("aria-label", filter.placeholder);
+      filter.value = query;
+      const models = add(content2, "div", "", "studio-models");
+      const groups2 = /* @__PURE__ */ new Map();
+      function group(title, count2, open) {
+        const details = add(models, "details");
+        groups2.set(details, title);
+        if (!openGroups.has(title)) openGroups.set(title, open);
+        details.open = openGroups.get(title);
+        details.ontoggle = () => {
+          if (!query.trim() && details.isConnected) openGroups.set(title, details.open);
+        };
+        add(details, "summary", title + " \xB7 " + count2);
+        return details;
+      }
+      const hardware = new Map(data.nodes.map((n) => [n.name, [n.backend, n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" ")]));
+      const searchIndex = /* @__PURE__ */ new Map();
+      for (const origin of ["local", "cloud", "endpoint"]) {
+        const entries = data.inference.filter((r) => (r.origin ?? (r.source === "local" ? "local" : "cloud")) === origin);
+        if (!entries.length) continue;
+        const section = group(origin === "local" ? t("Modelli locali", "Local models") : origin === "cloud" ? "Cloud" : "Endpoint", entries.length, origin === "local");
+        for (const row of entries) {
+          const item = add(section, "div", "", "studio-model");
+          searchIndex.set(item, (row.nodes ?? []).map((name) => hardware.get(name)).join(" "));
+          add(item, "strong", row.name);
+          add(item, "small", [
+            row.nodes?.join(" + ") || labels3[row.source] || row.source,
+            row.device,
+            row.capabilities.join(", "),
+            labels3[row.status] ?? row.status,
+            row.resident ? t("in memoria", "loaded") : "",
+            row.queued ? row.queued + t(" in coda", " queued") : ""
+          ].filter(Boolean).join(" \xB7 "));
+        }
+      }
+      if (data.media.length) {
+        const section = group(t("Multimediali locali", "Local media"), data.media.length, true);
+        for (const row of data.media) {
+          const item = add(section, "div", "", "studio-model");
+          item.dataset.modelId = row.modelId;
+          if (row.node) searchIndex.set(item, hardware.get(row.node) ?? "");
+          add(item, "strong", row.name || row.modelId);
+          add(item, "small", [
+            row.node,
+            row.types.join(", "),
+            row.busy ? t("occupato", "busy") : "",
+            row.queued ? row.queued + t(" in coda", " queued") : ""
+          ].filter(Boolean).join(" \xB7 "));
+        }
+      }
+      const matches = add(content2, "p", "", "studio-note");
+      matches.setAttribute("role", "status");
+      const search = () => {
+        query = filter.value;
+        const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let total = 0;
+        for (const [section, title] of groups2) {
+          let count2 = 0;
+          for (const item of section.querySelectorAll(".studio-model")) {
+            const text = [title, item.dataset.modelId, searchIndex.get(item), item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
+            item.hidden = !terms.every((term) => text.includes(term));
+            if (!item.hidden) count2++;
+          }
+          total += count2;
+          section.hidden = !count2;
+          section.querySelector("summary").textContent = title + " \xB7 " + count2;
+          if (terms.length) section.open = !!count2;
+          else section.open = openGroups.get(title);
+        }
+        matches.textContent = total ? "" : t("Nessun modello corrispondente", "No matching models");
+      };
+      filter.oninput = () => {
+        if (!query.trim()) for (const [section, title] of groups2) openGroups.set(title, section.open);
+        search();
+      };
+      if (query || !groups2.size) search();
+      if (data.mcp.length) add(content2, "small", [t("MCP in sola lettura", "Read-only MCP"), ...data.mcp].join(" \xB7 "));
+      add(content2, "p", t(
+        "Chiedi \xABQuali strumenti hai?\xBB in chat per vedere quelli attivi. Usa /status per le code e le quote.",
+        "Ask \u201CWhat tools can you use?\u201D in chat to see active tools. Use /status for queues and quotas."
+      ), "studio-note");
+    };
+    async function load() {
+      if (!live() || refresh.disabled) return;
+      refresh.disabled = true;
+      notice.textContent = t("Aggiornamento in corso\u2026", "Refreshing\u2026");
+      try {
+        const data = await api.request("GET", "/api/studio");
+        if (!live()) return;
+        notice.textContent = "";
+        render(data);
+      } catch {
+        if (live()) {
+          content2.replaceChildren();
+          notice.textContent = t("Catalogo non disponibile. Riprova con Aggiorna.", "Catalogue unavailable. Try Refresh.");
+        }
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    refresh.onclick = load;
+    void load();
+  }
 
   // web/chat/status-dialog.ts
   var activityPresent = (a) => !!a && !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
@@ -18218,8 +18611,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function taskState(task) {
     return taskPaused(task) ? "paused" : task.status;
   }
-  function taskRoleLabel(task, labels2) {
-    return task.roleDefinition?.name ?? labels2[task.role] ?? task.role;
+  function taskRoleLabel(task, labels3) {
+    return task.roleDefinition?.name ?? labels3[task.role] ?? task.role;
   }
   function taskMatches(task, state, role, query) {
     const status = taskState(task);
@@ -19222,8 +19615,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/app.ts
   var isFolderTool = (view) => sharedFolderTools.some((tool) => tool.view === view);
   var projectViews = /* @__PURE__ */ new Set(["control", "agents", "journey", "knowledge", "releases", "workspace"]);
-  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings"];
-  var labels = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
+  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings", "tools"];
+  var labels2 = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   function mountApp(root, api) {
     return new ControlRoom(root, api);
@@ -19318,6 +19711,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     teamProfileView;
     catalogQuery = "";
     catalogFamily = "";
+    catalogKind = "";
     serversPage;
     desktopRepositories = new DesktopRepositoryCache();
     workspacePanel;
@@ -20339,7 +20733,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     setLanguage(language) {
       this.document.documentElement.lang = language;
       const translateLabels = (entries) => Object.fromEntries(Object.entries(entries).map(([key, label2]) => [key, this.t(label2)]));
-      this.labels = translateLabels(labels);
+      this.labels = translateLabels(labels2);
       this.roleLabels = translateLabels(roleLabels);
       this.updateShellLanguage();
       this.render();
@@ -21050,7 +21444,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.enterChatFromHome()) this.setView("control", false);
         return;
       }
-      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings"].includes(view)) {
+      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings", "tools"].includes(view)) {
         const requestedProject = hash.get("project");
         if (requestedProject && projectViews.has(view)) {
           if (!this.data?.projects.some((project2) => project2.id === requestedProject)) {
@@ -21072,6 +21466,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (view === "models") {
           this.catalogQuery = hash.get("q") ?? "";
           this.catalogFamily = hash.get("source") ?? "";
+          this.catalogKind = hash.get("kind") ?? "";
         }
         if (view === "manual") {
           this.manualTopic = hash.get("topic") ?? "";
@@ -23416,8 +23811,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.showBanner(this.errorMessage(error), true);
       }
     }
-    chatCommands() {
-      if (!this.project || !this.canWrite || this.choosingHome || this.readingSharedChat) return [];
+    chatCommands(directory = false) {
+      if (!this.canWrite || !directory && (!this.project || this.choosingHome || this.readingSharedChat)) return [];
       const commands = [
         { name: "model", label: this.t("Scegli un modello"), open: () => this.q("#model-picker").click() },
         { name: "context", label: this.english ? "View conversation context" : "Vedi il contesto della conversazione", open: () => this.composerContextDialog() },
@@ -23448,7 +23843,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           );
         } }
       ];
-      if (this.canConfigureNextMission) commands.splice(
+      if (directory ? this.operator : this.canConfigureNextMission) commands.splice(
         3,
         0,
         { name: "permissions", label: this.t("Autonomia e limiti"), open: () => this.autonomyDialog() }
@@ -23467,7 +23862,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (level === "none") return this.english ? "Off" : "Disattivato";
         if (level === "low") return this.english ? "On" : "Attivo";
       }
-      const labels2 = {
+      const labels3 = {
         none: ["Nessuno", "None"],
         minimal: ["Minimo", "Minimal"],
         low: ["Basso", "Low"],
@@ -23476,7 +23871,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         xhigh: ["Extra alto", "Extra high"],
         max: ["Massimo", "Maximum"]
       };
-      return labels2[level]?.[Number(this.english)] ?? level;
+      return labels3[level]?.[Number(this.english)] ?? level;
     }
     reasoningPreference(route) {
       const draft = this.drafts.get(this.routingKey);
@@ -24154,6 +24549,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         this.win.history.replaceState(this.win.history.state, "", "#" + hash);
         this.q(home ? "#native-start-title" : "#page-title").focus({ preventScroll: true });
+        if (previous.settings) {
+          const page = this.q("#page-view");
+          for (const group of page.querySelectorAll(".settings-group"))
+            group.open = previous.settings.open.includes(group.id);
+          page.scrollTop = previous.settings.scroll;
+          page.querySelector('.settings-group[open] [data-view="' + previous.settings.target + '"]')?.focus({ preventScroll: true });
+        }
         if (previous.menu) this.restoreConversationOptions(previous.menu);
         return;
       }
@@ -24182,7 +24584,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           view: this.view,
           projectId: this.projectId,
           homePhase: this.homePhase,
-          menu: typeof remember === "object" ? remember : void 0
+          menu: typeof remember === "object" ? remember : void 0,
+          settings: this.view === "settings" ? {
+            open: [...this.q("#page-view").querySelectorAll(".settings-group[open]")].map((group) => group.id),
+            scroll: this.q("#page-view").scrollTop,
+            target: view
+          } : void 0
         });
         if (this.viewTrail.length > 30) this.viewTrail.shift();
       }
@@ -24206,6 +24613,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (view !== "servers") this.serversPage = void 0;
       if (view !== "workspace") this.editorPanel = void 0;
       if (view !== "settings") this.settingsPanel = void 0;
+      if (view !== "models") delete this.q("#page-view").dataset.catalogFilter;
       if (this.serverConversationMode() && view === "journey" && !this.teamThread && !this.teamRun && this.conversation && !this.readingSharedChat)
         this.teamThread = this.conversation.id;
       this.view = view;
@@ -24262,7 +24670,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     syncView() {
-      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
+      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), tools: this.t("Strumenti e MCP"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
       const folder = projectViews.has(this.view) ? this.project : void 0;
       const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -25325,6 +25733,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderSettings(page);
         return;
       }
+      if (this.view === "tools") {
+        if (!this.canWrite || this.data.user.id === "guest") {
+          page.replaceChildren(this.info(this.english ? "Sign in with chat access to browse tools." : "Per consultare gli strumenti accedi con un profilo abilitato alla chat."));
+          return;
+        }
+        const commands = this.chatCommands(true);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, this.data.user.role, language, this.routingKey, this.readingSharedChat]);
+        renderSettingsTools(
+          page,
+          this.api,
+          this.english,
+          key,
+          this.readingSharedChat ? void 0 : commands.find((item) => item.name === "studio")?.open,
+          this.copyChatText.bind(this),
+          commands.map(({ name, label: label2 }) => ({ name, label: label2 }))
+        );
+        return;
+      }
       if (this.view === "terminal" || this.view === "explorer") {
         const area = this.view === "terminal" ? this.workbench.terminalView : this.workbench.explorerView;
         if (page.firstElementChild !== area) page.replaceChildren(area);
@@ -25417,16 +25843,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!page.contains(this.editorPanel.element)) page.append(this.editorPanel.element);
     }
     renderSettings(page) {
-      const key = JSON.stringify([this.identityEpoch, this.english]);
+      const key = JSON.stringify([this.identityEpoch, this.english, this.data?.user.id, this.data?.user.role]);
       if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
       const previous = this.settingsPanel?.element;
       const groups2 = this.el("div", "settings-groups");
-      const add = (id, label2, icon, ...controls) => {
+      const add = (id, label2, icon, detail, ...controls) => {
         const group = this.el("details", "settings-group");
         group.id = "settings-" + id;
         group.open = previous?.querySelector("#" + group.id)?.open ?? false;
         const summary = this.el("summary");
-        summary.append(this.icon(icon), this.document.createTextNode(this.t(label2)));
+        const description = this.el("span", "settings-description");
+        description.append(this.el("strong", "", this.t(label2)), this.el("small", "", detail));
+        summary.append(this.icon(icon), description);
         const body = this.el("div", "settings-actions");
         body.append(...controls);
         group.append(summary, body);
@@ -25445,12 +25873,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       const appearance = this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" });
       appearance.id = "appearance-settings";
-      add("general", "Generali", "appearance", this.field(this.t("Lingua"), language), appearance);
-      add("models", "Account e modelli", "chip", jump("connections", "Account e connessioni", "plug"), jump("models", "Catalogo modelli", "chip"));
-      add("infrastructure", "Infrastruttura", "server", jump("servers", "Gestisci server", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
+      add("general", "Generali", "appearance", this.english ? "Language and appearance" : "Lingua e aspetto", this.field(this.t("Lingua"), language), appearance);
+      const tools = this.canWrite && this.data?.user.id !== "guest";
+      const topics2 = [this.t("Account e connessioni"), this.t("Catalogo modelli")];
+      if (tools) topics2.push(this.t("Strumenti e MCP"));
+      add(
+        "models",
+        "Modelli e strumenti",
+        "chip",
+        topics2.join(" \xB7 "),
+        jump("connections", "Account e connessioni", "plug"),
+        jump("models", "Catalogo modelli", "chip"),
+        ...tools ? [jump("tools", "Strumenti e MCP", "layers")] : []
+      );
+      add("infrastructure", "Infrastruttura", "server", this.english ? "Servers and cluster monitoring" : "Server e monitoraggio del cluster", jump("servers", "Gestisci server", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
       if (this.api.native && this.api.configure)
-        add("editor", "VS Code", "code", this.button(this.t("Connessione al gateway di VS Code"), () => this.api.configure?.(), { icon: "plug" }));
-      add("help", "Aiuto", "info", jump("manual", "Manuale interattivo", "book"));
+        add("editor", "VS Code", "code", this.t("Connessione al gateway di VS Code"), this.button(this.t("Connessione al gateway di VS Code"), () => this.api.configure?.(), { icon: "plug" }));
+      add("help", "Aiuto", "info", this.t("Manuale interattivo"), jump("manual", "Manuale interattivo", "book"));
       page.replaceChildren(groups2);
       this.settingsPanel = { key, element: groups2 };
     }
@@ -26752,9 +27191,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const routes = data.models.filter((m) => !m.archived && m.discoveryStatus !== "missing" && providers.has(m.providerId) && (guest || this.account(m.accountId)));
       const heading = this.pageIntro(
         this.t("Catalogo modelli"),
-        guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.english ? "Choose a model for your project." : "Scegli un modello per il progetto.",
+        guest ? this.t("Stai consultando i modelli pubblici del cluster. Accedi per vedere le tue connessioni cloud e CLI.") : this.english ? "Filter by machine, provider or capability." : "Filtra per macchina, provider o capacit\xE0.",
         this.t("INFERENZA"),
-        this.button(guest ? this.t("Accedi") : this.t("Gestisci account"), () => guest ? this.showLogin() : this.setView("connections"), { icon: guest ? "shield" : "plug" })
+        this.button(guest ? this.t("Accedi") : this.t("Gestisci account"), () => guest ? this.showLogin() : this.goToView("connections"), { icon: guest ? "shield" : "plug" })
       );
       heading.classList.add("page-intro-inline");
       page.append(heading);
@@ -26766,7 +27205,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.catalogQuery = search.value;
         this.renderPage();
       });
-      const families = directory.group(routes, (route) => route).map((group) => group.section);
+      const { families, kinds, selectMedia } = catalogInventory(data, routes, directory.group(routes, (route) => route).map((group) => group.section), this.english);
+      if (!kinds.some((option) => option.value === this.catalogKind)) this.catalogKind = "";
+      const kind = this.select(kinds, this.catalogKind);
+      kind.id = "catalog-kind";
+      kind.setAttribute("aria-label", this.english ? "Filter by type" : "Filtra per tipo");
+      kind.addEventListener("change", () => {
+        this.catalogKind = kind.value;
+        this.renderPage();
+      });
       const sourceFilter = this.catalogFamily === "Claude Code CLI" ? "Claude Code" : this.catalogFamily;
       const matchesSource = (section) => [
         section.title,
@@ -26789,19 +27236,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.catalogFamily = filter.value;
         this.renderPage();
       });
-      toolbar.append(search, filter, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
+      const refresh = this.button(this.t("Aggiorna"), () => this.refresh(), { className: "button subtle", icon: "refresh" });
+      refresh.id = "catalog-refresh";
+      refresh.title = this.english ? "Reload the coordinator catalog and queue status" : "Ricarica il catalogo e le code dal coordinatore";
+      toolbar.append(search, filter, kind, refresh, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
       page.append(toolbar);
       const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-      const catalogFilter = JSON.stringify([words, this.catalogFamily]);
-      const expandMatches = Boolean(words.length || this.catalogFamily) && catalogFilter !== page.dataset.catalogFilter;
+      const media = selectMedia(words, this.catalogKind, familyId);
+      const mediaCount = [...media.values()].reduce((count2, list) => count2 + list.length, 0);
+      const anyInference = !this.catalogKind || this.catalogKind === "inference";
+      const catalogFilter = JSON.stringify([words, this.catalogFamily, this.catalogKind]);
+      const expandMatches = Boolean(words.length || this.catalogFamily || this.catalogKind) && catalogFilter !== page.dataset.catalogFilter;
       page.dataset.catalogFilter = catalogFilter;
       const filtered = routes.filter((model) => {
         const provider = providers.get(model.providerId), source = sourceOf(model);
         const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
+        const caps = model.effectiveCapabilities ?? model.capabilities;
+        if (!anyInference && !caps.some((key) => "cap:" + key === this.catalogKind)) return false;
         const text = [
           source,
           section.title,
           section.detail,
+          ...section.aliases ?? [],
           model.label,
           model.model,
           model.id,
@@ -26811,18 +27267,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.account(model.accountId)?.label,
           origin,
           origin === "local" ? this.t("Locale") : "",
-          ...model.capabilities
+          ...caps,
+          ...caps.map((cap) => capabilityLabel(cap, this.english))
         ].join(" ").toLocaleLowerCase();
         return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word2) => text.includes(word2));
       });
-      const groups2 = directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route);
+      const routesBySection = new Map(directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route).map(({ section, items }) => [section.id, items]));
+      const groups2 = families.filter((section) => routesBySection.has(section.id) || media.has(section.id)).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, this.english ? "en" : "it"));
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
-      const teamCloud = this.cloudCatalogueWithoutAccess(words).filter((group) => !familyId || familyId === group.id);
-      const claudeHandoff = !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
-      const visibleCount = identities.size + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
+      const teamCloud = anyInference ? this.cloudCatalogueWithoutAccess(words).filter((group) => !familyId || familyId === group.id) : [];
+      const claudeHandoff = anyInference && !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
+      const visibleCount = mediaCount + identities.size + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
       const summary = this.el("div", "catalog-summary", visibleCount === 1 ? this.t("1 modello") : this.t`${visibleCount} modelli`);
       summary.setAttribute("role", "status");
       page.append(summary);
+      const reset = () => {
+        this.catalogQuery = "";
+        this.catalogFamily = "";
+        this.catalogKind = "";
+        this.renderPage();
+        this.q("#catalog-search").focus();
+      };
+      if (words.length || familyId || this.catalogKind) toolbar.append(this.button(this.t("Azzera filtri"), reset, { className: "text-button" }));
       for (const group of teamCloud) {
         const section = this.el("details", "catalog-group");
         section.dataset.modelSection = group.id;
@@ -26830,7 +27296,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const head = this.modelSectionHeading({ id: group.id, title: group.label, order: 0 }, true);
         head.append(this.inferenceBadge("cloud"));
         section.append(head);
-        section.append(this.el("p", "catalog-coverage", this.cloudCatalogueStatus()));
+        const note = this.el("p", "catalog-coverage", this.cloudCatalogueStatus());
+        if (this.canWrite && !guest) note.append(this.button(this.t("Gestisci account"), () => {
+          this.accountSearch = group.label;
+          this.goToView("connections");
+        }, { className: "button small subtle", icon: "plug" }));
+        section.append(note);
         for (const model of group.models) section.append(this.el("div", "catalog-coverage", model));
         page.append(section);
       }
@@ -26845,7 +27316,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         section.append(this.claudeHandoffAction());
         page.append(section);
       }
-      if (!guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
+      if (anyInference && !teamCloud.some((group) => group.provider === "claude") && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
         const empty = this.el("details", "catalog-group catalog-empty-source");
         empty.dataset.modelSection = "claude";
         empty.open = openGroups.has("claude");
@@ -26861,19 +27332,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         page.append(empty);
       }
       if (!visibleCount && !claudeHandoff && !teamCloud.length) {
-        page.append(this.info(routes.length ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
-        if (routes.length) page.append(this.button(this.t("Azzera filtri"), () => {
-          this.catalogQuery = "";
-          this.catalogFamily = "";
-          this.renderPage();
-        }));
+        page.append(this.info(words.length || familyId || this.catalogKind ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
       }
-      for (const { section: group, items: models } of groups2) {
+      for (const group of groups2) {
+        const models = routesBySection.get(group.id) ?? [];
+        const generators = media.get(group.id) ?? [];
         const section = this.el("details", "catalog-group");
         section.dataset.modelSection = group.id;
         section.open = expandMatches || openGroups.has(group.id);
         const head = this.modelSectionHeading(group, true);
         const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
+        if (generators.length) {
+          origins.add("local");
+          if (!this.catalogKind || models.length)
+            head.append(this.el("span", "catalog-media-count", mediaTitle(this.english) + " \xB7 " + generators.length));
+        }
         if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
         section.append(head);
         for (const id of new Set(models.map((model) => model.providerId))) {
@@ -26915,7 +27388,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const profile = data.teamModels?.[model.id];
             if (profile) facts.append(this.el("span", "role-tag", this.teamModelDetail(profile)));
             if (model.contextWindow) facts.append(this.el("span", "", this.t`${model.contextWindow.toLocaleString(this.document.documentElement.lang)} token di contesto`));
-            for (const cap of model.capabilities) facts.append(this.el("span", "", cap));
+            for (const cap of model.effectiveCapabilities ?? model.capabilities) facts.append(this.el("span", "", capabilityLabel(cap, this.english)));
             const acp = provider?.kind === "antigravity";
             const subscriptionReason = (this.includedCodex(provider) || provider?.claudeSubscription) && this.personalSubscriptionReason(model);
             const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== "missing" && account?.status !== "error";
@@ -26937,16 +27410,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             section.append(row);
           }
         }
+        if (generators.length) section.append(...mediaRows(
+          this.viewControls(),
+          generators,
+          this.english,
+          this.readingSharedChat ? void 0 : (model) => this.project ? this.button(this.t("Usa in chat"), () => {
+            if (this.sending || this.readingSharedChat || !this.canWrite || !this.data?.mediaModels?.some((item) => item.id === model.id) || !this.navigateToChat()) return;
+            this.mediaChoice = { key: this.routingKey, id: model.id };
+            this.updateComposer();
+            this.q("#message-input").focus();
+          }, { className: "button small", icon: "arrow", disabled: this.sending }) : this.button(this.t("Scegli un server"), () => this.openHome(), { className: "text-button" })
+        ));
         page.append(section);
       }
       const accounts = data.accounts.filter((account) => providers.get(account.providerId)?.kind === "antigravity" && providers.get(account.providerId)?.enabled && account.status === "ready" && !account.accessIssue);
-      if (data.teamModels && accounts.length && !words.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
+      if (anyInference && data.teamModels && accounts.length && !words.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
         const accountIds = new Set(accounts.map((account) => account.id));
         const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
         const missing2 = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
         if (missing2.length) {
-          const labels2 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
-          const names = missing2.map((tier) => labels2[tier]).join(", ");
+          const labels3 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
+          const names = missing2.map((tier) => labels3[tier]).join(", ");
           const reported = new Set(data.models.filter((route) => accountIds.has(route.accountId) && route.discoveryStatus === "present").map((route) => route.model));
           const count2 = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
           const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count2} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count2} Fasce mancanti: ${names}.`);
@@ -27970,6 +28454,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.expandedAccountDetails.clear();
       this.catalogQuery = "";
       this.catalogFamily = "";
+      this.catalogKind = "";
       this.workspacePanel = void 0;
       this.serversPage = void 0;
       this.manualKey = "";
@@ -29605,6 +30090,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         openClaudeSubscription: () => {
           if (this.connectedClaudeSubscription) {
             this.catalogFamily = "service:claude-cli";
+            this.catalogKind = "";
             this.catalogQuery = "";
             this.setView("models");
           } else this.claudeSubscriptionDialog();

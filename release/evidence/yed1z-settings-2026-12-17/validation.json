@@ -1,0 +1,668 @@
+{
+  "scope": "settings",
+  "qualifiedAt": "2026-12-17T17:45:43.396Z",
+  "sourceRevision": "8801a601c96067012e03a62727394846f949b4f0",
+  "sourceTree": "6942133f749f8d0ca21e11eb7f2716571e1bb26c",
+  "sourceTests": {
+    "tests": 2041,
+    "pass": 2041,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "Il registro multimediale di prova e il modello di chat sono configurati in un coordinatore locale temporaneo. Il collaudo delle impostazioni consulta l’inventario e non avvia generazioni o comandi sui server degli utenti."
+  ],
+  "registryMetadataCheck": {
+    "verifiedGenerators": 6,
+    "distinctTypes": 6,
+    "checkedLocales": [
+      "it",
+      "en"
+    ],
+    "machine": "EVO02",
+    "modelCalls": 0,
+    "scope": "Filtri del catalogo eseguiti sui metadati del registro verificato con profilo di prova. Nessuna generazione."
+  },
+  "viewer": {
+    "newTests": [
+      "settings combine machine and media type, refresh the registry and keep chat selection for one message",
+      "settings keep one section for text and graphics on a single node and respect effective capabilities",
+      "Settings exposes registered contracts and authorized host tools without targets, command arguments or resource aliases",
+      "Tool settings filters live MCP registrations and copies examples and commands without running them",
+      "Tool settings ignores outdated replies after identity changes and clears inaccessible entries on refresh failure",
+      "a viewer opening settings or the tools link cannot query the private inventory"
+    ],
+    "additionalChecks": [
+      "Dalle impostazioni, la prova filtra il modello di chat per macchina e verifica quattro generatori di prova sotto sei filtri per immagini, modifica, texture, mesh, rig e video. L’aggiornamento acquisisce e poi rimuove un quinto generatore. Usa in chat conserva la bozza e il modello testuale e consente di annullare la scelta multimediale.",
+      "La pagina degli strumenti distingue il comando MCP studio_manifest dallo strumento di ricerca search_files. Il filtro e la ricerca rimangono attivi dopo l’aggiornamento. Il controllo include copia e incolla di un esempio e del comando /status, apertura di Game Studio, ritorno alla chat e ripristino del focus da tastiera.",
+      "La prova controlla gli ingombri delle schede in Chromium a 1366 px in italiano e a 360 px in inglese e nel pannello di VS Code su Linux. La connessione dell’editor compare nelle impostazioni di VS Code. Rimangono verificati anche i collegamenti in chat, la selezione del file e il recupero della bozza."
+    ],
+    "views": [
+      {
+        "mode": "vscode",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "it",
+          "hashes": {
+            "settings": "71359d4ba91d45c8d5aee277ddb649bca1e459832ac23fd0c3650abe685c9572",
+            "machine": "fc3f2ebef6bb747116a603943bc237f42f45c1326248c50ba6731c3f10cc5356",
+            "catalog": "f88153f8469c0a0c28e7aab49116de4e4e8848e973f714509c962b1b8d21710a",
+            "tools": "a7ac1ee67c520ca04bb06654dfd36d4cf33aedda0b44dea33805739e0714a896",
+            "workspace-tool": "b031ceb92bf227999888ae59695a09f4a35e0588e6e5083c7f96ef42b279ef8b"
+          },
+          "screens": {
+            "settings": {
+              "client": 298,
+              "scroll": 298
+            },
+            "machine": {
+              "client": 298,
+              "scroll": 298
+            },
+            "catalog": {
+              "client": 288,
+              "scroll": 288
+            },
+            "tools": {
+              "client": 298,
+              "scroll": 298
+            },
+            "workspace-tool": {
+              "client": 298,
+              "scroll": 298
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 298
+        },
+        "screenshotSha256": "3d9ed88ab010cb128376a8a40eee14b52161d370ab8a9f208a4e3221ab66521b",
+        "deepLink": true,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "nativeShortcut": true,
+        "nativeBinarySelected": true,
+        "nativeOpened": true,
+        "nativeExplorer": true,
+        "nativeRow": 75,
+        "nativeColumn": 9,
+        "nativeFolder": true,
+        "nativeImage": true,
+        "noAppExplorer": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "it",
+          "hashes": {
+            "settings": "f0dd84bad5245f3807d5ecaca9350c2ea2d5da09dcdb78a5bcca22cdeb117d62",
+            "machine": "6e7106cfc7fd052cfbed140160a4ceea5fda03e42b17d38775c7c5f0612f9f1e",
+            "catalog": "0b1b5275ebf8afe76f8cc95b77991e6dc8d386e8682df4a5d7792d405e4c9e6d",
+            "tools": "bec1fb836ad5b43d0db53b7b6cbd559b79077618fb96ca454608950bb70b69d6",
+            "workspace-tool": "967d3311c677f29f4efc15fdba15bfe9e2effb4f7758ef5ae8c44412960b111d"
+          },
+          "screens": {
+            "settings": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "machine": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "catalog": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "tools": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "workspace-tool": {
+              "client": 1062,
+              "scroll": 1062
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 1366,
+          "reader": 1062,
+          "scroll": 1062,
+          "code": 1062,
+          "sourceWidth": 1062,
+          "targetVisible": true,
+          "spacing": 22,
+          "contentHeight": 661
+        },
+        "screenshotSha256": "8207e5f5294163434dca0b11320c12cad054032a68e1269b1c5f72208ee580f4",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "en",
+          "hashes": {
+            "settings": "b8efe89be713fe4387df6e34aa88038bc6eb99e1e261b99f5ef82f0ae3e45ecc",
+            "machine": "24e09b9be795bf0f561f16f29ef51ed9d14a00be346a2c1a25e9f48ffe7b726b",
+            "catalog": "bb314293e3b702143765091b0017fd6382fd6f7b4e05ebdd68fe4274cb47126f",
+            "tools": "e7d43768348e458bc612ffdd46a1e7c04d3f62f8204d115a1408bea55ed9338a",
+            "workspace-tool": "ee8b420b4ce53fe137595e146f123918425f868d22cd771e0fc7b772eff3c987"
+          },
+          "screens": {
+            "settings": {
+              "client": 360,
+              "scroll": 360
+            },
+            "machine": {
+              "client": 360,
+              "scroll": 360
+            },
+            "catalog": {
+              "client": 360,
+              "scroll": 360
+            },
+            "tools": {
+              "client": 360,
+              "scroll": 360
+            },
+            "workspace-tool": {
+              "client": 360,
+              "scroll": 360
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 360,
+          "reader": 360,
+          "scroll": 360,
+          "code": 360,
+          "sourceWidth": 360,
+          "targetVisible": true,
+          "spacing": 20,
+          "contentHeight": 461
+        },
+        "screenshotSha256": "ca1c683216c16814670653c47c24fecadb9f6edb6137d0073260623e924614e9",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      }
+    ],
+    "probeSha256": "07411b0530cd4b975b9a1f96b331380d784c212c3a58e3b6d2f5eeed4549d018"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1984629,
+  "vsixSha256": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "settings combine machine and media type, refresh the registry and keep chat selection for one message",
+    "settings keep one section for text and graphics on a single node and respect effective capabilities",
+    "Settings exposes registered contracts and authorized host tools without targets, command arguments or resource aliases",
+    "Tool settings filters live MCP registrations and copies examples and commands without running them",
+    "Tool settings ignores outdated replies after identity changes and clears inaccessible entries on refresh failure",
+    "a viewer opening settings or the tools link cannot query the private inventory",
+    "account settings compare owners and delegates, preserve measurements, and recover from a two-editor conflict",
+    "a Codex workspace turn refuses a configured external MCP server",
+    "a single exact name from a partial scan opens immediately and a stale path can be replaced",
+    "Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes",
+    "locking the monitor drops private rows immediately, ignores late private polls and survives reload without logging Control Room out",
+    "manual model IDs work with an unsupported model catalog and remain explicitly unverified",
+    "native executable absence is a setup state, never a manufactured model catalog",
+    "VS Code exposes consultation policy and per-turn budgets in chat settings",
+    "web exposes consultation policy and per-turn budgets in chat settings",
+    "zero per-turn budget rejects the job immediately and never contacts the model",
+    "invalid protected folder settings fail closed as a whole",
+    "Web distinguishes settings, attachment and account controls in both languages",
+    "Editor distinguishes settings, attachment and account controls in both languages",
+    "model catalogue retains one page heading in English and Italian",
+    "auto greeting is an immediate terminal service reply with no connected model or execution target",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+    "media restores only undispatched standalone requests, never queued effects of an interrupted turn",
+    "cold Dual Strix activation takes both memory domains, warm media leaves the text engine free",
+    "VS Code picks a local generator for one message without changing the route, including after a failed submit",
+    "Web picks a local generator for one message without changing the route, including after a failed submit",
+    "media progress and cancellation in /status reflect authenticated state and disappear on revocation",
+    "late media replies after switching chats or returning to the same chat cannot restore stale results",
+    "only recognised local generator output can supply a bounded PNG and matching UVs",
+    "changed files bind exported media to the recorded output and conversation",
+    "model probe and reset immediately refresh the same dialog from the returned evidence",
+    "model settings describe a binary engine without overriding its reasoning contract",
+    "private chat index and cursor traverse 121 messages exactly once and immediately enforce membership",
+    "mission settings display effective defaults and respect explicit concurrency within the team limit",
+    "Comfy via the media queue binds one approved request to its private verified artifact",
+    "Studio MCP requires negotiation, rejects arbitrary tools and never accepts a path as a recipe",
+    "editor native consent uses only machine settings to opt into the additional PC guard",
+    "media Save uses the chosen file name and verified bytes without overwriting existing files or following links",
+    "batch media Save validates every output and leaves the chosen folder unchanged on conflicts or lost trust",
+    "browser boundary rejects missing intermediate namespace parent",
+    "mergeNamespaceParents resolves empty intermediate bwrap/Chromium user namespaces and rejects conflicting parents",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "conversation list shows compact titles and preserves focus while settings follow the opened chat",
+    "Changed files serve only the recorded media revision inside the authorized project or server",
+    "the SSH settings registry stays open through refresh without adding a sidebar activity"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-17T17:45:36.541Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "e6bf13ebacd8eccd8dcf4b16391e67e89a82a589ca4b8d383868809c51134962",
+      "style.css": "8b50eb8c5fe859ae4b70a0b92c4a6a0e043b06b0995133083c9bea43118b0144",
+      "index.html": "49f017525d2ad074ee597c495ccdec6f0b1e838234b90a02453273d4b40674b3"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
+    "artifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

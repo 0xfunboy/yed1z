@@ -50913,7 +50913,7 @@ var SessionState = class {
   }
   validatePosition(user, value2) {
     if (!value2.conversationId) this.store.projectFor(user, value2.projectId);
-    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "explorer", "terminal", "manual", "settings"].includes(value2.view), 400, "POSITION", "Vista non valida.");
+    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "explorer", "terminal", "manual", "settings", "tools"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
       const projectId = readableConversationProject(this.store, user, value2.conversationId);
       assert(projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
@@ -51857,6 +51857,53 @@ var Store = class {
   }
 };
 
+// src/studio/settings-tools.ts
+function settingsTools(user, media, targets) {
+  if (user.id === "guest" || user.role === "viewer") return [];
+  const result2 = /* @__PURE__ */ new Map();
+  const add = (kind4, definitions2) => {
+    for (const { name, parameters: parameters2 } of definitions2) {
+      const key3 = kind4 + "/" + name, prior = result2.get(key3);
+      const fields3 = /* @__PURE__ */ new Set([...prior?.required ?? [], ...prior?.optional ?? [], ...Object.keys(parameters2.properties ?? {})]);
+      const required2 = Array.isArray(parameters2.required) ? parameters2.required : [];
+      const always = [...fields3].filter((field) => required2.includes(field) && (!prior || prior.required.includes(field)));
+      result2.set(key3, { kind: kind4, name, required: always, optional: [...fields3].filter((field) => !always.includes(field)) });
+    }
+  };
+  const operator4 = user.role === "admin" || user.role === "operator";
+  add("mcp", studioMcpTools);
+  if (operator4) add("studio", [studioFileTool]);
+  add("models", [modelListTool, ...consultationTools]);
+  if (media.length) {
+    const models = media.map(({ modelId, types }) => ({ id: modelId, types }));
+    const inputs = models.some(({ types }) => types.some((type) => ["image.edit", "mesh.from_image", "video.generate"].includes(type)));
+    add("media", [...mediaTools(models, void 0, inputs ? ["schema"] : [], operator4), assetTool]);
+    if (operator4) add("media", [exportAssetTool]);
+  }
+  const commands = operator4 ? targets.flatMap((target2) => agentCommandRecipes(target2)).slice(0, 1) : [];
+  const schema3 = { id: "schema", kind: "local", nodeId: "schema", workspaceRoot: ".", commandSandbox: "linux-bwrap-v1", commands };
+  for (const folder of [false, true]) add("workspace", toolDefinitions(schema3, !operator4, folder, true, false, operator4));
+  add("workspace", [reviewEvidenceTool]);
+  add("web", [searchWebTool, ...webSourceTool(void 0)]);
+  const infrastructure = /* @__PURE__ */ new Map();
+  for (const target2 of targets) {
+    const policy = target2.infrastructure;
+    if (!policy || target2.kind === "editor") continue;
+    const reads = user.role === "admin" ? infrastructureReads : policy.readers && Object.hasOwn(policy.readers, user.id) ? policy.readers[user.id] ?? [] : [];
+    const names = [...reads];
+    if (target2.kind === "ssh" && user.role === "admin") names.push("service_restart");
+    for (const name of names) {
+      const aliases = resourceNames(policy, name);
+      if (!aliases || aliases.length) infrastructure.set(
+        name,
+        { kind: "infrastructure", name, required: aliases ? ["resource"] : [], optional: [] }
+      );
+    }
+  }
+  if (operator4) add("team", teamToolDefinitions(true));
+  return [...result2.values(), ...infrastructure.values()];
+}
+
 // src/usage.ts
 function accountUsage(store, user) {
   const routes = new Map(store.all("model").map((m) => [m.id, m.accountId]));
@@ -52645,7 +52692,9 @@ var Application = class {
       res.setHeader("Cache-Control", "private, no-store");
       if (pathname === "/api/studio") {
         const { inference, media, nodes } = chatModelDirectory(this.catalog, user, false);
-        json(res, 200, { inference, media, nodes, recipes, mcp: studioMcpTools.map((t) => t.name) });
+        const targets = this.config.targets.filter((t) => t.kind !== "editor" && this.workbench.canBrowseTarget(user, t.id));
+        const tools = settingsTools(user, media, targets);
+        json(res, 200, { inference, media, nodes, recipes, mcp: studioMcpTools.map((t) => t.name), tools });
         return;
       }
       assert(segments.length === 4 && segments[3] === "download", 404, "NOT_FOUND", "Download non disponibile.");

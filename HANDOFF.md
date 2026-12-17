@@ -1,12 +1,18 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**17 dicembre 2026 · Catalogo dei modelli e strumenti nelle impostazioni**
+
+Il candidato `59da36daa11d` dai sorgenti `8801a601c960` ha superato 2041 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-settings-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In Impostazioni app, Modelli e strumenti raccoglie account, catalogo per macchina e funzione, strumenti della chat e MCP. Le prove usano un registro temporaneo e dati isolati su web ed estensione. Il catalogo elenca le funzioni del coordinatore. La chat applica le autorizzazioni del turno.
+
 **17 dicembre 2026 · Audit dei percorsi e della selezione dei file**
 
 Il candidato `b0a3210d97b2` dai sorgenti `d344f46f9ae1` ha superato 2035 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-links-audit-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Il collaudo comprende percorsi Windows, cartelle con molti progetti e il caso di un file appena creato mentre il sito carica ancora l’albero. In VS Code verifica l’apertura e la selezione nella finestra dell’editor. I risultati in ambiente isolato e quelli del servizio attivo sono registrati separatamente.
 
-Il runtime `b0a3210d97b2` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la selezione dei file in Explorer nativo. Il runner SSH è rimasto invariato.
+Il runtime `b0a3210d97b2` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la selezione dei file in Explorer nativo. Il runner SSH è rimasto invariato.
 
 **17 dicembre 2026 · Collegamenti abbreviati ed Explorer nativo**
 
