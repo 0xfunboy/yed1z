@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T17:50:59+00:00",
-  "revision": "8801a601c96067012e03a62727394846f949b4f0",
-  "qualificationRevision": "8801a601c96067012e03a62727394846f949b4f0",
-  "sourceRevision": "8801a601c96067012e03a62727394846f949b4f0",
-  "sourceTree": "6942133f749f8d0ca21e11eb7f2716571e1bb26c",
+  "generatedAt": "2026-12-17T22:26:05.128Z",
+  "revision": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
+  "qualificationRevision": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
+  "sourceRevision": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
+  "sourceTree": "d3b5b19ad052811744d5620b9beb41536afe4e8a",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+  "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
-  "vsixBytes": 1984629,
+  "vsixSha256": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
+  "vsixBytes": 1988719,
   "validation": {
     "tests": {
-      "tests": 2041,
-      "pass": 2041,
+      "tests": 2047,
+      "pass": 2047,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-settings-2026-12-17/validation.json"
+    "detail": "release/evidence/yed1z-creative-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "8801a601c96067012e03a62727394846f949b4f0",
+    "head": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-settings-2026-12-17/validation.json"
+    "release/evidence/yed1z-creative-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-settings-2026-12-17",
-  "operationalIncrement": "Catalogo dei modelli e strumenti nelle impostazioni",
+  "evidenceDirectory": "release/evidence/yed1z-creative-2026-12-17",
+  "operationalIncrement": "Chat e codice · Studio creativo",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-settings-2026-12-17/validation.json",
+  "verification": "release/evidence/yed1z-creative-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
-    "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
-    "vsixSha256": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
-    "evidence": "release/evidence/yed1z-links-audit-2026-12-17/validation.json"
+    "sourceRevision": "8801a601c96067012e03a62727394846f949b4f0",
+    "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "vsixSha256": "a4929214d2fb6c9c02b6bf210cbc2aa9091e760d6102302827ee239c95a03c78",
+    "evidence": "release/evidence/yed1z-settings-2026-12-17/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
     "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
     "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
-    "Il registro multimediale di prova e il modello di chat sono configurati in un coordinatore locale temporaneo. Il collaudo delle impostazioni consulta l’inventario e non avvia generazioni o comandi sui server degli utenti."
+    "Il registro creativo e due modelli di chat di prova sono configurati in un coordinatore temporaneo. I tre servizi cloud sono visibili senza account connessi. La prova verifica il catalogo e i controlli dell’interfaccia senza generare contenuti o inviare richieste ai modelli.",
+    "Durante la prima prova del pannello di VS Code il riepilogo è stato sostituito durante lo scorrimento automatico verso il gruppo 3D. La ripetizione integrale sulla stessa build, con lo stesso script, ha superato i controlli di selezione e di ricaricamento."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "8801a601c96067012e03a62727394846f949b4f0",
+    "sourceCommit": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
     "status": "qualified",
-    "runtimeArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
-    "commit": "bba72cbf71d6da2c1f2afd6e191602910b549621"
+    "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab"
   },
   "ci": {
-    "status": "pending-macos-at-publication",
-    "commit": "bba72cbf71d6da2c1f2afd6e191602910b549621",
-    "observedAt": "2026-12-17T17:50:59+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50117719343"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "settings",
+  "qualificationScope": "creative",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

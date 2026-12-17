@@ -1,0 +1,945 @@
+{
+  "scope": "creative",
+  "qualifiedAt": "2026-12-17T22:26:05.128Z",
+  "sourceRevision": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
+  "sourceTree": "d3b5b19ad052811744d5620b9beb41536afe4e8a",
+  "sourceTests": {
+    "tests": 2047,
+    "pass": 2047,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "Il registro creativo e due modelli di chat di prova sono configurati in un coordinatore temporaneo. I tre servizi cloud sono visibili senza account connessi. La prova verifica il catalogo e i controlli dell’interfaccia senza generare contenuti o inviare richieste ai modelli.",
+    "Durante la prima prova del pannello di VS Code il riepilogo è stato sostituito durante lo scorrimento automatico verso il gruppo 3D. La ripetizione integrale sulla stessa build, con lo stesso script, ha superato i controlli di selezione e di ricaricamento."
+  ],
+  "registryMetadataCheck": {
+    "verifiedGenerators": 6,
+    "groupSizes": [
+      2,
+      1,
+      3
+    ],
+    "distinctTypes": 6,
+    "checkedLocales": [
+      "it",
+      "en"
+    ],
+    "machine": "EVO02",
+    "modelCalls": 0,
+    "scope": "Filtri del catalogo eseguiti sui metadati del registro verificato con profilo di prova. Nessuna generazione."
+  },
+  "viewer": {
+    "newTests": [
+      "creative catalog groups are capability driven, bilingual and include new generator types",
+      "picker and settings share placement, cloud order, capabilities, standby and disclosure state",
+      "settings separate chat and creative families on a single node and respect effective capabilities",
+      "Tool settings keep native tools and commands separate from live MCP registrations",
+      "Only the MCP page can use legacy registrations and empty authorized inventories stay empty",
+      "settings navigation opens each directory without a conversation and Back restores the correct settings control",
+      "Studio orders public machines and providers, then refreshes creative groups without merging job counts"
+    ],
+    "additionalChecks": [
+      "Selettore e catalogo mostrano gli stessi gruppi nello stesso ordine. Chat e codice raccoglie Dual Strix, Server-Prod-GPU e i tre servizi cloud. Studio creativo separa immagini e texture, video, modelli 3D e rigging. I contatori sono allineati ai badge e ogni generatore di prova compare una volta. La ricerca EVO02 trova sia la coppia Dual Strix sia i generatori del secondo nodo. I gruppi partono chiusi e la ricerca apre il gruppo corrispondente.",
+      "Nel selettore la prova passa da Cloud a Locale e torna a Tutti. Nelle impostazioni filtra per macchina e verifica quattro generatori con sei filtri per generazione immagini, modifica, texture, mesh, rig e video. Aggiorna il registro aggiungendo e poi rimuovendo un quinto generatore. La scelta di un generatore sia dal selettore sia dal catalogo conserva la bozza e il modello di chat e si può annullare.",
+      "Le pagine Strumenti e Integrazioni MCP separano la ricerca search_files e l’integrazione studio_manifest. Le ricerche e il filtro restano attivi dopo l’aggiornamento. Il controllo include copia e incolla di un esempio e del comando /status, apertura di Game Studio e dello stato dei modelli, ritorno alla chat e ripristino del focus da tastiera.",
+      "Anche Game Studio e /status mostrano Dual Strix e Server-Prod-GPU in Chat e codice, seguiti dai tre gruppi di Studio creativo. La ricerca di un modello in Game Studio apre solo il gruppo corrispondente.",
+      "La prova controlla gli ingombri delle schede in Chromium a 1366 px in italiano e a 360 px in inglese e nel pannello di VS Code su Linux. La connessione dell’editor compare nelle impostazioni di VS Code. Rimangono verificati anche i collegamenti in chat, la selezione del file e il recupero della bozza."
+    ],
+    "views": [
+      {
+        "mode": "vscode",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "it",
+          "hashes": {
+            "settings": "60697653054e6c1a3b3049362a6151df03be85c9edb5ba45d273410df4b3920e",
+            "catalog-overview": "f1b3cf7e3a4b3560edf76e3eb4c3e52d7d0a192729379f8addcfa771987e3f45",
+            "catalog-groups": "0f1f4cfb51945dc36d21ba750ce355e9d3b6843b605743847e5a61a12e071c8d",
+            "machine": "eb6ce6f1250a49ab1b092e15ab991193e97aefec2d201a6cd7bd28532732cefb",
+            "catalog": "67101c74fb4670f81089ecf710332c882a515548fe7afaa352003229a6c07c39",
+            "mcp": "4f8584d17a263cd848a9fbdf7a85a5814834bc5bc2f95d42872ac66a2682a9d3",
+            "tools": "c2fd62e10d90e0def28be632d355ea2429b0eadb086729f71d89ee52b9e4f2ed",
+            "workspace-tool": "1f2d0460a3f1362c05da4da221ffe8e328c2a1bc0d54f9241712a6c4107b2aa2",
+            "studio": "857c633c4f3099875c9dde169d2797c6a17c9b8c948fc280c1be69079ae81385",
+            "status": "6a2f20ae371cc10f4f47c7cdd51ea1227d990a6695cb928290f40ecab1e88105",
+            "picker": "f7126d7acfd4e680b469c971128fd7cd35385fe6fac53f7ecb06c0177cae6822",
+            "picker-groups": "c74a067b65fd4a4eff8f6ff42f192bd508063165a24c3313f164c483e10d7760",
+            "picker-search": "73c909481e35a5749883e048980a7f0806e197622a17ffbf8964d5ed299ecd33",
+            "picker-expanded": "85500a153564b7932f626f581f729b41f783783a7ea9c8aac51663aa0832b782"
+          },
+          "screens": {
+            "settings": {
+              "client": 298,
+              "scroll": 298
+            },
+            "catalog-overview": {
+              "client": 288,
+              "scroll": 288
+            },
+            "catalog-groups": {
+              "client": 288,
+              "scroll": 288
+            },
+            "machine": {
+              "client": 298,
+              "scroll": 298
+            },
+            "catalog": {
+              "client": 288,
+              "scroll": 288
+            },
+            "mcp": {
+              "client": 298,
+              "scroll": 298
+            },
+            "tools": {
+              "client": 288,
+              "scroll": 288
+            },
+            "workspace-tool": {
+              "client": 298,
+              "scroll": 298
+            },
+            "studio": {
+              "client": 272,
+              "scroll": 272
+            },
+            "status": {
+              "client": 272,
+              "scroll": 272
+            },
+            "picker": {
+              "client": 272,
+              "scroll": 272
+            },
+            "picker-groups": {
+              "client": 272,
+              "scroll": 272
+            },
+            "picker-search": {
+              "client": 272,
+              "scroll": 272
+            },
+            "picker-expanded": {
+              "client": 272,
+              "scroll": 272
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "matchingGroups": true,
+          "groupCounts": true,
+          "alignedCounts": true,
+          "machineAlias": true,
+          "studioGroups": true,
+          "statusGroups": true,
+          "collapsedInitially": true,
+          "autoExpand": true,
+          "originFilters": true,
+          "oneShotPicker": true,
+          "separateMcp": true,
+          "creativeGroups": [
+            "creative:images",
+            "creative:video",
+            "creative:3d"
+          ],
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 298
+        },
+        "screenshotSha256": "6cd36de20de1ef01e302c0f490965b34167d01771e494d3689102333bc37fec8",
+        "deepLink": true,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "nativeShortcut": true,
+        "nativeBinarySelected": true,
+        "nativeOpened": true,
+        "nativeExplorer": true,
+        "nativeRow": 75,
+        "nativeColumn": 9,
+        "nativeFolder": true,
+        "nativeImage": true,
+        "noAppExplorer": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "it",
+          "hashes": {
+            "settings": "bda626f97202f016d8ad8bf26defaee0c81cf2b8ad5aed8bbaa208ea34b50852",
+            "catalog-overview": "882882fea7006d3724f1ce58d45dd52b78838764ac3e9c584396b927614a3e63",
+            "catalog-groups": "882882fea7006d3724f1ce58d45dd52b78838764ac3e9c584396b927614a3e63",
+            "machine": "54ebb1bb48b7fd4f30e3af013357cfe586de3db46defe8a6aae2781e113c4bb6",
+            "catalog": "f8aaa9522f130771e1d5f1f18baf0f2f08107c71ee59d19c6913a63d59f5d113",
+            "mcp": "5e601b33b5a4b855ee26eaf5da2fbf7a04497ae707cd5e66c960e2d37ee84a83",
+            "tools": "5a6a9f43b7fac75fd6201bda5cc9fdae38b91f89ee4ab888aab3110b23705389",
+            "workspace-tool": "df0709efbb7dea3a57bd2e5a7f6107706a73d8c66b1742ad2440426853f4f70e",
+            "studio": "6b25b1fd53a95fa1211ac3f8af18bf7cdc6d234f9eb05ed4acc7c7bf6574b596",
+            "status": "3ee8d2fde1a0203bdc41f13bea0dee14ec83ece3e0306fb645d6e2012f606a7c",
+            "picker": "322294f07983bfa208ed92219d66b7b306cd77fef91c9a4e1c635fb8b6108bea",
+            "picker-groups": "c712d4b04f90d35b7d261630a5e71cfb17b2d139b96860381b14cd1793816dfc",
+            "picker-search": "741ad53dcf5442727afb023972d1cfba5c09a56bac78f8ed0d8147ff244281e6",
+            "picker-expanded": "31b8c8c2e99302d0b94171f32baa71ce420af4c5bbed628aebdb671c4c9665ec"
+          },
+          "screens": {
+            "settings": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "catalog-overview": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "catalog-groups": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "machine": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "catalog": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "mcp": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "tools": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "workspace-tool": {
+              "client": 1062,
+              "scroll": 1062
+            },
+            "studio": {
+              "client": 758,
+              "scroll": 758
+            },
+            "status": {
+              "client": 678,
+              "scroll": 678
+            },
+            "picker": {
+              "client": 698,
+              "scroll": 698
+            },
+            "picker-groups": {
+              "client": 698,
+              "scroll": 698
+            },
+            "picker-search": {
+              "client": 698,
+              "scroll": 698
+            },
+            "picker-expanded": {
+              "client": 698,
+              "scroll": 698
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "matchingGroups": true,
+          "groupCounts": true,
+          "alignedCounts": true,
+          "machineAlias": true,
+          "studioGroups": true,
+          "statusGroups": true,
+          "collapsedInitially": true,
+          "autoExpand": true,
+          "originFilters": true,
+          "oneShotPicker": true,
+          "separateMcp": true,
+          "creativeGroups": [
+            "creative:images",
+            "creative:video",
+            "creative:3d"
+          ],
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 1366,
+          "reader": 1062,
+          "scroll": 1062,
+          "code": 1062,
+          "sourceWidth": 1062,
+          "targetVisible": true,
+          "spacing": 22,
+          "contentHeight": 661
+        },
+        "screenshotSha256": "fd386b03cc4ec1f0c77025661f0d4721b88ea66b16122d589392cdcf3e658d62",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "settings": {
+          "ok": true,
+          "language": "en",
+          "hashes": {
+            "settings": "780d1b776a7bb96d3179ac5c2e1b4bfcc5510389da01e917e5da1687f136ace9",
+            "catalog-overview": "bf40a9dc4000486fd6eac0c38a82929a0e1b8248a7b0d29abda6b1d65f5d5f17",
+            "catalog-groups": "1026a00a24e6ccf922773a042a78e5c20c4dd0b39ab0487b82b2213ba87f45cf",
+            "machine": "6fb9aed0f808af93f838b1036466d302b69b7473aea0e0ad238b85bb26b4f5aa",
+            "catalog": "6a61cac2b22100d64228e381128bcedb6d98d78559bab562fdb9cd28e32080de",
+            "mcp": "797e196cba150de51bbbd826a769a9c3049855400158900720bc2ac82e46f792",
+            "tools": "8da59c6e9720c26aae90c8f24343467cc91d841e22da6b0a3775cd2c21f3eb7e",
+            "workspace-tool": "b8baabfcc7fd127025bfb928ee3f77ababccd5e2f9308c2f8560e78929339fdc",
+            "studio": "ce900e806eae6b36893704ae226d961a64d8e5a7013b941380f50e2defdc23ad",
+            "status": "0b3b5da2fd6a23f971180f6dfb17bcc7d5c2ecc31e29f1dbdc826dd934c204e0",
+            "picker": "7f8d7d9f3981b88c2f6f3edabb2752d204c3658ec89ada6ed6e4fd73f20d338d",
+            "picker-groups": "ca6de8cb23ed6fabe55d439cfcc32b96cbc4d31047f79abee70f7768e94ea6e4",
+            "picker-search": "dbd01e4fdf8b6848cd51315fa9683241b8039bc806248c37bfbe68ba57f1efb7",
+            "picker-expanded": "af0868f854254b0210b1a5fb9635d5722cecca8849b1cba585a2161871910c4f"
+          },
+          "screens": {
+            "settings": {
+              "client": 360,
+              "scroll": 360
+            },
+            "catalog-overview": {
+              "client": 360,
+              "scroll": 360
+            },
+            "catalog-groups": {
+              "client": 360,
+              "scroll": 360
+            },
+            "machine": {
+              "client": 360,
+              "scroll": 360
+            },
+            "catalog": {
+              "client": 360,
+              "scroll": 360
+            },
+            "mcp": {
+              "client": 360,
+              "scroll": 360
+            },
+            "tools": {
+              "client": 360,
+              "scroll": 360
+            },
+            "workspace-tool": {
+              "client": 360,
+              "scroll": 360
+            },
+            "studio": {
+              "client": 334,
+              "scroll": 334
+            },
+            "status": {
+              "client": 334,
+              "scroll": 334
+            },
+            "picker": {
+              "client": 334,
+              "scroll": 334
+            },
+            "picker-groups": {
+              "client": 334,
+              "scroll": 334
+            },
+            "picker-search": {
+              "client": 334,
+              "scroll": 334
+            },
+            "picker-expanded": {
+              "client": 334,
+              "scroll": 334
+            }
+          },
+          "noOverflow": true,
+          "mediaCount": 4,
+          "matchingGroups": true,
+          "groupCounts": true,
+          "alignedCounts": true,
+          "machineAlias": true,
+          "studioGroups": true,
+          "statusGroups": true,
+          "collapsedInitially": true,
+          "autoExpand": true,
+          "originFilters": true,
+          "oneShotPicker": true,
+          "separateMcp": true,
+          "creativeGroups": [
+            "creative:images",
+            "creative:video",
+            "creative:3d"
+          ],
+          "machineFilter": true,
+          "mediaTypeFilters": 6,
+          "settingsFocusRestored": true,
+          "textSearch": true,
+          "mediaSearch": true,
+          "mcpSearch": true,
+          "refreshPreserved": true,
+          "workspaceSearch": true,
+          "clipboardExample": true,
+          "clipboardCommand": true,
+          "studioDialog": true,
+          "emptySearch": true,
+          "returnedToChat": true,
+          "mediaRegistryRefresh": true,
+          "mediaChoiceCleared": true,
+          "textModelPreserved": true,
+          "draftPreserved": true
+        },
+        "layout": {
+          "width": 360,
+          "reader": 360,
+          "scroll": 360,
+          "code": 360,
+          "sourceWidth": 360,
+          "targetVisible": true,
+          "spacing": 20,
+          "contentHeight": 461
+        },
+        "screenshotSha256": "ca1c683216c16814670653c47c24fecadb9f6edb6137d0073260623e924614e9",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      }
+    ],
+    "probeSha256": "192b3f70ea6a295c43c8c7e5c1e4f3ccf76319652c4738e0a97f1cbdfa810fd5"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1988719,
+  "vsixSha256": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "59da36daa11d6fec16521af9e12e73d6a5bb50fd17fb2e019fa68a1c1918368f",
+    "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "creative catalog groups are capability driven, bilingual and include new generator types",
+    "picker and settings share placement, cloud order, capabilities, standby and disclosure state",
+    "settings separate chat and creative families on a single node and respect effective capabilities",
+    "Tool settings keep native tools and commands separate from live MCP registrations",
+    "Only the MCP page can use legacy registrations and empty authorized inventories stay empty",
+    "settings navigation opens each directory without a conversation and Back restores the correct settings control",
+    "Studio orders public machines and providers, then refreshes creative groups without merging job counts",
+    "the complete catalogue opens by provider in Web",
+    "the complete catalogue opens by provider in VS Code",
+    "account catalogue Web retains archived choices and restores only the explicitly selected current model",
+    "account catalogue VS Code retains archived choices and restores only the explicitly selected current model",
+    "completed Antigravity login confirms OAuth separately, then opens the catalogue on request",
+    "the chat picker exposes Hydrogen via API and archived personal access without counting the latter as an active account",
+    "unknown catalogue",
+    "signed-out account, unknown catalogue, revoked access, remote workspace and missing isolation retain catalogue explanations without activation",
+    "account catalogue uses coordinator availability and does not promote a missing model",
+    "a teammate sees the Codex access blocker in the picker and in connections",
+    "a manually configured HTTP model without an enumerable catalogue remains selectable without activation",
+    "account settings compare owners and delegates, preserve measurements, and recover from a two-editor conflict",
+    "a node-agent static available catalog does not establish engine readiness",
+    "a Codex workspace turn refuses a configured external MCP server",
+    "bootstrap projects one fresh catalog for health, team and both availability views of the current user",
+    "a single exact name from a partial scan opens immediately and a stale path can be replaced",
+    "the adapter and built-in inventory refresh scoped catalog facts without leaking account or route records",
+    "large catalogs have bounded model context and a fresh authorized page for overflow",
+    "Windows workspace and Linux inference retain the actual installation and generator names under catalog pressure",
+    "Studio HTTP keeps a configured GPU visible without claiming residency and delivers only vetted recipes",
+    "Studio imports immutable starter content through normal workspace writes via tools",
+    "Studio imports immutable starter content through normal workspace writes via JSON",
+    "Studio asset index reuses private receipts without publishing prompts to other chat turns",
+    "a narrow catalog keeps a resumable first page even when telemetry and a single entry exceed its budget",
+    "Studio classifies unlabelled compatible endpoints separately from confirmed cloud and local installations",
+    "locking the monitor drops private rows immediately, ignores late private polls and survives reload without logging Control Room out",
+    "Web composer opens the existing model picker without submitting a turn",
+    "VS Code composer opens the existing model picker without submitting a turn",
+    "manual model IDs work with an unsupported model catalog and remain explicitly unverified",
+    "native executable absence is a setup state, never a manufactured model catalog",
+    "Ollama metadata enrichment honors parent cancellation instead of converting it into a successful partial catalog",
+    "Ollama metadata probes are capped and timeout preserves the discovered catalog with unknown capabilities",
+    "metadata refresh preserves the last complete cloud catalogue and updates local models without switching engines",
+    "Codex refresh samples quota before the cloud catalogue TTL and preserves the last complete listing after a partial RPC read",
+    "catalog indicates delegation access only on demand and approval includes complete payload",
+    "three operators manage the shared catalogue while personal credentials and the public alias stay protected",
+    "appointing a second administrator preserves the original catalogue owner and user identity after restart",
+    "VS Code exposes consultation policy and per-turn budgets in chat settings",
+    "web exposes consultation policy and per-turn budgets in chat settings",
+    "zero per-turn budget rejects the job immediately and never contacts the model",
+    "invalid protected folder settings fail closed as a whole",
+    "Studio template and generated PNG reach the approved editor chat folder with verified bytes",
+    "a failed shared catalog keeps its last dated identity out of active engines and renders the historical status in IT and EN",
+    "repeated catalog seeding applies configuration changes while preserving account IDs, secrets and discovered routes",
+    "Web distinguishes settings, attachment and account controls in both languages",
+    "Editor distinguishes settings, attachment and account controls in both languages",
+    "model catalogue retains one page heading in English and Italian",
+    "optional inference socket uses the same authorized catalogue and routes explicit and omitted chat models",
+    "auto greeting is an immediate terminal service reply with no connected model or execution target",
+    "historical model IDs survive catalog discovery, account delegation and case-insensitive client selection",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+    "media restores only undispatched standalone requests, never queued effects of an interrupted turn",
+    "cold Dual Strix activation takes both memory domains, warm media leaves the text engine free",
+    "VS Code picks a local generator for one message without changing the route, including after a failed submit",
+    "Web picks a local generator for one message without changing the route, including after a failed submit",
+    "media progress and cancellation in /status reflect authenticated state and disappear on revocation",
+    "late media replies after switching chats or returning to the same chat cannot restore stale results",
+    "only recognised local generator output can supply a bounded PNG and matching UVs",
+    "changed files bind exported media to the recorded output and conversation",
+    "settings combine machine and media type, refresh the registry and keep chat selection for one message",
+    "model probe and reset immediately refresh the same dialog from the returned evidence",
+    "model settings describe a binary engine without overriding its reasoning contract",
+    "provider removal confirms the exact service from catalogue or accounts in Web",
+    "provider removal confirms the exact service from catalogue or accounts in VS Code",
+    "Claude, installed hosts and cloud share the same ordered catalogue and picker in Web",
+    "Claude, installed hosts and cloud share the same ordered catalogue and picker in VS Code",
+    "Qwen4 CUDA keeps the 35B catalogue rank and its operator label without merging deployments",
+    "a warm acknowledgement cannot use a catalog entry whose nested status is unloaded",
+    "Web project picker and Home distinguish an unbound folder from an unavailable server",
+    "VS Code project picker and Home distinguish an unbound folder from an unavailable server",
+    "named engine mounts retain separate authorized catalogs and one admission journal across incompatible engines",
+    "team catalogue exposes model labels without delegating the private provider account",
+    "RC6 a forbidden catalog preserves an already working account and its routes on discovery and connection retry",
+    "HTTP connection probes distinguish discovered catalogs from generation and account for isolated tool checks",
+    "private chat index and cursor traverse 121 messages exactly once and immediately enforce membership",
+    "personal picker follows a private draft across Web and editor, old clients preserve it, reset is explicit",
+    "custom writer uses its authority in the picker and custom reviewer has the same task controls authorized by the coordinator",
+    "model picker separates API access and groups the personal profiles of one provider; cancel keeps routing and a personal choice pins only that account",
+    "mission settings display effective defaults and respect explicit concurrency within the team limit",
+    "the selected account catalogue drives both model cards and actual context admission",
+    "catalog preserves independent quota reset times and never replaces a newer balance with an old response",
+    "Settings exposes registered contracts and authorized host tools without targets, command arguments or resource aliases",
+    "Tool settings ignores outdated replies after identity changes and clears inaccessible entries on refresh failure",
+    "a viewer opening settings or the tools link cannot query the private inventory",
+    "a viewer opening settings or the mcp link cannot query the private inventory",
+    "Comfy via the media queue binds one approved request to its private verified artifact",
+    "Studio titles and recent receipts carry the topic across turns without reading assistant prose",
+    "Studio displays the Windows destination separately and filters every model group across refreshes",
+    "Studio MCP requires negotiation, rejects arbitrary tools and never accepts a path as a recipe",
+    "Studio capacity excludes stale measurements and keeps dedicated and unified budgets separate",
+    "Studio project archive restores all source bytes and rejects a changed object without leaving partial files",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through native tools",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through JSON proposals",
+    "a real verify request admits an unknown catalog model to an HTTP coder, and clearing, expiry or contract changes revoke admission",
+    "editor native consent uses only machine settings to opt into the additional PC guard",
+    "the native folder picker reports cancellation and the already-open folder",
+    "media Save uses the chosen file name and verified bytes without overwriting existing files or following links",
+    "batch media Save validates every output and leaves the chosen folder unchanged on conflicts or lost trust",
+    "browser boundary rejects missing intermediate namespace parent",
+    "mergeNamespaceParents resolves empty intermediate bwrap/Chromium user namespaces and rejects conflicting parents",
+    "a remote picker-only draft survives refresh, a missing route requires an explicit new selection",
+    "Web scopes the picker, draft restoration and submitted attachments to the current chat",
+    "VS Code scopes the picker, draft restoration and submitted attachments to the current chat",
+    "Web opens an authorized new thread and preserves typed text while its catalog refresh is pending",
+    "VS Code opens an authorized new thread and preserves typed text while its catalog refresh is pending",
+    "revoking another working folder clears its details, updates the open picker and preserves the current choice",
+    "picker preserves explicit efficiency rules when changing model and lets the user clear an old queue deadline",
+    "picker separates account rotation from model fallback and repairs an empty catalog in place",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "il picker mostra occupazione reale e attende il modello e account selezionati per impostazione predefinita",
+    "Home and the server picker sort machine names naturally in both languages without a global archive",
+    "la Home lascia il progetto da scegliere e il catalogo apre la chat del progetto selezionato",
+    "catalogo con modelli omonimi distingue account e ruoli, e usa la rotta scelta in chat",
+    "un collegamento diretto al catalogo richiede l’accesso prima di mostrare i modelli",
+    "conversation list shows compact titles and preserves focus while settings follow the opened chat",
+    "the chat folder picker selects a real server subfolder and returns to the root over HTTP",
+    "legacy catalog attributes unbound team folders to their creator for users with access",
+    "composer model picker syncs to conversation route unless user picked another draft route and shows active mission badge",
+    "project dialog invalidates a picked folder when the server changes, preserving a matching picker selection",
+    "catalogue groups registered roots by physical machine without merging permissions or destinations",
+    "Changed files serve only the recorded media revision inside the authorized project or server",
+    "the SSH settings registry stays open through refresh without adding a sidebar activity",
+    "registry and folder picker present servers in natural order while retaining the requested server"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-17T22:25:35.269Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "d92f02bb9e3c6a0c08d58b6d67ecf4d973792a1c8c8698b81e555c02d57eac79",
+      "style.css": "c8b5120db70a3b6e4fef153c2e42e43c38392f0efe974894ca4bcbd177d9a974",
+      "index.html": "9fc1447472ebeb64687384edd8e091a6edb993aba6da6f9fa690a8fd2403b38a"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
+    "artifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

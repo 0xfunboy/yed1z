@@ -8821,6 +8821,12 @@ code.chat-folder-path {
 }
 .status-list, .status-error { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .status-list { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--room-group-gap); }
+#app :is(.status-list, .studio-models) > .catalog-category { margin-block: .35rem 0; }
+#app .studio-models > .catalog-category[hidden] { display: none; }
+.studio-models summary { display: flex; align-items: center; }
+.studio-models summary > span:first-child { min-width: 0; margin-inline-end: auto; }
+.studio-models summary .model-group-count { margin-inline-start: var(--room-gap); }
+.studio-models summary .model-group-nodes:not(:empty) { display: block; margin-block-start: 3px; color: var(--amber); }
 .status-error { color: var(--red); }
 .status-account { border: 1px solid var(--room-divider); background: var(--panel); }
 .status-account > div { padding: 10px var(--room-group-gap); }
@@ -9178,6 +9184,10 @@ code.chat-folder-path {
 }
 
 .tools-directory { width: 100%; min-width: 0; max-width: var(--room-width); margin-inline: auto; overflow-wrap: anywhere; }
+.tools-directory .page-intro-actions:has(> :nth-child(3)) {
+  display: flex; width: auto; flex-wrap: wrap;
+}
+.tools-directory .page-intro-actions > .button { flex: 1 0 auto; }
 .tools-directory .catalog-toolbar select { flex-basis: 14rem; max-width: 100%; }
 .tools-directory .tools-matches { margin: 0 0 var(--room-group-gap); }
 .tools-notice:not(:empty) { margin-block-end: var(--room-group-gap); color: var(--muted); }
@@ -9205,21 +9215,47 @@ code.chat-folder-path {
 .catalog-toolbar > * { min-width: 0; max-width: 100%; }
 .catalog-toolbar #catalog-kind, .catalog-toolbar #catalog-source { flex-basis: 185px; }
 .catalog-toolbar .text-button { padding: .5rem; }
-.catalog-media-count { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
 .catalog-media-intro {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--room-gap);
   padding: var(--room-gap) var(--room-inset); background: var(--bg);
   border-block-end: 1px solid var(--room-divider); overflow-wrap: anywhere;
 }
-.catalog-route + .catalog-media-intro { border-block-start: 1px solid var(--room-divider); }
 .catalog-media-intro span, .catalog-media .catalog-provenance { color: var(--muted); font-size: .82rem; }
 .catalog-media .catalog-name { overflow-wrap: anywhere; }
 .catalog-media .fine-print { margin-block: .35rem; }
 .catalog-media .catalog-provenance { display: block; margin-top: .3rem; }
 .catalog-coverage:has(button) { display: flex; gap: var(--room-gap); align-items: center; flex-wrap: wrap; margin-block: 0; }
 @container catalog (max-width: 500px) {
-  .catalog-media-count { order: 2; flex: 1 1 100%; }
   .catalog-route { flex-direction: column; align-items: stretch; }
   .catalog-actions { justify-content: start; }
 }
 .catalog-media .catalog-facts > span:not(:first-child) { border-inline-start: 1px solid var(--room-divider); padding-inline-start: .6rem; }
+
+#app .catalog-category {
+  display: flex; align-items: center; gap: .55rem;
+  margin: .55rem 0 var(--room-gap); min-width: 0;
+  color: var(--muted); font-size: .78rem; font-weight: 650;
+  letter-spacing: .05em; text-transform: uppercase; line-height: 1.45;
+}
+#app .catalog-category::after {
+  content: ""; height: 1px; min-width: .8rem; flex: 1; background: var(--room-divider);
+}
+#app .catalog-category svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+#app .model-group-count {
+  color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums;
+  font-weight: 500; text-align: center; min-width: 1.2em;
+}
+#app .catalog-group > summary > .model-group-count,
+#app .model-choice-group > summary > .model-group-count { order: 1; }
+#app :is(.model-choice-group, .catalog-group) > summary:has(.model-group-count) {
+  flex-wrap: nowrap;
+}
+#app :is(.model-choice-group, .catalog-group) .model-section-label { min-width: 0; }
+#app :is(.model-choice-group, .catalog-group) > summary > :is(.inference-origin, .model-group-count) {
+  flex: none;
+}
+@media (max-width: 380px) {
+  #app :is(.model-choice-group, .catalog-group) > summary:has(.model-group-count) {
+    column-gap: .35rem; padding-inline: .5rem;
+  }
+}

@@ -1085,9 +1085,9 @@
     "Stato delle generazioni non disponibile.": "Media generation status unavailable.",
     "Salvataggio completato \xB7 {0}": "Saved \xB7 {0}",
     "Prossimo messaggio \xB7 {0}": "Next message \xB7 {0}",
-    "Rimuovi il modello multimediale": "Remove media model",
-    "Modello multimediale non disponibile. Rimuovilo o scegline un altro.": "Media model unavailable. Remove it or choose another.",
-    "Per inviare alla squadra, rimuovi il modello multimediale.": "Remove the media model to send to the team.",
+    "Rimuovi il generatore": "Remove generator",
+    "Generatore non disponibile. Rimuovilo o scegline un altro.": "Generator unavailable. Remove it or choose another.",
+    "Per inviare alla squadra, rimuovi il generatore.": "Remove the generator to send to the team.",
     "La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.": "Your choice applies to the next message. The chat model stays active.",
     "Il flusso del modello si \xE8 chiuso prima del segnale di fine. Nessuna azione \xE8 stata avviata dalla risposta incompleta.": "The model stream closed before the end marker. No action was started from the incomplete response.",
     "Il modello ha raggiunto il limite di generazione. La risposta \xE8 incompleta.": "The model reached its output limit. The response is incomplete.",
@@ -1216,7 +1216,7 @@
     Generali: "General",
     "Team del progetto": "Project team",
     "Modelli e strumenti": "Models and tools",
-    "Strumenti e MCP": "Tools and MCP",
+    "Integrazioni MCP": "MCP integrations",
     "Account e modelli": "Accounts and models",
     Infrastruttura: "Infrastructure",
     "Integrazione con VS Code": "VS Code integration",
@@ -2284,7 +2284,7 @@
     Aggiorna: "Refresh",
     Dettagli: "Details",
     "Gestisci account": "Manage accounts",
-    "Cerca nome, ID, account o capacit\xE0": "Search name, ID, account or capability",
+    "Modello, macchina o capacit\xE0": "Model, machine or capability",
     "Cerca nel catalogo modelli": "Search the model catalog",
     "Tutte le fonti": "All sources",
     "Filtra per fonte": "Filter by source",
@@ -2361,7 +2361,7 @@
     "Seleziona modello": "Select model",
     "Modelli di questa connessione.": "Models on this connection.",
     "Il coordinator sceglie un account autorizzato per il modello selezionato.": "The coordinator chooses an authorized account for the selected model.",
-    "Cerca per modello o tag": "Search by model or tag",
+    "Cerca per modello, macchina o capacit\xE0": "Search by model, machine or capability",
     Modelli: "Models",
     "Opzioni modello": "Model options",
     "Usa come predefinito per il progetto": "Use as the project default",
@@ -5769,6 +5769,49 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     select.prepend(button);
   }
 
+  // web/catalog-groups.ts
+  function catalogTitles(english) {
+    return english ? { chat: "Chat and code", creative: "Creative studio" } : { chat: "Chat e codice", creative: "Studio creativo" };
+  }
+  function catalogProvider(kind) {
+    switch (kind) {
+      case "claude-cli":
+        return "Claude Code";
+      case "codex":
+        return "Codex";
+      case "antigravity":
+        return "Antigravity";
+    }
+  }
+  function catalogOrder(label2, origin) {
+    const name = label2.toLowerCase();
+    if (origin === "local") return name === "dual strix" ? 0 : name.startsWith("server-prod-gpu") ? 1 : 2;
+    if (origin === "claude-cli" || origin === "anthropic" || name.startsWith("claude")) return 3;
+    if (origin === "codex" || name.startsWith("codex")) return 4;
+    if (origin === "antigravity" || name.startsWith("antigravity")) return 5;
+    return 6;
+  }
+  var creativeKinds = [
+    { id: "creative:images", types: ["image"], it: "Immagini e texture", en: "Images and textures" },
+    { id: "creative:video", types: ["video"], it: "Video", en: "Video" },
+    { id: "creative:3d", types: ["mesh", "rig"], it: "Modelli 3D e rigging", en: "3D models and rigging" },
+    { id: "creative:other", types: [], it: "Altri generatori", en: "Other generators" }
+  ];
+  function creativeGroups(items, english) {
+    const groups2 = creativeKinds.map((kind) => ({ id: kind.id, title: english ? kind.en : kind.it, items: [] }));
+    for (const item of items) {
+      const families = new Set(item.types.map((type) => type.split(".")[0]));
+      let matched = false;
+      creativeKinds.forEach((kind, index) => {
+        if (!kind.types.some((type) => families.has(type))) return;
+        groups2[index].items.push(item);
+        matched = true;
+      });
+      if (!matched) groups2.at(-1).items.push(item);
+    }
+    return groups2.filter((group) => group.items.length);
+  }
+
   // src/shared/inference-sources.ts
   function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
     if (includedUsageOnly && provider.kind === "claude-cli") return false;
@@ -5913,9 +5956,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/catalog-source.ts
   function catalogSource(provider, nodes) {
     if (!provider) return "";
-    if (provider.kind === "antigravity") return "Antigravity";
-    if (provider.kind === "codex") return "Codex";
-    if (provider.kind === "claude-cli") return "Claude Code";
+    const name = catalogProvider(provider.kind);
+    if (name) return name;
     if (provider.tag === "gemrouter") return "GemRouter";
     const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
     if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
@@ -5954,22 +5996,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = providers.get(route.providerId);
       if (!provider) continue;
       const origin = inferenceOrigin(provider);
-      let section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title: catalogSource(provider, data.nodes), order: ["anthropic", "claude-cli"].includes(provider.kind) ? 0 : 2 };
+      let section;
       if (origin === "local") {
         const hosts = servers.hosts(provider, route);
         if (hosts.length) {
           const names = hosts.map((host) => host.label).join(" + ");
           const dualStrix = hosts.length === 2 && hosts.every((host) => host.node.kind === "strix");
+          const title = dualStrix ? "Dual Strix" : names;
           section = {
             id: "machine:" + hosts.map((host) => encodeURIComponent(host.node.id)).join("+"),
-            order: 1,
-            title: dualStrix ? "Dual Strix" : names,
+            order: catalogOrder(title, origin),
+            title,
             detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : void 0,
             aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map((host) => host.node.label).join(" + ")]
           };
         } else {
-          section = { id: "provider:" + provider.id, order: 1, title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
+          section = { id: "provider:" + provider.id, order: catalogOrder(provider.label, origin), title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
         }
+      } else {
+        const title = catalogSource(provider, data.nodes);
+        section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title, order: catalogOrder(title, provider.kind) };
       }
       const key = deploymentKey(section, route);
       const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
@@ -7409,20 +7455,35 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       image: "models",
       destination: "models",
       action: c("Apri il catalogo", "Open the catalog"),
-      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby quarantena quarantine immagini grafica multimedia image video 3d generatori sprite flux MCP Game Studio studio_manifest",
-      summary: c("Apri Impostazioni app \u2192 Modelli e strumenti \u2192 Catalogo modelli. Puoi cercare un modello per la conversazione o un generatore locale per immagini, video e oggetti 3D.", "Open App settings \u2192 Models and tools \u2192 Model catalog. Find a conversation model or a local generator for images, video or 3D objects."),
+      keywords: "catalogo catalog provider gemini 4 hydrogen antigravity qwen deepseek glm local standby quarantena quarantine immagini grafica multimedia image video 3d generatori sprite flux texture rigging Game Studio",
+      summary: c("Apri Impostazioni app \u2192 Modelli e strumenti \u2192 Catalogo modelli. Nel catalogo e nel selettore della chat trovi gli stessi gruppi. Le voci disponibili dipendono dai tuoi permessi.", "Go to App settings \u2192 Models and tools \u2192 Model catalog. The catalog and the chat picker use the same groups. Available entries depend on your permissions."),
       steps: [
+        c("In Chat e codice trovi i modelli locali per macchina e quelli cloud per provider. In Studio creativo cerca il tipo di risultato che ti serve tra Immagini e texture, Video e Modelli 3D e rigging.", "In Chat and code, find local models by machine and cloud models by provider. In Creative studio, look for the result you need under Images and textures, Video or 3D models and rigging."),
         c("Filtra per tipo e per macchina o provider. Cerca il nome o l\u2019ID del modello. Usa Azzera filtri per tornare all\u2019elenco completo. Aggiorna ricarica il catalogo e lo stato delle code dal coordinatore.", "Filter by type and by machine or provider. Search for a model name or ID. Choose Clear filters to return to the full list. Refresh reloads the catalog and queue status from the coordinator."),
         c("La macchina indicata nel catalogo esegue il modello. Dual Strix usa due nodi insieme. Puoi lavorare in una cartella Windows da VS Code e usare un modello su Linux. In chat digita /studio per controllare la destinazione dei file e /status per le code.", "The machine in the catalog runs the model. Dual Strix uses two nodes together. You can work in a Windows folder in VS Code while running a model on Linux. In chat, enter /studio to check the file destination and /status to view queues."),
         c("Per generare un\u2019immagine, scegli un generatore compatibile e descrivi il risultato nel prossimo messaggio. La scelta vale per quel messaggio. Il modello della conversazione resta attivo. Apri Passaggi per vedere l\u2019anteprima e verificare il salvataggio nel progetto.", "To generate an image, choose a compatible generator and describe the result in your next message. The selection applies to that message only. Your conversation model stays active. Expand Steps to preview the result and check whether it was saved to your project."),
-        c("Se hai accesso alla chat, apri Modelli e strumenti \u2192 Strumenti e MCP. Filtra per tipo o cerca il comando. Seleziona Copia esempio o Copia comando, incolla il testo in chat e adattalo prima di inviarlo.", "If you have chat access, open Models and tools \u2192 Tools and MCP. Filter by type or search for a command. Choose Copy example or Copy command, paste the text into chat and edit it before sending."),
-        c("Lo strumento MCP studio_manifest consulta i progetti iniziali in sola lettura. Per creare file serve una chat con permessi di scrittura. Chiedi \xABQuali strumenti hai in questa chat?\xBB per verificare cosa puoi fare con il modello e la cartella attuali.", "The read-only MCP tool studio_manifest lists starter projects. Creating files requires a chat with write access. Ask \u201CWhat tools are available in this chat?\u201D to check what you can do with the current model and folder."),
         c("Se nel selettore compare \xABIn quarantena\xBB, il cambio di modello ha un esito incerto. Un operatore pu\xF2 aprire \xABOperazioni sui modelli\xBB dal gruppo bloccato. Prima di riconciliare deve verificare sia lo stato del motore sia il termine del processo precedente.", "If the picker says \u201CQuarantined\u201D, the outcome of a model switch is uncertain. An operator can open \u201CModel operations\u201D from the affected group. Before reconciling, verify the engine state and confirm that the previous process has stopped."),
         c("Apri Dettagli per distinguere le prove di accesso dalle capacit\xE0 dichiarate. In Impostazioni e stime di routing puoi modificare nome, finestra di contesto e capacit\xE0, se autorizzato. Attiva le stime solo se conosci costo e velocit\xE0, poi seleziona Salva impostazioni.", "Open Details to distinguish access checks from declared capabilities. With permission, use Routing settings and estimates to edit the name, context window and capabilities. Enable estimates only if you know the cost and speed, then choose Save settings."),
         c("Per un modello cloud apri il gruppo del provider e verifica quali account puoi usare. Per aggiornare i modelli di un account che puoi gestire, apri Account e connessioni e segui il percorso Scegli modello \u2192 Opzioni account \u2192 Aggiorna catalogo.", "For a cloud model, expand its provider to check which accounts you can use. To refresh the models for an account you manage, open Accounts and connections and choose Select model \u2192 Account options \u2192 Refresh catalog.")
       ],
-      caption: c("Apri il gruppo del provider per controllare i modelli disponibili.", "Expand the provider group to check available models."),
+      caption: c("Apri il gruppo della macchina o del provider per controllare i modelli disponibili.", "Expand a machine or provider group to check available models."),
       check: c("Se vedi il modello nel monitor hardware ma manca nel catalogo, confronta gateway, utente e deleghe. Un\u2019anteprima con uno stato separato pu\xF2 esporre solo modelli di collaudo.", "If the hardware monitor shows a model that you cannot find, compare gateway, identity and account grants. A preview with a separate database may expose only test models.")
+    },
+    {
+      id: "tools",
+      group: "models",
+      title: c("Usare strumenti, comandi e integrazioni MCP", "Use tools, commands and MCP integrations"),
+      destination: "tools",
+      action: c("Apri Strumenti", "Open Tools"),
+      keywords: "MCP studio_manifest Game Studio studio_file /studio /status strumenti comandi tools commands copiare esempio copy example",
+      summary: c("Se hai accesso alla chat, in Impostazioni app \u2192 Modelli e strumenti trovi due elenchi. Strumenti raccoglie i comandi e gli strumenti di YED1Z. Integrazioni MCP mostra gli strumenti MCP registrati per il tuo profilo.", "If you have chat access, go to App settings \u2192 Models and tools. Tools lists YED1Z tools and chat commands. MCP integrations lists the MCP tools registered for your profile."),
+      steps: [
+        c("Apri Strumenti e filtra per tipo o cerca un comando. Per usare il generatore di immagini cerca generate_asset in Studio creativo.", "Open Tools and filter by type or search for a command. To use the image generator, look for generate_asset under Creative studio."),
+        c("Scegli Copia esempio o Copia comando, incolla il testo in chat e adattalo prima di inviarlo. La copia lascia la chat invariata.", "Choose Copy example or Copy command, paste the text into chat and edit it before sending. Copying leaves the chat unchanged."),
+        c("Apri Integrazioni MCP e cerca studio_manifest per consultare i progetti iniziali di Game Studio in sola lettura. Per creare file serve una chat con permessi di scrittura.", "Open MCP integrations and search for studio_manifest to browse Game Studio starter projects in read-only mode. Creating files requires a chat with write access."),
+        c("Scegli Aggiorna per ricaricare l\u2019elenco. Puoi passare da Strumenti a Integrazioni MCP e viceversa usando i pulsanti in alto.", "Choose Refresh to reload the list. Use the buttons at the top to switch between Tools and MCP integrations.")
+      ],
+      check: c("Chiedi \xABQuali strumenti hai in questa chat?\xBB per verificare cosa puoi fare con il modello e la cartella attuali.", "Ask \u201CWhat tools are available in this chat?\u201D to check what you can do with the current model and folder.")
     },
     {
       id: "api-account",
@@ -7468,12 +7529,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       destination: "connections",
       action: c("Controlla account e accesso", "Review accounts and access"),
       keywords: "pool grant delegate ACL limits priority price cost quota account fallback auto pinned",
-      summary: c("Scegli Modello automatico per far valutare la richiesta al coordinator, oppure seleziona un modello preciso. Il selettore mostra i modelli delle connessioni autorizzate e raggruppa quelli locali per server.", "Choose Automatic model to let the coordinator assess the request, or select a specific model. The picker lists models from authorized connections and groups local models by server."),
+      summary: c("Scegli Modello automatico per far valutare la richiesta al coordinatore oppure seleziona un modello in Chat e codice. Studio creativo ti permette di usare un generatore nella stessa conversazione.", "Choose Automatic model to let the coordinator assess the request or select a model under Chat and code. Creative studio lets you use a generator in the same conversation."),
       steps: [
         c("Nel selettore della chat filtra per Tutti, Cloud o Locale. I gruppi locali indicano dove gira il modello. Dual Strix riunisce i modelli che richiedono entrambi i nodi.", "In the chat picker, filter by All, Cloud or Local. Local groups show where a model runs. Dual Strix groups models that need both nodes."),
         c("Su Windows collega il gateway in VS Code, scegli Questo PC e la cartella, poi digita /model e seleziona Locale. Puoi usare i modelli su Linux senza installarli sul PC. In /studio controlla la destinazione dei file e cerca i modelli per nome, nodo o capacit\xE0. Dal sito scegli un server accessibile.", "On Windows, connect the gateway in VS Code, select This PC and a folder, then type /model and select Local. You can use models running on Linux without installing them on the PC. In /studio check the file destination and search models by name, node or capability. On the web select an accessible server."),
         c("Digita /studio per consultare i nodi, i modelli autorizzati e i progetti iniziali. Estrai lo ZIP e apri project.godot in Godot 4 oppure index.html nel browser. In una chat con scrittura puoi anche chiedere di creare i file in una nuova cartella. Verifica le licenze prima della distribuzione.", "Type /studio to inspect nodes, authorized models and starter projects. Unzip and open project.godot in Godot 4 or index.html in your browser. In a write-enabled chat you can also ask to create files in a new folder. Review licenses before distribution."),
-        c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri \xABMultimediali locali\xBB nel selettore. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open \u201CLocal media models\u201D in the picker. Your chat model stays active. Procedural CPU tools are labeled separately."),
+        c("Quando sono disponibili generatori locali, descrivi in chat il risultato che vuoi ottenere. Per scegliere il generatore del prossimo messaggio, apri il selettore e cerca in Studio creativo. Il modello della conversazione resta attivo. Gli strumenti procedurali CPU sono indicati separatamente.", "When local generators are available, describe what you want in chat. To choose a generator for the next message, open the picker and look under Creative studio. Your chat model stays active. Procedural CPU tools are labeled separately."),
         c("Apri il passaggio per vedere l\u2019anteprima. Per i file necessari al progetto, il modello pu\xF2 indicare la destinazione nella cartella di lavoro locale o di VS Code. Una seconda ricevuta conferma la scrittura secondo le approvazioni della chat.", "Open the step to see the preview. For files the project needs, the model can specify a destination in the local or VS Code workspace. A separate receipt confirms the write under the chat\u2019s approval settings."),
         c("Apri \xABFile interessati\xBB e scegli un file per ingrandire un\u2019immagine, ruotare un modello GLB o riprodurre audio e video compatibili. L\u2019anteprima richiede la versione registrata e arriva a 8 MiB.", "In Changed files, select a file to enlarge an image, rotate a GLB model or play supported audio and video. Previews require the recorded version and support files up to 8 MiB."),
         c("Segui la generazione in chat o con /status. Puoi annullarla mentre \xE8 in coda o in corso. In una finestra locale e attendibile di VS Code, \xABSalva\xBB permette di scegliere nome e destinazione del file. Per pi\xF9 file scegli una cartella. I file esistenti restano invariati. Scarica il manifest separatamente con \xABManifest JSON\xBB.", "Track generation in chat or with /status. You can cancel a queued or running job. In a trusted local VS Code window, choose Save to pick a file name and location. For multiple files, select a folder. Existing files are preserved. Download the manifest separately with Manifest JSON."),
@@ -17377,8 +17438,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function mediaTypeLabel(type, english) {
     return Object.hasOwn(types, type) ? types[type][Number(english)] : type;
   }
-  var mediaTitle = (english) => english ? "Local media models" : "Multimediali locali";
+  var mediaTitle = (english) => catalogTitles(english).creative;
   function mediaChoices(models, words, english) {
+    if (!words.length) return models;
     return models.filter((model) => {
       const terms = [
         model.name,
@@ -17387,9 +17449,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         model.node,
         model.description,
         model.procedural ? "CPU procedurale procedural" : "",
-        "locale local grafica grafici graphics",
+        "locale local grafica grafici graphics multimediali media",
         ...model.types,
         mediaTitle(english),
+        model.node === "EVO02" ? "02-EVO-X3 strix02" : "",
+        ...creativeGroups([model], english).map((group) => group.title),
         ...model.types.flatMap((type) => [mediaTypeLabel(type, false), mediaTypeLabel(type, true)])
       ].join(" ").toLocaleLowerCase();
       return words.every((word2) => terms.includes(word2));
@@ -17403,7 +17467,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       model.node,
       model.license,
       model.vram_mb ? (english ? "Estimated VRAM " : "VRAM stimata ") + model.vram_mb + " MiB" : "",
-      indicateBusy && model.busy ? english ? "Busy" : "Occupato" : "",
+      indicateBusy && model.busy ? english ? "Busy" : "Occupato" : indicateBusy && !model.queue ? english ? "Available" : "Disponibile" : "",
       model.queue ? model.queue + (english ? " queued" : " in coda") : ""
     ].filter(Boolean).join(" \xB7 ");
   }
@@ -17646,8 +17710,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   }
   var mounted = /* @__PURE__ */ new WeakMap();
-  function renderSettingsTools(page, api, english, identity2, openStudio, copy, commands) {
-    if (page.firstElementChild && mounted.get(page.firstElementChild) === identity2) return;
+  function renderSettingsTools(page, api, english, identity2, openStudio, copy, commands, mode = "tools", switchDirectory) {
+    const current = page.firstElementChild && mounted.get(page.firstElementChild);
+    if (current?.identity === identity2 && current.mode === mode && current.english === english) return;
+    const mcp = mode === "mcp";
     const doc = page.ownerDocument;
     const t = (it2, en) => english ? en : it2;
     const kinds = {
@@ -17663,8 +17729,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         "plug",
         t("MCP in sola lettura", "Read-only MCP"),
         t(
-          "Game Studio consulta il catalogo dei progetti iniziali. Le scritture passano dagli strumenti della cartella.",
-          "Game Studio reads the starter project catalogue. File creation uses workspace tools."
+          "Game Studio consulta il catalogo dei progetti iniziali. Per creare file servono gli strumenti della cartella e il permesso di scrittura.",
+          "Game Studio reads the starter project catalog. Creating files requires workspace tools and write access."
         )
       ],
       workspace: [
@@ -17684,8 +17750,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         )
       ],
       media: [
-        "layers",
-        t("Multimediali locali", "Local media"),
+        "image",
+        catalogTitles(english).creative,
         t(
           "Il generatore lavora nella chat corrente. Per salvare un risultato nel progetto serve il permesso di scrittura su un server locale o in VS Code.",
           "The generator works in the current chat. Saving to the project requires write access on a local server or in VS Code."
@@ -17737,13 +17803,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return control;
     };
     const root = make("section", "tools-directory");
+    root.dataset.toolsMode = mode;
     const intro = make("header", "page-intro page-intro-inline");
     const help = make("div");
-    help.append(make("p", "", t(
-      "Copia un esempio e incollalo nella chat. Il modello, la cartella e i permessi determinano quali strumenti puoi usare.",
-      "Copy an example and paste it into chat. The model, folder and permissions determine which tools you can use."
+    help.append(make("p", "", mcp ? t(
+      "Qui trovi gli strumenti MCP registrati per il tuo profilo. Copia un esempio e incollalo in chat.",
+      "These MCP tools are registered for your profile. Copy an example and paste it into chat."
+    ) : t(
+      "Copia un esempio o un comando e incollalo in chat. Il modello, la cartella e i permessi determinano quali strumenti puoi usare.",
+      "Copy an example or a command and paste it into chat. The model, folder and permissions determine which tools you can use."
     )));
     const actions = make("div", "page-intro-actions");
+    if (switchDirectory) {
+      const other = mcp ? button("layers", t("Strumenti", "Tools")) : button("plug", t("Integrazioni MCP", "MCP integrations"));
+      other.onclick = () => switchDirectory(mcp ? "tools" : "mcp");
+      actions.append(other);
+    }
     if (openStudio) {
       const studio = button("layers", "Game Studio");
       studio.onclick = openStudio;
@@ -17757,12 +17832,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const search = make("input");
     search.type = "search";
     search.id = "tools-search";
-    search.placeholder = t("Cerca strumento o comando", "Search tools or commands");
+    search.placeholder = mcp ? t("Cerca strumento MCP o parametro", "Search MCP tools or parameters") : t("Cerca strumento o comando", "Search tools or commands");
     search.setAttribute("aria-label", search.placeholder);
-    const filter = make("select");
-    filter.id = "tools-kind";
-    filter.setAttribute("aria-label", t("Filtra per tipo", "Filter by type"));
-    toolbar.append(search, filter);
+    const filter = mcp ? void 0 : make("select");
+    toolbar.append(search);
+    if (filter) {
+      filter.id = "tools-kind";
+      filter.setAttribute("aria-label", t("Filtra per tipo", "Filter by type"));
+      toolbar.append(filter);
+    }
     const matches = make("div", "fine-print tools-matches");
     matches.setAttribute("role", "status");
     const notice = make("div", "tools-notice");
@@ -17770,16 +17848,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const groups2 = make("div", "tools-groups");
     root.append(intro, toolbar, matches, notice, groups2);
     page.replaceChildren(root);
-    mounted.set(root, identity2);
+    mounted.set(root, { identity: identity2, mode, english });
     const opened = /* @__PURE__ */ new Set();
     const entries = /* @__PURE__ */ new Map();
     const update = () => {
       const terms = searchKey(search.value.trim()).split(/\s+/).filter(Boolean);
-      const filtering = !!filter.value || !!terms.length;
+      const filtering = !!filter?.value || !!terms.length;
       const sections = [];
       let count2 = 0;
       for (const [kind, rows] of entries) {
-        if (filter.value && filter.value !== kind) continue;
+        if (filter?.value && filter.value !== kind) continue;
         const visible = rows.filter((row) => terms.every((term) => row.index.includes(term)));
         if (!visible.length) continue;
         count2 += visible.length;
@@ -17831,16 +17909,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         sections.push(section);
       }
       groups2.replaceChildren(...sections);
-      matches.textContent = !count2 ? t("Nessuna corrispondenza", "No matches") : count2 + (count2 === 1 ? t(" voce", " entry") : t(" voci", " entries"));
+      if (!count2) {
+        matches.textContent = filtering ? t("Nessuna corrispondenza", "No matches") : mcp ? t("Nessuna integrazione MCP disponibile.", "No MCP integrations available.") : t("Nessuno strumento disponibile.", "No tools available.");
+      } else if (mcp) {
+        matches.textContent = count2 + (count2 === 1 ? t(" strumento MCP", " MCP tool") : t(" strumenti MCP", " MCP tools"));
+      } else {
+        matches.textContent = count2 + (count2 === 1 ? t(" voce", " entry") : t(" voci", " entries"));
+      }
     };
     function populate(tools, media = []) {
       const types2 = [...new Set(media.flatMap((model) => model.types))];
-      const items = [...tools, ...commands.map((command) => ({ ...command, kind: "commands" }))];
+      const items = tools.filter((tool) => tool.kind === "mcp" === mcp);
+      if (!mcp) items.push(...commands.map((command) => ({ ...command, kind: "commands" })));
       entries.clear();
-      const previous = filter.value;
-      const all = make("option", "", t("Tutti i tipi", "All types"));
-      all.value = "";
-      filter.replaceChildren(all);
+      const previous = filter?.value;
+      if (filter) {
+        const all = make("option", "", t("Tutti i tipi", "All types"));
+        all.value = "";
+        filter.replaceChildren(all);
+      }
       for (const kind of Object.keys(kinds)) {
         const [, title] = kinds[kind];
         const rows = items.filter((item) => item.kind === kind).map((entry) => {
@@ -17852,6 +17939,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const capabilities = mediaTypes.map((type) => mediaTypeLabel(type, english)).join(" \xB7 ");
           const index = searchKey([
             title,
+            kind === "media" ? "media multimediali" : "",
             command ? "/" + entry.name : entry.name,
             example,
             capabilities,
@@ -17862,6 +17950,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         if (!rows.length) continue;
         entries.set(kind, rows);
+        if (!filter) continue;
         const option = make("option", "", title);
         option.value = kind;
         filter.append(option);
@@ -17872,13 +17961,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async function load() {
       if (refresh.disabled) return;
       refresh.disabled = true;
-      search.disabled = filter.disabled = true;
+      search.disabled = true;
+      if (filter) filter.disabled = true;
       matches.textContent = t("Aggiornamento in corso\u2026", "Refreshing\u2026");
       notice.textContent = "";
       try {
         const data = await api.request("GET", "/api/studio");
         if (!root.isConnected) return;
-        if (!data.tools) notice.textContent = t(
+        if (!data.tools && !mcp) notice.textContent = t(
           "Il server espone solo il catalogo MCP. Aggiorna il coordinatore.",
           "This server only provides the MCP catalogue. Update the coordinator."
         );
@@ -17886,17 +17976,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } catch {
         if (!root.isConnected) return;
         populate([]);
-        notice.textContent = t(
-          "Elenco strumenti non disponibile. Riprova con Aggiorna.",
-          "Tool list unavailable. Try Refresh."
-        );
+        if (!entries.size) matches.textContent = "";
+        notice.textContent = mcp ? t("Elenco MCP non disponibile. Riprova con Aggiorna.", "MCP list unavailable. Try Refresh.") : t("Elenco strumenti non disponibile. Riprova con Aggiorna.", "Tool list unavailable. Try Refresh.");
       } finally {
-        refresh.disabled = search.disabled = filter.disabled = false;
+        refresh.disabled = search.disabled = false;
+        if (filter) filter.disabled = false;
       }
     }
     refresh.onclick = load;
-    search.oninput = filter.onchange = update;
+    search.oninput = update;
+    if (filter) filter.onchange = update;
     void load();
+  }
+
+  // web/catalog-heading.ts
+  function catalogHeading(doc, kind, english) {
+    const heading = doc.createElement("h2");
+    heading.className = "catalog-category";
+    heading.dataset.catalogCategory = kind;
+    heading.append(createIcon(doc, kind === "chat" ? "chip" : "image"), catalogTitles(english)[kind]);
+    return heading;
   }
 
   // web/catalog-inventory.ts
@@ -17909,6 +18008,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function capabilityLabel(key, english) {
     return Object.hasOwn(labels, key) ? labels[key][Number(english)] : key;
   }
+  function routeTerms(section, model, english) {
+    const caps = model.effectiveCapabilities ?? model.capabilities;
+    const nodes = section.id.startsWith("machine:") ? section.id.slice(8).split("+") : [];
+    return [
+      catalogTitles(english).chat,
+      section.title,
+      section.detail,
+      ...section.aliases ?? [],
+      ...nodes,
+      ...nodes.map((node) => node.replace(/^strix(\d+)$/, "EVO$1")),
+      model.model,
+      model.id,
+      ...caps,
+      ...caps.map((cap) => capabilityLabel(cap, english))
+    ].join(" ");
+  }
   function catalogInventory(data, routes, sections, english) {
     const media = data.user.id === "guest" || data.user.role === "viewer" ? [] : data.mediaModels ?? [];
     const names = serverNames(data, english ? "en" : "it");
@@ -17919,7 +18034,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const node = data.nodes.find((n) => n.id === nodeId);
       const id = "machine:" + encodeURIComponent(nodeId);
       const title = node && names.node(node.id) || model.node;
-      if (!families.has(id)) families.set(id, { id, title, order: 1 });
+      if (!families.has(id)) families.set(id, { id, title, order: catalogOrder(title, "local") });
       const group = byHost.get(id) ?? [];
       group.push(model);
       byHost.set(id, group);
@@ -17928,7 +18043,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const types2 = new Set(media.flatMap((model) => model.types));
     const kinds = [
       { value: "", label: english ? "All types" : "Tutti i tipi" },
-      { value: "inference", label: english ? "Chat and inference" : "Chat e inferenza" },
+      { value: "inference", label: catalogTitles(english).chat },
       ...[...capabilities].map((key) => ({ value: "cap:" + key, label: capabilityLabel(key, english) })),
       ...media.length ? [{ value: "media", label: mediaTitle(english) }] : [],
       ...[...types2].map((type) => ({ value: type, label: mediaTypeLabel(type, english) }))
@@ -17944,7 +18059,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       return result2;
     }
-    return { kinds, families: [...families.values()], selectMedia };
+    return { kinds, families: [...families.values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)), selectMedia };
   }
   function mediaRows(ui, models, english, use) {
     const { el, t, formatNumber } = ui;
@@ -17959,6 +18074,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const type of model.types) facts.append(el("span", "", mediaTypeLabel(type, english)));
       if (model.procedural) facts.append(el("span", "", english ? "Procedural CPU tool" : "Strumento procedurale CPU"));
       if (model.busy) facts.append(ui.pill("pending", english ? "Busy" : "Occupato"));
+      else if (!model.queue) facts.append(ui.pill("ready", english ? "Available" : "Disponibile"));
       if (model.queue > 0) facts.append(el("span", "", formatNumber(model.queue) + (english ? " queued" : " in coda")));
       name.append(facts);
       if (model.description) name.append(el("p", "fine-print", model.description));
@@ -17979,6 +18095,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/studio.ts
+  function inferenceGroups(rows, hardware, english) {
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const origin = row.origin ?? (row.source === "local" ? "local" : "cloud");
+      let title = catalogProvider(row.source) ?? (row.source === "cloud" ? "Cloud" : row.source);
+      if (origin === "local") {
+        const nodes = row.nodes ?? [];
+        const dual = nodes.length === 2 && nodes.every((name) => /^strix\b/i.test(hardware.get(name)?.backend ?? ""));
+        title = dual ? "Dual Strix" : nodes.join(" + ") || (english ? "Unassigned machine" : "Macchina non indicata");
+      } else if (origin === "endpoint") title = "Endpoint";
+      const id = JSON.stringify([origin, origin === "local" ? row.nodes ?? [] : title]);
+      const group = groups2.get(id) ?? { id, title, origin, items: [], order: catalogOrder(title, origin === "local" ? origin : row.source) };
+      group.items.push(row);
+      groups2.set(id, group);
+    }
+    return [...groups2.values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, english ? "en" : "it"));
+  }
   function showStudio(dialog, body, api, english, current, destination) {
     const t = (it2, en) => english ? en : it2;
     const live = () => dialog.open && current();
@@ -18065,50 +18198,78 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       filter.value = query;
       const models = add(content2, "div", "", "studio-models");
       const groups2 = /* @__PURE__ */ new Map();
-      function group(title, count2, open) {
+      function group(heading, id, title) {
         const details = add(models, "details");
-        groups2.set(details, title);
-        if (!openGroups.has(title)) openGroups.set(title, open);
-        details.open = openGroups.get(title);
+        const summary = add(details, "summary");
+        const label2 = add(summary, "span", title);
+        const activity = add(label2, "span", "", "model-group-nodes");
+        const count2 = add(summary, "span", "", "model-group-count");
+        groups2.set(details, { id, title, heading, count: count2, activity });
+        details.open = openGroups.get(id) ?? false;
         details.ontoggle = () => {
-          if (!query.trim() && details.isConnected) openGroups.set(title, details.open);
+          if (!query.trim() && details.isConnected) openGroups.set(id, details.open);
         };
-        add(details, "summary", title + " \xB7 " + count2);
         return details;
       }
-      const hardware = new Map(data.nodes.map((n) => [n.name, [n.backend, n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" ")]));
+      const hardware = new Map(data.nodes.map((n) => [n.name, n]));
+      const hardwareTerms = (name) => {
+        const n = hardware.get(name);
+        const evo = name.match(/^(\d+)-EVO-X3$/i)?.[1];
+        return [n?.backend, n?.profileCpu, n?.gpu || n?.profileGpu, evo && "EVO" + evo, evo && "strix" + evo].join(" ");
+      };
       const searchIndex = /* @__PURE__ */ new Map();
-      for (const origin of ["local", "cloud", "endpoint"]) {
-        const entries = data.inference.filter((r) => (r.origin ?? (r.source === "local" ? "local" : "cloud")) === origin);
-        if (!entries.length) continue;
-        const section = group(origin === "local" ? t("Modelli locali", "Local models") : origin === "cloud" ? "Cloud" : "Endpoint", entries.length, origin === "local");
-        for (const row of entries) {
-          const item = add(section, "div", "", "studio-model");
-          searchIndex.set(item, (row.nodes ?? []).map((name) => hardware.get(name)).join(" "));
-          add(item, "strong", row.name);
-          add(item, "small", [
-            row.nodes?.join(" + ") || labels3[row.source] || row.source,
-            row.device,
-            row.capabilities.join(", "),
-            labels3[row.status] ?? row.status,
-            row.resident ? t("in memoria", "loaded") : "",
-            row.queued ? row.queued + t(" in coda", " queued") : ""
-          ].filter(Boolean).join(" \xB7 "));
+      function model(section, name, detail, terms, busy, queued, modelId) {
+        const item = add(section, "div", "", "studio-model");
+        if (modelId) item.dataset.modelId = modelId;
+        add(item, "strong", name);
+        if (queued) detail.push(queued + t(" in coda", " queued"));
+        add(item, "small", detail.filter(Boolean).join(" \xB7 "));
+        searchIndex.set(item, { text: [name, modelId, ...terms, ...detail].join(" ").toLowerCase(), busy, queued: !!queued });
+      }
+      const chat = catalogHeading(body.ownerDocument, "chat", english);
+      models.append(chat);
+      for (const entry of inferenceGroups(data.inference, hardware, english)) {
+        const origin = entry.origin === "local" ? t("Locale", "Local") : entry.origin === "cloud" ? "Cloud" : "Endpoint";
+        const title = origin === entry.title ? origin : entry.title + " \xB7 " + origin;
+        const section = group(chat, entry.id, title);
+        for (const row of entry.items) {
+          model(
+            section,
+            row.name,
+            [
+              row.nodes?.join(" + ") || (entry.origin === "endpoint" ? row.source : ""),
+              row.device,
+              row.capabilities.map((key) => capabilityLabel(key, english)).join(", "),
+              labels3[row.status] ?? row.status,
+              row.resident ? t("in memoria", "loaded") : ""
+            ],
+            [row.source, ...row.capabilities, ...(row.nodes ?? []).map(hardwareTerms)],
+            row.status === "busy",
+            row.queued
+          );
         }
       }
-      if (data.media.length) {
-        const section = group(t("Multimediali locali", "Local media"), data.media.length, true);
-        for (const row of data.media) {
-          const item = add(section, "div", "", "studio-model");
-          item.dataset.modelId = row.modelId;
-          if (row.node) searchIndex.set(item, hardware.get(row.node) ?? "");
-          add(item, "strong", row.name || row.modelId);
-          add(item, "small", [
-            row.node,
-            row.types.join(", "),
-            row.busy ? t("occupato", "busy") : "",
-            row.queued ? row.queued + t(" in coda", " queued") : ""
-          ].filter(Boolean).join(" \xB7 "));
+      const creative = catalogHeading(body.ownerDocument, "creative", english);
+      models.append(creative);
+      for (const { id, title, items } of creativeGroups(data.media, english)) {
+        const machines = [...new Set(items.map((item) => item.node).filter(Boolean))].join(" \xB7 ");
+        const section = group(creative, id, title + " \xB7 " + (machines || t("Locale", "Local")));
+        for (const row of items) {
+          model(
+            section,
+            row.name || row.modelId,
+            [
+              row.node,
+              row.procedural ? t("Strumento procedurale CPU", "Procedural CPU tool") : "",
+              row.types.map((type) => mediaTypeLabel(type, english)).join(", "),
+              row.description,
+              row.busy ? t("occupato", "busy") : ""
+            ],
+            ["locale local grafica graphics multimediali media", ...row.types, row.node && hardwareTerms(row.node)],
+            !!row.busy,
+            row.queued,
+            row.modelId
+          );
         }
       }
       const matches = add(content2, "p", "", "studio-note");
@@ -18117,26 +18278,33 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         query = filter.value;
         const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
         let total = 0;
-        for (const [section, title] of groups2) {
-          let count2 = 0;
+        chat.hidden = creative.hidden = true;
+        for (const [section, { id, title, heading, count: counter, activity }] of groups2) {
+          let count2 = 0, busy = 0, queued = false;
+          const label2 = (heading.textContent + " " + title).toLowerCase();
           for (const item of section.querySelectorAll(".studio-model")) {
-            const text = [title, item.dataset.modelId, searchIndex.get(item), item.firstElementChild?.textContent, item.lastElementChild?.textContent].join(" ").toLowerCase();
-            item.hidden = !terms.every((term) => text.includes(term));
-            if (!item.hidden) count2++;
+            const entry = searchIndex.get(item);
+            item.hidden = !terms.every((term) => label2.includes(term) || entry.text.includes(term));
+            if (item.hidden) continue;
+            count2++;
+            if (entry.busy) busy++;
+            queued ||= entry.queued;
           }
           total += count2;
           section.hidden = !count2;
-          section.querySelector("summary").textContent = title + " \xB7 " + count2;
-          if (terms.length) section.open = !!count2;
-          else section.open = openGroups.get(title);
+          if (count2) heading.hidden = false;
+          counter.textContent = String(count2);
+          counter.title = count2 + t(count2 === 1 ? " modello" : " modelli", count2 === 1 ? " model" : " models");
+          activity.textContent = [busy ? busy + t(busy === 1 ? " occupato" : " occupati", " busy") : "", queued ? t("In coda", "Queued") : ""].filter(Boolean).join(" \xB7 ");
+          section.open = terms.length ? !!count2 : openGroups.get(id) ?? false;
         }
         matches.textContent = total ? "" : t("Nessun modello corrispondente", "No matching models");
       };
       filter.oninput = () => {
-        if (!query.trim()) for (const [section, title] of groups2) openGroups.set(title, section.open);
+        if (!query.trim()) for (const [section, { id }] of groups2) openGroups.set(id, section.open);
         search();
       };
-      if (query || !groups2.size) search();
+      search();
       if (data.mcp.length) add(content2, "small", [t("MCP in sola lettura", "Read-only MCP"), ...data.mcp].join(" \xB7 "));
       add(content2, "p", t(
         "Chiedi \xABQuali strumenti hai?\xBB in chat per vedere quelli attivi. Usa /status per le code e le quote.",
@@ -18170,6 +18338,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function showChatStatus(dialog, body, api, context) {
     const doc = body.ownerDocument;
     const win = doc.defaultView;
+    const english = context.language === "en";
     const t = (it2, en) => context.language === "it" ? it2 : en;
     const fmt = new Intl.NumberFormat(context.language, { maximumFractionDigits: 1 });
     const date = new Intl.DateTimeFormat(context.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -18373,13 +18542,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       return row;
     }
-    function card(account, models, now) {
+    function card(account, models, now, source, selected) {
       const section = el("section", "status-account");
       const header = el("div", "status-account-head");
       const title = el("h3");
-      title.append(createIcon(doc, account.local ? "chip" : "cloud"), el("span", "", account.providerLabel));
-      if (account.label && account.label !== account.providerLabel) title.append(el("span", "status-account-name", account.label));
+      title.append(createIcon(doc, account.local ? "chip" : "cloud"), el("span", "", source));
+      const names = [.../* @__PURE__ */ new Set([account.providerLabel, account.label])].filter((name) => name && name !== source);
+      if (names.length) title.append(el("span", "status-account-name", names.join(" \xB7 ")));
       header.append(title);
+      if (selected) header.append(badge(t("Questa chat", "This chat")));
       if (!account.enabled) header.append(badge(t("Disattivato", "Disabled")));
       else if (account.status === "error") header.append(badge(t("Verifica accesso", "Check access"), "wait"));
       else if (account.status === "cooldown") header.append(badge(t("In attesa", "Waiting"), "wait"));
@@ -18402,31 +18573,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       return section;
     }
-    function mediaSection() {
-      const english = context.language === "en";
-      const section = el("section", "status-account status-media");
-      const head = el("div", "status-account-head");
-      const title = el("h3");
-      title.append(createIcon(doc, "image"), el("span", "", mediaTitle(english)));
-      head.append(title);
-      section.append(head);
+    function mediaCards() {
+      const cards = [catalogHeading(doc, "creative", english)];
       if (!local) {
-        section.append(note(t("Stato delle generazioni non disponibile.", "Media generation status unavailable.")));
-        return section;
+        cards.push(note(t("Stato delle generazioni non disponibile.", "Media generation status unavailable.")));
+        return cards;
+      }
+      function section(label2) {
+        const block = el("section", "status-account status-media");
+        const head = el("div", "status-account-head");
+        const title = el("h3");
+        title.append(createIcon(doc, "image"), el("span", "", label2));
+        head.append(title);
+        block.append(head);
+        cards.push(block);
+        return block;
       }
       const jobs = local.jobs.filter((job) => job.conversationId === context.conversationId);
-      for (const model of local.models) {
-        const item = el("div", "status-model");
-        const heading = el("div", "status-row");
-        heading.append(el("strong", "", model.name), badge(model.busy ? t("Occupato", "Busy") : t("Disponibile", "Available"), model.busy ? "wait" : "live"));
-        item.append(heading, note(mediaDetails(model, english, false)), note([
-          t("Revisione ", "Revision ") + model.revision,
-          t("Codice ", "Code ") + model.code_commit
-        ].join(" \xB7 ")));
-        section.append(item);
-      }
       const visible = [...jobs.filter(activeMedia), ...jobs.filter((job) => !activeMedia(job)).slice(0, 5)];
-      if (!visible.length) section.append(note(t("Nessuna generazione recente in questa chat.", "No recent media jobs in this chat.")));
+      const activity2 = visible.length ? section(t("Generazioni di questa chat", "Jobs in this chat")) : void 0;
+      if (!visible.length) cards.push(note(t("Nessuna generazione recente in questa chat.", "No recent media jobs in this chat.")));
       for (const job of visible) {
         const item = el("div", "status-model status-media-job");
         const heading = el("div", "status-row");
@@ -18453,17 +18619,43 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           heading.append(cancel);
         }
-        section.append(item);
+        activity2?.append(item);
       }
-      return section;
+      for (const { title, items } of creativeGroups(local.models, english)) {
+        const block = section(title + " \xB7 " + items.length);
+        for (const model of items) {
+          const item = el("div", "status-model");
+          const heading = el("div", "status-row");
+          const state = model.busy ? t("Occupato", "Busy") : model.queue ? t("In coda", "Queued") : t("Disponibile", "Available");
+          heading.append(el("strong", "", model.name), badge(state, model.busy || model.queue ? "wait" : "live"));
+          item.append(heading, note(mediaDetails(model, english, false)), note([
+            t("Revisione ", "Revision ") + model.revision,
+            t("Codice ", "Code ") + model.code_commit
+          ].join(" \xB7 ")));
+          block.append(item);
+        }
+      }
+      return cards;
     }
     function render(data) {
       const now = Date.parse(data.observedAt);
       const selected = data.models.find((m) => m.id === context.modelId)?.accountId;
-      const accounts = data.accounts.filter((a) => filter === "all" || a.local === (filter === "local"));
-      accounts.sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
-      const cards = accounts.map((a) => card(a, data.models.filter((m) => m.accountId === a.id), now));
-      if (context.media && filter !== "cloud" && (!local || local.models.length || local.jobs.length)) cards.unshift(mediaSection());
+      const catalog = context.catalog?.();
+      const directory = catalog && modelDirectory(catalog, english);
+      const sources = new Map(catalog?.models.map((route) => [route.id, { route, section: directory.sectionFor(route) }]));
+      const accounts = data.accounts.filter((a) => filter === "all" || a.local === (filter === "local")).map((account) => {
+        const models = data.models.filter((m) => m.accountId === account.id);
+        const sections = models.map((model) => sources.get(model.id)).filter((item) => item?.route.providerId === account.providerId && item.route.accountId === account.id && item.section.id.startsWith("machine:"));
+        const first = sections[0]?.section;
+        const source = account.local && first && sections.length === models.length && sections.every((item) => item?.section.id === first.id) ? first.title : catalogProvider(account.kind) ?? account.providerLabel;
+        return { account, models, source, order: catalogOrder(source, account.local ? "local" : account.kind) };
+      });
+      accounts.sort((a, b) => a.order - b.order || a.source.localeCompare(b.source, context.language) || Number(b.account.id === selected) - Number(a.account.id === selected));
+      const cards = [];
+      if (accounts.length) cards.push(catalogHeading(doc, "chat", english));
+      for (const { account, models, source } of accounts) cards.push(card(account, models, now, source, account.id === selected));
+      if (context.media && filter !== "cloud" && (!local || local.models.length || local.jobs.some((job) => job.conversationId === context.conversationId)))
+        cards.push(...mediaCards());
       if (!cards.length) cards.push(note(t("Nessun provider disponibile in questa sezione.", "No providers available in this section.")));
       if (cards.length !== list.children.length) list.replaceChildren(...cards);
       else cards.forEach((card2, i) => {
@@ -19615,7 +19807,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/app.ts
   var isFolderTool = (view) => sharedFolderTools.some((tool) => tool.view === view);
   var projectViews = /* @__PURE__ */ new Set(["control", "agents", "journey", "knowledge", "releases", "workspace"]);
-  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings", "tools"];
+  var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings", "tools", "mcp"];
   var labels2 = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   function mountApp(root, api) {
@@ -19712,6 +19904,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     catalogQuery = "";
     catalogFamily = "";
     catalogKind = "";
+    catalogUnfilteredOpen = /* @__PURE__ */ new Set();
     serversPage;
     desktopRepositories = new DesktopRepositoryCache();
     workspacePanel;
@@ -21444,7 +21637,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.enterChatFromHome()) this.setView("control", false);
         return;
       }
-      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings", "tools"].includes(view)) {
+      if (!provider && view && ["models", "agents", "knowledge", "releases", "workspace", "explorer", "terminal", "servers", "manual", "settings", "tools", "mcp"].includes(view)) {
         const requestedProject = hash.get("project");
         if (requestedProject && projectViews.has(view)) {
           if (!this.data?.projects.some((project2) => project2.id === requestedProject)) {
@@ -23820,6 +24013,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const epoch = this.identityEpoch, scope = this.routingKey;
           const { dialog, body } = this.modal(this.english ? "Model status" : "Stato dei modelli", "", "chat-status-dialog");
           showChatStatus(dialog, body, this.api, {
+            catalog: () => this.data,
             language: this.english ? "en" : "it",
             conversationId: this.conversationId,
             media: this.data?.mediaModels ? () => this.media.refresh() : void 0,
@@ -24051,7 +24245,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       media.querySelector("span").textContent = choice ? this.t`Prossimo messaggio · ${mediaName}` : "";
       const clear = media.querySelector("button");
       clear.disabled = this.sending;
-      clear.title = this.t("Rimuovi il modello multimediale");
+      clear.title = this.t("Rimuovi il generatore");
       clear.setAttribute("aria-label", clear.title);
       this.updateContextMeter(automatic ? void 0 : route, automatic);
       const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
@@ -24190,9 +24384,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (!editing && this.mediaChoice?.key === this.routingKey) {
         if (!this.data?.mediaModels?.some((model) => model.id === this.mediaChoice?.id))
-          return { text: this.t("Modello multimediale non disponibile. Rimuovilo o scegline un altro."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
+          return { text: this.t("Generatore non disponibile. Rimuovilo o scegline un altro."), label: this.t("Scegli modello"), action: () => this.modelDialog() };
         if (guide || intent.mode === "mission")
-          return { text: this.t("Per inviare alla squadra, rimuovi il modello multimediale."), label: "" };
+          return { text: this.t("Per inviare alla squadra, rimuovi il generatore."), label: "" };
       }
       if (intent.kind === "service" || guide) return;
       if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
@@ -24670,7 +24864,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     syncView() {
-      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), tools: this.t("Strumenti e MCP"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
+      const titles = { control: this.t("Conversazione"), journey: this.t("Percorso di lavoro"), infrastructure: this.t("Dashboard cluster"), knowledge: this.t("Conoscenza condivisa"), connections: this.t("Account e connessioni"), releases: this.t("Consegne e rilasci"), models: this.t("Catalogo modelli"), tools: this.t("Strumenti"), mcp: this.t("Integrazioni MCP"), agents: this.t("Agenti"), workspace: this.choosingHome ? "Git" : this.t("Cartella e Git"), explorer: this.english ? "Explorer" : "Esplora file", terminal: this.t("Terminale"), servers: this.t("Gestisci server"), manual: this.t("Manuale interattivo"), settings: this.t("Impostazioni app") };
       const home = this.choosingHome && this.view === "control";
       const folder = projectViews.has(this.view) ? this.project : void 0;
       const chat = this.view === "control" && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -25733,13 +25927,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderSettings(page);
         return;
       }
-      if (this.view === "tools") {
+      if (this.view === "tools" || this.view === "mcp") {
         if (!this.canWrite || this.data.user.id === "guest") {
           page.replaceChildren(this.info(this.english ? "Sign in with chat access to browse tools." : "Per consultare gli strumenti accedi con un profilo abilitato alla chat."));
           return;
         }
         const commands = this.chatCommands(true);
-        const key = JSON.stringify([this.identityEpoch, this.data.user.id, this.data.user.role, language, this.routingKey, this.readingSharedChat]);
+        const key = JSON.stringify([this.identityEpoch, this.data.user.id, this.data.user.role, language, this.routingKey, this.readingSharedChat, this.view]);
         renderSettingsTools(
           page,
           this.api,
@@ -25747,7 +25941,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           key,
           this.readingSharedChat ? void 0 : commands.find((item) => item.name === "studio")?.open,
           this.copyChatText.bind(this),
-          commands.map(({ name, label: label2 }) => ({ name, label: label2 }))
+          commands.map(({ name, label: label2 }) => ({ name, label: label2 })),
+          this.view,
+          (view) => this.goToView(view)
         );
         return;
       }
@@ -25876,7 +26072,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       add("general", "Generali", "appearance", this.english ? "Language and appearance" : "Lingua e aspetto", this.field(this.t("Lingua"), language), appearance);
       const tools = this.canWrite && this.data?.user.id !== "guest";
       const topics2 = [this.t("Account e connessioni"), this.t("Catalogo modelli")];
-      if (tools) topics2.push(this.t("Strumenti e MCP"));
+      if (tools) topics2.push(this.t("Strumenti"), this.t("Integrazioni MCP"));
       add(
         "models",
         "Modelli e strumenti",
@@ -25884,7 +26080,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         topics2.join(" \xB7 "),
         jump("connections", "Account e connessioni", "plug"),
         jump("models", "Catalogo modelli", "chip"),
-        ...tools ? [jump("tools", "Strumenti e MCP", "layers")] : []
+        ...tools ? [jump("tools", "Strumenti", "layers"), jump("mcp", "Integrazioni MCP", "plug")] : []
       );
       add("infrastructure", "Infrastruttura", "server", this.english ? "Servers and cluster monitoring" : "Server e monitoraggio del cluster", jump("servers", "Gestisci server", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
       if (this.api.native && this.api.configure)
@@ -27148,6 +27344,39 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.identityEpoch === epoch) this.renderPage();
       }
     }
+    chatSections() {
+      const rows = [];
+      return {
+        add: (element, title, count2, order = catalogOrder(title, "cloud")) => {
+          element.querySelector("summary").append(this.sectionCount(count2));
+          rows.push({ element, order, title });
+        },
+        appendTo: (parent) => {
+          if (!rows.length) return;
+          rows.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, this.english ? "en" : "it"));
+          parent.append(catalogHeading(this.document, "chat", this.english), ...rows.map((row) => row.element));
+        }
+      };
+    }
+    sectionCount(count2) {
+      const label2 = this.el("span", "model-group-count", this.formatNumber(count2));
+      label2.title = count2 === 1 ? this.t("1 modello") : this.t`${count2} modelli`;
+      return label2;
+    }
+    creativeSections(models) {
+      return creativeGroups(models, this.english).map(({ id, title, items }, order) => ({
+        section: { id, title, order, detail: [...new Set(items.map((item) => item.node))].join(" \xB7 ") },
+        items
+      }));
+    }
+    routeState(model, report) {
+      if (report?.status === "disabled" || report?.status === "unavailable") return this.t("Non disponibile");
+      if (report?.status === "busy") return this.t("Occupato");
+      if (report?.status === "cooldown") return this.t("In attesa");
+      if (this.data?.residency?.some((item) => item.providerId === model.providerId && item.ready === "standby"))
+        return this.english ? "To load" : "Da caricare";
+      if (report?.status === "available") return this.english ? "Available" : "Disponibile";
+    }
     modelSectionHeading(section, catalog = false) {
       const header = this.el("summary", catalog ? "catalog-heading" : "model-choice-group-heading");
       const label2 = this.el("div", "model-section-label record-fields");
@@ -27175,8 +27404,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const personal = new Set(this.data.providers.filter((provider) => provider.kind === kinds[entry.provider] && this.data.accounts.some((account) => account.providerId === provider.id)).map((provider) => provider.id));
         const known = new Set(this.data.models.filter((model) => personal.has(model.providerId) && !model.archived).map((model) => model.label));
         const label2 = names[entry.provider];
-        const models = entry.models.filter((model) => !known.has(model) && words.every((word2) => (label2 + " " + model).toLocaleLowerCase().includes(word2)));
-        if (!models.length && (personal.size || words.length && !words.every((word2) => label2.toLocaleLowerCase().includes(word2)))) return [];
+        const terms = (label2 + " cloud " + catalogTitles(this.english).chat).toLocaleLowerCase();
+        const models = entry.models.filter((model) => !known.has(model) && words.every((word2) => (terms + " " + model.toLocaleLowerCase()).includes(word2)));
+        if (!models.length && (personal.size || words.length && !words.every((word2) => terms.includes(word2)))) return [];
         return [{ id: "team-cloud:" + entry.provider, label: label2, models, provider: entry.provider }];
       });
     }
@@ -27198,9 +27428,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       heading.classList.add("page-intro-inline");
       page.append(heading);
       const toolbar = this.el("div", "catalog-toolbar");
-      const search = this.input("search", this.catalogQuery, this.t("Cerca nome, ID, account o capacit\xE0"));
+      const search = this.input("search", this.catalogQuery, this.t("Modello, macchina o capacit\xE0"));
       search.id = "catalog-search";
-      search.setAttribute("aria-label", this.t("Cerca nel catalogo modelli"));
+      search.setAttribute("aria-label", this.t("Cerca per modello, macchina o capacit\xE0"));
       search.addEventListener("input", () => {
         this.catalogQuery = search.value;
         this.renderPage();
@@ -27243,11 +27473,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       page.append(toolbar);
       const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
       const media = selectMedia(words, this.catalogKind, familyId);
-      const mediaCount = [...media.values()].reduce((count2, list) => count2 + list.length, 0);
+      const generators = [...media.values()].flat();
       const anyInference = !this.catalogKind || this.catalogKind === "inference";
       const catalogFilter = JSON.stringify([words, this.catalogFamily, this.catalogKind]);
-      const expandMatches = Boolean(words.length || this.catalogFamily || this.catalogKind) && catalogFilter !== page.dataset.catalogFilter;
-      page.dataset.catalogFilter = catalogFilter;
+      const filtering = Boolean(words.length || this.catalogFamily || this.catalogKind);
+      const previousFilter = page.dataset.catalogFilter;
+      if (previousFilter === void 0) this.catalogUnfilteredOpen.clear();
+      else if (!previousFilter) this.catalogUnfilteredOpen = openGroups;
+      else if (!filtering) openGroups = this.catalogUnfilteredOpen;
+      const expandMatches = filtering && catalogFilter !== previousFilter;
+      page.dataset.catalogFilter = filtering ? catalogFilter : "";
       const filtered = routes.filter((model) => {
         const provider = providers.get(model.providerId), source = sourceOf(model);
         const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
@@ -27255,29 +27490,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!anyInference && !caps.some((key) => "cap:" + key === this.catalogKind)) return false;
         const text = [
           source,
-          section.title,
-          section.detail,
-          ...section.aliases ?? [],
+          routeTerms(section, model, this.english),
           model.label,
-          model.model,
-          model.id,
           model.providerId,
           provider?.label,
           provider?.inferenceDevice,
           this.account(model.accountId)?.label,
           origin,
-          origin === "local" ? this.t("Locale") : "",
-          ...caps,
-          ...caps.map((cap) => capabilityLabel(cap, this.english))
+          origin === "local" ? this.t("Locale") : ""
         ].join(" ").toLocaleLowerCase();
         return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word2) => text.includes(word2));
       });
       const routesBySection = new Map(directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route).map(({ section, items }) => [section.id, items]));
-      const groups2 = families.filter((section) => routesBySection.has(section.id) || media.has(section.id)).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, this.english ? "en" : "it"));
+      const groups2 = families.filter((section) => routesBySection.has(section.id));
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
       const teamCloud = anyInference ? this.cloudCatalogueWithoutAccess(words).filter((group) => !familyId || familyId === group.id) : [];
       const claudeHandoff = anyInference && !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
-      const visibleCount = mediaCount + identities.size + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
+      const visibleCount = generators.length + identities.size + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
       const summary = this.el("div", "catalog-summary", visibleCount === 1 ? this.t("1 modello") : this.t`${visibleCount} modelli`);
       summary.setAttribute("role", "status");
       page.append(summary);
@@ -27289,6 +27518,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.q("#catalog-search").focus();
       };
       if (words.length || familyId || this.catalogKind) toolbar.append(this.button(this.t("Azzera filtri"), reset, { className: "text-button" }));
+      const chat = this.chatSections();
       for (const group of teamCloud) {
         const section = this.el("details", "catalog-group");
         section.dataset.modelSection = group.id;
@@ -27303,7 +27533,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }, { className: "button small subtle", icon: "plug" }));
         section.append(note);
         for (const model of group.models) section.append(this.el("div", "catalog-coverage", model));
-        page.append(section);
+        chat.add(section, group.label, group.models.length);
       }
       if (claudeHandoff) {
         const claudeSubscriptionSection = { id: "claude:subscription", title: "Claude Code", order: 0 };
@@ -27314,9 +27544,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         heading2.append(this.inferenceBadge("cloud"));
         section.append(heading2);
         section.append(this.claudeHandoffAction());
-        page.append(section);
+        chat.add(section, claudeSubscriptionSection.title, 0);
       }
-      if (anyInference && !teamCloud.some((group) => group.provider === "claude") && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
+      if (anyInference && !claudeHandoff && !teamCloud.some((group) => group.provider === "claude") && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
         const empty = this.el("details", "catalog-group catalog-empty-source");
         empty.dataset.modelSection = "claude";
         empty.open = openGroups.has("claude");
@@ -27329,24 +27559,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.canWrite && (this.operator || connection))
           line.append(this.button(this.english ? "Connect Claude" : "Collega Claude", () => this.connectionDialog(connection, preset), { className: "button small", icon: "plug" }));
         empty.append(line);
-        page.append(empty);
+        chat.add(empty, "Claude", 0);
       }
       if (!visibleCount && !claudeHandoff && !teamCloud.length) {
         page.append(this.info(words.length || familyId || this.catalogKind ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
       }
       for (const group of groups2) {
         const models = routesBySection.get(group.id) ?? [];
-        const generators = media.get(group.id) ?? [];
         const section = this.el("details", "catalog-group");
         section.dataset.modelSection = group.id;
         section.open = expandMatches || openGroups.has(group.id);
         const head = this.modelSectionHeading(group, true);
         const origins = new Set(models.map((model) => inferenceOrigin(providers.get(model.providerId))));
-        if (generators.length) {
-          origins.add("local");
-          if (!this.catalogKind || models.length)
-            head.append(this.el("span", "catalog-media-count", mediaTitle(this.english) + " \xB7 " + generators.length));
-        }
         if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value));
         section.append(head);
         for (const id of new Set(models.map((model) => model.providerId))) {
@@ -27392,9 +27616,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const acp = provider?.kind === "antigravity";
             const subscriptionReason = (this.includedCodex(provider) || provider?.claudeSubscription) && this.personalSubscriptionReason(model);
             const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== "missing" && account?.status !== "error";
-            const available = this.availability(model.id);
+            const available = this.availability(model.id, true);
+            const state = this.routeState(model, available);
             if (!model.enabled || model.discoveryStatus === "missing" || provider?.enabled === false || account?.status === "error") facts.append(this.pill("unknown", this.t("Non disponibile")));
-            else if (available?.status === "busy" || available?.status === "cooldown") facts.append(this.pill("pending", this.t("In attesa")));
+            else if (state) facts.append(this.pill(available?.status === "busy" || available?.status === "cooldown" ? "pending" : available?.status === "available" ? "ready" : "unknown", state));
+            if (available?.queueCount) facts.append(this.el("span", "", this.t`${available.queueCount} in coda`));
             const actions = this.el("div", "catalog-actions");
             if (!guest) {
               actions.append(this.button(this.t("Dettagli"), () => this.modelSettingsDialog(model), { className: "button small subtle" }));
@@ -27410,9 +27636,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             section.append(row);
           }
         }
-        if (generators.length) section.append(...mediaRows(
+        chat.add(section, group.title, modelsById.size, group.order);
+      }
+      chat.appendTo(page);
+      if (generators.length) page.append(catalogHeading(this.document, "creative", this.english));
+      for (const { section: group, items } of this.creativeSections(generators)) {
+        const section = this.el("details", "catalog-group");
+        section.dataset.modelSection = group.id;
+        section.open = expandMatches || openGroups.has(group.id);
+        const head = this.modelSectionHeading(group, true);
+        head.append(this.inferenceBadge("local"), this.sectionCount(items.length));
+        section.append(head, ...mediaRows(
           this.viewControls(),
-          generators,
+          items,
           this.english,
           this.readingSharedChat ? void 0 : (model) => this.project ? this.button(this.t("Usa in chat"), () => {
             if (this.sending || this.readingSharedChat || !this.canWrite || !this.data?.mediaModels?.some((item) => item.id === model.id) || !this.navigateToChat()) return;
@@ -29285,8 +29521,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const searchWrap = this.el("div", "model-search");
       const searchField = this.el("div", "model-search-field");
-      const search = this.input("search", "", this.t("Cerca per modello o tag"));
-      search.setAttribute("aria-label", this.t("Cerca per modello o tag"));
+      const search = this.input("search", "", this.t("Modello, macchina o capacit\xE0"));
+      search.setAttribute("aria-label", this.t("Cerca per modello, macchina o capacit\xE0"));
       searchField.append(this.icon("search"), search);
       searchWrap.append(searchField);
       let originFilter = "";
@@ -29546,11 +29782,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
           const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word2) => [
             item.label,
-            item.model.model,
+            routeTerms(directory.sectionFor(item.model), item.model, this.english),
             ...item.tags,
             inferenceOrigin(provider),
-            directory.sectionFor(item.model).title,
-            directory.sectionFor(item.model).detail,
             directory.connectionDetail(item.model),
             inferenceOrigin(provider) === "local" ? this.t("Locale") : ""
           ].join(" ").toLocaleLowerCase().includes(word2))).sort((a, b) => b.tier - a.tier || a.label.localeCompare(b.label));
@@ -29604,7 +29838,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           };
           for (const { section, items } of directory.group(registered, (item) => item.model)) {
             const { group, heading } = pickerGroup(section);
-            heading.append(this.inferenceBadge(inferenceOrigin(provider)));
+            heading.append(this.inferenceBadge(inferenceOrigin(provider)), this.sectionCount(items.length));
             for (const item of items) group.append(row(item));
             this.appendSwitchNotice(group);
             list.append(group);
@@ -29635,7 +29869,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const originsByRoute = new Map([...routes, ...archivedPersonal].map((route) => [route.id, inferenceOrigin(this.provider(route.providerId))]));
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
           const section = directory.sectionFor(choice.model);
-          const keywords2 = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
+          const keywords2 = [choice.label, choice.keywords, routeTerms(section, choice.model, this.english), this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords2.includes(word2));
         });
         const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
@@ -29682,51 +29916,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           list.append(option);
         }
-        let mediaGroup;
-        if (generators.length) {
-          const { group, heading } = pickerGroup({ id: "media:local", title: mediaTitle(this.english), order: 1 });
-          heading.append(this.inferenceBadge("local"));
-          const hint = this.t("La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.");
-          group.append(this.el("p", "media-hint fine-print", hint));
-          for (const model of generators) {
-            const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
-            const option = this.el("button", "model-option" + (selected ? " selected" : ""));
-            option.type = "button";
-            option.disabled = selectionPending || this.sending;
-            option.dataset.modelKey = "media:" + model.id;
-            option.dataset.mediaModelId = model.id;
-            option.setAttribute("aria-pressed", String(selected));
-            const text = this.el("span", "model-choice-text");
-            text.append(
-              this.el("strong", "model-choice-name", model.name),
-              this.el("small", "model-choice-detail", mediaDetails(model, this.english))
-            );
-            option.append(text);
-            if (selected) {
-              const check = this.el("span", "check");
-              check.append(this.icon("check"));
-              option.append(check);
-            }
-            option.addEventListener("click", () => {
-              if (!current() || option.disabled || selectionPending || this.sending) return;
-              this.mediaChoice = selected ? void 0 : { key: this.routingKey, id: model.id };
-              dialog.close();
-              this.updateComposer();
-              this.q("#message-input").focus();
-            });
-            group.append(option);
-          }
-          mediaGroup = group;
-        }
+        const chat = this.chatSections();
         for (const { section, items } of directory.group(choices, (choice) => choice.model)) {
-          if (mediaGroup && section.order > 1) {
-            list.append(mediaGroup);
-            mediaGroup = void 0;
-          }
           const { group, heading } = pickerGroup(section);
           const sectionOrigins = new Set(items.flatMap((item) => [...item.origins]));
           if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value));
-          list.append(group);
+          chat.add(group, section.title, items.length, section.order);
           for (const choice of items) {
             const personalChoices = choice.accessChoices.filter((item) => this.account(item.model.accountId)?.accessPolicy?.permissions.rotate === false);
             let directAntigravity;
@@ -29815,6 +30010,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               if (choice.busy) facts.push(this.t("Occupato"));
               if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
             }
+            if (!option.disabled && !needsAccessChoice && !quotaSelection && !choice.busy && !choice.queue && report?.status !== "cooldown") {
+              const state = this.routeState(model, report);
+              if (state && !facts.includes(state)) facts.push(state);
+            }
             if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
             if (claude && defaultCheck.checked) facts.push(this.t("La scelta vale per la chat corrente."));
             if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
@@ -29837,7 +30036,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           this.appendSwitchNotice(group);
         }
-        if (mediaGroup) list.append(mediaGroup);
         for (const group of teamCloud) {
           const { group: section, heading } = pickerGroup({ id: group.id, title: group.label, order: 0 });
           heading.append(this.inferenceBadge("cloud"));
@@ -29851,14 +30049,51 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             section.append(item);
           }
           if (!group.models.length) section.append(this.el("p", "fine-print", this.cloudCatalogueStatus()));
-          list.append(section);
+          chat.add(section, group.label, group.models.length);
         }
         const claudeHandoff = !teamCloud.some((group) => group.provider === "claude") && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
         if (claudeHandoff) {
           const { group: section, heading } = pickerGroup({ id: "claude:subscription", title: "Claude Code", order: 0 });
           heading.append(this.inferenceBadge("cloud"));
           section.append(this.claudeHandoffAction(() => dialog.close()));
-          list.append(section);
+          chat.add(section, "Claude Code", 0);
+        }
+        chat.appendTo(list);
+        if (generators.length) list.append(catalogHeading(this.document, "creative", this.english));
+        for (const { section, items } of this.creativeSections(generators)) {
+          const { group, heading } = pickerGroup(section);
+          heading.append(this.inferenceBadge("local"), this.sectionCount(items.length));
+          const hint = this.t("La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.");
+          group.append(this.el("p", "media-hint fine-print", hint));
+          for (const model of items) {
+            const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
+            const option = this.el("button", "model-option" + (selected ? " selected" : ""));
+            option.type = "button";
+            option.disabled = selectionPending || this.sending;
+            option.dataset.modelKey = "media:" + model.id;
+            option.dataset.mediaModelId = model.id;
+            option.setAttribute("aria-pressed", String(selected));
+            const text = this.el("span", "model-choice-text");
+            text.append(
+              this.el("strong", "model-choice-name", model.name),
+              this.el("small", "model-choice-detail", mediaDetails(model, this.english))
+            );
+            option.append(text);
+            if (selected) {
+              const check = this.el("span", "check");
+              check.append(this.icon("check"));
+              option.append(check);
+            }
+            option.addEventListener("click", () => {
+              if (!current() || option.disabled || selectionPending || this.sending) return;
+              this.mediaChoice = selected ? void 0 : { key: this.routingKey, id: model.id };
+              dialog.close();
+              this.updateComposer();
+              this.q("#message-input").focus();
+            });
+            group.append(option);
+          }
+          list.append(group);
         }
         if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {

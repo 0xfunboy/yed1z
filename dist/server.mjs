@@ -50913,7 +50913,7 @@ var SessionState = class {
   }
   validatePosition(user, value2) {
     if (!value2.conversationId) this.store.projectFor(user, value2.projectId);
-    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "explorer", "terminal", "manual", "settings", "tools"].includes(value2.view), 400, "POSITION", "Vista non valida.");
+    assert(["control", "journey", "infrastructure", "knowledge", "connections", "releases", "models", "agents", "workspace", "servers", "explorer", "terminal", "manual", "settings", "tools", "mcp"].includes(value2.view), 400, "POSITION", "Vista non valida.");
     if (value2.conversationId) {
       const projectId = readableConversationProject(this.store, user, value2.conversationId);
       assert(projectId === value2.projectId, 404, "NOT_FOUND", "Conversazione non disponibile.");
