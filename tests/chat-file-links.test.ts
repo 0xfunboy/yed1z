@@ -225,3 +225,51 @@ test('web chat resolves an ambiguous name inline and opens the choice again with
   assert.deepEqual(reads,['scene.gd','B/scene.gd','B/scene.gd']);
   assert.equal(root.querySelector('dialog[open]'),null);
 });
+
+test('Windows chat links keep complete paths with spaces, punctuation and literal separators while streaming',()=>{
+  const {document}=new JSDOM().window;
+  const opened:FileReference[]=[];
+  const root='C:\\Users\\Work Folder';
+  const links={root,open:(ref:FileReference)=>opened.push(ref)};
+  const text=[
+    'Apri '+root+'\\Giochi\\Lume di Marea\\main.gd:42:2 e guida.md.',
+    'Vedi "'+root+'\\Giochi\\_assets\\Hero (2).png" e «art/Lume di Marea.png».',
+    'Verifica '+root+'\\.gitignore.'
+  ].join(' ');
+  assert.ok(updateStreamingMarkdown(document.body,text,links));
+  assert.equal(document.body.textContent,text);
+  for(const button of document.body.querySelectorAll('button.chat-file-link')) button.click();
+  assert.deepEqual(opened,[
+    {path:'Giochi/Lume di Marea/main.gd',line:42,column:2,exact:true},
+    {path:'guida.md'},
+    {path:'Giochi/_assets/Hero (2).png',exact:true},
+    {path:'art/Lume di Marea.png'},
+    {path:'.gitignore',exact:true}
+  ]);
+  document.body.replaceChildren(renderMarkdown(document,
+    'C:\\Users\\Other Folder\\scene.gd, "D:\\Game 2\\Hero (2).png", \\\\server\\Game 3\\shot.png e /other/project 4/out.ts.',undefined,links));
+  assert.equal(document.body.querySelector('.chat-file-link'),null);
+});
+
+test('web opens the complete spaced path directly without searching for a shorter name',async t=>{
+  const api=new FixtureApi();
+  api.state.projects[0]!.workspace='/opt/project';
+  api.state.conversations[0]!.messages[1]!.text='Leggi /opt/project/Source files/Main (2).gd:2.';
+  const requests:string[]=[];
+  const base=api.request.bind(api);
+  api.request=async<T>(method:string,path:string,body?:unknown)=>{
+    const url=new URL(path,'http://fixture');
+    if(url.pathname.endsWith('/files/find')) requests.push('search');
+    if(url.pathname.endsWith('/file')) {
+      requests.push(url.searchParams.get('path')!);
+      return {path,content:'first\nsecond',bytes:12,sha256:'f'.repeat(64)} as T;
+    }
+    if(url.pathname.endsWith('/files')) return {rootPath:'/opt/project',path:'/opt/project',entries:[]} as T;
+    return base<T>(method,path,body);
+  };
+  const {root,flush,buttonText}=await setup(t,api);
+  buttonText('/opt/project/Source files/Main (2).gd:2').click();
+  await flush();
+  assert.deepEqual(requests,['Source files/Main (2).gd']);
+  assert.equal(root.querySelector('.wb-code mark')?.textContent,'second');
+});

@@ -129,19 +129,31 @@ export function fileLink(doc: Document, links: ChatLinks, file: FileReference): 
   return button;
 }
 
+// Consume a whole path before trying individual words. A suffix such as
+// "Marea/image.png" is never a substitute for an invalid absolute path.
+// Keep unquoted phrases conservative: require a path prefix and stop at
+// the first filename boundary, even if the next word is another file.
+const pathStart = /(?:file:\/\/\/(?:[a-z]:\/)?|\/?[a-z]:[\\/]|[\\/]|[\p{L}\p{N}_.+-]+[\\/])(?!\s)/iu;
+const pathEnd = /\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
+const wholePath = new RegExp(pathStart.source + /[^\r\n<>"«»“”‘’,;!?|:]{0,4096}?/.source + pathEnd.source,'iu');
+const quotedPath = /"([^"\r\n]{1,4096})"|(?<![\p{L}\p{N}])'([^'\r\n]{1,4096})'|«([^»\r\n]{1,4096})»|“([^”\r\n]{1,4096})”|‘([^’\r\n]{1,4096})’/u;
+const word = /[^\s<>"'«»“”‘’()[\]{},;]+/u;
+const candidates = new RegExp([quotedPath,wholePath,word].map(r=>r.source).join('|'),'giu');
+
 export function appendFileText(parent: HTMLElement | DocumentFragment, text: string, links: ChatLinks): void {
   let start = 0;
   // Keep punctuation, labels and the original text intact for copy/paste.
-  for (const match of text.matchAll(/[^\s<>"'«»“”‘’()[\]{},;]+/gu)) {
-    if (match[0].length > 4096) continue;
-    const raw = match[0].replace(/[.!?:]+$/u,'');
-    if (!raw.includes('.') && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
-    const file = fileReference(raw,links.root);
+  for (const match of text.matchAll(candidates)) {
+    const quoted = match.slice(1).find(Boolean);
+    const raw = quoted ?? match[0].replace(/[.!?:]+$/u,'');
+    if (raw.length > 4096 || !raw.includes('.') && !/[\\/]$/.test(raw) && !filename.test(raw)) continue;
+    const file = fileReference(raw,links.root,quoted ? 'code' : 'text');
     if (!file) continue;
     const link = fileLink(parent.ownerDocument,links,file);
     link.textContent = raw;
-    parent.append(text.slice(start,match.index),link);
-    start = match.index + raw.length;
+    const at = match.index + (quoted ? 1 : 0);
+    parent.append(text.slice(start,at),link);
+    start = at + raw.length;
   }
   parent.append(text.slice(start));
 }

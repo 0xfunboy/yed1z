@@ -95,7 +95,8 @@ function externalLink(document: Document, url: URL): HTMLAnchorElement {
 }
 
 function appendTokens(document: Document, parent: HTMLElement | DocumentFragment, tokens: Token[], mode: RenderMode): void {
-  for (const token of tokens as MarkedToken[]) {
+  for (let i=0;i<tokens.length;i++) {
+    const token=tokens[i] as MarkedToken;
     switch (token.type) {
       case 'space':
       case 'def':
@@ -198,7 +199,22 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
       case 'text':
       case 'escape':
         if (token.type === 'text' && token.tokens) appendTokens(document, parent, token.tokens, mode);
-        else if (token.type === 'text' && !mode.web && mode.links) appendFileText(parent, token.text, mode.links);
+        else if (!mode.web && mode.links && (token.type === 'text' || token.raw === '\\\\')) {
+          // Marked splits e.g. C:\Games\_assets and C:\Games\.gitignore at
+          // an escaped punctuation mark. Rejoin only Windows path segments,
+          // including a leading UNC marker so a rejected share stays inert.
+          let text = token.type === 'escape' ? token.raw : token.text;
+          if (token.type === 'escape' || /[a-z]:\\/i.test(text)) {
+            while (i+1<tokens.length) {
+              const next=tokens[i+1]!;
+              if (next.type === 'text' && !next.tokens) text+=next.text;
+              else if (next.type === 'escape' && /^\\[._\\-]/u.test(next.raw)) text+=next.raw;
+              else break;
+              i++;
+            }
+          }
+          appendFileText(parent,text,mode.links);
+        }
         else parent.append(token.text);
         break;
       default:
