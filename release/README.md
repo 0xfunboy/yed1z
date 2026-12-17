@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Collegamenti abbreviati ed Explorer nativo](evidence/yed1z-native-links-2026-12-17/validation.json) | Apertura dei file dalla chat sul sito e in VS Code, con selezione nativa e percorsi abbreviati. |
 | [Contesto Gemini e visualizzazione dei file](evidence/yed1z-file-viewer-2026-12-17/validation.json) | Contesto dei modelli Gemini, visualizzatore comune e selezione in Esplora file dai collegamenti in chat. |
 | [Audit di continuità fra chat, modelli e workspace](evidence/yed1z-client-audit-2026-12-17/validation.json) | Verifica della chat e della cartella selezionata, catalogo dei modelli e continuità tra client. |
 | [Client Windows e modelli locali su Linux](evidence/yed1z-windows-linux-2026-12-17/validation.json) | Cartella di lavoro e nodi di inferenza, filtro dei modelli e controlli su browser e VS Code. |

@@ -47426,9 +47426,19 @@ import { realpath as realpath17 } from "node:fs/promises";
 // src/execution/locate-file.ts
 import { lstat as lstat12, opendir as opendir3, realpath as realpath16 } from "node:fs/promises";
 import path36 from "node:path";
+function locationParts(query) {
+  const parts = typeof query === "string" ? query.split("/") : [];
+  assert(
+    parts.length > 0 && parts.length <= 32 && query.length <= 500 && parts.at(-1).length >= 2 && parts.at(-1).length <= 120 && parts.every((part) => part && part !== "." && part !== ".." && part.trim() === part && !/[:\\\p{Cc}]/u.test(part) && !workbenchProtectedPath(part)),
+    400,
+    "FILE_QUERY",
+    "Indica il nome o il percorso relativo del file o della cartella."
+  );
+  return parts;
+}
 async function locateFile(root, name, signal, reserved = () => false) {
   signal.throwIfAborted();
-  assert(typeof name === "string" && name.length >= 2 && name.length <= 120 && name.trim() === name && !/[:/\\\p{Cc}]/u.test(name) && name !== "..", 400, "FILE_QUERY", "Indica il nome del file o della cartella.");
+  const parts = locationParts(name);
   assert(
     path36.isAbsolute(root) && !workbenchProtectedPath(root) && !reserved(root) && await realpath16(root) === root,
     403,
@@ -47440,9 +47450,38 @@ async function locateFile(root, name, signal, reserved = () => false) {
   const workspace = new Workspace(root, signal);
   const entries3 = [];
   const key3 = (part) => process.platform === "win32" ? part.toLowerCase() : part;
-  const expected2 = key3(name);
+  const expected2 = key3(parts[0]);
+  let probes = 0;
+  async function probe(directory2) {
+    if (++probes > 600) {
+      truncated = true;
+      return;
+    }
+    let file = directory2;
+    for (const part of parts.slice(1)) {
+      signal.throwIfAborted();
+      file = path36.join(file, part);
+      if (reserved(file) || file.length > 4096) return;
+    }
+    const relative2 = path36.relative(root, file).split(path36.sep).join("/");
+    try {
+      const resolved = await workspace.resolve(relative2);
+      if (resolved !== file) return;
+      const stat4 = await lstat12(resolved);
+      if (stat4.isSymbolicLink() || !stat4.isDirectory() && !stat4.isFile()) return;
+      if (entries3.length >= 100) {
+        truncated = true;
+        return;
+      }
+      entries3.push({ name: path36.basename(file), path: file, kind: stat4.isDirectory() ? "directory" : "file" });
+    } catch (reason) {
+      signal.throwIfAborted();
+      if (!["ENOENT", "ENOTDIR"].includes(reason.code ?? "")) truncated = true;
+    }
+  }
   let examined = 0, truncated = false;
   const pending2 = [{ relative: ".", depth: 0 }];
+  const overflow = [];
   const full = () => examined >= 12e3 || entries3.length >= 100;
   const visit = async ({ relative: relative2, depth }) => {
     signal.throwIfAborted();
@@ -47457,6 +47496,7 @@ async function locateFile(root, name, signal, reserved = () => false) {
       truncated = true;
       return;
     }
+    let children2 = 0;
     for await (const item of stream) {
       signal.throwIfAborted();
       if (full()) {
@@ -47467,17 +47507,23 @@ async function locateFile(root, name, signal, reserved = () => false) {
       if (item.isSymbolicLink() || !(item.isFile() || item.isDirectory()) || item.name.includes("\\") || workbenchProtectedPath(item.name)) continue;
       const absolute = path36.join(folder, item.name);
       if (reserved(absolute)) continue;
-      if (key3(item.name) === expected2)
-        entries3.push({ name: item.name, path: absolute, kind: item.isDirectory() ? "directory" : "file" });
+      if (key3(item.name) === expected2) {
+        if (parts.length === 1) entries3.push({ name: item.name, path: absolute, kind: item.isDirectory() ? "directory" : "file" });
+        else if (item.isDirectory()) await probe(absolute);
+      }
       if (!item.isDirectory()) continue;
       if (depth >= 8 || pending2.length >= 600 || absolute.length > 4096 || /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
         truncated = true;
         continue;
       }
-      pending2.push({ relative: path36.posix.join(relative2, item.name), depth: depth + 1 });
+      const queue = depth > 0 && ++children2 > 32 ? overflow : pending2;
+      if (queue.length < 600) queue.push({ relative: path36.posix.join(relative2, item.name), depth: depth + 1 });
+      else truncated = true;
     }
   };
-  for (let index = 0; index < pending2.length; ) {
+  for (let index = 0; index < 600; ) {
+    if (index === pending2.length && overflow.length) pending2.push(...overflow.splice(0, Math.min(6, 600 - index)));
+    if (index === pending2.length) break;
     if (full()) {
       truncated = true;
       break;
@@ -47486,6 +47532,7 @@ async function locateFile(root, name, signal, reserved = () => false) {
     index += batch.length;
     await Promise.all(batch.map(visit));
   }
+  if (overflow.length) truncated = true;
   signal.throwIfAborted();
   assert(
     await realpath16(root) === root && directoryIdentity(await lstat12(root)) === directoryIdentity(before),
@@ -48646,34 +48693,43 @@ var WorkbenchServers = class {
   }
   /** Exact-name lookup is used only after a short chat link misses. Ordinary
    * Explorer queries and agent scans retain their own pagination and filters. */
-  async locate(user, target2, workspace, name, check2, signal) {
+  async locate(user, target2, workspace, query, check2, signal) {
     check2();
+    const parts = locationParts(query), name = parts.at(-1);
     const hidden2 = privateProjectFolders(this.store, this.config, this.actor(user), target2);
     if (target2.kind === "local") {
       const root = await workspaceRoot(target2.workspaceRoot, workspace);
       const state = target2.runnerStateDirectory;
       const journal = state && await realpath17(state).catch(() => path37.resolve(state));
-      const matches = await locateFile(root, name, signal, (absolute) => !!journal && includesFolder(journal, absolute) || folderHidden(hidden2, absolute));
+      const matches2 = await locateFile(root, query, signal, (absolute) => !!journal && includesFolder(journal, absolute) || folderHidden(hidden2, absolute));
       check2();
-      return this.filterPrivateEntries(user, target2, matches);
+      return this.filterPrivateEntries(user, target2, matches2);
     }
-    const scan2 = async (directory2, query) => this.filterPrivateEntries(
+    const scan2 = async (directory2, query2) => this.filterPrivateEntries(
       user,
       target2,
-      await this.run(target2, directory2, { kind: "scan-workbench", query, view: "explorer" }, check2, signal)
+      await this.run(target2, directory2, { kind: "scan-workbench", query: query2, view: "explorer" }, check2, signal)
     );
     const result2 = await scan2(workspace, name);
-    result2.entries = result2.entries.filter((entry) => entry.name === name);
+    const matches = (entry) => entry.name === name && entry.path.endsWith("/" + query);
+    result2.entries = result2.entries.filter(matches);
     if (!result2.truncated || result2.entries.length || target2.kind !== "ssh") return result2;
-    const folders = await scan2(workspace, "artifacts");
-    assert(folders.rootPath === result2.rootPath, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
-    const visible2 = folders.entries.filter((entry) => entry.kind === "directory" && entry.name.toLowerCase() === "artifacts");
-    for (const dir of visible2.slice(0, 12)) {
-      if (result2.entries.length >= 100) break;
-      const nested = path37.posix.join(workspace, relative(result2.rootPath, dir.path));
-      const page = await scan2(nested, name);
-      assert(page.rootPath === dir.path, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
-      result2.entries.push(...page.entries.filter((entry) => entry.name === name).slice(0, 100 - result2.entries.length));
+    const first = parts[0];
+    const anchors = parts.length > 1 && first.length >= 2 && first.length <= 120 && first.toLowerCase() !== "artifacts" ? [first, "artifacts"] : ["artifacts"];
+    let remaining = 12;
+    for (const anchor of anchors) {
+      if (result2.entries.length || !remaining) break;
+      const folders = await scan2(workspace, anchor);
+      assert(folders.rootPath === result2.rootPath, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
+      for (const dir of folders.entries) {
+        if (!remaining || result2.entries.length >= 100) break;
+        if (dir.restriction || dir.kind !== "directory" || dir.name.toLowerCase() !== anchor.toLowerCase()) continue;
+        remaining--;
+        const nested = path37.posix.join(workspace, relative(result2.rootPath, dir.path));
+        const page = await scan2(nested, name);
+        assert(page.rootPath === dir.path, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
+        result2.entries.push(...page.entries.filter(matches).slice(0, 100 - result2.entries.length));
+      }
     }
     return this.filterPrivateEntries(user, target2, result2);
   }
@@ -49642,7 +49698,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
       }
     }
     if (method === "GET" && parts.length === 5 && parts[3] === "files" && parts[4] === "find") {
-      json(res, 200, await context.workbench.findFiles(user, projectId, str(url2.searchParams.get("q"), "Nome file", 120), signal, view2, locate));
+      json(res, 200, await context.workbench.findFiles(user, projectId, str(url2.searchParams.get("q"), "Nome file", locate ? 500 : 120), signal, view2, locate));
       return true;
     }
     if (method === "GET" && parts.length === 4 && ["files", "file"].includes(parts[3])) {
@@ -49755,7 +49811,7 @@ async function workbenchRoutes(context, req, res, user, url2) {
   }
   const serverId = parts[3];
   if (parts.length === 6 && parts[4] === "files" && parts[5] === "find" && method === "GET") {
-    json(res, 200, await context.workbench.findServerFiles(user, serverId, url2.searchParams.get("path") || void 0, str(url2.searchParams.get("q"), "Nome file", 120), signal, view2, locate));
+    json(res, 200, await context.workbench.findServerFiles(user, serverId, url2.searchParams.get("path") || void 0, str(url2.searchParams.get("q"), "Nome file", locate ? 500 : 120), signal, view2, locate));
     return true;
   }
   if (parts.length === 6 && parts[4] === "provision" && parts[5] === "preview" && method === "POST") {
