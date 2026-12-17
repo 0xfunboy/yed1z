@@ -39,7 +39,7 @@ jobs:
       - name: Check approved editor commands on Windows with real PowerShell
         env:
           YED1Z_WINDOWS_SMOKE: '1'
-        run: node --test tests/editor-windows-native.test.ts tests/editor-native-command.test.ts tests/editor-protection.test.ts tests/editor-command-guard.test.ts tests/editor-guard.test.ts
+        run: node --test tests/editor-windows-native.test.ts tests/editor-studio.test.ts tests/editor-native-command.test.ts tests/editor-protection.test.ts tests/editor-command-guard.test.ts tests/editor-guard.test.ts
       - name: Check extension consent and reconnection on Windows
         run: node --test --test-name-pattern="editor native consent" tests/vscode-host.test.ts
   verify:

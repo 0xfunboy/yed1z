@@ -1,7 +1,7 @@
 import { gatewayTimeoutMs } from '../../web/transport-limits.ts';
 import * as vscode from 'vscode';
 import { createHash, randomBytes } from 'node:crypto';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import path from 'node:path';
 import type { HostContext } from '../../web/api.ts';
 import { downloadBytes, downloadFilename, isDeliveryDownload } from '../../web/download.ts';
@@ -282,7 +282,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const image = typeof message.mime === 'string' && message.mime.startsWith('image/') ? message.mime : undefined;
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
           throw new Error('Immagine non valida per questo formato.');
-        const destination=await vscode.window.showSaveDialog({title:'Salva esportazione YED1Z',defaultUri:vscode.Uri.file(name)});
+        const destination=await vscode.window.showSaveDialog({title:'Salva esportazione YED1Z',defaultUri:vscode.Uri.joinPath(currentEditorFolder()?.uri ?? vscode.Uri.file(homedir()),downloadFilename(name))});
         if(!destination){await this.post({type:'savedFile',ok:false,error:'Esportazione annullata.'});return;}
         await vscode.workspace.fs.writeFile(destination,Buffer.from(message.content,image ? 'base64' : 'utf8'));
         await this.post({type:'savedFile',ok:true});
@@ -315,7 +315,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           return;
         }
         const bytes = await downloadBytes(response);
-        const destination = await vscode.window.showSaveDialog({title:'Salva consegna YED1Z', defaultUri:vscode.Uri.file(name)});
+        const destination = await vscode.window.showSaveDialog({title:'Salva consegna YED1Z', defaultUri:vscode.Uri.joinPath(currentEditorFolder()?.uri ?? vscode.Uri.file(homedir()),name)});
         controller.signal.throwIfAborted();
         if (destination) await vscode.workspace.fs.writeFile(destination, bytes);
         await this.post({type:'api.result',id,ok:true,status:200});
