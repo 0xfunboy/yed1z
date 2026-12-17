@@ -108,7 +108,26 @@
         "draftPreserved": true
       }
     ],
-    "probeSha256": "68176d64d745b24595efd1eab47e703a27250b40832646b8277fe6b2061ba09a"
+    "probeSha256": "68176d64d745b24595efd1eab47e703a27250b40832646b8277fe6b2061ba09a",
+    "thisPC": {
+      "mode": "vscode",
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "42aeaefec26d26ca06cfd283aafcf3540f128a3aa6c0c7af0e8999c2750c458b",
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "siblingFolders": 620,
+      "ok": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeImage": true,
+      "nativeBinarySelected": true,
+      "noAppExplorer": true,
+      "nativeShortcut": true,
+      "abbreviatedPath": true,
+      "draftPreserved": true
+    }
   },
   "version": "1.0.0-rc.6",
   "runtimeArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
@@ -540,5 +559,133 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "ac817eefb52571e6369f0343bb0a6dab7aff4c3f",
+    "observedAt": "2026-12-17T16:10:05+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50096068520"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 154455083898,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 154455084268,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 154455084393,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T16:06:03+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "publicHealthDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "apiHealthDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "inferenceHealthDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-17T16:10:05+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T16:06:04+00:00",
+    "vsixSha256": "3a6f3d3d9762a78287d536c47ef988e769cb147f5d49a9520810da84a6eb8c2a",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/ac817eefb52571e6369f0343bb0a6dab7aff4c3f/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "3a6f3d3d9762a78287d536c47ef988e769cb147f5d49a9520810da84a6eb8c2a",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "viewer": {
+      "mode": "vscode",
+      "ok": true,
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "3f532ff80263fa68a1c168c9fc7d30522977dd56914dedbfd84f6dbf403bf521",
+      "deepLink": true,
+      "abbreviatedPath": true,
+      "siblingFolders": 620,
+      "nativeShortcut": true,
+      "nativeBinarySelected": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "nativeFolder": true,
+      "nativeImage": true,
+      "noAppExplorer": true,
+      "draftPreserved": true
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
   }
 }
