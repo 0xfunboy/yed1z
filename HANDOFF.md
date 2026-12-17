@@ -6,6 +6,8 @@ Il candidato `e7b020b2ff0e` dai sorgenti `76faa649f5bd` ha superato 2014 test, 8
 
 Il verbale documenta le prove di continuità della chat, la verifica del catalogo e i controlli su webapp ed estensione. I risultati delle simulazioni e quelli del servizio attivo sono registrati separatamente.
 
+Il runtime `e7b020b2ff0e` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato le conversazioni e la ricerca nel catalogo di /studio. Il runner SSH è rimasto invariato.
+
 **17 dicembre 2026 · Client Windows e modelli locali su Linux**
 
 Il candidato `198e2c3df007` dai sorgenti `b53b7b1e24f7` ha superato 2008 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-windows-linux-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
