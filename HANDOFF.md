@@ -6,6 +6,8 @@ Il candidato `8d4a5c65a524` dai sorgenti `fb31c223982f` ha superato 1999 test, 8
 
 Il catalogo usa le autorizzazioni della conversazione. Il verbale distingue le prove del codice, le verifiche di interfaccia su profili isolati e le limitazioni dei componenti esterni.
 
+Il runtime `8d4a5c65a524` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato la visualizzazione delle conversazioni. Il runner SSH è rimasto invariato.
+
 **16 dicembre 2026 · Apertura diretta dei file dalla chat**
 
 Il candidato `210aaff3ac97` dai sorgenti `dfaf81d3cba9` ha superato 1985 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-instant-files-2026-12-16/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

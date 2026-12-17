@@ -519,5 +519,134 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "dfc7f6f3783ec635810e698ced30c9f9f5093552",
+    "observedAt": "2026-12-17T09:43:42+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50022747297"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 154200120447,
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "name": "verify",
+      "id": 154200120743,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 154200120936,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T09:39:48+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "publicHealthDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "apiHealthDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "inferenceHealthDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-17T09:43:42+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T09:39:49+00:00",
+    "vsixSha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/dfc7f6f3783ec635810e698ced30c9f9f5093552/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "2e0f714c6a4f4e32bcb6d35e1e6e19d9bc9ecd744561569373cf33de4f7472d2",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "studio": {
+      "mode": "vscode",
+      "layout": {
+        "width": 298,
+        "box": 274,
+        "scroll": 272,
+        "client": 272
+      },
+      "gets": [
+        200,
+        200
+      ],
+      "downloads": [],
+      "refresh": true,
+      "escape": true,
+      "recipes": 4,
+      "gpu": true,
+      "cards": 1,
+      "sent": 0,
+      "screenshotSha256": "c26ab0472eff70f0bcba63e3a437ec5c0069a68917ccff28231f1b156beb0789"
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }

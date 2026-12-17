@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T09:39:04.910Z",
+  "generatedAt": "2026-12-17T09:43:42+00:00",
   "revision": "fb31c223982feee9a27c5e218f8c868f911dd065",
   "qualificationRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
   "sourceRevision": "fb31c223982feee9a27c5e218f8c868f911dd065",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-studio-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "210aaff3ac97449bfc27057186cfd126b5492f5f39ff004d9123fb1b4afecae0",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -126,10 +126,14 @@
   "artifactPublication": {
     "sourceCommit": "fb31c223982feee9a27c5e218f8c868f911dd065",
     "status": "qualified",
-    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa"
+    "runtimeArtifactDigest": "8d4a5c65a524c049601c409bc129971e66117ff83e53c632875fdb9599e73aaa",
+    "commit": "dfc7f6f3783ec635810e698ced30c9f9f5093552"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "pending-macos-at-publication",
+    "commit": "dfc7f6f3783ec635810e698ced30c9f9f5093552",
+    "observedAt": "2026-12-17T09:43:42+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50022747297"
   },
   "qualificationScope": "studio-capabilities",
   "historicalOperationalConfiguration": {

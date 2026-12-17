@@ -50,3 +50,20 @@ La prova nativa esporta una lanterna in Blender, importa il GLB, esegue il test 
 | 8–10 | Proposte successive | Multiplayer isolato, motori aggiuntivi, console e VR richiedono un progetto, licenze e collaudi specifici |
 
 Prima di pubblicare un gioco occorrono revisione umana di diritti, dipendenze, build, dati e prove sul target. Il coordinatore non distribuisce giochi automaticamente. Nessun acquisto, nuovo profilo cloud o caricamento forzato sulla RTX fa parte del flusso.
+
+## Schermate e prove del 17 dicembre
+
+### Lume di Marea
+
+![Il personaggio davanti a Nami nel borgo costiero. Il sentiero è illuminato dalle lanterne importate da Blender.](media/studio/porto.png)
+
+L'eseguibile Linux ha prodotto questa schermata a 1280 × 800. I sette sorgenti del progetto scaricato da Game Studio coincidono con quelli collaudati. Per la prova con Blender abbiamo aggiunto la lanterna GLB. Il gioco usa le geometrie incorporate quando il modello è assente. Le cinque fasi automatizzate hanno impiegato in totale 11,073 secondi. Il [rapporto dell'esportazione](media/studio/godot.json) riporta tempi, versioni identificate dalle impronte e risultati.
+
+### Progetti web
+
+| La baia dei venti | Corriere lunare | Atlante di luce |
+| --- | --- | --- |
+| ![Villaggio e comandi di movimento diagonale](media/studio/rpg-mobile.png) | ![Percorso sui tetti, stelle e bandiere](media/studio/platformer-mobile.png) | ![Prima griglia del puzzle e pulsante per gli indizi](media/studio/puzzle-mobile.png) |
+| 37 comandi, campana riattivata | 1.001 fotogrammi simulati, tre stelle e zero cadute | 10 griglie in 55 mosse con indizi |
+
+Per ogni progetto il test ha aperto il file HTML dello ZIP in Chromium, salvato a metà partita, ricaricato la pagina e confrontato lo stato ripristinato. La sequenza di input è poi arrivata alla scena finale. Le tre schermate mostrano il layout da 375 pixel. Il [rapporto dei replay](media/studio/replay.json) distingue il campionamento iniziale di 60 intervalli reali dalla riproduzione a tempo simulato. Il campione iniziale non misura le prestazioni durante una partita prolungata.

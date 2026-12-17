@@ -1,0 +1,82 @@
+{
+  "browser": "160.0.8195.19",
+  "time": "2026-12-17T09:34:29.657Z",
+  "mode": "Chromium Linux headless, file://, software rendering, 60Hz virtual rAF keyboard playback. Native rAF sampled before playback.",
+  "results": {
+    "rpg": {
+      "sha256": "5705f44b2e3a0b50b33135c8b06e0d9c33206eec2a7ce28212676fe5347b147d",
+      "native": {
+        "frames": 60,
+        "meanFPS": 60,
+        "p95FrameMs": 16.799999999999955
+      },
+      "steps": 37,
+      "checkpoint": {
+        "scene": "Guardiano del sale",
+        "stats": "♥ 5 / 6   ·   Nemico 8 PV",
+        "hint": "Carica in arrivo! Premi X per parare."
+      },
+      "restored": {
+        "scene": "Guardiano del sale",
+        "stats": "♥ 5 / 6   ·   Nemico 8 PV",
+        "hint": "Carica in arrivo! Premi X per parare."
+      },
+      "end": {
+        "scene": "La campana risuona",
+        "stats": "♥ 6 / 6   ·   Batacchio di corallo",
+        "hint": "Il suono guida di nuovo le barche verso casa."
+      },
+      "errors": []
+    },
+    "platformer": {
+      "sha256": "da3129c403cdfedbeb293231a7223f28b6e691a550333b9e06ed538c5572b2bd",
+      "native": {
+        "frames": 60,
+        "meanFPS": 60.006000600060005,
+        "p95FrameMs": 16.700000000000045
+      },
+      "steps": 1001,
+      "checkpoint": {
+        "scene": "02  /  I tetti di rame",
+        "stats": "★ 0 / 3  ·  Cadute 0",
+        "hint": "Sfida finale. Salta dal centro dei tetti per le stelle alte."
+      },
+      "restored": {
+        "scene": "02  /  I tetti di rame",
+        "stats": "★ 0 / 3  ·  Cadute 0",
+        "hint": "Sfida finale. Salta dal centro dei tetti per le stelle alte."
+      },
+      "end": {
+        "scene": "Consegna riuscita",
+        "stats": "★ 3 / 3  ·  Cadute 0",
+        "hint": "La luna ha ricevuto le sue stelle."
+      },
+      "errors": []
+    },
+    "puzzle": {
+      "sha256": "87cb4e9cb135525e7d07ee9fb5fcf9e5725474b85a04dcb0f868630d991e828d",
+      "native": {
+        "frames": 60,
+        "meanFPS": 60,
+        "p95FrameMs": 16.700000000000045
+      },
+      "steps": 110,
+      "checkpoint": {
+        "scene": "Vento solare",
+        "stats": "8 / 10   ·   33 mosse",
+        "hint": "Accendi tutti gli astri. Ogni tocco inverte anche i vicini in croce."
+      },
+      "restored": {
+        "scene": "Vento solare",
+        "stats": "8 / 10   ·   33 mosse",
+        "hint": "Accendi tutti gli astri. Ogni tocco inverte anche i vicini in croce."
+      },
+      "end": {
+        "scene": "Atlante completato",
+        "stats": "10 / 10   ·   55 mosse",
+        "hint": "La rotta è completa."
+      },
+      "errors": []
+    }
+  }
+}

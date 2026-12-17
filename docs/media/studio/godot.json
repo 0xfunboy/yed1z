@@ -1,0 +1,99 @@
+{
+  "start": "2026-12-17T09:24:07.719Z",
+  "steps": [
+    {
+      "name": "blender.export",
+      "durationMs": 412
+    },
+    {
+      "name": "asset.import",
+      "durationMs": 3671
+    },
+    {
+      "name": "test.run",
+      "durationMs": 586
+    },
+    {
+      "name": "build.export",
+      "durationMs": 3719
+    },
+    {
+      "name": "game.capture",
+      "durationMs": 2685
+    }
+  ],
+  "pins": {
+    "godot": "db07cae7de644278a1884d4552bdf2bca3f5d30131b18faf3a0c4d730080b199",
+    "blender/blender": "5e15447670804c855fef6033ac9b8fd82696b762095becf0df79b1c2f8034397",
+    "Xvfb": "4adf27968d6f78f329f88beb71cbd3d181fa2018850a95ae3716afae2ae236c9",
+    "xvfb-run": "97e86a102eee7212bfa3bf87d452b27dd4f16ef6e68658eeae20bca63db2ceee",
+    "linux_release.x86_64": "54cc228405e5be61934192e3bc5461c91dcb4a3275578b29a869557a4322e79c"
+  },
+  "files": [
+    {
+      "name": "project.godot",
+      "bytes": 386,
+      "sha256": "56b5b93d5d1d4089a7ba76361a0220368f34472600f1dbe4c18c56318fd6f70f"
+    },
+    {
+      "name": "export_presets.cfg",
+      "bytes": 212,
+      "sha256": "c36575963dbb2323435fcc94c50e4ba8d480a87b35fa26cd412bc248b62606eb"
+    },
+    {
+      "name": "island.tscn",
+      "bytes": 157,
+      "sha256": "4d68b85712811126cfb9b1495d73ac6cf94e7145f38dbefcd04956385f24cdc2"
+    },
+    {
+      "name": "scenery.gd",
+      "bytes": 7030,
+      "sha256": "9194693f31613bcea4959434a9c4a91b41b9a01999178de282e18eaad75deddb"
+    },
+    {
+      "name": "island.gd",
+      "bytes": 11495,
+      "sha256": "5ff009227f34319f737b83e82b1376e5a769f600497df6558b16cc5194f38efd"
+    },
+    {
+      "name": "test.gd",
+      "bytes": 2266,
+      "sha256": "03184e1272bd0868a1b86939385e3ac449e3838465c5ab21cdfbac7c6fcbb8b4"
+    },
+    {
+      "name": "LEGGIMI.md",
+      "bytes": 996,
+      "sha256": "a39849dce94dca02f07a1eb8231fd894cd78d84600671f62fc1fd5f9485d3dab"
+    },
+    {
+      "name": "lanterna.glb",
+      "bytes": 15108,
+      "sha256": "0397a2b37326850b95b1999640b3b7663dc04dd78c531d1f4895ac888506eb86"
+    },
+    {
+      "name": "Lume.x86_64",
+      "bytes": 70184688,
+      "sha256": "62b7137b7695e619cc4cab0cc6c52134deac1afb7e20b5b18c551fee69a59832"
+    },
+    {
+      "name": "Godot-licenses.txt",
+      "bytes": 109076,
+      "sha256": "375917b66da3c8b82654459fbe0caaa41c997823d167ef681b98f1a418d6c0cc"
+    },
+    {
+      "name": "marea.png",
+      "bytes": 268979,
+      "sha256": "fc504ba086c2ded157c6c6562a132dce3b51bf45199d71fd73ae43063a9dd807"
+    },
+    {
+      "name": "porto.png",
+      "bytes": 337552,
+      "sha256": "e3430484ad864fbb3637fe35389e3b068152493a9d2061d8269a2ef7680d17b6"
+    },
+    {
+      "name": "tempio.png",
+      "bytes": 233773,
+      "sha256": "954cb5cbfc851b27950b6c6d9c0ab27c339b62759f8376744f676cb2d82dcb5b"
+    }
+  ]
+}
