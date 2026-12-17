@@ -21,8 +21,9 @@ test('Studio displays the Windows destination separately and filters every model
     t.after(()=>dom.window.close());
     const dialog=dom.window.document.querySelector('dialog') as HTMLDialogElement;
     const body=dialog.querySelector('div')!;
-    const catalog={recipes:[],mcp:['studio_manifest'],nodes:[],inference:[
+    const catalog={recipes:[],mcp:['studio_manifest'],nodes:[{name:'Server-Prod-GPU',backend:'CUDA',profileGpu:'RTX 3090',status:'online'}],inference:[
         {name:'Orion',nodes:['Server-Prod-GPU'],source:'local',capabilities:['vision'],status:'busy'},
+        {name:'Other',origin:'endpoint',source:'openai-compatible',capabilities:['chat'],status:'unknown'},
         {name:'Aurora',source:'cloud',capabilities:['chat'],status:'available'}
     ],media:[{modelId:'mesh-recipe',name:'Shape',types:['mesh.from_image'],node:'02-EVO-X3'}]};
     const api={request:async()=>catalog} as unknown as ClientApi;
@@ -38,6 +39,10 @@ test('Studio displays the Windows destination separately and filters every model
         return [...body.querySelectorAll('details[open] .studio-model:not([hidden]) strong')].map(e=>e.textContent);
     };
     assert.deepEqual(search('gpu vision'),['Orion']);
+    assert.deepEqual(search('rtx 3090'),['Orion']);
+    assert.deepEqual(search('cuda'),['Orion']);
+    assert.deepEqual(search('endpoint'),['Other']);
+    assert.deepEqual(search('cloud'),['Aurora']);
     assert.deepEqual(search('aurora'),['Aurora']);
     assert.deepEqual(search('mesh-recipe'),['Shape']);
     body.querySelector<HTMLButtonElement>('[data-studio-refresh]')!.click();

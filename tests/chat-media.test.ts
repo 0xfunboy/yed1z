@@ -543,3 +543,39 @@ test('Studio asset index reuses private receipts without publishing prompts to o
     const second=await localAssetChat(f,other);
     assert.deepEqual(f.app.media!.list(f.owner.user,second),[]);
 });
+
+test('a narrow catalog keeps a resumable first page even when telemetry and a single entry exceed its budget',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const provider=f.app.store.require<Provider>('provider',f.route.providerId);
+    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['strix01','strix02','aireward'],inferenceDevice:'gpu'});
+    f.models[0].description='Sample details '.repeat(10);
+    f.models[0].name='Long name '.repeat(15);
+    const directory=chatModelDirectory(f.app.catalog,f.owner.user,false);
+    const tools=[modelListTool,...mediaTools(f.models,undefined,[])];
+    for(const budget of [512,1024]){
+        const catalog=chatModelPrompt(directory,f.route,tools,budget);
+        const line=catalog.split('\n').find(value=>value.startsWith('{"models":'))!;
+        assert.ok(Buffer.byteLength(line)<=budget,[budget,Buffer.byteLength(line)].join(' vs '));
+        const data=JSON.parse(line);
+        assert.equal(data.nextOffset,data.models.length);
+        assert.deepEqual(data.activeInference.nodes,['01-EVO-X3','02-EVO-X3','Server-Prod-GPU']);
+        assert.deepEqual(data.tools,tools.map(t=>t.name));
+        assert.deepEqual(data.mcp,[{name:'studio_manifest',offered:false}]);
+        assert.deepEqual(directory.page(data.nextOffset).models,[...directory.media,...directory.inference].slice(data.models.length));
+    }
+    f.models.length=0;
+    const one=chatModelDirectory(f.app.catalog,f.owner.user,false);
+    assert.ok(one.needsPaging(512));
+});
+
+test('Studio classifies unlabelled compatible endpoints separately from confirmed cloud and local installations',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const provider=f.app.store.require<Provider>('provider',f.route.providerId);
+    f.app.store.put<Provider>('provider',{...provider,tag:undefined,baseUrl:'https://example.test/v1'});
+    const endpoint=chatModelDirectory(f.app.catalog,f.owner.user,false).inference[0];
+    assert.equal(endpoint.origin,'endpoint');
+    assert.equal(endpoint.source,provider.kind);
+    assert.doesNotMatch(JSON.stringify(endpoint),/example\.test/);
+    f.app.store.put<Provider>('provider',{...provider,tag:'cloud',baseUrl:'https://example.test/v1'});
+    assert.equal(chatModelDirectory(f.app.catalog,f.owner.user,false).inference[0].origin,undefined);
+});

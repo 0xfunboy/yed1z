@@ -3,7 +3,7 @@ import type { ClientApi } from '../api.ts';
 interface Studio {
   recipes: {id:string; title:string; entry:string; genre:string; engine:string}[];
   nodes: {name:string; backend:string; profileGpu?:string; profileCpu?:string; gpu?:string; status:string; ramGiB?:number; freeRamGiB?:number; vramGiB?:number; freeVramGiB?:number}[];
-  inference: {name:string; source:string; nodes?:string[]; device?:string; capabilities:string[]; status:string; resident?:boolean; queued?:number}[];
+  inference: {name:string; source:string; origin?:string; nodes?:string[]; device?:string; capabilities:string[]; status:string; resident?:boolean; queued?:number}[];
   media: {modelId:string; name?:string; types:string[]; node?:string; busy?:boolean; queued?:number}[];
   mcp:string[];
 }
@@ -97,12 +97,15 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       add(details,'summary',title+' · '+count);
       return details;
     }
-    for (const local of [true,false]){
-      const entries=data.inference.filter(r=>(r.source==='local')===local);
+    const hardware=new Map(data.nodes.map(n=>[n.name,[n.backend,n.profileCpu,n.gpu||n.profileGpu].filter(Boolean).join(' ')]));
+    const searchIndex=new Map<HTMLElement,string>();
+    for (const origin of ['local','cloud','endpoint']){
+      const entries=data.inference.filter(r=>(r.origin??(r.source==='local'?'local':'cloud'))===origin);
       if(!entries.length)continue;
-      const section=group(local?t('Modelli locali','Local models'):'Cloud',entries.length,local);
+      const section=group(origin==='local'?t('Modelli locali','Local models'):origin==='cloud'?'Cloud':'Endpoint',entries.length,origin==='local');
       for(const row of entries){
         const item=add(section,'div','','studio-model');
+        searchIndex.set(item,(row.nodes??[]).map(name=>hardware.get(name)).join(' '));
         add(item,'strong',row.name);
         add(item,'small',[row.nodes?.join(' + ')||labels[row.source]||row.source,row.device,row.capabilities.join(', '),
           labels[row.status]??row.status,row.resident?t('in memoria','loaded'):'',
@@ -114,6 +117,7 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       for(const row of data.media){
         const item=add(section,'div','','studio-model');
         item.dataset.modelId=row.modelId;
+        if(row.node) searchIndex.set(item,hardware.get(row.node)??'');
         add(item,'strong',row.name||row.modelId);
         add(item,'small',[row.node,row.types.join(', '),row.busy?t('occupato','busy'):'',
           row.queued?row.queued+t(' in coda',' queued'):''].filter(Boolean).join(' · '));
@@ -128,7 +132,7 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       for(const [section,title] of groups){
         let count=0;
         for(const item of section.querySelectorAll<HTMLElement>('.studio-model')){
-          const text=[title,item.dataset.modelId,item.firstElementChild?.textContent,item.lastElementChild?.textContent].join(' ').toLowerCase();
+          const text=[title,item.dataset.modelId,searchIndex.get(item),item.firstElementChild?.textContent,item.lastElementChild?.textContent].join(' ').toLowerCase();
           item.hidden=!terms.every(term=>text.includes(term));
           if(!item.hidden) count++;
         }
@@ -145,9 +149,9 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       search();
     };
     if(query || !groups.size) search();
-    add(content,'small',['MCP',...data.mcp].join(' · '));
-    add(content,'p',t('Le disponibilità possono cambiare. Usa /status per le code e le quote.',
-      'Availability can change. Use /status for queues and quotas.'),'studio-note');
+    if(data.mcp.length) add(content,'small',[t('MCP in sola lettura','Read-only MCP'),...data.mcp].join(' · '));
+    add(content,'p',t('Chiedi «Quali strumenti hai?» in chat per vedere quelli attivi. Usa /status per le code e le quote.',
+      'Ask “What tools can you use?” in chat to see active tools. Use /status for queues and quotas.'),'studio-note');
   };
   async function load(){
     if(!live() || refresh.disabled)return;
