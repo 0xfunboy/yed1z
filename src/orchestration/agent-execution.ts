@@ -381,8 +381,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const catalogBudget = () => Math.min(4800, Math.floor((route.contextWindow ?? DEFAULT_CONTEXT_WINDOW)/4));
         const consultationRequested = isChat && user.role!=='viewer' && !run.spec?.terminal && requestsConsultation(run.goal,directory?.inference);
         const studioRequested = gameIntent(run.goal);
-        const inspectCapabilities = studioRequested || /\b(?:modelli|models|hardware|gpu|risorse|strumenti|tools|nodi|engines|provider|capacità|capabilities)\b/iu.test(run.goal);
-        const needsModelList = () => isChat && (inspectCapabilities || !!directory?.nodes.length || consultationRequested || !!directory?.page(0,catalogBudget()).nextOffset);
+        const inspectCapabilities = studioRequested || !inventoryOnly && /\b(?:modelli|models|hardware|gpu|risorse|strumenti|tools|nodi|engines|provider|capacità|capabilities)\b/iu.test(run.goal);
+        const needsModelList = () => isChat && (inspectCapabilities || consultationRequested || !!directory?.page(0,catalogBudget()).nextOffset);
         const handoffFor = (routeId:string) => isChat || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
         let handoff = handoffFor(route.id);
         let executionTarget = run.mode === 'mission' || canInspect || workspaceActions || run.spec?.editorWorkspace?.windowRoot ? this.target(project) : localTarget;
@@ -476,14 +476,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     .filter(tool=>!webRecovery.suppressed(tool.name) && (!role || role.tools.includes(tool.name))) : [];
             const history = receiptDefinitions();
             if (isChat && !role && (workspaceTextTools || !['codex','antigravity'].includes(provider.kind))) {
-                if (needsModelList() || workspace.length) history.push(modelListTool);
+                if (needsModelList()) history.push(modelListTool);
                 if (consultationRequested) history.push(...consultationTools);
                 const canExport = !!this.catalog.media && workspace.some(tool=>tool.name==='write_file') &&
                     (target?.kind==='local' || target?.kind==='editor' && target.editorAssetExport===true);
                 history.push(...mediaTools(mediaModels(),run.spec?.mediaModelId,mediaAttachments,canExport && !run.spec?.mediaRequest));
                 if (canExport) history.push(exportAssetTool);
             }
-            if (!role && (isChat || run.mode==='mission') && (studioRequested || inspectCapabilities)) {
+            if (!role && (isChat || run.mode==='mission') && studioRequested) {
                 history.push(...studioMcpTools);
                 if (!history.includes(modelListTool)) history.push(modelListTool);
                 if (mediaModels().length) history.push(assetTool);
@@ -684,6 +684,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 return '- `'+name+'`'+command;
             }).join('\n') :
                 'Questo turno di chat dispone soltanto del contesto testuale.';
+            if (names.length && !names.includes(manifestTool.name))
+                text+='\n\n**Game Studio** · Apri /studio per i progetti. Per i giochi la chat offre il manifesto MCP e, quando autorizzata, la creazione dei file.';
             if (relevantGaps.length) {
                 for (const {name} of relevantGaps) assertHostTool(name);
                 text+='\n\n**Controlli non disponibili su questo server**\n\n'+relevantGaps.map(({name,reason})=>
