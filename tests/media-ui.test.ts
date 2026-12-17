@@ -58,7 +58,7 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' picks a local
   const ui = await setup(t,api);
   ui.click('#model-picker');
   await ui.flush();
-  assert.equal(ui.root.querySelector('details[data-model-section="media:local"]')?.hasAttribute('open'),false);
+  assert.equal(ui.root.querySelector('details[data-model-section="creative:images"]')?.hasAttribute('open'),false);
   ui.click('[data-origin-filter="cloud"]');
   assert.equal(ui.root.querySelector('[data-media-model-id]'),null);
   ui.click('[data-origin-filter="local"]');
@@ -127,7 +127,7 @@ test('media progress and cancellation in /status reflect authenticated state and
   input.dispatchEvent(new ui.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
   await ui.flush();
   const dialog = ui.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')!;
-  assert.match(dialog.textContent!,/Multimediali locali.*In corso · 47%/);
+  assert.match(dialog.textContent!,/Studio creativo.*In corso · 47%.*Immagini e texture · 1.*Generatore QA.*3 in coda/);
   ui.buttonText('Cloud',dialog).click();
   assert.equal(dialog.querySelector('.status-media'),null);
   ui.buttonText('Locali',dialog).click();
@@ -430,7 +430,7 @@ test('settings combine machine and media type, refresh the registry and keep cha
     el.dispatchEvent(new ui.dom.window.Event('change'));
   };
   assert.deepEqual(media(),['fixture','mesh']);
-  assert.ok(ui.root.querySelector('[data-model-section="machine:strix02"]:not([open]) [data-catalog-media="mesh"]'));
+  assert.ok(ui.root.querySelector('[data-model-section="creative:3d"]:not([open]) [data-catalog-media="mesh"]'));
   select('#catalog-kind','mesh.from_image');
   assert.deepEqual(media(),['mesh']);
   assert.equal(ui.root.querySelector('[data-catalog-route]'),null);
@@ -464,7 +464,7 @@ test('settings combine machine and media type, refresh the registry and keep cha
   assert.equal(ui.root.querySelector<HTMLElement>('#media-choice')!.hidden,true);
 });
 
-test('settings keep one section for text and graphics on a single node and respect effective capabilities', async t=>{
+test('settings separate chat and creative families on a single node and respect effective capabilities', async t=>{
   const api=new MediaApi();
   api.state.models.push({...api.state.models[0]!, id:'on-second', model:'on-second', label:'Solo',nodeIds:['strix02'],
     resourceGroupIds:[],capabilities:['chat','tools'],effectiveCapabilities:['chat']});
@@ -473,7 +473,8 @@ test('settings keep one section for text and graphics on a single node and respe
   const group='[data-model-section="machine:strix02"]';
   assert.equal(ui.root.querySelectorAll(group).length,1);
   assert.ok(ui.root.querySelector(group+' [data-catalog-route="on-second"]'));
-  assert.ok(ui.root.querySelector(group+' [data-catalog-media]'));
+  assert.equal(ui.root.querySelector(group+' [data-catalog-media]'),null);
+  assert.ok(ui.root.querySelector('[data-model-section="creative:images"] [data-catalog-media]'));
   const search=ui.root.querySelector<HTMLInputElement>('#catalog-search')!;
   search.value='tools';
   search.dispatchEvent(new ui.dom.window.Event('input'));

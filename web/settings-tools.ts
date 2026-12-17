@@ -1,5 +1,6 @@
 import type { MediaType, SettingsTool } from '../src/contracts.ts';
 import type { ClientApi } from './api.ts';
+import { catalogTitles } from './catalog-groups.ts';
 import type { ComposerCommand } from './chat/composer-shortcuts.ts';
 import { mediaTypeLabel } from './chat/media.ts';
 import { createIcon, type IconName } from './ui/icons.ts';
@@ -8,6 +9,7 @@ type Command = Pick<ComposerCommand, 'name' | 'label'>;
 type Entry = SettingsTool | (Command & {kind:'commands'});
 type Kind = Entry['kind'];
 type Copy = [it:string, en:string];
+type DirectoryMode = 'tools' | 'mcp';
 
 // Human examples are presentation only. The coordinator and the composer's
 // own command list decide which entries exist, including newly added tools.
@@ -57,13 +59,16 @@ function searchKey(value: string) {
   return value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 }
 
-const mounted = new WeakMap<Element, string>();
+const mounted = new WeakMap<Element, {identity:string; mode:DirectoryMode; english:boolean}>();
 
 export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: boolean, identity: string,
-  openStudio: (() => void) | undefined, copy: (text: string) => Promise<void>, commands: Command[]) {
+  openStudio: (() => void) | undefined, copy: (text: string) => Promise<void>, commands: Command[],
+  mode: DirectoryMode = 'tools', switchDirectory?: (mode:DirectoryMode) => void) {
   // Background telemetry updates render the page repeatedly. Maintain the live
   // controls, focus and disclosures until navigation or an identity change.
-  if (page.firstElementChild && mounted.get(page.firstElementChild) === identity) return;
+  const current = page.firstElementChild && mounted.get(page.firstElementChild);
+  if (current?.identity === identity && current.mode === mode && current.english === english) return;
+  const mcp = mode === 'mcp';
   const doc = page.ownerDocument;
   const t = (it:string,en:string) => english ? en : it;
   const kinds: Record<Kind, [IconName,string,string]> = {
@@ -71,15 +76,15 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
       t('In una chat scrivi / e scegli il comando. Le opzioni dipendono dal progetto e dal ruolo.',
         'In a chat, type / and choose a command. Options depend on the project and role.')],
     mcp: ['plug', t('MCP in sola lettura','Read-only MCP'),
-      t('Game Studio consulta il catalogo dei progetti iniziali. Le scritture passano dagli strumenti della cartella.',
-        'Game Studio reads the starter project catalogue. File creation uses workspace tools.')],
+      t('Game Studio consulta il catalogo dei progetti iniziali. Per creare file servono gli strumenti della cartella e il permesso di scrittura.',
+        'Game Studio reads the starter project catalog. Creating files requires workspace tools and write access.')],
     workspace: ['explorer', t('File, codice e terminale','Files, code and terminal'),
       t('La cartella della chat determina dove leggere e scrivere. Per i comandi serve un ambiente abilitato.',
         'The chat folder determines where to read and write. Commands need an enabled environment.')],
     web: ['search', t('Ricerca sul web','Web research'),
       t('Chiedi una ricerca pubblica o indica un indirizzo HTTPS pubblico. Evita dati privati.',
         'Ask for a public search or provide a public HTTPS address. Keep private data out of searches.')],
-    media: ['layers', t('Multimediali locali','Local media'),
+    media: ['image', catalogTitles(english).creative,
       t('Il generatore lavora nella chat corrente. Per salvare un risultato nel progetto serve il permesso di scrittura su un server locale o in VS Code.',
         'The generator works in the current chat. Saving to the project requires write access on a local server or in VS Code.')],
     studio: ['code', 'Game Studio',
@@ -108,11 +113,20 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
     return control;
   };
   const root = make('section','tools-directory');
+  root.dataset.toolsMode = mode;
   const intro = make('header','page-intro page-intro-inline');
   const help = make('div');
-  help.append(make('p','',t('Copia un esempio e incollalo nella chat. Il modello, la cartella e i permessi determinano quali strumenti puoi usare.',
-    'Copy an example and paste it into chat. The model, folder and permissions determine which tools you can use.')));
+  help.append(make('p','', mcp
+    ? t('Qui trovi gli strumenti MCP registrati per il tuo profilo. Copia un esempio e incollalo in chat.',
+        'These MCP tools are registered for your profile. Copy an example and paste it into chat.')
+    : t('Copia un esempio o un comando e incollalo in chat. Il modello, la cartella e i permessi determinano quali strumenti puoi usare.',
+        'Copy an example or a command and paste it into chat. The model, folder and permissions determine which tools you can use.')));
   const actions = make('div','page-intro-actions');
+  if (switchDirectory) {
+    const other = mcp ? button('layers', t('Strumenti','Tools')) : button('plug', t('Integrazioni MCP','MCP integrations'));
+    other.onclick = () => switchDirectory(mcp ? 'tools' : 'mcp');
+    actions.append(other);
+  }
   if (openStudio) {
     const studio = button('layers', 'Game Studio');
     studio.onclick = openStudio;
@@ -126,12 +140,16 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
   const search = make('input');
   search.type = 'search';
   search.id = 'tools-search';
-  search.placeholder = t('Cerca strumento o comando','Search tools or commands');
+  search.placeholder = mcp ? t('Cerca strumento MCP o parametro','Search MCP tools or parameters')
+    : t('Cerca strumento o comando','Search tools or commands');
   search.setAttribute('aria-label', search.placeholder);
-  const filter = make('select');
-  filter.id = 'tools-kind';
-  filter.setAttribute('aria-label', t('Filtra per tipo','Filter by type'));
-  toolbar.append(search, filter);
+  const filter = mcp ? undefined : make('select');
+  toolbar.append(search);
+  if (filter) {
+    filter.id = 'tools-kind';
+    filter.setAttribute('aria-label', t('Filtra per tipo','Filter by type'));
+    toolbar.append(filter);
+  }
   const matches = make('div','fine-print tools-matches');
   matches.setAttribute('role','status');
   const notice = make('div','tools-notice');
@@ -139,17 +157,17 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
   const groups = make('div','tools-groups');
   root.append(intro, toolbar, matches, notice, groups);
   page.replaceChildren(root);
-  mounted.set(root, identity);
+  mounted.set(root, {identity, mode, english});
 
   const opened = new Set<Kind>();
   const entries = new Map<Kind,{entry:Entry; example:string; index:string; capabilities:string}[]>();
   const update = () => {
     const terms = searchKey(search.value.trim()).split(/\s+/).filter(Boolean);
-    const filtering = !!filter.value || !!terms.length;
+    const filtering = !!filter?.value || !!terms.length;
     const sections: HTMLElement[] = [];
     let count = 0;
     for (const [kind, rows] of entries) {
-      if (filter.value && filter.value !== kind) continue;
+      if (filter?.value && filter.value !== kind) continue;
       const visible = rows.filter(row => terms.every(term => row.index.includes(term)));
       if (!visible.length) continue;
       count += visible.length;
@@ -198,18 +216,28 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
       sections.push(section);
     }
     groups.replaceChildren(...sections);
-    matches.textContent = !count ? t('Nessuna corrispondenza','No matches') :
-      count + (count === 1 ? t(' voce',' entry') : t(' voci',' entries'));
+    if (!count) {
+      matches.textContent = filtering ? t('Nessuna corrispondenza','No matches')
+        : mcp ? t('Nessuna integrazione MCP disponibile.','No MCP integrations available.')
+        : t('Nessuno strumento disponibile.','No tools available.');
+    } else if (mcp) {
+      matches.textContent = count + (count === 1 ? t(' strumento MCP',' MCP tool') : t(' strumenti MCP',' MCP tools'));
+    } else {
+      matches.textContent = count + (count === 1 ? t(' voce',' entry') : t(' voci',' entries'));
+    }
   };
 
   function populate(tools: SettingsTool[], media: {types:MediaType[]}[] = []) {
     const types = [...new Set(media.flatMap(model => model.types))];
-    const items: Entry[] = [...tools,...commands.map(command=>({...command,kind:'commands' as const}))];
+    const items: Entry[] = tools.filter(tool => (tool.kind === 'mcp') === mcp);
+    if (!mcp) items.push(...commands.map(command=>({...command,kind:'commands' as const})));
     entries.clear();
-    const previous = filter.value;
-    const all = make('option','',t('Tutti i tipi','All types'));
-    all.value = '';
-    filter.replaceChildren(all);
+    const previous = filter?.value;
+    if (filter) {
+      const all = make('option','',t('Tutti i tipi','All types'));
+      all.value = '';
+      filter.replaceChildren(all);
+    }
     for (const kind of Object.keys(kinds) as Kind[]) {
       const [, title] = kinds[kind];
       const rows = items.filter(item => item.kind === kind).map(entry => {
@@ -221,13 +249,14 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
           t('Come posso usare ','How can I use ') + entry.name + t(' nella chat?', ' in chat?');
         const mediaTypes = entry.name === 'generate_asset' ? types : [];
         const capabilities = mediaTypes.map(type => mediaTypeLabel(type, english)).join(' · ');
-        const index = searchKey([title,command ? '/' + entry.name : entry.name,example, capabilities,
+        const index = searchKey([title,kind === 'media' ? 'media multimediali' : '', command ? '/' + entry.name : entry.name,example, capabilities,
           ...mediaTypes.flatMap(type => [type,mediaTypeLabel(type,!english)]),
           ...(command ? [] : [...entry.required,...entry.optional])].join(' '));
         return {entry,example,index,capabilities};
       });
       if (!rows.length) continue;
       entries.set(kind, rows);
+      if (!filter) continue;
       const option = make('option','',title);
       option.value = kind;
       filter.append(option);
@@ -239,25 +268,29 @@ export function renderSettingsTools(page: HTMLElement, api: ClientApi, english: 
   async function load() {
     if (refresh.disabled) return;
     refresh.disabled = true;
-    search.disabled = filter.disabled = true;
+    search.disabled = true;
+    if (filter) filter.disabled = true;
     matches.textContent = t('Aggiornamento in corso…','Refreshing…');
     notice.textContent = '';
     try {
       const data = await api.request<{tools?: SettingsTool[]; mcp?: string[]; media?: {types:MediaType[]}[]}>('GET','/api/studio');
       if (!root.isConnected) return;
-      if (!data.tools) notice.textContent = t('Il server espone solo il catalogo MCP. Aggiorna il coordinatore.',
+      if (!data.tools && !mcp) notice.textContent = t('Il server espone solo il catalogo MCP. Aggiorna il coordinatore.',
         'This server only provides the MCP catalogue. Update the coordinator.');
       populate(data.tools ?? (data.mcp ?? []).map(name => ({kind:'mcp',name,required:[],optional:[]})), data.media);
     } catch {
       if (!root.isConnected) return;
       populate([]);
-      notice.textContent = t('Elenco strumenti non disponibile. Riprova con Aggiorna.',
-        'Tool list unavailable. Try Refresh.');
+      if (!entries.size) matches.textContent = '';
+      notice.textContent = mcp ? t('Elenco MCP non disponibile. Riprova con Aggiorna.', 'MCP list unavailable. Try Refresh.')
+        : t('Elenco strumenti non disponibile. Riprova con Aggiorna.', 'Tool list unavailable. Try Refresh.');
     } finally {
-      refresh.disabled = search.disabled = filter.disabled = false;
+      refresh.disabled = search.disabled = false;
+      if (filter) filter.disabled = false;
     }
   }
   refresh.onclick = load;
-  search.oninput = filter.onchange = update;
+  search.oninput = update;
+  if (filter) filter.onchange = update;
   void load();
 }

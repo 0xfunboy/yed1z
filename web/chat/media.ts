@@ -1,3 +1,4 @@
+import { catalogTitles, creativeGroups } from '../catalog-groups.ts';
 import type { MediaJob, MediaModel, MediaType } from '../../src/contracts.ts';
 import { mediaPlayer, readMediaPreview } from './media-output.ts';
 import { ApiError, type ClientApi } from '../api.ts';
@@ -21,12 +22,14 @@ export function mediaTypeLabel(type:MediaType, english:boolean) {
   return Object.hasOwn(types,type) ? types[type][Number(english)]! : type;
 }
 
-export const mediaTitle = (english: boolean) => english ? 'Local media models' : 'Multimediali locali';
+export const mediaTitle = (english: boolean) => catalogTitles(english).creative;
 
 export function mediaChoices(models: MediaModel[], words: string[], english: boolean) {
+  if (!words.length) return models;
   return models.filter(model => {
     const terms = [model.name, model.id, model.license, model.node, model.description, model.procedural ? 'CPU procedurale procedural' : '',
-      'locale local grafica grafici graphics', ...model.types, mediaTitle(english),
+      'locale local grafica grafici graphics multimediali media', ...model.types, mediaTitle(english),
+      model.node === 'EVO02' ? '02-EVO-X3 strix02' : '', ...creativeGroups([model],english).map(group=>group.title),
       ...model.types.flatMap(type => [mediaTypeLabel(type,false),mediaTypeLabel(type,true)])].join(' ').toLocaleLowerCase();
     return words.every(word => terms.includes(word));
   });
@@ -36,7 +39,7 @@ export function mediaDetails(model: MediaModel, english: boolean, indicateBusy =
   return [model.procedural ? (english ? 'Procedural CPU tool' : 'Strumento procedurale CPU') : '',
     model.types.map(type => mediaTypeLabel(type,english)).join(', '), model.description, model.node, model.license,
     model.vram_mb ? (english ? 'Estimated VRAM ' : 'VRAM stimata ') + model.vram_mb + ' MiB' : '',
-    indicateBusy && model.busy ? (english ? 'Busy' : 'Occupato') : '',
+    indicateBusy && model.busy ? (english ? 'Busy' : 'Occupato') : indicateBusy && !model.queue ? (english ? 'Available' : 'Disponibile') : '',
     model.queue ? model.queue + (english ? ' queued' : ' in coda') : ''].filter(Boolean).join(' · ');
 }
 

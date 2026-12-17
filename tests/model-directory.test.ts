@@ -227,7 +227,7 @@ for (const native of [false, true]) test(`Claude, installed hosts and cloud shar
   api.state.defaultMissionPlannerRouteId='qwen';
   const ui = await setup(t,api);
   ui.click('[data-view="models"]');
-  const expected=['machine:cuda','machine:strix01+strix02','provider:gemrouter'];
+  const expected=['machine:strix01+strix02','machine:cuda','provider:gemrouter'];
   const assertHeadings = (surface: ParentNode) => {
     for (const [section, title, detail] of [
       ['machine:cuda', 'aireward-llm', 'RTX 3090'],
@@ -368,7 +368,7 @@ test('missing Claude opens its own enrollment and Antigravity reports only obser
   api.state.models.push({...api.state.models[1]!,accountId:'p1-native',providerId:'agy',id:'h',model:'gemini-4-hydrogen',label:'Hydrogen',discoveryStatus:'present',supportedReasoningEfforts:['low','medium','high','xhigh']});
   api.state.teamModels=teamModelProfiles(api.state.models,api.state.providers);
   const ui=await setup(t,api); ui.click('[data-view="models"]');
-  assert.equal(groups(ui.root)[0],'claude');
+  assert.ok(groups(ui.root).indexOf('claude') > groups(ui.root).indexOf('machine:strix01+strix02'));
   assert.equal(ui.root.querySelector('[data-model-section="claude"] [data-catalog-route]'),null);
   const coverage=ui.root.querySelector('[data-antigravity-coverage="1"]')!;
   assert.match(coverage.textContent!,/1\/3.*1 modello distinto.*forte, bilanciato/);

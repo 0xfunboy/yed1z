@@ -31,6 +31,12 @@
 }
 .status-list, .status-error { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .status-list { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--room-group-gap); }
+#app :is(.status-list, .studio-models) > .catalog-category { margin-block: .35rem 0; }
+#app .studio-models > .catalog-category[hidden] { display: none; }
+.studio-models summary { display: flex; align-items: center; }
+.studio-models summary > span:first-child { min-width: 0; margin-inline-end: auto; }
+.studio-models summary .model-group-count { margin-inline-start: var(--room-gap); }
+.studio-models summary .model-group-nodes:not(:empty) { display: block; margin-block-start: 3px; color: var(--amber); }
 .status-error { color: var(--red); }
 .status-account { border: 1px solid var(--room-divider); background: var(--panel); }
 .status-account > div { padding: 10px var(--room-group-gap); }

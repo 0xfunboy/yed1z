@@ -1,5 +1,6 @@
 import type { Bootstrap, MediaModel, ModelRoute } from '../src/contracts.ts';
 import { serverNames } from '../src/shared/server-groups.ts';
+import { catalogTitles, catalogOrder } from './catalog-groups.ts';
 import type { ModelSection } from './catalog-source.ts';
 import { mediaChoices, mediaTitle, mediaTypeLabel } from './chat/media.ts';
 import type { ViewControls } from './ui/controls.ts';
@@ -10,6 +11,14 @@ const labels: Record<string, [string,string]> = {
 };
 export function capabilityLabel(key:string, english:boolean) {
   return Object.hasOwn(labels,key) ? labels[key]![Number(english)]! : key;
+}
+
+export function routeTerms(section:ModelSection, model:ModelRoute, english:boolean) {
+  const caps = model.effectiveCapabilities ?? model.capabilities;
+  const nodes = section.id.startsWith('machine:') ? section.id.slice(8).split('+') : [];
+  return [catalogTitles(english).chat,section.title,section.detail,...section.aliases ?? [],...nodes,
+    ...nodes.map(node=>node.replace(/^strix(\d+)$/,'EVO$1')),model.model,model.id,
+    ...caps,...caps.map(cap=>capabilityLabel(cap,english))].join(' ');
 }
 
 // Use a machine's existing group only for a declared single-node placement.
@@ -24,7 +33,7 @@ export function catalogInventory(data:Bootstrap, routes: ModelRoute[], sections:
     const node = data.nodes.find(n=>n.id===nodeId);
     const id = 'machine:' + encodeURIComponent(nodeId);
     const title = node && names.node(node.id) || model.node;
-    if (!families.has(id)) families.set(id, {id,title,order:1});
+    if (!families.has(id)) families.set(id, {id,title,order:catalogOrder(title,'local')});
     const group = byHost.get(id) ?? [];
     group.push(model);
     byHost.set(id, group);
@@ -33,7 +42,7 @@ export function catalogInventory(data:Bootstrap, routes: ModelRoute[], sections:
   const types = new Set(media.flatMap(model=>model.types));
   const kinds = [
     {value:'', label:english ? 'All types' : 'Tutti i tipi'},
-    {value:'inference',label:english ? 'Chat and inference' : 'Chat e inferenza'},
+    {value:'inference',label:catalogTitles(english).chat},
     ...[...capabilities].map(key=>({value:'cap:'+key,label:capabilityLabel(key,english)})),
     ...(media.length ? [{value:'media',label:mediaTitle(english)}] : []),
     ...[...types].map(type=>({value:type,label:mediaTypeLabel(type,english)})),
@@ -50,7 +59,7 @@ export function catalogInventory(data:Bootstrap, routes: ModelRoute[], sections:
     }
     return result;
   }
-  return {kinds, families:[...families.values()], selectMedia};
+  return {kinds, families:[...families.values()].sort((a,b)=>a.order-b.order || a.title.localeCompare(b.title)), selectMedia};
 }
 
 export function mediaRows(ui:ViewControls, models:MediaModel[], english:boolean, use?: (model:MediaModel)=>HTMLButtonElement) {
@@ -66,6 +75,7 @@ export function mediaRows(ui:ViewControls, models:MediaModel[], english:boolean,
     for (const type of model.types) facts.append(el('span','',mediaTypeLabel(type,english)));
     if (model.procedural) facts.append(el('span','',english ? 'Procedural CPU tool' : 'Strumento procedurale CPU'));
     if (model.busy) facts.append(ui.pill('pending',english ? 'Busy' : 'Occupato'));
+    else if (!model.queue) facts.append(ui.pill('ready',english ? 'Available' : 'Disponibile'));
     if (model.queue>0) facts.append(el('span','',formatNumber(model.queue)+(english?' queued':' in coda')));
     name.append(facts);
     if (model.description) name.append(el('p','fine-print',model.description));

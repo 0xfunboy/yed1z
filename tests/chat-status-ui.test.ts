@@ -13,7 +13,7 @@ function sample():ChatStatus {
         {label:'secondary',windowMinutes:10080,usedPercent:0,resetAt:ago(-500),observedAt:ago(8)},
         {label:'hourly',windowMinutes:60,usedPercent:27,resetAt:ago(1)},
       ]}},
-    {id:'local',providerId:'cluster',providerLabel:'Dual Strix',kind:'openai-compatible',label:'Locale',local:true,
+    {id:'local',providerId:'cluster',providerLabel:'Motore QA',kind:'openai-compatible',label:'Locale',local:true,
       status:'unknown',enabled:true,quotaFresh:false}
   ],models:[{id:'qwen',label:'Qwen',model:'fixture',accountId:'local',providerId:'cluster',resourceGroupIds:[],enabled:true,
     activity:{mine:['c2'],others:3,mineQueued:['c1'],queued:2,gateway:0,gatewayQueued:1,positions:[{conversationId:'c1',position:2}]},
@@ -25,9 +25,9 @@ test('cloud /status groups Antigravity windows and distinguishes unavailable Cla
   const data=sample(), observedAt=data.observedAt;
   const window=(minutes:number)=>({windowMinutes:minutes,label:'Gemini · period',windowName:'period',bucketId:'antigravity-gemini',usedPercent:35});
   data.accounts=[
-    {...data.accounts[0],kind:'claude-cli',providerLabel:'Claude Code',usageCheck:'unavailable',quota:undefined},
     {...data.accounts[0],id:'agy',kind:'antigravity',providerLabel:'Antigravity',usageCheck:'observed',usageCheckedAt:observedAt,
-      quota:{source:'provider',observedAt,windows:[window(10080),window(300)]}}
+      quota:{source:'provider',observedAt,windows:[window(10080),window(300)]}},
+    {...data.accounts[0],kind:'claude-cli',providerLabel:'Claude Code',usageCheck:'unavailable',quota:undefined}
   ];
   class StatusApi extends FixtureApi {
     override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
@@ -72,6 +72,9 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows
   assert.equal(input.value,'');
   const dialog=ui.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')!;
   assert.ok(dialog);
+  assert.match(dialog.textContent!,/Chat e codice.*Dual Strix.*Motore QA.*Codex.*Cloud QA/);
+  assert.equal(dialog.querySelectorAll('.status-account').length,2);
+  assert.doesNotMatch(dialog.textContent!,/GemRouter/);
   const limits=dialog.querySelector('.status-chat-limits')!;
   assert.deepEqual([...limits.querySelectorAll('dd')].map(e=>e.textContent),['7 giorni','32.768','67.108.864']);
   assert.match(dialog.textContent!,/Questa chat · posizione 2/);

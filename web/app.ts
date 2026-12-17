@@ -8,7 +8,7 @@ import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
 import { followupRequest, renderFollowups } from './chat/followup-queue.ts';
 import { actionPreview } from './chat/action-preview.ts';
 import { diffView } from './chat/diff-view.ts';
-import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, Run, RunEvent, RunOperation } from '../src/contracts.ts';
+import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, RouteAvailability, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import type { ChatLinks, FileReference } from './chat/file-links.ts';
 import { ApiError, createApi, type ChatFileTarget, type ClientApi, type HostContext } from './api.ts';
 import { quotaWindowLabel } from '../src/account-routing-policy.ts';
@@ -70,11 +70,13 @@ import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderSettingsTools } from './settings-tools.ts';
-import { catalogInventory, capabilityLabel, mediaRows } from './catalog-inventory.ts';
+import { catalogHeading } from './catalog-heading.ts';
+import { catalogOrder, catalogTitles, creativeGroups } from './catalog-groups.ts';
+import { catalogInventory, capabilityLabel, mediaRows, routeTerms } from './catalog-inventory.ts';
 import { showStudio } from './chat/studio.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
 import { changedFilePreview } from './chat/file-preview.ts';
-import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, mediaTitle, updateMediaProgress, type StepMedia } from './chat/media.ts';
+import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, updateMediaProgress, type StepMedia } from './chat/media.ts';
 import type { MediaJob } from '../src/contracts.ts';
 import { renderTeamPanel, renderAgentDetail, renderTaskGraph, type AgentViewControls, type TaskDetailTab } from './agents/team-view.ts';
 import { createTaskMailbox } from './agents/task-mailbox.ts';
@@ -91,7 +93,7 @@ const isFolderTool = (view: string | null): view is FolderTool => sharedFolderTo
 type HomePhase = 'project' | 'conversation' | 'done';
 type ConversationMenuPosition = { context: string; selector: string; scrollTop: number };
 const projectViews = new Set<View>(['control','agents','journey','knowledge','releases','workspace']);
-const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'explorer', 'terminal', 'infrastructure', 'servers', 'manual', 'settings', 'tools'];
+const views: View[] = ['control', 'agents', 'journey', 'knowledge', 'releases', 'models', 'connections', 'workspace', 'explorer', 'terminal', 'infrastructure', 'servers', 'manual', 'settings', 'tools', 'mcp'];
 type TeamRole = 'primary' | 'researcher' | 'coder' | 'reviewer';
 type ElementTag = keyof HTMLElementTagNameMap;
 interface ServerChoice extends ServerRootChoice { status: string; }
@@ -217,6 +219,7 @@ export class ControlRoom {
   private catalogQuery = '';
   private catalogFamily = '';
   private catalogKind = '';
+  private catalogUnfilteredOpen = new Set<string | undefined>();
   private serversPage?: { key: string; element: HTMLElement };
   private readonly desktopRepositories = new DesktopRepositoryCache();
   private workspacePanel?: { key: string; home?: {scope:string; directory?:string}; element: HTMLElement; desktopGit?: DesktopGitView; ready?:Promise<unknown> };
@@ -1727,7 +1730,7 @@ export class ControlRoom {
     }
     if (!provider && view==='infrastructure'){this.setView('infrastructure');return;}
     if (!provider && view === 'control') { if (this.enterChatFromHome()) this.setView('control', false); return; }
-    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'explorer', 'terminal', 'servers', 'manual', 'settings', 'tools'].includes(view)) {
+    if (!provider && view && ['models', 'agents', 'knowledge', 'releases', 'workspace', 'explorer', 'terminal', 'servers', 'manual', 'settings', 'tools', 'mcp'].includes(view)) {
       const requestedProject = hash.get('project');
       if (requestedProject && projectViews.has(view as View)) {
         if (!this.data?.projects.some(project => project.id === requestedProject)) {
@@ -3867,6 +3870,7 @@ export class ControlRoom {
         const epoch = this.identityEpoch, scope = this.routingKey;
         const {dialog,body} = this.modal(this.english ? 'Model status' : 'Stato dei modelli','','chat-status-dialog');
         showChatStatus(dialog,body,this.api,{
+          catalog:() => this.data,
           language:this.english ? 'en' : 'it', conversationId:this.conversationId,
           media:this.data?.mediaModels ? () => this.media.refresh() : undefined,
           limits:this.project?.chatLimits,
@@ -4097,7 +4101,7 @@ export class ControlRoom {
     media.querySelector('span')!.textContent = choice ? this.t`Prossimo messaggio · ${mediaName}` : '';
     const clear = media.querySelector('button')!;
     clear.disabled = this.sending;
-    clear.title = this.t('Rimuovi il modello multimediale');
+    clear.title = this.t('Rimuovi il generatore');
     clear.setAttribute('aria-label',clear.title);
     this.updateContextMeter(automatic ? undefined : route, automatic);
     const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
@@ -4237,9 +4241,9 @@ export class ControlRoom {
     }
     if (!editing && this.mediaChoice?.key === this.routingKey) {
       if (!this.data?.mediaModels?.some(model => model.id === this.mediaChoice?.id))
-        return {text:this.t('Modello multimediale non disponibile. Rimuovilo o scegline un altro.'),label:this.t('Scegli modello'),action:()=>this.modelDialog()};
+        return {text:this.t('Generatore non disponibile. Rimuovilo o scegline un altro.'),label:this.t('Scegli modello'),action:()=>this.modelDialog()};
       if (guide || intent.mode === 'mission')
-        return {text:this.t('Per inviare alla squadra, rimuovi il modello multimediale.'),label:''};
+        return {text:this.t('Per inviare alla squadra, rimuovi il generatore.'),label:''};
     }
     if (intent.kind === 'service' || guide) return;
     if (this.editorWorkspaceEnabled && this.host?.trusted === false) return {
@@ -4626,7 +4630,7 @@ export class ControlRoom {
     });
   }
   private syncView(): void {
-    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), tools: this.t('Strumenti e MCP'), agents: this.t('Agenti'), workspace: this.choosingHome ? 'Git' : this.t('Cartella e Git'), explorer: this.english ? 'Explorer' : 'Esplora file', terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
+    const titles: Record<View, string> = { control: this.t('Conversazione'), journey: this.t('Percorso di lavoro'), infrastructure: this.t('Dashboard cluster'), knowledge: this.t('Conoscenza condivisa'), connections: this.t('Account e connessioni'), releases: this.t('Consegne e rilasci'), models: this.t('Catalogo modelli'), tools: this.t('Strumenti'), mcp: this.t('Integrazioni MCP'), agents: this.t('Agenti'), workspace: this.choosingHome ? 'Git' : this.t('Cartella e Git'), explorer: this.english ? 'Explorer' : 'Esplora file', terminal: this.t('Terminale'), servers: this.t('Gestisci server'), manual: this.t('Manuale interattivo'), settings: this.t('Impostazioni app') };
     const home = this.choosingHome && this.view === 'control';
     const folder = projectViews.has(this.view) ? this.project : undefined;
     const chat = this.view === 'control' && !home && (!!folder || this.serverConversationMode() && this.readingSharedChat);
@@ -5529,16 +5533,16 @@ export class ControlRoom {
       this.renderProjectJourney(page,this.project);return;
     }
     if (this.view === 'settings') { this.renderSettings(page); return; }
-    if (this.view === 'tools') {
+    if (this.view === 'tools' || this.view === 'mcp') {
       if (!this.canWrite || this.data.user.id === 'guest') {
         page.replaceChildren(this.info(this.english ? 'Sign in with chat access to browse tools.' : 'Per consultare gli strumenti accedi con un profilo abilitato alla chat.'));
         return;
       }
       const commands = this.chatCommands(true);
-      const key = JSON.stringify([this.identityEpoch, this.data.user.id, this.data.user.role, language, this.routingKey, this.readingSharedChat]);
+      const key = JSON.stringify([this.identityEpoch, this.data.user.id, this.data.user.role, language, this.routingKey, this.readingSharedChat, this.view]);
       renderSettingsTools(page, this.api, this.english, key,
         this.readingSharedChat ? undefined : commands.find(item => item.name === 'studio')?.open,
-        this.copyChatText.bind(this), commands.map(({name,label})=>({name,label})));
+        this.copyChatText.bind(this), commands.map(({name,label})=>({name,label})), this.view, view => this.goToView(view));
       return;
     }
     if (this.view === 'terminal' || this.view === 'explorer') {
@@ -5660,10 +5664,10 @@ export class ControlRoom {
     add('general', 'Generali', 'appearance', this.english ? 'Language and appearance' : 'Lingua e aspetto', this.field(this.t('Lingua'), language), appearance);
     const tools = this.canWrite && this.data?.user.id !== 'guest';
     const topics = [this.t('Account e connessioni'), this.t('Catalogo modelli')];
-    if (tools) topics.push(this.t('Strumenti e MCP'));
+    if (tools) topics.push(this.t('Strumenti'), this.t('Integrazioni MCP'));
     add('models', 'Modelli e strumenti', 'chip', topics.join(' · '),
       jump('connections', 'Account e connessioni', 'plug'), jump('models', 'Catalogo modelli', 'chip'),
-      ...(tools ? [jump('tools', 'Strumenti e MCP', 'layers')] : []));
+      ...(tools ? [jump('tools', 'Strumenti', 'layers'), jump('mcp', 'Integrazioni MCP', 'plug')] : []));
     add('infrastructure', 'Infrastruttura', 'server', this.english ? 'Servers and cluster monitoring' : 'Server e monitoraggio del cluster', jump('servers', 'Gestisci server', 'remote'), jump('infrastructure', 'Dashboard cluster', 'activity'));
     if (this.api.native && this.api.configure)
       add('editor', 'VS Code', 'code', this.t('Connessione al gateway di VS Code'), this.button(this.t('Connessione al gateway di VS Code'), () => this.api.configure?.(), { icon: 'plug' }));
@@ -6764,6 +6768,42 @@ export class ControlRoom {
     } finally { this.discovering.delete(account.id); if (this.identityEpoch === epoch) this.renderPage(); }
   }
 
+  private chatSections() {
+    const rows: {element:HTMLDetailsElement; order:number; title:string}[] = [];
+    return {
+      add:(element:HTMLDetailsElement, title:string, count:number, order = catalogOrder(title,'cloud')) => {
+        element.querySelector('summary')!.append(this.sectionCount(count));
+        rows.push({element,order,title});
+      },
+      appendTo:(parent:HTMLElement) => {
+        if (!rows.length) return;
+        rows.sort((a,b)=>a.order-b.order || a.title.localeCompare(b.title,this.english?'en':'it'));
+        parent.append(catalogHeading(this.document,'chat',this.english), ...rows.map(row=>row.element));
+      }
+    };
+  }
+
+  private sectionCount(count:number) {
+    const label = this.el('span','model-group-count',this.formatNumber(count));
+    label.title = count === 1 ? this.t('1 modello') : this.t`${count} modelli`;
+    return label;
+  }
+
+  private creativeSections(models: NonNullable<Bootstrap['mediaModels']>) {
+    return creativeGroups(models,this.english).map(({id,title,items},order)=>({
+      section:{id,title,order,detail:[...new Set(items.map(item=>item.node))].join(' · ')}, items
+    }));
+  }
+
+  private routeState(model:ModelRoute, report: RouteAvailability | undefined) {
+    if (report?.status === 'disabled' || report?.status === 'unavailable') return this.t('Non disponibile');
+    if (report?.status === 'busy') return this.t('Occupato');
+    if (report?.status === 'cooldown') return this.t('In attesa');
+    if (this.data?.residency?.some(item=>item.providerId===model.providerId && item.ready==='standby'))
+      return this.english ? 'To load' : 'Da caricare';
+    if (report?.status === 'available') return this.english ? 'Available' : 'Disponibile';
+  }
+
   private modelSectionHeading(section: ModelSection, catalog = false): HTMLElement {
     const header = this.el('summary', catalog ? 'catalog-heading' : 'model-choice-group-heading');
     const label = this.el('div','model-section-label record-fields');
@@ -6793,8 +6833,9 @@ export class ControlRoom {
         this.data!.accounts.some(account => account.providerId === provider.id)).map(provider=>provider.id));
       const known = new Set(this.data!.models.filter(model => personal.has(model.providerId) && !model.archived).map(model=>model.label));
       const label = names[entry.provider];
-      const models = entry.models.filter(model => !known.has(model) && words.every(word => (label + ' ' + model).toLocaleLowerCase().includes(word)));
-      if (!models.length && (personal.size || words.length && !words.every(word => label.toLocaleLowerCase().includes(word)))) return [];
+      const terms = (label+' cloud '+catalogTitles(this.english).chat).toLocaleLowerCase();
+      const models = entry.models.filter(model => !known.has(model) && words.every(word => (terms + ' ' + model.toLocaleLowerCase()).includes(word)));
+      if (!models.length && (personal.size || words.length && !words.every(word => terms.includes(word)))) return [];
       return [{ id: 'team-cloud:' + entry.provider, label, models, provider: entry.provider }];
     });
   }
@@ -6814,8 +6855,8 @@ export class ControlRoom {
     heading.classList.add('page-intro-inline');
     page.append(heading);
     const toolbar = this.el('div','catalog-toolbar');
-    const search = this.input('search', this.catalogQuery, this.t('Cerca nome, ID, account o capacità'));
-    search.id = 'catalog-search'; search.setAttribute('aria-label', this.t('Cerca nel catalogo modelli'));
+    const search = this.input('search', this.catalogQuery, this.t('Modello, macchina o capacità'));
+    search.id = 'catalog-search'; search.setAttribute('aria-label', this.t('Cerca per modello, macchina o capacità'));
     search.addEventListener('input', () => { this.catalogQuery = search.value; this.renderPage(); });
     const {families,kinds,selectMedia} = catalogInventory(data, routes, directory.group(routes, route => route).map(group => group.section), this.english);
     if (!kinds.some(option=>option.value===this.catalogKind)) this.catalogKind='';
@@ -6848,34 +6889,39 @@ export class ControlRoom {
     page.append(toolbar);
     const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     const media = selectMedia(words,this.catalogKind,familyId);
-    const mediaCount = [...media.values()].reduce((count,list)=>count+list.length,0);
+    const generators = [...media.values()].flat();
     const anyInference = !this.catalogKind || this.catalogKind==='inference';
     const catalogFilter = JSON.stringify([words, this.catalogFamily, this.catalogKind]);
-    const expandMatches = Boolean(words.length || this.catalogFamily || this.catalogKind) && catalogFilter !== page.dataset.catalogFilter;
-    page.dataset.catalogFilter = catalogFilter;
+    const filtering = Boolean(words.length || this.catalogFamily || this.catalogKind);
+    const previousFilter = page.dataset.catalogFilter;
+    if (previousFilter === undefined) this.catalogUnfilteredOpen.clear();
+    else if (!previousFilter) this.catalogUnfilteredOpen = openGroups;
+    else if (!filtering) openGroups = this.catalogUnfilteredOpen;
+    const expandMatches = filtering && catalogFilter !== previousFilter;
+    page.dataset.catalogFilter = filtering ? catalogFilter : '';
     const filtered = routes.filter(model => {
       const provider = providers.get(model.providerId), source = sourceOf(model);
       const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
       const caps = model.effectiveCapabilities ?? model.capabilities;
       if (!anyInference && !caps.some(key=>'cap:'+key===this.catalogKind)) return false;
-      const text = [source,section.title,section.detail,...section.aliases ?? [],model.label,model.model,model.id,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
-        origin, origin === 'local' ? this.t('Locale') : '', ...caps,...caps.map(cap=>capabilityLabel(cap,this.english))].join(' ').toLocaleLowerCase();
+      const text = [source,routeTerms(section,model,this.english),model.label,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
+        origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every(word => text.includes(word));
     });
     const routesBySection = new Map(directory.group(filtered.sort((a,b) => a.label.localeCompare(b.label)), route => route)
       .map(({section,items})=>[section.id,items]));
-    const groups = families.filter(section=>routesBySection.has(section.id) || media.has(section.id))
-      .sort((a,b)=>a.order-b.order || a.title.localeCompare(b.title,this.english?'en':'it'));
+    const groups = families.filter(section=>routesBySection.has(section.id));
     const identities = new Set(filtered.map(model => providerModelIdentity(model,providers.get(model.providerId)!,data.resourceGroups)));
     const teamCloud = anyInference ? this.cloudCatalogueWithoutAccess(words).filter(group => !familyId || familyId === group.id) : [];
     const claudeHandoff = anyInference && !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription &&
       !teamCloud.some(group=>group.provider==='claude') && (!familyId || familyId === 'claude:subscription') && this.matchesClaudeHandoff(words);
-    const visibleCount = mediaCount + identities.size + teamCloud.reduce((count,group)=>count+group.models.length,0);
+    const visibleCount = generators.length + identities.size + teamCloud.reduce((count,group)=>count+group.models.length,0);
     const summary = this.el('div','catalog-summary', visibleCount === 1 ? this.t('1 modello') : this.t`${visibleCount} modelli`);
     summary.setAttribute('role','status');
     page.append(summary);
     const reset = () => { this.catalogQuery=''; this.catalogFamily=''; this.catalogKind=''; this.renderPage(); this.q('#catalog-search').focus(); };
     if (words.length || familyId || this.catalogKind) toolbar.append(this.button(this.t('Azzera filtri'),reset,{className:'text-button'}));
+    const chat = this.chatSections();
     for (const group of teamCloud) {
       const section = this.el('details','catalog-group'); section.dataset.modelSection = group.id;
       section.open = expandMatches || openGroups.has(group.id);
@@ -6888,7 +6934,7 @@ export class ControlRoom {
       }, {className:'button small subtle',icon:'plug'}));
       section.append(note);
       for (const model of group.models) section.append(this.el('div','catalog-coverage',model));
-      page.append(section);
+      chat.add(section,group.label,group.models.length);
     }
     if (claudeHandoff) {
       const claudeSubscriptionSection: ModelSection = { id: 'claude:subscription', title: 'Claude Code', order: 0 };
@@ -6898,9 +6944,9 @@ export class ControlRoom {
       const heading = this.modelSectionHeading(claudeSubscriptionSection, true);
       heading.append(this.inferenceBadge('cloud')); section.append(heading);
       section.append(this.claudeHandoffAction());
-      page.append(section);
+      chat.add(section,claudeSubscriptionSection.title,0);
     }
-    if (anyInference && !teamCloud.some(group=>group.provider==='claude') && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some(route => this.provider(route.providerId)?.kind === 'anthropic' || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
+    if (anyInference && !claudeHandoff && !teamCloud.some(group=>group.provider==='claude') && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some(route => this.provider(route.providerId)?.kind === 'anthropic' || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
       const empty = this.el('details','catalog-group catalog-empty-source'); empty.dataset.modelSection = 'claude';
       empty.open = openGroups.has('claude');
       const heading = this.modelSectionHeading({id:'claude',title:'Claude',order:0},true);
@@ -6910,23 +6956,17 @@ export class ControlRoom {
       const connection = data.providers.find(provider => provider.kind === preset && provider.enabled);
       if (this.canWrite && (this.operator || connection))
         line.append(this.button(this.english ? 'Connect Claude' : 'Collega Claude', () => this.connectionDialog(connection, preset), {className:'button small',icon:'plug'}));
-      empty.append(line); page.append(empty);
+      empty.append(line); chat.add(empty,'Claude',0);
     }
     if (!visibleCount && !claudeHandoff && !teamCloud.length) {
       page.append(this.info(words.length || familyId || this.catalogKind ? this.t('Nessuna corrispondenza. Cambia ricerca o fonte.') : this.t('Collega un account e aggiorna il suo catalogo per vedere i modelli.')));
     }
     for (const group of groups) {
       const models = routesBySection.get(group.id) ?? [];
-      const generators = media.get(group.id) ?? [];
       const section = this.el('details','catalog-group'); section.dataset.modelSection = group.id;
       section.open = expandMatches || openGroups.has(group.id);
       const head = this.modelSectionHeading(group,true);
       const origins = new Set(models.map(model => inferenceOrigin(providers.get(model.providerId))));
-      if (generators.length) {
-        origins.add('local');
-        if (!this.catalogKind || models.length)
-          head.append(this.el('span','catalog-media-count',mediaTitle(this.english)+' · '+generators.length));
-      }
       if (origins.size === 1) head.append(this.inferenceBadge(origins.values().next().value!));
       section.append(head);
       for (const id of new Set(models.map(model => model.providerId))) {
@@ -6969,9 +7009,11 @@ export class ControlRoom {
           const acp = provider?.kind === 'antigravity';
           const subscriptionReason = (this.includedCodex(provider) || provider?.claudeSubscription) && this.personalSubscriptionReason(model);
           const selectable = model.enabled && provider?.enabled && model.discoveryStatus !== 'missing' && account?.status !== 'error';
-          const available = this.availability(model.id);
+          const available = this.availability(model.id,true);
+          const state = this.routeState(model,available);
           if (!model.enabled || model.discoveryStatus === 'missing' || provider?.enabled === false || account?.status === 'error') facts.append(this.pill('unknown',this.t('Non disponibile')));
-          else if (available?.status === 'busy' || available?.status === 'cooldown') facts.append(this.pill('pending',this.t('In attesa')));
+          else if (state) facts.append(this.pill(available?.status === 'busy' || available?.status === 'cooldown' ? 'pending' : available?.status === 'available' ? 'ready' : 'unknown',state));
+          if (available?.queueCount) facts.append(this.el('span','',this.t`${available.queueCount} in coda`));
           const actions = this.el('div','catalog-actions');
           if (!guest) {
             actions.append(this.button(this.t('Dettagli'), () => this.modelSettingsDialog(model), {className:'button small subtle'}));
@@ -6988,7 +7030,17 @@ export class ControlRoom {
           row.append(what,actions); section.append(row);
         }
       }
-      if (generators.length) section.append(...mediaRows(this.viewControls(),generators,this.english,
+      chat.add(section,group.title,modelsById.size,group.order);
+    }
+    chat.appendTo(page);
+    if (generators.length) page.append(catalogHeading(this.document,'creative',this.english));
+    for (const {section:group,items} of this.creativeSections(generators)) {
+      const section = this.el('details','catalog-group');
+      section.dataset.modelSection = group.id;
+      section.open = expandMatches || openGroups.has(group.id);
+      const head = this.modelSectionHeading(group,true);
+      head.append(this.inferenceBadge('local'),this.sectionCount(items.length));
+      section.append(head,...mediaRows(this.viewControls(),items,this.english,
         this.readingSharedChat ? undefined : model => this.project
           ? this.button(this.t('Usa in chat'), () => {
             if (this.sending || this.readingSharedChat || !this.canWrite ||
@@ -8445,8 +8497,8 @@ export class ControlRoom {
     }
     const searchWrap = this.el('div', 'model-search');
     const searchField = this.el('div', 'model-search-field');
-    const search = this.input('search', '', this.t('Cerca per modello o tag'));
-    search.setAttribute('aria-label', this.t('Cerca per modello o tag'));
+    const search = this.input('search', '', this.t('Modello, macchina o capacità'));
+    search.setAttribute('aria-label', this.t('Cerca per modello, macchina o capacità'));
     searchField.append(this.icon('search'), search);
     searchWrap.append(searchField);
     let originFilter: '' | 'cloud' | 'local' = '';
@@ -8671,7 +8723,7 @@ export class ControlRoom {
         const account = this.account(accountId), provider = this.provider(account?.providerId);
         const historyOpen = list.querySelector<HTMLDetailsElement>('.account-catalog-history')?.open ?? false;
         const catalogue = source.filter(route => route.accountId === accountId).map(model => ({ model, ...modelPresentation(model, provider ?? {id:model.providerId,kind:'openai-compatible'}) }))
-          .filter(item => words.every(word => [item.label,item.model.model,...item.tags,inferenceOrigin(provider),directory.sectionFor(item.model).title,directory.sectionFor(item.model).detail,directory.connectionDetail(item.model),
+          .filter(item => words.every(word => [item.label,routeTerms(directory.sectionFor(item.model),item.model,this.english),...item.tags,inferenceOrigin(provider),directory.connectionDetail(item.model),
             inferenceOrigin(provider) === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase().includes(word)))
           .sort((a,b) => b.tier-a.tier || a.label.localeCompare(b.label));
         const selectable = (model: ModelRoute) => !accountModelReason(model) &&
@@ -8722,7 +8774,7 @@ export class ControlRoom {
         };
         for (const {section,items} of directory.group(registered,item => item.model)) {
           const {group, heading} = pickerGroup(section);
-          heading.append(this.inferenceBadge(inferenceOrigin(provider)));
+          heading.append(this.inferenceBadge(inferenceOrigin(provider)),this.sectionCount(items.length));
           for (const item of items) group.append(row(item));
           this.appendSwitchNotice(group);
           list.append(group);
@@ -8760,7 +8812,7 @@ export class ControlRoom {
         .map(choice => ({ ...choice, origins: new Set(choice.ids.map(id => originsByRoute.get(id) ?? 'endpoint')) }))
         .filter(choice => {
           const section = directory.sectionFor(choice.model);
-          const keywords = [choice.label, choice.keywords, section.title, section.detail, this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
+          const keywords = [choice.label, choice.keywords, routeTerms(section,choice.model,this.english), this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
         });
       const teamCloud = !task && !providerFilter && originFilter !== 'local' ? this.cloudCatalogueWithoutAccess(words) : [];
@@ -8800,46 +8852,12 @@ export class ControlRoom {
         }); });
         list.append(option);
       }
-      let mediaGroup: HTMLDetailsElement | undefined;
-      if (generators.length) {
-        const {group,heading} = pickerGroup({id:'media:local',title:mediaTitle(this.english),order:1});
-        heading.append(this.inferenceBadge('local'));
-        const hint = this.t('La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.');
-        group.append(this.el('p','media-hint fine-print',hint));
-        for (const model of generators) {
-          const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
-          const option = this.el('button','model-option' + (selected ? ' selected' : ''));
-          option.type = 'button';
-          option.disabled = selectionPending || this.sending;
-          option.dataset.modelKey = 'media:' + model.id;
-          option.dataset.mediaModelId = model.id;
-          option.setAttribute('aria-pressed',String(selected));
-          const text = this.el('span','model-choice-text');
-          text.append(this.el('strong','model-choice-name', model.name),
-            this.el('small','model-choice-detail',mediaDetails(model,this.english)));
-          option.append(text);
-          if (selected) {
-            const check = this.el('span','check');
-            check.append(this.icon('check'));
-            option.append(check);
-          }
-          option.addEventListener('click', () => {
-            if (!current() || option.disabled || selectionPending || this.sending) return;
-            this.mediaChoice = selected ? undefined : {key:this.routingKey,id:model.id};
-            dialog.close();
-            this.updateComposer();
-            this.q('#message-input').focus();
-          });
-          group.append(option);
-        }
-        mediaGroup = group;
-      }
+      const chat = this.chatSections();
       for (const {section,items} of directory.group(choices,choice => choice.model)) {
-        if (mediaGroup && section.order > 1) { list.append(mediaGroup); mediaGroup = undefined; }
         const {group, heading} = pickerGroup(section);
         const sectionOrigins = new Set(items.flatMap(item => [...item.origins]));
         if (sectionOrigins.size === 1) heading.append(this.inferenceBadge(sectionOrigins.values().next().value!));
-        list.append(group);
+        chat.add(group,section.title,items.length,section.order);
         for (const choice of items) {
           const personalChoices=choice.accessChoices.filter(item=>this.account(item.model.accountId)?.accessPolicy?.permissions.rotate===false);
           let directAntigravity: ModelChoice | undefined;
@@ -8929,6 +8947,10 @@ export class ControlRoom {
             if (choice.busy) facts.push(this.t('Occupato'));
             if (choice.queue) facts.push(this.t`${choice.queue} in coda`);
           }
+          if (!option.disabled && !needsAccessChoice && !quotaSelection && !choice.busy && !choice.queue && report?.status !== 'cooldown') {
+            const state = this.routeState(model,report);
+            if (state && !facts.includes(state)) facts.push(state);
+          }
           if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
           if (claude && defaultCheck.checked) facts.push(this.t('La scelta vale per la chat corrente.'));
           if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
@@ -8948,7 +8970,6 @@ export class ControlRoom {
         }
         this.appendSwitchNotice(group);
       }
-      if (mediaGroup) list.append(mediaGroup);
       for (const group of teamCloud) {
         const {group: section, heading} = pickerGroup({id:group.id,title:group.label,order:0});
         heading.append(this.inferenceBadge('cloud'));
@@ -8959,7 +8980,7 @@ export class ControlRoom {
           item.append(text); section.append(item);
         }
         if (!group.models.length) section.append(this.el('p','fine-print',this.cloudCatalogueStatus()));
-        list.append(section);
+        chat.add(section,group.label,group.models.length);
       }
       const claudeHandoff = !teamCloud.some(group=>group.provider==='claude') && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite &&
         (!originFilter || originFilter === 'cloud') && this.matchesClaudeHandoff(words);
@@ -8967,7 +8988,42 @@ export class ControlRoom {
         const {group: section, heading} = pickerGroup({ id:'claude:subscription', title:'Claude Code', order:0 });
         heading.append(this.inferenceBadge('cloud'));
         section.append(this.claudeHandoffAction(() => dialog.close()));
-        list.append(section);
+        chat.add(section,'Claude Code',0);
+      }
+      chat.appendTo(list);
+      if (generators.length) list.append(catalogHeading(this.document,'creative',this.english));
+      for (const {section,items} of this.creativeSections(generators)) {
+        const {group,heading} = pickerGroup(section);
+        heading.append(this.inferenceBadge('local'),this.sectionCount(items.length));
+        const hint = this.t('La scelta vale per il prossimo messaggio. Il modello della chat resta attivo.');
+        group.append(this.el('p','media-hint fine-print',hint));
+        for (const model of items) {
+          const selected = this.mediaChoice?.key === this.routingKey && this.mediaChoice.id === model.id;
+          const option = this.el('button','model-option' + (selected ? ' selected' : ''));
+          option.type = 'button';
+          option.disabled = selectionPending || this.sending;
+          option.dataset.modelKey = 'media:' + model.id;
+          option.dataset.mediaModelId = model.id;
+          option.setAttribute('aria-pressed',String(selected));
+          const text = this.el('span','model-choice-text');
+          text.append(this.el('strong','model-choice-name', model.name),
+            this.el('small','model-choice-detail',mediaDetails(model,this.english)));
+          option.append(text);
+          if (selected) {
+            const check = this.el('span','check');
+            check.append(this.icon('check'));
+            option.append(check);
+          }
+          option.addEventListener('click', () => {
+            if (!current() || option.disabled || selectionPending || this.sending) return;
+            this.mediaChoice = selected ? undefined : {key:this.routingKey,id:model.id};
+            dialog.close();
+            this.updateComposer();
+            this.q('#message-input').focus();
+          });
+          group.append(option);
+        }
+        list.append(group);
       }
       if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {

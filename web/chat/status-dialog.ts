@@ -1,9 +1,13 @@
 import type { ChatStatus, ChatStatusAccount, ChatStatusActivity, ChatStatusModel } from '../../src/chat-status-types.ts';
+import type { Bootstrap } from '../../src/contracts.ts';
 import type { ChatLimits } from '../../src/team-contracts.ts';
 import { quotaWindowLabel } from '../../src/shared/account-routing-policy.ts';
 import type { ClientApi } from '../api.ts';
+import { catalogOrder, catalogProvider, creativeGroups } from '../catalog-groups.ts';
+import { catalogHeading } from '../catalog-heading.ts';
+import { modelDirectory } from '../catalog-source.ts';
 import { createIcon } from '../ui/icons.ts';
-import { activeMedia, mediaDetails, mediaJobPath, mediaState, mediaTitle, type MediaSnapshot } from './media.ts';
+import { activeMedia, mediaDetails, mediaJobPath, mediaState, type MediaSnapshot } from './media.ts';
 
 interface StatusContext {
   language: 'it' | 'en';
@@ -11,6 +15,7 @@ interface StatusContext {
   modelId?: string;
   limits?: ChatLimits;
   media?: () => void;
+  catalog?: () => Bootstrap | undefined;
   current(): boolean;
   chatTitle?(id: string): string | undefined;
 }
@@ -22,6 +27,7 @@ const activityPresent = (a?: ChatStatusActivity) => !!a &&
 export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api: ClientApi, context: StatusContext) {
   const doc = body.ownerDocument;
   const win = doc.defaultView!;
+  const english = context.language === 'en';
   const t = (it:string,en:string) => context.language === 'it' ? it : en;
   const fmt = new Intl.NumberFormat(context.language,{maximumFractionDigits:1});
   const date = new Intl.DateTimeFormat(context.language,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -236,13 +242,15 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     return row;
   }
 
-  function card(account:ChatStatusAccount, models:ChatStatusModel[], now:number) {
+  function card(account:ChatStatusAccount, models:ChatStatusModel[], now:number, source:string, selected:boolean) {
     const section=el('section','status-account');
     const header=el('div','status-account-head');
     const title=el('h3');
-    title.append(createIcon(doc,account.local?'chip':'cloud'),el('span','',account.providerLabel));
-    if(account.label && account.label!==account.providerLabel) title.append(el('span','status-account-name',account.label));
+    title.append(createIcon(doc,account.local?'chip':'cloud'),el('span','',source));
+    const names=[...new Set([account.providerLabel,account.label])].filter(name=>name && name!==source);
+    if(names.length) title.append(el('span','status-account-name',names.join(' · ')));
     header.append(title);
+    if(selected) header.append(badge(t('Questa chat','This chat')));
     if(!account.enabled) header.append(badge(t('Disattivato','Disabled')));
     else if(account.status==='error') header.append(badge(t('Verifica accesso','Check access'),'wait'));
     else if(account.status==='cooldown') header.append(badge(t('In attesa','Waiting'),'wait'));
@@ -266,29 +274,27 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     return section;
   }
 
-  function mediaSection() {
-    const english = context.language === 'en';
-    const section = el('section','status-account status-media');
-    const head = el('div','status-account-head');
-    const title = el('h3');
-    title.append(createIcon(doc,'image'),el('span','',mediaTitle(english)));
-    head.append(title);
-    section.append(head);
+  function mediaCards() {
+    const cards:HTMLElement[]=[catalogHeading(doc,'creative',english)];
     if (!local) {
-      section.append(note(t('Stato delle generazioni non disponibile.','Media generation status unavailable.')));
-      return section;
+      cards.push(note(t('Stato delle generazioni non disponibile.','Media generation status unavailable.')));
+      return cards;
     }
+    function section(label:string) {
+      const block=el('section','status-account status-media');
+      const head=el('div','status-account-head');
+      const title=el('h3');
+      title.append(createIcon(doc,'image'),el('span','',label));
+      head.append(title);
+      block.append(head);
+      cards.push(block);
+      return block;
+    }
+    // Keep active jobs within reach even if a model left the current directory.
     const jobs = local.jobs.filter(job => job.conversationId === context.conversationId);
-    for (const model of local.models) {
-      const item = el('div','status-model');
-      const heading = el('div','status-row');
-      heading.append(el('strong','',model.name),badge(model.busy ? t('Occupato','Busy') : t('Disponibile','Available'),model.busy ? 'wait' : 'live'));
-      item.append(heading,note(mediaDetails(model,english,false)),note([t('Revisione ','Revision ') + model.revision,
-        t('Codice ','Code ') + model.code_commit].join(' · ')));
-      section.append(item);
-    }
     const visible = [...jobs.filter(activeMedia),...jobs.filter(job => !activeMedia(job)).slice(0,5)];
-    if (!visible.length) section.append(note(t('Nessuna generazione recente in questa chat.','No recent media jobs in this chat.')));
+    const activity=visible.length ? section(t('Generazioni di questa chat','Jobs in this chat')) : undefined;
+    if (!visible.length) cards.push(note(t('Nessuna generazione recente in questa chat.','No recent media jobs in this chat.')));
     for (const job of visible) {
       const item = el('div','status-model status-media-job');
       const heading = el('div','status-row');
@@ -310,18 +316,47 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
         });
         heading.append(cancel);
       }
-      section.append(item);
+      activity?.append(item);
     }
-    return section;
+    for (const {title,items} of creativeGroups(local.models,english)) {
+      const block=section(title+' · '+items.length);
+      for (const model of items) {
+        const item = el('div','status-model');
+        const heading = el('div','status-row');
+        const state=model.busy ? t('Occupato','Busy') : model.queue ? t('In coda','Queued') : t('Disponibile','Available');
+        heading.append(el('strong','',model.name),badge(state,model.busy||model.queue ? 'wait' : 'live'));
+        item.append(heading,note(mediaDetails(model,english,false)),note([t('Revisione ','Revision ') + model.revision,
+          t('Codice ','Code ') + model.code_commit].join(' · ')));
+        block.append(item);
+      }
+    }
+    return cards;
   }
 
   function render(data:ChatStatus) {
     const now=Date.parse(data.observedAt);
     const selected=data.models.find(m=>m.id===context.modelId)?.accountId;
-    const accounts=data.accounts.filter(a=>filter==='all'||a.local===(filter==='local'));
-    accounts.sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
-    const cards=accounts.map(a=>card(a,data.models.filter(m=>m.accountId===a.id),now));
-    if(context.media && filter!=='cloud' && (!local || local.models.length || local.jobs.length)) cards.unshift(mediaSection());
+    // Use placement only as a label. Never create an account from bootstrap
+    // or repeat its quota across machines if it serves several installations.
+    const catalog=context.catalog?.();
+    const directory=catalog && modelDirectory(catalog,english);
+    const sources=new Map(catalog?.models.map(route=>[route.id,{route,section:directory!.sectionFor(route)}]));
+    const accounts=data.accounts.filter(a=>filter==='all'||a.local===(filter==='local')).map(account=>{
+      const models=data.models.filter(m=>m.accountId===account.id);
+      const sections=models.map(model=>sources.get(model.id)).filter(item=>item?.route.providerId===account.providerId
+        && item.route.accountId===account.id && item.section.id.startsWith('machine:'));
+      const first=sections[0]?.section;
+      const source=account.local && first && sections.length===models.length && sections.every(item=>item?.section.id===first.id)
+        ? first.title : catalogProvider(account.kind)??account.providerLabel;
+      return {account,models,source,order:catalogOrder(source,account.local?'local':account.kind)};
+    });
+    accounts.sort((a,b)=>a.order-b.order || a.source.localeCompare(b.source,context.language)
+      || Number(b.account.id===selected)-Number(a.account.id===selected));
+    const cards:HTMLElement[]=[];
+    if(accounts.length) cards.push(catalogHeading(doc,'chat',english));
+    for(const {account,models,source} of accounts) cards.push(card(account,models,now,source,account.id===selected));
+    if(context.media && filter!=='cloud' && (!local || local.models.length || local.jobs.some(job=>job.conversationId===context.conversationId)))
+      cards.push(...mediaCards());
     if(!cards.length) cards.push(note(t('Nessun provider disponibile in questa sezione.','No providers available in this section.')));
     // Keep an open panel stable during polling, including text selections.
     if(cards.length!==list.children.length) list.replaceChildren(...cards);

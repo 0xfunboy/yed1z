@@ -1,3 +1,4 @@
+import { catalogOrder, catalogProvider } from './catalog-groups.ts';
 import type { Bootstrap, ModelRoute, NodeConfig, Provider } from '../src/contracts.ts';
 import { inferenceOrigin, localModel } from '../src/model-identity.ts';
 import { inferenceServers } from '../src/shared/inference-display.ts';
@@ -6,9 +7,8 @@ export { inferenceOrigin, type InferenceOrigin } from '../src/model-identity.ts'
 
 export function catalogSource(provider: Provider | undefined, nodes: NodeConfig[]): string {
   if (!provider) return '';
-  if (provider.kind === 'antigravity') return 'Antigravity';
-  if (provider.kind === 'codex') return 'Codex';
-  if (provider.kind === 'claude-cli') return 'Claude Code';
+  const name = catalogProvider(provider.kind);
+  if (name) return name;
   if (provider.tag === 'gemrouter') return 'GemRouter';
   const hardware = localModel(provider) ? nodes.filter(node => provider.nodeIds.includes(node.id)) : [];
   if (hardware.length > 1 && hardware.every(node => node.kind === 'strix')) return 'Dual Strix';
@@ -61,18 +61,22 @@ export function modelDirectory(data: Bootstrap, english: boolean) {
     const provider = providers.get(route.providerId);
     if (!provider) continue;
     const origin = inferenceOrigin(provider);
-    let section: ModelSection = {id: cloudSections.get(provider.id) ?? 'provider:' + provider.id, title: catalogSource(provider, data.nodes), order: ['anthropic', 'claude-cli'].includes(provider.kind) ? 0 : 2};
+    let section: ModelSection;
     if (origin === 'local') {
       const hosts = servers.hosts(provider, route);
       if (hosts.length) {
         const names = hosts.map(host => host.label).join(' + ');
         const dualStrix = hosts.length === 2 && hosts.every(host => host.node.kind === 'strix');
-        section = {id: 'machine:' + hosts.map(host => encodeURIComponent(host.node.id)).join('+'), order: 1,
-          title: dualStrix ? 'Dual Strix' : names, detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : undefined,
+        const title = dualStrix ? 'Dual Strix' : names;
+        section = {id: 'machine:' + hosts.map(host => encodeURIComponent(host.node.id)).join('+'), order: catalogOrder(title,origin),
+          title, detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : undefined,
           aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map(host => host.node.label).join(' + ')]};
       } else {
-        section = {id: 'provider:' + provider.id, order: 1, title: provider.label, detail: english ? 'Unassigned machine' : 'Macchina non indicata'};
+        section = {id: 'provider:' + provider.id, order: catalogOrder(provider.label,origin), title: provider.label, detail: english ? 'Unassigned machine' : 'Macchina non indicata'};
       }
+    } else {
+      const title = catalogSource(provider, data.nodes);
+      section = {id: cloudSections.get(provider.id) ?? 'provider:' + provider.id, title, order: catalogOrder(title,provider.kind)};
     }
     const key = deploymentKey(section, route);
     const connections = deployments.get(key) ?? new Set<string>();
