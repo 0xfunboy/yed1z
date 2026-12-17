@@ -471,7 +471,140 @@
         "draftPreserved": true
       }
     ],
-    "probeSha256": "192b3f70ea6a295c43c8c7e5c1e4f3ccf76319652c4738e0a97f1cbdfa810fd5"
+    "probeSha256": "192b3f70ea6a295c43c8c7e5c1e4f3ccf76319652c4738e0a97f1cbdfa810fd5",
+    "thisPC": {
+      "mode": "vscode",
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "f365adce4adb1b5a20f46cfdef3f3ed13a0ad0767d8122d4615757c3c44720f5",
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "siblingFolders": 620,
+      "ok": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeImage": true,
+      "nativeBinarySelected": true,
+      "noAppExplorer": true,
+      "nativeShortcut": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "draftPreserved": true,
+      "settings": {
+        "ok": true,
+        "language": "it",
+        "hashes": {
+          "settings": "81d949b836fe76d7bb4c2cfd881ba4eb8bbe14e5401c984b17ac185400022234",
+          "catalog-overview": "f651fe6dc0b0d4bbdfd6e775b446921bfdd4b905dcd6f39145cc02e1634860fc",
+          "catalog-groups": "e5b535294e7fe591b516a3ba4be08418f3f8d7fd27477975e80a267f90ff2ea7",
+          "machine": "b20a78a22cd657e68a53ea5cf71b51be302589e6ab4cc9d820bdeafe785f5bf5",
+          "catalog": "1f7186b79f15ec431b0a6cb090bd8f5cb13c09e371c0c162c6cf45c103d22433",
+          "mcp": "90e89e391ecb1560bcab2701f153fd74e493aafc1a976cb8474bf6ad3496a573",
+          "tools": "495ed243e8f119f0b64b73725679750b4f153b47c8e389db2c4bfe297b6cdfd5",
+          "workspace-tool": "d3252f4012d515c1909cc936935ef2de2a3a3c5e9a8940e27c165d367a7497bd",
+          "studio": "83dd7f73388a32806d1ac19134b6c7d6ba06d0f760fdec109c7aad3ebbdc255c",
+          "status": "5775aa94dbcd11c51a3db563a4d05baa413b42042498a2b755383ecbcec7e12a",
+          "picker": "2b2fb01c5b6f2da656a985b1f0dcdd5031bd5959b3708c220a05cd6a5be48bf8",
+          "picker-groups": "cd236f7d4b52a291ae58d32181da4f83568d1e083198aaf5d8b7635c1fbd1eb2",
+          "picker-search": "bdae9d5e9ad1a3fec74ba5f5c617f88a56d3563f50ac4336b1510096dca869e9",
+          "picker-expanded": "744f1d818fa7c7f77273d50febf92211d1ff6c9c02431e7b32153417cc7f6387"
+        },
+        "screens": {
+          "settings": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog-overview": {
+            "client": 288,
+            "scroll": 288
+          },
+          "catalog-groups": {
+            "client": 288,
+            "scroll": 288
+          },
+          "machine": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog": {
+            "client": 288,
+            "scroll": 288
+          },
+          "mcp": {
+            "client": 298,
+            "scroll": 298
+          },
+          "tools": {
+            "client": 288,
+            "scroll": 288
+          },
+          "workspace-tool": {
+            "client": 298,
+            "scroll": 298
+          },
+          "studio": {
+            "client": 272,
+            "scroll": 272
+          },
+          "status": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-groups": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-search": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-expanded": {
+            "client": 272,
+            "scroll": 272
+          }
+        },
+        "noOverflow": true,
+        "mediaCount": 4,
+        "matchingGroups": true,
+        "groupCounts": true,
+        "alignedCounts": true,
+        "machineAlias": true,
+        "studioGroups": true,
+        "statusGroups": true,
+        "collapsedInitially": true,
+        "autoExpand": true,
+        "originFilters": true,
+        "oneShotPicker": true,
+        "separateMcp": true,
+        "creativeGroups": [
+          "creative:images",
+          "creative:video",
+          "creative:3d"
+        ],
+        "machineFilter": true,
+        "mediaTypeFilters": 6,
+        "settingsFocusRestored": true,
+        "textSearch": true,
+        "mediaSearch": true,
+        "mcpSearch": true,
+        "refreshPreserved": true,
+        "workspaceSearch": true,
+        "clipboardExample": true,
+        "clipboardCommand": true,
+        "studioDialog": true,
+        "emptySearch": true,
+        "returnedToChat": true,
+        "mediaRegistryRefresh": true,
+        "mediaChoiceCleared": true,
+        "textModelPreserved": true,
+        "draftPreserved": true
+      }
+    }
   },
   "version": "1.0.0-rc.6",
   "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
@@ -941,5 +1074,249 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "ci": {
+    "status": "pending-macos-at-publication",
+    "commit": "860ba9bd17fb15f2041ab36449e0edf8dc9dcd17",
+    "observedAt": "2026-12-17T22:31:26+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50172728060"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 154724750310,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 154724750705,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 154724750842,
+      "status": "queued",
+      "conclusion": null
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-17T22:27:40+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "publicHealthDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "apiHealthDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "inferenceHealthDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configAndMasterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d012007ab91d7b8623a3288d6367bb307ef563abd5309029c8645d7dff9b3f5b",
+    "refreshedSshTargets": 0,
+    "existingRemoteRunnerPointersChanged": false,
+    "otherTargetsUnchanged": true,
+    "interruptedChatHistoryPreserved": true,
+    "interruptedMissionPreserved": true,
+    "lastVerifiedAt": "2026-12-17T22:31:26+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-17T22:27:40+00:00",
+    "vsixSha256": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/860ba9bd17fb15f2041ab36449e0edf8dc9dcd17/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "viewer": {
+      "mode": "vscode",
+      "ok": true,
+      "settings": {
+        "ok": true,
+        "language": "it",
+        "hashes": {
+          "settings": "60697653054e6c1a3b3049362a6151df03be85c9edb5ba45d273410df4b3920e",
+          "catalog-overview": "f1b3cf7e3a4b3560edf76e3eb4c3e52d7d0a192729379f8addcfa771987e3f45",
+          "catalog-groups": "0f1f4cfb51945dc36d21ba750ce355e9d3b6843b605743847e5a61a12e071c8d",
+          "machine": "eb6ce6f1250a49ab1b092e15ab991193e97aefec2d201a6cd7bd28532732cefb",
+          "catalog": "67101c74fb4670f81089ecf710332c882a515548fe7afaa352003229a6c07c39",
+          "mcp": "4f8584d17a263cd848a9fbdf7a85a5814834bc5bc2f95d42872ac66a2682a9d3",
+          "tools": "c2fd62e10d90e0def28be632d355ea2429b0eadb086729f71d89ee52b9e4f2ed",
+          "workspace-tool": "1f2d0460a3f1362c05da4da221ffe8e328c2a1bc0d54f9241712a6c4107b2aa2",
+          "studio": "01ea408e525569457bfd6a5d00a15dad3304b957ba55e583695f679fff2f5739",
+          "status": "5cedebf55e47db5481989d7959b894315afc88080e7a776311c54cb05a0bc10c",
+          "picker": "f7126d7acfd4e680b469c971128fd7cd35385fe6fac53f7ecb06c0177cae6822",
+          "picker-groups": "c74a067b65fd4a4eff8f6ff42f192bd508063165a24c3313f164c483e10d7760",
+          "picker-search": "73c909481e35a5749883e048980a7f0806e197622a17ffbf8964d5ed299ecd33",
+          "picker-expanded": "85500a153564b7932f626f581f729b41f783783a7ea9c8aac51663aa0832b782"
+        },
+        "screens": {
+          "settings": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog-overview": {
+            "client": 288,
+            "scroll": 288
+          },
+          "catalog-groups": {
+            "client": 288,
+            "scroll": 288
+          },
+          "machine": {
+            "client": 298,
+            "scroll": 298
+          },
+          "catalog": {
+            "client": 288,
+            "scroll": 288
+          },
+          "mcp": {
+            "client": 298,
+            "scroll": 298
+          },
+          "tools": {
+            "client": 288,
+            "scroll": 288
+          },
+          "workspace-tool": {
+            "client": 298,
+            "scroll": 298
+          },
+          "studio": {
+            "client": 272,
+            "scroll": 272
+          },
+          "status": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-groups": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-search": {
+            "client": 272,
+            "scroll": 272
+          },
+          "picker-expanded": {
+            "client": 272,
+            "scroll": 272
+          }
+        },
+        "noOverflow": true,
+        "mediaCount": 4,
+        "matchingGroups": true,
+        "groupCounts": true,
+        "alignedCounts": true,
+        "machineAlias": true,
+        "studioGroups": true,
+        "statusGroups": true,
+        "collapsedInitially": true,
+        "autoExpand": true,
+        "originFilters": true,
+        "oneShotPicker": true,
+        "separateMcp": true,
+        "creativeGroups": [
+          "creative:images",
+          "creative:video",
+          "creative:3d"
+        ],
+        "machineFilter": true,
+        "mediaTypeFilters": 6,
+        "settingsFocusRestored": true,
+        "textSearch": true,
+        "mediaSearch": true,
+        "mcpSearch": true,
+        "refreshPreserved": true,
+        "workspaceSearch": true,
+        "clipboardExample": true,
+        "clipboardCommand": true,
+        "studioDialog": true,
+        "emptySearch": true,
+        "returnedToChat": true,
+        "mediaRegistryRefresh": true,
+        "mediaChoiceCleared": true,
+        "textModelPreserved": true,
+        "draftPreserved": true
+      },
+      "layout": {
+        "width": 298
+      },
+      "screenshotSha256": "6cd36de20de1ef01e302c0f490965b34167d01771e494d3689102333bc37fec8",
+      "deepLink": true,
+      "tableDuplicateName": true,
+      "abbreviatedPath": true,
+      "siblingFolders": 620,
+      "nativeShortcut": true,
+      "nativeBinarySelected": true,
+      "nativeOpened": true,
+      "nativeExplorer": true,
+      "nativeRow": 75,
+      "nativeColumn": 9,
+      "nativeFolder": true,
+      "nativeImage": true,
+      "noAppExplorer": true,
+      "draftPreserved": true
+    },
+    "checksByLayout": {
+      "initial": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "reloaded": [
+        "Codex",
+        "Claude Code",
+        "Antigravity",
+        "DuckDuckGo",
+        "Brave",
+        "Bing",
+        "GitHub",
+        "Documentation"
+      ],
+      "wide": [
+        "Codex",
+        "DuckDuckGo"
+      ]
+    }
+  },
+  "ciNote": "Linux and Windows passed. The macOS editor job was waiting for a runner at receipt time. The push of this receipt triggers a new verification of main."
 }
