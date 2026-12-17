@@ -1,0 +1,563 @@
+{
+  "scope": "links-audit",
+  "qualifiedAt": "2026-12-17T16:25:42.756Z",
+  "sourceRevision": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
+  "sourceTree": "179b53db444164fa822439a99a1cc4fa9990e550",
+  "sourceTests": {
+    "tests": 2035,
+    "pass": 2035,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "La ricerca per nome ha un budget di visite. In assenza di una corrispondenza visibile il percorso relativo completo resta la scelta più precisa. Nessun comando di prova è stato inviato ai server SSH degli utenti."
+  ],
+  "viewer": {
+    "uiRevision": "22b795f3f9e9987a5a2b9d11ee3566b74d726606",
+    "byteIdenticalAfterExtraTest": true,
+    "priorBuildWrongProjectWidths": [
+      1366,
+      360
+    ],
+    "newTests": [
+      "links in another table cell never override a sibling or introduce a following list",
+      "a project prefix from a folded receipt also qualifies a folder’s listed screenshots",
+      "a trailing path separator ends an unquoted folder before prose and the next file",
+      "a short chat link can reach a nested scene among many projects in a shared folder",
+      "native chat resolves a shortened scene path in a real project folder with spaces",
+      "a folder link can skip a homonymous regular file but never an inaccessible directory",
+      "a chat link reveals a newly created file even if an old Explorer page arrives last",
+      "SSH chat links distinguish a missing path from denied access, unsupported previews and transport failures"
+    ],
+    "additionalChecks": [
+      "Con la versione precedente in Chromium a 1366 e 360 px, il clic su city.gd nella prima riga della tabella apriva il file omonimo citato nella seconda riga. La prova analizza la stessa tabella nella nuova build e richiede il contenuto e la selezione del file del progetto corretto.",
+      "Il collaudo passa da un collegamento abbreviato con posizione alla riga 75, colonna 9 alla selezione di un PNG e al ritorno alla bozza. In VS Code verifica anche la selezione di cartella e binario e il comando Explorer. Nel browser controlla lo scorrimento tra 44 file, il salto alla riga 93 e le viste Markdown.",
+      "Le prove del coordinatore usano il runner del progetto con un trasporto SSH di prova. Coprono percorsi profondi, omonimi, recupero di un GIF, accesso negato, file assente e indisponibilità del trasporto."
+    ],
+    "views": [
+      {
+        "mode": "vscode",
+        "ok": true,
+        "layout": {
+          "width": 298
+        },
+        "screenshotSha256": "ae971814fe1e4f6290a124e4490b30925f69177e9950e6ff2212d856c3d6fe74",
+        "deepLink": true,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "nativeShortcut": true,
+        "nativeBinarySelected": true,
+        "nativeOpened": true,
+        "nativeExplorer": true,
+        "nativeRow": 75,
+        "nativeColumn": 9,
+        "nativeFolder": true,
+        "nativeImage": true,
+        "noAppExplorer": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "layout": {
+          "width": 1366,
+          "reader": 1062,
+          "scroll": 1062,
+          "code": 1062,
+          "sourceWidth": 1062,
+          "targetVisible": true,
+          "spacing": 22,
+          "contentHeight": 661
+        },
+        "screenshotSha256": "4600deb8d4fc9664452de05b60fa95c2e4bfe30d2aade3574c3bc09761c6e02b",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      },
+      {
+        "mode": "web",
+        "ok": true,
+        "layout": {
+          "width": 360,
+          "reader": 360,
+          "scroll": 360,
+          "code": 360,
+          "sourceWidth": 360,
+          "targetVisible": true,
+          "spacing": 20,
+          "contentHeight": 461
+        },
+        "screenshotSha256": "ca1c683216c16814670653c47c24fecadb9f6edb6137d0073260623e924614e9",
+        "deepLink": true,
+        "nativeOpened": false,
+        "tableDuplicateName": true,
+        "abbreviatedPath": true,
+        "siblingFolders": 620,
+        "imagePreview": true,
+        "treeSelection": true,
+        "sourceUnchanged": true,
+        "jumpToLine": true,
+        "wrap": true,
+        "markdown": true,
+        "draftPreserved": true
+      }
+    ],
+    "probeSha256": "d6a0b8bc7114b3a298615d7ad24996e511c6e9d19706ea607dde876b7fa18763"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1975608,
+  "vsixSha256": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "links in another table cell never override a sibling or introduce a following list",
+    "a project prefix from a folded receipt also qualifies a folder’s listed screenshots",
+    "a trailing path separator ends an unquoted folder before prose and the next file",
+    "a short chat link can reach a nested scene among many projects in a shared folder",
+    "native chat resolves a shortened scene path in a real project folder with spaces",
+    "a folder link can skip a homonymous regular file but never an inaccessible directory",
+    "a chat link reveals a newly created file even if an old Explorer page arrives last",
+    "SSH chat links distinguish a missing path from denied access, unsupported previews and transport failures",
+    "web chat opens the latest clicked file in Explorer at the requested line and keeps the draft",
+    "a folded file receipt qualifies an abbreviated chat path before scanning unrelated repositories",
+    "chat disambiguates only visible matches and never relocates absolute, stale or denied reads",
+    "Windows chat links keep complete paths with spaces, punctuation and literal separators while streaming",
+    "abbreviated build links find only the visible directory and reauthorize the full path",
+    "chat previews only the current message’s image attachments and retains downloads in Web",
+    "chat previews only the current message’s image attachments and retains downloads in VS Code",
+    "preview rejects a mismatched reply and can retry a failed image without losing the download",
+    "a shortened file preview without more recorded text has neither a warning nor a toggle in live or historical steps",
+    "Codex reviewer retains the existing review contract and cannot propose a writer tool",
+    "source destination is rechecked after embedding alongside source revocation and cannot return a relocated artifact",
+    "registered chat lists and locates from receipts across models and keeps the inventory and failed reads truthful",
+    "file analysis repairs a missing root read with a unique located basename and preserves its observed path",
+    "project execution context HTTP follows project membership, including viewers, without exposing unrelated workspaces",
+    "a reviewer reading the implementation records its tool result and a separate approval in the dossier",
+    "software delivery cannot succeed on a coder promise, reviewer approval and old passing tests",
+    "Explorer accepts only supported raster signatures, independent of chat upload formats",
+    "Desktop previews require the recorded digest and a supported file in the selected folder",
+    "local Explorer reads a selected raster only, without following links or exposing protected data",
+    "abbreviated chat links locate exact basenames including Artifacts without following links or entering protected trees",
+    "chat link search keeps exact suffixes reachable past wide adjacent trees without following aliases",
+    "chat link search bounds the combined results of concurrent scans",
+    "local Explorer lists, searches and creates entries only in the selected directory without overwriting",
+    "local Explorer shows names of protected paths and links but keeps their contents inaccessible",
+    "local Explorer pagination rejects a stale directory snapshot",
+    "editor shell preview and receipt retain script lines and Unicode",
+    "editor protection checks Windows drive roots, relocated system folders, aliases and profile data",
+    "live previews hide split progress notes and tool syntax, and discard pending text on withdrawal",
+    "split public progress prefixes stay out of speculative previews and interrupted answers",
+    "the generated reviewer schema admits reads and the existing review object but rejects workspace writes",
+    "expanding an MP4 step loads its preview without autoplay or stealing focus",
+    "text-only planner and reviewer stay usable while the capable coder gets workspace tools",
+    "personal Antigravity does not substitute a workspace reviewer; an explicitly selected HTTP route can run the mission",
+    "jobs are attached once to their own turn, PNG preview and downloads use the manifest, switching chats removes the choice",
+    "GLB preview requires bounded internal geometry and finite vertex coordinates",
+    "one ordered disclosure per generation, lazy previews and a separate historical conclusion",
+    "changed files load previews on expansion and preserve text diffs",
+    "a command audio preview requires the recorded bytes and pauses when the file section closes",
+    "native server selection invalidates preview and late responses cannot bind the previous server",
+    "native existing-project binding rejects a preview without explicit editor attestation",
+    "a project can create a folder on the local PC and open the native Explorer",
+    "desktop selection scopes new chats and Explorer to the selected folder under C:\\Users\\Cooper",
+    "desktop selection scopes new chats and Explorer to the selected folder under /home/cooper",
+    "a resumed critical reviewer cannot reuse source reads from a different attempt",
+    "project creator can find developers by name; members and viewers see only their own project roster",
+    "sharing never grants viewer streaming of private traces; revocation blocks old URLs and replay",
+    "HTTP historical citations return approved old revision and viewer search cannot start indexers or agents",
+    "viewer DOM enables lexical search and historical source reading while keeping authoring disabled",
+    "custom writer uses its authority in the picker and custom reviewer has the same task controls authorized by the coordinator",
+    "old SSH runners reject Git and explorer before transmitting the operation or credential",
+    "Shared file viewer highlights a chat position and preserves source, CRLF and clipboard text",
+    "Markdown preview uses the same inert renderer on both hosts and deep links show the source",
+    "File viewer bounds large previews and navigates to the requested page with global line numbers",
+    "a mission researcher uses the common web action registry while reviewers retain read authority",
+    "configured JSON transport preserves team role eligibility, delegation inventory and strict reviewer reads",
+    "CLI mission preserves team role eligibility, delegation inventory and strict reviewer reads",
+    "reviewer zero-read rejection triggers bounded coverage retry once and accepts receipt-backed approval or verified rejection",
+    "VS Code accepts a preview digest only on scoped single-file queries",
+    "chat file links open authorized server snapshots or a verified Remote SSH editor without sending contents back",
+    "native Remote Explorer availability is observed again at invocation and missing or failed commands never fall back to another host",
+    "Web reconciles early frames, preview withdrawal and the verified answer",
+    "VS Code reconciles early frames, preview withdrawal and the verified answer",
+    "viewer ispeziona infrastruttura ma non avvia agenti o crea connessioni",
+    "conversation options handle active missions, viewers, and deletion in another client",
+    "activity rail follows the selected server and conversation through Explorer, Git, terminal and back",
+    "a chat link reveals the exact new file in the server tree after a warm startup without a recursive search",
+    "server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder",
+    "server change warms both histories, Explorer, Git and PTY once and ignores stale completions",
+    "home explorer excludes native client state and cannot attest or read it as a project",
+    "a journal appearing or being replaced after preview cannot create a parallel controller domain",
+    "HTTP explorer exposes real directories, protects secrets and symlinks, separates server and project grants",
+    "Explorer serves validated images with identical project and server access checks",
+    "Explorer lists restricted names and searches without opening children, resolving links or exposing the journal",
+    "the explorer creates empty files at the root and in folders without overwriting existing files",
+    "server chat filename observations and pages match Explorer on the selected registration",
+    "a late response cannot reattach a session after a server switch or replace Explorer",
+    "desktop Explorer keeps the chosen path and a compact Open action together across folder changes",
+    "desktop Explorer uses the server toolbar and handles Windows paths, nested actions and refresh entirely in the editor",
+    "VS Code uses only native Explorer from both activity bars and for Windows chat links",
+    "workbench browses absolute directory responses using relative project API paths; keeps chat draft while previewing files",
+    "Explorer opens images on request, supports fit and actual size, and never shows base64 or unverified MIME",
+    "desktop Explorer previews local Windows images before opening a chat, without a gateway file request",
+    "Explorer shows restricted names and keeps copy and keyboard navigation without opening entries",
+    "workbench discards stale file previews after another selection or navigation",
+    "workbench folder binding requires server preview and separate confirmation; viewer grant cannot bind",
+    "workbench does not repaint the Explorer when a server restore completes after navigation",
+    "native editor folder changed after preview refuses bind without submitting stale proof",
+    "rebinding the same project clears previous workspace file previews and tab keyboard navigation retains focus",
+    "Connect opens the exact SSH server through the coordinator and previews its authorized files",
+    "Explorer grid and tree share warm pages and navigation, retain preview and restrict link actions",
+    "Explorer drops previous root results on changes of server, user grants or restricted access",
+    "This PC uses the shared text viewer and opens the native editor on explicit request"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-17T16:23:59.625Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "fcd220dda93583ba75184265da92a761697a9af451aee01dc6d28b69d5fcb100",
+      "style.css": "bb4440ab3e5e24356e85c2c4ff88b9dc789e1bd309fa4d7ed2fffe047e812054",
+      "index.html": "c2998eb5d19e6a5e387c42fba9b50f9c2949667e8c9a8bfb3ec4f6f9c4291c45"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
+    "artifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

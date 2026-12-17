@@ -727,7 +727,7 @@ function currentEditorFolder(folders = hostFolders()) {
 function editorFolderForFile(file) {
   return hostFolders().find((folder) => {
     const relative = import_node_path.default.relative(folder.uri.fsPath, file);
-    return relative && relative !== ".." && !relative.startsWith(".." + import_node_path.default.sep) && !import_node_path.default.isAbsolute(relative);
+    return relative !== ".." && !relative.startsWith(".." + import_node_path.default.sep) && !import_node_path.default.isAbsolute(relative);
   })?.uri;
 }
 async function editorFolder(interactive = true) {
@@ -6027,9 +6027,10 @@ async function locateFile(root, name, signal, reserved = () => false) {
   const entries2 = [];
   const key2 = (part) => process.platform === "win32" ? part.toLowerCase() : part;
   const expected = key2(parts[0]);
+  const directoryLimit = 600;
   let probes = 0;
   async function probe(directory) {
-    if (++probes > 600) {
+    if (++probes > directoryLimit) {
       truncated = true;
       return;
     }
@@ -6055,11 +6056,10 @@ async function locateFile(root, name, signal, reserved = () => false) {
       if (!["ENOENT", "ENOTDIR"].includes(reason.code ?? "")) truncated = true;
     }
   }
-  let examined = 0, truncated = false;
-  const pending = [{ relative: ".", depth: 0 }];
-  const overflow = [];
+  let examined = 0, visited = 0, truncated = false;
+  const pending = [{ relative: ".", depth: 0, priority: 0 }];
   const full = () => examined >= 12e3 || entries2.length >= 100;
-  const visit = async ({ relative, depth }) => {
+  const visit = async ({ relative, depth, priority }) => {
     signal.throwIfAborted();
     const folder = await workspace8.resolve(relative).catch(() => void 0);
     if (!folder || folder !== import_node_path23.default.resolve(root, relative)) {
@@ -6088,27 +6088,29 @@ async function locateFile(root, name, signal, reserved = () => false) {
         else if (item.isDirectory()) await probe(absolute);
       }
       if (!item.isDirectory()) continue;
-      if (depth >= 8 || pending.length >= 600 || absolute.length > 4096 || /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
+      if (depth >= 8 || children >= directoryLimit - visited || absolute.length > 4096 || /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
         truncated = true;
         continue;
       }
-      const queue = depth > 0 && ++children > 32 ? overflow : pending;
-      if (queue.length < 600) queue.push({ relative: import_node_path23.default.posix.join(relative, item.name), depth: depth + 1 });
-      else truncated = true;
+      const rank = priority + 1 + (depth ? children : 0);
+      pending.push({ relative: import_node_path23.default.posix.join(relative, item.name), depth: depth + 1, priority: rank });
+      ++children;
     }
   };
-  for (let index = 0; index < 600; ) {
-    if (index === pending.length && overflow.length) pending.push(...overflow.splice(0, Math.min(6, 600 - index)));
-    if (index === pending.length) break;
+  while (pending.length) {
     if (full()) {
       truncated = true;
       break;
     }
-    const batch = pending.slice(index, index + 6);
-    index += batch.length;
+    const batch = pending.splice(0, 6);
+    visited += batch.length;
     await Promise.all(batch.map(visit));
+    pending.sort((a, b) => a.priority - b.priority);
+    if (pending.length > directoryLimit - visited) {
+      pending.length = directoryLimit - visited;
+      truncated = true;
+    }
   }
-  if (overflow.length) truncated = true;
   signal.throwIfAborted();
   assert(
     await (0, import_promises25.realpath)(root) === root && directoryIdentity(await (0, import_promises25.lstat)(root)) === directoryIdentity(before),
@@ -6408,6 +6410,8 @@ async function serverDestination(client, data, project, chat, target2, relativeP
     check2();
     if (response.ok && value2) return value2;
     if (response.status === 401 || response.status === 403) throw new FileProblem("chat_file_access");
+    if (operation !== "file" && response.status === 400 && value2?.code === "DIRECTORY")
+      throw new FileProblem("chat_file_missing");
     if (response.status === 404 && ["PATH_NOT_FOUND", "FILE_NOT_FOUND", "ENOENT", "ENOTDIR"].includes(value2?.code ?? ""))
       throw new FileProblem("chat_file_missing");
     if (operation === "file" && [413, 415].includes(response.status) && ["FILE_ENCODING", "FILE_LIMIT", "IMAGE_FORMAT", "IMAGE_LIMIT"].includes(value2?.code ?? "")) return;
@@ -6430,7 +6434,7 @@ async function serverDestination(client, data, project, chat, target2, relativeP
     );
     const absolute2 = import_node_path25.default.posix.join(root, location);
     const mounted2 = await mountedAt(absolute2);
-    if (mounted2) return nativeDestination(root, location, proof?.directoryIdentity, { mounted: mounted2, kind });
+    if (mounted2) return { root, relativePath: location, identity: proof?.directoryIdentity, server: { mounted: mounted2, kind } };
     return { remote: { path: absolute2 + ".txt", content } };
   }
   const absolute = import_node_path25.default.posix.join(root, relativePath2);
@@ -6438,7 +6442,7 @@ async function serverDestination(client, data, project, chat, target2, relativeP
   if (file?.path !== absolute || typeof file.content !== "string" || file.mediaMime !== void 0 || (image ? file.imageMime !== image || !file.bytes || explorerImageBytes(file.content, image) !== file.bytes : file.imageMime !== void 0 || file.content.includes("\0") || file.bytes > MAX_FILE_BYTES || Buffer.byteLength(file.content) !== file.bytes) || sha256(image ? Buffer.from(file.content, "base64") : file.content) !== file.sha256)
     throw new Error("File non disponibile.");
   const mounted = await mountedAt(absolute);
-  if (mounted) return nativeDestination(root, relativePath2, proof?.directoryIdentity, { mounted, kind: "file", digest: file.sha256 });
+  if (mounted) return { root, relativePath: relativePath2, identity: proof?.directoryIdentity, server: { mounted, kind: "file", digest: file.sha256 } };
   return { remote: file };
 }
 async function nativeEntry(root, relativePath2) {
@@ -6461,9 +6465,10 @@ async function nativeEntry(root, relativePath2) {
   }
   throw new FileProblem("chat_file_access");
 }
-async function nativeDestination(root, relativePath2, identity, server) {
+async function nativeDestination({ root, relativePath: relativePath2, identity, server, directory }) {
   if (!runsOnEditorHost() || root !== await (0, import_promises27.realpath)(root) || root === import_node_path25.default.parse(root).root || identity && directoryIdentity(await (0, import_promises27.lstat)(root)) !== identity) throw new FileProblem("chat_file_access");
   const { file, info } = await nativeEntry(root, relativePath2);
+  if (directory && !info.isDirectory()) throw new FileProblem("chat_file_missing");
   if (server && info.isDirectory() !== (server.kind === "directory")) throw new FileProblem("chat_file_access");
   const image = explorerImageMime(relativePath2);
   let reveal = !!server && !server.digest || info.isDirectory() || !portablePath(relativePath2) || binaryFile.test(file) || info.size > (image ? MAX_PREVIEW_BYTES : MAX_FILE_BYTES);
@@ -6480,13 +6485,15 @@ async function nativeDestination(root, relativePath2, identity, server) {
     throw new FileProblem("chat_file_access");
   const mounted = server?.mounted ?? editorFolderForFile(file);
   const remote = mounted ?? currentEditorFolder()?.uri;
-  const uri = remote?.scheme === "vscode-remote" ? remote.with({ path: file, query: "", fragment: "" }) : vscode7.Uri.file(file);
+  const local = vscode7.Uri.file(file);
+  const uri = remote?.scheme === "vscode-remote" ? remote.with({ path: local.path, query: "", fragment: "" }) : local;
   return { uri, reveal, mounted: !!mounted };
 }
 var ChatFiles = class {
   // Virtual documents only resolve during the explicit click that obtained this snapshot.
   pending = /* @__PURE__ */ new Map();
   provider;
+  presentation = Promise.resolve();
   dispose() {
     this.provider?.dispose();
     this.pending.clear();
@@ -6528,10 +6535,24 @@ var ChatFiles = class {
       const folder = project.editorFolder.deviceRoot ? await sessions.desktopChatFolder(client, project, chat) : await sessions.connect(client, project.id);
       if (folder.path !== target2.path) throw new FileProblem("chat_file_access");
       check2();
-      destination = await nativeDestination(folder.path, relativePath2, folder.directoryIdentity);
+      destination = { root: folder.path, relativePath: relativePath2, identity: folder.directoryIdentity, directory: request2.directory === true };
     } else {
       destination = await serverDestination(client, data, project, chat, target2, relativePath2, request2.directory === true, check2);
     }
+    check2();
+    const opening = this.presentation.then(async () => {
+      check2();
+      const result2 = await this.present(destination, line, column, check2);
+      check2();
+      return result2;
+    });
+    this.presentation = opening.then(() => {
+    }, () => {
+    });
+    return opening;
+  }
+  async present(target2, line, column, check2) {
+    const destination = "remote" in target2 ? target2 : await nativeDestination(target2);
     check2();
     if ("uri" in destination) {
       const { uri, mounted, reveal } = destination;
@@ -6546,11 +6567,13 @@ var ChatFiles = class {
       if (reveal) {
         if (!mounted) {
           await vscode7.commands.executeCommand("workbench.view.explorer");
+          check2();
           void vscode7.window.showInformationMessage("Per selezionare questa voce in VS Code, aggiungi la cartella della chat all\u2019area di lavoro.");
+          return;
         }
         return { revealed: true };
       }
-      if (explorerImageMime(relativePath2)) {
+      if (explorerImageMime(uri.path)) {
         await vscode7.commands.executeCommand("vscode.open", uri, { preview: true });
         return;
       }

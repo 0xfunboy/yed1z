@@ -3105,8 +3105,12 @@
     const links = /* @__PURE__ */ new Map();
     const records = /* @__PURE__ */ new Map();
     const siblings = /* @__PURE__ */ new Map();
-    const block = button.closest("p,li,th,td,h1,h2,h3,h4,h5,h6");
+    const localFiles = /* @__PURE__ */ new Set();
+    const prose = "p,h1,h2,h3,h4,h5,h6";
+    const blockSelector = prose + ",li,th,td";
+    const block = button.closest(blockSelector);
     const intro = button.closest("ul,ol")?.previousElementSibling;
+    const listHeading = intro?.matches(prose) ? intro : void 0;
     let before = true, folder;
     for (const other of section.querySelectorAll(".chat-file-link")) {
       if (other === button) {
@@ -3115,11 +3119,12 @@
       }
       const item = destinations.get(other);
       if (!item) continue;
-      const sameBlock = block?.contains(other);
-      if (before && item.directory && (sameBlock || intro?.contains(other))) folder = item;
+      const sameBlock = block?.contains(other) && other.closest(blockSelector) === block;
+      if (before && item.directory && (sameBlock || listHeading?.contains(other))) folder = item;
       if (!item.path.includes("/")) continue;
       links.set(key(item.path), item.path);
       if (sameBlock && !item.directory) {
+        localFiles.add(item.path);
         const parent = item.path.slice(0, item.path.lastIndexOf("/"));
         siblings.set(key(parent), parent);
       }
@@ -3128,33 +3133,39 @@
       const item = destinations.get(other);
       if (item?.exact) records.set(key(item.path), item.path);
     }
-    const hint = (path2, fallback = false) => {
-      if (key(path2) === relative || fileReference(path2, root, "record")?.path !== path2) return ref;
-      return fallback ? { ...ref, fallbackPath: path2 } : { ...ref, suggestedPath: path2 };
+    const hint = (path, fallback = false) => {
+      if (key(path) === relative || fileReference(path, root, "record")?.path !== path) return ref;
+      return fallback ? { ...ref, fallbackPath: path } : { ...ref, suggestedPath: path };
     };
     const bare = !ref.directory && !ref.path.includes("/");
     const scoped = bare && folder ? folder.path + "/" + ref.path : ref.path;
     if (bare && folder?.exact) return hint(scoped);
-    if (!ref.directory) {
-      const suffix = key(scoped);
-      const matches = [...records].filter(([path2]) => path2 === suffix || path2.endsWith("/" + suffix));
-      if (matches.length) return matches.length === 1 ? hint(matches[0][1]) : ref;
-    }
-    const suggestion = suggestedPath(ref, links.values(), folder, key);
-    if (suggestion) return hint(suggestion);
-    if (bare && (siblings.size > 1 || [...links.keys()].some((path2) => path2.endsWith("/" + relative)))) return ref;
+    const sibling = bare && !folder && siblings.size === 1 && siblings.values().next().value;
+    const contextualPath = sibling ? sibling + "/" + ref.path : scoped;
+    const suffix = key(scoped);
+    const matches = ref.directory ? [] : [...records].filter(([name]) => name === suffix || name.endsWith("/" + suffix));
+    if (matches.length > 1) return ref;
+    const [receiptKey, receipt] = matches[0] ?? [];
+    if (receipt && (!sibling || receiptKey === key(contextualPath) || receiptKey.endsWith("/" + key(contextualPath)))) return hint(receipt);
+    const suggestion = suggestedPath(ref, bare && !folder ? localFiles : links.values(), folder, key);
+    if (suggestion && (!bare || suggestion !== scoped)) return hint(suggestion);
+    if (bare && !folder && siblings.size > 1) return ref;
     const prefixes = /* @__PURE__ */ new Map();
-    for (const path2 of records.values()) {
-      for (let i = path2.indexOf("/"); i > 0; i = path2.indexOf("/", i + 1)) {
-        if (!links.has(key(path2.slice(i + 1)))) continue;
-        const prefix2 = path2.slice(0, i);
+    for (const path of records.values()) {
+      for (let i = path.indexOf("/"); i > 0; i = path.indexOf("/", i + 1)) {
+        if (!links.has(key(path.slice(i + 1)))) continue;
+        const prefix2 = path.slice(0, i);
         prefixes.set(key(prefix2), prefix2);
       }
     }
-    const sibling = bare && siblings.values().next().value;
-    const path = sibling ? sibling + "/" + ref.path : ref.path;
     const prefix = prefixes.size === 1 && prefixes.values().next().value;
-    return hint(prefix && !key(path).startsWith(key(prefix) + "/") ? prefix + "/" + path : path, true);
+    if (receipt) {
+      const sameProject = prefix && receiptKey.startsWith(key(prefix) + "/") && [...localFiles].some((file) => records.has(key(prefix + "/" + file)));
+      return sameProject ? hint(receipt) : hint(contextualPath, true);
+    }
+    const qualified = prefix && !key(contextualPath).startsWith(key(prefix) + "/") ? prefix + "/" + contextualPath : contextualPath;
+    if (suggestion) return qualified === suggestion ? hint(suggestion) : { ...hint(suggestion), ...hint(qualified, true) };
+    return hint(qualified, true);
   }
   function suggestedPath(ref, paths2, folder, key = (s) => s) {
     if (ref.exact) return;
@@ -3192,7 +3203,7 @@
     return button;
   }
   var pathStart = /(?:file:\/\/\/(?:[a-z]:\/)?|\/?[a-z]:[\\/]|[\\/]|[\p{L}\p{N}_.+-]+[\\/])(?!\s)/iu;
-  var pathEnd = /\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
+  var pathEnd = /(?:\.[a-z0-9][\w-]{0,15}(?::\d+(?::\d+)?|#L\d+(?:C\d+|-L?\d+)?)?|[\\/](?![([{]))(?=[.!?:]*(?:$|[\s<>"'«»“”‘’()[\]{},;]))/iu;
   var wholePath = new RegExp(pathStart.source + /[^\r\n<>"«»“”‘’,;!?|:]{0,4096}?/.source + pathEnd.source, "iu");
   var quotedPath = /"([^"\r\n]{1,4096})"|(?<![\p{L}\p{N}])'([^'\r\n]{1,4096})'|«([^»\r\n]{1,4096})»|“([^”\r\n]{1,4096})”|‘([^’\r\n]{1,4096})’/u;
   var word = /[^\s<>"'«»“”‘’()[\]{},;]+/u;
@@ -10575,7 +10586,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // web/workbench/chat-destination.ts
   var buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
   function missing(error) {
-    return error instanceof ApiError && ["PATH_NOT_FOUND", "chat_file_missing"].includes(error.code);
+    return error instanceof ApiError && (error.code === "chat_file_missing" || error.status === 404 && error.code === "PATH_NOT_FOUND" || error.status === 400 && error.code === "DIRECTORY");
   }
   async function visitChatDestination(ref, root, context) {
     const { current, open, find, choose, t } = context;
@@ -11066,11 +11077,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     invalidate(key) {
       this.folders.delete(key);
     }
-    /** A verified chat link can point to a newly created file or folder.
-     * Keep warm pages which already contain it and any in-flight readers. */
-    invalidateMissingChild(key, name) {
+    /** A listing started before a file was created can still be in flight.
+     * Keep warm branches where the child is known, but never let an older
+     * page or cursor hide a verified destination. load() ignores stale readers. */
+    invalidateMissingChild(key, name, directory = false) {
       const folder = this.folders.get(key);
-      if (folder?.page && !folder.pending && !folder.page.nextCursor && !folder.page.entries.some((entry) => entry.name === name))
+      if (folder && !folder.page?.entries.some((entry) => entry.name === name && (!directory || entry.kind === "directory" && !entry.restriction)))
         this.invalidate(key);
     }
     async load(key, read, current, render, ready) {
@@ -12676,7 +12688,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       folderKey = folder;
       let parent = "";
       for (const part of folder ? folder.split("/") : []) {
-        treePages.invalidateMissingChild(parent, part);
+        treePages.invalidateMissingChild(parent, part, true);
         parent = parent ? parent + "/" + part : part;
         expandedFolders.add(treeKey(parent));
       }

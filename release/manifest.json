@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-17T16:10:05+00:00",
-  "revision": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
-  "qualificationRevision": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
-  "sourceRevision": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
-  "sourceTree": "700d559f0f0fa3580d9777a3b741e8077770ec02",
+  "generatedAt": "2026-12-17T16:25:42.756Z",
+  "revision": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
+  "qualificationRevision": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
+  "sourceRevision": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
+  "sourceTree": "179b53db444164fa822439a99a1cc4fa9990e550",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+  "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "3a6f3d3d9762a78287d536c47ef988e769cb147f5d49a9520810da84a6eb8c2a",
-  "vsixBytes": 1975093,
+  "vsixSha256": "4d34af759eacdcc68318f93b98fed9a88dc5b33444c1fa5360bed1310f35cecf",
+  "vsixBytes": 1975608,
   "validation": {
     "tests": {
-      "tests": 2027,
-      "pass": 2027,
+      "tests": 2035,
+      "pass": 2035,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-native-links-2026-12-17/validation.json"
+    "detail": "release/evidence/yed1z-links-audit-2026-12-17/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
+    "head": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-native-links-2026-12-17/validation.json"
+    "release/evidence/yed1z-links-audit-2026-12-17/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-native-links-2026-12-17",
-  "operationalIncrement": "Collegamenti abbreviati ed Explorer nativo",
+  "evidenceDirectory": "release/evidence/yed1z-links-audit-2026-12-17",
+  "operationalIncrement": "Audit dei percorsi e della selezione dei file",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-native-links-2026-12-17/validation.json",
+  "verification": "release/evidence/yed1z-links-audit-2026-12-17/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "6ed345f16e4916fa7b4ee0cfbc192111a77fb238",
-    "runtimeArtifactDigest": "cc867073d0970790ee544f1c094e8e8c6e47962a4358b0c1f1284a45e3350e25",
-    "vsixSha256": "fc1640957ff1e5e55d7dc22a5852beec45453fa1cbe1e3379dbe4c6470378098",
-    "evidence": "release/evidence/yed1z-file-viewer-2026-12-17/validation.json"
+    "sourceRevision": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
+    "runtimeArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
+    "vsixSha256": "3a6f3d3d9762a78287d536c47ef988e769cb147f5d49a9520810da84a6eb8c2a",
+    "evidence": "release/evidence/yed1z-native-links-2026-12-17/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
     "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
     "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
-    "I collegamenti della prova visiva puntano a file locali di una cartella temporanea autorizzata. I collegamenti e la navigazione vengono controllati in Chromium e in VS Code su Linux. Non è stato utilizzato il PC Windows dell’utente."
+    "La ricerca per nome ha un budget di visite. In assenza di una corrispondenza visibile il percorso relativo completo resta la scelta più precisa. Nessun comando di prova è stato inviato ai server SSH degli utenti."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "06b1adf983355b89fcb1e5bf41a07dcc4149b981",
+    "sourceCommit": "d344f46f9ae1617c0b28fc9db2e007af0030dae1",
     "status": "qualified",
-    "runtimeArtifactDigest": "f42380a33eaa7733cc7957cbdd3ddf13001d42bb28458f4e5277880c1a5034d4",
-    "commit": "ac817eefb52571e6369f0343bb0a6dab7aff4c3f"
+    "runtimeArtifactDigest": "b0a3210d97b2a261cf04602ae6d5103b7c33948d0054ea00dd1eea53c205c675"
   },
   "ci": {
-    "status": "success",
-    "commit": "ac817eefb52571e6369f0343bb0a6dab7aff4c3f",
-    "observedAt": "2026-12-17T16:10:05+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50096068520"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "native-links",
+  "qualificationScope": "links-audit",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

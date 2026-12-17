@@ -47451,9 +47451,10 @@ async function locateFile(root, name, signal, reserved = () => false) {
   const entries3 = [];
   const key3 = (part) => process.platform === "win32" ? part.toLowerCase() : part;
   const expected2 = key3(parts[0]);
+  const directoryLimit = 600;
   let probes = 0;
   async function probe(directory2) {
-    if (++probes > 600) {
+    if (++probes > directoryLimit) {
       truncated = true;
       return;
     }
@@ -47479,11 +47480,10 @@ async function locateFile(root, name, signal, reserved = () => false) {
       if (!["ENOENT", "ENOTDIR"].includes(reason.code ?? "")) truncated = true;
     }
   }
-  let examined = 0, truncated = false;
-  const pending2 = [{ relative: ".", depth: 0 }];
-  const overflow = [];
+  let examined = 0, visited = 0, truncated = false;
+  const pending2 = [{ relative: ".", depth: 0, priority: 0 }];
   const full = () => examined >= 12e3 || entries3.length >= 100;
-  const visit = async ({ relative: relative2, depth }) => {
+  const visit = async ({ relative: relative2, depth, priority }) => {
     signal.throwIfAborted();
     const folder = await workspace.resolve(relative2).catch(() => void 0);
     if (!folder || folder !== path36.resolve(root, relative2)) {
@@ -47512,27 +47512,29 @@ async function locateFile(root, name, signal, reserved = () => false) {
         else if (item.isDirectory()) await probe(absolute);
       }
       if (!item.isDirectory()) continue;
-      if (depth >= 8 || pending2.length >= 600 || absolute.length > 4096 || /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
+      if (depth >= 8 || children2 >= directoryLimit - visited || absolute.length > 4096 || /^(?:vendor|coverage|__pycache__)$/i.test(item.name)) {
         truncated = true;
         continue;
       }
-      const queue = depth > 0 && ++children2 > 32 ? overflow : pending2;
-      if (queue.length < 600) queue.push({ relative: path36.posix.join(relative2, item.name), depth: depth + 1 });
-      else truncated = true;
+      const rank = priority + 1 + (depth ? children2 : 0);
+      pending2.push({ relative: path36.posix.join(relative2, item.name), depth: depth + 1, priority: rank });
+      ++children2;
     }
   };
-  for (let index = 0; index < 600; ) {
-    if (index === pending2.length && overflow.length) pending2.push(...overflow.splice(0, Math.min(6, 600 - index)));
-    if (index === pending2.length) break;
+  while (pending2.length) {
     if (full()) {
       truncated = true;
       break;
     }
-    const batch = pending2.slice(index, index + 6);
-    index += batch.length;
+    const batch = pending2.splice(0, 6);
+    visited += batch.length;
     await Promise.all(batch.map(visit));
+    pending2.sort((a, b) => a.priority - b.priority);
+    if (pending2.length > directoryLimit - visited) {
+      pending2.length = directoryLimit - visited;
+      truncated = true;
+    }
   }
-  if (overflow.length) truncated = true;
   signal.throwIfAborted();
   assert(
     await realpath16(root) === root && directoryIdentity(await lstat12(root)) === directoryIdentity(before),
@@ -48135,6 +48137,27 @@ var WorkbenchServers = class {
       if (operation.kind === "read-output" && error instanceof Error && error.message.includes("Expected a regular file"))
         throw new AppError(413, "IMAGE_LIMIT", "Scegli un file fino a 8 MiB senza collegamenti fisici.");
       if (error instanceof AppError || target2.kind !== "ssh") throw error;
+      if (operation.kind === "inspect-file" || operation.kind === "inspect-workbench-entry" || operation.kind === "browse-directory" || operation.kind === "scan-workbench") {
+        const code = error?.code;
+        switch (code) {
+          case "PATH_NOT_FOUND":
+            throw new AppError(404, code, "La cartella o il file non esiste su questo server.");
+          case "PATH_BOUNDARY":
+          case "PROTECTED_PATH":
+          case "RUNNER_STATE_PROTECTED":
+            throw new AppError(403, code, "Percorso non accessibile in questa cartella.");
+          case "FILE_ENCODING":
+            throw new AppError(415, code, "L\u2019anteprima richiede un file di testo UTF-8.");
+          case "FILE_LIMIT":
+            throw new AppError(413, code, "L\u2019anteprima supporta file regolari fino a 500 KB, senza hard link.");
+          case "DIRECTORY":
+            throw new AppError(400, code, "Seleziona una directory reale.");
+          case "DIRECTORY_CHANGED":
+            throw new AppError(409, code, "La cartella \xE8 cambiata. Aggiorna la vista.");
+          case "DIRECTORY_LARGE":
+            throw new AppError(413, code, "Directory con oltre 20.000 elementi: scegli una sottocartella.");
+        }
+      }
       if (operation.kind === "scan-workbench" && error instanceof Error && error.message.includes("Runner capabilities")) {
         throw new AppError(409, "RUNNER_SCAN_REQUIRED", "Aggiorna il runner per cercare file e repository su questo server.");
       }
@@ -48724,9 +48747,33 @@ var WorkbenchServers = class {
       for (const dir of folders.entries) {
         if (!remaining || result2.entries.length >= 100) break;
         if (dir.restriction || dir.kind !== "directory" || dir.name.toLowerCase() !== anchor.toLowerCase()) continue;
+        const direct2 = parts.length > 1 && dir.name === first;
+        const candidate = direct2 ? path37.posix.join(dir.path, ...parts.slice(1)) : dir.path;
+        if (folderHidden(hidden2, candidate)) continue;
+        const nested = relative(result2.rootPath, candidate);
         remaining--;
-        const nested = path37.posix.join(workspace, relative(result2.rootPath, dir.path));
-        const page = await scan2(nested, name);
+        if (direct2) {
+          let entry;
+          try {
+            entry = await this.run(
+              target2,
+              workspace,
+              { kind: "inspect-workbench-entry", path: nested },
+              check2,
+              signal
+            );
+          } catch (error) {
+            if (error instanceof AppError && ["PATH_NOT_FOUND", "PATH_BOUNDARY"].includes(error.code)) {
+              check2();
+              continue;
+            }
+            throw error;
+          }
+          assert(entry.path === candidate && entry.name === name && !entry.restriction && (entry.kind === "file" || entry.kind === "directory"), 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
+          result2.entries.push({ path: candidate, name, kind: entry.kind });
+          continue;
+        }
+        const page = await scan2(path37.posix.join(workspace, nested), name);
         assert(page.rootPath === dir.path, 409, "WORKSPACE_CHANGED", "Il workspace \xE8 cambiato.");
         result2.entries.push(...page.entries.filter(matches).slice(0, 100 - result2.entries.length));
       }
