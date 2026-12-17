@@ -11,6 +11,14 @@ Digita `/studio` nella webapp o nel pannello VS Code. Puoi scaricare i sorgenti 
 
 Le guide sono incluse. I prototipi sono in italiano. Verifica il salvataggio prima di spostare i file o di cambiare browser. Lo ZIP contiene il progetto iniziale, senza eseguibili né salvataggi personali.
 
+## Da Windows ai modelli su Linux
+
+1. Apri una finestra locale di VS Code. Se devi collegarti per la prima volta, esegui **YED1Z: Collega il gateway** dalla tavolozza e indica `https://yed1z.ai` per l'installazione di questo team. Usa il tuo accesso personale. In una finestra Remote SSH l'estensione opera sull'host remoto.
+2. Scegli **Questo PC** e la cartella di lavoro. Nel sito scegli invece un server autorizzato. Il browser da solo non dà accesso al disco del PC.
+3. Digita `/model` e scegli **Locale**. Sul PC non occorre installare i pesi né avviare un motore. I nodi Linux eseguono l'inferenza. I permessi della chat regolano file e comandi sulla macchina selezionata. Installa Godot sulla macchina dove aprirai il progetto se devi eseguirlo.
+4. In `/studio` controlla **File e comandi**. Cerca un modello per nome, nodo o capacità. **Aggiorna** rilegge il catalogo autorizzato. Per la coda usa `/status`. La presenza di un modello indica che è configurato. La disponibilità dipende dal carico e dalle autorizzazioni al momento della richiesta.
+5. Con la cartella `C:\Progetti` selezionata puoi chiedere «Crea Lume di Marea nella sottocartella Giochi/Marea». L'harness traduce i separatori dei percorsi strutturati per l'editor Windows. Conserva invariati script, argomenti e contenuto dei file. Un percorso assoluto deve iniziare con la cartella esatta della chat. Usa percorsi relativi per evitare ambiguità.
+
 ## Decisioni tecniche
 
 - ADR-001. La chat mantiene identità, quote, coda e approvazioni del coordinatore. Il catalogo deriva dalle rotte visibili e dal registro multimediale verificato. L'elenco degli strumenti nasce dalle definizioni offerte nel turno. `list_models` permette di sfogliare i risultati e chiedere lo schema di uno strumento offerto. Un nodo configurato con lettura del carico scaduta può restare visibile anche se l'ammissione è bloccata. `/status` mostra le quote comunicate dai provider.

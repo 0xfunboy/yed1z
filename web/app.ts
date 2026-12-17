@@ -3876,7 +3876,8 @@ export class ControlRoom {
         const epoch=this.identityEpoch, scope=this.routingKey;
         const {dialog,body}=this.modal('Game Studio','','studio-dialog');
         showStudio(dialog,body,this.api,this.english,()=>!this.disposed && epoch===this.identityEpoch &&
-          scope===this.routingKey && this.canWrite && !this.readingSharedChat);
+          scope===this.routingKey && this.canWrite && !this.readingSharedChat,
+          this.chatWorkspace() ?? (this.project && this.workspaceDestination(this.project,this.usesEditorWorkspace)));
       } },
     ];
     if (this.canConfigureNextMission) commands.splice(3, 0,
@@ -8366,9 +8367,14 @@ export class ControlRoom {
       const filters = this.el('div', 'model-origin-filter');
       filters.setAttribute('role', 'group');
       filters.setAttribute('aria-label', this.t('Origine del modello'));
+      const locationHint = this.el('p','fine-print local-inference-hint',this.english
+        ? 'Local models can run on Linux. Changing the model keeps your chat folder.'
+        : 'I modelli locali possono girare su Linux. Se cambi modello, la cartella della chat rimane la stessa.');
+      locationHint.hidden = true;
       for (const [value, label, icon] of [['', this.t('Tutti'), undefined], ['cloud', 'Cloud', 'cloud'], ['local', this.t('Locale'), 'chip']] as const) {
         const filter = this.button(label, () => {
           originFilter = value;
+          locationHint.hidden = value !== 'local';
           for (const button of filters.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === filter));
           list.scrollTop = 0;
           render();
@@ -8377,7 +8383,7 @@ export class ControlRoom {
         filter.setAttribute('aria-pressed', String(value === originFilter));
         filters.append(filter);
       }
-      searchWrap.append(filters);
+      searchWrap.append(filters,locationHint);
     }
     const footer = this.el('div','model-choice-footer');
     const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));

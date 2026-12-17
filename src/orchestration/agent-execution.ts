@@ -1,5 +1,6 @@
 import {assetIndex,assetTool} from '../studio/assets.ts';
-import {gameIntent,manifestTool,readStudioManifest,studioFileTool,studioWrite,studioMcpTools} from '../studio/gateway.ts';
+import {studioContext} from '../studio/context.ts';
+import {manifestTool,readStudioManifest,studioFileTool,studioWrite,studioMcpTools} from '../studio/gateway.ts';
 import { chatConsultation, consultationFile, consultationInstructions, consultationTools, requestsConsultation } from './chat-consultation.ts';
 import { exportAssetTool, assetForExport, placementInstructions } from './export-asset.ts';
 import { generationLimit, smallerProposal, toolResponseAllowance } from './generation-limit.ts';
@@ -380,9 +381,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let directory = directoryForChat();
         const catalogBudget = () => Math.min(4800, Math.floor((route.contextWindow ?? DEFAULT_CONTEXT_WINDOW)/4));
         const consultationRequested = isChat && user.role!=='viewer' && !run.spec?.terminal && requestsConsultation(run.goal,directory?.inference);
-        const studioRequested = gameIntent(run.goal);
+        const studioRequested = studioContext(run.goal, conversation.messages, run.id);
         const inspectCapabilities = studioRequested || !inventoryOnly && /\b(?:modelli|models|hardware|gpu|risorse|strumenti|tools|nodi|engines|provider|capacità|capabilities)\b/iu.test(run.goal);
-        const needsModelList = () => isChat && (inspectCapabilities || consultationRequested || !!directory?.page(0,catalogBudget()).nextOffset);
+        const needsModelList = () => isChat && (inspectCapabilities || consultationRequested || !!directory?.needsPaging(catalogBudget()));
         const handoffFor = (routeId:string) => isChat || selectedWriter ? evidenceHandoff(this.store,conversation,run,routeId) : undefined;
         let handoff = handoffFor(route.id);
         let executionTarget = run.mode === 'mission' || canInspect || workspaceActions || run.spec?.editorWorkspace?.windowRoot ? this.target(project) : localTarget;
@@ -493,10 +494,15 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 ? [...workspace, ...history, ...web, ...teamToolDefinitions(role.mayDelegate)] : [...workspace,...history,...web];
         };
         const effectiveTools = (snapshots?:ReturnType<typeof turnWebSourceSnapshots>) => workspaceTextTools || (route.effectiveCapabilities ?? route.capabilities).includes('tools') ? scopedTools(snapshots) : [];
+        const editorContext = target?.kind==='editor' && target.editorPlatform==='win32'
+            ? {editorPlatform:target.editorPlatform,editorDirectory:target.editorPath} : undefined;
         const actionScope = (transport: ActionScope['transport']): ActionScope => ({
             runId:run.id, taskId:task.id, attemptId:task.attempts?.at(-1)?.id, ownerId:user.id,
             routeId:route.id, providerId:provider.id, accountId:account.id,
             serverId:run.spec?.serverId, targetId:target?.id, workspace:project.workspace, transport
+        });
+        const preparationScope = (transport: ActionScope['transport']): ActionScope => ({
+            ...actionScope(transport), ...editorContext
         });
         const serverLabel = run.spec?.serverId && this.workbench.list(user,false).servers.find(server=>server.id === run.spec?.serverId)?.label;
         const compileStarted = Date.now();
@@ -524,7 +530,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
             const tools = effectiveTools();
             if (tools.some(t=>t.name===manifestTool.name)) instructions.push(
-                'For an original game starter use studio_manifest first. Godot 4 by default, or web for standalone HTML. Use studio_file once per file only for a requested new project. Never overwrite an existing project. Verify the import, input, save and replay before claiming a playable result. /studio offers ZIPs directly. Publishing or purchases require explicit human approval.');
+                'For an original game starter use studio_manifest first. Godot 4 by default, or web for standalone HTML. ' + (tools.some(t=>t.name===studioFileTool.name)
+                    ? 'Use studio_file once per file only for a requested new project. Never overwrite an existing project. '
+                    : 'Studio templates are read-only here. ') + 'Verify the import, input, save and replay before claiming a playable result. /studio offers ZIPs directly. Publishing or purchases require explicit human approval.');
             const generator = tools.find(tool=>tool.name==='generate_asset');
             const imageReferencesOnly = canReferenceImages &&
                 (['codex','antigravity'].includes(provider.kind) || provider.kind === 'claude-cli' && !provider.claudeSubscription ||
@@ -588,8 +596,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             instructions.push('Only successful tool-result receipts establish that an action happened. Do not invent tool outputs, file contents, status or paths. If a call fails or is denied, use its error to revise the next call or explain the unresolved task; do not claim success. Never replay a completed or uncertain mutation.');
             if (workspaceChangeRequired) instructions.push('This turn requests a workspace change. A final answer requires a successful mutation receipt from this run and destination. Read-only observations, earlier turns, retrieved documents, proposed prose and invented receipt IDs cannot fulfill it. An approval exists only when the coordinator creates it from a structured tool call.');
             if (run.spec?.workspaceActionRestriction === 'private-descendants') instructions.push('This workspace contains private descendant workspaces. Only scoped read tools are available here. Ask the user to select an authorized subdirectory before proposing changes or commands.');
-            if (editorRoot) {
-                const workspacePath = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
+            if (editorRoot || target?.kind==='editor') {
+                const workspacePath = target?.kind==='editor' ? target.editorPath ?? run.spec?.editorWorkspace?.path
+                    : run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path;
+                if (editorContext && !nativeCommands) instructions.push('Use forward slashes for relative file tool paths on Windows.');
                 const destination = target?.kind==='editor'
                     ? {host:target.editorHost,os:editorOS,directory:workspacePath,shell:nativeCommands ? nativeShell : undefined}
                     : {server:serverLabel,target:target?.id,directory:workspacePath};
@@ -597,8 +607,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (isChat) instructions.push('Current coordinator tools: ' + JSON.stringify(tools.map(tool=>tool.name)) +
                     '. For an actual workspace question consult the offered tools and report their observations or the error. A bare filename may be nested: use find_files before assuming a root path. Preserve the observed relative path. If multiple files match, ask which path to use. Ordinary conversation requires no filesystem access.');
                 else if (registeredRecipes) instructions.push('Configured command recipes remain available alongside any explicitly offered sandboxed command capability.');
-            }
-            if (!editorRoot && executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
+            } else if (executionTarget && (run.mode === 'mission' || workspaceInspection) && (!isolatedText || workspaceTextTools)) {
                 const directory = path.posix.resolve(executionTarget.workspaceRoot, project.workspace ?? '.');
                 instructions.push(`YED1Z workspace tools operate on target ${JSON.stringify(executionTarget.id)} at ${JSON.stringify(directory)}. Use paths relative to this directory. If the requested destination is outside it, report the mismatch and request the correct workspace before changing any files.`);
             }
@@ -740,7 +749,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 execute: async (tool: string, args: Record<string, unknown>, toolSignal: AbortSignal) => {
                     const callId = run.id+'_native_'+(++nativeActionSequence);
                     try {
-                        const prepared = prepareActionBatch([{id:callId,name:tool,arguments:JSON.stringify(args)}],nativeDefinitions,actionScope('native-callback'))[0]!;
+                        const prepared = prepareActionBatch([{id:callId,name:tool,arguments:JSON.stringify(args)}],nativeDefinitions,preparationScope('native-callback'))[0]!;
                         args = prepared.arguments;
                         this.assertCurrentInputs(user, conversation, compiled.report, run);
                         if (receiptTools.length && tool===historicalEvidenceTool.name) return historicalReceipt(args,prepared.provenance);
@@ -1486,13 +1495,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const mediaRequests = new Map<string,ReturnType<typeof mediaProposal>>();
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
-                preparedActions = prepareActionBatch(reply.calls, registry, actionScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
+                preparedActions = prepareActionBatch(reply.calls, registry, preparationScope(approved ? 'approved-proposal' : coordinatorLookup ? 'coordinator' : workspaceTextTools ? 'json-proposals' : 'native-tools'), attemptedToolCalls);
                 // Expand only schema-checked recipe entries and validate the
                 // entire write batch again before dispatching its first effect.
                 if (preparedActions.some(a=>a.call.name===studioFileTool.name)) {
                     const calls=preparedActions.map(a=>a.call.name===studioFileTool.name
                         ? {id:a.call.id,name:'write_file',arguments:JSON.stringify(studioWrite(a.arguments))}:a.call);
-                    preparedActions=prepareActionBatch(calls,registry,actionScope('coordinator'),attemptedToolCalls);
+                    preparedActions=prepareActionBatch(calls,registry,preparationScope('coordinator'),attemptedToolCalls);
                 }
                 for (const action of preparedActions) if (action.call.name === 'generate_asset') {
                     const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
@@ -1760,7 +1769,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         jobId:generation.job_id,outputIndex:0,path:args.savePath
                     })};
                     assert(scopedTools().some(tool=>tool.name===save.name),403,'TEAM_TOOL_REVOKED','Esportazione non più autorizzata.');
-                    [preparedAction] = prepareActionBatch([save],registry,actionScope('coordinator'),attemptedToolCalls);
+                    [preparedAction] = prepareActionBatch([save],registry,preparationScope('coordinator'),attemptedToolCalls);
                     attemptedToolCalls.add(save.id);
                     ({call,arguments:args}=preparedAction);
                     publicUpdate=undefined;

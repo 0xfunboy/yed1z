@@ -3,12 +3,20 @@ import type { ClientApi } from '../api.ts';
 interface Studio {
   recipes: {id:string; title:string; entry:string; genre:string; engine:string}[];
   nodes: {name:string; backend:string; profileGpu?:string; profileCpu?:string; gpu?:string; status:string; ramGiB?:number; freeRamGiB?:number; vramGiB?:number; freeVramGiB?:number}[];
-  inference: {name:string; source:string; nodes?:string[]; capabilities:string[]; status:string; resident?:boolean; queued?:number}[];
+  inference: {name:string; source:string; nodes?:string[]; device?:string; capabilities:string[]; status:string; resident?:boolean; queued?:number}[];
   media: {modelId:string; name?:string; types:string[]; node?:string; busy?:boolean; queued?:number}[];
   mcp:string[];
 }
 
-export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:ClientApi, english:boolean, current:()=>boolean) {
+interface Destination {
+  kind:string;
+  path?:string;
+  machine?:string;
+  notice?:string;
+  text?:string;
+}
+
+export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:ClientApi, english:boolean, current:()=>boolean, destination?:Destination) {
   const t=(it:string,en:string)=>english?en:it;
   const live=()=>dialog.open && current();
   const add=<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement, tag:K, value='', cls='')=>{
@@ -18,6 +26,17 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
     parent.append(child);
     return child;
   };
+  const workspace=add(body,'div','','studio-workspace');
+  const folder=destination?.kind==='missing'?undefined:destination?.path;
+  const host=destination?.kind==='editor' && folder && /^[a-z]:[\\/]/i.test(folder) ? 'VS Code · Windows'
+    : destination?.kind==='editor'?'VS Code':destination?.kind==='ssh'?'SSH':'';
+  add(workspace,'strong',[t('File e comandi','Files and commands'),host,destination?.machine].filter(Boolean).join(' · '));
+  if(folder) add(workspace,'code',folder);
+  else add(workspace,'small',destination?.notice || destination?.text || t('Nessuna cartella collegata','No folder connected'));
+  add(workspace,'p',t('Puoi usare i modelli locali sui nodi Linux anche da Windows. File e comandi seguono la cartella della chat.',
+    'You can use local models on Linux nodes from Windows. Files and commands use the chat folder.'),'studio-note studio-inference-note');
+  let query='';
+  const openGroups=new Map<string,boolean>();
   const top=add(body,'div','','studio-top');
   add(top,'strong',t('Progetti iniziali','Starter projects'));
   const refresh=add(top,'button',t('Aggiorna','Refresh'),'button subtle');
@@ -61,10 +80,20 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       memory('RAM',n.ramGiB,n.freeRamGiB);
       memory('VRAM',n.vramGiB,n.freeVramGiB);
     }
+    const filter=add(content,'input');
+    filter.type='search';
+    filter.id='studio-filter';
+    filter.placeholder=t('Cerca per modello, nodo o capacità…','Search by model, node or capability…');
+    filter.setAttribute('aria-label',filter.placeholder);
+    filter.value=query;
     const models=add(content,'div','','studio-models');
+    const groups=new Map<HTMLDetailsElement,string>();
     function group(title:string, count:number, open:boolean) {
       const details=add(models,'details');
-      details.open=open;
+      groups.set(details,title);
+      if(!openGroups.has(title)) openGroups.set(title,open);
+      details.open=openGroups.get(title)!;
+      details.ontoggle=()=>{if(!query.trim() && details.isConnected) openGroups.set(title,details.open);};
       add(details,'summary',title+' · '+count);
       return details;
     }
@@ -75,7 +104,7 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       for(const row of entries){
         const item=add(section,'div','','studio-model');
         add(item,'strong',row.name);
-        add(item,'small',[row.nodes?.join(' + ')||labels[row.source]||row.source,row.capabilities.join(', '),
+        add(item,'small',[row.nodes?.join(' + ')||labels[row.source]||row.source,row.device,row.capabilities.join(', '),
           labels[row.status]??row.status,row.resident?t('in memoria','loaded'):'',
           row.queued?row.queued+t(' in coda',' queued'):''].filter(Boolean).join(' · '));
       }
@@ -84,11 +113,38 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       const section=group(t('Multimediali locali','Local media'),data.media.length,true);
       for(const row of data.media){
         const item=add(section,'div','','studio-model');
+        item.dataset.modelId=row.modelId;
         add(item,'strong',row.name||row.modelId);
         add(item,'small',[row.node,row.types.join(', '),row.busy?t('occupato','busy'):'',
           row.queued?row.queued+t(' in coda',' queued'):''].filter(Boolean).join(' · '));
       }
     }
+    const matches=add(content,'p','','studio-note');
+    matches.setAttribute('role','status');
+    const search=()=>{
+      query=filter.value;
+      const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let total=0;
+      for(const [section,title] of groups){
+        let count=0;
+        for(const item of section.querySelectorAll<HTMLElement>('.studio-model')){
+          const text=[title,item.dataset.modelId,item.firstElementChild?.textContent,item.lastElementChild?.textContent].join(' ').toLowerCase();
+          item.hidden=!terms.every(term=>text.includes(term));
+          if(!item.hidden) count++;
+        }
+        total+=count;
+        section.hidden=!count;
+        section.querySelector('summary')!.textContent=title+' · '+count;
+        if(terms.length) section.open=!!count;
+        else section.open=openGroups.get(title)!;
+      }
+      matches.textContent=total?'':t('Nessun modello corrispondente','No matching models');
+    };
+    filter.oninput=()=>{
+      if(!query.trim()) for(const [section,title] of groups) openGroups.set(title,section.open);
+      search();
+    };
+    if(query || !groups.size) search();
     add(content,'small',['MCP',...data.mcp].join(' · '));
     add(content,'p',t('Le disponibilità possono cambiare. Usa /status per le code e le quote.',
       'Availability can change. Use /status for queues and quotas.'),'studio-note');
