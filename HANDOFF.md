@@ -6,13 +6,15 @@ Dopo un’operazione dall’esito incerto puoi inviare una nuova richiesta o sce
 
 Il candidato `a9653d801079` dai sorgenti `44b15ee38cb6` ha superato 2097 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-continuity-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `a9653d801079` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha confermato che il download interrotto non aveva pubblicato il file. La chat è di nuovo disponibile. Due download di prova simultanei hanno superato la verifica SHA-256. Per le finestre già aperte basta **Developer: Reload Window**.
+
 **18 dicembre 2026 · Accesso a YED1Z in VS Code**
 
 L’estensione apre il portale condiviso su `https://yed1z.ai`. **Accedi a yed1z.ai** chiede soltanto la chiave personale se manca o se è scaduta. Chi ha già scelto un altro gateway mantiene la configurazione. Se il vecchio indirizzo locale non risponde da Remote SSH, lo stesso pulsante consente di passare al portale senza trasferire chiavi tra indirizzi. **Configura connessione** conserva l’accesso agli altri gateway.
 
 Il candidato `46571045c129` dai sorgenti `7e3f619f191d` ha superato 2069 test e 80 verifiche in Chromium. In VS Code per Linux sono stati verificati primo accesso, recupero da gateway irraggiungibile, annullamento, connessione personalizzata e riapertura. [Verbale](release/evidence/yed1z-portal-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `46571045c129` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Per le finestre già aperte basta **Developer: Reload Window**.
+Il runtime `46571045c129` era attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Per le finestre già aperte basta **Developer: Reload Window**.
 
 **18 dicembre 2026 · Cartella, approvazioni e download su Remote SSH**
 

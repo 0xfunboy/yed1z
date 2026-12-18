@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T16:06:53.011Z",
+  "generatedAt": "2026-12-18T16:12:57+00:00",
   "revision": "44b15ee38cb695e593aad80550b95964fb569002",
   "qualificationRevision": "44b15ee38cb695e593aad80550b95964fb569002",
   "sourceRevision": "44b15ee38cb695e593aad80550b95964fb569002",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-continuity-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,10 +122,14 @@
   "artifactPublication": {
     "sourceCommit": "44b15ee38cb695e593aad80550b95964fb569002",
     "status": "qualified",
-    "runtimeArtifactDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea"
+    "runtimeArtifactDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "commit": "fdb81ba96fdc5c1dce0ac347fb1331f26e9d858b"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "fdb81ba96fdc5c1dce0ac347fb1331f26e9d858b",
+    "observedAt": "2026-12-18T16:12:57+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50334222978"
   },
   "qualificationScope": "chat-download-continuity",
   "historicalOperationalConfiguration": {

@@ -402,5 +402,113 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "ci": {
+    "status": "success",
+    "commit": "fdb81ba96fdc5c1dce0ac347fb1331f26e9d858b",
+    "observedAt": "2026-12-18T16:12:57+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50334222978"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 155269621590,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 155269621918,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 155269622099,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-18T16:07:35+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "publicHealthDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "apiHealthDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "inferenceHealthDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configChangeScoped": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "8d5e21e0fcaae55642577cc0264dcc57ec402619ab30db941ea555d7f008ac8a",
+    "updatedHosts": 1,
+    "refreshedSshTargets": 2,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-18T16:07:49+00:00"
+  },
+  "installedExtension": {
+    "verifiedAt": "2026-12-18T16:07:37+00:00",
+    "vsixSha256": "3949b0ae597be1264e5e081614413911145babc00572dd5417c7d727ae0687be",
+    "payloadFilesVerified": 29,
+    "manifestVerified": true,
+    "generatedMetadataExcluded": true,
+    "extensionDirectory": "VS Code Server, shared remote extensions",
+    "existingWindowsReloaded": false
+  },
+  "verifiedDownload": {
+    "url": "https://github.com/0xfunboy/yed1z/raw/fdb81ba96fdc5c1dce0ac347fb1331f26e9d858b/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "3949b0ae597be1264e5e081614413911145babc00572dd5417c7d727ae0687be",
+    "byteIdentical": true
+  },
+  "postInstallDesktop": {
+    "editor": "1.146.0",
+    "stage": "installed",
+    "phase": "complete",
+    "profile": "isolated temporary extension directory",
+    "realDesktopWebview": true,
+    "verifiedServerFiles": 29,
+    "installedPayloadStarted": true,
+    "assetsMatchInstalledVSIX": true,
+    "copiedCode": true,
+    "modelCalls": 0,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "wideWidth": 847,
+    "reloadWindow": true,
+    "source": "VS Code Server on Server-Prod-GPU, retrieved after install and launched in an isolated Linux desktop window"
+  },
+  "remoteVSCodeServer": {
+    "version": "v24.22.3",
+    "healthy": true,
+    "reachable": true,
+    "digest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
+    "guest": true
+  },
+  "liveParallelDownloads": {
+    "verifiedAt": "2026-12-18T16:07:51.229Z",
+    "concurrentApprovals": 2,
+    "verifiedReceipts": 2,
+    "bytesPerFile": 99146,
+    "sha256": "56d47ad12d6548a8d3d50a79be96451411f18d5b77064de7b8544bb2da22988f",
+    "durationMs": 1013
+  },
+  "downloadRecovery": {
+    "verifiedAt": "2026-12-18T16:07:40.373Z",
+    "runnerOutcome": "not_applied",
+    "closed": true,
+    "inspector": "system:download-inspector",
+    "coordinatorAndRunnerAgree": true,
+    "matchedOriginalApproval": true,
+    "executorsStopped": true,
+    "conflictingReceiptsForTurn": 0
   }
 }
