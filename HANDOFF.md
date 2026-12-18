@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**18 dicembre 2026 · Cartella, approvazioni e download su Remote SSH**
+
+Il candidato `ce520b3ff7a8` dai sorgenti `61c873c086ec` ha superato 2065 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
+In Remote SSH le nuove chat possono usare la cartella attiva verificata. Le chat esistenti conservano la propria destinazione. Il runner aggiornato distingue le approvazioni scadute e riceve i file generati. Per le origini abilitate, `download_file` scarica direttamente nella sottocartella scelta. Sul server GPU il candidato ha creato e riletto un file, esportato un PNG di prova e scaricato un JSON pubblico con revisione fissata. I dati temporanei sono stati rimossi. [Dettagli operativi](docs/TOOL-CALLING.md)
+
 **17 dicembre 2026 · Chat e codice · Studio creativo**
 
 Il candidato `a288937a8714` dai sorgenti `bfce2083240e` ha superato 2047 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-creative-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)

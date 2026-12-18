@@ -143,7 +143,9 @@ function pinnedFetch(input, init = {}, transport = {}) {
           response.resume();
           resolve(new Response(null, { status, statusText: response.statusMessage, headers: responseHeaders }));
         } else {
-          const body2 = Readable.toWeb(stream);
+          const body2 = Readable.toWeb(stream, transport.boundedBody ? {
+            strategy: { highWaterMark: 1024 * 1024, size: (chunk) => chunk.byteLength }
+          } : void 0);
           resolve(new Response(body2, { status, statusText: response.statusMessage, headers: responseHeaders }));
         }
       } catch (error) {

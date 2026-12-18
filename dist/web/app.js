@@ -296,6 +296,7 @@
     query_typescript: ["path", "mode", "line", "column"],
     create_directory: ["path"],
     write_file: ["path"],
+    download_file: ["path"],
     apply_patch: ["path"],
     run_command: ["recipeId", "executable", "cwd", "timeoutMs"],
     "browse-directory": ["path"],
@@ -346,6 +347,7 @@
         if (subject2) args.query = subject2;
         break;
       case "read_file":
+      case "download_file":
       case "write_file":
       case "apply_patch":
       case "create_directory":
@@ -461,6 +463,8 @@
         return ["Controllo il lavoro delegato", "controllare il lavoro delegato", "check the delegated task"];
       case "embed":
         return ["Calcolo i vettori semantici dei testi", "calcolare i vettori semantici dei testi", "compute text embeddings"];
+      case "download_file":
+        return ["Scarico il file nella cartella di lavoro", "scaricare il file nella cartella di lavoro", "download the file into the workspace"];
       case "export_asset":
         return ["Salvo il file generato nel progetto", "salvare il file generato nel progetto", "save the generated file in the project"];
       case "studio_assets":
@@ -572,6 +576,8 @@
         return (en ? "I plan to " + english : "Mi preparo a " + infinitive) + ".";
       case "denied":
         return (en ? "The request to " + english + " was denied" : "La richiesta di " + infinitive + " \xE8 stata rifiutata") + ".";
+      case "expired":
+        return (en ? "The approval to " + english + " expired" : "\xC8 scaduta la richiesta di conferma per " + infinitive) + ".";
       case "failed":
       case "cancelled":
       case "uncertain":
@@ -631,6 +637,7 @@
     ["failed", ["Errore", "Failed"]],
     ["denied", ["Rifiutato", "Denied"]],
     ["cancelled", ["Interrotto", "Cancelled"]],
+    ["expired", ["Approvazione scaduta", "Approval expired"]],
     ["uncertain", ["Esito incerto", "Outcome unknown"]],
     ["reconciled", ["Verificato", "Reconciled"]]
   ]);
@@ -639,6 +646,7 @@
     ["ask_models", ["Confronto tra modelli", "Model comparison"]],
     ["get_task", ["Stato della delega", "Delegation status"]],
     ["embed", ["Vettori semantici", "Text embeddings"]],
+    ["download_file", ["Download nel progetto", "Download to workspace"]],
     ["export_asset", ["Esportazione nel progetto", "Export to workspace"]],
     ["studio_assets", ["Registro degli asset", "Asset registry"]],
     ["studio_manifest", ["Progetto di partenza", "Starter project"]],
@@ -861,7 +869,8 @@
           field(ui, body, label3, call || action.title, false);
         }
         if (media?.prompt) field(ui, body, "Prompt", media.prompt, false);
-        if (output !== void 0) result(ui, body, output, waiting);
+        if (state === "expired") result(ui, body, en ? "Approval expired. This operation was not executed. Send a new request to proceed." : "Approvazione scaduta. Operazione non eseguita. Per procedere invia una nuova richiesta.", false);
+        else if (output !== void 0) result(ui, body, output, waiting);
         else if (action.detail && action.detail !== action.title) {
           field(ui, body, en ? "Details" : "Dettagli", action.detail, true);
         } else if (state !== "denied" && (historical !== void 0 || !(action.evidenceId && scope.runId && ui.readEvidence))) {
@@ -15789,7 +15798,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.dataset.traceKey = operation.id;
     const label2 = ui.el("summary");
     const heading = ui.el("span", "trace-operation-heading");
-    heading.append(ui.el("span", "trace-operation-title", operation.label), ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
+    const expired = operation.state === "denied" && operation.approvalExpired;
+    heading.append(ui.el("span", "trace-operation-title", operation.label), expired ? ui.pill("expired", en ? "Approval expired" : "Approvazione scaduta") : ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
     label2.append(heading);
     row.append(label2, ui.el("small", "trace-operation-meta", [
       run.tasks.find((task) => task.id === operation.taskId)?.label,
@@ -16005,10 +16015,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/operation-summary.ts
-  function withReconciliations(actions, run) {
-    if (!actions || !run?.operations?.some((op) => op.state === "reconciled")) return actions;
-    const verified = new Set(run.operations.filter((op) => op.state === "reconciled").map((op) => op.id));
-    return actions.map((action) => action.id && verified.has(action.id) ? { ...action, status: "reconciled" } : action);
+  function withReconciliations(actions, run, approvals) {
+    if (!actions || !run?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
+    const expired = new Map(approvals?.filter((a) => a.runId === run.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
+    const overrides = /* @__PURE__ */ new Map();
+    for (const op of run.operations) {
+      if (op.state === "reconciled") overrides.set(op.id, "reconciled");
+      if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) overrides.set(op.id, "expired");
+    }
+    return actions.map((action) => action.id && overrides.has(action.id) ? { ...action, status: overrides.get(action.id) } : action);
   }
   function operationSummary(message, run, evidence, english, actions) {
     const recorded = /* @__PURE__ */ new Set();
@@ -16018,7 +16033,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const steps = [];
     const failures = /* @__PURE__ */ new Set();
     const shown = /* @__PURE__ */ new Set();
-    let waiting = false, queued = false, running = false, denied = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const expiredOperations = new Set(actions.filter((a) => a.status === "expired").map((a) => a.id));
     let hasActivity = false, reconciled = false;
     function observe(status, evidenceId, key, terminal) {
       hasActivity = true;
@@ -16029,6 +16045,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (status === "pending") queued = true;
       else if (status === "running" || status === "inProgress" || status === "dispatched") running = true;
       else if (status === "denied") denied = true;
+      else if (status === "expired") expired = true;
       else if (status === "cancelled") cancelled = true;
       else if (proof?.details?.actionRejected) rejected = true;
       else if (status === "failed" || proof?.ok === false || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) {
@@ -16050,7 +16067,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       shown.add(key);
       steps.push({ ordinal: index, action, operation, proof: action.evidenceId ? proofs.get(action.evidenceId) : void 0, failed: result2 === "failed" });
     });
-    for (const operation of operations) observe(operation.state, operation.evidenceId, operation.id);
+    for (const operation of operations) observe(operation.state === "denied" && (operation.approvalExpired || expiredOperations.has(operation.id)) ? "expired" : operation.state, operation.evidenceId, operation.id);
     const requestedQuery = run?.webQuery;
     const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
     if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
@@ -16065,7 +16082,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const turnInterrupted = run?.status === "interrupted";
     const turnCancelled = run?.status === "cancelled" || message.status === "cancelled";
     const active = message.status === "streaming" || !!run && activeRunStatuses.has(run.status);
-    const warnings = uncertain || denied || failures.size > recovered || rejected || cancelled || unreceipted;
+    const warnings = uncertain || denied || expired || failures.size > recovered || rejected || cancelled || unreceipted;
     const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running && message.status === "complete" && (!run || run.status === "succeeded") && hasActivity;
     const parts = [];
     if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
@@ -16078,6 +16095,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
     if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
     if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
+    if (expired) parts.push(english ? "Approval expired" : "Approvazione scaduta");
     if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
     const other = failures.size - attempts.size;
     if (other) parts.push(english ? `${other} failed ${other === 1 ? "operation" : "operations"}` : `${other} ${other === 1 ? "operazione non riuscita" : "operazioni non riuscite"}`);
@@ -16253,7 +16271,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const repeatedError = failed && message.status === "error" && ui.run?.errorCode !== "WORKSPACE_ACTION_PARTIAL" && message.text.trim() === ui.run?.error?.trim();
     const revoked = ui.run?.errorCode === "WORKSPACE_READ_REVOKED";
     const currentRun = ui.previousAttempt ? void 0 : ui.run;
-    const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun);
+    const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals);
     const conclusion = assistant && !service && message.status === "complete" && ui.localInference && !failed && ui.run?.mode !== "mission" && !hadLegacyToolBlocks && (recorded?.length ?? 0) > 1 && recorded?.some((action) => action.kind !== "status" && action.evidenceId) ? legacyConclusion(message.text) : void 0;
     const answer = repeatedError ? "" : hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : conclusion ?? message.text;
     const label2 = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
@@ -17683,6 +17701,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     search_files: ["Cerca \xABTODO\xBB nel codice del progetto.", "Search the project code for \u201CTODO\u201D."],
     find_files: ["Trova i file e le cartelle con \xABscene\xBB nel nome.", "Find files and folders with \u201Cscene\u201D in their names."],
     query_typescript: ["Elenca i simboli TypeScript definiti in src/main.ts.", "List the TypeScript symbols defined in src/main.ts."],
+    download_file: ["Scarica il file dal link pubblico in modelli/config.json.", "Download the file from the public link into models/config.json."],
     create_directory: ["Crea la cartella assets nel progetto.", "Create the assets folder in the project."],
     write_file: ["Crea NOTE.md con le istruzioni per avviare il progetto.", "Create NOTES.md with instructions for starting the project."],
     apply_patch: ["Aggiorna solo la sezione dei test nel README.md.", "Update just the testing section in README.md."],
@@ -19939,6 +19958,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     journalErrors = /* @__PURE__ */ new Map();
     host;
     desktopChoice;
+    remoteRootChoice;
+    remoteBinding;
     homePhase = "project";
     homeServerId = "";
     personalView;
@@ -20128,9 +20149,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }));
       if (api.onHost) this.disposers.push(api.onHost((host) => {
         const changed = !host.trusted || this.host?.remoteName !== host.remoteName || this.host?.endpoint !== host.endpoint || this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity || this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome || this.host?.localServerRoot !== host.localServerRoot;
+        if (changed || this.host?.activeFolder !== host.activeFolder) this.remoteBinding = void 0;
         if (changed) {
           this.clearDesktopGit();
           this.desktopChoice = void 0;
+          this.remoteRootChoice = void 0;
           this.historyArchived = false;
           for (const key of this.conversationPages.keys()) if (key.startsWith("server:desktop\0")) this.conversationPages.delete(key);
           this.root.querySelector(".desktop-workspace-dialog[open]")?.close();
@@ -22385,6 +22408,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!current()) return;
         if (this.serverConversationMode()) {
           const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project2) => project2.id === found.projectId));
+          if (found.binding && found.editor?.machineIdentity === this.host?.editorMachineIdentity && found.binding.path === this.editorHostFolder()?.path) {
+            this.remoteBinding = found.binding;
+            this.remoteRootChoice = void 0;
+          }
           dialog.close();
           if (id && this.serverEntry(id)?.canOpen) this.selectHomeServer(id);
           else this.openHome();
@@ -23707,6 +23734,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         previousAttempt,
         media,
         labels: this.labels,
+        approvals: this.data?.approvals,
         copyText: this.copyChatText.bind(this),
         saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : void 0,
         readArtifact: (id) => this.api.request("GET", "/api/artifacts/" + encodeURIComponent(id)),
@@ -24628,6 +24656,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (inline) {
         const heading = this.el("div", "inline-approval-heading");
         heading.append(this.el("strong", "inline-approval-status", this.t("Serve approvazione")));
+        heading.append(this.el("span", "fine-print", (this.document.documentElement.lang === "en" ? "Expires " : "Scade ") + this.dateTime(approval.expiresAt)));
         if (workspace) {
           const scope = this.el("span", "approval-workspace");
           scope.append(this.icon("folder"), this.el("bdi", "", workspace));
@@ -25047,7 +25076,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderServerHome(pane) {
       const entries = this.serverEntries(), active = this.homePhase === "conversation" ? this.activeServerEntry(entries) : void 0;
       const pc = this.thisPcEntry(entries);
-      const key = JSON.stringify(["servers", this.english, entries, active, this.operator, this.desktopChoice?.path, pc?.id]);
+      const remote = active && this.remoteEditorFolder(active);
+      const key = JSON.stringify(["servers", this.english, entries, active, this.operator, this.desktopChoice?.path, pc?.id, remote]);
       if (key === this.homeKey) return;
       const focus = pane.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const query = this.historySearch.value;
@@ -25079,6 +25109,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const path = this.el("code", "chat-folder-path", this.desktopChoice?.path ?? (this.english ? "Choose a folder for new conversations" : "Scegli una cartella per le nuove conversazioni"));
           path.title = path.textContent ?? "";
           bar.append(this.icon("folder"), path, this.button(this.desktopChoice ? this.t("Cambia cartella") : this.english ? "Choose folder" : "Scegli cartella", () => this.desktopWorkspaceDialog(), { className: "button subtle" }));
+          inner.append(bar);
+        }
+        if (remote) {
+          const bar = this.el("div", "desktop-current-folder");
+          const path = this.el("code", "chat-folder-path", remote.useRoot ? active.path : remote.path);
+          path.title = path.textContent ?? "";
+          const label2 = remote.useRoot ? this.english ? "Use VS Code folder" : "Usa cartella di VS Code" : this.english ? "Use server root" : "Usa la radice del server";
+          bar.append(this.icon("folder"), path, this.button(label2, () => {
+            this.remoteRootChoice = remote.useRoot ? void 0 : remote.key;
+            this.renderHome();
+          }, { className: "button subtle" }));
           inner.append(bar);
         }
         if (active.rootRestricted) {
@@ -25331,7 +25372,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const result2 = await this.api.request(
           "PATCH",
           url + (local ? "/editor-folder" : "/workspace-scope"),
-          { ...local ? { action: choice, projectId: project2.id } : choice === "reset" ? { path: null } : { serverId, path }, ...expectedWorkspace && { expectedWorkspace } }
+          {
+            ...local ? { action: choice, projectId: project2.id } : choice === "reset" ? { path: null } : { serverId, path },
+            ...choice === "remote-editor" && { editor: null },
+            ...expectedWorkspace && { expectedWorkspace }
+          }
         );
         if ("cancelled" in result2 || this.identityEpoch !== epoch) return;
         await this.loading;
@@ -25355,6 +25400,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       }, { className: "button primary chat-folder-change", icon: "folder" });
       actions.append(choose);
+      const server = !local && serverId && this.serverEntry(serverId);
+      const remote = server && this.remoteEditorFolder(server);
+      if (remote && remote.path !== scoped && base && remote.path.startsWith(base === "/" ? "/" : base + "/")) {
+        const useEditor = this.button(
+          this.english ? "Use VS Code folder" : "Usa cartella di VS Code",
+          () => this.formAction(useEditor, error, () => save("remote-editor", remote.path)),
+          { className: "button subtle", icon: "folder" }
+        );
+        useEditor.title = remote.path;
+        actions.append(useEditor);
+      }
       if (local) {
         const create = this.button(this.t("Nuova cartella"), () => this.formAction(create, error, () => save("create")), { className: "button subtle", icon: "folderPlus" });
         actions.append(create);
@@ -26644,7 +26700,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const states2 = { dispatched: this.t("Avviamento"), awaiting_approval: this.t("Attende approvazione"), running: this.t("In corso"), succeeded: this.t("Riuscito"), failed: this.t("Fallito"), denied: this.t("Negato"), uncertain: this.t("Esito da verificare"), reconciled: this.t("Esito riconciliato") };
       for (const operation of operations) {
         const row = this.el("article", "run-operation");
-        row.append(this.el("strong", "", operation.label), this.el("span", "fine-print", `${states2[operation.state]} \xB7 ${this.dateTime(operation.finishedAt ?? operation.startedAt)}`));
+        const state = operation.state === "denied" && operation.approvalExpired ? this.document.documentElement.lang === "en" ? "Approval expired" : "Approvazione scaduta" : states2[operation.state];
+        row.append(this.el("strong", "", operation.label), this.el("span", "fine-print", `${state} \xB7 ${this.dateTime(operation.finishedAt ?? operation.startedAt)}`));
         if (operation.reconciliation) row.append(this.el("p", "fine-print", `${this.reconciliationLabel(operation.reconciliation.outcome)} \xB7 ${operation.reconciliation.note}`));
         if (operation.evidenceId) {
           const evidence = this.data?.evidence.find((item) => item.id === operation.evidenceId);
@@ -28633,6 +28690,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.pendingReply = void 0;
       this.threadOpening = false;
       this.editorLookup = void 0;
+      this.remoteRootChoice = void 0;
+      this.remoteBinding = void 0;
       this.settingsPanel = void 0;
       this.editorPanel = void 0;
       this.viewTrail = [];
@@ -28874,6 +28933,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const groups2 = entries.filter((entry) => entry.canOpen && entry.ids.some((id) => matches.has(id)));
       if (groups2.length === 1) return groups2[0];
+    }
+    /** Offer the editor folder only within the selected registration. The host
+     * and the runner compare live proofs before saving the chat. */
+    remoteEditorFolder(server) {
+      const path = this.editorHostFolder()?.path;
+      if (!this.api.native || this.host?.remoteName !== "ssh-remote" || !this.host.trusted || !this.host.workspaceHost || !this.host.editorMachineIdentity || !server.canCreate || !server.path || !path || path === server.path || !path.startsWith(server.path === "/" ? "/" : server.path + "/")) return;
+      const registration = this.data?.registeredServers?.find((item) => item.id === server.id);
+      if (!registration?.targetId || registration.state === "unavailable" || registration.state === "pending") return;
+      const explicit = this.remoteBinding?.serverId === server.id && this.remoteBinding.targetId === registration.targetId && this.remoteBinding.path === path;
+      if (!explicit && !this.thisPcEntry(this.serverEntries())?.ids.includes(server.id)) return;
+      const key = JSON.stringify([this.identityEpoch, server.id, path]);
+      return { path, key, useRoot: this.remoteRootChoice === key };
     }
     desktopSection(pc, heading) {
       const section = this.el("section", "desktop-directory");
@@ -30810,13 +30881,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         };
         let context, conversation;
         if (server && server.id !== "desktop") {
+          const remote = this.remoteEditorFolder(server);
+          const folder = remote && !remote.useRoot ? remote.path : void 0;
           const result2 = await this.api.request(
             "POST",
             "/api/workbench/servers/" + encodeURIComponent(server.id) + "/conversations",
-            options
+            folder ? { ...options, serverPath: folder, editor: null } : options
           );
           context = result2.project;
           conversation = result2.conversation;
+          const destination = conversation.serverScope ?? context.serverDirectory;
+          if (folder && (destination?.path !== folder || (conversation.serverScope?.serverId ?? context.serverId) !== server.id || destination.machineIdentity !== this.host?.editorMachineIdentity))
+            throw new Error(this.english ? "Working folder not confirmed." : "Cartella di lavoro non confermata.");
         } else {
           if (server?.id === "desktop") {
             const device = this.host?.localDevice, root = this.host?.localServerRoot;

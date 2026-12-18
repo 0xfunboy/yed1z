@@ -1,0 +1,520 @@
+{
+  "scope": "gpu-workspace",
+  "qualifiedAt": "2026-12-18T10:18:49.466Z",
+  "sourceRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
+  "sourceTree": "0cbe2e81a0f318bc741d48b0b80445aaefead992",
+  "sourceTests": {
+    "tests": 2065,
+    "pass": 2065,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "La verifica sul server reale usa una sottocartella temporanea, un file di testo e un JSON pubblico con revisione fissata. Non include lo scaricamento dei pesi del modello.",
+    "I test di trasporto nativo e JSON usano un modello simulato e un runner reale in un ambiente temporaneo. Il test di Remote SSH del client usa un host simulato."
+  ],
+  "runnerVerification": {
+    "verifiedAt": "2026-12-18T10:18:05.822Z",
+    "readWrite": true,
+    "pngFixtureExportVerified": true,
+    "gitBlobHashVerified": true,
+    "downloadBytes": 99146,
+    "sha256": "56d47ad12d6548a8d3d50a79be96451411f18d5b77064de7b8544bb2da22988f",
+    "runnerSha": "1f873b5a3ae6d58ac0c8f3e82707218a4ad2d645ec912f6a9940aa68e41b6306",
+    "journalVerified": true
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1996786,
+  "vsixSha256": "94f13394830b524e56b9d376f2dd44713bd65cef44e4ee300bf8c5e0955b2acd",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
+    "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "real runner negotiates a bounded approval window with compatibility for the old five-minute runner",
+    "a historical timed-out proposal stays distinct from a manual refusal in the same turn",
+    "Remote SSH starts in the verified VS Code folder, preserves explicit roots and changes existing chats only on request",
+    "a similarly named path, another machine or an ambiguous registration cannot set the new chat folder",
+    "SSH negotiates asset export on existing calls, transfers only approved chunks and journals verified paths",
+    "SSH rejects old nodes, untrusted or oversize receipts, protected paths, symlinks, altered bytes and changed destinations",
+    "Remote SSH chat creation and folder changes replace client claims with the current folder proof",
+    "download is limited to enabled servers, operators and writable child workspaces",
+    "direct download validates the approved URL and destination, streams across a signed redirect and seals the receipt",
+    "no contact on denial, path escape, symlink, existing output, origin mismatch or config change",
+    "a failed hash, a redirect outside policy or a changed directory cannot publish partial bytes",
+    "interrupted body resumes only from a validated range of the same version",
+    "remote workspace",
+    "signed-out account, unknown catalogue, revoked access, remote workspace and missing isolation retain catalogue explanations without activation",
+    "native Codex turn relays approvals, captures usage, captures reasoning and observes quota",
+    "resume accepts only an attested bundle refresh on the exact same SSH destination",
+    "chat previews only the current message’s image attachments and retains downloads in Web",
+    "chat previews only the current message’s image attachments and retains downloads in VS Code",
+    "preview rejects a mismatched reply and can retry a failed image without losing the download",
+    "project generation places the primary asset once via SSH runner",
+    "cloud chat to desktop requires a real write approval and a second editor attestation",
+    "cloud generation with savePath waits for desktop approval and attestation",
+    "activity summary distinguishes pending approval, rejected arguments and unavailable history",
+    "catalog indicates delegation access only on demand and approval includes complete payload",
+    "direct terminal commands run the exact configured recipe through approval and the selected model sees the receipt",
+    "restart marks work interrupted, expires approvals and never replays a side effect",
+    "a background approval persists across restart and applies the exact requested write once",
+    "steering a parked mission invalidates its old approval and verifies the revised output",
+    "project execution context HTTP is metadata only for an unreachable SSH target and excludes runner and controller recipes",
+    "an operator uses the linked editor project over HTTP with a private runner key and a fresh write approval",
+    "HTTP editor chat attests every connected turn and shares the action registry, approval and workspace lease",
+    "a chat-only model writes through the coordinator without switching models and honors approvals",
+    "a reviewer reading the implementation records its tool result and a separate approval in the dossier",
+    "software delivery cannot succeed on a coder promise, reviewer approval and old passing tests",
+    "source download is bound to the verified run and the originating request even after changing model",
+    "SSH diagnostics accept only a configured SSH target and a trusted operator",
+    "manual chat write after the old SSH deadline is approved",
+    "manual chat write after the old SSH deadline is denied",
+    "manual chat write after the old SSH deadline is expired",
+    "a direct chat verifies directory, write, read, patch and command through manual approvals",
+    "revoking an operator while a chat write awaits approval prevents the effect",
+    "queued native commands keep their own automatic grant and editing a request restores manual approval",
+    "command permissions alone never skip manual editor approval",
+    "a denied proposed command performs no write and grants never substitute for explicit approval",
+    "sandbox lookup failure is a preflight observation, without approval, terminal or side effects",
+    "cwd replacement or revocation during approval prevents process dispatch",
+    "editor jobs expose filename search and use the exact approval digest for sandbox commands",
+    "SSH negotiated process execution keeps a durable once-only receipt and the real cwd",
+    "editor native command never dispatches when a new poll loses the shell during approval",
+    "PC guard rejects destructive shell requests before approval and permits ordinary local commands",
+    "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+    "native executable lookup before approval never invents an execution receipt",
+    "native approval denial, missing operation, changed destination and revocation perform no writes",
+    "Linux coordinator canonicalizes only Windows editor selectors before approval and receipt identity",
+    "SSH transport negotiates and executes terminal inspection in the node workspace",
+    "a compiled bundle changed before release or during approval cannot be published",
+    "legacy status-only deployment and source-only approval fail before publication",
+    "a quarantine appearing during approval is checked again before the write",
+    "directory creation requires the workspace write approval and records the actual directory",
+    "concurrent edit during approval and hardlinks are rejected",
+    "SSH is strict noninteractive, fixed runner argv is shell-quoted and bad aliases rejected",
+    "lost SSH runner result marks mutating operations uncertain instead of retryable failure",
+    "protocol 2 transports a verified binary delivery larger than the default SSH frame",
+    "SSH filename and text searches stay scoped to the requested directory or file and recheck authorization",
+    "SSH rechecks writable authority after approval before releasing a remote write",
+    "deployment has fresh verification, a concrete approval and observed HTTP health",
+    "failed release verification prevents deployment and approval",
+    "one-shot node runner uses node-owned target config and correlated write approval",
+    "refuses symlinks and never replaces an asset or manifest created during approval",
+    "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+    "editor refuses stale approvals when the destination or guard policy changes",
+    "manual chat executes a structured read with the bound path and byte hash, without approval",
+    "completion repair accepts a real native proposal and waits for approval",
+    "completion repair accepts a real JSON bridge proposal and waits for approval",
+    "a new user request after a denied turn can repair its missing proposal and obtain a fresh approval",
+    "one invalid call rejects the complete batch before the valid first write can request approval",
+    "independent output paths reflect both decisions, second approval=false",
+    "independent output paths reflect both decisions, second approval=true",
+    "configured JSON proposals preserve exact whitespace, CRLF and Unicode through JSON, approval and disk",
+    "configured JSON proposals preserve exact whitespace, CRLF and Unicode through SSE, approval and disk",
+    "workspace claims survive denied interface enumeration; uncertain SSH aliases require explicit physical identity",
+    "a command entered in chat uses the chat approval setting without starting a mission",
+    "SSH host observation binds the configured node and policy, checks read grants twice and verifies receipts",
+    "SSH attestation delivers private prerequisite hints only for the matching target, policy and machine",
+    "SSH runner reports missing Docker as a bounded observation and rechecks authorization",
+    "SSH server chat omits unavailable Docker and keeps authorized alternatives via native tools",
+    "SSH server chat omits unavailable Docker and keeps authorized alternatives via JSON",
+    "a remote peer cannot weaken the approval requirement or report success without a decision",
+    "changing node policy during approval never launches a process",
+    "HTTP admin chat service_restart with manual approval",
+    "operator configuration binds a managed policy to a durable SSH target and rejects unknown fields",
+    "the per-turn host inventory filters only authorized tools and never publishes untrusted SSH data",
+    "a mismatched mesh keeps the download available and retries only on request",
+    "fixed Antigravity account can be a read worker on SSH without expanding a same-model pool",
+    "codex: team role configuration uses isolated mission grant for SSH rather than native filesystem access",
+    "antigravity: team role configuration uses isolated mission grant for SSH rather than native filesystem access",
+    "claude-cli: team role configuration uses isolated mission grant for SSH rather than native filesystem access",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "jobs are attached once to their own turn, PNG preview and downloads use the manifest, switching chats removes the choice",
+    "16k HTTP mission bounds review repair (approve) without repeating six worker tools or approvals",
+    "16k HTTP mission bounds review repair (reject) without repeating six worker tools or approvals",
+    "16k HTTP mission bounds review repair (conflict) without repeating six worker tools or approvals",
+    "native execution rechecks authority after an operator approval and before accepting a run grant",
+    "linked desktop chat preserves the selected mode and authenticated session with manual default approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with manual default approvals: Crea il file approved.txt con il contenuto concordato.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Crea il file approved.txt con il contenuto concordato.",
+    "opening a server project from desktop VS Code asks for its verified folder",
+    "a source withdrawal while write approval is pending cannot authorize the stale edit",
+    "remote paths are scoped by configured physical machine, including differently named SSH targets",
+    "a Remote SSH window on the coordinator groups its accessible local registration before the first chat",
+    "Remote SSH grouping requires a trusted matching workspace host and retains read-only grants",
+    "old SSH runners reject Git and explorer before transmitting the operation or credential",
+    "nonblocking notes remain explicit observations without changing approval",
+    "contradictory approval is preserved by shape decoding and rejected at decision admission",
+    "SSH download proposal honors chat refusal before network access via native tools",
+    "SSH download proposal honors chat refusal before network access via JSON proposals",
+    "SSH checks coalesce per target, require a telemetry response, and expose bounded diagnostics",
+    "structured edits preserve bytes outside their original spans and recheck file identity at approval",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through native tools",
+    "Windows editor and Linux local model keep Studio file approvals and follow-up through JSON proposals",
+    "SSH runner isolates writers, integrates the candidate and provides symbol analysis",
+    "revoking the isolated mission grant during approval prevents a previously proposed write",
+    "reviewer zero-read rejection triggers bounded coverage retry once and accepts receipt-backed approval or verified rejection",
+    "contradictory positive review with blocking issues triggers single format retry without coercing approval",
+    "chat file links open authorized server snapshots or a verified Remote SSH editor without sending contents back",
+    "new workspace uses the current host and only a verified Remote SSH binding",
+    "SSH import reads only the chosen config and rejects private keys before returning to the webview",
+    "native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles",
+    "Web keeps SSH execution location and workspace configuration available without Git sync",
+    "VS Code keeps SSH execution location and workspace configuration available without Git sync",
+    "VS Code editor machine and folder remain distinct from the selected project SSH execution context",
+    "Web identity change to an empty project list clears the previous SSH location",
+    "VS Code identity change to an empty project list clears the previous SSH location",
+    "automatic approval stays with one chat and a pending decision remains actionable",
+    "ordinary typing keeps the composer mounted and updates command approvals immediately",
+    "thread footer delivers files across turns and model changes, preserves duplicate paths, and downloads the displayed revision",
+    "SSH provisioning discovers Node in a non-interactive home and runs the actual probe only once",
+    "verified SSH refresh preserves existing chats and revokes drifted server policy before reinstallation",
+    "SSH import is metadata only, preserves first-match rules and never executes Include or ProxyCommand",
+    "SSH chat links distinguish a missing path from denied access, unsupported previews and transport failures",
+    "pending SSH alias provisioning shows identity, root and journal before explicit installation",
+    "Add server shows coordinator SSH ports, skips registered aliases and imports only the selection",
+    "SSH aliases needing coordinator review remain selectable as pending metadata without executing SSH",
+    "the SSH settings registry stays open through refresh without adding a sidebar activity",
+    "Connect opens the exact SSH server through the coordinator and previews its authorized files",
+    "SSH project keeps workspace management available without local Git sync and shows execution context",
+    "SSH receipt is dated and configured verification recipes are not reported as passed"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-18T10:18:21.153Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "5ff59c779b6216e202fb0308544f3e4fed5479b49d621c9e47b7a51f1fa5273c",
+      "style.css": "c8b5120db70a3b6e4fef153c2e42e43c38392f0efe974894ca4bcbd177d9a974",
+      "index.html": "9cafa67c3307a794e45ad0ec3c83602360548786c36b15d7819899a0b49134ec"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "94f13394830b524e56b9d376f2dd44713bd65cef44e4ee300bf8c5e0955b2acd",
+    "artifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
