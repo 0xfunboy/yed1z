@@ -8,13 +8,15 @@ Dopo la prima installazione di questo VSIX, il comando **YED1Z: Cerca e installa
 
 Il candidato `9ccca6d62263` dai sorgenti `fa2814e36ac3` ha superato 2129 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-parallel-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `9ccca6d62263` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha gestito due scritture su file distinti con approvazioni simultanee. Entrambe le ricevute e i contenuti sono stati verificati. Per le finestre già aperte basta **Developer: Reload Window**.
+
 **18 dicembre 2026 · Continuità della chat e dei download**
 
 Dopo un’operazione dall’esito incerto puoi inviare una nuova richiesta o scegliere **Chiudi turno**. La ricevuta resta nella conversazione e **Verifica esito** permette di completare il controllo in seguito. Le scritture incompatibili restano protette. I download mostrano l’avanzamento nel dettaglio dell’azione. Gli operatori possono configurare una cartella per i modelli su ciascuna macchina. La chat può consultare assistenti autorizzati per attività indipendenti e leggere estratti mirati da sorgenti di grandi dimensioni.
 
 Il candidato `a9653d801079` dai sorgenti `44b15ee38cb6` ha superato 2097 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-continuity-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `a9653d801079` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha confermato che il download interrotto non aveva pubblicato il file. La chat è di nuovo disponibile. Due download di prova simultanei hanno superato la verifica SHA-256. Per le finestre già aperte basta **Developer: Reload Window**.
+Il runtime `a9653d801079` era attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha confermato che il download interrotto non aveva pubblicato il file. La chat è di nuovo disponibile. Due download di prova simultanei hanno superato la verifica SHA-256. Per le finestre già aperte basta **Developer: Reload Window**.
 
 **18 dicembre 2026 · Accesso a YED1Z in VS Code**
 

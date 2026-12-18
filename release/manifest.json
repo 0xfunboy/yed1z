@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T17:31:34.416Z",
+  "generatedAt": "2026-12-18T18:07:57+00:00",
   "revision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
   "qualificationRevision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
   "sourceRevision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-parallel-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,10 +123,14 @@
   "artifactPublication": {
     "sourceCommit": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
     "status": "qualified",
-    "runtimeArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9"
+    "runtimeArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+    "commit": "d04d9ee1ff690f7804e1a1ce70d1684fc76d8a33"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "d04d9ee1ff690f7804e1a1ce70d1684fc76d8a33",
+    "observedAt": "2026-12-18T18:07:57+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50356090688"
   },
   "qualificationScope": "parallel-tools-and-extension-updates",
   "historicalOperationalConfiguration": {
