@@ -286,6 +286,7 @@
     export_asset: ["jobId", "outputIndex", "path"],
     ask_model: ["modelId", "source", "reasoning", "responseFormat"],
     ask_models: ["responseFormat"],
+    consult_agents: [],
     embed: ["modelId", "source"],
     get_task: ["taskId", "waitMs"],
     open_web_source: ["source", "url", "query", "startLine", "render"],
@@ -368,7 +369,7 @@
     const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
     const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
     const command = action.terminal || action.proposedCommand || action.kind === "command";
-    const tool = listing ? "list_files" : command ? "run_command" : name === "Ricevuta" || name === "Indice ricevute della revisione" ? "read_turn_evidence" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const tool = listing ? "list_files" : command ? "run_command" : name === "Consultazione parallela" ? "consult_agents" : name === "Ricevuta" || name === "Indice ricevute della revisione" ? "read_turn_evidence" : name === "search_web" || name === "webSearch" ? "web_search" : name;
     const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
     const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
     const waiting = active && live;
@@ -455,6 +456,8 @@
       if (args.get("inspection") === "directory") return ["Verifico la cartella di lavoro del terminale", "verificare la cartella di lavoro del terminale", "check the terminal\u2019s working directory"];
     }
     switch (tool) {
+      case "consult_agents":
+        return ["Affido le attivit\xE0 indipendenti agli agenti", "affidare le attivit\xE0 indipendenti agli agenti", "assign independent tasks to agents"];
       case "ask_model":
         return ["Chiedo un parere al modello indicato", "chiedere un parere al modello indicato", "consult the requested model"];
       case "ask_models":
@@ -642,6 +645,7 @@
     ["reconciled", ["Verificato", "Reconciled"]]
   ]);
   var toolNames = /* @__PURE__ */ new Map([
+    ["consult_agents", ["Consultazione parallela", "Parallel consultation"]],
     ["ask_model", ["Consultazione modello", "Model consultation"]],
     ["ask_models", ["Confronto tra modelli", "Model comparison"]],
     ["get_task", ["Stato della delega", "Delegation status"]],
@@ -17694,6 +17698,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     generate_asset: ["Genera un\u2019anteprima di un bosco al tramonto per il mio gioco.", "Generate a preview of a forest at sunset for my game."],
     export_asset: ["Salva l\u2019immagine appena generata in assets/bosco.png.", "Save the image you just generated to assets/forest.png."],
     list_models: ["Quali modelli, generatori e strumenti puoi usare in questa chat?", "Which models, generators and tools can you use in this chat?"],
+    consult_agents: ["Usa pi\xF9 agenti per proporre in parallelo il codice e i test del sistema di salvataggio.", "Use multiple agents to propose implementation code and tests for the save system in parallel."],
     ask_model: ["Chiedi a un altro modello locale un secondo parere sulla soluzione.", "Ask another local model for a second opinion on the solution."],
     ask_models: ["Confronta le proposte di due modelli locali per il sistema di salvataggio.", "Compare two local models\u2019 proposals for a save system."],
     embed: ["Calcola gli embedding di \xABmare\xBB e \xABoceano\xBB con un modello locale.", "Calculate embeddings for \u201Csea\u201D and \u201Cocean\u201D using a local model."],

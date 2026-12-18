@@ -13,6 +13,13 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
+var __commonJS = (cb, mod) => function __require() {
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
+};
 var __export = (target2, all) => {
   for (var name in all)
     __defProp(target2, name, { get: all[name], enumerable: true });
@@ -246,6 +253,1349 @@ var init_local_telemetry = __esm({
   }
 });
 
+// node_modules/pend/index.js
+var require_pend = __commonJS({
+  "node_modules/pend/index.js"(exports2, module2) {
+    module2.exports = Pend;
+    function Pend() {
+      this.pending = 0;
+      this.max = Infinity;
+      this.listeners = [];
+      this.waiting = [];
+      this.error = null;
+    }
+    Pend.prototype.go = function(fn) {
+      if (this.pending < this.max) {
+        pendGo(this, fn);
+      } else {
+        this.waiting.push(fn);
+      }
+    };
+    Pend.prototype.wait = function(cb) {
+      if (this.pending === 0) {
+        cb(this.error);
+      } else {
+        this.listeners.push(cb);
+      }
+    };
+    Pend.prototype.hold = function() {
+      return pendHold(this);
+    };
+    function pendHold(self) {
+      self.pending += 1;
+      var called = false;
+      return onCb;
+      function onCb(err) {
+        if (called) throw new Error("callback called twice");
+        called = true;
+        self.error = self.error || err;
+        self.pending -= 1;
+        if (self.waiting.length > 0 && self.pending < self.max) {
+          pendGo(self, self.waiting.shift());
+        } else if (self.pending === 0) {
+          var listeners = self.listeners;
+          self.listeners = [];
+          listeners.forEach(cbListener);
+        }
+      }
+      function cbListener(listener) {
+        listener(self.error);
+      }
+    }
+    function pendGo(self, fn) {
+      fn(pendHold(self));
+    }
+  }
+});
+
+// node_modules/yauzl/fd-slicer.js
+var require_fd_slicer = __commonJS({
+  "node_modules/yauzl/fd-slicer.js"(exports2) {
+    var fs2 = require("fs");
+    var util = require("util");
+    var stream = require("stream");
+    var Readable2 = stream.Readable;
+    var PassThrough = stream.PassThrough;
+    var Pend = require_pend();
+    var EventEmitter = require("events").EventEmitter;
+    exports2.BufferSlicer = BufferSlicer;
+    exports2.FdSlicer = FdSlicer;
+    util.inherits(FdSlicer, EventEmitter);
+    function FdSlicer(fd) {
+      EventEmitter.call(this);
+      this.fd = fd;
+      this.pend = new Pend();
+      this.pend.max = 1;
+      this.refCount = 0;
+    }
+    FdSlicer.prototype.read = function(buffer2, offset, length, position2, callback) {
+      var self = this;
+      self.pend.go(function(cb) {
+        fs2.read(self.fd, buffer2, offset, length, position2, function(err, bytesRead, buffer3) {
+          cb();
+          callback(err, bytesRead, buffer3);
+        });
+      });
+    };
+    FdSlicer.prototype.createReadStream = function(options2) {
+      return new ReadStream(this, options2);
+    };
+    FdSlicer.prototype.ref = function() {
+      this.refCount += 1;
+    };
+    FdSlicer.prototype.unref = function() {
+      var self = this;
+      self.refCount -= 1;
+      if (self.refCount < 0) throw new Error("invalid unref");
+      if (self.refCount > 0) return;
+      fs2.close(self.fd, onCloseDone);
+      function onCloseDone(err) {
+        if (err) {
+          self.emit("error", err);
+        } else {
+          self.emit("close");
+        }
+      }
+    };
+    util.inherits(ReadStream, Readable2);
+    function ReadStream(context, options2) {
+      options2 = options2 || {};
+      Readable2.call(this, options2);
+      this.context = context;
+      this.context.ref();
+      this.start = options2.start || 0;
+      this.endOffset = options2.end;
+      this.pos = this.start;
+    }
+    ReadStream.prototype._read = function(n) {
+      var self = this;
+      var toRead = Math.min(self._readableState.highWaterMark, n);
+      if (self.endOffset != null) {
+        toRead = Math.min(toRead, self.endOffset - self.pos);
+      }
+      if (toRead <= 0) {
+        self.push(null);
+        this._cleanup();
+        return;
+      }
+      self.context.pend.go(function(cb) {
+        var buffer2 = Buffer.allocUnsafe(toRead);
+        fs2.read(self.context.fd, buffer2, 0, toRead, self.pos, function(err, bytesRead) {
+          if (err) {
+            self.destroy(err);
+          } else if (bytesRead === 0) {
+            self.push(null);
+            self._cleanup();
+          } else {
+            self.pos += bytesRead;
+            self.push(buffer2.slice(0, bytesRead));
+          }
+          cb();
+        });
+      });
+    };
+    ReadStream.prototype._destroy = function(err, cb) {
+      this._cleanup();
+      cb(err);
+    };
+    ReadStream.prototype._cleanup = function() {
+      if (this.context != null) {
+        this.context.unref();
+        this.context = null;
+      }
+    };
+    util.inherits(BufferSlicer, EventEmitter);
+    function BufferSlicer(buffer2) {
+      EventEmitter.call(this);
+      this.refCount = 0;
+      this.buffer = buffer2;
+    }
+    BufferSlicer.prototype.read = function(buffer2, offset, length, position2, callback) {
+      if (!(0 <= offset && offset <= buffer2.length)) throw new RangeError("offset outside buffer: 0 <= " + offset + " <= " + buffer2.length);
+      if (position2 < 0) throw new RangeError("position is negative: " + position2);
+      if (offset + length > buffer2.length) {
+        length = buffer2.length - offset;
+      }
+      if (position2 + length > this.buffer.length) {
+        length = this.buffer.length - position2;
+      }
+      if (length <= 0) {
+        setImmediate(function() {
+          callback(null, 0);
+        });
+        return;
+      }
+      this.buffer.copy(buffer2, offset, position2, position2 + length);
+      setImmediate(function() {
+        callback(null, length);
+      });
+    };
+    BufferSlicer.prototype.createReadStream = function(options2) {
+      options2 = options2 || {};
+      var readStream = new PassThrough(options2);
+      readStream.start = options2.start || 0;
+      readStream.endOffset = options2.end;
+      readStream.pos = readStream.endOffset || this.buffer.length;
+      var entireSlice = this.buffer.slice(readStream.start, readStream.pos);
+      var maxChunkSize = 65536;
+      var offset = 0;
+      while (true) {
+        var nextOffset = offset + maxChunkSize;
+        if (nextOffset >= entireSlice.length) {
+          if (offset < entireSlice.length) {
+            readStream.write(entireSlice.slice(offset, entireSlice.length));
+          }
+          break;
+        }
+        readStream.write(entireSlice.slice(offset, nextOffset));
+        offset = nextOffset;
+      }
+      readStream.end();
+      return readStream;
+    };
+    BufferSlicer.prototype.ref = function() {
+      this.refCount += 1;
+    };
+    BufferSlicer.prototype.unref = function() {
+      this.refCount -= 1;
+      if (this.refCount < 0) {
+        throw new Error("invalid unref");
+      }
+    };
+  }
+});
+
+// node_modules/yauzl/crc32.js
+var require_crc32 = __commonJS({
+  "node_modules/yauzl/crc32.js"(exports2, module2) {
+    var CRC_TABLE = new Int32Array([
+      0,
+      1996959894,
+      3993919788,
+      2567524794,
+      124634137,
+      1886057615,
+      3915621685,
+      2657392035,
+      249268274,
+      2044508324,
+      3772115230,
+      2547177864,
+      162941995,
+      2125561021,
+      3887607047,
+      2428444049,
+      498536548,
+      1789927666,
+      4089016648,
+      2227061214,
+      450548861,
+      1843258603,
+      4107580753,
+      2211677639,
+      325883990,
+      1684777152,
+      4251122042,
+      2321926636,
+      335633487,
+      1661365465,
+      4195302755,
+      2366115317,
+      997073096,
+      1281953886,
+      3579855332,
+      2724688242,
+      1006888145,
+      1258607687,
+      3524101629,
+      2768942443,
+      901097722,
+      1119000684,
+      3686517206,
+      2898065728,
+      853044451,
+      1172266101,
+      3705015759,
+      2882616665,
+      651767980,
+      1373503546,
+      3369554304,
+      3218104598,
+      565507253,
+      1454621731,
+      3485111705,
+      3099436303,
+      671266974,
+      1594198024,
+      3322730930,
+      2970347812,
+      795835527,
+      1483230225,
+      3244367275,
+      3060149565,
+      1994146192,
+      31158534,
+      2563907772,
+      4023717930,
+      1907459465,
+      112637215,
+      2680153253,
+      3904427059,
+      2013776290,
+      251722036,
+      2517215374,
+      3775830040,
+      2137656763,
+      141376813,
+      2439277719,
+      3865271297,
+      1802195444,
+      476864866,
+      2238001368,
+      4066508878,
+      1812370925,
+      453092731,
+      2181625025,
+      4111451223,
+      1706088902,
+      314042704,
+      2344532202,
+      4240017532,
+      1658658271,
+      366619977,
+      2362670323,
+      4224994405,
+      1303535960,
+      984961486,
+      2747007092,
+      3569037538,
+      1256170817,
+      1037604311,
+      2765210733,
+      3554079995,
+      1131014506,
+      879679996,
+      2909243462,
+      3663771856,
+      1141124467,
+      855842277,
+      2852801631,
+      3708648649,
+      1342533948,
+      654459306,
+      3188396048,
+      3373015174,
+      1466479909,
+      544179635,
+      3110523913,
+      3462522015,
+      1591671054,
+      702138776,
+      2966460450,
+      3352799412,
+      1504918807,
+      783551873,
+      3082640443,
+      3233442989,
+      3988292384,
+      2596254646,
+      62317068,
+      1957810842,
+      3939845945,
+      2647816111,
+      81470997,
+      1943803523,
+      3814918930,
+      2489596804,
+      225274430,
+      2053790376,
+      3826175755,
+      2466906013,
+      167816743,
+      2097651377,
+      4027552580,
+      2265490386,
+      503444072,
+      1762050814,
+      4150417245,
+      2154129355,
+      426522225,
+      1852507879,
+      4275313526,
+      2312317920,
+      282753626,
+      1742555852,
+      4189708143,
+      2394877945,
+      397917763,
+      1622183637,
+      3604390888,
+      2714866558,
+      953729732,
+      1340076626,
+      3518719985,
+      2797360999,
+      1068828381,
+      1219638859,
+      3624741850,
+      2936675148,
+      906185462,
+      1090812512,
+      3747672003,
+      2825379669,
+      829329135,
+      1181335161,
+      3412177804,
+      3160834842,
+      628085408,
+      1382605366,
+      3423369109,
+      3138078467,
+      570562233,
+      1426400815,
+      3317316542,
+      2998733608,
+      733239954,
+      1555261956,
+      3268935591,
+      3050360625,
+      752459403,
+      1541320221,
+      2607071920,
+      3965973030,
+      1969922972,
+      40735498,
+      2617837225,
+      3943577151,
+      1913087877,
+      83908371,
+      2512341634,
+      3803740692,
+      2075208622,
+      213261112,
+      2463272603,
+      3855990285,
+      2094854071,
+      198958881,
+      2262029012,
+      4057260610,
+      1759359992,
+      534414190,
+      2176718541,
+      4139329115,
+      1873836001,
+      414664567,
+      2282248934,
+      4279200368,
+      1711684554,
+      285281116,
+      2405801727,
+      4167216745,
+      1634467795,
+      376229701,
+      2685067896,
+      3608007406,
+      1308918612,
+      956543938,
+      2808555105,
+      3495958263,
+      1231636301,
+      1047427035,
+      2932959818,
+      3654703836,
+      1088359270,
+      936918e3,
+      2847714899,
+      3736837829,
+      1202900863,
+      817233897,
+      3183342108,
+      3401237130,
+      1404277552,
+      615818150,
+      3134207493,
+      3453421203,
+      1423857449,
+      601450431,
+      3009837614,
+      3294710456,
+      1567103746,
+      711928724,
+      3020668471,
+      3272380065,
+      1510334235,
+      755167117
+    ]);
+    function crc32(buf) {
+      let crc = -1;
+      for (let x of buf) {
+        crc = CRC_TABLE[(crc ^ x) & 255] ^ crc >>> 8;
+      }
+      return (crc ^ -1) >>> 0;
+    }
+    module2.exports = crc32;
+  }
+});
+
+// node_modules/yauzl/index.js
+var require_yauzl = __commonJS({
+  "node_modules/yauzl/index.js"(exports2) {
+    var fs2 = require("fs");
+    var zlib = require("zlib");
+    var fd_slicer = require_fd_slicer();
+    var util = require("util");
+    var EventEmitter = require("events").EventEmitter;
+    var Transform = require("stream").Transform;
+    var PassThrough = require("stream").PassThrough;
+    var Writable = require("stream").Writable;
+    var crc32 = typeof zlib.crc32 === "function" ? zlib.crc32 : require_crc32();
+    exports2.open = open9;
+    exports2.fromFd = fromFd;
+    exports2.fromBuffer = fromBuffer;
+    exports2.fromRandomAccessReader = fromRandomAccessReader;
+    exports2.openPromise = openPromise;
+    exports2.fromFdPromise = fromFdPromise;
+    exports2.fromBufferPromise = fromBufferPromise2;
+    exports2.fromRandomAccessReaderPromise = fromRandomAccessReaderPromise;
+    exports2.dosDateTimeToDate = dosDateTimeToDate;
+    exports2.getFileNameLowLevel = getFileNameLowLevel;
+    exports2.validateFileName = validateFileName;
+    exports2.parseExtraFields = parseExtraFields;
+    exports2.ZipFile = ZipFile;
+    exports2.Entry = Entry;
+    exports2.LocalFileHeader = LocalFileHeader;
+    exports2.RandomAccessReader = RandomAccessReader;
+    function openPromise(path28, options2) {
+      return new Promise((resolve, reject) => {
+        open9(path28, { ...options2, lazyEntries: true }, function(err, zipfile) {
+          if (err) return reject(err);
+          resolve(zipfile);
+        });
+      });
+    }
+    function fromFdPromise(fd, options2) {
+      return new Promise((resolve, reject) => {
+        fromFd(fd, { ...options2, lazyEntries: true }, function(err, zipfile) {
+          if (err) return reject(err);
+          resolve(zipfile);
+        });
+      });
+    }
+    function fromBufferPromise2(buffer2, options2) {
+      return new Promise((resolve, reject) => {
+        fromBuffer(buffer2, { ...options2, lazyEntries: true }, function(err, zipfile) {
+          if (err) return reject(err);
+          resolve(zipfile);
+        });
+      });
+    }
+    function fromRandomAccessReaderPromise(reader, totalSize, options2) {
+      return new Promise((resolve, reject) => {
+        fromRandomAccessReader(reader, totalSize, { ...options2, lazyEntries: true }, function(err, zipfile) {
+          if (err) return reject(err);
+          resolve(zipfile);
+        });
+      });
+    }
+    function open9(path28, options2, callback) {
+      if (typeof options2 === "function") {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) options2 = {};
+      if (options2.autoClose == null) options2.autoClose = true;
+      if (options2.lazyEntries == null) options2.lazyEntries = false;
+      if (options2.decodeStrings == null) options2.decodeStrings = true;
+      if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
+      if (options2.strictFileNames == null) options2.strictFileNames = false;
+      if (callback == null) callback = defaultCallback;
+      fs2.open(path28, "r", function(err, fd) {
+        if (err) return callback(err);
+        fromFd(fd, options2, function(err2, zipfile) {
+          if (err2) fs2.close(fd, defaultCallback);
+          callback(err2, zipfile);
+        });
+      });
+    }
+    function fromFd(fd, options2, callback) {
+      if (typeof options2 === "function") {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) options2 = {};
+      if (options2.autoClose == null) options2.autoClose = false;
+      if (options2.lazyEntries == null) options2.lazyEntries = false;
+      if (options2.decodeStrings == null) options2.decodeStrings = true;
+      if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
+      if (options2.strictFileNames == null) options2.strictFileNames = false;
+      if (callback == null) callback = defaultCallback;
+      fs2.fstat(fd, function(err, stats) {
+        if (err) return callback(err);
+        var reader = new fd_slicer.FdSlicer(fd);
+        fromRandomAccessReader(reader, stats.size, options2, callback);
+      });
+    }
+    function fromBuffer(buffer2, options2, callback) {
+      if (typeof options2 === "function") {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) options2 = {};
+      options2.autoClose = false;
+      if (options2.lazyEntries == null) options2.lazyEntries = false;
+      if (options2.decodeStrings == null) options2.decodeStrings = true;
+      if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
+      if (options2.strictFileNames == null) options2.strictFileNames = false;
+      var reader = new fd_slicer.BufferSlicer(buffer2);
+      fromRandomAccessReader(reader, buffer2.length, options2, callback);
+    }
+    function fromRandomAccessReader(reader, totalSize, options2, callback) {
+      if (typeof options2 === "function") {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) options2 = {};
+      if (options2.autoClose == null) options2.autoClose = true;
+      if (options2.lazyEntries == null) options2.lazyEntries = false;
+      if (options2.decodeStrings == null) options2.decodeStrings = true;
+      var decodeStrings = !!options2.decodeStrings;
+      if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
+      if (options2.strictFileNames == null) options2.strictFileNames = false;
+      if (callback == null) callback = defaultCallback;
+      if (typeof totalSize !== "number") throw new Error("expected totalSize parameter to be a number");
+      if (totalSize > Number.MAX_SAFE_INTEGER) {
+        throw new Error("zip file too large. only file sizes up to 2^52 are supported due to JavaScript's Number type being an IEEE 754 double.");
+      }
+      reader.ref();
+      var eocdrWithoutCommentSize = 22;
+      var zip64EocdlSize = 20;
+      var maxCommentSize = 65535;
+      var bufferSize = Math.min(zip64EocdlSize + eocdrWithoutCommentSize + maxCommentSize, totalSize);
+      var buffer2 = newBuffer(bufferSize);
+      var bufferReadStart = totalSize - buffer2.length;
+      readAndAssertNoEof(reader, buffer2, 0, bufferSize, bufferReadStart, function(err) {
+        if (err) return callback(err);
+        for (var i = bufferSize - eocdrWithoutCommentSize; i >= 0; i -= 1) {
+          if (buffer2.readUInt32LE(i) !== 101010256) continue;
+          var eocdrBuffer = buffer2.subarray(i);
+          var diskNumber = eocdrBuffer.readUInt16LE(4);
+          var entryCount = eocdrBuffer.readUInt16LE(10);
+          var centralDirectoryOffset = eocdrBuffer.readUInt32LE(16);
+          var commentLength = eocdrBuffer.readUInt16LE(20);
+          var expectedCommentLength = eocdrBuffer.length - eocdrWithoutCommentSize;
+          if (commentLength !== expectedCommentLength) {
+            return callback(new Error("Invalid comment length. Expected: " + expectedCommentLength + ". Found: " + commentLength + ". Are there extra bytes at the end of the file? Or is the end of central dir signature `PK\u263A\u263B` in the comment?"));
+          }
+          var comment = decodeStrings ? decodeBuffer(eocdrBuffer.subarray(22), false) : eocdrBuffer.subarray(22);
+          if (i - zip64EocdlSize >= 0 && buffer2.readUInt32LE(i - zip64EocdlSize) === 117853008) {
+            var zip64EocdlBuffer = buffer2.subarray(i - zip64EocdlSize, i - zip64EocdlSize + zip64EocdlSize);
+            var zip64EocdrOffset = readUInt64LE(zip64EocdlBuffer, 8);
+            var zip64EocdrBuffer = newBuffer(56);
+            return readAndAssertNoEof(reader, zip64EocdrBuffer, 0, zip64EocdrBuffer.length, zip64EocdrOffset, function(err2) {
+              if (err2) return callback(err2);
+              if (zip64EocdrBuffer.readUInt32LE(0) !== 101075792) {
+                return callback(new Error("invalid zip64 end of central directory record signature"));
+              }
+              diskNumber = zip64EocdrBuffer.readUInt32LE(16);
+              if (diskNumber !== 0) {
+                return callback(new Error("multi-disk zip files are not supported: found disk number: " + diskNumber));
+              }
+              entryCount = readUInt64LE(zip64EocdrBuffer, 32);
+              centralDirectoryOffset = readUInt64LE(zip64EocdrBuffer, 48);
+              return callback(null, new ZipFile(reader, centralDirectoryOffset, totalSize, entryCount, comment, options2.autoClose, options2.lazyEntries, decodeStrings, options2.validateEntrySizes, options2.strictFileNames));
+            });
+          }
+          if (diskNumber !== 0) {
+            return callback(new Error("multi-disk zip files are not supported: found disk number: " + diskNumber));
+          }
+          return callback(null, new ZipFile(reader, centralDirectoryOffset, totalSize, entryCount, comment, options2.autoClose, options2.lazyEntries, decodeStrings, options2.validateEntrySizes, options2.strictFileNames));
+        }
+        callback(new Error("End of central directory record signature not found. Either not a zip file, or file is truncated."));
+      });
+    }
+    util.inherits(ZipFile, EventEmitter);
+    function ZipFile(reader, centralDirectoryOffset, fileSize, entryCount, comment, autoClose, lazyEntries, decodeStrings, validateEntrySizes, strictFileNames) {
+      var self = this;
+      EventEmitter.call(self);
+      self.reader = reader;
+      self.reader.on("error", function(err) {
+        emitError(self, err);
+      });
+      self.reader.once("close", function() {
+        self.emit("close");
+      });
+      self.readEntryCursor = centralDirectoryOffset;
+      self.fileSize = fileSize;
+      self.entryCount = entryCount;
+      self.comment = comment;
+      self.entriesRead = 0;
+      self.autoClose = !!autoClose;
+      self.lazyEntries = !!lazyEntries;
+      self.decodeStrings = !!decodeStrings;
+      self.validateEntrySizes = !!validateEntrySizes;
+      self.strictFileNames = !!strictFileNames;
+      self.isOpen = true;
+      self.emittedError = false;
+      self.hasEachEntryBeenCalled = false;
+      if (!self.lazyEntries) self._readEntry();
+    }
+    ZipFile.prototype.close = function() {
+      if (!this.isOpen) return;
+      this.isOpen = false;
+      this.reader.unref();
+    };
+    function emitErrorAndAutoClose(self, err) {
+      if (self.autoClose) self.close();
+      emitError(self, err);
+    }
+    function emitError(self, err) {
+      if (self.emittedError) return;
+      self.emittedError = true;
+      self.emit("error", err);
+    }
+    ZipFile.prototype.readEntry = function() {
+      if (!this.lazyEntries) throw new Error("readEntry() called without lazyEntries:true");
+      this._readEntry();
+    };
+    ZipFile.prototype._readEntry = function() {
+      var self = this;
+      if (self.entryCount === self.entriesRead) {
+        setImmediate(function() {
+          if (self.autoClose) self.close();
+          if (self.emittedError) return;
+          self.emit("end");
+        });
+        return;
+      }
+      if (self.emittedError) return;
+      var buffer2 = newBuffer(46);
+      readAndAssertNoEof(self.reader, buffer2, 0, buffer2.length, self.readEntryCursor, function(err) {
+        if (err) return emitErrorAndAutoClose(self, err);
+        if (self.emittedError) return;
+        var entry = new Entry();
+        var signature = buffer2.readUInt32LE(0);
+        if (signature !== 33639248) return emitErrorAndAutoClose(self, new Error("invalid central directory file header signature: 0x" + signature.toString(16)));
+        entry.versionMadeBy = buffer2.readUInt16LE(4);
+        entry.versionNeededToExtract = buffer2.readUInt16LE(6);
+        entry.generalPurposeBitFlag = buffer2.readUInt16LE(8);
+        entry.compressionMethod = buffer2.readUInt16LE(10);
+        entry.lastModFileTime = buffer2.readUInt16LE(12);
+        entry.lastModFileDate = buffer2.readUInt16LE(14);
+        entry.crc32 = buffer2.readUInt32LE(16);
+        entry.compressedSize = buffer2.readUInt32LE(20);
+        entry.uncompressedSize = buffer2.readUInt32LE(24);
+        entry.fileNameLength = buffer2.readUInt16LE(28);
+        entry.extraFieldLength = buffer2.readUInt16LE(30);
+        entry.fileCommentLength = buffer2.readUInt16LE(32);
+        entry.internalFileAttributes = buffer2.readUInt16LE(36);
+        entry.externalFileAttributes = buffer2.readUInt32LE(38);
+        entry.relativeOffsetOfLocalHeader = buffer2.readUInt32LE(42);
+        if (entry.generalPurposeBitFlag & 64) return emitErrorAndAutoClose(self, new Error("strong encryption is not supported"));
+        self.readEntryCursor += 46;
+        buffer2 = newBuffer(entry.fileNameLength + entry.extraFieldLength + entry.fileCommentLength);
+        readAndAssertNoEof(self.reader, buffer2, 0, buffer2.length, self.readEntryCursor, function(err2) {
+          if (err2) return emitErrorAndAutoClose(self, err2);
+          if (self.emittedError) return;
+          entry.fileNameRaw = buffer2.subarray(0, entry.fileNameLength);
+          var fileCommentStart = entry.fileNameLength + entry.extraFieldLength;
+          entry.extraFieldRaw = buffer2.subarray(entry.fileNameLength, fileCommentStart);
+          entry.fileCommentRaw = buffer2.subarray(fileCommentStart, fileCommentStart + entry.fileCommentLength);
+          try {
+            entry.extraFields = parseExtraFields(entry.extraFieldRaw);
+          } catch (err3) {
+            return emitErrorAndAutoClose(self, err3);
+          }
+          if (self.decodeStrings) {
+            var isUtf82 = (entry.generalPurposeBitFlag & 2048) !== 0;
+            entry.fileComment = decodeBuffer(entry.fileCommentRaw, isUtf82);
+            entry.fileName = getFileNameLowLevel(entry.generalPurposeBitFlag, entry.fileNameRaw, entry.extraFields, self.strictFileNames);
+            var errorMessage = validateFileName(entry.fileName);
+            if (errorMessage != null) return emitErrorAndAutoClose(self, new Error(errorMessage));
+          } else {
+            entry.fileComment = entry.fileCommentRaw;
+            entry.fileName = entry.fileNameRaw;
+          }
+          entry.comment = entry.fileComment;
+          self.readEntryCursor += buffer2.length;
+          self.entriesRead += 1;
+          for (var i = 0; i < entry.extraFields.length; i++) {
+            var extraField = entry.extraFields[i];
+            if (extraField.id !== 1) continue;
+            var zip64EiefBuffer = extraField.data;
+            var index = 0;
+            if (entry.uncompressedSize === 4294967295) {
+              if (index + 8 > zip64EiefBuffer.length) {
+                return emitErrorAndAutoClose(self, new Error("zip64 extended information extra field does not include uncompressed size"));
+              }
+              entry.uncompressedSize = readUInt64LE(zip64EiefBuffer, index);
+              index += 8;
+            }
+            if (entry.compressedSize === 4294967295) {
+              if (index + 8 > zip64EiefBuffer.length) {
+                return emitErrorAndAutoClose(self, new Error("zip64 extended information extra field does not include compressed size"));
+              }
+              entry.compressedSize = readUInt64LE(zip64EiefBuffer, index);
+              index += 8;
+            }
+            if (entry.relativeOffsetOfLocalHeader === 4294967295) {
+              if (index + 8 > zip64EiefBuffer.length) {
+                return emitErrorAndAutoClose(self, new Error("zip64 extended information extra field does not include relative header offset"));
+              }
+              entry.relativeOffsetOfLocalHeader = readUInt64LE(zip64EiefBuffer, index);
+              index += 8;
+            }
+            break;
+          }
+          if (self.validateEntrySizes && entry.compressionMethod === 0) {
+            var expectedCompressedSize = entry.uncompressedSize;
+            if (entry.isEncrypted()) {
+              expectedCompressedSize += 12;
+            }
+            if (entry.compressedSize !== expectedCompressedSize) {
+              var msg = "compressed/uncompressed size mismatch for stored file: " + entry.compressedSize + " != " + entry.uncompressedSize;
+              return emitErrorAndAutoClose(self, new Error(msg));
+            }
+          }
+          self.emit("entry", entry);
+          if (!self.lazyEntries) self._readEntry();
+        });
+      });
+    };
+    ZipFile.prototype.eachEntry = function() {
+      const self = this;
+      if (!self.lazyEntries) throw new Error("eachEntry() requires lazyEntries: true");
+      if (self.hasEachEntryBeenCalled) throw new Error("eachEntry() must only be called once per ZipFile");
+      self.hasEachEntryBeenCalled = true;
+      let pendingResolveReject = null;
+      self.on("entry", onEntry);
+      self.on("end", onEnd);
+      self.on("error", onError);
+      function cleanup() {
+        self.removeListener("entry", onEntry);
+        self.removeListener("end", onEnd);
+        self.removeListener("error", onError);
+        if (self.autoClose) self.close();
+      }
+      function onEntry(entry) {
+        let { resolve } = pendingResolveReject;
+        pendingResolveReject = null;
+        resolve({ value: entry });
+      }
+      function onEnd() {
+        let { resolve } = pendingResolveReject;
+        pendingResolveReject = null;
+        cleanup();
+        resolve({ done: true });
+      }
+      function onError(err) {
+        let { reject } = pendingResolveReject;
+        pendingResolveReject = null;
+        cleanup();
+        reject(err);
+      }
+      return {
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        next() {
+          const promise = new Promise((resolve, reject) => {
+            if (pendingResolveReject != null) throw new Error("next() called before previous Promise was resolved.");
+            pendingResolveReject = { resolve, reject };
+          });
+          self.readEntry();
+          return promise;
+        },
+        return(value2) {
+          cleanup();
+          return Promise.resolve({ done: true, value: value2 });
+        },
+        throw(value2) {
+          cleanup();
+          return Promise.reject(value2);
+        }
+      };
+    };
+    ZipFile.prototype.openReadStream = function(entry, options2, callback) {
+      var self = this;
+      var relativeStart = 0;
+      var relativeEnd = entry.compressedSize;
+      if (callback == null) {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) {
+        options2 = {};
+      } else {
+        if (options2.decodeFileData === false) {
+          if (options2.decrypt != null) {
+            throw new Error("cannot use options.decrypt when options.decodeFileData === false");
+          }
+          if (options2.decompress != null) {
+            throw new Error("cannot use options.decompress when options.decodeFileData === false");
+          }
+        } else {
+          if (options2.decrypt != null) {
+            if (!entry.isEncrypted()) {
+              throw new Error("options.decrypt can only be specified for encrypted entries. See also option decodeFileData.");
+            }
+            if (options2.decrypt !== false) throw new Error("invalid options.decrypt value: " + options2.decrypt);
+            if (entry.isCompressed()) {
+              if (options2.decompress !== false) throw new Error("entry is encrypted and compressed, and options.decompress !== false. See also option decodeFileData.");
+            }
+          }
+          if (options2.decompress != null) {
+            if (!entry.isCompressed()) {
+              throw new Error("options.decompress can only be specified for compressed entries. See also option decodeFileData.");
+            }
+            if (!(options2.decompress === false || options2.decompress === true)) {
+              throw new Error("invalid options.decompress value: " + options2.decompress);
+            }
+            decompress = options2.decompress;
+          }
+        }
+        if (options2.start != null) {
+          relativeStart = options2.start;
+          if (relativeStart < 0) throw new Error("options.start < 0");
+          if (relativeStart > entry.compressedSize) throw new Error("options.start > entry.compressedSize");
+        }
+        if (options2.end != null) {
+          relativeEnd = options2.end;
+          if (relativeEnd < 0) throw new Error("options.end < 0");
+          if (relativeEnd > entry.compressedSize) throw new Error("options.end > entry.compressedSize");
+          if (relativeEnd < relativeStart) throw new Error("options.end < options.start");
+        }
+      }
+      var rawMode = options2.decodeFileData === false || // Explicitly requested raw.
+      (entry.compressionMethod === 0 || // Naturally without compression.
+      entry.compressionMethod === 8 && options2.decompress === false) && (!entry.isEncrypted() || // Naturally without encryption.
+      options2.decrypt === false);
+      if (options2.start != null || options2.end != null) {
+        if (!rawMode) throw new Error("start/end range require options.decodeFileData === false for non-trivial encoded entries.");
+      }
+      if (!self.isOpen) return callback(new Error("closed"));
+      if (entry.isEncrypted() && !rawMode) {
+        if (options2.decrypt !== false) return callback(new Error("entry is encrypted, and options.decodeFileData !== false"));
+      }
+      var decompress;
+      if (rawMode) {
+        decompress = false;
+      } else if (entry.compressionMethod === 8) {
+        decompress = options2.decodeFileData !== true;
+      } else {
+        return callback(new Error("unsupported compression method: " + entry.compressionMethod));
+      }
+      self.readLocalFileHeader(entry, { minimal: true }, function(err, localFileHeader) {
+        if (err) return callback(err);
+        self.openReadStreamLowLevel(
+          localFileHeader.fileDataStart,
+          entry.compressedSize,
+          relativeStart,
+          relativeEnd,
+          decompress,
+          entry.uncompressedSize,
+          callback
+        );
+      });
+    };
+    ZipFile.prototype.openReadStreamLowLevel = function(fileDataStart, compressedSize, relativeStart, relativeEnd, decompress, uncompressedSize, callback) {
+      var self = this;
+      var fileDataEnd = fileDataStart + compressedSize;
+      var readStream = self.reader.createReadStream({
+        start: fileDataStart + relativeStart,
+        end: fileDataStart + relativeEnd
+      });
+      var endpointStream = readStream;
+      if (decompress) {
+        var destroyed = false;
+        var inflateFilter = zlib.createInflateRaw();
+        readStream.on("error", function(err) {
+          setImmediate(function() {
+            if (!destroyed) inflateFilter.emit("error", err);
+          });
+        });
+        readStream.pipe(inflateFilter);
+        if (self.validateEntrySizes) {
+          endpointStream = new AssertByteCountStream(uncompressedSize);
+          inflateFilter.on("error", function(err) {
+            setImmediate(function() {
+              if (!destroyed) endpointStream.emit("error", err);
+            });
+          });
+          inflateFilter.pipe(endpointStream);
+        } else {
+          endpointStream = inflateFilter;
+        }
+        installDestroyFn(endpointStream, function() {
+          destroyed = true;
+          if (inflateFilter !== endpointStream) inflateFilter.unpipe(endpointStream);
+          readStream.unpipe(inflateFilter);
+          readStream.destroy();
+        });
+      }
+      callback(null, endpointStream);
+    };
+    ZipFile.prototype.readLocalFileHeader = function(entry, options2, callback) {
+      var self = this;
+      if (callback == null) {
+        callback = options2;
+        options2 = null;
+      }
+      if (options2 == null) options2 = {};
+      self.reader.ref();
+      var buffer2 = newBuffer(30);
+      readAndAssertNoEof(self.reader, buffer2, 0, buffer2.length, entry.relativeOffsetOfLocalHeader, function(err) {
+        try {
+          if (err) return callback(err);
+          var signature = buffer2.readUInt32LE(0);
+          if (signature !== 67324752) {
+            return callback(new Error("invalid local file header signature: 0x" + signature.toString(16)));
+          }
+          var fileNameLength = buffer2.readUInt16LE(26);
+          var extraFieldLength = buffer2.readUInt16LE(28);
+          var fileDataStart = entry.relativeOffsetOfLocalHeader + 30 + fileNameLength + extraFieldLength;
+          if (fileDataStart + entry.compressedSize > self.fileSize) {
+            return callback(new Error("file data overflows file bounds: " + fileDataStart + " + " + entry.compressedSize + " > " + self.fileSize));
+          }
+          if (options2.minimal) {
+            return callback(null, { fileDataStart });
+          }
+          var localFileHeader = new LocalFileHeader();
+          localFileHeader.fileDataStart = fileDataStart;
+          localFileHeader.versionNeededToExtract = buffer2.readUInt16LE(4);
+          localFileHeader.generalPurposeBitFlag = buffer2.readUInt16LE(6);
+          localFileHeader.compressionMethod = buffer2.readUInt16LE(8);
+          localFileHeader.lastModFileTime = buffer2.readUInt16LE(10);
+          localFileHeader.lastModFileDate = buffer2.readUInt16LE(12);
+          localFileHeader.crc32 = buffer2.readUInt32LE(14);
+          localFileHeader.compressedSize = buffer2.readUInt32LE(18);
+          localFileHeader.uncompressedSize = buffer2.readUInt32LE(22);
+          localFileHeader.fileNameLength = fileNameLength;
+          localFileHeader.extraFieldLength = extraFieldLength;
+          buffer2 = newBuffer(fileNameLength + extraFieldLength);
+          self.reader.ref();
+          readAndAssertNoEof(self.reader, buffer2, 0, buffer2.length, entry.relativeOffsetOfLocalHeader + 30, function(err2) {
+            try {
+              if (err2) return callback(err2);
+              localFileHeader.fileName = buffer2.subarray(0, fileNameLength);
+              localFileHeader.extraField = buffer2.subarray(fileNameLength);
+              return callback(null, localFileHeader);
+            } finally {
+              self.reader.unref();
+            }
+          });
+        } finally {
+          self.reader.unref();
+        }
+      });
+    };
+    ZipFile.prototype.openReadStreamPromise = function(entry, options2) {
+      return new Promise((resolve, reject) => {
+        this.openReadStream(entry, options2, function(err, readStream) {
+          if (err) return reject(err);
+          resolve(readStream);
+        });
+      });
+    };
+    ZipFile.prototype.openReadStreamLowLevelPromise = function(fileDataStart, compressedSize, relativeStart, relativeEnd, decompress, uncompressedSize) {
+      return new Promise((resolve, reject) => {
+        this.openReadStream(fileDataStart, compressedSize, relativeStart, relativeEnd, decompress, uncompressedSize, function(err, readStream) {
+          if (err) return reject(err);
+          resolve(readStream);
+        });
+      });
+    };
+    ZipFile.prototype.readLocalFileHeaderPromise = function(entry, options2) {
+      return new Promise((resolve, reject) => {
+        this.readLocalFileHeader(entry, options2, function(err, localFileHeader) {
+          if (err) return reject(err);
+          resolve(localFileHeader);
+        });
+      });
+    };
+    function Entry() {
+    }
+    Entry.prototype.getLastModDate = function(options2) {
+      if (options2 == null) options2 = {};
+      if (!options2.forceDosFormat) {
+        for (var i = 0; i < this.extraFields.length; i++) {
+          var extraField = this.extraFields[i];
+          if (extraField.id === 21589) {
+            var data = extraField.data;
+            if (data.length < 5) continue;
+            var flags = data[0];
+            var HAS_MTIME = 1;
+            if (!(flags & HAS_MTIME)) continue;
+            var posixTimestamp = data.readInt32LE(1);
+            return new Date(posixTimestamp * 1e3);
+          } else if (extraField.id === 10) {
+            var data = extraField.data;
+            if (data.length !== 32) continue;
+            if (data.readUInt16LE(4) !== 1) continue;
+            if (data.readUInt16LE(6) !== 24) continue;
+            var hundredNanoSecondsSince1601 = data.readUInt32LE(8) + 4294967296 * data.readInt32LE(12);
+            var millisecondsSince1970 = hundredNanoSecondsSince1601 / 1e4 - 116444736e5;
+            return new Date(millisecondsSince1970);
+          }
+        }
+      }
+      return dosDateTimeToDate(this.lastModFileDate, this.lastModFileTime, options2.timezone);
+    };
+    Entry.prototype.canDecodeFileData = function() {
+      return !this.isEncrypted() && (this.compressionMethod === 0 || this.compressionMethod === 8);
+    };
+    Entry.prototype.isEncrypted = function() {
+      return (this.generalPurposeBitFlag & 1) !== 0;
+    };
+    Entry.prototype.isCompressed = function() {
+      return this.compressionMethod === 8;
+    };
+    function LocalFileHeader() {
+    }
+    function dosDateTimeToDate(date, time, timezone) {
+      var day = date & 31;
+      var month = (date >> 5 & 15) - 1;
+      var year = (date >> 9 & 127) + 1980;
+      var millisecond = 0;
+      var second = (time & 31) * 2;
+      var minute = time >> 5 & 63;
+      var hour2 = time >> 11 & 31;
+      if (timezone == null || timezone === "local") {
+        return new Date(year, month, day, hour2, minute, second, millisecond);
+      } else if (timezone === "UTC") {
+        return new Date(Date.UTC(year, month, day, hour2, minute, second, millisecond));
+      } else {
+        throw new Error("unrecognized options.timezone: " + options.timezone);
+      }
+    }
+    function getFileNameLowLevel(generalPurposeBitFlag, fileNameBuffer, extraFields, strictFileNames) {
+      var fileName = null;
+      for (var i = 0; i < extraFields.length; i++) {
+        var extraField = extraFields[i];
+        if (extraField.id === 28789) {
+          if (extraField.data.length < 6) {
+            continue;
+          }
+          if (extraField.data.readUInt8(0) !== 1) {
+            continue;
+          }
+          var oldNameCrc32 = extraField.data.readUInt32LE(1);
+          if (crc32(fileNameBuffer) !== oldNameCrc32) {
+            continue;
+          }
+          fileName = decodeBuffer(extraField.data.subarray(5), true);
+          break;
+        }
+      }
+      if (fileName == null) {
+        var isUtf82 = (generalPurposeBitFlag & 2048) !== 0;
+        fileName = decodeBuffer(fileNameBuffer, isUtf82);
+      }
+      if (!strictFileNames) {
+        fileName = fileName.replace(/\\/g, "/");
+      }
+      return fileName;
+    }
+    function validateFileName(fileName) {
+      if (fileName.indexOf("\\") !== -1) {
+        return "invalid characters in fileName: " + fileName;
+      }
+      if (/^[a-zA-Z]:/.test(fileName) || /^\//.test(fileName)) {
+        return "absolute path: " + fileName;
+      }
+      if (fileName.split("/").indexOf("..") !== -1) {
+        return "invalid relative path: " + fileName;
+      }
+      return null;
+    }
+    function parseExtraFields(extraFieldBuffer) {
+      var extraFields = [];
+      var i = 0;
+      while (i < extraFieldBuffer.length - 3) {
+        var headerId = extraFieldBuffer.readUInt16LE(i + 0);
+        var dataSize = extraFieldBuffer.readUInt16LE(i + 2);
+        var dataStart = i + 4;
+        var dataEnd = dataStart + dataSize;
+        if (dataEnd > extraFieldBuffer.length) throw new Error("extra field length exceeds extra field buffer size");
+        var dataBuffer = extraFieldBuffer.subarray(dataStart, dataEnd);
+        extraFields.push({
+          id: headerId,
+          data: dataBuffer
+        });
+        i = dataEnd;
+      }
+      return extraFields;
+    }
+    function readAndAssertNoEof(reader, buffer2, offset, length, position2, callback) {
+      if (length === 0) {
+        return setImmediate(function() {
+          callback(null, newBuffer(0));
+        });
+      }
+      reader.read(buffer2, offset, length, position2, function(err, bytesRead) {
+        if (err) return callback(err);
+        if (bytesRead < length) {
+          return callback(new Error("unexpected EOF"));
+        }
+        callback();
+      });
+    }
+    util.inherits(AssertByteCountStream, Transform);
+    function AssertByteCountStream(byteCount) {
+      Transform.call(this);
+      this.actualByteCount = 0;
+      this.expectedByteCount = byteCount;
+    }
+    AssertByteCountStream.prototype._transform = function(chunk, encoding, cb) {
+      this.actualByteCount += chunk.length;
+      if (this.actualByteCount > this.expectedByteCount) {
+        var msg = "too many bytes in the stream. expected " + this.expectedByteCount + ". got at least " + this.actualByteCount;
+        return cb(new Error(msg));
+      }
+      cb(null, chunk);
+    };
+    AssertByteCountStream.prototype._flush = function(cb) {
+      if (this.actualByteCount < this.expectedByteCount) {
+        var msg = "not enough bytes in the stream. expected " + this.expectedByteCount + ". got only " + this.actualByteCount;
+        return cb(new Error(msg));
+      }
+      cb();
+    };
+    util.inherits(RandomAccessReader, EventEmitter);
+    function RandomAccessReader() {
+      EventEmitter.call(this);
+      this.refCount = 0;
+    }
+    RandomAccessReader.prototype.ref = function() {
+      this.refCount += 1;
+    };
+    RandomAccessReader.prototype.unref = function() {
+      var self = this;
+      self.refCount -= 1;
+      if (self.refCount > 0) return;
+      if (self.refCount < 0) throw new Error("invalid unref");
+      self.close(onCloseDone);
+      function onCloseDone(err) {
+        if (err) return self.emit("error", err);
+        self.emit("close");
+      }
+    };
+    RandomAccessReader.prototype.createReadStream = function(options2) {
+      if (options2 == null) options2 = {};
+      var start = options2.start;
+      var end = options2.end;
+      if (start === end) {
+        var emptyStream = new PassThrough();
+        setImmediate(function() {
+          emptyStream.end();
+        });
+        return emptyStream;
+      }
+      var stream = this._readStreamForRange(start, end);
+      var destroyed = false;
+      var refUnrefFilter = new RefUnrefFilter(this);
+      stream.on("error", function(err) {
+        setImmediate(function() {
+          if (!destroyed) refUnrefFilter.emit("error", err);
+        });
+      });
+      installDestroyFn(refUnrefFilter, function() {
+        stream.unpipe(refUnrefFilter);
+        refUnrefFilter.unref();
+        stream.destroy();
+      });
+      var byteCounter = new AssertByteCountStream(end - start);
+      refUnrefFilter.on("error", function(err) {
+        setImmediate(function() {
+          if (!destroyed) byteCounter.emit("error", err);
+        });
+      });
+      installDestroyFn(byteCounter, function() {
+        destroyed = true;
+        refUnrefFilter.unpipe(byteCounter);
+        refUnrefFilter.destroy();
+      });
+      return stream.pipe(refUnrefFilter).pipe(byteCounter);
+    };
+    RandomAccessReader.prototype._readStreamForRange = function(start, end) {
+      throw new Error("not implemented");
+    };
+    RandomAccessReader.prototype.read = function(buffer2, offset, length, position2, callback) {
+      var readStream = this.createReadStream({ start: position2, end: position2 + length });
+      var writeStream = new Writable();
+      var written = 0;
+      writeStream._write = function(chunk, encoding, cb) {
+        chunk.copy(buffer2, offset + written, 0, chunk.length);
+        written += chunk.length;
+        cb();
+      };
+      writeStream.on("finish", callback);
+      readStream.on("error", function(error) {
+        callback(error);
+      });
+      readStream.pipe(writeStream);
+    };
+    RandomAccessReader.prototype.close = function(callback) {
+      setImmediate(callback);
+    };
+    util.inherits(RefUnrefFilter, PassThrough);
+    function RefUnrefFilter(context) {
+      PassThrough.call(this);
+      this.context = context;
+      this.context.ref();
+      this.unreffedYet = false;
+    }
+    RefUnrefFilter.prototype._flush = function(cb) {
+      this.unref();
+      cb();
+    };
+    RefUnrefFilter.prototype.unref = function(cb) {
+      if (this.unreffedYet) return;
+      this.unreffedYet = true;
+      this.context.unref();
+    };
+    var cp437 = "\0\u263A\u263B\u2665\u2666\u2663\u2660\u2022\u25D8\u25CB\u25D9\u2642\u2640\u266A\u266B\u263C\u25BA\u25C4\u2195\u203C\xB6\xA7\u25AC\u21A8\u2191\u2193\u2192\u2190\u221F\u2194\u25B2\u25BC !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u2302\xC7\xFC\xE9\xE2\xE4\xE0\xE5\xE7\xEA\xEB\xE8\xEF\xEE\xEC\xC4\xC5\xC9\xE6\xC6\xF4\xF6\xF2\xFB\xF9\xFF\xD6\xDC\xA2\xA3\xA5\u20A7\u0192\xE1\xED\xF3\xFA\xF1\xD1\xAA\xBA\xBF\u2310\xAC\xBD\xBC\xA1\xAB\xBB\u2591\u2592\u2593\u2502\u2524\u2561\u2562\u2556\u2555\u2563\u2551\u2557\u255D\u255C\u255B\u2510\u2514\u2534\u252C\u251C\u2500\u253C\u255E\u255F\u255A\u2554\u2569\u2566\u2560\u2550\u256C\u2567\u2568\u2564\u2565\u2559\u2558\u2552\u2553\u256B\u256A\u2518\u250C\u2588\u2584\u258C\u2590\u2580\u03B1\xDF\u0393\u03C0\u03A3\u03C3\xB5\u03C4\u03A6\u0398\u03A9\u03B4\u221E\u03C6\u03B5\u2229\u2261\xB1\u2265\u2264\u2320\u2321\xF7\u2248\xB0\u2219\xB7\u221A\u207F\xB2\u25A0\xA0";
+    function decodeBuffer(buffer2, isUtf82) {
+      if (isUtf82) {
+        return buffer2.toString("utf8");
+      } else {
+        var result2 = "";
+        for (var i = 0; i < buffer2.length; i++) {
+          result2 += cp437[buffer2[i]];
+        }
+        return result2;
+      }
+    }
+    function readUInt64LE(buffer2, offset) {
+      var lower32 = buffer2.readUInt32LE(offset);
+      var upper32 = buffer2.readUInt32LE(offset + 4);
+      return upper32 * 4294967296 + lower32;
+    }
+    var newBuffer;
+    if (typeof Buffer.allocUnsafe === "function") {
+      newBuffer = function(len) {
+        return Buffer.allocUnsafe(len);
+      };
+    } else {
+      newBuffer = function(len) {
+        return new Buffer(len);
+      };
+    }
+    function installDestroyFn(stream, fn) {
+      if (typeof stream.destroy === "function") {
+        stream._destroy = function(err, cb) {
+          fn();
+          if (cb != null) cb(err);
+        };
+      } else {
+        stream.destroy = fn;
+      }
+    }
+    function defaultCallback(err) {
+      if (err) throw err;
+    }
+  }
+});
+
 // vscode/src/extension.ts
 var extension_exports = {};
 __export(extension_exports, {
@@ -266,9 +1616,9 @@ function gatewayTimeoutMs(method, path28) {
 
 // vscode/src/extension.ts
 var vscode9 = __toESM(require("vscode"), 1);
-var import_node_crypto19 = require("node:crypto");
+var import_node_crypto20 = require("node:crypto");
 var import_node_os17 = require("node:os");
-var import_node_path29 = __toESM(require("node:path"), 1);
+var import_node_path30 = __toESM(require("node:path"), 1);
 
 // web/download.ts
 function isMediaManifest(path28) {
@@ -494,7 +1844,7 @@ async function boundedJson(response) {
 async function consumeEvents(response, onEvent, signal) {
   if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) throw new Error("Streaming del gateway non disponibile.");
   const reader = response.body.getReader(), decoder = new TextDecoder();
-  let buffer = "", data = [], size2 = 0;
+  let buffer2 = "", data = [], size2 = 0;
   const dispatch = () => {
     if (data.length) {
       const parsed = JSON.parse(data.join("\n"));
@@ -522,16 +1872,16 @@ async function consumeEvents(response, onEvent, signal) {
       signal.throwIfAborted();
       const part = await reader.read();
       if (part.done) break;
-      buffer += decoder.decode(part.value, { stream: true });
-      if (buffer.length > 2e6) throw new Error("Evento troppo grande.");
+      buffer2 += decoder.decode(part.value, { stream: true });
+      if (buffer2.length > 2e6) throw new Error("Evento troppo grande.");
       let boundary;
-      while ((boundary = buffer.indexOf("\n")) >= 0) {
-        line(buffer.slice(0, boundary).replace(/\r$/, ""));
-        buffer = buffer.slice(boundary + 1);
+      while ((boundary = buffer2.indexOf("\n")) >= 0) {
+        line(buffer2.slice(0, boundary).replace(/\r$/, ""));
+        buffer2 = buffer2.slice(boundary + 1);
       }
     }
-    buffer += decoder.decode();
-    if (buffer) line(buffer);
+    buffer2 += decoder.decode();
+    if (buffer2) line(buffer2);
     if (data.length) dispatch();
     signal.throwIfAborted();
   } finally {
@@ -1104,6 +2454,11 @@ var operations = /* @__PURE__ */ new Set(["export-asset", "browse-directory", "s
 function editorOperation(operation) {
   return operations.has(operation.kind);
 }
+var EDITOR_READ_LIMIT = 4;
+var readOperations = /* @__PURE__ */ new Set(["browse-directory", "search-workbench-text", "read", "read-output", "inspect-workbench-entry", "inspect-terminal", "scan-workbench"]);
+function concurrentEditorRead(operation) {
+  return readOperations.has(operation.kind);
+}
 var EDITOR_NATIVE_CONSENT_MS = 12e4;
 
 // src/execution/editor-files.ts
@@ -1176,8 +2531,8 @@ async function workspaceRoot(configuredRoot, workspace8 = ".") {
     if (await (0, import_promises3.realpath)(target2) !== target2) throw new Error("Managed worktree must not use a symlink.");
   } else {
     relativePath(workspace8, "workspace");
-    const check3 = new Workspace(root, new AbortController().signal);
-    await check3.resolve(workspace8);
+    const check4 = new Workspace(root, new AbortController().signal);
+    await check4.resolve(workspace8);
   }
   if (!(await (0, import_promises3.lstat)(target2)).isDirectory()) throw new Error("Configured workspace is not a directory.");
   return target2;
@@ -1215,9 +2570,9 @@ var Workspace = class {
     const target2 = await this.resolve(relative);
     const handle = await (0, import_promises3.open)(target2, import_node_fs2.constants.O_RDONLY | import_node_fs2.constants.O_NONBLOCK | (import_node_fs2.constants.O_NOFOLLOW ?? 0));
     try {
-      const stat3 = await handle.stat();
-      if (!stat3.isFile() || stat3.nlink !== 1 || stat3.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
-      const bytes = Buffer.alloc(stat3.size);
+      const stat4 = await handle.stat();
+      if (!stat4.isFile() || stat4.nlink !== 1 || stat4.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
+      const bytes = Buffer.alloc(stat4.size);
       let offset = 0;
       while (offset < bytes.length) {
         this.signal.throwIfAborted();
@@ -1226,7 +2581,7 @@ var Workspace = class {
         offset += bytesRead;
       }
       const after = await (0, import_promises3.lstat)(await this.resolve(relative));
-      if (after.dev !== stat3.dev || after.ino !== stat3.ino || after.size !== stat3.size || after.ctimeMs !== stat3.ctimeMs || after.nlink !== 1) throw new Error("File changed during delivery.");
+      if (after.dev !== stat4.dev || after.ino !== stat4.ino || after.size !== stat4.size || after.ctimeMs !== stat4.ctimeMs || after.nlink !== 1) throw new Error("File changed during delivery.");
       return bytes;
     } finally {
       await handle.close();
@@ -1279,9 +2634,9 @@ var Workspace = class {
     const flags = import_node_fs2.constants.O_RDWR | (import_node_fs2.constants.O_NOFOLLOW ?? 0) | (before === void 0 ? import_node_fs2.constants.O_CREAT | import_node_fs2.constants.O_EXCL : 0);
     const handle = await (0, import_promises3.open)(target2, flags, 384);
     try {
-      const stat3 = await handle.stat();
-      if (!stat3.isFile() || stat3.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
-      if (before !== void 0 && (stat3.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
+      const stat4 = await handle.stat();
+      if (!stat4.isFile() || stat4.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
+      if (before !== void 0 && (stat4.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
       const bytes = Buffer.from(after);
       let offset = 0;
       while (offset < bytes.length) {
@@ -1297,8 +2652,8 @@ var Workspace = class {
     }
   }
 };
-async function workspaceDigest(workspace8, files, options = {}) {
-  const exclude = options.exclude ?? protectedPath;
+async function workspaceDigest(workspace8, files, options2 = {}) {
+  const exclude = options2.exclude ?? protectedPath;
   const manifest = (0, import_node_crypto3.createHash)("sha256");
   let entries2 = 0;
   let bytes = 0;
@@ -1331,7 +2686,7 @@ async function workspaceDigest(workspace8, files, options = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content = (0, import_node_crypto3.createHash)("sha256");
-        const preview = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
+        const preview = opened.nlink === 1 && options2.canRememberText?.(relative, info.size) ? [] : void 0;
         if (info.size > 0) {
           const stream = file.createReadStream({ autoClose: false, signal: workspace8.signal, end: info.size - 1 });
           for await (const chunk of stream) {
@@ -1343,10 +2698,10 @@ async function workspaceDigest(workspace8, files, options = {}) {
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
-        const digest3 = content.digest("hex");
-        files?.set(relative, digest3);
-        if (preview) options.rememberText?.(relative, Buffer.concat(preview));
-        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest3]));
+        const digest4 = content.digest("hex");
+        files?.set(relative, digest4);
+        if (preview) options2.rememberText?.(relative, Buffer.concat(preview));
+        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest4]));
       } finally {
         await file.close();
       }
@@ -1777,13 +3132,13 @@ async function publishAsset(request2, deliver, beforeEffect) {
   const { target: target2, operation: op, signal, operationId, assertWritable } = request2;
   const files = outputs(op), startedAt = (/* @__PURE__ */ new Date()).toISOString();
   assert(target2.kind === "local" && assertWritable && operationId, 403, "MEDIA_TARGET", "Destinazione non autorizzata.");
-  const check3 = async () => {
+  const check4 = async () => {
     signal.throwIfAborted();
     await assertWritable();
     for (const file of files) await assertNarrowWorkspace(target2, request2.workspace, { kind: "write", boundedPath: true, path: file.path, content: "" });
     signal.throwIfAborted();
   };
-  await check3();
+  await check4();
   const root = await workspaceRoot(target2.workspaceRoot, request2.workspace), ws = new Workspace(root, signal);
   const rootId = directoryIdentity(await (0, import_promises7.lstat)(root));
   const parent = import_node_path7.default.posix.dirname(op.path);
@@ -1796,17 +3151,17 @@ async function publishAsset(request2, deliver, beforeEffect) {
     );
     for (const file of files) {
       const destination = await ws.resolve(file.path, true);
-      const stat3 = await (0, import_promises7.lstat)(destination).catch((error) => {
+      const stat4 = await (0, import_promises7.lstat)(destination).catch((error) => {
         if (error.code !== "ENOENT") throw error;
       });
-      assert(!stat3, 409, "MEDIA_EXISTS", "Destinazione gi\xE0 esistente. Scegli un nuovo nome per il file e il manifest.");
+      assert(!stat4, 409, "MEDIA_EXISTS", "Destinazione gi\xE0 esistente. Scegli un nuovo nome per il file e il manifest.");
     }
     let current = parent;
     while (true) {
       try {
-        const stat3 = await (0, import_promises7.lstat)(await ws.resolve(current));
-        assert(stat3.isDirectory(), 409, "MEDIA_FOLDER", "Scegli una cartella di destinazione.");
-        return sha256(JSON.stringify([current, directoryIdentity(stat3)]));
+        const stat4 = await (0, import_promises7.lstat)(await ws.resolve(current));
+        assert(stat4.isDirectory(), 409, "MEDIA_FOLDER", "Scegli una cartella di destinazione.");
+        return sha256(JSON.stringify([current, directoryIdentity(stat4)]));
       } catch (error) {
         if (current === "." || error.code !== "ENOENT") throw error;
         current = import_node_path7.default.posix.dirname(current);
@@ -1824,7 +3179,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
     "Manifest diverso dalla ricevuta originale."
   );
   assert((0, import_node_util2.isDeepStrictEqual)(describeFile(op.file.name, bytes, false), op.file), 409, "MEDIA_DIGEST", "File diverso dalla ricevuta originale.");
-  await check3();
+  await check4();
   assert(await inspect2() === identity, 409, "MEDIA_FOLDER", "La cartella \xE8 cambiata durante l\u2019approvazione.");
   const destinationFolder = await ws.resolve(parent, true);
   signal.throwIfAborted();
@@ -1847,28 +3202,28 @@ async function publishAsset(request2, deliver, beforeEffect) {
         await handle.close();
       }
     }
-    await check3();
+    await check4();
     for (const file of staged) {
       signal.throwIfAborted();
-      const stat3 = await (0, import_promises7.lstat)(file.name);
-      assert(await ws.resolve(parent) === folder && directoryIdentity(await (0, import_promises7.lstat)(folder)) === folderId && directoryIdentity(stat3) === file.identity && stat3.nlink === 1 && stat3.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
+      const stat4 = await (0, import_promises7.lstat)(file.name);
+      assert(await ws.resolve(parent) === folder && directoryIdentity(await (0, import_promises7.lstat)(folder)) === folderId && directoryIdentity(stat4) === file.identity && stat4.nlink === 1 && stat4.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
       await (0, import_promises7.link)(file.name, file.destination);
     }
   } finally {
     for (const file of staged) {
-      const stat3 = await (0, import_promises7.lstat)(file.name).catch(() => void 0);
-      if (stat3 && directoryIdentity(stat3) === file.identity) await (0, import_promises7.unlink)(file.name);
+      const stat4 = await (0, import_promises7.lstat)(file.name).catch(() => void 0);
+      if (stat4 && directoryIdentity(stat4) === file.identity) await (0, import_promises7.unlink)(file.name);
     }
   }
   for (const [index, file] of files.entries()) {
     const handle = await (0, import_promises7.open)(await ws.resolve(file.path), import_node_fs3.constants.O_RDONLY | import_node_fs3.constants.O_NONBLOCK | (import_node_fs3.constants.O_NOFOLLOW ?? 0));
     try {
-      const stat3 = await handle.stat();
-      assert(stat3.isFile() && stat3.nlink === 1 && directoryIdentity(stat3) === staged[index].identity && stat3.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
-      const digest3 = (0, import_node_crypto4.createHash)("sha256");
-      for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat3.size - 1 })) digest3.update(chunk);
+      const stat4 = await handle.stat();
+      assert(stat4.isFile() && stat4.nlink === 1 && directoryIdentity(stat4) === staged[index].identity && stat4.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
+      const digest4 = (0, import_node_crypto4.createHash)("sha256");
+      for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat4.size - 1 })) digest4.update(chunk);
       const saved = await (0, import_promises7.lstat)(await ws.resolve(file.path));
-      assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat3.ctimeMs && digest3.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
+      assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat4.ctimeMs && digest4.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
     } finally {
       await handle.close();
     }
@@ -1950,7 +3305,7 @@ function assertAllowedAddress(address) {
 }
 function pinnedLookup(resolve = resolveAll) {
   const cache = /* @__PURE__ */ new Map();
-  return (hostname7, options, callback) => {
+  return (hostname7, options2, callback) => {
     const normalized = hostname7.toLowerCase().replace(/\.$/, "");
     let pending = cache.get(normalized);
     if (!pending) {
@@ -1967,10 +3322,10 @@ function pinnedLookup(resolve = resolveAll) {
       cache.set(normalized, pending);
     }
     void pending.then((rows) => {
-      const family = options.family === "IPv4" ? 4 : options.family === "IPv6" ? 6 : options.family;
+      const family = options2.family === "IPv4" ? 4 : options2.family === "IPv6" ? 6 : options2.family;
       const selected = family ? rows.filter((row) => row.family === family) : rows;
       if (!selected.length) throw new Error("Endpoint has no address in the requested family.");
-      if (options.all) callback(null, selected);
+      if (options2.all) callback(null, selected);
       else callback(null, selected[0].address, selected[0].family);
     }).catch((error) => callback(error instanceof Error ? error : new Error("Endpoint DNS lookup failed."), "", 0));
   };
@@ -1993,7 +3348,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
     headers.set("connection", "close");
     headers.delete("transfer-encoding");
     headers.set("content-length", String(Buffer.byteLength(init.body ?? "")));
-    const options = {
+    const options2 = {
       method: init.method ?? "GET",
       headers: Object.fromEntries(headers),
       agent: false,
@@ -2005,7 +3360,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
         rejectUnauthorized: true
       } : {}
     };
-    const request2 = (url.protocol === "https:" ? import_node_https.request : import_node_http.request)(url, options, (response) => {
+    const request2 = (url.protocol === "https:" ? import_node_https.request : import_node_http.request)(url, options2, (response) => {
       const status = response.statusCode ?? 0;
       if (status >= 300 && status < 400 && init.redirect !== "manual") {
         response.destroy();
@@ -2159,11 +3514,11 @@ async function resolvePublic(host2) {
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = (0, import_node_crypto5.createHash)("sha256");
   const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
-  const buffer = Buffer.allocUnsafe(512 * 1024);
+  const buffer2 = Buffer.allocUnsafe(512 * 1024);
   let used = 0;
   const flush = async () => {
     if (!used) return;
-    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+    await handle.writeFile(buffer2.subarray(0, used)).catch(() => {
       throw new DownloadError("Scrittura sul disco non riuscita.");
     });
     used = 0;
@@ -2227,11 +3582,11 @@ async function transfer(request2, op, handle, folder, send) {
             nextSpaceCheck = bytes + 64 * 1024 ** 2;
           }
           for (let offset = 0; offset < chunk.byteLength; ) {
-            const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
-            buffer.set(chunk.subarray(offset, offset + length2), used);
+            const length2 = Math.min(chunk.byteLength - offset, buffer2.length - used);
+            buffer2.set(chunk.subarray(offset, offset + length2), used);
             used += length2;
             offset += length2;
-            if (used === buffer.length) await flush();
+            if (used === buffer2.length) await flush();
           }
           hash2.update(chunk);
           bytes += chunk.byteLength;
@@ -2250,9 +3605,9 @@ async function transfer(request2, op, handle, folder, send) {
       }
       if (total && bytes !== total) throw new Error("Incomplete body");
       await flush();
-      const digest3 = hash2.digest("hex");
-      check(bytes > 0 && (!expected || digest3 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
-      return { bytes, sha256: digest3, verified: !!expected, beforeSha256: null };
+      const digest4 = hash2.digest("hex");
+      check(bytes > 0 && (!expected || digest4 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
+      return { bytes, sha256: digest4, verified: !!expected, beforeSha256: null };
     } catch (error) {
       if (error instanceof DownloadError) throw error;
       request2.signal.throwIfAborted();
@@ -2306,9 +3661,9 @@ async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
         const data = await transfer(request2, op, handle, pinned, send);
         await handle.sync();
         await validate();
-        const stat3 = await handle.stat(), entry = await (0, import_promises10.lstat)(temp);
+        const stat4 = await handle.stat(), entry = await (0, import_promises10.lstat)(temp);
         check(
-          stat3.ino === entry.ino && stat3.dev === entry.dev && stat3.nlink === 1 && stat3.size === data.bytes,
+          stat4.ino === entry.ino && stat4.dev === entry.dev && stat4.nlink === 1 && stat4.size === data.bytes,
           "File temporaneo cambiato durante il download."
         );
         request2.signal.throwIfAborted();
@@ -2504,36 +3859,36 @@ function cleanEnvironment() {
   env7.GIT_CONFIG_NOSYSTEM = "1";
   return env7;
 }
-async function runProcess(argv, options) {
-  if (!argv.length || argv.length > (options.passFiles ? 24e3 : 100) || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
-  if (options.passFiles && (options.passFiles.length > 8 || options.passFiles.some((fd) => !Number.isSafeInteger(fd) || fd < 0))) throw new Error("Invalid inherited execution descriptors.");
-  options.signal.throwIfAborted();
-  const timeoutMs = options.timeoutMs ?? 9e4;
+async function runProcess(argv, options2) {
+  if (!argv.length || argv.length > (options2.passFiles ? 24e3 : 100) || argv.some((v) => typeof v !== "string" || v.length > 16384 || v.includes("\0")) || !argv[0]) throw new Error("Invalid configured command argv.");
+  if (options2.passFiles && (options2.passFiles.length > 8 || options2.passFiles.some((fd) => !Number.isSafeInteger(fd) || fd < 0))) throw new Error("Invalid inherited execution descriptors.");
+  options2.signal.throwIfAborted();
+  const timeoutMs = options2.timeoutMs ?? 9e4;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 18e5) throw new Error("Invalid execution timeout.");
   return await new Promise((resolve, reject) => {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     const environment = cleanEnvironment();
-    if (options.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
-    for (const [key2, value2] of Object.entries(options.artifactEnvironment ?? {})) {
+    if (options2.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
+    for (const [key2, value2] of Object.entries(options2.artifactEnvironment ?? {})) {
       if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key2) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
       environment[key2] = value2;
     }
-    const child = (0, import_node_child_process2.spawn)(options.onProcess ? process.execPath : argv[0], options.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv), String(options.passFiles?.length ?? 0)] : argv.slice(1), {
-      cwd: options.cwd,
+    const child = (0, import_node_child_process2.spawn)(options2.onProcess ? process.execPath : argv[0], options2.onProcess ? ["-e", GATED_PROCESS, JSON.stringify(argv), String(options2.passFiles?.length ?? 0)] : argv.slice(1), {
+      cwd: options2.cwd,
       shell: false,
       env: environment,
       windowsHide: true,
       detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore", ...options.passFiles ?? []]
+      stdio: ["pipe", "pipe", "pipe", options2.onProcess ? "pipe" : "ignore", ...options2.passFiles ?? []]
     });
     let output2 = "", size2 = 0, timedOut = false, cancelled = false, stopping = false;
-    const digest3 = (0, import_node_crypto6.createHash)("sha256");
+    const digest4 = (0, import_node_crypto6.createHash)("sha256");
     const append = (chunk) => {
       size2 += chunk.length;
-      digest3.update(chunk);
+      digest4.update(chunk);
       const text = chunk.toString("utf8");
       output2 = (output2 + text).slice(-MAX_OUTPUT);
-      options.onData?.(text);
+      options2.onData?.(text);
     };
     const stop = () => {
       if (stopping) return;
@@ -2561,16 +3916,16 @@ async function runProcess(argv, options) {
       timedOut = true;
       stop();
     }, timeoutMs);
-    options.signal.addEventListener("abort", onAbort, { once: true });
+    options2.signal.addEventListener("abort", onAbort, { once: true });
     const cleanup = () => {
       clearTimeout(timer);
-      options.signal.removeEventListener("abort", onAbort);
+      options2.signal.removeEventListener("abort", onAbort);
     };
     child.on("spawn", () => {
-      if (!options.onProcess) return;
+      if (!options2.onProcess) return;
       const gate = child.stdio[3];
       try {
-        if (child.pid) options.onProcess({ pid: child.pid, state: "started" });
+        if (child.pid) options2.onProcess({ pid: child.pid, state: "started" });
         gate.end("execute");
       } catch (error) {
         gate.end();
@@ -2592,7 +3947,7 @@ async function runProcess(argv, options) {
     child.on("close", (code, signal) => {
       cleanup();
       try {
-        if (options.onProcess && child.pid) options.onProcess({ pid: child.pid, state: "closed" });
+        if (options2.onProcess && child.pid) options2.onProcess({ pid: child.pid, state: "closed" });
       } catch (error) {
         reject(error);
         return;
@@ -2605,13 +3960,13 @@ async function runProcess(argv, options) {
         timedOut,
         cancelled,
         truncated: size2 > MAX_OUTPUT,
-        outputSha256: digest3.digest("hex"),
+        outputSha256: digest4.digest("hex"),
         startedAt,
         finishedAt: (/* @__PURE__ */ new Date()).toISOString()
       });
     });
-    child.stdin.end(options.input ?? "");
-    if (options.signal.aborted) onAbort();
+    child.stdin.end(options2.input ?? "");
+    if (options2.signal.aborted) onAbort();
   });
 }
 
@@ -2896,7 +4251,7 @@ async function executeControlledCommand(request2, workspace8, op) {
     const [rootHandle, cwdHandle, exeHandle] = handles;
     const rootIdentity = directoryIdentity(await rootHandle.stat()), cwdIdentity = directoryIdentity(await cwdHandle.stat());
     const exe = await exeHandle.stat(), exeIdentity = sha256(JSON.stringify([exe.dev, exe.ino, exe.size, exe.ctimeMs, exe.mtimeMs]));
-    const check3 = async () => {
+    const check4 = async () => {
       request2.signal.throwIfAborted();
       await request2.assertWritable?.();
       assert(
@@ -2913,7 +4268,7 @@ async function executeControlledCommand(request2, workspace8, op) {
         "L\u2019eseguibile \xE8 cambiato dopo la proposta."
       );
     };
-    await check3();
+    await check4();
     const homeDirectories = await homeCommandDirectories(root, cwd, executable, op.args);
     await masks(root, rootHandle.fd, request2.signal, homeDirectories);
     const timeoutMs = op.timeoutMs ?? 9e4;
@@ -2939,7 +4294,7 @@ Executable identity: ${exeIdentity}`;
       digest: sha256(approvalDetail)
     });
     if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito; non riproporre l\u2019effetto con un altro strumento.", evidence: [] };
-    await check3();
+    await check4();
     const masked = await masks(root, rootHandle.fd, request2.signal, homeDirectories);
     const runtime = await nodeRuntime();
     const runtimeArgs = ["--dir", "/runtime/bin"];
@@ -3002,7 +4357,7 @@ Executable identity: ${exeIdentity}`;
       }
     };
     const before = await snapshot(true);
-    await check3();
+    await check4();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
     let observed;
@@ -3015,7 +4370,7 @@ Executable identity: ${exeIdentity}`;
     const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal };
     const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
-    await check3();
+    await check4();
     const after = before && await snapshot();
     if (before && after) {
       const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
@@ -3073,21 +4428,21 @@ function worktreePath(sourceWorkspace = ".", runId) {
 }
 async function identifyWorktree(target2, sourceWorkspace, runId, signal) {
   assert(target2.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
-  const source2 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
-  const top = (await gitOutput(source2, ["rev-parse", "--show-toplevel"], signal)).trim();
-  assert(await (0, import_promises13.realpath)(top) === source2, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
-  const commonDir = (await gitOutput(source2, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await (0, import_promises13.realpath)(commonDir) === import_node_path10.default.join(source2, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
-  const baseCommit = (await gitOutput(source2, ["rev-parse", "--verify", "HEAD"], signal)).trim();
+  const source3 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
+  const top = (await gitOutput(source3, ["rev-parse", "--show-toplevel"], signal)).trim();
+  assert(await (0, import_promises13.realpath)(top) === source3, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
+  const commonDir = (await gitOutput(source3, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
+  assert(await (0, import_promises13.realpath)(commonDir) === import_node_path10.default.join(source3, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  const baseCommit = (await gitOutput(source3, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
-  const ref = await git(source2, ["symbolic-ref", "--quiet", "HEAD"], signal);
+  const ref = await git(source3, ["symbolic-ref", "--quiet", "HEAD"], signal);
   const sourceRef = ref.ok && ref.output.trim().startsWith("refs/heads/") ? ref.output.trim() : void 0;
-  return { workspace: worktreePath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source2, signal), state: "preparing", createdAt: now() };
+  return { workspace: worktreePath(sourceWorkspace, runId), baseCommit, sourceRef, sourceRepository: await repositoryIdentity(source3, signal), state: "preparing", createdAt: now() };
 }
 async function ensureWorktree(target2, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
-  const source2 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source2, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const source3 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source3, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const root = await (0, import_promises13.realpath)(target2.workspaceRoot);
   const parent = import_node_path10.default.dirname(import_node_path10.default.join(root, info.workspace));
   await (0, import_promises13.mkdir)(parent, { mode: 448, recursive: true });
@@ -3095,7 +4450,7 @@ async function ensureWorktree(target2, sourceWorkspace, info, runId, signal) {
   const checkout = import_node_path10.default.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
-    await gitOutput(source2, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
+    await gitOutput(source3, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
   }
   assert(await (0, import_promises13.realpath)(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
 }
@@ -3138,17 +4493,17 @@ function candidateBranch(runId, commit) {
 }
 async function inspectWorktreeEffect(target2, sourceWorkspace, info, runId, kind, signal) {
   assert(target2.kind === "local" && info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, "WORKTREE", "Candidato Git non valido.");
-  const source2 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source2, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const source3 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source3, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const branch = candidateBranch(runId, info.candidateCommit);
-  const ref = await git(source2, ["rev-parse", "--verify", "--quiet", branch], signal);
+  const ref = await git(source3, ["rev-parse", "--verify", "--quiet", branch], signal);
   signal.throwIfAborted();
   const absent = ref.exitCode === 1 && !ref.output.trim() && !ref.timedOut && !ref.cancelled;
   const matches2 = ref.ok && ref.output.trim() === info.candidateCommit;
   assert(matches2 || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
   if (kind === "promotion") return { applied: matches2, branch, evidence: matches2 ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
   const checkout = import_node_path10.default.join(await (0, import_promises13.realpath)(target2.workspaceRoot), info.workspace);
-  const listing = await gitOutput(source2, ["worktree", "list", "--porcelain", "-z"], signal);
+  const listing = await gitOutput(source3, ["worktree", "list", "--porcelain", "-z"], signal);
   const registered = listing.split("\0").includes("worktree " + checkout);
   const present = await hasPath(checkout);
   assert(registered === present, 409, "WORKTREE_CONFLICT", "Il registro Git e il filesystem riportano stati diversi per il worktree.");
@@ -3157,10 +4512,10 @@ async function inspectWorktreeEffect(target2, sourceWorkspace, info, runId, kind
 }
 async function promoteCandidate(target2, sourceWorkspace, info, runId, signal) {
   assert(info.candidateCommit && GIT_ID.test(info.candidateCommit) && info.workspace === worktreePath(sourceWorkspace, runId), 409, "WORKTREE", "Nessun commit candidato per questa missione.");
-  const source2 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source2, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const source3 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source3, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
   const branch = candidateBranch(runId, info.candidateCommit);
-  const prior = await git(source2, ["rev-parse", "--verify", "--quiet", branch], signal);
+  const prior = await git(source3, ["rev-parse", "--verify", "--quiet", branch], signal);
   if (prior.ok) {
     assert(prior.output.trim() === info.candidateCommit, 409, "WORKTREE_CONFLICT", "Il branch di consegna esiste gi\xE0 con un commit diverso.");
     return branch;
@@ -3173,28 +4528,28 @@ create ${branch} ${info.candidateCommit}
 prepare
 commit
 `;
-  const result2 = await git(source2, ["update-ref", "--stdin"], signal, command);
+  const result2 = await git(source3, ["update-ref", "--stdin"], signal, command);
   signal.throwIfAborted();
   assert(result2.ok, 409, "WORKTREE_DRIFT", "La base Git \xE8 avanzata o il branch di consegna \xE8 gi\xE0 occupato. Il checkout di origine non \xE8 stato modificato.");
   return branch;
 }
 async function promotedSource(target2, sourceWorkspace, info, signal) {
   assert(info.promotedRef && info.candidateCommit, 409, "WORKTREE_PROMOTION", "La consegna Git non \xE8 stata promossa.");
-  const source2 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
-  assert(await repositoryIdentity(source2, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const promoted = await git(source2, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
+  const source3 = await workspaceRoot(target2.workspaceRoot, sourceWorkspace);
+  assert(await repositoryIdentity(source3, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
+  const promoted = await git(source3, ["rev-parse", "--verify", "--quiet", info.promotedRef], signal);
   assert(promoted.ok && promoted.output.trim() === info.candidateCommit, 409, "WORKTREE_PROMOTION", "Il riferimento promosso non identifica pi\xF9 la consegna.");
-  return source2;
+  return source3;
 }
 async function removeWorktree(target2, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
-  const source2 = await promotedSource(target2, sourceWorkspace, info, signal);
+  const source3 = await promotedSource(target2, sourceWorkspace, info, signal);
   const checkout = import_node_path10.default.join(await (0, import_promises13.realpath)(target2.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
   assert(await (0, import_promises13.realpath)(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
   assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
-  await gitOutput(source2, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
+  await gitOutput(source3, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
 }
 async function inspectReleaseTree(target2, info, profile, signal) {
   const commit = info.candidateCommit;
@@ -3263,7 +4618,7 @@ async function integrateTaskCandidate(target2, common, task, taskId, signal) {
   const head = await output(checkout, ["rev-parse", "--verify", "HEAD"], signal);
   assert(head === expected, 409, "TASK_BASE_CHANGED", "La base comune \xE8 cambiata: integrazione rifiutata.");
   assert(!await output(checkout, ["status", "--porcelain=v1", "--untracked-files=all"], signal), 409, "TASK_INTEGRATION_DIRTY", "Modifiche esterne nel candidato comune: integrazione rifiutata.");
-  const receipt2 = {
+  const receipt3 = {
     taskId,
     baseCommit: task.baseCommit,
     candidateCommit: task.candidateCommit,
@@ -3275,8 +4630,8 @@ async function integrateTaskCandidate(target2, common, task, taskId, signal) {
   const merge = await git2(checkout, ["merge-tree", "--write-tree", `--merge-base=${task.baseCommit}`, head, task.candidateCommit], signal);
   signal.throwIfAborted();
   if (merge.exitCode === 1 && !merge.timedOut && !merge.cancelled && !merge.truncated) {
-    receipt2.detail = merge.output.slice(0, 12e3);
-    return receipt2;
+    receipt3.detail = merge.output.slice(0, 12e3);
+    return receipt3;
   }
   assert(merge.ok && !merge.truncated, 409, "TASK_INTEGRATION_UNSUPPORTED", "Il target non supporta l\u2019integrazione Git controllata. Mantieni i writer seriali.");
   const tree = merge.output.split("\n")[0].trim();
@@ -3293,7 +4648,7 @@ async function integrateTaskCandidate(target2, common, task, taskId, signal) {
     if (changed) throw new AppError(409, "EXECUTION_UNCERTAIN", "Integrazione interrotta: riconcilia il candidato comune prima di continuare. " + String(error));
     throw error;
   }
-  return { ...receipt2, state: "integrated", integratedCommit: commit, detail: `Integrato ${task.candidateCommit} in ${commit}; revisione e test comuni ancora necessari.` };
+  return { ...receipt3, state: "integrated", integratedCommit: commit, detail: `Integrato ${task.candidateCommit} in ${commit}; revisione e test comuni ancora necessari.` };
 }
 
 // src/execution/types.ts
@@ -3334,9 +4689,9 @@ async function executeWorktreeOperation(request2, operation) {
   const workspace8 = request2.workspace ?? ".";
   const idPattern = /^run_[a-f0-9]{32}$/u;
   const commit = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
-  const validate = (info, runId, source2) => {
+  const validate = (info, runId, source3) => {
     assert(info && typeof info.workspace === "string" && commit.test(info.baseCommit) && (!info.candidateCommit || commit.test(info.candidateCommit)) && /^[a-f0-9]{64}$/u.test(info.sourceRepository) && idPattern.test(runId), 400, "WORKTREE", "Identit\xE0 del worktree non valida.");
-    if (source2 !== void 0) assert(worktreePath(source2, runId) === info.workspace, 409, "WORKTREE", "Worktree esterno al repository della missione.");
+    if (source3 !== void 0) assert(worktreePath(source3, runId) === info.workspace, 409, "WORKTREE", "Worktree esterno al repository della missione.");
     else assert(info.workspace === workspace8 && (workspace8 === worktreePath(".", runId) || workspace8.endsWith("/" + worktreePath(".", runId))), 409, "WORKTREE", "Worktree esterno al perimetro del runner.");
   };
   const dispatch = async () => {
@@ -3625,8 +4980,8 @@ async function systemInfo(signal) {
 function localMounts(table) {
   const mounts = /* @__PURE__ */ new Map();
   for (const line of table.split("\n")) {
-    const [record, fields2] = line.split(" - ", 2);
-    const point = record.split(" ", 6)[4], type = fields2?.split(" ", 1)[0];
+    const [record2, fields2] = line.split(" - ", 2);
+    const point = record2.split(" ", 6)[4], type = fields2?.split(" ", 1)[0];
     if (!/^(?:ext[234]|xfs|btrfs|zfs|f2fs|vfat|exfat|ntfs3)$/u.test(type)) continue;
     if (!/^\/(?:home|var|boot|usr|opt|data|storage|(?:mnt|srv)(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,62})?)$/u.test(point)) continue;
     if (!/(secret|private|credential|token|key|password)/iu.test(point)) mounts.set(point, type);
@@ -3822,12 +5177,12 @@ async function readInfrastructureFile(resource, policy, signal) {
     if (await (0, import_promises16.realpath)(file.path) !== file.path) throw new Error();
     const handle = await (0, import_promises16.open)(file.path, import_node_fs7.constants.O_RDONLY | import_node_fs7.constants.O_NOFOLLOW | import_node_fs7.constants.O_NONBLOCK);
     try {
-      const stat3 = await handle.stat();
+      const stat4 = await handle.stat();
       const limit = 16 * 1024;
-      if (!stat3.isFile() || stat3.nlink !== 1 || stat3.size > limit || await (0, import_promises16.realpath)("/proc/self/fd/" + handle.fd) !== file.path) throw new Error();
+      if (!stat4.isFile() || stat4.nlink !== 1 || stat4.size > limit || await (0, import_promises16.realpath)("/proc/self/fd/" + handle.fd) !== file.path) throw new Error();
       const bytes = Buffer.alloc(limit + 1);
       const { bytesRead } = await handle.read(bytes);
-      if (bytesRead !== stat3.size) throw new Error();
+      if (bytesRead !== stat4.size) throw new Error();
       const body = bytes.subarray(0, bytesRead);
       if ((0, import_node_crypto11.createHash)("sha256").update(body).digest("hex") !== file.sha256) throw new Error();
       const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body);
@@ -3963,9 +5318,9 @@ var import_node_child_process6 = require("node:child_process");
 var import_promises18 = require("node:fs/promises");
 var import_node_path13 = __toESM(require("node:path"), 1);
 var sha = /^[a-f0-9]{40,64}$/u;
-async function git3(cwd, args, options) {
-  options.signal.throwIfAborted();
-  const auth = options.auth;
+async function git3(cwd, args, options2) {
+  options2.signal.throwIfAborted();
+  const auth = options2.auth;
   const command = [
     "--no-optional-locks",
     "-c",
@@ -3986,7 +5341,7 @@ async function git3(cwd, args, options) {
     ...args
   ];
   return await new Promise((resolve, reject) => {
-    const gated = !!options.onStart;
+    const gated = !!options2.onStart;
     const child = (0, import_node_child_process6.spawn)(
       gated ? process.execPath : "git",
       gated ? ["-e", GATED_PROCESS, JSON.stringify(["git", ...command])] : command,
@@ -3998,7 +5353,7 @@ async function git3(cwd, args, options) {
         GIT_CONFIG_NOSYSTEM: "1",
         GIT_ATTR_NOSYSTEM: "1",
         GIT_TERMINAL_PROMPT: "0",
-        GIT_ALLOW_PROTOCOL: options.network ? "https:http" : "file",
+        GIT_ALLOW_PROTOCOL: options2.network ? "https:http" : "file",
         ...auth ? { YED1Z_GIT_HEADER: auth } : {}
       } }
     );
@@ -4011,22 +5366,22 @@ async function git3(cwd, args, options) {
       }
     };
     const timer = setTimeout(stop, 6e4);
-    options.signal.addEventListener("abort", stop, { once: true });
+    options2.signal.addEventListener("abort", stop, { once: true });
     const clean = () => {
       clearTimeout(timer);
-      options.signal.removeEventListener("abort", stop);
+      options2.signal.removeEventListener("abort", stop);
     };
     const gate = child.stdio[3];
     gate.on("error", () => {
     });
     child.once("spawn", () => {
       try {
-        if (options.signal.aborted || !child.pid) {
+        if (options2.signal.aborted || !child.pid) {
           gate.end();
           stop();
           return;
         }
-        options.onStart?.(child.pid);
+        options2.onStart?.(child.pid);
         gate.end(gated ? "execute" : void 0);
       } catch {
         gate.end();
@@ -4046,7 +5401,7 @@ async function git3(cwd, args, options) {
     child.once("close", (code) => {
       clean();
       try {
-        if (child.pid) options.onClose?.(child.pid);
+        if (child.pid) options2.onClose?.(child.pid);
       } catch (error) {
         reject(error);
         return;
@@ -4282,17 +5637,17 @@ async function collect(root, signal, destination) {
       if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
       bytes += before.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
-      const source2 = await (0, import_promises20.open)(absolute, import_node_fs8.constants.O_RDONLY | (import_node_fs8.constants.O_NOFOLLOW ?? 0));
+      const source3 = await (0, import_promises20.open)(absolute, import_node_fs8.constants.O_RDONLY | (import_node_fs8.constants.O_NOFOLLOW ?? 0));
       const output2 = copied ? await (0, import_promises20.open)(copied, import_node_fs8.constants.O_CREAT | import_node_fs8.constants.O_EXCL | import_node_fs8.constants.O_WRONLY, 384) : void 0;
       try {
-        const opened = await source2.stat();
+        const opened = await source3.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
-        const digest4 = (0, import_node_crypto12.createHash)("sha256");
+        const digest5 = (0, import_node_crypto12.createHash)("sha256");
         let readBytes = 0;
         if (before.size) {
-          for await (const raw of source2.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
+          for await (const raw of source3.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
-            digest4.update(chunk);
+            digest5.update(chunk);
             readBytes += chunk.length;
             if (output2) {
               let offset = 0;
@@ -4304,24 +5659,24 @@ async function collect(root, signal, destination) {
             }
           }
         }
-        const after = await (0, import_promises20.lstat)(absolute), descriptor = await source2.stat();
+        const after = await (0, import_promises20.lstat)(absolute), descriptor = await source3.stat();
         if (readBytes !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || descriptor.ctimeMs !== before.ctimeMs || after.mode !== before.mode) {
           throw new Error("Artifact changed while its immutable snapshot was being prepared. Reverify.");
         }
-        entries2.push({ path: relative, kind: "file", sha256: digest4.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
+        entries2.push({ path: relative, kind: "file", sha256: digest5.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
         if (output2) {
           await output2.sync();
           await output2.chmod(292 | before.mode & 73);
         }
       } finally {
-        await source2.close();
+        await source3.close();
         await output2?.close();
       }
     }
   }
   await visit(root, 0);
-  const digest3 = (0, import_node_crypto12.createHash)("sha256").update(JSON.stringify({ schema: 1, entries: entries2 })).digest("hex");
-  return { schema: 1, digest: digest3, entries: entries2, bytes };
+  const digest4 = (0, import_node_crypto12.createHash)("sha256").update(JSON.stringify({ schema: 1, entries: entries2 })).digest("hex");
+  return { schema: 1, digest: digest4, entries: entries2, bytes };
 }
 async function artifactManifest(root, signal) {
   return collect(root, signal);
@@ -4428,8 +5783,8 @@ function denied() {
 async function revision(workspace8) {
   const git4 = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace8.root, signal: workspace8.signal, timeoutMs: 3e3 }).catch(() => void 0);
   const gitCommit = git4?.ok && /^[0-9a-f]{40,64}$/u.test(git4.output.trim()) ? git4.output.trim() : void 0;
-  const digest3 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace8)]));
-  return { digest: digest3, gitCommit, artifactDigest: (await artifactManifest(workspace8.root, workspace8.signal)).digest };
+  const digest4 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace8)]));
+  return { digest: digest4, gitCommit, artifactDigest: (await artifactManifest(workspace8.root, workspace8.signal)).digest };
 }
 async function executeLocal(request2) {
   if (isInfrastructureOperation(request2.operation)) return executeInfrastructure(request2, request2.operation);
@@ -4543,11 +5898,11 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
   if (op.kind === "read-output") {
     try {
       const bytes = await workspace8.readOutput(op.path);
-      const sha2 = sha256(bytes);
-      if (op.raw) return result(request2, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha2 });
+      const sha3 = sha256(bytes);
+      if (op.raw) return result(request2, startedAt, "Delivery file read.", { encoding: "base64", content: bytes.toString("base64"), sha256: sha3 });
       const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       if (content.includes("\0") || bytes.length > MAX_FILE_BYTES) throw new Error("This coordinator supports text delivery only.");
-      return result(request2, startedAt, "Delivery file read.", { content, sha256: sha2 });
+      return result(request2, startedAt, "Delivery file read.", { content, sha256: sha3 });
     } catch (error) {
       if (error.code === "ENOENT") return result(request2, startedAt, "Delivery file absent.", { missing: true });
       throw error;
@@ -4806,20 +6161,20 @@ async function deploy(request2, workspace8, deployment, startedAt) {
 ${verified.output}`);
     if (!verified.ok) return { ok: false, output: output2.join("\n"), evidence };
   }
-  const source2 = await revision(workspace8);
-  if (operation?.expectedWorkspaceDigest && source2.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source2.artifactDigest !== operation.expectedArtifactDigest) {
+  const source3 = await revision(workspace8);
+  if (operation?.expectedWorkspaceDigest && source3.digest !== operation.expectedWorkspaceDigest || operation?.expectedArtifactDigest && source3.artifactDigest !== operation.expectedArtifactDigest) {
     return { ok: false, output: "Verification rebuilt a different source or artifact. A new verification receipt and approval are required.", evidence };
   }
   const staged = await stageArtifact(workspace8.root, request2.signal);
   let effectDispatched = false;
   try {
-    if (staged.manifest.digest !== source2.artifactDigest) return { ok: false, output: "Artifact changed while staging. No deployment step ran.", evidence };
+    if (staged.manifest.digest !== source3.artifactDigest) return { ok: false, output: "Artifact changed while staging. No deployment step ran.", evidence };
     const previous = await checkHealth(request2, deployment, void 0, true);
     const previousArtifactDigest = previous.ok ? previous.artifactDigest : void 0;
     const detail = `Target: ${request2.target.id}
 Workspace: ${request2.workspace ?? "."}
 Release: ${deployment.label}
-Source SHA256: ${source2.digest}
+Source SHA256: ${source3.digest}
 Artifact SHA256: ${staged.manifest.digest}
 Files: ${staged.manifest.entries.filter((entry) => entry.kind === "file").length}; bytes: ${staged.manifest.bytes}
 Previous running artifact: ${previousArtifactDigest ?? "not attested"}
@@ -4830,7 +6185,7 @@ Rollback on failure: ${(deployment.rollback ?? []).join(", ") || "not configured
 Deployment commands consume the frozen artifact snapshot, not the mutable checkout.`;
     if (!await approval(request2, "deployment", `Deploy ${deployment.label}`, detail)) return { ...denied(), evidence };
     const current = await revision(workspace8);
-    if (current.digest !== source2.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: "Source or compiled artifact changed during release approval. No deployment step ran.", evidence };
+    if (current.digest !== source3.digest || current.artifactDigest !== staged.manifest.digest) return { ok: false, output: "Source or compiled artifact changed during release approval. No deployment step ran.", evidence };
     const environment = {
       YED1Z_ARTIFACT_ROOT: staged.root,
       YED1Z_ARTIFACT_DIGEST: staged.manifest.digest,
@@ -4892,13 +6247,13 @@ ${rollbackHealth.output}`);
       rollback,
       cancelled: request2.signal.aborted,
       artifactDigest: staged.manifest.digest,
-      sourceDigest: source2.digest,
+      sourceDigest: source3.digest,
       healthArtifactDigest: health?.artifactDigest,
       previousArtifactDigest,
       rollbackArtifactDigest: rollbackHealth?.artifactDigest,
       operationId: request2.operationId
     });
-    return { ok, output: output2.join("\n").slice(-96e3), evidence, data: { artifact: staged.manifest, source: source2, previousArtifactDigest } };
+    return { ok, output: output2.join("\n").slice(-96e3), evidence, data: { artifact: staged.manifest, source: source3, previousArtifactDigest } };
   } catch (error) {
     if (effectDispatched) throw Object.assign(new Error(`Deployment outcome requires reconciliation: ${error instanceof Error ? error.message : "interrupted"}`), { code: "EXECUTION_UNCERTAIN" });
     throw error;
@@ -5167,10 +6522,10 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
   const before = await snapshot(true);
   if (op.observeChanges) await recheck();
   const observed = await runNativeProcess(argv, cwd, timeoutMs, signal);
-  const { output: raw, ...receipt2 } = observed;
+  const { output: raw, ...receipt3 } = observed;
   const output2 = visibleToolText(raw).slice(-96e3);
   const terminal = terminalReceipt(argv, cwd, output2, observed.truncated, observed.exitCode);
-  const evidence = { ...receipt2, kind: "process", targetId: target2.id, workspace: relative, terminal, operationId };
+  const evidence = { ...receipt3, kind: "process", targetId: target2.id, workspace: relative, terminal, operationId };
   const result2 = {
     ok: observed.ok,
     output: output2,
@@ -5306,8 +6661,8 @@ function protectedSystem(policy, target2, cwd) {
 function privateEntry(name) {
   return /^(?:\.git|\.ssh|\.gnupg)$/iu.test(name) || /^\.env(?:\.|$)/iu.test(name) && !/^\.env\.(?:example|sample|template)$/iu.test(name);
 }
-function protectedEditorPath(policy, absolute, options = {}) {
-  const cwd = options.workingDirectory === true;
+function protectedEditorPath(policy, absolute, options2 = {}) {
+  const cwd = options2.workingDirectory === true;
   const { platform } = policy;
   if (!validAbsolute(platform, absolute)) return true;
   const target2 = key(platform, absolute);
@@ -5331,10 +6686,10 @@ async function canonical(absolute, mutation = false) {
     existing = parent;
   }
 }
-async function checkEditorMutation(policy, absolute, options = {}) {
-  const cwd = options.workingDirectory === true;
+async function checkEditorMutation(policy, absolute, options2 = {}) {
+  const cwd = options2.workingDirectory === true;
   const { platform } = policy;
-  if (platform !== process.platform || protectedEditorPath(policy, absolute, options)) deny();
+  if (platform !== process.platform || protectedEditorPath(policy, absolute, options2)) deny();
   try {
     const resolved = await canonical(absolute, true);
     const target2 = key(platform, resolved.absolute);
@@ -5343,7 +6698,7 @@ async function checkEditorMutation(policy, absolute, options = {}) {
     for (const folder of policy.protectedFolders) {
       if (blocked(target2, key(platform, (await canonical(folder)).absolute), cwd)) deny();
     }
-    if (resolved.directory && !cwd && options.writableMount !== true) {
+    if (resolved.directory && !cwd && options2.writableMount !== true) {
       let count = 0;
       for await (const item of await (0, import_promises24.opendir)(absolute, { bufferSize: 256 })) {
         if (++count > 2e4) deny("Troppi elementi da verificare. Scegli una sottocartella.");
@@ -5433,15 +6788,15 @@ function literalRemoval(script) {
 }
 function operands(args, cmd) {
   const files = [];
-  let options = true;
+  let options2 = true;
   for (const arg of args) {
-    if (options && arg === "--") {
-      options = false;
+    if (options2 && arg === "--") {
+      options2 = false;
       continue;
     }
-    if (options && /^(?:-[rfidv]+|--(?:force|recursive|verbose|dir)|-(?:recurse|force|path|literalpath))$/iu.test(arg)) continue;
+    if (options2 && /^(?:-[rfidv]+|--(?:force|recursive|verbose|dir)|-(?:recurse|force|path|literalpath))$/iu.test(arg)) continue;
     if (cmd && /^\/[sqfp]+$/iu.test(arg)) continue;
-    if (options && arg.startsWith("-")) block();
+    if (options2 && arg.startsWith("-")) block();
     files.push(arg);
   }
   if (!files.length) block();
@@ -5450,7 +6805,7 @@ function operands(args, cmd) {
 async function checkEditorCommand(policy, executable, args, cwd, root) {
   const program = nameOf(executable);
   let remaining = 100;
-  const check3 = (value2) => {
+  const check4 = (value2) => {
     if (--remaining < 0) block();
     return target(policy, cwd, root, value2);
   };
@@ -5460,16 +6815,16 @@ async function checkEditorCommand(policy, executable, args, cwd, root) {
   }
   if (program === "format" || program === "git-rm" || destructive(program + " " + args.join(" "))) block();
   if (removals.has(program)) {
-    for (const operand of operands(args, false)) await check3(operand);
+    for (const operand of operands(args, false)) await check4(operand);
     return;
   }
   if (program === "cp" || program === "copy") {
     if (args.some((arg) => /^-[a-z]*t|^--target-directory/iu.test(arg))) block();
-    await check3(args.at(-1) ?? "");
+    await check4(args.at(-1) ?? "");
     return;
   }
   if (program === "tee") {
-    for (const file of args) if (!file.startsWith("-")) await check3(file);
+    for (const file of args) if (!file.startsWith("-")) await check4(file);
     return;
   }
   const shell = shells.test(program);
@@ -5480,16 +6835,16 @@ async function checkEditorCommand(policy, executable, args, cwd, root) {
   if (destructive(normalized)) block();
   if (destructiveShell.test(script) || destructiveShell.test(normalized)) {
     if (!shell) block();
-    for (const operand of operands(literalRemoval(script), program === "cmd")) await check3(operand);
+    for (const operand of operands(literalRemoval(script), program === "cmd")) await check4(operand);
   }
   const fileWrites = /\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|createWriteStream|writeAllText|writeAllBytes)\s*\(\s*(['"])([^'"]+)\1/giu;
-  for (const m of script.matchAll(fileWrites)) await check3(m[2]);
+  for (const m of script.matchAll(fileWrites)) await check4(m[2]);
   if (shell) {
     const writes = /(?:\b(?:Set-Content|Add-Content|Out-File|sc|ac)\s+(?:-(?:LiteralPath|Path|FilePath)\s+)?|(?<![=>])>>?\s*)('[^']*'|"[^"]*"|[^\s;|]+)/giu;
     for (const m of script.matchAll(writes)) {
       const value2 = m[1].replace(/^['"]|['"]$/gu, "");
       if (value2.startsWith("-")) block();
-      if (!/^(?:\/dev\/null|nul|\$null|&[012])$/iu.test(value2)) await check3(value2);
+      if (!/^(?:\/dev\/null|nul|\$null|&[012])$/iu.test(value2)) await check4(value2);
     }
   }
 }
@@ -5503,19 +6858,19 @@ function editorGuard(mount, job, settings) {
     if (operation.kind !== "export-asset" && operation.kind !== "write" && operation.kind !== "create-directory" && operation.kind !== "trash-workbench-entry" && operation.kind !== "process") return;
     if (operation.kind === "process") validateProposedProcess(operation);
     if (resolved) executable = resolved;
-    const options = settings?.();
-    if (!options || !options.enableFolderGuard && !options.protectedFolders.length && !options.requireIsolatedCommands) return;
-    const policy = editorProtection(options.protectedFolders);
+    const options2 = settings?.();
+    if (!options2 || !options2.enableFolderGuard && !options2.protectedFolders.length && !options2.requireIsolatedCommands) return;
+    const policy = editorProtection(options2.protectedFolders);
     if (operation.kind !== "process") {
       await checkEditorMutation(policy, import_node_path20.default.resolve(root, operation.path));
       if (operation.kind === "export-asset" && operation.manifest)
         await checkEditorMutation(policy, import_node_path20.default.resolve(root, operation.path + ".manifest.json"));
       return;
     }
-    if (!mount.commandSandbox && options.requireIsolatedCommands)
+    if (!mount.commandSandbox && options2.requireIsolatedCommands)
       throw new AppError(403, "EDITOR_PROTECTED", "La protezione di questo PC richiede un ambiente isolato. Usa gli strumenti per i file o un esecutore isolato.");
     const cwd = import_node_path20.default.resolve(root, operation.cwd ?? ".");
-    if (options.requireIsolatedCommands) await checkEditorMutation(policy, root, { writableMount: true });
+    if (options2.requireIsolatedCommands) await checkEditorMutation(policy, root, { writableMount: true });
     await checkEditorMutation(policy, cwd, { workingDirectory: true });
     await checkEditorCommand(policy, operation.executable, operation.args, cwd, root);
     if (executable && executable !== operation.executable)
@@ -5546,13 +6901,13 @@ async function selectedDirectory(directory, deviceRoot = false) {
 function normalizedDrive(directory) {
   return process.platform === "win32" ? directory.replace(/^[a-z]:/u, (drive) => drive.toUpperCase()) : directory;
 }
-async function editorChatDirectory(mount, directory, options = {}) {
+async function editorChatDirectory(mount, directory, options2 = {}) {
   const current = await selectedDirectory(mount.path, mount.deviceRoot);
   if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
     throw new Error("La radice del progetto \xE8 cambiata.");
   const resolved = normalizedDrive(import_node_path21.default.resolve(directory));
   const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises25.realpath)((0, import_node_os12.homedir)())) : normalizedDrive(current.path);
-  const legacy = options.allowLegacyRoot && resolved === normalizedDrive(current.path);
+  const legacy = options2.allowLegacyRoot && resolved === normalizedDrive(current.path);
   if (!import_node_path21.default.isAbsolute(directory) || directory.split(import_node_path21.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path21.default.sep))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
   const canonical2 = await (0, import_promises25.realpath)(resolved);
@@ -5579,7 +6934,7 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite, set
     return { error: "Il PC non offre una shell utilizzabile per questa cartella. Verifica la cartella e la sessione di VS Code." };
   if ("path" in op && op.path !== void 0 && (typeof op.path !== "string" || /[:\\\x00-\x1f\x7f]/u.test(op.path) || workbenchProtectedPath(op.path) || process.platform === "win32" && op.path.split("/").some((part) => part !== "." && (/[<>?"|*]|[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)))))
     return op.kind === "export-asset" || op.kind === "write" || op.kind === "create-directory" || op.kind === "trash-workbench-entry" ? protectedJob("Il percorso richiesto non \xE8 consentito.") : { error: "Il percorso richiesto non \xE8 consentito." };
-  const check3 = async () => {
+  const check4 = async () => {
     signal.throwIfAborted();
     if (!Number.isSafeInteger(job.expiresAt) || Date.now() >= job.expiresAt) throw new Error("L\u2019operazione \xE8 scaduta.");
     const current = await selectedDirectory(mount.path, mount.deviceRoot);
@@ -5594,7 +6949,7 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite, set
   const guard2 = editorGuard(mount, job, settings);
   let confirmed = false;
   try {
-    await check3();
+    await check4();
     await guard2();
     let approval2;
     const request2 = {
@@ -5609,7 +6964,7 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite, set
       workspace: job.folder?.workspace ?? ".",
       operationId: job.operationId,
       signal,
-      assertWritable: check3,
+      assertWritable: check4,
       approve: async (proposed) => {
         if (!job.approvalDigest) {
           approval2 = proposed;
@@ -5627,11 +6982,11 @@ async function executeEditorJob(mount, projectId, job, signal, confirmWrite, set
       ...request2,
       operation: op,
       assertWritable: async () => {
-        await check3();
+        await check4();
         await guard2();
       }
     }, () => downloadAsset(op)) : nativeShell ? await executeEditorNativeCommand({ ...request2, operation: op }, nativeShell, guard2) : await executeLocal({ ...request2, operation: op });
-    await check3();
+    await check4();
     if (JSON.stringify(result2).length > 2e6) return { error: "Il risultato supera il limite della sessione di VS Code." };
     return { result: result2, ...approval2 ? { approval: approval2 } : {} };
   } catch (error) {
@@ -5943,17 +7298,17 @@ var EditorSessions = class {
   async remember(client, project, selected, created, registeredDigest) {
     if (!project.editorFolder || project.editorFolder.path !== selected.mount.path) throw new Error("Il gateway non ha confermato la cartella di VS Code.");
     const preference = this.preference(client, project.id);
-    const digest3 = created ? selected.mount.keyDigest : registeredDigest ?? this.context.globalState.get(preference)?.keyDigest;
+    const digest4 = created ? selected.mount.keyDigest : registeredDigest ?? this.context.globalState.get(preference)?.keyDigest;
     let paired = false;
-    if (digest3 && /^[a-f0-9]{64}$/u.test(digest3)) {
+    if (digest4 && /^[a-f0-9]{64}$/u.test(digest4)) {
       let key2 = await this.context.secrets.get(preference);
-      if (!key2 || sha256(key2) !== digest3) {
-        key2 = digest3 === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client, "pending-" + digest3));
+      if (!key2 || sha256(key2) !== digest4) {
+        key2 = digest4 === selected.mount.keyDigest ? selected.key : await this.context.secrets.get(this.preference(client, "pending-" + digest4));
         if (!key2) key2 = await this.context.secrets.get(preference);
       }
-      if (key2 && sha256(key2) === digest3) {
+      if (key2 && sha256(key2) === digest4) {
         await this.context.secrets.store(preference, key2);
-        await this.context.globalState.update(preference, { ...selected.mount, keyDigest: digest3 });
+        await this.context.globalState.update(preference, { ...selected.mount, keyDigest: digest4 });
         paired = true;
         if (this.generation === selected.generation && (selected.mount.deviceRoot || this.selection === selected))
           void this.connect(client, project.id).catch(() => {
@@ -6033,81 +7388,96 @@ var EditorSessions = class {
     if (concurrent) return reuse(concurrent);
     const id = (0, import_node_crypto14.randomBytes)(16).toString("hex"), stop = new AbortController();
     const auth = { key: key2, session: id, commandSandbox: mount.commandSandbox ?? null, nativeShell: mount.nativeShell ?? null, filenameSearch: true, assetExport: true };
-    const poll = { ...auth, automaticCommands: true };
+    const poll = { ...auth, automaticCommands: true, parallelReads: true };
     const ready = client.editorRequest(projectId, "poll", { ...poll, wait: false }, stop.signal).then(() => {
     });
     const connection = { id, key: key2, stop, ready, endpoint: client.endpoint, mount, turns: /* @__PURE__ */ new Map() };
     this.connections.set(projectId, connection);
+    const reads = /* @__PURE__ */ new Set();
+    const execute = async (job) => {
+      const processJob = job.operation.kind === "process", jobStop = new AbortController();
+      const consentMs = processJob && job.automaticTurn === void 0 && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
+      const lifetime2 = job.operation.kind === "export-asset" ? 175e3 : job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 + consentMs : 2e4;
+      const remaining = Number.isSafeInteger(job.expiresAt) ? Math.max(0, job.expiresAt - Date.now()) : 0;
+      const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(Math.min(lifetime2, remaining))]);
+      let confirmed = false, checking = false, awaitingConsent = false;
+      const pulse = processJob || job.operation.kind === "export-asset" ? setInterval(() => {
+        if (checking || !confirmed && !awaitingConsent || signal.aborted) return;
+        const duringPrompt = awaitingConsent;
+        checking = true;
+        void (async () => {
+          if (!vscode4.workspace.isTrusted) throw new Error("La finestra di VS Code non \xE8 pi\xF9 attendibile.");
+          await client.editorRequest(projectId, "confirm", {
+            ...auth,
+            jobId: job.id,
+            heartbeat: true,
+            ...duringPrompt ? { awaitingConsent: true } : {}
+          }, AbortSignal.any([signal, AbortSignal.timeout(4e3)]));
+        })().catch((error) => {
+          if (!duringPrompt || awaitingConsent) jobStop.abort(error);
+        }).finally(() => {
+          checking = false;
+        });
+      }, 4e3) : void 0;
+      let value2;
+      try {
+        value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal, recheck) => {
+          assertCurrent();
+          if (job.automaticTurn !== void 0) {
+            if (!matchesAutomaticTurn(connection, job)) return false;
+          } else if (processJob && mount.nativeShell) {
+            awaitingConsent = consentMs > 0;
+            try {
+              if (!await nativeConsent(proposal.detail, signal, consentMs || lifetime2)) return false;
+            } finally {
+              awaitingConsent = false;
+            }
+          }
+          signal.throwIfAborted();
+          assertCurrent();
+          await recheck();
+          await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id }, signal);
+          signal.throwIfAborted();
+          assertCurrent();
+          if (job.automaticTurn !== void 0 && !matchesAutomaticTurn(connection, job)) return false;
+          confirmed = true;
+        }, guardSettings, async (operation) => {
+          const endpoint2 = "/api/media/" + operation.jobId + "/files/" + operation.file.name;
+          if (!isMediaFile(endpoint2) || !confirmed) throw new Error("Esportazione non autorizzata.");
+          assertCurrent();
+          const response = await client.request("GET", endpoint2, void 0, signal);
+          if (!response.ok) {
+            await response.body?.cancel();
+            throw new Error("File generato non disponibile.");
+          }
+          const bytes = await downloadBytes(response);
+          assertCurrent();
+          await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id, heartbeat: true }, signal);
+          assertCurrent();
+          return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        });
+      } finally {
+        if (pulse) clearInterval(pulse);
+      }
+      await client.editorRequest(projectId, "complete", { ...auth, jobId: job.id, value: value2 }, stop.signal);
+    };
     void ready.then(async () => {
       while (!stop.signal.aborted && vscode4.workspace.isTrusted) {
         try {
           const { job } = await client.editorRequest(projectId, "poll", poll, stop.signal);
           if (!job) continue;
-          const processJob = job.operation.kind === "process", jobStop = new AbortController();
-          const consentMs = processJob && job.automaticTurn === void 0 && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
-          const lifetime2 = job.operation.kind === "export-asset" ? 175e3 : job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 + consentMs : 2e4;
-          const remaining = Number.isSafeInteger(job.expiresAt) ? Math.max(0, job.expiresAt - Date.now()) : 0;
-          const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(Math.min(lifetime2, remaining))]);
-          let confirmed = false, checking = false, awaitingConsent = false;
-          const pulse = processJob || job.operation.kind === "export-asset" ? setInterval(() => {
-            if (checking || !confirmed && !awaitingConsent || signal.aborted) return;
-            const duringPrompt = awaitingConsent;
-            checking = true;
-            void (async () => {
-              if (!vscode4.workspace.isTrusted) throw new Error("La finestra di VS Code non \xE8 pi\xF9 attendibile.");
-              await client.editorRequest(projectId, "confirm", {
-                ...auth,
-                jobId: job.id,
-                heartbeat: true,
-                ...duringPrompt ? { awaitingConsent: true } : {}
-              }, AbortSignal.any([signal, AbortSignal.timeout(4e3)]));
-            })().catch((error) => {
-              if (!duringPrompt || awaitingConsent) jobStop.abort(error);
+          if (concurrentEditorRead(job.operation) && !job.approvalDigest) {
+            const work = execute(job).catch((error) => {
+              if (error instanceof EditorConnectionDenied) stop.abort(error);
             }).finally(() => {
-              checking = false;
+              reads.delete(work);
             });
-          }, 4e3) : void 0;
-          let value2;
-          try {
-            value2 = await executeEditorJob(mount, projectId, job, signal, async (proposal, recheck) => {
-              assertCurrent();
-              if (job.automaticTurn !== void 0) {
-                if (!matchesAutomaticTurn(connection, job)) return false;
-              } else if (processJob && mount.nativeShell) {
-                awaitingConsent = consentMs > 0;
-                try {
-                  if (!await nativeConsent(proposal.detail, signal, consentMs || lifetime2)) return false;
-                } finally {
-                  awaitingConsent = false;
-                }
-              }
-              signal.throwIfAborted();
-              assertCurrent();
-              await recheck();
-              await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id }, signal);
-              signal.throwIfAborted();
-              assertCurrent();
-              if (job.automaticTurn !== void 0 && !matchesAutomaticTurn(connection, job)) return false;
-              confirmed = true;
-            }, guardSettings, async (operation) => {
-              const endpoint2 = "/api/media/" + operation.jobId + "/files/" + operation.file.name;
-              if (!isMediaFile(endpoint2) || !confirmed) throw new Error("Esportazione non autorizzata.");
-              assertCurrent();
-              const response = await client.request("GET", endpoint2, void 0, signal);
-              if (!response.ok) {
-                await response.body?.cancel();
-                throw new Error("File generato non disponibile.");
-              }
-              const bytes = await downloadBytes(response);
-              assertCurrent();
-              await client.editorRequest(projectId, "confirm", { ...auth, jobId: job.id, heartbeat: true }, signal);
-              assertCurrent();
-              return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-            });
-          } finally {
-            if (pulse) clearInterval(pulse);
+            reads.add(work);
+            if (reads.size >= EDITOR_READ_LIMIT) await Promise.race(reads);
+          } else {
+            await Promise.all(reads);
+            await execute(job);
           }
-          await client.editorRequest(projectId, "complete", { ...auth, jobId: job.id, value: value2 }, stop.signal);
         } catch (error) {
           if (stop.signal.aborted || error instanceof EditorConnectionDenied) break;
           await (0, import_promises27.setTimeout)(1e3, void 0, { signal: stop.signal }).catch(() => {
@@ -6116,6 +7486,7 @@ var EditorSessions = class {
       }
     }).catch(() => {
     }).finally(() => {
+      stop.abort();
       connection.turns.clear();
       if (this.connections.get(projectId) === connection) this.connections.delete(projectId);
       void client.editorRequest(projectId, "disconnect", auth, AbortSignal.timeout(4e3)).catch(() => {
@@ -6150,8 +7521,8 @@ var validGitLogin = (value2) => typeof value2 === "string" && value2.length <= 3
 var import_node_crypto15 = require("node:crypto");
 var digest2 = (value2) => (0, import_node_crypto15.createHash)("sha256").update(value2).digest("hex");
 async function editorGitHubIdentity(input, endpoint2, storage, signal) {
-  const { source: source2, expectedUserId, auto } = input ?? {};
-  if (source2 !== "vscode" || typeof expectedUserId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(expectedUserId) || typeof auto !== "boolean" || !vscode5.workspace.isTrusted)
+  const { source: source3, expectedUserId, auto } = input ?? {};
+  if (source3 !== "vscode" || typeof expectedUserId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(expectedUserId) || typeof auto !== "boolean" || !vscode5.workspace.isTrusted)
     throw new Error("Verifica la sessione e apri una finestra attendibile di VS Code.");
   const owner = digest2(JSON.stringify([endpoint2, expectedUserId]));
   const ownerKey = (id) => "yed1z.github.owner." + digest2(id);
@@ -6180,7 +7551,7 @@ async function editorGitHubIdentity(input, endpoint2, storage, signal) {
     signal.throwIfAborted();
     if (!vscode5.workspace.isTrusted) return;
     await storage.update(ownerKey(session.account.id), owner);
-    return { source: source2, expectedUserId, auto, login };
+    return { source: source3, expectedUserId, auto, login };
   } catch {
     if (auto) return;
     throw new Error("Accesso GitHub non completato. Verifica gli account di VS Code.");
@@ -6212,9 +7583,9 @@ function terminalModule() {
   }
   throw new Error("Il terminale integrato non \xE8 disponibile in questa installazione di VS Code. Apri il terminale nativo.");
 }
-function desktopShell(platform, detected, source2) {
+function desktopShell(platform, detected, source3) {
   const windows2 = platform === "win32";
-  const keys = new Map(Object.keys(source2).map((key2) => [windows2 ? key2.toUpperCase() : key2, key2]));
+  const keys = new Map(Object.keys(source3).map((key2) => [windows2 ? key2.toUpperCase() : key2, key2]));
   const env7 = { TERM: "xterm-256color", COLORTERM: "truecolor" };
   for (const key2 of [
     "PATH",
@@ -6246,7 +7617,7 @@ function desktopShell(platform, detected, source2) {
     "PSModulePath"
   ]) {
     const actual = keys.get(windows2 ? key2.toUpperCase() : key2);
-    if (actual && source2[actual] !== void 0) env7[key2] = source2[actual];
+    if (actual && source3[actual] !== void 0) env7[key2] = source3[actual];
   }
   const host2 = windows2 ? import_node_path23.default.win32 : import_node_path23.default.posix;
   const fallback = windows2 ? env7.ComSpec : env7.SHELL || "/bin/sh";
@@ -6413,16 +7784,16 @@ var DesktopTerminals = class {
     const target2 = readTarget(value2);
     const { endpoint: endpoint2 } = client, generation = this.generation;
     const matches2 = (item2) => item2.endpoint === endpoint2 && item2.target.userId === target2.userId && item2.target.choiceId === target2.choiceId && item2.target.conversationId === target2.conversationId && item2.target.path === target2.path;
-    const check3 = () => {
+    const check4 = () => {
       if (this.generation !== generation || !this.editor.desktopTargetCurrent(endpoint2, target2.userId, target2.choiceId))
         throw new Error("La sessione o la cartella di Questo PC \xE8 cambiata.");
     };
     for (const item2 of this.sessions.values()) if (!this.current(item2)) this.drop(item2);
-    check3();
+    check4();
     const authorize = async () => {
       try {
         const directory = await this.editor.authorizeDesktopTarget(client, target2);
-        check3();
+        check4();
         if (directory !== target2.path) throw new Error("La cartella del terminale \xE8 cambiata.");
         return directory;
       } catch (error) {
@@ -6438,7 +7809,7 @@ var DesktopTerminals = class {
     }
     if (action === "open") {
       const cwd = await childDirectory(await authorize(), message.relativePath);
-      check3();
+      check4();
       if (message.reuse === true) {
         const running = [...this.sessions.values()].findLast((item2) => matches2(item2) && item2.session.status === "running" && item2.session.cwd === cwd);
         if (running) return { ...running.session };
@@ -6536,13 +7907,13 @@ async function locateFile(root, name, signal, reserved = () => false) {
     try {
       const resolved = await workspace8.resolve(relative);
       if (resolved !== file) return;
-      const stat3 = await (0, import_promises29.lstat)(resolved);
-      if (stat3.isSymbolicLink() || !stat3.isDirectory() && !stat3.isFile()) return;
+      const stat4 = await (0, import_promises29.lstat)(resolved);
+      if (stat4.isSymbolicLink() || !stat4.isDirectory() && !stat4.isFile()) return;
       if (entries2.length >= 100) {
         truncated = true;
         return;
       }
-      entries2.push({ name: import_node_path24.default.basename(file), path: file, kind: stat3.isDirectory() ? "directory" : "file" });
+      entries2.push({ name: import_node_path24.default.basename(file), path: file, kind: stat4.isDirectory() ? "directory" : "file" });
     } catch (reason) {
       signal.throwIfAborted();
       if (!["ENOENT", "ENOTDIR"].includes(reason.code ?? "")) truncated = true;
@@ -6878,7 +8249,7 @@ async function serverLocation(root, relativePath2, directory, serverId, readPage
   }
   throw new FileProblem("chat_file_preview");
 }
-async function serverDestination(client, data, project, chat, target2, relativePath2, directory, check3) {
+async function serverDestination(client, data, project, chat, target2, relativePath2, directory, check4) {
   const scope = chat.serverScope;
   const recorded = scope?.serverId ?? chat.serverId ?? project.serverId;
   const registrations = data.registeredServers ?? [];
@@ -6891,7 +8262,7 @@ async function serverDestination(client, data, project, chat, target2, relativeP
   const base = server ? "/api/workbench/servers/" + encodeURIComponent(server.id) : "/api/projects/" + project.id;
   const signal = AbortSignal.timeout(35e3);
   async function read(operation, relative, cursor) {
-    check3();
+    check4();
     const params = new URLSearchParams({
       path: server ? import_node_path26.default.posix.join(target2.path, relative) : relative,
       ...operation !== "file" && { view: "explorer" },
@@ -6899,7 +8270,7 @@ async function serverDestination(client, data, project, chat, target2, relativeP
     });
     const response = await client.request("GET", base + "/" + operation + "?" + params, void 0, signal);
     const value2 = await boundedJson(response);
-    check3();
+    check4();
     if (response.ok && value2) return value2;
     if (response.status === 401 || response.status === 403) throw new FileProblem("chat_file_access");
     if (operation !== "file" && response.status === 400 && value2?.code === "DIRECTORY")
@@ -7010,12 +8381,12 @@ var ChatFiles = class {
       throw new FileProblem("chat_file_access");
     secureEditorEndpoint(client.endpoint);
     const access4 = sessions.chatAccess(client.endpoint, target2.userId);
-    const check3 = () => {
+    const check4 = () => {
       if (!access4() || !currentView()) throw new FileProblem("chat_file_access");
     };
-    check3();
+    check4();
     const data = await client.fileContext(target2.conversationId);
-    check3();
+    check4();
     const chat = data?.conversations?.find((item) => item.id === target2.conversationId);
     const project = data?.projects?.find((item) => item.id === target2.projectId);
     if (data?.user?.id !== target2.userId || !project || !chat || chat.ownerId !== target2.userId || chat.projectId !== project.id)
@@ -7026,16 +8397,16 @@ var ChatFiles = class {
         throw new FileProblem("chat_file_access");
       const folder = project.editorFolder.deviceRoot ? await sessions.desktopChatFolder(client, project, chat) : await sessions.connect(client, project.id);
       if (folder.path !== target2.path) throw new FileProblem("chat_file_access");
-      check3();
+      check4();
       destination = { root: folder.path, relativePath: relativePath2, identity: folder.directoryIdentity, directory: request2.directory === true };
     } else {
-      destination = await serverDestination(client, data, project, chat, target2, relativePath2, request2.directory === true, check3);
+      destination = await serverDestination(client, data, project, chat, target2, relativePath2, request2.directory === true, check4);
     }
-    check3();
+    check4();
     const opening = this.presentation.then(async () => {
-      check3();
-      const result2 = await this.present(destination, line, column, check3);
-      check3();
+      check4();
+      const result2 = await this.present(destination, line, column, check4);
+      check4();
       return result2;
     });
     this.presentation = opening.then(() => {
@@ -7043,9 +8414,9 @@ var ChatFiles = class {
     });
     return opening;
   }
-  async present(target2, line, column, check3) {
+  async present(target2, line, column, check4) {
     const destination = "remote" in target2 ? target2 : await nativeDestination(target2);
-    check3();
+    check4();
     if ("uri" in destination) {
       const { uri, mounted, reveal } = destination;
       if (mounted) {
@@ -7054,12 +8425,12 @@ var ChatFiles = class {
         } catch (error) {
           if (reveal) throw error;
         }
-        check3();
+        check4();
       }
       if (reveal) {
         if (!mounted) {
           await vscode7.commands.executeCommand("workbench.view.explorer");
-          check3();
+          check4();
           void vscode7.window.showInformationMessage("Per selezionare questa voce in VS Code, aggiungi la cartella della chat all\u2019area di lavoro.");
           return;
         }
@@ -7083,7 +8454,7 @@ var ChatFiles = class {
       return;
     }
     const document = "uri" in destination ? await vscode7.workspace.openTextDocument(destination.uri) : await this.snapshot(destination.remote);
-    check3();
+    check4();
     const start = line !== void 0 ? document.validatePosition(new vscode7.Position(line, column ?? 0)) : void 0;
     await vscode7.window.showTextDocument(document, { preview: true, selection: start && new vscode7.Range(start, start) });
   }
@@ -7105,10 +8476,10 @@ async function headReference(directory, signal) {
 }
 async function desktopGit(host2, root, action, repositoryId, current, location) {
   if (action !== "scan" && (action !== "sourceControl" && action !== "openFolder" || typeof repositoryId !== "string" || !/^[a-f0-9]{64}$/u.test(repositoryId))) throw new Error("Richiesta Git non valida.");
-  const check3 = () => {
+  const check4 = () => {
     if (!current() || !host2.workspace.isTrusted || host2.env.remoteName) throw new Error("Verifica la connessione a Questo PC.");
   };
-  check3();
+  check4();
   await assertDesktopRoot(root);
   const signal = AbortSignal.timeout(15e3);
   const identity = directoryIdentity(await (0, import_promises32.lstat)(root));
@@ -7127,7 +8498,7 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
     });
     result2 = scan2.data;
   }
-  check3();
+  check4();
   if (result2.rootPath !== root) throw new Error("La cartella \xE8 cambiata. Aggiorna i repository.");
   let git4;
   try {
@@ -7152,7 +8523,7 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
     const open9 = active || git4 && inWorkspace && marker.isDirectory() ? "sourceControl" : "openFolder";
     if (action !== "scan") {
       if (id !== repositoryId || action !== open9) continue;
-      check3();
+      check4();
       if (action === "openFolder") {
         await host2.commands.executeCommand("vscode.openFolder", uri, { forceNewWindow: true }).then(void 0, () => {
           throw new Error("Impossibile aprire la cartella in VS Code.");
@@ -7160,7 +8531,7 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
       } else {
         const repo = active ?? await git4?.openRepository(uri).catch(() => void 0);
         if (!repo || !matches(repo, directory)) throw new Error("VS Code non ha aperto il repository selezionato.");
-        check3();
+        check4();
         await host2.commands.executeCommand("workbench.view.scm").then(void 0, () => {
           throw new Error("Controllo codice sorgente non disponibile in questa finestra.");
         });
@@ -7182,10 +8553,10 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
     }
     entries2.push(entry);
   }
-  check3();
+  check4();
   if (action !== "scan") throw new Error("Il repository \xE8 cambiato. Aggiorna e selezionalo di nuovo.");
   if (identity !== directoryIdentity(await (0, import_promises32.lstat)(root))) throw new Error("La cartella \xE8 cambiata. Aggiorna i repository.");
-  check3();
+  check4();
   return { rootPath: root, directoryIdentity: identity, entries: entries2, truncated, gitAvailable: !!git4, nextCursor: result2.nextCursor };
 }
 
@@ -7228,20 +8599,20 @@ async function chooseDestination(job) {
   const destination = single && !import_node_path28.default.extname(name) ? name + "." + extension : name;
   if (single && (!validFolderName(destination) || import_node_path28.default.extname(destination).toLowerCase() !== "." + extension))
     throw new Error("Scegli un nome valido e mantieni l\u2019estensione ." + extension + ".");
-  const stat3 = await (0, import_promises33.lstat)(folder);
-  if (!stat3.isDirectory()) throw new Error("Seleziona una cartella senza collegamenti.");
+  const stat4 = await (0, import_promises33.lstat)(folder);
+  if (!stat4.isDirectory()) throw new Error("Seleziona una cartella senza collegamenti.");
   const root = await (0, import_promises33.realpath)(folder);
-  const identity = directoryIdentity(stat3);
+  const identity = directoryIdentity(stat4);
   const unchanged = async () => await (0, import_promises33.realpath)(folder) === root && directoryIdentity(await (0, import_promises33.lstat)(root)) === identity;
   return { root, unchanged, destination, names: single ? [destination] : job.outputs.map((item) => item.name) };
 }
 async function saveMedia(client, manifest, signal) {
-  const check3 = () => {
+  const check4 = () => {
     signal.throwIfAborted();
     if (!vscode8.workspace.isTrusted || vscode8.env.remoteName || vscode8.env.uiKind === vscode8.UIKind.Web)
       throw new Error("Apri una finestra locale e attendibile di VS Code.");
   };
-  check3();
+  check4();
   if (!isMediaManifest(manifest)) throw new Error("Manifest non disponibile.");
   const response = await client.request("GET", manifest, void 0, signal);
   const job = await boundedJson(response);
@@ -7254,13 +8625,13 @@ async function saveMedia(client, manifest, signal) {
       throw new Error("File del manifest non valido o esportazione troppo grande.");
     names.add(file.name.toLowerCase());
   }
-  check3();
+  check4();
   const target2 = await chooseDestination(job);
-  check3();
+  check4();
   if (!target2) return;
   const files = [];
   for (const file of job.outputs) {
-    check3();
+    check4();
     const output2 = await client.request("GET", manifest + "/files/" + file.name, void 0, signal);
     if (!output2.ok) {
       await output2.body?.cancel();
@@ -7272,31 +8643,31 @@ async function saveMedia(client, manifest, signal) {
     files.push(bytes);
   }
   const created = [];
-  const verify = async () => {
+  const verify2 = async () => {
     if (!await target2.unchanged()) throw new Error("La cartella di destinazione \xE8 cambiata.");
-    check3();
+    check4();
   };
   try {
     try {
       for (const name of target2.names) {
-        await verify();
+        await verify2();
         const file = import_node_path28.default.join(target2.root, name);
         const handle = await (0, import_promises33.open)(file, "wx", 384);
-        const record = { file, identity: "", handle };
-        created.push(record);
-        record.identity = directoryIdentity(await handle.stat());
+        const record2 = { file, identity: "", handle };
+        created.push(record2);
+        record2.identity = directoryIdentity(await handle.stat());
       }
       for (const [index, { file, identity, handle }] of created.entries()) {
-        await verify();
-        const stat3 = await (0, import_promises33.lstat)(file);
-        if (!stat3.isFile() || stat3.nlink !== 1 || directoryIdentity(stat3) !== identity)
+        await verify2();
+        const stat4 = await (0, import_promises33.lstat)(file);
+        if (!stat4.isFile() || stat4.nlink !== 1 || directoryIdentity(stat4) !== identity)
           throw new Error("Il file di destinazione \xE8 cambiato.");
         await handle.writeFile(files[index], { signal });
       }
-      await verify();
+      await verify2();
       for (const [index, { file, identity }] of created.entries()) {
-        const stat3 = await (0, import_promises33.lstat)(file);
-        if (directoryIdentity(stat3) !== identity || stat3.nlink !== 1 || stat3.size !== files[index].length)
+        const stat4 = await (0, import_promises33.lstat)(file);
+        if (directoryIdentity(stat4) !== identity || stat4.nlink !== 1 || stat4.size !== files[index].length)
           throw new Error("Salvataggio non verificabile. Controlla la cartella di destinazione.");
       }
     } finally {
@@ -7305,8 +8676,8 @@ async function saveMedia(client, manifest, signal) {
   } catch (error) {
     for (const item of created) {
       if (!await target2.unchanged().catch(() => false)) break;
-      const stat3 = await (0, import_promises33.lstat)(item.file).catch(() => void 0);
-      if (stat3 && directoryIdentity(stat3) === item.identity) await (0, import_promises33.unlink)(item.file).catch(() => {
+      const stat4 = await (0, import_promises33.lstat)(item.file).catch(() => void 0);
+      if (stat4 && directoryIdentity(stat4) === item.identity) await (0, import_promises33.unlink)(item.file).catch(() => {
       });
     }
     if (error.code === "EEXIST")
@@ -7316,9 +8687,242 @@ async function saveMedia(client, manifest, signal) {
   return target2.destination;
 }
 
+// vscode/src/vsix-update.ts
+var import_node_crypto19 = require("node:crypto");
+var import_promises34 = require("node:fs/promises");
+var import_node_path29 = require("node:path");
+var import_consumers = require("node:stream/consumers");
+var import_node_util6 = require("node:util");
+var import_yauzl = __toESM(require_yauzl(), 1);
+var source2 = "https://raw.githubusercontent.com/0xfunboy/yed1z/";
+var sha2 = (bytes) => (0, import_node_crypto19.createHash)("sha256").update(bytes).digest("hex");
+var digest3 = /^[a-f0-9]{64}$/u;
+var revision2 = /^[a-f0-9]{40}$/u;
+var maxArchive = 32 << 20;
+var hour = 36e5;
+function verify(condition) {
+  if (!condition) throw new Error("Verifica del pacchetto YED1Z non riuscita.");
+}
+async function download(url, limit, signal) {
+  const response = await fetch(url, {
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal,
+    referrerPolicy: "no-referrer"
+  });
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Risposta senza contenuto.");
+  const chunks = [];
+  let size2 = 0;
+  try {
+    verify(response.status === 200 && !response.redirected && Number(response.headers.get("content-length")) <= limit);
+    for (; ; ) {
+      const { done, value: value2 } = await reader.read();
+      if (done) return Buffer.concat(chunks, size2);
+      size2 += value2.byteLength;
+      verify(size2 <= limit);
+      chunks.push(value2);
+    }
+  } finally {
+    await reader.cancel().catch(() => void 0);
+  }
+}
+function versionParts(version) {
+  verify(typeof version === "string");
+  const match = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-rc\.(\d{1,6}))?$/u.exec(version);
+  verify(match);
+  return [+match[1], +match[2], +match[3], match[4] ? +match[4] : Infinity];
+}
+async function release(host2, signal) {
+  const data = JSON.parse((await download(source2 + "main/release/manifest.json", 256 << 10, signal)).toString("utf8"));
+  const published = data.artifactPublication;
+  verify(data.schema === 3 && data.repository === "https://github.com/0xfunboy/yed1z" && data.branch === "main" && data.editorProduct === "YED1Z");
+  if (data.deployment?.status !== "qualified-live" || data.ci?.status !== "success") return;
+  const { version, vsix, vsixBytes: bytes, vsixSha256: hash2, runtimeArtifactDigest: runtime } = data;
+  const time = Date.parse(data.generatedAt);
+  verify(data.deployment.verificationRecordedAfterPublication === true && published?.status === "qualified" && typeof published.commit === "string" && revision2.test(published.commit) && data.ci.commit === published.commit && typeof data.sourceRevision === "string" && revision2.test(data.sourceRevision) && published.sourceCommit === data.sourceRevision && typeof runtime === "string" && digest3.test(runtime) && published.runtimeArtifactDigest === runtime && Number.isFinite(time) && time <= Date.now() + 5 * 6e4 && typeof hash2 === "string" && digest3.test(hash2) && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= maxArchive);
+  const old = versionParts(host2.version), next = versionParts(version);
+  const change = next.findIndex((value2, i) => value2 !== old[i]);
+  if (change >= 0 && next[change] < old[change]) return;
+  verify(vsix === "artifacts/yed1z-" + version + ".vsix");
+  return { version, bytes, hash: hash2, runtime, time, url: source2 + published.commit + "/" + vsix };
+}
+function packageIdentity(bytes, version) {
+  const pkg = JSON.parse(bytes.toString("utf8"));
+  verify(pkg.name === "haloforge" && pkg.publisher === "funboy" && pkg.version === version && pkg.main === "./dist/extension.cjs" && pkg.extensionKind?.length === 1 && pkg.extensionKind[0] === "workspace");
+  delete pkg.__metadata;
+  return pkg;
+}
+async function matchesInstalled(host2, bytes, version) {
+  const archive = await (0, import_yauzl.fromBufferPromise)(bytes, { strictFileNames: true });
+  const names = /* @__PURE__ */ new Set();
+  let total = 0, same = host2.version === version, verifiedPackage = false;
+  try {
+    for await (const entry of archive.eachEntry()) {
+      const key2 = entry.fileName.toLowerCase();
+      total += entry.uncompressedSize;
+      verify(!names.has(key2) && names.size < 256 && total <= 128 << 20 && entry.uncompressedSize <= maxArchive && (entry.externalFileAttributes >>> 16 & 61440) !== 40960);
+      names.add(key2);
+      if (entry.fileName === "extension.vsixmanifest" || entry.fileName === "[Content_Types].xml") continue;
+      verify(/^extension\/(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/u.test(entry.fileName));
+      const name = entry.fileName.slice("extension/".length);
+      if (!same && name !== "package.json") continue;
+      const content = await (0, import_consumers.buffer)(await archive.openReadStreamPromise(entry));
+      const installed = same ? await (0, import_promises34.readFile)((0, import_node_path29.join)(host2.folder, name)).catch(() => void 0) : void 0;
+      if (name === "package.json") {
+        const identity = packageIdentity(content, version);
+        verifiedPackage = true;
+        same = !!installed && (0, import_node_util6.isDeepStrictEqual)(packageIdentity(installed, host2.version), identity);
+      } else if (!installed?.equals(content)) same = false;
+    }
+    verify(verifiedPackage && names.has("extension/dist/extension.cjs") && names.has("extension/web/app.js") && names.has("extension.vsixmanifest"));
+    return same;
+  } finally {
+    archive.close();
+  }
+}
+async function receipt2(file) {
+  const bytes = await (0, import_promises34.readFile)(file, "utf8").catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (bytes === void 0) return;
+  const result2 = JSON.parse(bytes);
+  verify(Number.isFinite(result2.time) && digest3.test(result2.hash) && typeof result2.attempted === "boolean");
+  return result2;
+}
+async function record(file, value2) {
+  const temp = file + "." + (0, import_node_crypto19.randomUUID)();
+  await (0, import_promises34.writeFile)(temp, JSON.stringify(value2), { flag: "wx", mode: 384 });
+  await (0, import_promises34.rename)(temp, file);
+}
+async function check3(host2, manual) {
+  const signal = AbortSignal.any([host2.signal, AbortSignal.timeout(9e4)]);
+  const file = (0, import_node_path29.join)(host2.storage, "release.json");
+  const previous = await receipt2(file);
+  const next = await release(host2, signal);
+  if (!next || previous && (previous.time > next.time || previous.time === next.time && previous.hash !== next.hash))
+    return "unavailable";
+  if (!manual && previous?.hash === next.hash) return previous.attempted ? "pending" : "current";
+  const bytes = await download(next.url, next.bytes, signal);
+  verify(bytes.length === next.bytes && sha2(bytes) === next.hash);
+  const entry = { time: next.time, hash: next.hash, attempted: false };
+  if (await matchesInstalled(host2, bytes, next.version)) {
+    await record(file, entry);
+    return "current";
+  }
+  if (!manual && host2.version === next.version) {
+    const installed = JSON.parse(await (0, import_promises34.readFile)((0, import_node_path29.join)(host2.folder, "package.json"), "utf8"));
+    if (installed.__metadata?.installedTimestamp > next.time) return "unavailable";
+  }
+  const health = JSON.parse((await download("https://yed1z.ai/health", 64 << 10, signal)).toString("utf8"));
+  if (health.ok !== true || health.version !== next.version || health.artifactDigest !== next.runtime) return "unavailable";
+  const directory = await (0, import_promises34.mkdtemp)((0, import_node_path29.join)(host2.storage, "vsix-"));
+  try {
+    const vsix = (0, import_node_path29.join)(directory, "yed1z.vsix");
+    await (0, import_promises34.writeFile)(vsix, bytes, { flag: "wx", mode: 384 });
+    if (!host2.permitted() || signal.aborted) return "disabled";
+    await record(file, { ...entry, attempted: true });
+    if (!host2.permitted() || signal.aborted) return "disabled";
+    try {
+      await host2.install(vsix);
+    } catch {
+      return "failed";
+    }
+    return "installed";
+  } finally {
+    await (0, import_promises34.rm)(directory, { recursive: true, force: true });
+  }
+}
+async function checkForUpdate(host2, manual) {
+  if (!host2.permitted() || host2.signal.aborted) return "disabled";
+  await (0, import_promises34.mkdir)(host2.storage, { recursive: true, mode: 448 });
+  const lock = (0, import_node_path29.join)(host2.storage, "update.lock");
+  try {
+    await (0, import_promises34.mkdir)(lock);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    if (Date.now() - (await (0, import_promises34.stat)(lock)).mtimeMs < hour) return "busy";
+    await (0, import_promises34.rmdir)(lock);
+    await (0, import_promises34.mkdir)(lock);
+  }
+  try {
+    return await check3(host2, manual);
+  } finally {
+    await (0, import_promises34.rmdir)(lock);
+  }
+}
+
+// vscode/src/updates.ts
+function supported(code, context) {
+  return context.extensionMode === code.ExtensionMode.Production && code.env.uiKind === code.UIKind.Desktop && context.extension.id === "funboy.haloforge" && context.extension.packageJSON.__metadata?.source !== "gallery" && (!code.env.remoteName || context.extension.extensionKind === code.ExtensionKind.Workspace) && ["file", "vscode-remote", "vscode-userdata"].includes(context.globalStorageUri.scheme) && code.workspace.isTrusted;
+}
+function automaticUpdates(code) {
+  const personal = code.workspace.getConfiguration("yed1z").inspect("autoUpdate")?.globalValue;
+  const extensions2 = code.workspace.getConfiguration("extensions");
+  const mode = extensions2.get("autoUpdate");
+  return (personal === void 0 || personal === true) && extensions2.get("autoCheckUpdates") !== false && (mode === true || mode === "on" || mode === "onlyEnabledExtensions");
+}
+function registerUpdates(code, context) {
+  const stop = new AbortController();
+  let timer;
+  const permitted = (manual) => !stop.signal.aborted && supported(code, context) && (manual || automaticUpdates(code));
+  async function run2(manual) {
+    if (!permitted(manual)) {
+      if (manual) void code.window.showWarningMessage("Apri il VSIX di YED1Z in una finestra attendibile di VS Code sul computer o sul server da aggiornare.");
+      return;
+    }
+    const result2 = await checkForUpdate({
+      folder: context.extensionPath,
+      storage: context.globalStorageUri.fsPath,
+      version: context.extension.packageJSON.version,
+      signal: stop.signal,
+      permitted: () => permitted(manual),
+      install: (file) => code.commands.executeCommand("workbench.extensions.installExtension", code.Uri.file(file))
+    }, manual).catch(() => "error");
+    if (!permitted(manual)) return;
+    if (result2 === "installed") {
+      const reload = "Ricarica finestra";
+      const choice = await code.window.showInformationMessage(
+        "YED1Z aggiornato. Ricarica la finestra quando hai finito di lavorare per attivare la nuova versione.",
+        reload
+      );
+      if (choice === reload && !stop.signal.aborted) await code.commands.executeCommand("workbench.action.reloadWindow");
+    } else if (result2 === "failed") {
+      void code.window.showWarningMessage("VS Code non ha confermato l\u2019installazione. Riavvia l\u2019editor e riprova con \xABYED1Z: Cerca e installa aggiornamenti\xBB.");
+    } else if (manual) {
+      if (result2 === "current") void code.window.showInformationMessage("YED1Z \xE8 aggiornato.");
+      else if (result2 === "busy") void code.window.showInformationMessage("Un\u2019altra finestra sta gi\xE0 verificando gli aggiornamenti di YED1Z.");
+      else if (result2 === "unavailable") void code.window.showInformationMessage("Nessuna versione pi\xF9 recente confermata in produzione. Riprova pi\xF9 tardi.");
+      else void code.window.showWarningMessage("Aggiornamento YED1Z sospeso. Controlla l\u2019accesso a GitHub e yed1z.ai, poi riprova.");
+    }
+  }
+  function schedule(delay4 = 15e3) {
+    clearTimeout(timer);
+    if (!permitted(false)) return;
+    timer = setTimeout(() => {
+      schedule(4 * 36e5);
+      void run2(false).catch(() => void 0);
+    }, delay4);
+    timer.unref();
+  }
+  context.subscriptions.push(
+    code.commands.registerCommand("yed1z.update", () => run2(true)),
+    code.workspace.onDidGrantWorkspaceTrust(() => schedule()),
+    code.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("yed1z.autoUpdate") || event.affectsConfiguration("extensions.autoUpdate") || event.affectsConfiguration("extensions.autoCheckUpdates")) schedule();
+    }),
+    { dispose() {
+      stop.abort();
+      clearTimeout(timer);
+    } }
+  );
+  schedule();
+}
+
 // vscode/src/extension.ts
 var portal = "https://yed1z.ai";
-var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto19.createHash)("sha256").update(endpoint2).digest("hex");
+var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto20.createHash)("sha256").update(endpoint2).digest("hex");
 var GatewayNotConfigured = class extends Error {
 };
 function connectionProblem(endpoint2) {
@@ -7420,7 +9024,7 @@ var CommandView = class {
     });
     view.webview.options = { enableScripts: true, localResourceRoots: [assets] };
     const raw = Buffer.from(await vscode9.workspace.fs.readFile(vscode9.Uri.joinPath(assets, "index.html"))).toString("utf8");
-    const nonce = (0, import_node_crypto19.randomBytes)(18).toString("base64");
+    const nonce = (0, import_node_crypto20.randomBytes)(18).toString("base64");
     const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; media-src data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
     view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode9.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
@@ -7470,7 +9074,7 @@ var CommandView = class {
     );
     const access4 = await boundedJson(response);
     if (!response.ok || !access4?.userId) throw new Error(access4?.error || "Progetto non disponibile.");
-    const pref = "yed1z.localProjectFolder." + (0, import_node_crypto19.createHash)("sha256").update(JSON.stringify([endpoint2, access4.userId, projectId])).digest("hex");
+    const pref = "yed1z.localProjectFolder." + (0, import_node_crypto20.createHash)("sha256").update(JSON.stringify([endpoint2, access4.userId, projectId])).digest("hex");
     const checkSession = async () => {
       if (this.endpoint() !== endpoint2 || await this.context.secrets.get(authKey) !== token) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Ripeti la scelta.");
     };
@@ -7655,7 +9259,7 @@ var CommandView = class {
     if (message.type === "saveFile") {
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
-        const name = import_node_path29.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
+        const name = import_node_path30.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
         if (!name || name === "." || name === "..") throw new Error("Nome del file non valido.");
         const image = typeof message.mime === "string" && message.mime.startsWith("image/") ? message.mime : void 0;
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
@@ -7956,7 +9560,7 @@ var CommandView = class {
     if (!endpoint2) return;
     const key2 = keyName(endpoint2);
     const previous = await this.context.secrets.get(key2);
-    const verify = async (token2) => {
+    const verify2 = async (token2) => {
       const client = new GatewayClient(endpoint2, token2);
       return client.verifyKey().catch((error) => {
         if (error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") throw new Error(connectionProblem(endpoint2));
@@ -7964,7 +9568,7 @@ var CommandView = class {
       });
     };
     let token = previous;
-    if (mode === "custom" || !token || !await verify(token)) {
+    if (mode === "custom" || !token || !await verify2(token)) {
       const keep = mode === "custom" ? previous : void 0;
       const entered = await vscode9.window.showInputBox({
         title: "YED1Z \xB7 Chiave personale",
@@ -7976,7 +9580,7 @@ var CommandView = class {
       if (entered === void 0) return;
       token = entered.trim() || keep;
       if (!token) return;
-      if (!await verify(token)) throw new Error("Chiave non valida per " + endpoint2 + ". Verifica la chiave personale e riprova.");
+      if (!await verify2(token)) throw new Error("Chiave non valida per " + endpoint2 + ". Verifica la chiave personale e riprova.");
     }
     if (token !== previous) await this.context.secrets.store(key2, token);
     await this.context.globalState.update("yed1z.endpoint", endpoint2);
@@ -8031,6 +9635,7 @@ function activate(context) {
     vscode9.commands.registerCommand("haloforge.addSelection", () => view.addSelection()),
     vscode9.commands.registerCommand("yed1z.openPortal", () => view.openPortal())
   );
+  registerUpdates(vscode9, context);
 }
 function deactivate() {
 }

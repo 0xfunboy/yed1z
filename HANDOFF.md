@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**18 dicembre 2026 · Strumenti in parallelo e aggiornamenti VS Code**
+
+Il coordinatore avvia insieme le azioni indipendenti e attende le ricevute prima di usare i risultati. Le consultazioni di gruppo distribuiscono analisi, proposte e verifiche agli assistenti autorizzati. Le letture in VS Code possono sovrapporsi quando entrambi gli host supportano il nuovo protocollo. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)
+
+Dopo la prima installazione di questo VSIX, il comando **YED1Z: Cerca e installa aggiornamenti** permette di controllare il rilascio anche manualmente. Il controllo automatico rispetta le preferenze di VS Code. [Dettagli](vscode/README.md)
+
+Il candidato `9ccca6d62263` dai sorgenti `fa2814e36ac3` ha superato 2129 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-parallel-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **18 dicembre 2026 · Continuità della chat e dei download**
 
 Dopo un’operazione dall’esito incerto puoi inviare una nuova richiesta o scegliere **Chiudi turno**. La ricevuta resta nella conversazione e **Verifica esito** permette di completare il controllo in seguito. Le scritture incompatibili restano protette. I download mostrano l’avanzamento nel dettaglio dell’azione. Gli operatori possono configurare una cartella per i modelli su ciascuna macchina. La chat può consultare assistenti autorizzati per attività indipendenti e leggere estratti mirati da sorgenti di grandi dimensioni.

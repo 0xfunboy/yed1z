@@ -300,8 +300,8 @@ function quotaReserveDenial(signal, route, provider) {
 }
 function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
   const quota = account.quota;
-  const observed = Date.parse(quota?.observedAt ?? "");
-  const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 3e5;
+  const observed2 = Date.parse(quota?.observedAt ?? "");
+  const fresh = Number.isFinite(observed2) && at >= observed2 && at - observed2 <= 3e5;
   const subscription = usesSubscriptionQuota(provider);
   const reserve2 = observedQuotaReservePercent(route, provider);
   const manualReserve = route.accountRouting?.reservePercent ?? 0;
@@ -4725,8 +4725,8 @@ function currentTurnEvent(event) {
   return event.parent_tool_use_id == null && event.agent_id == null && !event.isReplay;
 }
 function claudeStreamTurn(stdout) {
-  const observed = unknownQuota();
-  const observedAt = Date.parse(observed.observedAt);
+  const observed2 = unknownQuota();
+  const observedAt = Date.parse(observed2.observedAt);
   const windows = /* @__PURE__ */ new Map();
   let response = {};
   let retryAfterMs;
@@ -4759,9 +4759,9 @@ function claudeStreamTurn(stdout) {
     }
   }
   if (authenticationFailed && response.is_error !== false) response.api_error_status = 401;
-  if (!rejected && !windows.size) return { response, quota: observed };
+  if (!rejected && !windows.size) return { response, quota: observed2 };
   return { response, quota: {
-    ...observed,
+    ...observed2,
     state: rejected ? "limited" : "known",
     source: "official-runtime",
     retryAfterMs,
@@ -5288,7 +5288,7 @@ async function streamOllama(request2) {
   }
   let text3 = "", terminal;
   const calls = [];
-  let observed = false;
+  let observed2 = false;
   for await (const line of lines(response.body, signal)) {
     signal.throwIfAborted();
     let chunk;
@@ -5302,8 +5302,8 @@ async function streamOllama(request2) {
     const thinking = typeof message.thinking === "string" && message.thinking;
     if (thinking || typeof message.content === "string" && message.content) request2.onProgress?.();
     signal.throwIfAborted();
-    if (!observed && thinking) {
-      observed = true;
+    if (!observed2 && thinking) {
+      observed2 = true;
       request2.onReasoningActivity?.();
       signal.throwIfAborted();
     }
@@ -6494,10 +6494,10 @@ async function complete(request2) {
   request2.signal.throwIfAborted();
   const started = performance5.now();
   let first;
-  let observed = false;
+  let observed2 = false;
   const onReasoningActivity = () => {
-    if (!observed) request2.onReasoningActivity?.();
-    observed = true;
+    if (!observed2) request2.onReasoningActivity?.();
+    observed2 = true;
   };
   try {
     const result2 = await createHttpCompleter({ requestTimeoutMs: request2.timeoutMs ?? 15 * 6e4 }).complete({
@@ -7514,11 +7514,11 @@ async function inspectAntigravity(options) {
     }
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6e3))]);
     const initial = models.get(current);
-    const observed = /* @__PURE__ */ new Map();
+    const observed2 = /* @__PURE__ */ new Map();
     const measure = async (model, wait3) => {
       const size = await window.read(optionsSignal, wait3);
       if (!size) return;
-      observed.set(size, model.id);
+      observed2.set(size, model.id);
       if (!model.contextWindow) model.acpContextWindow = size;
     };
     if (initial) await measure(initial, 120);
@@ -7540,7 +7540,7 @@ async function inspectAntigravity(options) {
       selected = model.id;
       const option = acpChoices(selector.options).find((row) => row.value === model.id);
       if (option) model.contextWindow ??= advertisedWindow(option);
-      if (observed.size) await measure(model, 65);
+      if (observed2.size) await measure(model, 65);
       return options2;
     };
     for (const model of models.values()) {
@@ -7551,8 +7551,8 @@ async function inspectAntigravity(options) {
       const efforts2 = [...new Set(offered.filter(validReasoningEffort))];
       if (efforts2.length) model.supportedReasoningEfforts = efforts2;
     }
-    if (observed.size >= 2) {
-      const alternatives = [...observed.values()].reverse().slice(0, 2);
+    if (observed2.size >= 2) {
+      const alternatives = [...observed2.values()].reverse().slice(0, 2);
       for (const model of models.values()) {
         for (const alternative of alternatives) {
           if (optionsSignal.aborted || model.contextWindow || model.acpContextWindow) break;
@@ -9664,8 +9664,8 @@ async function commandSandboxAvailable(signal) {
     mountArgs = await sandboxArguments(["--ro-bind-fd", "4", "/usr", "--bind-fd", "5", "/probe"]);
     const scoped = processResourceScope(["/usr/bin/bwrap", ...baseSandbox, "--args", "6", "--", "/usr/bin/printf", "%s", marker], runtime.node, 4e3, 3);
     unit = scoped.unit;
-    const observed = await runProcess(scoped.argv, { signal, timeoutMs: 5e3, passFiles: [system.fd, system.fd, mountArgs.fd], userSystemd: true });
-    return observed.ok && observed.output === marker;
+    const observed2 = await runProcess(scoped.argv, { signal, timeoutMs: 5e3, passFiles: [system.fd, system.fd, mountArgs.fd], userSystemd: true });
+    return observed2.ok && observed2.output === marker;
   } catch {
     signal.throwIfAborted();
     return false;
@@ -9898,16 +9898,16 @@ Executable identity: ${exeIdentity}`;
     await check3();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
-    let observed;
+    let observed2;
     try {
-      observed = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
+      observed2 = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
     } finally {
       await stopProcessScope(scoped.unit);
     }
-    const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed.output, observed.truncated, observed.exitCode);
-    const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal };
-    const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChangesUnavailable: true } };
-    if (observed.cancelled || observed.timedOut) return result2;
+    const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed2.output, observed2.truncated, observed2.exitCode);
+    const evidence = { ...observed2, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal };
+    const result2 = { ok: observed2.ok, output: observed2.output, exitCode: observed2.exitCode, evidence: [evidence], data: { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChangesUnavailable: true } };
+    if (observed2.cancelled || observed2.timedOut) return result2;
     await check3();
     const after = before && await snapshot();
     if (before && after) {
@@ -10224,8 +10224,8 @@ async function executeWorktreeOperation(request2, operation) {
         validate(operation.info, operation.runId);
         if (operation.kind === "worktree-candidate") return createCandidate(target, operation.info, operation.runId, signal);
         assert(Array.isArray(operation.profile?.reviewPaths) && operation.profile.reviewPaths.length <= 64 && Array.isArray(operation.profile?.modules) && operation.profile.modules.length <= 64, 400, "WORKTREE", "Profilo di revisione non valido.");
-        const observed = await inspectReleaseTree(target, operation.info, operation.profile, signal);
-        return { ...observed, critical: [...observed.critical] };
+        const observed2 = await inspectReleaseTree(target, operation.info, operation.profile, signal);
+        return { ...observed2, critical: [...observed2.critical] };
       }
       case "worktree-prepare-writer":
         validate(operation.common, operation.runId, workspace);
@@ -10707,7 +10707,7 @@ async function executeInfrastructure(request2, operation) {
   const { target, signal } = request2;
   signal.throwIfAborted();
   const policy = requireInfrastructureOperation(operation, target.infrastructure);
-  const binding3 = infrastructureAgreement(target);
+  const binding4 = infrastructureAgreement(target);
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   if (operation.kind === "inspect-infrastructure") {
     await request2.assertReadable?.();
@@ -10723,7 +10723,7 @@ async function executeInfrastructure(request2, operation) {
     }
     await request2.assertReadable?.();
     signal.throwIfAborted();
-    if (binding3 !== infrastructureAgreement(target)) throw new Error("Infrastructure policy changed during observation.");
+    if (binding4 !== infrastructureAgreement(target)) throw new Error("Infrastructure policy changed during observation.");
     return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), data);
   }
   if (!request2.recordProcess || !request2.assertWritable || !validOperationId(request2.operationId))
@@ -10735,13 +10735,13 @@ async function executeInfrastructure(request2, operation) {
   signal.throwIfAborted();
   if (allowed !== true) return receipt(request2, operation, startedAt, (/* @__PURE__ */ new Date()).toISOString(), void 0);
   await request2.assertWritable();
-  if (root !== await verifiedWorkspace(request2) || binding3 !== infrastructureAgreement(target) || !isDeepStrictEqual(approval2, restartApproval(request2, operation))) throw new Error("Service restart authorization changed.");
+  if (root !== await verifiedWorkspace(request2) || binding4 !== infrastructureAgreement(target) || !isDeepStrictEqual(approval2, restartApproval(request2, operation))) throw new Error("Service restart authorization changed.");
   signal.throwIfAborted();
   const service = policy.services[operation.resource];
   const argv = ["/usr/bin/systemctl", ...service.user ? ["--user"] : [], "--no-ask-password", "--no-pager", "restart", "--", service.unit];
   try {
-    const observed = await runProcess(argv, { cwd: "/", signal, timeoutMs: 3e4, userSystemd: service.user, onProcess: request2.recordProcess });
-    return receipt(request2, operation, observed.startedAt, observed.finishedAt, void 0, observed);
+    const observed2 = await runProcess(argv, { cwd: "/", signal, timeoutMs: 3e4, userSystemd: service.user, onProcess: request2.recordProcess });
+    return receipt(request2, operation, observed2.startedAt, observed2.finishedAt, void 0, observed2);
   } catch {
     throw Object.assign(new Error("Service restart outcome uncertain. Check the original receipt."), { code: "EXECUTION_UNCERTAIN" });
   }
@@ -11296,17 +11296,17 @@ The operator-configured parent must already exist.`;
     if (process.platform !== "win32") {
       for (const bin of ["/usr/bin", "/bin"]) {
         const argv = disk ? [`${bin}/df`, "-h", "."] : [`${bin}/pwd`];
-        const observed2 = await runProcess(argv, { cwd: root, signal: request2.signal, timeoutMs: 5e3 }).catch((error) => {
+        const observed3 = await runProcess(argv, { cwd: root, signal: request2.signal, timeoutMs: 5e3 }).catch((error) => {
           if (error.code !== "ENOENT") throw error;
         });
-        if (observed2) {
-          return { ok: observed2.ok, output: observed2.output, exitCode: observed2.exitCode, evidence: [{
-            ...observed2,
+        if (observed3) {
+          return { ok: observed3.ok, output: observed3.output, exitCode: observed3.exitCode, evidence: [{
+            ...observed3,
             output: void 0,
             kind: op.kind,
             targetId: request2.target.id,
             workspace: request2.workspace ?? ".",
-            terminal: terminalReceipt(argv, root, observed2.output, observed2.truncated, observed2.exitCode)
+            terminal: terminalReceipt(argv, root, observed3.output, observed3.truncated, observed3.exitCode)
           }] };
         }
       }
@@ -11318,10 +11318,10 @@ The operator-configured parent must already exist.`;
     const format = (bytes) => (Number(bytes) / 1024 ** 3).toFixed(2);
     const output2 = availableBytes === void 0 || totalBytes === void 0 ? root : `${root}
 ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availableBytes} bytes available).`;
-    const observed = result(request2, startedAt, output2);
+    const observed2 = result(request2, startedAt, output2);
     const label3 = op.inspection === "directory" ? "Cartella di lavoro (sonda sistema)" : "Spazio disponibile (sonda sistema)";
-    observed.evidence[0].terminal = terminalReceipt(label3, root, output2, false);
-    return observed;
+    observed2.evidence[0].terminal = terminalReceipt(label3, root, output2, false);
+    return observed2;
   }
   if ((op.kind === "verify" || op.kind === "deploy") && op.expectedRecipeDigest && recipeDigest(request2.target, op.kind, op.recipeId) !== op.expectedRecipeDigest) {
     return { ok: false, output: "The recipe installed on the runner differs from the verified definition.", evidence: [] };
@@ -11464,10 +11464,10 @@ Directory: ${command.cwd ?? "."}`)) return denied();
         return void 0;
       });
       if (!after) return outcome;
-      const observed = compareFileSnapshots(before, after);
-      if (op.captureOutputs && observed.length > 256 && outcome.ok)
+      const observed2 = compareFileSnapshots(before, after);
+      if (op.captureOutputs && observed2.length > 256 && outcome.ok)
         throw new Error("La ricetta ha modificato pi\xF9 di 256 file. Ispeziona il workspace prima di proseguire.");
-      const fileChanges = observed.slice(0, 256);
+      const fileChanges = observed2.slice(0, 256);
       const commandReceipt = outcome.evidence[0];
       const patches = await observedPatches(workspace, previous.texts, fileChanges, {
         targetId: commandReceipt.targetId,
@@ -11477,7 +11477,7 @@ Directory: ${command.cwd ?? "."}`)) return denied();
       });
       return { ...outcome, evidence: [...outcome.evidence, ...patches], changedFiles: fileChanges.map((change) => change.path), data: {
         fileChanges,
-        ...observed.length > fileChanges.length ? { fileChangesTruncated: true } : {}
+        ...observed2.length > fileChanges.length ? { fileChangesTruncated: true } : {}
       } };
     }
     return await runRecipe(request2, workspace, command);
@@ -11701,6 +11701,20 @@ ${rollbackHealth.output}`);
   }
 }
 
+// src/execution/runner-capabilities.ts
+var fileReservationCapability = "file-reservations-v1";
+var observed = /* @__PURE__ */ new WeakMap();
+function binding(t) {
+  return JSON.stringify([t.id, t.nodeId, t.sshHost, t.sshPort, t.workspaceRoot, t.remoteRunner, t.remoteNode, t.remoteConfig, t.runnerGeneration]);
+}
+function observeFileReservations(target, capabilities) {
+  if (capabilities.includes(fileReservationCapability)) observed.set(target, binding(target));
+  else observed.delete(target);
+}
+function supportsFileReservations(target) {
+  return target.kind === "ssh" && target.workspaceSubdirectoriesOnly === true && observed.get(target) === binding(target);
+}
+
 // src/execution/approval-window.ts
 var CHAT_APPROVAL_MS = 60 * 6e4;
 var RUNNER_APPROVAL_MS = CHAT_APPROVAL_MS + 6e4;
@@ -11714,11 +11728,11 @@ import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 var ASSET_TRANSFER = "asset-export-v1";
 var chunkSize = 192 * 1024;
 var negotiated = /* @__PURE__ */ new WeakMap();
-function binding(t) {
+function binding2(t) {
   return JSON.stringify([t.id, t.nodeId, t.sshHost, t.sshPort, t.workspaceRoot, t.remoteRunner, t.remoteNode, t.remoteConfig, t.runnerGeneration]);
 }
 function observeAssetSupport(target, capabilities) {
-  if (capabilities.includes(ASSET_TRANSFER)) negotiated.set(target, binding(target));
+  if (capabilities.includes(ASSET_TRANSFER)) negotiated.set(target, binding2(target));
   else negotiated.delete(target);
 }
 
@@ -11731,7 +11745,7 @@ var prerequisites = {
   journalctl_missing: "/usr/bin/journalctl"
 };
 var observations = /* @__PURE__ */ new WeakMap();
-function binding2(target) {
+function binding3(target) {
   return JSON.stringify([
     infrastructureAgreement(target),
     target.sshHost,
@@ -11746,7 +11760,7 @@ function binding2(target) {
 function rememberPrerequisites(target, machine, missing2) {
   observations.delete(target);
   if (!target.infrastructure || target.kind !== "ssh" || typeof machine !== "string" || !machine || !Array.isArray(missing2) || missing2.length > Object.keys(prerequisites).length || !missing2.every((key2) => typeof key2 === "string" && Object.hasOwn(prerequisites, key2))) return;
-  observations.set(target, { machine, binding: binding2(target), missing: [...missing2], expires: Date.now() + 6e4 });
+  observations.set(target, { machine, binding: binding3(target), missing: [...missing2], expires: Date.now() + 6e4 });
 }
 
 // src/execution/remote.ts
@@ -11810,7 +11824,10 @@ async function executeRemote(request2, asset) {
   if (request2.operation.kind === "scan-workbench" && request2.operation.path) requiredCapabilities.push("workbench-scan-path-v1");
   if (request2.operation.kind === "inspect-terminal") requiredCapabilities.push("terminal-inspection-v1");
   if (infrastructure) requiredCapabilities.push("infrastructure-v1");
-  if ((request2.operation.kind === "write" || request2.operation.kind === "create-directory") && request2.operation.boundedPath) requiredCapabilities.push("bounded-workbench-write-v1");
+  if ((request2.operation.kind === "write" || request2.operation.kind === "create-directory") && request2.operation.boundedPath) {
+    requiredCapabilities.push("bounded-workbench-write-v1");
+    if (supportsFileReservations(request2.target)) requiredCapabilities.push(fileReservationCapability);
+  }
   if (request2.operation.kind === "prepare" && request2.operation.parentIdentity !== void 0) requiredCapabilities.push("workbench-folder-create");
   if (request2.operation.kind.startsWith("worktree-")) requiredCapabilities.push("managed-worktrees-v1");
   const maxFrame = request2.operation.kind === "read-output" && request2.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
@@ -11903,8 +11920,10 @@ async function executeRemote(request2, asset) {
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid remote protocol frame.");
       const value2 = data;
       if (value2.type === "hello") {
-        if (!negotiated2 && value2.protocol === 2 && value2.generation === generation && Array.isArray(value2.capabilities))
+        if (!negotiated2 && value2.protocol === 2 && value2.generation === generation && Array.isArray(value2.capabilities)) {
           observeAssetSupport(request2.target, value2.capabilities);
+          observeFileReservations(request2.target, value2.capabilities);
+        }
         if (negotiated2 || value2.protocol !== 2 || value2.generation !== generation || !Array.isArray(value2.capabilities) || !requiredCapabilities.every((capability) => value2.capabilities.includes(capability))) throw new Error("Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.");
         if (infrastructure && value2.infrastructureBinding !== infrastructureBinding) throw new Error("Infrastructure target or policy mismatch.");
         if (value2.capabilities.includes(APPROVAL_CAPABILITY)) maxWaitMs = CHAT_APPROVAL_MS;
@@ -13342,10 +13361,10 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
       }
       const accessError = catalog.accessFailure(account.id, error);
       const failure = error;
-      const observed = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, codexIncludedPlanWindows: void 0, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
+      const observed2 = accessError ? void 0 : failure?.status === 429 ? { ...failure.quota, codexIncludedPlanWindows: void 0, state: "limited", source: failure.quota?.source ?? "provider-headers", observedAt: failure.quota?.observedAt ?? now() } : failure?.quota;
       catalog.store.transaction(() => {
         credits.settle(attempt, !Number.isInteger(failure?.status) || signal.aborted);
-        if (observed) record3(observed);
+        if (observed2) record3(observed2);
       });
       throw accessError ?? error;
     }
@@ -14203,9 +14222,9 @@ var Catalog = class {
     const reasoning = configured && configured.supportedReasoningEfforts !== void 0 ? { supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat } : localReasoning;
     const transport = this.config.providers.find((candidate) => candidate.id === route.providerId)?.models?.find((model) => model.model === route.model)?.harnessToolTransport;
     const declared = { ...stored, ...reasoning, ...transport ? { harnessToolTransport: transport } : {} };
-    const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
+    const observed2 = new ConnectionHealth(this).effectiveCapabilities(declared);
     const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
-    const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed.filter((capability) => capability === "chat") : claudeVision && !observed.includes("vision") ? [...observed, "vision"] : observed;
+    const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed2.filter((capability) => capability === "chat") : claudeVision && !observed2.includes("vision") ? [...observed2, "vision"] : observed2;
     if (!declared.contextWindow && declared.enabled && !declared.archived && provider?.enabled) {
       if (provider.kind === "codex") {
         const window = this.codexWindows.forModel(this.store.directory, declared.accountId, declared.model);
@@ -14328,9 +14347,9 @@ var Catalog = class {
     if (observation.state === "known" && !observation.buckets?.length && numeric2.some((dimension) => observation[dimension] !== void 0) && !accepted.size) return;
     if (observation.state === "unknown")
       return;
-    const at = Date.now(), observed = Date.parse(observation.observedAt);
-    if ((!Number.isFinite(observed) || observed > at + 1e3) && observation.state !== "limited") return;
-    const observedAt = Number.isFinite(observed) && observed <= at + 1e3 ? observed : at;
+    const at = Date.now(), observed2 = Date.parse(observation.observedAt);
+    if ((!Number.isFinite(observed2) || observed2 > at + 1e3) && observation.state !== "limited") return;
+    const observedAt = Number.isFinite(observed2) && observed2 <= at + 1e3 ? observed2 : at;
     const current = this.store.require("account", account.id);
     const provider = this.config.codexExtraCreditsProfiles?.[account.id] ? this.store.get("provider", current.providerId) : void 0;
     const extraCreditsAllowed = !!provider && !!this.codexExtraCreditsIdentity(provider, current);
