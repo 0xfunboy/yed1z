@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectNative, loginNative, runNativeAgent, normalizeNativeQuota } from '../src/adapters/native.ts';
+import { quotaSnapshot } from '../src/adapters/vendor/inspect.ts';
 import type { AdapterConnection, RuntimeEvent } from '../src/adapters/types.ts';
 import {codexWorkspaceSchema} from '../src/orchestration/text-workspace-tools.ts';
 import {toolDefinitions} from '../src/execution/index.ts';
@@ -17,6 +18,18 @@ async function account(mode = 'run') {
   return { home, connection, close: () => rm(home, { recursive: true, force: true }) };
 }
 const signal = () => AbortSignal.timeout(5000);
+
+test('Codex keeps a separately reported plan and named limits once each, without RPC or billing details',()=>{
+  const plan={primary:{usedPercent:0,windowDurationMins:300},secondary:{usedPercent:52,windowDurationMins:10080},
+    credits:{balance:'PRIVATE'},planType:'PRIVATE'};
+  const named={limitId:'gpt-6-astra',primary:{usedPercent:30,windowDurationMins:300}};
+  for(const byId of [{'gpt-6-astra':named},{codex:plan,'gpt-6-astra':named}]) {
+    const snapshot=quotaSnapshot({rateLimits:plan,rateLimitsByLimitId:byId,accessToken:'PRIVATE'});
+    assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE|credits/u);
+    assert.deepEqual(normalizeNativeQuota(snapshot).buckets?.map(b=>[b.id,b.windows.map(w=>w.usedPercent)]),
+      [['codex',[0,52]],['gpt-6-astra',[30]]]);
+  }
+});
 
 test('Codex enforces the requested output contract on the turn and returns only a completed final message',async()=>{
   const tool=toolDefinitions({id:'fixture',kind:'local',workspaceRoot:'/fixture',commands:[]},false,true,true,true).find(tool=>tool.name==='write_file')!;

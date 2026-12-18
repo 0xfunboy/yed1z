@@ -1,3 +1,5 @@
+import { antigravityQuotaApplies } from './shared/account-routing-policy.ts';
+import { claudeModelVersion } from './shared/team-models.ts';
 import type { QuotaObservation } from './adapters/types.ts';
 import type { ChatStatusAccount } from './chat-status-types.ts';
 import type { Account, Provider, Quota } from './contracts.ts';
@@ -12,6 +14,22 @@ export type UsageAttempt = {
     // Display-only. A Claude model's weekly cap must not pause every route.
     sample?: Quota;
 };
+
+/** Associate reported meters for display only. Do not assign arbitrary account
+ * limits (e.g. OAuth apps) to every model, or split a shared percentage. */
+export function quotaBucketIds(account:Pick<Provider,'kind'> & Pick<Account,'quota'>, model:string):string[] {
+    const ids = [...new Set((account.quota?.windows ?? []).flatMap(w=>w.bucketId ? [w.bucketId] : []))];
+    if (account.kind==='antigravity') return ids.filter(id=>antigravityQuotaApplies(id,model));
+    if (account.kind==='codex') return ids.filter(id=>id==='codex' || id===model);
+    if (account.kind==='claude-cli' || account.kind==='anthropic') {
+        const key = (claudeModelVersion(model)?.upstreamId ?? model).replace(/(?:-\d{8})?(?:\[1m\])?$/u,'');
+        const match = /^claude-(?:(\d+(?:-\d+)*)-)?(opus|sonnet|haiku|fable)(?:-(\d+(?:-\d+)*))?$/u.exec(key);
+        const family = match && 'claude-'+match[2];
+        const version = match && (match[1] ?? match[3]);
+        return ids.filter(id=>id==='claude-subscription' || id===family || !!version && id===family+'-'+version);
+    }
+    return ids.filter(id=>id===model);
+}
 
 export function observedWindows(observation: QuotaObservation, observedAt: string, planWindows = false) {
     return (observation.buckets ?? []).flatMap(bucket => bucket.windows.map(window => ({

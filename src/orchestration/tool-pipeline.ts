@@ -25,7 +25,7 @@ interface Options {
     wholeWorkspaceWrites?: boolean;
 }
 const pending=JSON.stringify({status:'pending',instruction:'Operation queued or in progress. Continue independent work. Do not retry, poll or claim success. Wait for the receipt before using the result.'});
-const capacities:Partial<Record<ToolFootprint['kind'], number>>={download:2,web:3,asset:2,consult:1,write:2,command:1};
+const capacities:Partial<Record<ToolFootprint['kind'], number>>={download:2,hash:2,web:3,asset:2,consult:1,write:2,command:1};
 const maxActive=6;
 
 /** The original batch order defines dependency edges, not completion order.

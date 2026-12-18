@@ -35,14 +35,14 @@ export interface PreparedAction {
     provenance: ActionScope & { callId: string; tool: string; argumentDigest: string; registryDigest: string };
 }
 
-const independentReads = new Set<string>(['list_files','find_files','search_files','read_file','query_typescript',
+const independentReads = new Set<string>(['list_files','find_files','search_files','read_file','inspect_file','query_typescript',
     'read_turn_evidence',...infrastructureReads]);
 
 // Only rewrite structured workspace selectors. In particular argv, executable,
 // prompts, file contents and model/tool identifiers must remain byte-exact.
 const editorSelectors = new Map([
     ['list_files','directory'], ['find_files','directory'], ['search_files','directory'], ['studio_file','directory'],
-    ['create_directory','path'], ['write_file','path'], ['apply_patch','path'], ['read_file','path'],
+    ['create_directory','path'], ['write_file','path'], ['apply_patch','path'], ['read_file','path'], ['inspect_file','path'],
     ['query_typescript','path'], ['run_command','cwd'], ['generate_asset','savePath'], ['export_asset','path']
 ]);
 

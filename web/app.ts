@@ -74,6 +74,7 @@ import { catalogHeading } from './catalog-heading.ts';
 import { catalogOrder, catalogTitles, creativeGroups } from './catalog-groups.ts';
 import { catalogInventory, capabilityLabel, mediaRows, routeTerms } from './catalog-inventory.ts';
 import { showStudio } from './chat/studio.ts';
+import { ModelQuotaIndicator } from './chat/model-quota.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
 import { changedFilePreview } from './chat/file-preview.ts';
 import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, updateMediaProgress, type StepMedia } from './chat/media.ts';
@@ -273,6 +274,7 @@ export class ControlRoom {
   private homeHistory?: ConversationHistory;
   private editorLookup?: { key: string; projectId?: string; pending: boolean };
   private identityEpoch = 0;
+  private readonly modelQuota: ModelQuotaIndicator;
   private readonly composerShortcuts: ComposerShortcuts;
   private readonly conversationHistory: ConversationHistory;
   private readonly liveAnswers = new LiveAnswers();
@@ -323,6 +325,8 @@ export class ControlRoom {
     }, id => {
       const c = findConversation(id); if (c) this.conversationDetails(c);
     });
+    this.modelQuota = new ModelQuotaIndicator(root,api,()=>this.chatCommands().find(command=>command.name==='status')?.open());
+    this.disposers.push(()=>this.modelQuota.dispose());
     this.composerShortcuts = new ComposerShortcuts(this.q('#message-input'), this.q('#composer-commands'), () => this.chatCommands(), () => {
       const current = this.conversation;
       const owned = this.canWrite && !!current && current.ownerId === this.data?.user.id && current.projectId === this.project?.id;
@@ -4081,6 +4085,19 @@ export class ControlRoom {
     this.composerBlockerKey = blockerKey;
   }
 
+  private updateModelQuota(): void {
+    const route=this.route(this.routeId);
+    const provider=this.provider(route?.providerId), account=this.account(route?.accountId);
+    const user=this.data?.user;
+    this.modelQuota.select(user && this.view==='control' && !this.choosingHome && this.project && this.canWrite &&
+      !this.readingSharedChat && !this.automaticModel && route?.enabled && !route.archived && provider?.enabled &&
+      route.discoveryStatus!=='missing' && account && account.providerId===provider.id && !account.removedAt && !account.accessIssue &&
+      (account.status==='ready' || account.status==='cooldown') && inferenceOrigin(provider)==='cloud'
+        ? {owner:user.id,id:route.id,providerId:route.providerId,accountId:route.accountId,model:route.model,
+          label:this.q('#model-label').textContent || route.label,language:this.english ? 'en':'it'}
+        : undefined);
+  }
+
   private updateComposer(): void {
     if (this.mediaChoice?.key !== this.routingKey || !this.canWrite || this.readingSharedChat || this.choosingHome)
       this.mediaChoice = undefined;
@@ -4140,6 +4157,7 @@ export class ControlRoom {
     const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(' · ') : modelName;
     modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
     modelPicker.title = modelLabel.textContent;
+    this.updateModelQuota();
     const media = this.q('#media-choice');
     media.hidden = !this.mediaChoice;
     const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find(model => model.id === choice?.id)?.name ?? choice?.id;
@@ -4639,6 +4657,7 @@ export class ControlRoom {
     if (this.serverConversationMode() && view === 'journey' && !this.teamThread && !this.teamRun && this.conversation && !this.readingSharedChat)
       this.teamThread = this.conversation.id;
     this.view = view;
+    this.updateModelQuota();
     this.q<HTMLDetailsElement>('#folder-options').open = false;
     const closeSidebar = this.win.innerWidth <= 720 && this.q('#shell').classList.contains('sidebar-open');
     this.syncView();
@@ -7940,6 +7959,7 @@ export class ControlRoom {
     this.conversationScope = 'mine';
     this.historyArchived = false;
     this.gitIdentity.update(undefined);
+    this.modelQuota.select();
     this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.remoteRootChoice = undefined;

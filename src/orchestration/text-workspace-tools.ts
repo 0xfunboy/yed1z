@@ -47,7 +47,7 @@ export function workspaceProposalSchema(tools: readonly ToolDefinition[], purpos
     },['tool','arguments'])),...(includeBatch ? batchBranches(tools,purpose) : []),...finals]};
 }
 
-const typedTools = new Set(['read_file','list_files','find_files','search_files','query_typescript',
+const typedTools = new Set(['read_file','inspect_file','list_files','find_files','search_files','query_typescript',
     'read_turn_evidence','search_web','open_web_source','list_models','studio_manifest','studio_assets','studio_file',...infrastructureReads,
     'download_file','create_directory','write_file','apply_patch','run_command','export_asset','get_task','cancel_task']);
 const strictObject=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
@@ -210,7 +210,7 @@ export function prepareWorkspaceText(request: Pick<InferenceRequest,'connection'
     // Claude exposes the schema through StructuredOutput. Compatible HTTP
     // engines may use it only as a decoding grammar, without model-visible text.
     const parametersInSchema = connection.kind === 'claude-cli';
-    const workspaceTools=tools?.some(tool=>['list_files','find_files','read_file','search_files','write_file','apply_patch','create_directory','run_command','query_typescript'].includes(tool.name));
+    const workspaceTools=tools?.some(tool=>['list_files','find_files','read_file','inspect_file','search_files','write_file','apply_patch','create_directory','run_command','query_typescript'].includes(tool.name));
     const historyContext=!workspaceTools && tools?.some(tool=>tool.name==='read_turn_evidence');
     const codex = connection.kind==='codex';
     const proposal = codex

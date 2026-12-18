@@ -23,6 +23,19 @@ interface StatusContext {
 const activityPresent = (a?: ChatStatusActivity) => !!a &&
   !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
 
+export function quotaNotice(account:ChatStatusAccount, hasData:boolean, t:(it:string,en:string)=>string) {
+  const check=account.usageCheck;
+  if(check==='verification-required') return t('Completa la verifica di Google in Connessioni.','Complete Google verification in Connections.');
+  if(check==='sign-in-required') return t('Verifica l’accesso al profilo in Connessioni.','Check account access in Connections.');
+  if(check==='unsupported') return t('Aggiorna la CLI sul coordinatore per leggere le quote.','Update the coordinator CLI to read usage limits.');
+  if(check==='unavailable' || check==='invalid-response') return hasData
+    ? t('Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.','Refresh failed. Showing the last available data.')
+    : t('Lettura quote non riuscita. Il coordinatore riproverà automaticamente.','Usage check failed. The coordinator will retry automatically.');
+  if(!hasData && !account.local) return check==='pending'
+    ? t('In attesa delle quote del profilo…','Waiting for account usage…')
+    : t('Quota non comunicata dal provider','Quota not reported by the provider');
+}
+
 /** The coordinator is the sole source of truth. Reading status never sends a prompt. */
 export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api: ClientApi, context: StatusContext) {
   const doc = body.ownerDocument;
@@ -157,16 +170,8 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     }
     const check=account.usageCheck;
     if(grid.childElementCount) block.append(grid);
-    if(check==='verification-required') block.append(note(t('Completa la verifica di Google in Connessioni.','Complete Google verification in Connections.')));
-    else if(check==='sign-in-required') block.append(note(t('Verifica l’accesso al profilo in Connessioni.','Check account access in Connections.')));
-    else if(check==='unsupported') block.append(note(t('Aggiorna la CLI sul coordinatore per leggere le quote.','Update the coordinator CLI to read usage limits.')));
-    else if(check==='unavailable' || check==='invalid-response')
-      block.append(note(grid.childElementCount
-        ? t('Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.','Refresh failed. Showing the last available data.')
-        : t('Lettura quote non riuscita. Il coordinatore riproverà automaticamente.','Usage check failed. The coordinator will retry automatically.')));
-    else if(!grid.childElementCount && !account.local) block.append(note(check==='pending'
-      ? t('In attesa delle quote del profilo…','Waiting for account usage…')
-      : t('Quota non comunicata dal provider','Quota not reported by the provider')));
+    const notice=quotaNotice(account,!!grid.childElementCount,t);
+    if(notice) block.append(note(notice));
     if(q?.cooldownUntil && Date.parse(q.cooldownUntil)>now)
       block.append(note(t('Nuovo tentativo dal ','Retry from ')+when(q.cooldownUntil)));
     if(q?.observedAt && grid.childElementCount && account.quotaFresh) {

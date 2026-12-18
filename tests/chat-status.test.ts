@@ -7,7 +7,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Application} from '../src/server.ts';
 import {defaultConfig, type Config} from '../src/config.ts';
 import type {Account,Conversation,ModelRoute,Project,Provider,Run} from '../src/contracts.ts';
-import type {ChatStatus} from '../src/chat-status-types.ts';
+import type {ChatQuotaStatus,ChatStatus} from '../src/chat-status-types.ts';
+import {quotaBucketIds} from '../src/subscription-usage.ts';
 import {RouteRouter} from '../src/routing.ts';
 import {id,now} from '../src/util.ts';
 
@@ -111,6 +112,68 @@ test('status reads only authorized accounts and observed windows without launchi
     const session=app.store.session(owner.user);
     const fromWeb=await fetch(f.origin+endpoint,{headers:{Cookie:'yed1z_session='+session}});
     assert.deepEqual((await fromWeb.json() as ChatStatus).accounts,reply.accounts);
+});
+
+test('composer quotas reuse a single authorized account sample without a model call or activity scan',async t=>{
+    const f=await fixture(t);
+    const {app,routes,owner,other}=f;
+    const cloud=app.store.require<Account>('account',routes.cloud.accountId);
+    const provider=app.store.require<Provider>('provider','cloud');
+    app.store.put<Provider>('provider',{...provider,kind:'antigravity',env:{PRIVATE:'never-publish'}});
+    app.store.put<Account>('account',{...cloud,status:'ready',quota:{observedAt:now(),source:'provider',observationSource:'official-runtime',
+        windows:[{label:'Gemini 5h',bucketId:'antigravity-gemini',windowMinutes:300,usedPercent:0},
+            {label:'Gemini weekly',bucketId:'antigravity-gemini',windowMinutes:10080,usedPercent:71.5},
+            {label:'3p 5h',bucketId:'antigravity-third-party',windowMinutes:300,usedPercent:100}]}});
+    const route={...routes.cloud,model:'gemini-4-neon',enabled:true};
+    app.store.put<ModelRoute>('model',route);
+    for (const model of ['gemini-4-carbon','gpt-oss-120b-medium','claude-opus-5-5','unknown'])
+        app.store.put<ModelRoute>('model',{...route,id:model,model});
+    app.store.put<ModelRoute>('model',{...route,id:'archived',archived:true});
+    app.store.put<ModelRoute>('model',{...route,id:'absent',discoveryStatus:'missing'});
+    app.store.put<Account>('account',{...cloud,id:'second-profile',status:'ready'});
+    app.store.put<ModelRoute>('model',{...route,id:'second-model',accountId:'second-profile'});
+    const pathFor=(routeId:string)=>endpoint+'/quota/'+routeId;
+    const status=async(routeId:string, actor=owner)=>{
+        const reply=await f.request(pathFor(routeId),actor);
+        assert.equal(reply.status,200);
+        assert.equal(reply.headers.get('cache-control'),'no-store');
+        return await reply.json() as ChatQuotaStatus;
+    };
+    const statusAccount=(await f.status()).accounts.find(a=>a.id===cloud.id)!;
+    const db=app.store.db;
+    const before=db.prepare('SELECT total_changes() AS n').get()!.n;
+    const report=await status(route.id);
+    assert.deepEqual(report.accounts,[statusAccount]);
+    assert.deepEqual(Object.fromEntries(report.models.map(m=>[m.model,m.quotaBucketIds])),{
+        'gemini-4-neon':['antigravity-gemini'],'gemini-4-carbon':['antigravity-gemini'],
+        'gpt-oss-120b-medium':['antigravity-third-party'],'claude-opus-5-5':['antigravity-third-party'],unknown:[]});
+    assert.doesNotMatch(JSON.stringify(report),/activity|recent|never-publish|ownerId|second-profile|archived|absent/);
+    for (const hidden of [await status(route.id,other),await status('archived'),await status('absent'),await status(routes.first.id),await status('unknown-id')]) {
+        assert.deepEqual(hidden.accounts,[]);
+        assert.deepEqual(hidden.models,[]);
+    }
+    assert.equal(db.prepare('SELECT total_changes() AS n').get()!.n,before);
+    assert.equal((await fetch(f.origin+pathFor(route.id))).status,401);
+    const session=app.store.session(owner.user);
+    const fromWeb=await fetch(f.origin+pathFor(route.id),{headers:{Cookie:'yed1z_session='+session}});
+    assert.deepEqual((await fromWeb.json() as ChatQuotaStatus).models,report.models);
+    app.store.put<Account>('account',{...cloud,removedAt:now()});
+    assert.deepEqual((await status(route.id)).accounts,[]);
+    assert.equal(f.calls(),0);
+});
+
+test('composer quota groups separate plan, family and version meters without assigning unknown limits',()=>{
+    const quota:NonNullable<Account['quota']>={observedAt:now(),source:'provider',
+        windows:['codex','gpt-6-astra','claude-subscription','claude-opus','claude-opus-5-5','claude-oauth-apps']
+            .map(bucketId=>({bucketId,label:bucketId,usedPercent:10}))};
+    const codex={kind:'codex',quota} as const, claude={kind:'claude-cli',quota} as const;
+    assert.deepEqual(quotaBucketIds(codex,'gpt-6-astra'),['codex','gpt-6-astra']);
+    assert.deepEqual(quotaBucketIds(codex,'gpt-6-luna'),['codex']);
+    for(const id of ['opus','claude-opus-5-5[1m]','claude-opus-5-5-20261101'])
+        assert.deepEqual(quotaBucketIds(claude,id),['claude-subscription','claude-opus','claude-opus-5-5']);
+    assert.deepEqual(quotaBucketIds(claude,'claude-opus-5-6'),['claude-subscription','claude-opus']);
+    assert.deepEqual(quotaBucketIds(claude,'claude-sonnet-5-5'),['claude-subscription']);
+    assert.deepEqual(quotaBucketIds({kind:'gemini'},'gemini-pro'),[]);
 });
 
 test('status separates personal and team conversations, peer models and gateway waits from engine samples',async t=>{

@@ -165,6 +165,19 @@ test('a quarantine appearing during approval is checked again before the write',
   await assert.rejects(readFile(path.join(f.workspace, 'new.txt')));
 });
 
+test('node runner refuses file hashing without protocol 2 and never journals a read as a mutation', async t => {
+  const f=await fixture(t),operation={kind:'hash-file' as const,path:'sample.bin'};
+  await writeFile(path.join(f.workspace,operation.path),Buffer.from([0,1]));
+  const legacy=await runner(f,operation,'no-negotiation',{legacy:true}).completed;
+  assert.equal(legacy.error?.code,'RUNNER_PROTOCOL_REQUIRED');
+  assert.equal(legacy.frames.length,1);
+  const current=await runner(f,operation,'inspection-only').completed;
+  assert.ok(current.result?.ok,current.error?.error);
+  const receipt=await runner(f,{kind:'receipt',operationId:'inspection-only'},'check-read').completed;
+  assert.equal(receipt.result?.ok,false);
+  assert.equal(receipt.result?.data,null);
+});
+
 test('node runner refuses legacy mutation before effect and returns a durable completed receipt without re-execution', async t => {
   const f = await fixture(t);
   const legacy = await runner(f, { kind: 'command', recipeId: 'append' }, 'legacy', { legacy: true }).completed;

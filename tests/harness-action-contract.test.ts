@@ -681,7 +681,8 @@ for (const bridge of [false,true]) test(`an incomplete pair never publishes a fa
     assert.doesNotMatch(reply.text,/entrambi/);
     assert.equal(run.operations?.length,1);
     assert.equal(run.operations?.[0].state,'succeeded');
-    assert.equal(f.calls.length,2);
+    assert.equal(f.calls.length,3);
+    assert.match(JSON.stringify(f.calls.at(-1)),/PARTIAL DELIVERY/);
     assert.equal(await readFile(path.join(f.workspace,'alfa.txt'),'utf8'),'one approved effect');
     await assert.rejects(readFile(path.join(f.workspace,'beta.txt')),{code:'ENOENT'});
     assert.deepEqual(f.tools(run.id).find(item=>item.details?.workspaceDelivery)?.details?.workspaceDelivery,
@@ -989,4 +990,60 @@ test('repeated invalid lookups cannot exhaust a chat with verified results', asy
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(step,5);
     assert.equal(f.tools(run.id).filter(r=>r.ok).length,1);
+});
+
+test('recovery keeps tools after eight identical rounds and verifies a binary instead of closing on prose',async t=>{
+    const data=Buffer.from([0,5,14,255,42]);
+    const sha256=(await import('node:crypto')).createHash('sha256').update(data).digest('hex');
+    let round=0;
+    const f=await fixture(t,async request=>{
+        round++;
+        assert.ok(request.tools?.some(tool=>tool.name==='inspect_file'));
+        if (round<=10) return response('',[{id:'read'+round,name:'read_file',arguments:'{"path":"vision.json","startLine":1,"endLine":5}'}]);
+        if (round===11) {
+            assert.match(JSON.stringify(request.messages),/NO NEW EVIDENCE/);
+            return response('In questo turno non sono più disponibili strumenti. Per proseguire in un turno successivo servono altre verifiche.');
+        }
+        if (round===12) {
+            assert.match(JSON.stringify(request.messages),/OBJECTIVE STILL OPEN/);
+            return response('',[{id:'verify',name:'inspect_file',arguments:JSON.stringify({path:'vision.bin',sha256})}]);
+        }
+        assert.match(JSON.stringify(request.messages),/matches/);
+        return response('Verificato il file vision.bin. SHA-256 corretto.');
+    });
+    await writeFile(path.join(f.workspace,'vision.json'),JSON.stringify({sha256,padding:'x'.repeat(2500)}));
+    await writeFile(path.join(f.workspace,'vision.bin'),data);
+    const run=await f.done(await f.send('continua, controlla lo stato dei dowload, recupera eventuali fallimenti'));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(round,13);
+    assert.equal(f.tools(run.id).filter(r=>r.title==='inspect_file' && r.ok).length,1);
+    assert.equal(run.operations?.length??0,0);
+    assert.doesNotMatch(f.app.store.require<Conversation>('conversation',f.conversation.id).messages.at(-1)!.text,/turno successivo/);
+});
+
+test('a repeating recovery cannot record success from an empty directory or keep consuming the entire budget',async t=>{
+    let round=0;
+    const f=await fixture(t,async()=>response('',[{id:'empty'+(++round),name:'list_files',arguments:'{"directory":"."}'}]));
+    const run=await f.done(await f.send('Controlla i download e riprendi quelli mancanti.'));
+    assert.equal(run.errorCode,'TOOL_LIMIT',run.error);
+    assert.ok(round>9 && round<20);
+    assert.equal(run.operations?.length??0,0);
+});
+
+test('a missing delivery is completed in the original turn without replaying the first write',async t=>{
+    let round=0;
+    const f=await fixture(t,async request=>{
+        round++;
+        const write=(id:string,name:string)=>({id,name:'write_file',arguments:JSON.stringify({path:name,content:name})});
+        if (round===1) return response('',[write('one','alfa.txt')]);
+        if (round===3) {
+            assert.match(JSON.stringify(request.messages),/PARTIAL DELIVERY/);
+            return response('',[write('duplicate','alfa.txt'),write('two','beta.txt')]);
+        }
+        return response('Ho creato entrambi i file.');
+    });
+    const run=await f.done(await f.send('Crea i due file alfa.txt e beta.txt nel workspace.',{write:true,commands:false,deploy:false}));
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.operations?.length,2);
+    for(const name of ['alfa.txt','beta.txt']) assert.equal(await readFile(path.join(f.workspace,name),'utf8'),name);
 });

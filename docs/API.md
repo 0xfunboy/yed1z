@@ -7,6 +7,7 @@ Le API precedenti restano disponibili. Il bootstrap annuncia `conversationPaging
 
 | Metodo e percorso | Contratto |
 |---|---|
+| `GET /api/chat-status/quota/:routeId` | Restituisce `{observedAt,accounts,models}` per l’account autorizzato del modello cloud selezionato. `quotaBucketIds` associa i modelli ai contatori dichiarati dal provider. Una finestra condivisa si legge una sola volta. Le selezioni locali o inaccessibili restituiscono elenchi vuoti. |
 | `GET /api/conversations` | `projectId`, `q`, `cursor`, `limit` (1–100). Restituisce `{items,nextCursor,total,hasMore}` con metadati senza trascrizioni. Ricerca nei titoli e nei messaggi del titolare. Cursore legato a utente, progetto e ricerca; ordinamento per creazione immutabile e ID. |
 | `GET /api/projects/:id/team-profile` | Profilo versionato della squadra, oppure proiezione legacy versione 0 senza riscrivere il progetto. |
 | `PUT /api/projects/:id/team-profile` | `{expectedVersion,roles,limits}`. Gestione operatore titolare/amministratore, limiti fino a 128 task logici e 16 attivi. I permessi dei ruoli sono controllati dal coordinator. |

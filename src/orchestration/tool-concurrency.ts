@@ -4,7 +4,7 @@ import type { PreparedAction } from './action-kernel.ts';
 /** Scheduling metadata for a single task. Grant checks, authoritative leases
  * across tasks, approvals and journal entries still belong to the executor. */
 export interface ToolFootprint {
-    kind:'download'|'read'|'write'|'command'|'consult'|'web'|'asset'|'host'|'metadata'|'exclusive';
+    kind:'download'|'hash'|'read'|'write'|'command'|'consult'|'web'|'asset'|'host'|'metadata'|'exclusive';
     background:boolean;
     reads:string[];
     writes:string[];
@@ -75,9 +75,10 @@ export function toolFootprint(action:PreparedAction):ToolFootprint {
             name==='container_status' ? ['container-prerequisite'] : []);
     }
     switch (name) {
+        case 'inspect_file': return access('hash',[pathKey(args.path,base)],[],true);
         case 'read_file': return access('read',[output]);
         case 'query_typescript': return access('read',[output,...fileInputs(args.files)]);
-        case 'list_files':
+        case 'list_files': return access('read',[pathKey(args.directory,base)]);
         case 'find_files':
         case 'search_files': return access('read',[pathKey(args.directory)]);
         case 'search_web': return access('web',[],['web-query']);

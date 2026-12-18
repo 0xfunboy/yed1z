@@ -1,5 +1,6 @@
 import { downloadTool, downloadPolicy, checkDownload } from './download.ts';
 import path from 'node:path';
+import { supportsFileInspection } from './runner-capabilities.ts';
 import { executeAssetExport, type ResolvedAsset } from './asset-export.ts';
 import { isWorkspaceMutation } from './types.ts';
 import { requireInfrastructureOperation, type InfrastructureOperation, type InfrastructureRead } from './infrastructure-policy.ts';
@@ -31,6 +32,7 @@ export async function execute(request:ExecutionRequest):Promise<ExecutionResult>
   }
   if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
   if(request.target.kind==='editor') {
+    if(request.operation.kind==='hash-file') throw new Error('File hashing requires a registered workspace target.');
     if(!request.target.editorExecute) throw new Error('The editor session is not available.');
     return await request.target.editorExecute(request);
   }
@@ -47,6 +49,11 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     {name:'list_files',description:editorRoot?'List one page of visible files and subdirectories in the selected workspace. Continue in the same directory with the returned cursor.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .'), ...(editorRoot && {cursor:string('Next page cursor returned by list_files for this directory')})})},
     {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
+  if(supportsFileInspection(target)) tools.push({
+    name:'inspect_file',description:'Stream a regular workspace file (text or binary, up to 256 GiB) on its host. Return only path, bytes, SHA-256 and optionally whether it matches the expected digest. No file contents.',
+    parameters:schema({path:{...string('Relative file path'),minLength:1,maxLength:4096},
+      sha256:{...string('Optional expected SHA-256 in hexadecimal'),pattern:'^[a-fA-F0-9]{64}$'}},['path'])
+  });
   tools.push({name:'search_files',description:'Search for literal text in a workspace directory or one text file, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory or exact relative file path. Defaults to the workspace root.')},['query'])});
   if(target.kind==='editor' ? editorRoot && target.editorFindFiles===true : true) tools.push({
     name:'find_files',description:'Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.',
@@ -176,6 +183,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
     });
     case 'list_files':operation={kind:'list',directory:str('directory',true)};break;
     case 'find_files':operation={kind:'scan-workbench',query:str('query')!.trim(),path:str('directory',true)??'.'};break;
+    case 'inspect_file':operation={kind:'hash-file',path:str('path')!,sha256:str('sha256',true)?.toLowerCase()};break;
     case 'read_file':operation={kind:'read',path:str('path')!,startLine:args.startLine as number|undefined,endLine:args.endLine as number|undefined};break;
     case 'search_files':
       return executeTextSearch(request, editorRoot ? {kind:'search-workbench-text',query:str('query')!,path:str('directory',true)}

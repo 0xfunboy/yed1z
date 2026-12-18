@@ -33,6 +33,8 @@ rl.createInterface({input:process.stdin}).on('line',line=>{
 rl.createInterface({input:child.stdout}).on('line',line=>{
     const f=JSON.parse(line);
     if(f.type==='hello' && fs.existsSync(log+'.legacy'))f.capabilities=f.capabilities.filter(c=>c!=='asset-export-v1');
+    if(f.type==='hello' && fs.existsSync(log+'.legacyHash'))f.capabilities=f.capabilities.filter(c=>c!=='inspect-file-sha256-v1');
+    if(f.type==='result' && fs.existsSync(log+'.badHash'))f.result.data.content='unexpected payload';
     if(f.type==='hello' && fs.existsSync(log+'.legacyApproval'))f.capabilities=f.capabilities.filter(c=>c!=='approval-window-v1');
     process.stdout.write(JSON.stringify(f)+'\\n');
 });

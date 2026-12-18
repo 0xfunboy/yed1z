@@ -35,6 +35,9 @@ export function modelStoragePrompt(config: Pick<Config, 'modelRoots'>, target: E
     if (properties?.destination?.enum?.includes('models'))
         return policy + 'For requested model downloads use download_file with destination="models" and path relative to modelRoot. ' +
             'Use the same destination on create_directory for missing parents. Wait for explicit approval. ' +
+            'Use list_files with destination="models" for the shared layout. ' +
+            (tools.some(tool=>tool.name==='inspect_file') ? 'Check existing files with inspect_file, destination="models" and the expected SHA-256. ' : '') +
+            'Verify earlier workspace downloads where they actually landed. ' +
             'Other workspace paths stay relative to the selected workspace. Never use ".." or absolute paths in tools.';
     const here = path.posix.resolve(target.workspaceRoot, workspace ?? '.');
     const prefix = path.posix.relative(here, root);
@@ -78,7 +81,7 @@ export function modelDestination(config: Config, workbench: WorkbenchServers, us
 
 /** Extend only the coordinator schema. Never let the runner interpret a model-provided destination. */
 export function withModelDestination(tool: ToolDefinition): ToolDefinition {
-    if (tool.name !== 'download_file' && tool.name !== 'create_directory') return tool;
+    if (!['download_file','create_directory','list_files','inspect_file'].includes(tool.name)) return tool;
     const properties = tool.parameters.properties as Record<string,unknown>;
     const destination = {type:'string',enum:['workspace','models'],
         description:'workspace (default) or models for the configured shared model store. Paths are relative to that destination.'};
@@ -98,16 +101,17 @@ interface StorageAction {
 /** Bind the file identity before dispatch. Invalid paths and non-public URLs never enter the recovery journal. */
 export async function storageAction(target: ExecutionTarget, workspace: string | undefined, call: ToolCall, args: Record<string,unknown>,
     models: ReturnType<typeof modelDestination>): Promise<StorageAction | undefined> {
-    if (call.name !== 'download_file' && !(call.name === 'create_directory' && args.destination !== undefined)) return;
+    const read = call.name === 'list_files' || call.name === 'inspect_file';
+    if (call.name !== 'download_file' && !((call.name === 'create_directory' || read) && args.destination !== undefined)) return;
     const {destination,...input} = args;
     const shared = destination === 'models' ? models : undefined;
     assert(target.kind === 'ssh' && workspace && workspace !== '.' &&
         (destination === undefined || destination === 'workspace' && models || shared),
         403,'MODEL_ROOT','Destinazione non autorizzata.');
     const folder = shared?.workspace ?? workspace;
-    const file = input.path;
+    const file = call.name === 'list_files' ? input.directory ?? '.' : input.path;
     assert(typeof file === 'string' && file.length <= 2048 && !/[\\\x00-\x1f\x7f]/u.test(file) &&
-        file.split('/').every(part=>part && !part.startsWith('.')) && !workbenchProtectedPath(file),
+        (call.name==='list_files' && file==='.' || file.split('/').every(part=>part && !part.startsWith('.')) && !workbenchProtectedPath(file)),
         400,'MODEL_PATH','Indica un percorso relativo valido nella cartella di destinazione.');
     let download: StorageAction['download'];
     if (call.name === 'download_file') {

@@ -1,5 +1,6 @@
 import { executeDownload } from './download.ts';
 import { compareFileSnapshots, previousTextSnapshot, observedPatches } from './file-changes.ts';
+import { inspectFile } from './file-inspection.ts';
 import { executeControlledCommand, commandSandboxAvailable, COMMAND_SANDBOX } from './controlled-command.ts';
 import { writePatch } from './write-patch.ts';
 import { executeWorktreeOperation, isWorktreeOperation } from './worktree-operation.ts';
@@ -143,6 +144,10 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     return result(request,startedAt,'Project workspace prepared.',{targetId:request.target.id,workspace:relative,created:true});
   }
   const root = await workspaceRoot(request.target.workspaceRoot, request.workspace), workspace = new Workspace(root, request.signal);
+  if (op.kind === 'hash-file') {
+    const data=await inspectFile(request,workspace,op);
+    return {...result(request,startedAt,JSON.stringify(data),data),ok:data.matches!==false};
+  }
   if (op.kind === 'download') return executeDownload(request,workspace,op);
   if (op.kind === 'process') return executeControlledCommand(request,workspace,op);
   if (op.kind === 'inspect-terminal') {

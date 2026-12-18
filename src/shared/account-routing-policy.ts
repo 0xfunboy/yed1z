@@ -35,6 +35,13 @@ export function quotaWindowLabel(window: NonNullable<Quota['windows']>[number], 
     return group ? `${group} · ${period}` : period;
 }
 
+/** Only the families recognized by the official usage adapter have a known
+ * association. Other meters retain their previous account-level treatment. */
+export function antigravityQuotaApplies(bucketId: string | undefined, model: string): boolean | undefined {
+    if (bucketId === 'antigravity-gemini') return /^gemini-/i.test(model);
+    if (bucketId === 'antigravity-third-party') return /^(?:claude|gpt)-/i.test(model);
+}
+
 /** A quota is evidence about a particular window, never a count of free worker slots. */
 export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: QuotaPolicyRoute, at = Date.now(),
     { allowCodexPlanOverage = false, provider }: { allowCodexPlanOverage?: boolean; provider?: QuotaPolicyProvider } = {}): RouteQuotaSignal {
@@ -50,8 +57,7 @@ export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route:
     if (quota) {
         const model = route.model ?? '';
         const liveWindows = (quota.windows ?? []).filter(w =>
-            (w.bucketId !== 'antigravity-gemini' || /^gemini-/i.test(model)) &&
-            (w.bucketId !== 'antigravity-third-party' || /^(?:claude|gpt)-/i.test(model)) &&
+            antigravityQuotaApplies(w.bucketId,model) !== false &&
             Date.parse(w.observedAt ?? quota.observedAt) <= at &&
             !(allowCodexPlanOverage && reserve === 0 && w.scope === 'codex-included' && w.usedPercent === 100) &&
             w.usedPercent !== undefined && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 &&

@@ -50,6 +50,8 @@ export interface ChatStatusModel {
     providerId: string;
     accountId: string;
     enabled: boolean;
+    /** Applicable windows on this account. The same bucket may serve several models. */
+    quotaBucketIds?: string[];
     resourceGroupIds: string[];
     activity: ChatStatusActivity;
     /** Other routes on the same local resource, excluding this route. */
@@ -66,4 +68,14 @@ export interface ChatStatusModel {
         /** Only currently readable personal chats. API calls remain in the totals. */
         mineByChat?:Array<{conversationId:string;calls:number}>;
     };
+}
+
+/** Composer snapshot. No activity history, chat identifiers or hardware probes. */
+export type ChatQuotaModel = Pick<ChatStatusModel,'id'|'label'|'model'|'providerId'|'accountId'|'enabled'> & {
+    quotaBucketIds: string[];
+};
+export interface ChatQuotaStatus {
+    observedAt: string;
+    accounts: ChatStatusAccount[];
+    models: ChatQuotaModel[];
 }

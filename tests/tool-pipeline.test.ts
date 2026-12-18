@@ -139,3 +139,24 @@ test('parkable missions parallelize independent reads but keep approval checkpoi
     await batch;
     assert.deepEqual(started,['a','b','checkpoint','after']);
 });
+
+test('model hashes share two slots, fence transfers at the same path and release unrelated workspace work',async()=>{
+    const pipeline=new ToolPipeline(new AbortController().signal),messages:Message[]=[];
+    const barrier=gate(),started:string[]=[];
+    const shared={path:'weights/part.bin',destination:'models'};
+    const actions=[action('transfer','download_file',shared),action('hash','inspect_file',shared),
+        action('models','list_files',{destination:'models',directory:'weights'}),
+        ...['a','b','c'].map(path=>action(path,'inspect_file',{path})),
+        action('work','list_files',{directory:'weights'})];
+    const batch=pipeline.batch(actions,messages,{background:true},async (a,_signal,respond)=>{
+        started.push(a.call.id);
+        await barrier.wait;
+        respond(completed(a));
+    });
+    await tick();
+    assert.deepEqual(started,['transfer','a','b','work']);
+    barrier.release();
+    await batch;
+    await pipeline.collect(messages,'all');
+    assert.deepEqual(messages,actions.map(completed));
+});

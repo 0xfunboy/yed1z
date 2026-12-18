@@ -1,4 +1,4 @@
-import { fileReservationCapability } from './runner-capabilities.ts';
+import { fileReservationCapability, fileInspectionCapability } from './runner-capabilities.ts';
 import { APPROVAL_CAPABILITY, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
 import { infrastructureAgreement } from './infrastructure.ts';
@@ -6,6 +6,7 @@ import { missingPrerequisites } from './infra-prerequisites.ts';
 import { requireInfrastructureOperation } from './infrastructure-policy.ts';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import os from 'node:os';
@@ -84,7 +85,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,'controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -93,8 +94,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
         const operation = frame.operation as Operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_download'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
-          fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
+        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_download', 'hash-file'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+          fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control, and before file hashing. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
         }
         let downloadApproved=false;
         const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
@@ -132,7 +133,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               admitted = true;
             }
             const request:ExecutionRequest = { target, workspace, operation, operationId, signal: controller.signal, approve,
-              assertReadable: infrastructure ? checkInfrastructure : undefined,
+              assertReadable: infrastructure ? checkInfrastructure : operation.kind==='hash-file' ? async()=>{
+                const current=await loadConfig();
+                const matches=current.targets?.filter(item=>item.id===target.id);
+                if (matches?.length!==1 || !isDeepStrictEqual(matches[0],configured) ||
+                    current.stateDirectory!==config.stateDirectory) throw new Error('File inspection target changed.');
+              } : undefined,
               assertWritable: negotiated ? async () => {
                 if (infrastructure) await checkInfrastructure();
                 else getJournal().fence(generation);

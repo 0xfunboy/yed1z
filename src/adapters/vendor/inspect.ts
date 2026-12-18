@@ -28,9 +28,12 @@ export function quotaSnapshot(value: unknown): Data {
   const data = record(value);
   const observed_at = new Date().toISOString();
   const multiple = record(data.rateLimitsByLimitId);
-  const source: Array<[string, Data]> = Object.keys(multiple).length
-    ? Object.entries(multiple).slice(0, 32).map(([id, row]) => [id, record(row)])
-    : Object.keys(record(data.rateLimits)).length ? [['codex', record(data.rateLimits)]] : [];
+  const source: Array<[string, Data]> = Object.entries(multiple).slice(0, 32).map(([id, row]) => [id, record(row)]);
+  // The account plan can be reported separately from additional named limits.
+  const plan = record(data.rateLimits);
+  const planId = label(plan.limitId, 'codex');
+  if (Object.keys(plan).length && source.length < 32 && !source.some(([id,row]) => label(row.limitId,id) === planId))
+    source.unshift([planId, plan]);
   const buckets: Bucket[] = [];
   for (const [fallbackId, row] of source) {
     const windows: Window[] = [];

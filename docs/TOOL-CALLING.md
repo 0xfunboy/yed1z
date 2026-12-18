@@ -16,6 +16,12 @@ Immagini, video e modelli 3D compatibili appaiono direttamente nel passaggio ape
 
 L’indicatore **Input** si riferisce allo spazio a disposizione per l’ingresso dell’ultima chiamata dopo la riserva per l’uscita. Anche con il 100% il coordinatore può preparare un’altra chiamata riducendo il contesto.
 
+## Completare il lavoro nello stesso turno
+
+Se le operazioni si ripetono senza nuovi risultati, il coordinatore segnala lo stallo al modello e gli chiede di cambiare strategia con gli strumenti disponibili. Una lettura identica e lunga può essere rappresentata nel contesto da un riferimento alla ricevuta. La cronologia conserva l’esito originale. Se mancano elementi di una consegna verificabile, il coordinatore richiede i risultati mancanti e protegge le azioni già registrate. Restano validi i limiti di chiamate, le approvazioni, gli arresti richiesti e i controlli sugli esiti incerti.
+
+Quando chiedi il recupero dei download, una lettura del manifest o della cartella da sola non dimostra l’integrità dei file. Su un server compatibile `inspect_file` misura dimensione e SHA-256 senza trasferire il contenuto. Può confrontare il risultato con il digest atteso, anche per file binari fino a 256 GiB. Le verifiche di file indipendenti possono procedere in parallelo, fino a due alla volta per attività. Il percorso deve restare nella destinazione autorizzata. Se la verifica non coincide, il file resta intatto.
+
 ## Riprendere un progetto
 
 Apri la stessa cartella, con lo stesso account, e scegli **Riprendi turno** nell’ultima risposta interrotta. Il coordinatore riusa il turno e le ricevute, ricontrolla la destinazione e applica i permessi correnti. Una scrittura o un comando con esito incerto richiedono ancora verifica. **Chiudi turno** lascia lo storico consultabile.
@@ -103,4 +109,4 @@ L’operatore può aggiungere `modelRoots` alla configurazione del coordinatore.
 
 Le chat ricevono queste convenzioni per separare i pesi dal codice dei motori e distinguere le varianti. Prima di riutilizzare i file verifica revisione e digest. Gli esempi possono restare in configurazione anche se i file sono cambiati.
 
-Quando lavori in una sottocartella di un server SSH configurato con `workspaceSubdirectoriesOnly` e download abilitati, `download_file` e `create_directory` possono offrire `destination="models"` con un percorso relativo all’archivio. Il coordinatore verifica l’accesso in scrittura, la macchina e la cartella. Per scrivere in un archivio separato dalla cartella della chat serve una conferma esplicita anche in **Automatica**. La destinazione predefinita resta la cartella della chat. Se hai già selezionato l’archivio, usa i percorsi relativi alla cartella aperta.
+Quando lavori in una sottocartella di un server SSH configurato con `workspaceSubdirectoriesOnly` e download abilitati, `list_files`, `inspect_file`, `download_file` e `create_directory` possono offrire `destination="models"` con un percorso relativo all’archivio. Il coordinatore verifica l’accesso in scrittura, la macchina e la cartella. Per scrivere in un archivio separato dalla cartella della chat serve una conferma esplicita anche in **Automatica**. La destinazione predefinita resta la cartella della chat. Se hai già selezionato l’archivio, usa i percorsi relativi alla cartella aperta.

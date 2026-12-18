@@ -232,7 +232,7 @@ if (process.argv[2] === 'auth') {
         if (goal?.content === ${JSON.stringify(inspectionPrompt)}) {
             const contract = JSON.parse(process.argv[process.argv.indexOf('--json-schema') + 1]);
             const allowed = contract.properties.response.anyOf.flatMap(branch => branch.properties.tool?.enum ?? []);
-            if (!allowed.includes('read_file') || allowed.some(name => !['read_file','list_files','find_files','search_files','query_typescript','consult_agents','search_web','open_web_source'].includes(name))) process.exit(6);
+            if (!allowed.includes('read_file') || allowed.some(name => !['read_file','inspect_file','list_files','find_files','search_files','query_typescript','consult_agents','search_web','open_web_source'].includes(name))) process.exit(6);
             const observation = observed && JSON.parse(observed.content).workspaceResult;
             const read = typeof observation==='string'?JSON.parse(observation):observation;
             if (read && (!read.ok || !read.output.includes(${JSON.stringify(readMarker)}))) process.exit(7);

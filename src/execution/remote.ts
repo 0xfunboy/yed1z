@@ -1,4 +1,5 @@
-import { fileReservationCapability, observeFileReservations, supportsFileReservations } from './runner-capabilities.ts';
+import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
+import { fileInspectionCapability, fileReservationCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
 import { checkDownload, downloadApproval, DOWNLOAD_DURATION_MS } from './download.ts';
 import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
@@ -57,6 +58,8 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
   }
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
+  const inspection=request.operation.kind==='hash-file' ? request.operation : undefined;
+  if (inspection) requiredCapabilities.push(fileInspectionCapability);
   const download=request.operation.kind==='download' ? request.operation : undefined;
   if (download) {
     if (!request.assertWritable || !validOperationId(request.operationId) || !request.workspace || request.workspace==='.')
@@ -81,6 +84,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+  let inspectionCheck:Promise<void>|undefined;
   let inventoryBinding:string|undefined, missing:unknown;
   const result = await new Promise<ExecutionResult>((resolve,reject)=>{
     const child=spawn('ssh',args,{shell:false,env:cleanEnvironment(),detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
@@ -111,9 +115,9 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       timer=setTimeout(()=>fail(error),4_000);
       if (!child.stdin.writableEnded) child.stdin.end();
     };
-    const onAbort=()=>interrupt(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
-    const timeoutMs = infrastructure?.kind === 'inspect-infrastructure' ? 45_000 : infrastructure ? 375_000 : 1_800_000;
-    const expire=()=>interrupt(new Error('Remote runner deadline exceeded. Inspect the workspace before retrying.'));
+    const onAbort=()=>interrupt(new Error(inspection ? 'File inspection cancelled.' : 'Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
+    const timeoutMs = inspection ? INSPECTION_DURATION_MS+60_000 : infrastructure?.kind === 'inspect-infrastructure' ? 45_000 : infrastructure ? 375_000 : 1_800_000;
+    const expire=()=>interrupt(new Error(inspection ? 'File inspection deadline exceeded.' : 'Remote runner deadline exceeded. Inspect the workspace before retrying.'));
     let timer=setTimeout(expire,timeoutMs), deadline=Date.now()+timeoutMs;
     let maxWaitMs=LEGACY_REMOTE_APPROVAL_MS;
     const approvalChannel=new AbortController();
@@ -145,25 +149,30 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid remote protocol frame.');
       const value=data as Record<string,unknown>;
       if(value.type==='hello'){
-        if(!negotiated && value.protocol===2 && value.generation===generation && Array.isArray(value.capabilities)) {
-          observeAssetSupport(request.target,value.capabilities);
-          observeFileReservations(request.target,value.capabilities);
+        const capabilities=value.capabilities;
+        if(!negotiated && value.protocol===2 && value.generation===generation && Array.isArray(capabilities))
+          observeAssetSupport(request.target,capabilities);
+        if(negotiated || value.protocol!==2 || value.generation!==generation || !Array.isArray(capabilities) ||
+            !requiredCapabilities.every(name=>capabilities.includes(name))) {
+          observeRunnerFileCapabilities(request.target,[]);
+          throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         }
-        if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         if (infrastructure && value.infrastructureBinding !== infrastructureBinding) throw new Error('Infrastructure target or policy mismatch.');
-        if(value.capabilities.includes(APPROVAL_CAPABILITY))maxWaitMs=CHAT_APPROVAL_MS;
+        observeRunnerFileCapabilities(request.target,capabilities);
+        if(capabilities.includes(APPROVAL_CAPABILITY))maxWaitMs=CHAT_APPROVAL_MS;
         clearTimeout(helloTimer);negotiated=true;request.signal.throwIfAborted();
         if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
         else await request.assertReadable?.();
         if(settled)return;
         if (infrastructure && infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed before dispatch.');
-        if (request.operation.kind === 'attest-workspace' && request.target.infrastructure && value.capabilities.includes('infrastructure-inventory-v1'))
+        if (request.operation.kind === 'attest-workspace' && request.target.infrastructure && capabilities.includes('infrastructure-inventory-v1'))
           inventoryBinding = infrastructureAgreement(request.target);
         dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation,inventoryBinding})+'\n');
       }else if(value.type==='asset-request'){
         if(!asset||!negotiated||!dispatched||done)throw new Error('Unexpected asset request.');
         await asset.transfer(value,child.stdin,approve);
       }else if(value.type==='approval'){
+        if(inspection)throw new Error('Unexpected approval during read-only file verification.');
         if(asset)throw new Error('Unexpected generic approval for asset export.');
         if(!negotiated||!dispatched)throw new Error('Runner requested permission before protocol negotiation.');
         if(typeof value.id!=='string'||value.id.length>200||pending.has(value.id)||pending.size>8)throw new Error('Invalid remote approval correlation.');
@@ -202,10 +211,23 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       }else if(value.type==='event'){
         if (infrastructure) throw new Error('Unexpected infrastructure event.');
         const event=value.event as {type:'execution';targetId:string;kind:string;message:string};
+        if (inspection) {
+          if (!negotiated || !dispatched || done || event?.type!=='execution' || event.kind!==inspection.kind ||
+              event.targetId!==request.target.id || typeof event.message!=='string' || !/^SHA-256 · [0-9]{1,12} \/ [0-9]{1,12} byte$/u.test(event.message))
+            throw new Error('Invalid remote file inspection progress.');
+          inspectionCheck=(inspectionCheck??Promise.resolve()).then(async()=>{
+            await request.assertReadable?.();
+            request.signal.throwIfAborted();
+            request.onEvent?.({type:'execution',targetId:request.target.id,kind:inspection.kind,message:event.message});
+          });
+          void inspectionCheck.catch(fail);
+          return;
+        }
         if(event&&event.targetId===request.target.id&&typeof event.message==='string')request.onEvent?.(event);
       }else if(value.type==='result'){
         if(!negotiated||!dispatched||done)throw new Error('Unexpected or duplicate execution result.');
         const result=value.result as ExecutionResult;if(!result||typeof result.ok!=='boolean'||typeof result.output!=='string'||!Array.isArray(result.evidence))throw new Error('Invalid remote execution result.');
+        if (inspection) validateFileInspection(request,inspection,result);
         if (download && result.ok) {
           const saved=result.data as {sha256?:string;bytes?:number;beforeSha256?:unknown};
           if (!downloadApproved || !isDeepStrictEqual(result.changedFiles,[download.path]) ||
@@ -237,6 +259,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
     child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation,infrastructureBinding})+'\n');
     if(request.signal.aborted)onAbort();
   });
+  if (inspectionCheck) await inspectionCheck;
   if(!isWorkspaceMutation(request.operation.kind)) await request.assertReadable?.();
   if (infrastructure?.kind === 'inspect-infrastructure' && infrastructureAgreement(request.target) !== infrastructureBinding)
     throw new Error('Infrastructure policy changed during observation.');

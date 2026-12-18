@@ -283,8 +283,8 @@ export class WorkbenchServers {
         if (!project.serverConversationHome || !project.serverId) return;
         const record = this.record(user,project.serverId), target = this.target(record);
         const root = path.posix.resolve(record.observation?.rootPath ?? target.workspaceRoot,project.workspace ?? '.');
-        assert(['list_files','read_file','search_files','find_files'].includes(name),403,'SERVER_READ','Strumento non disponibile per questa lettura.');
-        const supplied = (name === 'read_file' ? args?.path : args?.directory ?? '.');
+        assert(['list_files','read_file','inspect_file','search_files','find_files'].includes(name),403,'SERVER_READ','Strumento non disponibile per questa lettura.');
+        const supplied = (name === 'read_file' || name === 'inspect_file' ? args?.path : args?.directory ?? '.');
         assert(typeof supplied === 'string' && !supplied.split(/[\\/]/u).includes('..'),400,'WORKSPACE_PATH',
             'Percorso non valido. Ogni ricerca parte dalla cartella della chat ("."). Non puoi risalire con "..".');
         const directory = path.posix.resolve(root,supplied);

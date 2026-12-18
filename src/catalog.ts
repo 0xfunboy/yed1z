@@ -345,9 +345,9 @@ export class Catalog {
         const policy = this.accountAccess(account, undefined, migrate).accessPolicy!;
         return account.ownerId === user.id || policy.permissions.delegate && (account.shared || account.grantedUserIds?.includes(user.id) === true);
     }
-    accounts(user: User, migrate = true): Account[] {
+    accounts(user: User, migrate = true, onlyAccountId?:string): Account[] {
         const accounts = this.store.all<Account>('account');
-        return accounts.filter(account => this.canUseAccount(user,account,migrate)).map(account => {
+        return accounts.filter(account => (onlyAccountId===undefined || account.id===onlyAccountId) && this.canUseAccount(user,account,migrate)).map(account => {
             const quota = this.effectiveQuota(account, accounts);
             const cooldownUntil = Date.parse(quota?.cooldownUntil ?? '');
             const status = account.status === 'ready' && cooldownUntil > Date.now() ? 'cooldown'

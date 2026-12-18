@@ -91,6 +91,7 @@ export type Operation =
   | { kind: 'snapshot' }
   | { kind: 'read-output'; path: string; raw?: boolean }
   | { kind: 'list'; directory?: string }
+  | { kind: 'hash-file'; path: string; sha256?: string }
   | { kind: 'read'; path: string; startLine?: number; endLine?: number }
   | { kind: 'search'; query: string; directory?: string }
   | { kind: 'search-workbench-text'; query: string; path?: string }

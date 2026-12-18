@@ -17,15 +17,15 @@ type RecordedRead = {tool:string; args:Record<string,unknown>; observation?:Work
 /** Restore the actual scope of successful file observations, never a path
  * parsed from assistant prose, an invocation label or an output excerpt. */
 export function recordedRead(proof:Evidence): RecordedRead | undefined {
-    if (!proof.ok || !['read_file','search_files','find_files','list_files'].includes(proof.title)) return;
-    const scope = proof.details?.readScope as {path?:string; directory?:string; searchedFile?:string} | undefined;
+    if ((!proof.ok && !(proof.title==='inspect_file' && proof.details?.readScope)) || !['read_file','inspect_file','search_files','find_files','list_files'].includes(proof.title)) return;
+    const scope = proof.details?.readScope as {path?:string; directory?:string; searchedFile?:string; destination?:string} | undefined;
     const observation = proof.details?.workspaceObservation as WorkspaceFileObservation | undefined;
     const path = scope?.path ?? (proof.details?.sourceRead as {path?:string}|undefined)?.path;
     const directory = scope?.directory ?? observation?.directory;
     // A legacy receipt without coordinates can only be reused if the whole
     // workspace is still readable. It proves no particular file was read.
-    if (proof.title==='read_file' ? !path : !directory) return {tool:'search_files',args:{directory:'.'}};
-    return {tool:proof.title,args:{path,directory},observation,searchedFile:scope?.searchedFile};
+    if (proof.title==='read_file' || proof.title==='inspect_file' ? !path : !directory) return {tool:'search_files',args:{directory:'.'}};
+    return {tool:proof.title,args:{path,directory,...(scope?.destination==='models' && {destination:'models'})},observation,searchedFile:scope?.searchedFile};
 }
 
 const brief = (text:string,length:number) => {

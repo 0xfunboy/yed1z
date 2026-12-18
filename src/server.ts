@@ -14,7 +14,7 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { observedEngineStatus } from './adapters/lifecycle.ts';
 import { Catalog } from './catalog.ts';
-import { chatStatus } from './chat-status.ts';
+import { chatQuotaStatus, chatStatus } from './chat-status.ts';
 import { changeConsultationPolicy } from './orchestration/delegation-policy.ts';
 import { recoverDelegations, stopDelegations } from './orchestration/delegation.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
@@ -791,6 +791,11 @@ export class Application {
         }
         if (pathname === '/api/chat-status' && method === 'GET') {
             json(res,200,chatStatus(this.catalog,this.dashboardUsage,user,id=>this.engineStatus(id)));
+            return;
+        }
+        const quotaStatus = /^\/api\/chat-status\/quota\/([a-zA-Z0-9_-]{1,200})$/.exec(pathname);
+        if (quotaStatus && method === 'GET') {
+            json(res,200,chatQuotaStatus(this.catalog,user,quotaStatus[1]));
             return;
         }
         const deliveryRead = /^\/api\/me\/deliveries\/([A-Za-z0-9_-]+)\/read$/.exec(pathname);
