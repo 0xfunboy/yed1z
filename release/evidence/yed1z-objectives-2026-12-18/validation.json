@@ -1,0 +1,419 @@
+{
+  "editorQuotaCheck": {
+    "editor": "1.146.0",
+    "realDesktopWebview": true,
+    "syntheticUsage": true,
+    "modelCalls": 0,
+    "windowsMinutes": [
+      300,
+      10080
+    ],
+    "sharedModels": 2,
+    "otherFamilySeparate": true
+  },
+  "remoteParallelWrites": {
+    "verifiedAt": "2026-12-18T18:39:54.797Z",
+    "concurrentApprovals": 2,
+    "verifiedReceipts": 2,
+    "hashesVerified": 2,
+    "checkedHashes": 2
+  },
+  "scope": "objective-completion-and-cloud-usage",
+  "qualifiedAt": "2026-12-18T18:41:28.672Z",
+  "sourceRevision": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
+  "sourceTree": "73f0528dd1f9c54ff8b5d1c562ff8eea5ec495ef",
+  "sourceTests": {
+    "tests": 2149,
+    "pass": 2149,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+  "declaredLimits": [
+    "Sul nodo reale il runner scrive due file di testo distinti e ne controlla gli hash con inspect_file.",
+    "Le prove delle quote cloud usano dati simulati e verificano l’associazione fra finestre e modelli. Una percentuale condivisa rappresenta l’intero gruppo.",
+    "I controlli su Chromium e VS Code per Linux usano profili isolati e dati di prova.",
+    "I test di completamento usano risposte simulate del modello. Il ripristino di SQLite è verificato su un database temporaneo."
+  ],
+  "runner": {
+    "sha256": "bf9fc43e3e663c1ae05afbd36b730576732c6fedaf7be978a058b5bde0c67e6a",
+    "previousSha256": "8a790e36567ddaac647718e03bb3cc35a4bcf679df294675016ff8b110451879",
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "6719465160fac3ddcfc2fbcf3835cf3491f0d0654aa1e13453f1ea562f3fe04e",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2020179,
+  "vsixSha256": "fd002f87b00b637f30a966393bef4f161752355b6b27dd9603b21e61b7b84f51",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+    "runtimeArtifactDigest": "6719465160fac3ddcfc2fbcf3835cf3491f0d0654aa1e13453f1ea562f3fe04e",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "Antigravity quota uses the official zero-turn CLI envelope and keeps provider buckets separate",
+    "Claude /status uses one authorized background usage check and never uses a model quota to pause all routes",
+    "Codex keeps a separately reported plan and named limits once each, without RPC or billing details",
+    "SSH model store checks an existing shard once from an engine chat via JSON proposals",
+    "SSH model store checks an existing shard once from an engine chat via native tools",
+    "VS Code /status shows observed balances and personal queues without sending a message",
+    "VS Code shows selected cloud usage and groups shared windows by provider account",
+    "Web /status shows observed balances and personal queues without sending a message",
+    "Web shows selected cloud usage and groups shared windows by provider account",
+    "a command timeout retains an uncertain effect and never triggers completion repair or replay",
+    "a denied write cannot become completion and is never retried by the final-answer repair",
+    "a missing delivery is completed in the original turn without replaying the first write",
+    "a read receipt cannot fulfill a requested workspace mutation",
+    "a repeating recovery cannot record success from an empty directory or keep consuming the entire budget",
+    "a successful effect is preserved when a final response invents a receipt, without replay",
+    "an explicit workspace change cannot finish from invented success or a fabricated pending receipt",
+    "claude-cli consumption stays per group even if only one model is visible",
+    "codex consumption stays per group even if only one model is visible",
+    "completion repair accepts a real JSON bridge proposal and waits for approval",
+    "completion repair accepts a real native proposal and waits for approval",
+    "composer quota groups separate plan, family and version meters without assigning unknown limits",
+    "composer quotas reuse a single authorized account sample without a model call or activity scan",
+    "file hashing preserves protected paths, runner state, link, size, grant and identity boundaries",
+    "file inspection accepts an 81 GiB sparse shard, reports size without allocating it and stops immediately on abort",
+    "inspect_file hashes text, empty files and streamed binary chunks with no file contents in receipts",
+    "late cloud status never restores an old selection and concurrent refreshes share one request",
+    "model hashes share two slots, fence transfers at the same path and release unrelated workspace work",
+    "model storage follows execution node aliases, never an editor name or another machine",
+    "node runner refuses file hashing without protocol 2 and never journals a read as a mutation",
+    "operator model storage configuration requires a known execution node and an unambiguous absolute directory",
+    "provider balances remain unknown when stale, reset, revoked or associated with another model",
+    "real SSH runner hashes after negotiation, refuses unconfirmed hosts and validates metadata before release",
+    "recovery keeps tools after eight identical rounds and verifies a binary instead of closing on prose",
+    "storage actions pin model paths, recheck directory identity and reject invalid recovery intents"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-18T18:41:18.114Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "2d01433d27891dcc95b6fbf90456d5d69cfb21249273a41fc9fec9679331b784",
+      "style.css": "ac60aeca762bc9dab0a1664691d78ac5b061999303bd02119d9ef397bfa8cac4",
+      "index.html": "6a14ae573ed51e77772c2a233fd1c97f42841ec0b4b211da62fb26bfc6707f0a"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "fd002f87b00b637f30a966393bef4f161752355b6b27dd9603b21e61b7b84f51",
+    "artifactDigest": "6719465160fac3ddcfc2fbcf3835cf3491f0d0654aa1e13453f1ea562f3fe04e",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

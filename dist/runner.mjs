@@ -226,6 +226,7 @@ var init_local_telemetry = __esm({
 
 // src/execution/runner-capabilities.ts
 var fileReservationCapability = "file-reservations-v1";
+var fileInspectionCapability = "inspect-file-sha256-v1";
 
 // src/execution/approval-window.ts
 var CHAT_APPROVAL_MS = 60 * 6e4;
@@ -512,8 +513,8 @@ function localMounts(table) {
   }
   return mounts;
 }
-async function usage(path17) {
-  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path17);
+async function usage(path18) {
+  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path18);
   return { totalBytes: blocks * bsize, usedBytes: (blocks - bfree) * bsize, availableBytes: bavail * bsize };
 }
 async function diskUsage(root, signal) {
@@ -780,10 +781,10 @@ async function runProcess(argv, options) {
       stdio: ["pipe", "pipe", "pipe", options.onProcess ? "pipe" : "ignore", ...options.passFiles ?? []]
     });
     let output2 = "", size = 0, timedOut = false, cancelled = false, stopping = false;
-    const digest2 = createHash3("sha256");
+    const digest3 = createHash3("sha256");
     const append = (chunk) => {
       size += chunk.length;
-      digest2.update(chunk);
+      digest3.update(chunk);
       const text = chunk.toString("utf8");
       output2 = (output2 + text).slice(-MAX_OUTPUT);
       options.onData?.(text);
@@ -858,7 +859,7 @@ async function runProcess(argv, options) {
         timedOut,
         cancelled,
         truncated: size > MAX_OUTPUT,
-        outputSha256: digest2.digest("hex"),
+        outputSha256: digest3.digest("hex"),
         startedAt,
         finishedAt: (/* @__PURE__ */ new Date()).toISOString()
       });
@@ -1090,10 +1091,10 @@ async function workspaceDigest(workspace, files, options = {}) {
         if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
-        const digest2 = content.digest("hex");
-        files?.set(relative, digest2);
+        const digest3 = content.digest("hex");
+        files?.set(relative, digest3);
         if (preview) options.rememberText?.(relative, Buffer.concat(preview));
-        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest2]));
+        manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest3]));
       } finally {
         await file.close();
       }
@@ -1129,11 +1130,11 @@ function restartApproval({ target, workspace = "." }, operation) {
     ...service.automatic === true ? {} : { requiresExplicitApproval: true }
   };
 }
-function receipt({ target, workspace = ".", operationId }, operation, startedAt, finishedAt, observation, process2) {
+function receipt({ target, workspace = ".", operationId }, operation, startedAt, finishedAt, observation2, process2) {
   const restart = operation.kind === "restart-service";
   const denied2 = restart && !process2;
   const uncertain = process2 && (process2.exitCode !== 0 || process2.timedOut || process2.cancelled);
-  const data = restart ? { service: operation.resource, status: denied2 ? "denied" : uncertain ? "uncertain" : "restarted" } : observation;
+  const data = restart ? { service: operation.resource, status: denied2 ? "denied" : uncertain ? "uncertain" : "restarted" } : observation2;
   const output2 = JSON.stringify(data);
   if (!data || typeof data !== "object" || Array.isArray(data) || Buffer.byteLength(output2) > maxOutput)
     throw new Error("Invalid or oversized infrastructure observation.");
@@ -1235,8 +1236,9 @@ function missingPrerequisites() {
 // src/execution/runner.ts
 import { readFile as readFile3 } from "node:fs/promises";
 import { randomUUID as randomUUID7 } from "node:crypto";
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 import { createInterface } from "node:readline";
-import path16 from "node:path";
+import path17 from "node:path";
 import os5 from "node:os";
 
 // src/execution/download.ts
@@ -1486,13 +1488,13 @@ async function executeWorkbenchTrash(request2) {
   const item = await entryIdentity(workspace, op.path);
   const journal = request2.target.runnerStateDirectory;
   assert(!journal || !(journal === item.path || journal.startsWith(item.path + path3.sep) || item.path.startsWith(journal + path3.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
-  const unchanged = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
-  if (item.identity !== op.identity) return unchanged();
+  const unchanged2 = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
+  if (item.identity !== op.identity) return unchanged2();
   const approved = await request2.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: item.identity });
   if (!approved) return { ok: false, denied: true, output: "Operazione annullata.", evidence: [] };
   await request2.assertWritable?.();
   signal.throwIfAborted();
-  if ((await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged();
+  if ((await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged2();
   const metadata = path3.join(root, ".git");
   const git4 = await lstat2(metadata).catch(() => void 0);
   const trash = path3.join(git4?.isDirectory() && !git4.isSymbolicLink() && await realpath4(metadata) === metadata ? metadata : root, WORKBENCH_TRASH);
@@ -1902,9 +1904,9 @@ async function transfer(request2, op, handle, folder, send) {
       }
       if (total && bytes !== total) throw new Error("Incomplete body");
       await flush();
-      const digest2 = hash2.digest("hex");
-      check2(bytes > 0 && (!expected || digest2 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
-      return { bytes, sha256: digest2, verified: !!expected, beforeSha256: null };
+      const digest3 = hash2.digest("hex");
+      check2(bytes > 0 && (!expected || digest3 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
+      return { bytes, sha256: digest3, verified: !!expected, beforeSha256: null };
     } catch (error2) {
       if (error2 instanceof DownloadError) throw error2;
       request2.signal.throwIfAborted();
@@ -2038,10 +2040,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path17, before, after) {
+function writePatch(path18, before, after) {
   const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(before ?? ""), next = lines(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path17) ? JSON.stringify(prefix + path17) : prefix + path17;
+  const name = (prefix) => /[\s"\\]/.test(path18) ? JSON.stringify(prefix + path18) : prefix + path18;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -2076,7 +2078,7 @@ function writePatch(path17, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path17 };
+  return { text: patch, truncated, path: path18 };
 }
 
 // src/execution/file-changes.ts
@@ -2088,12 +2090,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path17, sha2562] of after) {
-    const previous = before.get(path17);
-    if (previous !== sha2562) changes.push({ path: path17, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path18, sha2562] of after) {
+    const previous = before.get(path18);
+    if (previous !== sha2562) changes.push({ path: path18, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path17, beforeSha256] of before) {
-    if (!after.has(path17)) changes.push({ path: path17, beforeSha256, sha256: null });
+  for (const [path18, beforeSha256] of before) {
+    if (!after.has(path18)) changes.push({ path: path18, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -2102,19 +2104,19 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path17, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path17),
-    rememberText: (path17, content) => {
+    canRememberText: (path18, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path18),
+    rememberText: (path18, content) => {
       if (content.includes(0)) return;
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path17, text);
+        texts.set(path18, text);
         bytes += content.length;
       } catch {
       }
     }
   };
 }
-async function observedPatches(workspace, previous, changes, observation) {
+async function observedPatches(workspace, previous, changes, observation2) {
   const evidence = [];
   for (const change of changes.slice(0, 8)) {
     if (!isFileObservation(change)) continue;
@@ -2130,17 +2132,91 @@ async function observedPatches(workspace, previous, changes, observation) {
       }
       if (sha256(after) !== change.sha256) continue;
     }
-    evidence.push({ ...observation, kind: "file-change", patch: writePatch(change.path, before, after) });
+    evidence.push({ ...observation2, kind: "file-change", patch: writePatch(change.path, before, after) });
   }
   return evidence;
 }
 
-// src/execution/controlled-command.ts
+// src/execution/file-inspection.ts
+import { createHash as createHash7 } from "node:crypto";
+import { constants as constants4 } from "node:fs";
+import { lstat as lstat4, open as open4, realpath as realpath5 } from "node:fs/promises";
 import path5 from "node:path";
+var MAX_BYTES = 256 * 1024 ** 3;
+var INSPECTION_DURATION_MS = 7 * 24 * 36e5;
+var digest2 = /^[a-f0-9]{64}$/iu;
+function observation(op, bytes, sha2562) {
+  return { path: op.path, bytes, sha256: sha2562, ...op.sha256 !== void 0 && { matches: sha2562 === op.sha256.toLowerCase() } };
+}
+function unchanged(original, now2) {
+  if (!now2.isFile() || now2.nlink !== 1n || original.dev !== now2.dev || original.ino !== now2.ino || original.size !== now2.size || original.ctimeNs !== now2.ctimeNs || original.mtimeNs !== now2.mtimeNs)
+    throw new Error("File changed during SHA-256 verification.");
+}
+async function inspectFile(request2, workspace, op) {
+  if (op.sha256 !== void 0 && (typeof op.sha256 !== "string" || !digest2.test(op.sha256)))
+    throw new Error("Expected SHA-256 must consist of 64 hexadecimal digits.");
+  const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(INSPECTION_DURATION_MS)]);
+  const check3 = async () => {
+    signal.throwIfAborted();
+    await request2.assertReadable?.();
+    signal.throwIfAborted();
+  };
+  await check3();
+  const file = await workspace.resolve(op.path);
+  const projectRoot = workspace.root.replace(/\/\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u, "");
+  if (workbenchProtectedPath(projectRoot) || workbenchProtectedPath(op.path) || file !== path5.resolve(workspace.root, op.path))
+    throw new Error("Protected workspace path.");
+  const state = request2.target.runnerStateDirectory;
+  if (state) {
+    const journal = await realpath5(state).catch((error2) => {
+      if (error2.code !== "ENOENT") throw error2;
+      return path5.resolve(state);
+    });
+    if (file === journal || file.startsWith(journal + path5.sep)) throw new Error("The persistent runner journal is private.");
+  }
+  const original = await lstat4(file, { bigint: true });
+  if (!original.isFile() || original.nlink !== 1n || original.size < 0n || original.size > BigInt(MAX_BYTES))
+    throw new Error("Expected a regular file up to 256 GiB. Hard links are not allowed.");
+  const bytes = Number(original.size);
+  const handle = await open4(file, constants4.O_RDONLY | constants4.O_NONBLOCK | (constants4.O_NOFOLLOW ?? 0));
+  try {
+    unchanged(original, await handle.stat({ bigint: true }));
+    const hash2 = createHash7("sha256"), buffer = Buffer.allocUnsafe(Math.min(bytes, 1024 ** 2));
+    let offset = 0, nextProgress = 0;
+    const progress = () => {
+      request2.onEvent?.({ type: "execution", targetId: request2.target.id, kind: op.kind, message: `SHA-256 \xB7 ${offset} / ${bytes} byte` });
+      nextProgress = performance.now() + 5e3;
+      signal.throwIfAborted();
+    };
+    while (offset < bytes) {
+      signal.throwIfAborted();
+      if (performance.now() >= nextProgress) {
+        if (offset > 0) await check3();
+        unchanged(original, await handle.stat({ bigint: true }));
+        progress();
+      }
+      const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, bytes - offset), offset);
+      if (!bytesRead) throw new Error("File changed during SHA-256 verification.");
+      hash2.update(buffer.subarray(0, bytesRead));
+      offset += bytesRead;
+    }
+    await check3();
+    if (await workspaceRoot(request2.target.workspaceRoot, request2.workspace) !== workspace.root || await workspace.resolve(op.path) !== file) throw new Error("Workspace changed during SHA-256 verification.");
+    unchanged(original, await lstat4(file, { bigint: true }));
+    unchanged(original, await handle.stat({ bigint: true }));
+    progress();
+    return observation(op, bytes, hash2.digest("hex"));
+  } finally {
+    await handle.close();
+  }
+}
+
+// src/execution/controlled-command.ts
+import path6 from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { constants as constants4 } from "node:fs";
-import { access, lstat as lstat4, mkdtemp, open as open4, opendir as opendir2, realpath as realpath5, rm, writeFile } from "node:fs/promises";
+import { constants as constants5 } from "node:fs";
+import { access, lstat as lstat5, mkdtemp, open as open5, opendir as opendir2, realpath as realpath6, rm, writeFile } from "node:fs/promises";
 
 // src/execution/process-resources.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
@@ -2252,12 +2328,12 @@ var baseSandbox = [
 ];
 var maximumMountBytes = 2 * 1024 * 1024;
 async function sandboxArguments(args) {
-  const directory = await mkdtemp(path5.join(tmpdir(), "yed1z-mounts-"));
-  const file = path5.join(directory, "args");
+  const directory = await mkdtemp(path6.join(tmpdir(), "yed1z-mounts-"));
+  const file = path6.join(directory, "args");
   let handle;
   try {
     await writeFile(file, args.join("\0") + "\0", { flag: "wx", mode: 384 });
-    handle = await open4(file, constants4.O_RDONLY | constants4.O_NOFOLLOW);
+    handle = await open5(file, constants5.O_RDONLY | constants5.O_NOFOLLOW);
     await rm(directory, { recursive: true });
     return handle;
   } catch (error2) {
@@ -2270,11 +2346,11 @@ async function commandSandboxAvailable(signal) {
   if (process.platform !== "linux") return false;
   let system, mountArgs, unit;
   try {
-    const bwrap = await lstat4("/usr/bin/bwrap");
+    const bwrap = await lstat5("/usr/bin/bwrap");
     if (!bwrap.isFile() || bwrap.uid !== 0 || (bwrap.mode & 3090) !== 0) return false;
     const runtime = await nodeRuntime();
     if (!runtime) return false;
-    system = await open4("/usr", constants4.O_RDONLY | constants4.O_DIRECTORY);
+    system = await open5("/usr", constants5.O_RDONLY | constants5.O_DIRECTORY);
     const marker = "yed1z-sandbox-" + randomUUID4();
     mountArgs = await sandboxArguments(["--ro-bind-fd", "4", "/usr", "--bind-fd", "5", "/probe"]);
     const scoped = processResourceScope(["/usr/bin/bwrap", ...baseSandbox, "--args", "6", "--", "/usr/bin/printf", "%s", marker], runtime.node, 4e3, 3);
@@ -2298,21 +2374,21 @@ function validateProposedProcess(value2) {
     "Specifica eseguibile, argomenti e directory entro i limiti del terminale."
   );
 }
-var within = (root, file) => file === root || file.startsWith(root + path5.sep);
+var within = (root, file) => file === root || file.startsWith(root + path6.sep);
 async function nodeRuntime() {
-  const candidates = process.versions.electron ? (process.env.PATH ?? "").split(path5.delimiter).filter(path5.isAbsolute).map((folder) => path5.join(folder, "node")) : [process.execPath];
+  const candidates = process.versions.electron ? (process.env.PATH ?? "").split(path6.delimiter).filter(path6.isAbsolute).map((folder) => path6.join(folder, "node")) : [process.execPath];
   for (const candidate of candidates) {
-    const node = await realpath5(candidate).catch(() => void 0);
+    const node = await realpath6(candidate).catch(() => void 0);
     if (!node) continue;
-    const entry = await lstat4(node);
+    const entry = await lstat5(node);
     if (!entry.isFile() || entry.nlink !== 1) continue;
     try {
-      await access(node, constants4.X_OK);
+      await access(node, constants5.X_OK);
     } catch {
       continue;
     }
-    const parent = path5.dirname(node);
-    return { node, root: path5.basename(parent) === "bin" ? path5.dirname(parent) : parent };
+    const parent = path6.dirname(node);
+    return { node, root: path6.basename(parent) === "bin" ? path6.dirname(parent) : parent };
   }
 }
 function unavailableExecutable() {
@@ -2325,16 +2401,16 @@ function unavailableExecutable() {
 }
 async function executablePath(executable, root) {
   const runtime = await nodeRuntime();
-  const candidates = path5.isAbsolute(executable) ? [executable] : executable.includes("/") ? [path5.resolve(root, executable)] : executable === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path5.delimiter).filter(path5.isAbsolute).map((folder) => path5.join(folder, executable));
+  const candidates = path6.isAbsolute(executable) ? [executable] : executable.includes("/") ? [path6.resolve(root, executable)] : executable === "node" && runtime ? [runtime.node] : (process.env.PATH ?? "/usr/bin:/bin").split(path6.delimiter).filter(path6.isAbsolute).map((folder) => path6.join(folder, executable));
   for (const candidate of candidates) {
-    const absolute = await realpath5(candidate).catch(() => void 0);
+    const absolute = await realpath6(candidate).catch(() => void 0);
     if (!absolute) continue;
-    if (!within("/usr", absolute) && !(runtime && (absolute === runtime.node || within(path5.join(runtime.root, "lib/node_modules/npm"), absolute))) && !within(root, absolute)) continue;
-    if (within(root, absolute) && commandPrivatePath(path5.relative(root, absolute))) continue;
-    const entry = await lstat4(absolute);
+    if (!within("/usr", absolute) && !(runtime && (absolute === runtime.node || within(path6.join(runtime.root, "lib/node_modules/npm"), absolute))) && !within(root, absolute)) continue;
+    if (within(root, absolute) && commandPrivatePath(path6.relative(root, absolute))) continue;
+    const entry = await lstat5(absolute);
     if (!entry.isFile() || entry.nlink !== 1) continue;
     try {
-      await access(absolute, constants4.X_OK);
+      await access(absolute, constants5.X_OK);
       return absolute;
     } catch {
     }
@@ -2349,11 +2425,11 @@ async function homeCommandDirectories(root, cwd, executable, args) {
   if (root !== homedir() && !/^\/home\/[^/]+$/u.test(root)) return;
   const directories = /* @__PURE__ */ new Set();
   for (const candidate of [cwd, executable, ...args.filter((arg) => !arg.startsWith("-"))]) {
-    const absolute = path5.resolve(cwd, candidate);
+    const absolute = path6.resolve(cwd, candidate);
     if (!within(root, absolute) || absolute === root) continue;
-    const child = path5.relative(root, absolute).split(path5.sep)[0];
+    const child = path6.relative(root, absolute).split(path6.sep)[0];
     if (commandPrivatePath(child)) continue;
-    const entry = await lstat4(path5.join(root, child)).catch((error2) => {
+    const entry = await lstat5(path6.join(root, child)).catch((error2) => {
       if (error2.code === "ENOENT") return;
       throw error2;
     });
@@ -2372,12 +2448,12 @@ async function masks(root, fd, signal, homeDirectories) {
       "COMMAND_WORKSPACE_LIMIT",
       "La cartella \xE8 troppo ampia per verificare il confine del terminale. Seleziona una sottocartella."
     );
-    const stream = await opendir2(path5.join("/proc/self/fd/" + fd, directory));
+    const stream = await opendir2(path6.join("/proc/self/fd/" + fd, directory));
     for await (const entry of stream) {
       signal.throwIfAborted();
       assert(++entries2 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", "Seleziona una sottocartella per il terminale.");
-      const relative = path5.posix.join(directory, entry.name), full = path5.join(root, relative);
-      const info = await lstat4(path5.join("/proc/self/fd/" + fd, relative));
+      const relative = path6.posix.join(directory, entry.name), full = path6.join(root, relative);
+      const info = await lstat5(path6.join("/proc/self/fd/" + fd, relative));
       const unselectedDirectory = directory === "." && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
       const privateEntry = unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink !== 1 || !info.isFile() && !info.isDirectory() && !info.isSymbolicLink();
       if (privateEntry) {
@@ -2400,7 +2476,7 @@ async function executeControlledCommand(request2, workspace, op) {
   request2.signal.throwIfAborted();
   if (!executable) return unavailableExecutable();
   try {
-    for (const file of [root, cwd, executable]) handles.push(await open4(file, constants4.O_RDONLY | constants4.O_NOFOLLOW | (file === executable ? 0 : constants4.O_DIRECTORY)));
+    for (const file of [root, cwd, executable]) handles.push(await open5(file, constants5.O_RDONLY | constants5.O_NOFOLLOW | (file === executable ? 0 : constants5.O_DIRECTORY)));
     const [rootHandle, cwdHandle, exeHandle] = handles;
     const rootIdentity = directoryIdentity(await rootHandle.stat()), cwdIdentity = directoryIdentity(await cwdHandle.stat());
     const exe = await exeHandle.stat(), exeIdentity = sha256(JSON.stringify([exe.dev, exe.ino, exe.size, exe.ctimeMs, exe.mtimeMs]));
@@ -2408,12 +2484,12 @@ async function executeControlledCommand(request2, workspace, op) {
       request2.signal.throwIfAborted();
       await request2.assertWritable?.();
       assert(
-        await realpath5(root) === root && directoryIdentity(await lstat4(root)) === rootIdentity && await realpath5(cwd) === cwd && directoryIdentity(await lstat4(cwd)) === cwdIdentity,
+        await realpath6(root) === root && directoryIdentity(await lstat5(root)) === rootIdentity && await realpath6(cwd) === cwd && directoryIdentity(await lstat5(cwd)) === cwdIdentity,
         409,
         "WORKSPACE_CHANGED",
         "La destinazione del terminale \xE8 cambiata. Seleziona di nuovo la cartella."
       );
-      const current = await lstat4(executable);
+      const current = await lstat5(executable);
       assert(
         sha256(JSON.stringify([current.dev, current.ino, current.size, current.ctimeMs, current.mtimeMs])) === exeIdentity,
         409,
@@ -2455,12 +2531,12 @@ Executable identity: ${exeIdentity}`;
     let sandboxExecutable = executable;
     if (runtime?.node === executable) sandboxExecutable = "/runtime/bin/node";
     else if (runtime && !within("/usr", executable)) {
-      const npm = path5.join(runtime.root, "lib/node_modules/npm");
+      const npm = path6.join(runtime.root, "lib/node_modules/npm");
       if (within(npm, executable)) {
-        assert(await realpath5(npm) === npm, 409, "COMMAND_EXECUTABLE", "Il runtime npm deve essere una directory installata, non un collegamento.");
+        assert(await realpath6(npm) === npm, 409, "COMMAND_EXECUTABLE", "Il runtime npm deve essere una directory installata, non un collegamento.");
         const mounted = "/runtime/lib/node_modules/npm";
         runtimeArgs.push("--ro-bind", npm, mounted);
-        sandboxExecutable = path5.join(mounted, path5.relative(npm, executable));
+        sandboxExecutable = path6.join(mounted, path6.relative(npm, executable));
       }
     }
     const mountArgs = await sandboxArguments([
@@ -2543,9 +2619,9 @@ Executable identity: ${exeIdentity}`;
 }
 
 // src/execution/worktree.ts
-import { createHash as createHash7 } from "node:crypto";
-import { lstat as lstat5, mkdir as mkdir3, realpath as realpath6 } from "node:fs/promises";
-import path6 from "node:path";
+import { createHash as createHash8 } from "node:crypto";
+import { lstat as lstat6, mkdir as mkdir3, realpath as realpath7 } from "node:fs/promises";
+import path7 from "node:path";
 
 // src/execution/worktree-process.ts
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -2564,7 +2640,7 @@ async function gitOutput(cwd, args, signal, errorCode = "WORKTREE") {
 }
 async function hasPath(file) {
   try {
-    await lstat5(file);
+    await lstat6(file);
     return true;
   } catch (error2) {
     if (error2.code === "ENOENT") return false;
@@ -2573,19 +2649,19 @@ async function hasPath(file) {
 }
 async function repositoryIdentity(directory, signal) {
   const commonDir = (await gitOutput(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  return sha256(await realpath6(commonDir));
+  return sha256(await realpath7(commonDir));
 }
 function worktreePath(sourceWorkspace = ".", runId) {
   assert(/^run_[a-f0-9]{32}$/u.test(runId), 400, "WORKTREE", "Identificatore del worktree non valido.");
-  return path6.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
+  return path7.posix.join(sourceWorkspace, ".git", WORKTREE_DIRECTORY, runId);
 }
 async function identifyWorktree(target, sourceWorkspace, runId, signal) {
   assert(target.kind === "local", 409, "WORKTREE_TARGET", "I worktree gestiti richiedono un target Git locale.");
   const source2 = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   const top = (await gitOutput(source2, ["rev-parse", "--show-toplevel"], signal)).trim();
-  assert(await realpath6(top) === source2, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
+  assert(await realpath7(top) === source2, 409, "WORKTREE_ROOT", "Per un worktree usa la radice di un repository Git.");
   const commonDir = (await gitOutput(source2, ["rev-parse", "--path-format=absolute", "--git-common-dir"], signal)).trim();
-  assert(await realpath6(commonDir) === path6.join(source2, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
+  assert(await realpath7(commonDir) === path7.join(source2, ".git"), 409, "WORKTREE_ROOT", "Seleziona il checkout Git principale con metadata locali.");
   const baseCommit = (await gitOutput(source2, ["rev-parse", "--verify", "HEAD"], signal)).trim();
   assert(GIT_ID.test(baseCommit), 409, "WORKTREE_BASE", "Il repository richiede un commit di partenza.");
   const ref = await git(source2, ["symbolic-ref", "--quiet", "HEAD"], signal);
@@ -2596,16 +2672,16 @@ async function ensureWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.state !== "removed", 409, "WORKTREE", "Il worktree della missione non \xE8 disponibile.");
   const source2 = await workspaceRoot(target.workspaceRoot, sourceWorkspace);
   assert(await repositoryIdentity(source2, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il repository di origine \xE8 cambiato.");
-  const root = await realpath6(target.workspaceRoot);
-  const parent = path6.dirname(path6.join(root, info.workspace));
+  const root = await realpath7(target.workspaceRoot);
+  const parent = path7.dirname(path7.join(root, info.workspace));
   await mkdir3(parent, { mode: 448, recursive: true });
-  assert(await realpath6(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
-  const checkout = path6.join(root, info.workspace);
+  assert(await realpath7(parent) === parent, 409, "WORKTREE", "La directory dei worktree deve essere locale e senza collegamenti simbolici.");
+  const checkout = path7.join(root, info.workspace);
   if (!await hasPath(checkout)) {
     assert(info.state === "preparing", 409, "WORKTREE_MISSING", "Il worktree \xE8 stato spostato o rimosso. Recuperalo prima di riprendere.");
     await gitOutput(source2, ["worktree", "add", "--detach", "--", checkout, info.baseCommit], signal);
   }
-  assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il percorso del worktree non corrisponde al repository di origine.");
 }
 async function createCandidate(target, info, runId, signal) {
   const suffix = worktreePath(".", runId);
@@ -2655,12 +2731,12 @@ async function inspectWorktreeEffect(target, sourceWorkspace, info, runId, kind,
   const matches = ref.ok && ref.output.trim() === info.candidateCommit;
   assert(matches || kind === "promotion" && absent, 409, "WORKTREE_CONFLICT", "Il riferimento di consegna non permette di confermare l\u2019esito.");
   if (kind === "promotion") return { applied: matches, branch, evidence: matches ? `${branch} = ${info.candidateCommit}` : `Riferimento assente: ${branch}` };
-  const checkout = path6.join(await realpath6(target.workspaceRoot), info.workspace);
+  const checkout = path7.join(await realpath7(target.workspaceRoot), info.workspace);
   const listing = await gitOutput(source2, ["worktree", "list", "--porcelain", "-z"], signal);
   const registered = listing.split("\0").includes("worktree " + checkout);
   const present = await hasPath(checkout);
   assert(registered === present, 409, "WORKTREE_CONFLICT", "Il registro Git e il filesystem riportano stati diversi per il worktree.");
-  if (present) assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  if (present) assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   return { applied: !present, branch, evidence: `Worktree ${info.workspace}: ${present ? "presente e registrato" : "assente dal filesystem e dal registro Git"}; ${branch} = ${info.candidateCommit}` };
 }
 async function promoteCandidate(target, sourceWorkspace, info, runId, signal) {
@@ -2697,9 +2773,9 @@ async function promotedSource(target, sourceWorkspace, info, signal) {
 async function removeWorktree(target, sourceWorkspace, info, runId, signal) {
   assert(info.workspace === worktreePath(sourceWorkspace, runId) && info.promotedRef && info.candidateCommit, 409, "WORKTREE", "La pulizia richiede una consegna promossa.");
   const source2 = await promotedSource(target, sourceWorkspace, info, signal);
-  const checkout = path6.join(await realpath6(target.workspaceRoot), info.workspace);
+  const checkout = path7.join(await realpath7(target.workspaceRoot), info.workspace);
   if (!await hasPath(checkout)) return;
-  assert(await realpath6(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
+  assert(await realpath7(checkout) === checkout && await repositoryIdentity(checkout, signal) === info.sourceRepository, 409, "WORKTREE_REPOSITORY", "Il worktree di lavoro \xE8 cambiato.");
   const status = await gitOutput(checkout, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], signal);
   assert(!status.trim(), 409, "WORKTREE_DIRTY", "Il worktree contiene modifiche o file aggiuntivi. Rivedili prima della pulizia.");
   await gitOutput(source2, ["worktree", "remove", "--", checkout], signal, "WORKTREE_DIRTY");
@@ -2728,7 +2804,7 @@ async function inspectReleaseTree(target, info, profile, signal) {
     assert(obj?.objectType === "blob", 409, "RC_REVIEW_PATH", "File critico assente dal candidato: " + file);
     const bytes = await workspace.readOutput(file);
     assert(bytes.length <= 5e5 && !bytes.includes(0), 409, "RC_REVIEW_PATH", "La revisione del sorgente richiede un file di testo entro 500 KB.");
-    const gitHash = createHash7(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    const gitHash = createHash8(obj.objectId.length === 40 ? "sha1" : "sha256").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
     assert(gitHash === obj.objectId, 409, "RC_REVIEW_CHANGED", "I byte del file critico differiscono dal commit candidato: " + file);
     critical.set(file, sha256(bytes));
   }
@@ -2736,37 +2812,37 @@ async function inspectReleaseTree(target, info, profile, signal) {
 }
 
 // src/resource-quarantine.ts
-import path7 from "node:path";
+import path8 from "node:path";
 import os3 from "node:os";
-import { realpath as realpath7 } from "node:fs/promises";
+import { realpath as realpath8 } from "node:fs/promises";
 async function canonicalLocal(candidate) {
   const missing = [];
   let current = candidate;
   for (; ; ) {
     try {
-      return path7.join(await realpath7(current), ...missing.reverse());
+      return path8.join(await realpath8(current), ...missing.reverse());
     } catch (error2) {
       if (!["ENOENT", "ENOTDIR"].includes(String(error2.code))) throw error2;
-      const parent = path7.dirname(current);
+      const parent = path8.dirname(current);
       if (parent === current) throw error2;
-      missing.push(path7.basename(current));
+      missing.push(path8.basename(current));
       current = parent;
     }
   }
 }
 async function canonicalWorkspaceResource(target, workspace = ".") {
-  if (!path7.isAbsolute(target.workspaceRoot) || path7.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
+  if (!path8.isAbsolute(target.workspaceRoot) || path8.isAbsolute(workspace) || workspace.includes("\\") || workspace.includes("\0") || workspace.split("/").includes("..")) {
     throw new Error("Invalid configured workspace resource.");
   }
-  const root = path7.resolve(target.workspaceRoot), destination = path7.resolve(root, workspace);
-  if (destination !== root && !destination.startsWith(root.endsWith(path7.sep) ? root : root + path7.sep)) throw new Error("Workspace is outside the configured execution root.");
+  const root = path8.resolve(target.workspaceRoot), destination = path8.resolve(root, workspace);
+  if (destination !== root && !destination.startsWith(root.endsWith(path8.sep) ? root : root + path8.sep)) throw new Error("Workspace is outside the configured execution root.");
   const machineId = target.resourceMachineId ?? (target.kind === "local" ? `local:${os3.hostname()}` : `node:${target.nodeId}`);
   if (!machineId || machineId.length > 300 || /[\r\n\0]/u.test(machineId)) throw new Error("Invalid execution resource machine identity.");
-  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path7.posix.normalize(destination) };
+  return { machineId, path: target.kind === "local" ? await canonicalLocal(destination) : path8.posix.normalize(destination) };
 }
 function workspaceResourcesOverlap(a, b) {
   if (a.machineId !== b.machineId) return false;
-  const left = path7.posix.normalize(a.path), right = path7.posix.normalize(b.path);
+  const left = path8.posix.normalize(a.path), right = path8.posix.normalize(b.path);
   return left === right || left.startsWith(right === "/" ? "/" : right + "/") || right.startsWith(left === "/" ? "/" : left + "/");
 }
 
@@ -2900,12 +2976,12 @@ async function executeWorktreeOperation(request2, operation) {
 // src/execution/remote-git.ts
 import { mkdtemp as mkdtemp2, rm as rm2 } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
-import path9 from "node:path";
+import path10 from "node:path";
 
 // src/execution/git-workspace.ts
 import { spawn as spawn2 } from "node:child_process";
-import { lstat as lstat6, readdir as readdir3 } from "node:fs/promises";
-import path8 from "node:path";
+import { lstat as lstat7, readdir as readdir3 } from "node:fs/promises";
+import path9 from "node:path";
 var sha = /^[a-f0-9]{40,64}$/u;
 async function git3(cwd, args, options) {
   options.signal.throwIfAborted();
@@ -3033,7 +3109,7 @@ function endpoint(raw, origins) {
   return url.origin + url.pathname.replace(/\.git$/u, "") + ".git";
 }
 async function inspect(root, origins, signal) {
-  const opts = { signal }, dot = await lstat6(path8.join(root, ".git")).catch(() => void 0);
+  const opts = { signal }, dot = await lstat7(path9.join(root, ".git")).catch(() => void 0);
   if (!dot) return (await readdir3(root)).length ? { state: "unavailable", reason: "not-repository" } : { state: "empty" };
   if (!dot.isDirectory()) return { state: "unavailable", reason: "linked-worktree" };
   const config = await git3(root, ["config", "--local", "--no-includes", "--name-only", "--list"], opts);
@@ -3114,7 +3190,7 @@ async function executeRemoteGit(request2) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request2.signal), resource });
   const repository = endpoint(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await mkdtemp2(path9.join(tmpdir2(), "yed1z-git-account-"));
+  const temp = await mkdtemp2(path10.join(tmpdir2(), "yed1z-git-account-"));
   const local = { signal: request2.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -3190,13 +3266,13 @@ async function executeRemoteGit(request2) {
 }
 
 // src/execution/workspace-scope.ts
-import path10 from "node:path";
-import { realpath as realpath8 } from "node:fs/promises";
+import path11 from "node:path";
+import { realpath as realpath9 } from "node:fs/promises";
 function boundedWritePath(operation) {
   if (operation?.kind !== "write" && operation?.kind !== "create-directory" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
   assert(
-    path10.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
+    path11.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
     403,
     "WORKSPACE_PATH",
     "Scegli un file o una sottocartella nel workspace autorizzato."
@@ -3206,24 +3282,24 @@ function boundedWritePath(operation) {
 async function assertNarrowWorkspace(target, workspace, operation) {
   if (target.workspaceSubdirectoriesOnly !== true) return;
   const leaf = boundedWritePath(operation);
-  const resource = await canonicalWorkspaceResource(target, leaf ? path10.posix.join(workspace ?? ".", leaf) : workspace);
-  const root = target.kind === "local" ? await realpath8(target.workspaceRoot) : path10.posix.normalize(target.workspaceRoot);
+  const resource = await canonicalWorkspaceResource(target, leaf ? path11.posix.join(workspace ?? ".", leaf) : workspace);
+  const root = target.kind === "local" ? await realpath9(target.workspaceRoot) : path11.posix.normalize(target.workspaceRoot);
   assert(resource.path !== root && resource.path.startsWith(root === "/" ? "/" : root + "/"), 409, "WORKSPACE_SCOPE", "Seleziona una sottocartella del server: la root di navigazione non \xE8 un workspace modificabile.");
   if (target.runnerStateDirectory) {
-    const protectedPath2 = target.kind === "local" ? await realpath8(target.runnerStateDirectory).catch(() => path10.resolve(target.runnerStateDirectory)) : path10.posix.normalize(target.runnerStateDirectory);
+    const protectedPath2 = target.kind === "local" ? await realpath9(target.runnerStateDirectory).catch(() => path11.resolve(target.runnerStateDirectory)) : path11.posix.normalize(target.runnerStateDirectory);
     assert(!workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: protectedPath2 }), 409, "RUNNER_STATE_PROTECTED", "La cartella si sovrappone al journal del nodo. Seleziona un progetto disgiunto.");
   }
 }
 
 // src/execution/local.ts
-import { lstat as lstat8, mkdir as mkdir5, realpath as realpath9, statfs as statfs3 } from "node:fs/promises";
-import path12 from "node:path";
+import { lstat as lstat9, mkdir as mkdir5, realpath as realpath10, statfs as statfs3 } from "node:fs/promises";
+import path13 from "node:path";
 
 // src/execution/artifacts.ts
-import { createHash as createHash8 } from "node:crypto";
-import { constants as constants5 } from "node:fs";
-import { chmod, lstat as lstat7, mkdir as mkdir4, mkdtemp as mkdtemp3, open as open5, readdir as readdir4, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
-import path11 from "node:path";
+import { createHash as createHash9 } from "node:crypto";
+import { constants as constants6 } from "node:fs";
+import { chmod, lstat as lstat8, mkdir as mkdir4, mkdtemp as mkdtemp3, open as open6, readdir as readdir4, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
+import path12 from "node:path";
 import os4 from "node:os";
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
 function excluded(relative) {
@@ -3238,10 +3314,10 @@ async function collect(root, signal, destination) {
     if (depth > 64) throw new Error("Artifact exceeds the maximum directory depth.");
     for (const name of (await readdir4(directory)).sort()) {
       signal.throwIfAborted();
-      const absolute = path11.join(directory, name), relative = path11.relative(root, absolute).split(path11.sep).join("/");
+      const absolute = path12.join(directory, name), relative = path12.relative(root, absolute).split(path12.sep).join("/");
       if (excluded(relative)) continue;
       if (entries2.length >= 3e4) throw new Error("Artifact exceeds the 30,000 entry limit.");
-      const before = await lstat7(absolute), copied = destination ? path11.join(destination, relative) : void 0;
+      const before = await lstat8(absolute), copied = destination ? path12.join(destination, relative) : void 0;
       if (before.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link (${relative}); materialize its intended content before verification.`);
       if (before.isDirectory()) {
         entries2.push({ path: relative, kind: "directory" });
@@ -3252,17 +3328,17 @@ async function collect(root, signal, destination) {
       if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
       bytes += before.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
-      const source2 = await open5(absolute, constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0));
-      const output2 = copied ? await open5(copied, constants5.O_CREAT | constants5.O_EXCL | constants5.O_WRONLY, 384) : void 0;
+      const source2 = await open6(absolute, constants6.O_RDONLY | (constants6.O_NOFOLLOW ?? 0));
+      const output2 = copied ? await open6(copied, constants6.O_CREAT | constants6.O_EXCL | constants6.O_WRONLY, 384) : void 0;
       try {
         const opened = await source2.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
-        const digest3 = createHash8("sha256");
+        const digest4 = createHash9("sha256");
         let readBytes = 0;
         if (before.size) {
           for await (const raw of source2.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
-            digest3.update(chunk);
+            digest4.update(chunk);
             readBytes += chunk.length;
             if (output2) {
               let offset = 0;
@@ -3274,11 +3350,11 @@ async function collect(root, signal, destination) {
             }
           }
         }
-        const after = await lstat7(absolute), descriptor = await source2.stat();
+        const after = await lstat8(absolute), descriptor = await source2.stat();
         if (readBytes !== before.size || after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || descriptor.ctimeMs !== before.ctimeMs || after.mode !== before.mode) {
           throw new Error("Artifact changed while its immutable snapshot was being prepared. Reverify.");
         }
-        entries2.push({ path: relative, kind: "file", sha256: digest3.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
+        entries2.push({ path: relative, kind: "file", sha256: digest4.digest("hex"), bytes: readBytes, executable: before.mode & 73 });
         if (output2) {
           await output2.sync();
           await output2.chmod(292 | before.mode & 73);
@@ -3290,21 +3366,21 @@ async function collect(root, signal, destination) {
     }
   }
   await visit(root, 0);
-  const digest2 = createHash8("sha256").update(JSON.stringify({ schema: 1, entries: entries2 })).digest("hex");
-  return { schema: 1, digest: digest2, entries: entries2, bytes };
+  const digest3 = createHash9("sha256").update(JSON.stringify({ schema: 1, entries: entries2 })).digest("hex");
+  return { schema: 1, digest: digest3, entries: entries2, bytes };
 }
 async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await mkdtemp3(path11.join(os4.tmpdir(), "yed1z-artifact-"));
+  const parent = await mkdtemp3(path12.join(os4.tmpdir(), "yed1z-artifact-"));
   await chmod(parent, 448);
-  const stagedRoot = path11.join(parent, "content"), manifestPath = path11.join(parent, "manifest.json");
+  const stagedRoot = path12.join(parent, "content"), manifestPath = path12.join(parent, "manifest.json");
   await mkdir4(stagedRoot, { mode: 448 });
   const dispose = async () => {
     async function thaw(directory) {
       await chmod(directory, 448);
-      for (const entry of await readdir4(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path11.join(directory, entry.name));
+      for (const entry of await readdir4(directory, { withFileTypes: true })) if (entry.isDirectory()) await thaw(path12.join(directory, entry.name));
     }
     await thaw(parent).catch(() => {
     });
@@ -3313,7 +3389,7 @@ async function stageArtifact(root, signal) {
   try {
     const manifest = await collect(root, signal, stagedRoot);
     await writeFile2(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
-    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path11.join(stagedRoot, entry.path), 365);
+    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path12.join(stagedRoot, entry.path), 365);
     await chmod(stagedRoot, 365);
     return { root: stagedRoot, manifestPath, manifest, dispose };
   } catch (error2) {
@@ -3345,9 +3421,9 @@ async function runRecipe(request2, workspace, command, artifactEnvironment) {
   let cwd;
   if (artifactEnvironment) {
     const relative = command.cwd ?? ".";
-    if (path12.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
-    cwd = await realpath9(path12.resolve(workspace.root, relative));
-    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path12.sep) || !(await lstat8(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
+    if (path13.isAbsolute(relative) || relative.includes("\\") || relative.includes("\0") || relative.split("/").includes("..")) throw new Error("Deployment cwd must stay inside the artifact snapshot.");
+    cwd = await realpath10(path13.resolve(workspace.root, relative));
+    if (cwd !== workspace.root && !cwd.startsWith(workspace.root + path13.sep) || !(await lstat9(cwd)).isDirectory()) throw new Error("Deployment cwd is outside the artifact snapshot.");
   } else cwd = await workspace.resolve(command.cwd ?? ".");
   request2.onEvent?.({ type: "execution", targetId: request2.target.id, kind: command.verification ? "verify" : "command", message: command.label });
   const result2 = await runProcess(command.argv, { cwd, signal: request2.signal, timeoutMs: command.timeoutMs, artifactEnvironment, onProcess: request2.recordProcess });
@@ -3398,8 +3474,8 @@ function denied() {
 async function revision(workspace) {
   const git4 = await runProcess(["git", "rev-parse", "--verify", "HEAD"], { cwd: workspace.root, signal: workspace.signal, timeoutMs: 3e3 }).catch(() => void 0);
   const gitCommit = git4?.ok && /^[0-9a-f]{40,64}$/u.test(git4.output.trim()) ? git4.output.trim() : void 0;
-  const digest2 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
-  return { digest: digest2, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
+  const digest3 = sha256(JSON.stringify([gitCommit, await workspaceDigest(workspace)]));
+  return { digest: digest3, gitCommit, artifactDigest: (await artifactManifest(workspace.root, workspace.signal)).digest };
 }
 async function executeLocal(request2) {
   if (isInfrastructureOperation(request2.operation)) return executeInfrastructure(request2, request2.operation);
@@ -3429,21 +3505,21 @@ async function executeLocal(request2) {
     return result(request2, startedAt, JSON.stringify(data), data);
   }
   if (op.kind === "prepare") {
-    if (!path12.isAbsolute(request2.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
-    const base = await realpath9(request2.target.workspaceRoot);
-    if (!(await lstat8(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
+    if (!path13.isAbsolute(request2.target.workspaceRoot)) throw new Error("Configured workspace root must be absolute.");
+    const base = await realpath10(request2.target.workspaceRoot);
+    if (!(await lstat9(base)).isDirectory()) throw new Error("Configured workspace root must already be a directory.");
     const relative = request2.workspace ?? ".", guard2 = new Workspace(base, request2.signal), destination = await guard2.resolve(relative, true);
     const sameParent = async () => {
       if (op.parentIdentity === void 0) return true;
       if (relative === "." || !/^[a-f0-9]{64}$/u.test(op.parentIdentity)) return false;
-      const parent = await guard2.resolve(path12.dirname(relative)).then((folder) => lstat8(folder)).catch(() => void 0);
+      const parent = await guard2.resolve(path13.dirname(relative)).then((folder) => lstat9(folder)).catch(() => void 0);
       return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
     };
     const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
     if (!await sameParent()) return changed();
     let exists = false;
     try {
-      const entry = await lstat8(destination);
+      const entry = await lstat9(destination);
       if (!entry.isDirectory()) throw new Error("Project workspace is not a directory.");
       exists = true;
     } catch (error2) {
@@ -3461,6 +3537,10 @@ The operator-configured parent must already exist.`;
     return result(request2, startedAt, "Project workspace prepared.", { targetId: request2.target.id, workspace: relative, created: true });
   }
   const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace), workspace = new Workspace(root, request2.signal);
+  if (op.kind === "hash-file") {
+    const data = await inspectFile(request2, workspace, op);
+    return { ...result(request2, startedAt, JSON.stringify(data), data), ok: data.matches !== false };
+  }
   if (op.kind === "download") return executeDownload(request2, workspace, op);
   if (op.kind === "process") return executeControlledCommand(request2, workspace, op);
   if (op.kind === "inspect-terminal") {
@@ -3537,15 +3617,15 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");
     await request2.assertReadable?.();
     const directory = op.kind === "search" ? op.directory : op.path;
-    const journal = request2.target.runnerStateDirectory && path12.resolve(request2.target.runnerStateDirectory);
+    const journal = request2.target.runnerStateDirectory && path13.resolve(request2.target.runnerStateDirectory);
     const excluded2 = op.kind === "search" ? void 0 : (relative) => {
-      const location = path12.resolve(root, relative);
-      return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path12.sep));
+      const location = path13.resolve(root, relative);
+      return workbenchProtectedPath(relative) || !!journal && (location === journal || location.startsWith(journal + path13.sep));
     };
     if (excluded2 && (workbenchProtectedPath(root) || excluded2(directory ?? "."))) throw new Error("Protected workspace path.");
-    const scope = directory && directory !== "." ? await lstat8(await workspace.resolve(directory)) : void 0;
+    const scope = directory && directory !== "." ? await lstat9(await workspace.resolve(directory)) : void 0;
     if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error("Search requires a directory or a regular text file.");
-    const singleFile = scope?.isFile() && directory ? path12.posix.normalize(directory) : void 0;
+    const singleFile = scope?.isFile() && directory ? path13.posix.normalize(directory) : void 0;
     return searchText(request2, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded2), (file) => workspace.read(file));
   }
   if (op.kind === "create-directory") {
@@ -3554,9 +3634,9 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     try {
       destination = await workspace.resolve(op.path, true);
       if (destination === root) throw new Error("Choose a directory below the workspace root.");
-      parent = await lstat8(await workspace.resolve(path12.dirname(op.path)));
+      parent = await lstat9(await workspace.resolve(path13.dirname(op.path)));
       if (!parent.isDirectory()) throw new Error("The parent directory must already exist.");
-      const current = await lstat8(destination).catch((error2) => {
+      const current = await lstat9(destination).catch((error2) => {
         if (error2.code !== "ENOENT") throw error2;
       });
       if (current) {
@@ -3571,10 +3651,10 @@ Workspace: ${request2.workspace ?? "."}
 Create directory: ${destination}`;
     if (!await approval(request2, "write", `Crea cartella ${op.path}`, detail)) return denied();
     const approvedDestination = await workspace.resolve(op.path, true);
-    const currentParent = await lstat8(path12.dirname(approvedDestination));
+    const currentParent = await lstat9(path13.dirname(approvedDestination));
     if (approvedDestination !== destination || parent.dev !== currentParent.dev || parent.ino !== currentParent.ino) throw new Error("Directory path changed during approval.");
     await mkdir5(destination, { mode: 448 });
-    if (!(await lstat8(await workspace.resolve(op.path))).isDirectory()) throw new Error("Cannot confirm the created directory.");
+    if (!(await lstat9(await workspace.resolve(op.path))).isDirectory()) throw new Error("Cannot confirm the created directory.");
     return result(request2, startedAt, `Directory created: ${destination}`, { path: op.path, directory: destination, created: true });
   }
   if (op.kind === "write") {
@@ -3601,7 +3681,7 @@ ${op.content}`;
     if (!await approval(request2, "write", `Write ${op.path}`, detail)) return denied();
     await workspace.write(op.path, op.content, before);
     const saved = result(request2, startedAt, `Saved ${op.path}; SHA256 ${sha256(op.content)}`, { beforeSha256: before === void 0 ? null : sha256(before), sha256: sha256(op.content) });
-    const savedPath = path12.posix.normalize(op.path);
+    const savedPath = path13.posix.normalize(op.path);
     saved.evidence[0].patch = writePatch(savedPath, before, op.content);
     return { ...saved, changedFiles: [savedPath] };
   }
@@ -3878,10 +3958,10 @@ ${rollbackHealth.output}`);
 }
 
 // src/execution/download-receipt.ts
-import path14 from "node:path";
-import { constants as constants6 } from "node:fs";
-import { lstat as lstat9, open as open6 } from "node:fs/promises";
-import { createHash as createHash9 } from "node:crypto";
+import path15 from "node:path";
+import { constants as constants7 } from "node:fs";
+import { lstat as lstat10, open as open7 } from "node:fs/promises";
+import { createHash as createHash10 } from "node:crypto";
 
 // src/execution/process-identity.ts
 import { readFileSync, readdirSync } from "node:fs";
@@ -3928,14 +4008,14 @@ function processGroupStillRunning(groupId) {
 // src/execution/runner-journal.ts
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
-import path13 from "node:path";
+import path14 from "node:path";
 function error(code, message) {
   return Object.assign(new Error(message), { code, effectDispatched: false });
 }
 function runnerReservation(target, resource, operation) {
   if ((operation.kind === "create-directory" || operation.kind === "write") && operation.boundedPath) {
     const leaf = boundedWritePath(operation);
-    if (leaf) return { ...resource, path: path13.join(resource.path, leaf) };
+    if (leaf) return { ...resource, path: path14.join(resource.path, leaf) };
   }
   if (operation.kind !== "download") return resource;
   try {
@@ -3943,7 +4023,7 @@ function runnerReservation(target, resource, operation) {
   } catch {
     throw error("RUNNER_REQUEST", "Download origin, path or policy does not match the authorized target.");
   }
-  return { ...resource, path: path13.join(resource.path, operation.path) };
+  return { ...resource, path: path14.join(resource.path, operation.path) };
 }
 function runnerRequestDigest(target, workspace, intent, generation) {
   return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation, ...target.workspaceSubdirectoriesOnly === true ? ["subdirectories-only"] : []]));
@@ -3952,16 +4032,16 @@ var RunnerJournal = class {
   db;
   directory;
   constructor(directory, workspaceRoots) {
-    if (!path13.isAbsolute(directory)) throw new Error("Runner state directory must be absolute.");
+    if (!path14.isAbsolute(directory)) throw new Error("Runner state directory must be absolute.");
     mkdirSync(directory, { recursive: true, mode: 448 });
     const canonical = realpathSync(directory);
     this.directory = canonical;
     for (const configured of workspaceRoots) {
       const root = realpathSync(configured);
-      if (canonical === root || canonical.startsWith(root.endsWith(path13.sep) ? root : root + path13.sep)) throw new Error("Runner state must be outside every editable workspace root.");
+      if (canonical === root || canonical.startsWith(root.endsWith(path14.sep) ? root : root + path14.sep)) throw new Error("Runner state must be outside every editable workspace root.");
     }
     chmodSync(canonical, 448);
-    const filename = path13.join(canonical, "receipts.sqlite");
+    const filename = path14.join(canonical, "receipts.sqlite");
     this.db = new DatabaseSync(filename);
     chmodSync(filename, 384);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);");
@@ -3981,13 +4061,13 @@ var RunnerJournal = class {
       return;
     }
     const leaf = target.workspaceSubdirectoriesOnly && boundedWritePath(operation);
-    const resource = leaf ? { ...workspaceResource, path: path13.resolve(workspaceResource.path, leaf) } : workspaceResource;
+    const resource = leaf ? { ...workspaceResource, path: path14.resolve(workspaceResource.path, leaf) } : workspaceResource;
     const root = realpathSync(target.workspaceRoot);
     if (operation?.kind === "restart-service") {
       requireInfrastructureOperation(operation, target.infrastructure);
-      if (target.workspaceSubdirectoriesOnly === true && resource.path === root && root !== this.directory && !root.startsWith(this.directory + path13.sep)) return;
+      if (target.workspaceSubdirectoriesOnly === true && resource.path === root && root !== this.directory && !root.startsWith(this.directory + path14.sep)) return;
     }
-    if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root.endsWith(path13.sep) ? root : root + path13.sep))) {
+    if (target.workspaceSubdirectoriesOnly === true && (resource.path === root || !resource.path.startsWith(root.endsWith(path14.sep) ? root : root + path14.sep))) {
       throw error("WORKSPACE_SCOPE", "Select a project subdirectory; the server browsing root is not an editable workspace.");
     }
     if (workspaceResourcesOverlap(resource, { machineId: resource.machineId, path: this.directory })) {
@@ -4133,7 +4213,7 @@ function sameFile(original, current) {
 }
 async function inspectDownload(journal, target, workspace, op, generation, signal) {
   const { download, operationId, actorId } = op;
-  requireProof(process.platform === "linux" && target.kind === "local" && download?.kind === "download" && workspace && path14.normalize(workspace) !== "." && !workbenchProtectedPath(workspace) && typeof actorId === "string" && actorId.trim() && actorId.length <= 256, "Richiesta di verifica download non valida.");
+  requireProof(process.platform === "linux" && target.kind === "local" && download?.kind === "download" && workspace && path15.normalize(workspace) !== "." && !workbenchProtectedPath(workspace) && typeof actorId === "string" && actorId.trim() && actorId.length <= 256, "Richiesta di verifica download non valida.");
   checkDownload(target, download);
   const receipt2 = journal.get(operationId);
   requireProof(receipt2, "Ricevuta download non trovata.", "RUNNER_NOT_FOUND");
@@ -4153,18 +4233,18 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
     "Esecutore del download ancora attivo.",
     "RUNNER_STILL_RUNNING"
   );
-  const parent = path14.dirname(download.path);
+  const parent = path15.dirname(download.path);
   const resolveParent = async () => {
     const root = await workspaceRoot(target.workspaceRoot, workspace);
     requireProof(root === resource.path, "Workspace del download cambiato.");
     return new Workspace(root, signal).resolve(parent);
   };
-  const dir = await open6(await resolveParent(), constants6.O_DIRECTORY | constants6.O_NOFOLLOW | constants6.O_RDONLY);
+  const dir = await open7(await resolveParent(), constants7.O_DIRECTORY | constants7.O_NOFOLLOW | constants7.O_RDONLY);
   try {
     const original = await dir.stat();
     requireProof(receipt2.downloadParentIdentity ? receipt2.downloadParentIdentity === directoryIdentity(original) : original.birthtimeMs <= Date.parse(receipt2.startedAt) + 1, "La cartella del download \xE8 stata sostituita.");
-    const file2 = path14.join("/proc/self/fd/" + dir.fd, path14.basename(download.path));
-    const inspect2 = () => lstat9(file2).catch((e) => {
+    const file2 = path15.join("/proc/self/fd/" + dir.fd, path15.basename(download.path));
+    const inspect2 = () => lstat10(file2).catch((e) => {
       if (e.code !== "ENOENT") throw e;
       return void 0;
     });
@@ -4174,10 +4254,10 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
         download.sha256 && entry.isFile() && entry.nlink === 1 && entry.size > 0 && entry.size <= DOWNLOAD_MAX_BYTES,
         "Esiste un file che non pu\xF2 essere verificato automaticamente."
       );
-      const handle = await open6(file2, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK);
+      const handle = await open7(file2, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK);
       try {
         requireProof(sameFile(entry, await handle.stat()), "File del download cambiato.");
-        const hash2 = createHash9("sha256");
+        const hash2 = createHash10("sha256");
         for await (const chunk of handle.createReadStream({ signal, autoClose: false, highWaterMark: 1024 ** 2, end: entry.size - 1 })) hash2.update(chunk);
         requireProof(hash2.digest("hex") === download.sha256, "SHA-256 del file diverso da quello richiesto.");
       } finally {
@@ -4186,7 +4266,7 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
     }
     const current = await inspect2();
     requireProof(
-      (entry ? sameFile(entry, current) : !current) && directoryIdentity(await lstat9(await resolveParent())) === directoryIdentity(original),
+      (entry ? sameFile(entry, current) : !current) && directoryIdentity(await lstat10(await resolveParent())) === directoryIdentity(original),
       "Percorso del download cambiato durante la verifica."
     );
     signal.throwIfAborted();
@@ -4228,15 +4308,15 @@ function describeFile(name, bytes, input) {
 }
 
 // src/execution/asset-export.ts
-import path15 from "node:path";
-import { createHash as createHash10, randomUUID as randomUUID5 } from "node:crypto";
-import { constants as constants7 } from "node:fs";
-import { link as link2, lstat as lstat10, mkdir as mkdir6, open as open7, unlink as unlink2 } from "node:fs/promises";
+import path16 from "node:path";
+import { createHash as createHash11, randomUUID as randomUUID5 } from "node:crypto";
+import { constants as constants8 } from "node:fs";
+import { link as link2, lstat as lstat11, mkdir as mkdir6, open as open8, unlink as unlink2 } from "node:fs/promises";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 function assetDestination(destination, extension) {
   const name = relativePath(destination);
   assert(
-    name.length <= 2048 && path15.posix.normalize(name) === name && !workbenchProtectedPath(name) && path15.posix.extname(name).toLowerCase() === "." + extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
+    name.length <= 2048 && path16.posix.normalize(name) === name && !workbenchProtectedPath(name) && path16.posix.extname(name).toLowerCase() === "." + extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
     403,
     "WORKSPACE_PATH",
     "Scegli un percorso relativo valido e mantieni l\u2019estensione originale."
@@ -4250,7 +4330,7 @@ function outputs(op) {
     "MEDIA_OUTPUT",
     "Ricevuta multimediale non valida."
   );
-  const name = assetDestination(op.path, path15.posix.extname(op.file.name).slice(1));
+  const name = assetDestination(op.path, path16.posix.extname(op.file.name).slice(1));
   const manifestSha256 = op.kind === "receive-asset" ? op.manifestSha256 : op.manifest && sha256(op.manifest);
   return [{ path: name, beforeSha256: null, sha256: op.file.sha256 }, ...manifestSha256 ? [
     { path: name + ".manifest.json", beforeSha256: null, sha256: manifestSha256 }
@@ -4288,18 +4368,18 @@ async function publishAsset(request2, deliver, beforeEffect) {
   };
   await check3();
   const root = await workspaceRoot(target.workspaceRoot, request2.workspace), ws = new Workspace(root, signal);
-  const rootId = directoryIdentity(await lstat10(root));
-  const parent = path15.posix.dirname(op.path);
+  const rootId = directoryIdentity(await lstat11(root));
+  const parent = path16.posix.dirname(op.path);
   const inspect2 = async () => {
     assert(
-      await workspaceRoot(target.workspaceRoot, request2.workspace) === root && directoryIdentity(await lstat10(root)) === rootId,
+      await workspaceRoot(target.workspaceRoot, request2.workspace) === root && directoryIdentity(await lstat11(root)) === rootId,
       409,
       "MEDIA_FOLDER",
       "La cartella del progetto \xE8 cambiata."
     );
     for (const file of files) {
       const destination = await ws.resolve(file.path, true);
-      const stat = await lstat10(destination).catch((error2) => {
+      const stat = await lstat11(destination).catch((error2) => {
         if (error2.code !== "ENOENT") throw error2;
       });
       assert(!stat, 409, "MEDIA_EXISTS", "Destinazione gi\xE0 esistente. Scegli un nuovo nome per il file e il manifest.");
@@ -4307,12 +4387,12 @@ async function publishAsset(request2, deliver, beforeEffect) {
     let current = parent;
     while (true) {
       try {
-        const stat = await lstat10(await ws.resolve(current));
+        const stat = await lstat11(await ws.resolve(current));
         assert(stat.isDirectory(), 409, "MEDIA_FOLDER", "Scegli una cartella di destinazione.");
         return sha256(JSON.stringify([current, directoryIdentity(stat)]));
       } catch (error2) {
         if (current === "." || error2.code !== "ENOENT") throw error2;
-        current = path15.posix.dirname(current);
+        current = path16.posix.dirname(current);
       }
     }
   };
@@ -4333,15 +4413,15 @@ async function publishAsset(request2, deliver, beforeEffect) {
   signal.throwIfAborted();
   beforeEffect?.();
   await mkdir6(destinationFolder, { recursive: true, mode: 448 });
-  const folder = await ws.resolve(parent), folderId = directoryIdentity(await lstat10(folder));
+  const folder = await ws.resolve(parent), folderId = directoryIdentity(await lstat11(folder));
   const contents = [bytes, ...manifest ? [Buffer.from(manifest)] : []];
   const staged = [];
   try {
     for (const [index, file] of files.entries()) {
       signal.throwIfAborted();
       const destination = await ws.resolve(file.path, true);
-      const name = path15.join(folder, ".yed1z-" + randomUUID5() + ".tmp");
-      const handle = await open7(name, "wx", 384);
+      const name = path16.join(folder, ".yed1z-" + randomUUID5() + ".tmp");
+      const handle = await open8(name, "wx", 384);
       try {
         staged.push({ name, identity: directoryIdentity(await handle.stat()), destination });
         await handle.writeFile(contents[index], { signal });
@@ -4353,25 +4433,25 @@ async function publishAsset(request2, deliver, beforeEffect) {
     await check3();
     for (const file of staged) {
       signal.throwIfAborted();
-      const stat = await lstat10(file.name);
-      assert(await ws.resolve(parent) === folder && directoryIdentity(await lstat10(folder)) === folderId && directoryIdentity(stat) === file.identity && stat.nlink === 1 && stat.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
+      const stat = await lstat11(file.name);
+      assert(await ws.resolve(parent) === folder && directoryIdentity(await lstat11(folder)) === folderId && directoryIdentity(stat) === file.identity && stat.nlink === 1 && stat.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
       await link2(file.name, file.destination);
     }
   } finally {
     for (const file of staged) {
-      const stat = await lstat10(file.name).catch(() => void 0);
+      const stat = await lstat11(file.name).catch(() => void 0);
       if (stat && directoryIdentity(stat) === file.identity) await unlink2(file.name);
     }
   }
   for (const [index, file] of files.entries()) {
-    const handle = await open7(await ws.resolve(file.path), constants7.O_RDONLY | constants7.O_NONBLOCK | (constants7.O_NOFOLLOW ?? 0));
+    const handle = await open8(await ws.resolve(file.path), constants8.O_RDONLY | constants8.O_NONBLOCK | (constants8.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       assert(stat.isFile() && stat.nlink === 1 && directoryIdentity(stat) === staged[index].identity && stat.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
-      const digest2 = createHash10("sha256");
-      for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat.size - 1 })) digest2.update(chunk);
-      const saved = await lstat10(await ws.resolve(file.path));
-      assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat.ctimeMs && digest2.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
+      const digest3 = createHash11("sha256");
+      for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat.size - 1 })) digest3.update(chunk);
+      const saved = await lstat11(await ws.resolve(file.path));
+      assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat.ctimeMs && digest3.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
     } finally {
       await handle.close();
     }
@@ -4442,8 +4522,8 @@ var AssetReceiver = class {
           const manifest = frame.manifest;
           if (frame.approved !== true || !bytes || offset !== size || manifest !== void 0 && typeof manifest !== "string")
             throw new Error("Incomplete asset transfer.");
-          const { file, path: path17, jobId } = operation;
-          const approved = assetApproval({ kind: "export-asset", file, path: path17, jobId, manifest }, target.id, workspace, identity);
+          const { file, path: path18, jobId } = operation;
+          const approved = assetApproval({ kind: "export-asset", file, path: path18, jobId, manifest }, target.id, workspace, identity);
           if (approved.digest !== frame.digest) throw new Error("Asset approval mismatch.");
           cleanup();
           resolve({ bytes, manifest });
@@ -4469,7 +4549,7 @@ async function startRunner(argv = process.argv.slice(2)) {
   const config = await loadConfig();
   const configured = config.targets?.find((target2) => target2.id === argv[targetIndex + 1]);
   if (!configured) throw new Error("Execution target not present in the node configuration.");
-  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path16.join(os5.homedir(), ".local", "share", "yed1z-runner") };
+  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path17.join(os5.homedir(), ".local", "share", "yed1z-runner") };
   const generation = configured.runnerGeneration ?? 1;
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Error("Invalid configured runner generation.");
   const controller = new AbortController();
@@ -4504,7 +4584,7 @@ async function startRunner(argv = process.argv.slice(2)) {
     if (!finished) cancel();
   });
   let journal;
-  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path16.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path17.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
   try {
     await new Promise((resolve, reject) => {
       const complete = (result2, missing) => {
@@ -4559,7 +4639,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -4576,8 +4656,8 @@ async function startRunner(argv = process.argv.slice(2)) {
         }
         const operation = frame.operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt", "inspect_download"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
-          fail(Object.assign(new Error("Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false }));
+        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt", "inspect_download", "hash-file"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
+          fail(Object.assign(new Error("Protocol 2 negotiation is required before mutations or receipt control, and before file hashing. No effect was dispatched."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false }));
           return;
         }
         let downloadApproved = false;
@@ -4628,7 +4708,11 @@ async function startRunner(argv = process.argv.slice(2)) {
               operationId,
               signal: controller.signal,
               approve,
-              assertReadable: infrastructure ? checkInfrastructure : void 0,
+              assertReadable: infrastructure ? checkInfrastructure : operation.kind === "hash-file" ? async () => {
+                const current = await loadConfig();
+                const matches = current.targets?.filter((item) => item.id === target.id);
+                if (matches?.length !== 1 || !isDeepStrictEqual3(matches[0], configured) || current.stateDirectory !== config.stateDirectory) throw new Error("File inspection target changed.");
+              } : void 0,
               assertWritable: negotiated ? async () => {
                 if (infrastructure) await checkInfrastructure();
                 else getJournal().fence(generation);

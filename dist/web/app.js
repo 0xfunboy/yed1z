@@ -290,7 +290,8 @@
     embed: ["modelId", "source"],
     get_task: ["taskId", "waitMs"],
     open_web_source: ["source", "url", "query", "startLine", "render"],
-    list_files: ["directory"],
+    list_files: ["destination", "directory"],
+    inspect_file: ["destination", "path", "sha256"],
     find_files: ["query", "directory"],
     search_files: ["query", "directory"],
     read_file: ["path", "startLine", "endLine"],
@@ -498,6 +499,8 @@
         return ["Leggo il documento autorizzato sul server", "leggere il documento autorizzato sul server", "read the authorized server document"];
       case "service_restart":
         return ["Riavvio il servizio selezionato", "riavviare il servizio selezionato", "restart the selected service"];
+      case "inspect_file":
+        return ["Verifico dimensione e SHA-256 del file", "verificare dimensione e SHA-256 del file", "check file size and SHA-256"];
       case "read_file": {
         const range = start && end && end >= start ? start === end ? "la riga " + start : "le righe " + start + "\u2013" + end : "";
         const lines = range ? start === end ? "line " + start : "lines " + start + "\u2013" + end : "";
@@ -666,6 +669,7 @@
     ["rpc_health", ["Stato RPC", "RPC status"]],
     ["infra_read_file", ["File del server", "Server file"]],
     ["service_restart", ["Riavvio servizio", "Service restart"]],
+    ["inspect_file", ["Verifica SHA-256", "Verify SHA-256"]],
     ["read_file", ["Lettura file", "Reading file"]],
     ["list_files", ["Esplorazione cartella", "Browsing folder"]],
     ["find_files", ["Ricerca file", "Finding files"]],
@@ -3035,17 +3039,21 @@
     const group = suffix && window2.label.endsWith(suffix) ? window2.label.slice(0, -suffix.length) : window2.bucketId;
     return group ? `${group} \xB7 ${period}` : period;
   }
+  function antigravityQuotaApplies(bucketId, model) {
+    if (bucketId === "antigravity-gemini") return /^gemini-/i.test(model);
+    if (bucketId === "antigravity-third-party") return /^(?:claude|gpt)-/i.test(model);
+  }
   function routeQuotaSignal(account, route, at2 = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
-    const fresh = Number.isFinite(observed) && at2 >= observed && at2 - observed <= 3e5;
+    const fresh2 = Number.isFinite(observed) && at2 >= observed && at2 - observed <= 3e5;
     const subscription = usesSubscriptionQuota(provider);
     const reserve = observedQuotaReservePercent(route, provider);
     const manualReserve = route.accountRouting?.reservePercent ?? 0;
     const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source === "observed" ? reserve : manualReserve) });
     if (quota) {
       const model = route.model ?? "";
-      const liveWindows = (quota.windows ?? []).filter((w2) => (w2.bucketId !== "antigravity-gemini" || /^gemini-/i.test(model)) && (w2.bucketId !== "antigravity-third-party" || /^(?:claude|gpt)-/i.test(model)) && Date.parse(w2.observedAt ?? quota.observedAt) <= at2 && !(allowCodexPlanOverage && reserve === 0 && w2.scope === "codex-included" && w2.usedPercent === 100) && w2.usedPercent !== void 0 && Number.isFinite(w2.usedPercent) && w2.usedPercent >= 0 && w2.usedPercent <= 100 && (!w2.resetAt || Date.parse(w2.resetAt) > at2));
+      const liveWindows = (quota.windows ?? []).filter((w2) => antigravityQuotaApplies(w2.bucketId, model) !== false && Date.parse(w2.observedAt ?? quota.observedAt) <= at2 && !(allowCodexPlanOverage && reserve === 0 && w2.scope === "codex-included" && w2.usedPercent === 100) && w2.usedPercent !== void 0 && Number.isFinite(w2.usedPercent) && w2.usedPercent >= 0 && w2.usedPercent <= 100 && (!w2.resetAt || Date.parse(w2.resetAt) > at2));
       const reportedWindows = liveWindows.filter((window2) => {
         const timestamp = Date.parse(window2.observedAt ?? quota.observedAt);
         return at2 - timestamp <= 3e5 || subscription && reserve > 0 && quota.observationSource === "official-runtime" && !!window2.resetAt && 100 - window2.usedPercent <= reserve;
@@ -3061,9 +3069,9 @@
         { remaining: quota.remainingProjectTokens, unit: "tokens", reset: quota.projectTokenResetAt ?? quota.resetAt }
       ].filter((counter) => counter.remaining !== void 0 && Number.isFinite(counter.remaining) && counter.remaining >= 0 && (!counter.reset || Date.parse(counter.reset) > at2));
       for (const counter of counters)
-        if (counter.remaining === 0 && (fresh || counter.reset && Date.parse(counter.reset) > at2)) return amount(0, counter.unit, "observed");
+        if (counter.remaining === 0 && (fresh2 || counter.reset && Date.parse(counter.reset) > at2)) return amount(0, counter.unit, "observed");
       if (remainingPercent !== void 0) return amount(remainingPercent, "percent", "observed");
-      if (fresh) {
+      if (fresh2) {
         const requests = counters.find((counter) => counter.unit === "requests");
         if (requests) return amount(requests.remaining, "requests", "observed");
         const tokens = counters.filter((counter) => counter.unit === "tokens");
@@ -3298,14 +3306,14 @@
       target.scrollIntoView?.({ block: "nearest" });
     }, { className: "message-footer-action attempt-reference", icon: "down" });
   }
-  function restoreActivityFilter(current, replacement) {
-    const old = current.querySelector(".activity-failures");
-    if (!old || current.dataset.messageId !== replacement.dataset.messageId) return;
+  function restoreActivityFilter(current2, replacement) {
+    const old = current2.querySelector(".activity-failures");
+    if (!old || current2.dataset.messageId !== replacement.dataset.messageId) return;
     const button = replacement.querySelector(".activity-failures");
     const panel = replacement.querySelector("details.model-progress");
     if (!button || !panel) return;
     if (panel.open && old.getAttribute("aria-pressed") === "true") filterSteps(panel, button, true);
-    if (old === current.ownerDocument.activeElement) return button;
+    if (old === current2.ownerDocument.activeElement) return button;
   }
 
   // src/shared/attachment-formats.ts
@@ -3728,10 +3736,10 @@
       observer.observe(card);
     });
   }
-  function preserveMessageImages(current, replacement) {
-    const active = current.ownerDocument.activeElement;
+  function preserveMessageImages(current2, replacement) {
+    const active = current2.ownerDocument.activeElement;
     let focus = null;
-    const previous = new Map(Array.from(current.querySelectorAll("[data-image-key]"), (card) => [card.dataset.imageKey, card]));
+    const previous = new Map(Array.from(current2.querySelectorAll("[data-image-key]"), (card) => [card.dataset.imageKey, card]));
     for (const next of replacement.querySelectorAll("[data-image-key]")) {
       const card = previous.get(next.dataset.imageKey);
       if (!card || card.lang !== next.lang) continue;
@@ -5257,7 +5265,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const document2 = body.ownerDocument;
     const content2 = document2.createDocumentFragment();
     const previous = streamingBlocks.get(body);
-    let current = body.firstChild;
+    let current2 = body.firstChild;
     let blocks2;
     try {
       const parsed = w.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
@@ -5266,8 +5274,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!Object.keys(parsed.links).length && visible.every((token) => singleBlock.has(token.type))) {
         blocks2 = visible.map(({ type, raw }) => ({ type, raw }));
         if (previous && previous.length === body.childNodes.length) {
-          while (current && skip < blocks2.length && previous[skip]?.type === blocks2[skip].type && previous[skip].raw === blocks2[skip].raw) {
-            current = current.nextSibling;
+          while (current2 && skip < blocks2.length && previous[skip]?.type === blocks2[skip].type && previous[skip].raw === blocks2[skip].raw) {
+            current2 = current2.nextSibling;
             skip++;
           }
         }
@@ -5278,21 +5286,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (error instanceof RangeError) return false;
       throw error;
     }
-    while (current && content2.firstChild?.isEqualNode(current)) {
-      current = current.nextSibling;
+    while (current2 && content2.firstChild?.isEqualNode(current2)) {
+      current2 = current2.nextSibling;
       content2.firstChild.remove();
     }
-    for (let node = current; node; node = node.nextSibling) {
+    for (let node = current2; node; node = node.nextSibling) {
       if (node.nodeType !== 1) continue;
       const element = node;
       if (element.classList.contains("message-table-scroll") || element.querySelector(".message-table-scroll")) return false;
     }
     if (blocks2) streamingBlocks.set(body, blocks2);
     else streamingBlocks.delete(body);
-    while (current) {
-      const next = current.nextSibling;
-      current.remove();
-      current = next;
+    while (current2) {
+      const next = current2.nextSibling;
+      current2.remove();
+      current2 = next;
     }
     if (content2.firstChild) body.append(content2);
     return true;
@@ -5532,12 +5540,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!delimiterAtEnd) cells.push(value.trim());
     return cells;
   }
-  function replaceMessagePreservingTables(current, replacement, sameWorkspace = true) {
+  function replaceMessagePreservingTables(current2, replacement, sameWorkspace = true) {
     const positions = [];
     const nextTables = replacement.querySelectorAll(".message-table-scroll");
-    const active = current.ownerDocument.activeElement;
-    const completed = current.hasAttribute("data-turn-pending") && !replacement.hasAttribute("data-turn-pending");
-    for (const [index, previous] of current.querySelectorAll(".message-table-scroll").entries()) {
+    const active = current2.ownerDocument.activeElement;
+    const completed = current2.hasAttribute("data-turn-pending") && !replacement.hasAttribute("data-turn-pending");
+    for (const [index, previous] of current2.querySelectorAll(".message-table-scroll").entries()) {
       if (completed && previous.closest("details[data-trace-key]")) continue;
       const focused = previous.contains(active);
       if (!previous.scrollLeft && !focused) continue;
@@ -5551,9 +5559,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       positions.push({ viewport, left: previous.scrollLeft, focus });
     }
-    const previousTrace = new Map(Array.from(current.querySelectorAll("details[data-trace-key]")).map((panel) => [panel.dataset.traceKey, panel]));
+    const previousTrace = new Map(Array.from(current2.querySelectorAll("details[data-trace-key]")).map((panel) => [panel.dataset.traceKey, panel]));
     const outputs = [];
-    let traceFocus = sameWorkspace ? preserveMessageImages(current, replacement) ?? null : null;
+    let traceFocus = sameWorkspace ? preserveMessageImages(current2, replacement) ?? null : null;
     for (const panel of replacement.querySelectorAll("details[data-trace-key]")) {
       const key = panel.dataset.traceKey;
       const live = panel.hasAttribute("data-live-progress");
@@ -5562,7 +5570,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const alternate = previousTrace.get(key === "summary-" ? "processing" : "summary-");
         if (alternate?.hasAttribute("data-live-progress")) previous = alternate;
       }
-      if (completed || previous?.hasAttribute("data-live-progress") && !live && current.hasAttribute("data-activity-run-id")) {
+      if (completed || previous?.hasAttribute("data-live-progress") && !live && current2.hasAttribute("data-activity-run-id")) {
         panel.open = false;
         if (!traceFocus && previous?.contains(active)) traceFocus = panel.querySelector("summary");
         continue;
@@ -5587,8 +5595,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
     }
-    if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current, replacement) ?? traceFocus;
-    const previousMeasures = current.querySelector(".message-measure-toggle");
+    if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current2, replacement) ?? traceFocus;
+    const previousMeasures = current2.querySelector(".message-measure-toggle");
     const nextMeasures = replacement.querySelector(".message-measure-toggle");
     const measuresPanel = replacement.querySelector(".measure-details");
     if (nextMeasures && measuresPanel && previousMeasures) {
@@ -5598,7 +5606,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (active === previousMeasures) traceFocus = nextMeasures;
     }
-    current.replaceWith(replacement);
+    current2.replaceWith(replacement);
     traceFocus?.focus({ preventScroll: true });
     for (const { element, top, left } of outputs) {
       element.scrollTop = top;
@@ -5951,10 +5959,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const instances = hosts(provider, route);
       if (!instances.length) return label2;
       return label2.split(" \xB7 ").map((field2) => {
-        const current = field2.toLowerCase();
+        const current2 = field2.toLowerCase();
         const matches = instances.flatMap((host) => host.aliases.flatMap((alias) => {
           const key = alias.toLowerCase();
-          if (current !== key && current !== key + " cpu" && current !== key + " gpu") return [];
+          if (current2 !== key && current2 !== key + " cpu" && current2 !== key + " gpu") return [];
           return [host.canonical ? host.label + field2.slice(alias.length) : field2];
         }));
         const unique = [...new Set(matches)];
@@ -6278,7 +6286,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     submit.type = "submit";
     form.append(accountField, urlField, secretField, advanced, progress, resultPanel, error, submit);
     let requestId = newId(), accountId, providerId, pending = false, detecting = false, generation = 0, nodesChanged = false, groupsChanged = false, domainChanged = false;
-    const current = (attempt) => dialog.isConnected && dialog.open && generation === attempt;
+    const current2 = (attempt) => dialog.isConnected && dialog.open && generation === attempt;
     dialog.addEventListener("close", () => {
       generation++;
     });
@@ -6383,7 +6391,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       detect.disabled = true;
       detected.replaceChildren(element("p", "fine-print", t("Verifico gli indirizzi locali noti e le connessioni configurate dal coordinator\u2026")));
       void api.request("POST", "/api/connections/detect", {}).then((result2) => {
-        if (!current(attempt) || pending) return;
+        if (!current2(attempt) || pending) return;
         detected.replaceChildren(element("p", "fine-print", result2.scope));
         for (const candidate of result2.candidates.filter((candidate2) => candidate2.status !== "unavailable")) {
           const button = element("button", "detected-service");
@@ -6407,7 +6415,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           detected.append(details);
         }
       }).catch((reason) => {
-        if (current(attempt) && !pending) detected.replaceChildren(element("p", "fine-print", message(reason)));
+        if (current2(attempt) && !pending) detected.replaceChildren(element("p", "fine-print", message(reason)));
       }).finally(() => {
         detecting = false;
         if (dialog.isConnected && dialog.open) detect.disabled = pending;
@@ -6548,13 +6556,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!data.includedUsageOnly && !native && api.native && requestSecret.checked) payload.requestSecret = true;
       else if (!data.includedUsageOnly && !native && !api.native && secret.value) payload.secret = secret.value;
       secret.value = "";
-      void api.request("POST", "/api/connections", payload).then((result2) => current(attempt) ? showResult(result2) : void 0).catch((reason) => {
-        if (current(attempt)) {
+      void api.request("POST", "/api/connections", payload).then((result2) => current2(attempt) ? showResult(result2) : void 0).catch((reason) => {
+        if (current2(attempt)) {
           error.textContent = message(reason);
           error.hidden = false;
         }
       }).finally(() => {
-        if (!current(attempt)) return;
+        if (!current2(attempt)) return;
         pending = false;
         for (const { control, disabled } of controls) control.disabled = disabled;
         detect.disabled = detecting;
@@ -7350,9 +7358,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async consume(key, sent) {
       if (!this.revisions.has(key)) await this.load(key);
       if (this.unavailable(key) || this.conflicts.has(key)) return;
-      const current = this.values.get(key);
-      if (!current || !same(current, sent)) return;
-      const empty = { ...current, text: "", attachmentIds: [], expectedWorkspace: void 0 };
+      const current2 = this.values.get(key);
+      if (!current2 || !same(current2, sent)) return;
+      const empty = { ...current2, text: "", attachmentIds: [], expectedWorkspace: void 0 };
       this.values.set(key, empty);
       this.dirty.add(key);
       this.changed(key, empty);
@@ -7579,6 +7587,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       caption: c("Scegli il modello nel selettore indicato. Quando il provider espone contatori confrontabili, la scheda account mostra anche i crediti impegnati.", "Use the highlighted model selector. When the provider supplies comparable counters, the account card also shows committed credit."),
       summary: c("Due task possono scegliere lo stesso modello. Il coordinator prenota il credito disponibile prima di inviare ciascuna richiesta.", "Two tasks can choose the same model. The coordinator reserves available credit before dispatching each request."),
       steps: [
+        c("Accanto al modello cloud trovi la percentuale usata nella finestra pi\xF9 consumata. Se il provider comunica solo contatori, vedi il residuo. Seleziona l\u2019indicatore per controllare i rinnovi e i modelli che condividono la stessa quota.", "The indicator beside a cloud model shows the highest usage percentage across its reported windows. If the provider reports only counters, it shows the remaining balance. Select it to check reset times and see which models share a quota."),
         c("In chat apri /status per vedere il residuo e il rinnovo di ciascuna finestra comunicata, per esempio cinque ore o una settimana. Controlla l\u2019orario del dato. Le chiamate dell\u2019ultima ora misurano il lavoro svolto su YED1Z e non indicano il saldo del provider.", "In a chat, open /status to see the balance and renewal time for each reported window, such as five hours or a week. Check the sample time. Calls in the last hour measure activity in YED1Z and do not indicate your provider balance."),
         c("In Account e connessioni apri \xABQuote e priorit\xE0\xBB e seleziona il modello. Individua la scheda del provider e dell\u2019account che vuoi controllare.", "Open \u201CQuotas and priorities\u201D in Accounts and connections and select the model. Find the card for the provider and account you want to inspect."),
         c("Leggi una riga per volta. Richieste, Token e Token del progetto hanno contatori distinti. \xABOsservati\xBB riporta il saldo del provider con data ed eventuale reset. \xABPrenotati\xBB copre i tentativi ammessi in attesa di invio. \xABInviati\xBB mostra il credito gi\xE0 impegnato dagli invii che il coordinator deve ancora considerare.", "Read one row at a time. Requests, Tokens and Project tokens have separate counters. \u201CObserved\u201D is the provider balance with its timestamp and reset time when available. \u201CReserved\u201D covers admitted attempts awaiting dispatch. \u201CDispatched\u201D shows credit the coordinator still needs to account for from requests already sent."),
@@ -8547,10 +8556,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (canEditInferenceAccount(data, account, provider)) {
           const configure = button(t("Modifica regola", "Edit rule"), () => {
             render();
-            const current = Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === route.id);
-            const selectedCard = current?.closest(".account-policy-card");
-            if (current && selectedCard) {
-              current.hidden = true;
+            const current2 = Array.from(list.querySelectorAll("[data-account-policy]")).find((b) => b.dataset.accountPolicy === route.id);
+            const selectedCard = current2?.closest(".account-policy-card");
+            if (current2 && selectedCard) {
+              current2.hidden = true;
               edit(route, account, provider, selectedCard);
             }
           });
@@ -8589,12 +8598,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/repository-pages.ts
-  async function collectRepositories(fetchPage, current, render, unavailable) {
+  async function collectRepositories(fetchPage, current2, render, unavailable) {
     let found;
     const visited = /* @__PURE__ */ new Set();
     do {
       const page = await fetchPage(found?.nextCursor);
-      if (!current()) return;
+      if (!current2()) return;
       if (found && found.rootPath !== page.rootPath || page.nextCursor && visited.has(page.nextCursor)) throw new Error(unavailable);
       if (!found) found = { ...page, entries: [...page.entries] };
       else {
@@ -8612,8 +8621,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     publish;
     lastProgress = Date.now();
     finished = false;
-    constructor(fetchPage, current, changed) {
-      this.done = collectRepositories(fetchPage, current, (page) => {
+    constructor(fetchPage, current2, changed) {
+      this.done = collectRepositories(fetchPage, current2, (page) => {
         this.lastProgress = Date.now();
         this.latest = page;
         this.publish?.(page);
@@ -8630,14 +8639,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var RepositoryScan = class extends RepositoryPages {
     server;
     root;
-    constructor(api, server, root, current, changed) {
+    constructor(api, server, root, current2, changed) {
       const endpoint2 = `/api/workbench/servers/${encodeURIComponent(server.id)}/repositories`;
       super((cursor) => {
         const params = new URLSearchParams();
         if (root && root !== server.rootPath) params.set("root", root);
         if (cursor) params.set("cursor", cursor);
         return api.request("GET", endpoint2 + (params.size ? "?" + params : ""));
-      }, current, changed);
+      }, current2, changed);
       this.server = server;
       this.root = root;
     }
@@ -10662,7 +10671,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
       <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><aside id="followup-queue" class="followup-queue" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
-      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega file" title="Allega file"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><span id="active-mission-model" class="active-mission-model" hidden></span><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
+      <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega file" title="Allega file"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="model-quota" aria-haspopup="dialog" hidden></button><span id="active-mission-model" class="active-mission-model" hidden></span><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
       <div class="composer-options"><select id="mode-select" hidden aria-label="Modalit\xE0"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
       <div class="composer-submit"><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form></div></section>
@@ -10679,17 +10688,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return error instanceof ApiError && (error.code === "chat_file_missing" || error.status === 404 && error.code === "PATH_NOT_FOUND" || error.status === 400 && error.code === "DIRECTORY");
   }
   async function visitChatDestination(ref, root, context) {
-    const { current, open, find, choose, t } = context;
+    const { current: current2, open, find, choose, t } = context;
     const attempts = /* @__PURE__ */ new Set();
     const attempt = async (path) => {
-      if (!current()) return true;
+      if (!current2()) return true;
       if (attempts.has(path)) return false;
       attempts.add(path);
       try {
         if (await open(path) !== false) context.remember?.(path);
         return true;
       } catch (error) {
-        if (!current()) return true;
+        if (!current2()) return true;
         if (!missing(error)) throw error;
         return false;
       }
@@ -10700,13 +10709,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!ref.exact && ref.fallbackPath && await attempt(ref.fallbackPath)) return;
     const name = ref.path.split("/").at(-1);
     const unavailable = () => new Error(t("Percorso non trovato nella cartella della chat", "Path not found in the chat folder") + " \xB7 " + ref.path);
-    if (ref.exact || name.length < 2 || name.length > 120 || !current()) throw unavailable();
+    if (ref.exact || name.length < 2 || name.length > 120 || !current2()) throw unavailable();
     const parts = ref.path.split("/");
     const blocked = parts.findIndex((part) => buildDirectory.test(part));
     const visible = blocked < 0 ? ref.path : parts.slice(0, blocked).join("/");
     if (!visible || visible.split("/").at(-1).length < 2) throw unavailable();
     const result2 = await find(visible.length <= 500 && visible.split("/").length <= 32 ? visible : visible.split("/").at(-1));
-    if (!current()) return;
+    if (!current2()) return;
     const windows = /^[a-z]:[\\/]/i.test(root);
     const normalize2 = (s) => windows ? s.replaceAll("\\", "/").toLowerCase() : s;
     if ((windows || root.startsWith("/")) && normalize2(result2.rootPath) !== normalize2(root))
@@ -10726,7 +10735,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (matches.size) {
       const paths2 = [...matches].sort();
       const path = paths2.length === 1 ? paths2[0] : await choose(paths2, result2.truncated);
-      if (!path || !current() || await attempt(path)) return;
+      if (!path || !current2() || await attempt(path)) return;
     }
     throw unavailable();
   }
@@ -11175,7 +11184,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (folder && !folder.page?.entries.some((entry) => entry.name === name && (!directory || entry.kind === "directory" && !entry.restriction)))
         this.invalidate(key);
     }
-    async load(key, read, current, render, ready) {
+    async load(key, read, current2, render, ready) {
       let folder = this.folders.get(key);
       if (!folder) {
         folder = { cursors: /* @__PURE__ */ new Set() };
@@ -11183,9 +11192,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const active = folder;
       let last, shown = 0;
-      const valid2 = () => current() && this.folders.get(key) === active;
+      const valid3 = () => current2() && this.folders.get(key) === active;
       const yieldToInput = () => new Promise((resolve) => setTimeout(resolve, 0));
-      while (valid2()) {
+      while (valid3()) {
         if (!active.page || active.page === last) {
           const previous = active.page, cursor = previous?.nextCursor;
           active.pending ??= read(key, cursor).then((page) => {
@@ -11200,7 +11209,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           });
           await active.pending;
         }
-        if (!valid2()) return;
+        if (!valid3()) return;
         last = active.page;
         if (render) {
           do {
@@ -11209,7 +11218,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             shown = end;
             if (end < last.entries.length) {
               await yieldToInput();
-              if (!valid2()) return;
+              if (!valid3()) return;
             }
           } while (shown < last.entries.length);
         }
@@ -12007,15 +12016,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     };
     const requestResize = () => {
-      const current = activeEntry();
-      if (!current || current.session.status !== "running" || !visible) return;
+      const current2 = activeEntry();
+      if (!current2 || current2.session.status !== "running" || !visible) return;
       const { cols, rows } = measureGrid();
-      if (cols === current.session.cols && rows === current.session.rows) return;
-      current.session.cols = cols;
-      current.session.rows = rows;
-      current.emulator.resize(cols, rows);
+      if (cols === current2.session.cols && rows === current2.session.rows) return;
+      current2.session.cols = cols;
+      current2.session.rows = rows;
+      current2.emulator.resize(cols, rows);
       scheduleRender();
-      const sessionId = current.session.id;
+      const sessionId = current2.session.id;
       const resized = activeDesktop ? api.desktopPty(activeDesktop, { action: "resize", sessionId, cols, rows }) : api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/resize`, { cols, rows });
       void resized.catch(() => {
       });
@@ -12045,10 +12054,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ["\u2192", "\x1B[C", "Freccia destra", "Right arrow"]
     ].map(([label2, seq, it2, en]) => {
       const key = button(t(it2, en), () => {
-        const current = activeEntry();
-        if (!current || !writable(current)) return;
+        const current2 = activeEntry();
+        if (!current2 || !writable(current2)) return;
         keyMenu.open = false;
-        sendInput(current.session.id, current.emulator.appCursorKeys ? seq.replace("[", "O") : seq);
+        sendInput(current2.session.id, current2.emulator.appCursorKeys ? seq.replace("[", "O") : seq);
         ime.focus({ preventScroll: true });
       }, void 0, "wb-button wb-term-key");
       key.dataset.terminalControl = label2;
@@ -12069,8 +12078,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       scheduleRender();
     });
     ime.addEventListener("keydown", (event) => {
-      const current = activeEntry();
-      if (!current || current.session.status !== "running") return;
+      const current2 = activeEntry();
+      if (!current2 || current2.session.status !== "running") return;
       if (event.ctrlKey && !event.altKey && (event.key.toUpperCase() === "C" || event.shiftKey && event.key.toUpperCase() === "C")) {
         const selected = win.getSelection?.()?.toString() ?? "";
         if (selected || event.shiftKey) {
@@ -12081,28 +12090,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
       }
-      const seq = keyToSequence(event, current.emulator.appCursorKeys);
+      const seq = keyToSequence(event, current2.emulator.appCursorKeys);
       if (seq !== void 0) {
         event.preventDefault();
         event.stopPropagation();
-        sendInput(current.session.id, seq);
+        sendInput(current2.session.id, seq);
       }
     });
     ime.addEventListener("input", () => {
       const value = ime.value;
       if (!value) return;
       ime.value = "";
-      const current = activeEntry();
-      if (current && current.session.status === "running") sendInput(current.session.id, value);
+      const current2 = activeEntry();
+      if (current2 && current2.session.status === "running") sendInput(current2.session.id, value);
     });
     ime.addEventListener("paste", (event) => {
       const text = event.clipboardData?.getData("text/plain");
       if (!text) return;
       event.preventDefault();
-      const current = activeEntry();
-      if (!current || current.session.status !== "running") return;
-      const payload = current.emulator.bracketedPaste ? `\x1B[200~${text}\x1B[201~` : text;
-      sendInput(current.session.id, payload);
+      const current2 = activeEntry();
+      if (!current2 || current2.session.status !== "running") return;
+      const payload = current2.emulator.bracketedPaste ? `\x1B[200~${text}\x1B[201~` : text;
+      sendInput(current2.session.id, payload);
     });
     function sessionList(available) {
       const list = el("div", "wb-terminal-sidebar-list");
@@ -12158,7 +12167,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       launch.title += " \xB7 " + target.path;
       return launch;
     }
-    function renderControls(current, available, enabled) {
+    function renderControls(current2, available, enabled) {
       const desktop = desktopTarget?.();
       const serverLabel = activeServer && displayName(activeServer.id, activeServer.label);
       const opening2 = openingRevision === selectionRevision;
@@ -12172,7 +12181,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         activeId,
         enabled,
         opening2,
-        current?.session.kind,
+        current2?.session.kind,
         sessionLabels(available)
       ]);
       if (key === controlsKey) return;
@@ -12180,20 +12189,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const keyFocus = focusedControl(header);
       const serverInfo = el("div", "wb-terminal-server-info");
       if (activeServer || desktop) {
-        const name = desktop ? t("Questo PC", "This computer") : current ? displayName(current.session.serverId, current.session.serverLabel) : serverLabel;
+        const name = desktop ? t("Questo PC", "This computer") : current2 ? displayName(current2.session.serverId, current2.session.serverLabel) : serverLabel;
         const badge = el("span", "wb-terminal-badge", name);
         badge.title = name;
-        const kind = current?.session.kind ?? activeServer?.kind;
+        const kind = current2?.session.kind ?? activeServer?.kind;
         const machine = el("span", "wb-terminal-machine");
         machine.append(badge, el("span", "wb-terminal-kind", kind === "ssh" ? "SSH" : t("Locale", "Local")));
-        const path = current?.session.cwd ?? desktop?.path ?? activeServerPath;
+        const path = current2?.session.cwd ?? desktop?.path ?? activeServerPath;
         const location = el("span", "wb-terminal-location");
         if (path) {
           location.title = t("Cartella iniziale", "Starting folder") + " \xB7 " + path;
           location.append(createIcon(doc, "folder"), el("code", "wb-terminal-cwd", path));
         }
         serverInfo.append(machine, location);
-        if (current) serverInfo.append(el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused")));
+        if (current2) serverInfo.append(el("span", `wb-terminal-state ${enabled ? "running" : "closed"}`, current2.session.status === "closed" ? t("Chiuso", "Closed") : enabled ? t("Connesso", "Connected") : t("Input sospeso", "Input paused")));
       } else {
         serverInfo.append(el("span", "wb-terminal-kind", t("Nessun server selezionato", "No server selected")));
       }
@@ -12218,7 +12227,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         sessionsMenu.open = false;
         sessionsBody.replaceChildren();
       }
-      if (current) {
+      if (current2) {
         keyTrigger.title = t("Tasti rapidi", "Quick keys");
         keyTrigger.setAttribute("aria-label", keyTrigger.title);
         for (const { key: key2, it: it2, en } of keyButtons) {
@@ -12228,15 +12237,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         actions.append(
           keyMenu,
           toolbarButton("path", t("Copia percorso iniziale", "Copy starting path"), () => {
-            void copy(current.session.cwd);
+            void copy(current2.session.cwd);
           }, "copy"),
           toolbarButton("clear", t("Pulisci", "Clear"), () => {
-            current.emulator.clear();
+            current2.emulator.clear();
             scheduleRender();
             ime.focus({ preventScroll: true });
           }, "trash"),
           toolbarButton("reconnect", t("Riconnetti", "Reconnect"), () => {
-            void syncSnapshot(current.session.id, true);
+            void syncSnapshot(current2.session.id, true);
           }, "refresh")
         );
       }
@@ -12248,26 +12257,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (disposed) return;
       const desktop = desktopTarget?.();
       element.setAttribute("aria-label", desktop ? t("Terminale locale", "Local terminal") : t("Terminale server", "Server terminal"));
-      const current = activeEntry();
+      const current2 = activeEntry();
       const available = contextSessions();
       const returnToOpen = !available.length && !!focusedControl(header);
-      const enabled = !!current && writable(current);
+      const enabled = !!current2 && writable(current2);
       ime.disabled = !enabled;
       for (const { key } of keyButtons) key.disabled = !enabled;
-      renderControls(current, available, enabled);
-      const inputNotice = current?.inputError && current.session.status === "running" ? t(
+      renderControls(current2, available, enabled);
+      const inputNotice = current2?.inputError && current2.session.status === "running" ? t(
         "Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.",
         "Some input may be missing. Select Reconnect and check the command line before continuing."
       ) : "";
       statusBanner.textContent = [
         viewError,
         inputNotice,
-        current?.inputError,
-        current?.syncError,
-        current?.gap && !current.syncError ? t("Recupero output\u2026", "Restoring output\u2026") : ""
+        current2?.inputError,
+        current2?.syncError,
+        current2?.gap && !current2.syncError ? t("Recupero output\u2026", "Restoring output\u2026") : ""
       ].filter(Boolean).join(" ");
       statusBanner.hidden = !statusBanner.textContent;
-      if (!current) {
+      if (!current2) {
         keyMenu.open = false;
         viewport.hidden = true;
         screen.replaceChildren();
@@ -12301,7 +12310,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       emptyKey = "";
       viewport.hidden = false;
       const atBottom = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 28;
-      current.emulator.renderInto(screen, doc, focused);
+      current2.emulator.renderInto(screen, doc, focused);
       if (atBottom) screen.scrollTop = screen.scrollHeight;
     }
     function scheduleRender() {
@@ -12374,16 +12383,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const entry = sessions.get(sessionId);
       if (!entry || entry !== activeEntry()) return;
       const selection = selectionRevision;
-      const current = () => !disposed && selection === selectionRevision && entry === activeEntry();
+      const current2 = () => !disposed && selection === selectionRevision && entry === activeEntry();
       if (reconnect) {
         entry.ready = false;
         scheduleRender();
         await entry.writeQueue;
-        if (!current()) return;
+        if (!current2()) return;
       }
       try {
         const snap = activeDesktop ? await api.desktopPty(activeDesktop, { action: "snapshot", sessionId }) : await api.request("GET", `/api/workbench/terminals/${encodeURIComponent(sessionId)}`);
-        if (!current()) return;
+        if (!current2()) return;
         if (snap.id !== sessionId || snap.serverId !== entry.session.serverId || snap.cwd !== entry.session.cwd) {
           throw new Error(t("Destinazione del terminale cambiata. Aggiorna le sessioni.", "Terminal destination changed. Refresh sessions."));
         }
@@ -12409,7 +12418,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ime.disabled = !writable(entry);
         scheduleRender();
       } catch (reason) {
-        if (!current()) return;
+        if (!current2()) return;
         entry.syncError = reason instanceof Error ? reason.message : String(reason);
         scheduleRender();
       }
@@ -12762,7 +12771,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         field2.select();
       }
     };
-    const valid2 = (captured) => !disposed && captured === epoch;
+    const valid3 = (captured) => !disposed && captured === epoch;
     const relativePath = (path, base) => {
       if (path === base) return "";
       const windows = /^[a-z]:\\/iu.test(base), separator = windows ? "\\" : "/";
@@ -12937,7 +12946,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       name.focus();
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (submit.disabled || !valid2(captured) || !modal.isConnected) return;
+        if (submit.disabled || !valid3(captured) || !modal.isConnected) return;
         problems.replaceChildren();
         if (!validFolderName(name.value)) {
           error(problems, new Error(t("Inserisci un nome, senza percorso.", "Enter a folder name without a path.")));
@@ -12945,11 +12954,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         submit.disabled = cancel.disabled = true;
         void create(name.value).then((path) => {
-          if (!valid2(captured) || !modal.isConnected) return;
+          if (!valid3(captured) || !modal.isConnected) return;
           modal.close();
           onCreated?.(path);
         }).catch((reason) => {
-          if (valid2(captured) && modal.isConnected) error(problems, reason);
+          if (valid3(captured) && modal.isConnected) error(problems, reason);
         }).finally(() => {
           if (modal.isConnected) submit.disabled = cancel.disabled = false;
         });
@@ -13408,7 +13417,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const source = explorerSource();
       if (!source) return;
       const { selected, server, desktop, target, rootPath, base, fetchPage } = source;
-      const validPane = () => valid2(captured) && revision === paneRevision && request === fileRequest;
+      const validPane = () => valid3(captured) && revision === paneRevision && request === fileRequest;
       if (contextMenuState && folders.contains(contextMenuState.anchor)) contextMenuState.close();
       const openFile = (entry) => {
         if (!validPane()) return;
@@ -13579,10 +13588,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       async function loadGrid() {
         const currentFolder = ++folderRevision;
-        const current = () => validPane() && currentFolder === folderRevision;
+        const current2 = () => validPane() && currentFolder === folderRevision;
         grid.start(folderKey, baseRoot());
         try {
-          await treePages.load(folderKey, fetchPage, current, (result2, _2, more) => {
+          await treePages.load(folderKey, fetchPage, current2, (result2, _2, more) => {
             grid.show(result2, false, more);
             if (fileLocation && (!more || result2.entries.some((item) => item.name === fileLocation?.name))) {
               const { name, notice, path } = fileLocation;
@@ -13593,18 +13602,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!more && partial) grid.message(partial);
           });
         } catch (reason) {
-          if (current()) grid.message(reason instanceof Error ? reason.message : String(reason), refresh);
+          if (current2()) grid.message(reason instanceof Error ? reason.message : String(reason), refresh);
         }
       }
       const loadBranch = async (container, key) => {
         const resultRevision = searchRevision;
-        const current = () => validPane() && container.isConnected && resultRevision === searchRevision;
-        if (!current()) return;
+        const current2 = () => validPane() && container.isConnected && resultRevision === searchRevision;
+        if (!current2()) return;
         container.replaceChildren();
         info(container, t("Lettura cartella\u2026", "Reading folder\u2026"));
         let shown = 0;
         try {
-          await treePages.load(key, fetchPage, current, (result2, append2, more) => {
+          await treePages.load(key, fetchPage, current2, (result2, append2, more) => {
             if (!key) directory = result2;
             shown += result2.entries.length;
             renderTree(
@@ -13652,7 +13661,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             );
           });
         } catch (reason) {
-          if (current()) {
+          if (current2()) {
             if (!shown) container.replaceChildren();
             error(container, reason);
             container.append(button(t("Riprova", "Retry"), refresh));
@@ -13680,12 +13689,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tree.replaceChildren();
         info(tree, t("Ricerca dei file\u2026", "Searching files\u2026"));
         grid.start("", baseRoot(), search.value);
-        const current = () => validPane() && searchId === searchRevision;
+        const current2 = () => validPane() && searchId === searchRevision;
         const searchFiles = async () => {
-          if (!current()) return;
+          if (!current2()) return;
           try {
             const result2 = await source.find(query);
-            if (!current()) return;
+            if (!current2()) return;
             const results = { ...result2, path: result2.rootPath, omitted: 0, nextCursor: void 0 };
             renderTree(tree, results, openEntry, actions);
             grid.show(results, true);
@@ -13702,7 +13711,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               grid.message(partial);
             }
           } catch (reason) {
-            if (current()) {
+            if (current2()) {
               tree.replaceChildren();
               error(tree, reason);
               grid.message(reason instanceof Error ? reason.message : String(reason), () => {
@@ -13712,7 +13721,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         };
         timer = setTimeout(() => {
-          if (!current()) return;
+          if (!current2()) return;
           if (shell.classList.contains("sidebar-open") || currentView === "explorer") void searchFiles();
           else resumeExplorerSearch = () => {
             void searchFiles();
@@ -13812,9 +13821,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       toolbar.append(select, filter, refresh);
       panel.append(toolbar, tree);
       let list, found, sequence2 = 0;
-      const current = () => valid2(captured) && revision === paneRevision;
+      const current2 = () => valid3(captured) && revision === paneRevision;
       const render = () => {
-        if (!found || !current()) return;
+        if (!found || !current2()) return;
         tree.replaceChildren();
         const query = filter.value.trim().toLocaleLowerCase();
         const results = found.entries.filter((entry) => !query || entry.path.toLocaleLowerCase().includes(query));
@@ -13823,7 +13832,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const entry of results) {
           const active = selectedProject && entry.path === (select.value === fileServer?.id ? serverRoot : projectPath()) && list.servers.find((s) => s.id === select.value)?.targetId === project2?.targetId;
           const open = button(entry.name, () => {
-            if (!current()) return;
+            if (!current2()) return;
             if (home) {
               home(select.value, entry.path);
               return;
@@ -13846,7 +13855,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 chatRoot: projectPath(),
                 createForProjectId: selectedProject.id,
                 onSelect: async (choice) => {
-                  if (!valid2(captured) || currentConversationId !== chat.id) throw new Error(t("La conversazione \xE8 cambiata.", "The conversation has changed."));
+                  if (!valid3(captured) || currentConversationId !== chat.id) throw new Error(t("La conversazione \xE8 cambiata.", "The conversation has changed."));
                   await api.request("PATCH", "/api/conversations/" + encodeURIComponent(chat.id) + "/workspace-scope", { serverId: choice.serverId, path: choice.path, ...expectedWorkspace && { expectedWorkspace } });
                   await options.refresh();
                 }
@@ -13872,7 +13881,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ));
       };
       async function load(force = false) {
-        if (!current()) return;
+        if (!current2()) return;
         const id = select.value, request = ++sequence2, host = list?.servers.find((s) => s.id === id);
         found = void 0;
         tree.replaceChildren();
@@ -13881,22 +13890,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         info(tree, t("Cerco i repository sul server\u2026", "Finding repositories on the server\u2026"));
         try {
           await scanRepositories(host, (result2) => {
-            if (!current() || request !== sequence2) return;
+            if (!current2() || request !== sequence2) return;
             found = result2;
             render();
           }, force);
         } catch (reason) {
-          if (current() && request === sequence2) {
+          if (current2() && request === sequence2) {
             tree.replaceChildren();
             error(tree, reason);
           }
         } finally {
-          if (current() && request === sequence2) refresh.disabled = false;
+          if (current2() && request === sequence2) refresh.disabled = false;
         }
       }
       try {
         list = serverMode() && fileServer ? { servers: [fileServer], canManage: fileServer.canManage, sshSource: "coordinator" } : await getServers();
-        if (!current()) return;
+        if (!current2()) return;
         const servers = list.servers.filter((server) => server.canBrowse && !restrictedServerPath(server, server.id === fileServer?.id ? serverRoot : void 0) && (!serverMode() || server.id === fileServer?.id));
         const directory2 = serverNames({ registeredServers: list.servers }, doc.documentElement.lang);
         for (const host of namedRegistrations(servers, directory2)) {
@@ -13919,7 +13928,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         await load();
       } catch (reason) {
-        if (current()) error(tree, reason);
+        if (current2()) error(tree, reason);
       }
     }
     function entryButton(entry, open, actions) {
@@ -13998,9 +14007,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const key = JSON.stringify([messageId, ref.path, ref.suggestedPath, ref.fallbackPath, ref.directory]);
       const source = explorerSource();
       const local = !!project2?.editorFolder;
-      const matches = () => valid2(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (local ? selectedDesktopRoot ?? project2?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
-      const current = () => matches() && currentView === "control" && request === previewRequest;
-      if (!current()) return;
+      const matches = () => valid3(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (local ? selectedDesktopRoot ?? project2?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
+      const current2 = () => matches() && currentView === "control" && request === previewRequest;
+      if (!current2()) return;
       const absolute = (path) => target.path.replace(/\/$/, "") + "/" + path;
       const show = (key2, entry) => {
         treeLocation(key2, entry);
@@ -14010,14 +14019,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return true;
       };
       const reveal = async (path) => {
-        if (!current() || !source) return false;
+        if (!current2() || !source) return false;
         const parts = path.split("/");
         const blocked = parts.findIndex((part) => buildDirectory.test(part));
         const key2 = parts.slice(0, blocked >= 0 ? blocked : ref.directory ? parts.length : -1).join("/");
         const select = blocked >= 0 ? parts[blocked] : ref.directory ? void 0 : parts.at(-1);
         treePages.invalidate(key2);
         let found = false;
-        await treePages.load(key2, source.fetchPage, () => current() && !found, (page) => {
+        await treePages.load(key2, source.fetchPage, () => current2() && !found, (page) => {
           if (!select) {
             found = true;
             return;
@@ -14028,29 +14037,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             throw new Error(t("Percorso non accessibile in questa chat.", "Path not accessible in this chat."));
           found = entry.kind === (blocked >= 0 ? "directory" : "file");
         });
-        if (!current()) return false;
+        if (!current2()) return false;
         if (!found) throw new ApiError(t("Percorso non trovato", "Path not found"), 404, "PATH_NOT_FOUND");
         fileLocation = select ? { name: select, path: absolute(path), notice: blocked >= 0 ? t("Cartella protetta. Percorso indicato nella chat", "Protected folder. Path shown in chat") : t("File senza anteprima", "File without a preview") } : void 0;
         return show(key2, select ? [key2, select].filter(Boolean).join("/") : void 0);
       };
       const open = async (path) => {
-        if (!current()) return;
+        if (!current2()) return;
         if (!api.native && !local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
         let file;
         try {
           if (api.native) {
             await api.openChatFile(target, path, ref.line, ref.column, ref.directory);
-            return current();
+            return current2();
           }
           if (!source) throw new Error(t("Cartella non disponibile.", "Folder unavailable."));
           file = await readFile(absolute(path), path);
         } catch (error2) {
-          if (!current()) return;
+          if (!current2()) return;
           if (!api.native && !local && error2 instanceof ApiError && ["chat_file_preview", "FILE_ENCODING", "FILE_LIMIT", "IMAGE_LIMIT", "IMAGE_FORMAT"].includes(error2.code))
             return reveal(path);
           throw error2;
         }
-        if (!current()) return false;
+        if (!current2()) return false;
         fileLocation = void 0;
         if (!show(path.split("/").slice(0, -1).join("/"), path)) return false;
         files.set(absolute(path), file);
@@ -14058,7 +14067,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       try {
         await visitChatDestination(ref, target.path, {
-          current,
+          current: current2,
           open,
           t,
           previous: resolvedLinks.get(key),
@@ -14106,18 +14115,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           })
         });
       } catch (error2) {
-        if (current()) throw error2;
+        if (current2()) throw error2;
       }
     }
     async function openProjectFile(entry, report, desktop) {
       const selected = project2, server = fileServer;
       if (!selected && !server && !desktop) return;
       const captured = epoch, revision = paneRevision, request = ++previewRequest;
-      const current = () => valid2(captured) && revision === paneRevision && request === previewRequest;
+      const current2 = () => valid3(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
       try {
         const file = !desktop ? await readFile(entry.path, path) : explorerImageMime(entry.name) ? await api.desktopImage(desktop, path) : await api.desktopText(desktop, path);
-        if (!current()) return;
+        if (!current2()) return;
         if (shell.hasAttribute("data-awaiting-chat")) {
           selectOpenedFile(path);
           const preview = dialog(entry.name, entry.path);
@@ -14136,7 +14145,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         showFile(entry.path);
         if (win.innerWidth <= 720) setPanelOpen("sidebar", false);
       } catch (reason) {
-        if (current()) report(reason);
+        if (current2()) report(reason);
       }
     }
     function nativeFileButton(target, relative) {
@@ -14239,11 +14248,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       clearServerList();
       registryKey = registrationKey();
       const captured = epoch, request = serverRequest;
-      const current = () => registryVisible() && valid2(captured) && request === serverRequest;
+      const current2 = () => registryVisible() && valid3(captured) && request === serverRequest;
       info(serverList, t("Lettura server\u2026", "Loading servers\u2026"));
       try {
         const result2 = await getServers();
-        if (!current()) return;
+        if (!current2()) return;
         const groups2 = groupRegisteredServers(result2.servers, doc.documentElement.lang);
         registeredTargets.clear();
         for (const group of groups2) {
@@ -14294,7 +14303,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           serverList.append(details);
         }
       } catch (reason) {
-        if (current()) {
+        if (current2()) {
           serverList.replaceChildren();
           error(serverList, reason);
           serverList.append(button(t("Riprova", "Retry"), () => {
@@ -14350,11 +14359,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           displayState("checking", t("Verifica in corso\u2026", "Checking connection\u2026"));
           try {
             const proof = await api.request("POST", "/api/workbench/servers/" + encodeURIComponent(server.id) + "/verify", path ? { path } : {});
-            if (valid2(captured) && row.isConnected) displayState("verified", t("Collegamento verificato", "Connection verified"), proof.checkedAt);
+            if (valid3(captured) && row.isConnected) displayState("verified", t("Collegamento verificato", "Connection verified"), proof.checkedAt);
           } catch {
-            if (valid2(captured) && row.isConnected) displayState("unavailable", t("Verifica non riuscita", "Verification failed"));
+            if (valid3(captured) && row.isConnected) displayState("unavailable", t("Verifica non riuscita", "Verification failed"));
           } finally {
-            if (valid2(captured) && row.isConnected) verify.disabled = false;
+            if (valid3(captured) && row.isConnected) verify.disabled = false;
           }
         }, "activity");
         verify.dataset.action = "verify-server";
@@ -14419,11 +14428,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         submit.disabled = true;
         try {
           await api.request(server ? "PATCH" : "POST", `/api/workbench/servers${server ? "/" + encodeURIComponent(server.id) : ""}`, { label: label2.value, ...data?.user.role === "admin" ? { targetId: target.value, ...path.value.trim() ? { rootPath: path.value.trim() } : {} } : {}, ...server ? { expectedVersion: server.version } : {} });
-          if (!valid2(captured)) return;
+          if (!valid3(captured)) return;
           modal.close();
           await refreshServerRegistry();
         } catch (reason) {
-          if (valid2(captured) && modal.isConnected) error(body, reason);
+          if (valid3(captured) && modal.isConnected) error(body, reason);
         } finally {
           submit.disabled = false;
         }
@@ -14435,7 +14444,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       info(body, t("Lettura collaboratori\u2026", "Loading collaborators\u2026"));
       try {
         const result2 = await api.request("GET", "/api/workbench/server-members");
-        if (!valid2(captured) || !modal.isConnected) return;
+        if (!valid3(captured) || !modal.isConnected) return;
         body.replaceChildren();
         const selected = new Map([...server.memberIds.map((id) => [id, "read"]), ...(server.developerIds ?? []).map((id) => [id, "develop"])]);
         for (const user of result2.users.filter((item) => item.id !== server.ownerId && item.id !== data?.user.id)) {
@@ -14492,12 +14501,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               ...owner.value && owner.value !== server.ownerId ? { ownerId: owner.value } : {},
               ...shareRoot && { shareRootFiles: shareRoot.checked }
             });
-            if (valid2(captured) && modal.isConnected) {
+            if (valid3(captured) && modal.isConnected) {
               modal.close();
               await refreshServerRegistry();
             }
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected) error(body, reason);
+            if (valid3(captured) && modal.isConnected) error(body, reason);
           } finally {
             save.disabled = false;
           }
@@ -14505,7 +14514,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         save.classList.add("primary");
         body.append(save);
       } catch (reason) {
-        if (valid2(captured) && modal.isConnected) {
+        if (valid3(captured) && modal.isConnected) {
           body.replaceChildren();
           error(body, reason);
         }
@@ -14515,9 +14524,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const captured = epoch;
       try {
         await api.request("PATCH", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version, archived: false });
-        if (valid2(captured)) await refreshServerRegistry();
+        if (valid3(captured)) await refreshServerRegistry();
       } catch (reason) {
-        if (valid2(captured)) error(parent, reason);
+        if (valid3(captured)) error(parent, reason);
       }
     }
     function archiveServer(server) {
@@ -14528,12 +14537,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void (async () => {
           try {
             await api.request("DELETE", `/api/workbench/servers/${encodeURIComponent(server.id)}`, { expectedVersion: server.version });
-            if (valid2(captured)) {
+            if (valid3(captured)) {
               modal.close();
               await refreshServerRegistry();
             }
           } catch (reason) {
-            if (valid2(captured)) error(body, reason);
+            if (valid3(captured)) error(body, reason);
           }
         })();
       }));
@@ -14555,7 +14564,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           preview.replaceChildren();
           try {
             const proof = await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/provision/preview`, rootPath.value.trim() ? { rootPath: rootPath.value.trim() } : {});
-            if (!valid2(captured) || !modal.isConnected) return;
+            if (!valid3(captured) || !modal.isConnected) return;
             for (const [name, value] of [[t("Alias SSH", "SSH alias"), proof.sshAlias], [t("Cartella", "Folder"), proof.rootPath], [t("Identit\xE0 macchina", "Machine identity"), proof.machineIdentity], ["Node.js", proof.nodeVersion], [t("Journal persistente", "Persistent journal"), proof.journalDirectory], ["Runner SHA-256", proof.runnerDigest]]) {
               const row = el("div", void 0, "wb-provision-fact");
               row.append(el("strong", name), el("code", value));
@@ -14568,12 +14577,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 apply.disabled = true;
                 try {
                   await api.request("POST", `/api/workbench/servers/${encodeURIComponent(server.id)}/provision`, { previewId: proof.id });
-                  if (valid2(captured)) {
+                  if (valid3(captured)) {
                     modal.close();
                     await refreshServerRegistry();
                   }
                 } catch (reason) {
-                  if (valid2(captured) && modal.isConnected) error(preview, reason);
+                  if (valid3(captured) && modal.isConnected) error(preview, reason);
                 } finally {
                   apply.disabled = false;
                 }
@@ -14582,7 +14591,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             apply.classList.add("primary");
             preview.append(apply);
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected) error(preview, reason);
+            if (valid3(captured) && modal.isConnected) error(preview, reason);
           } finally {
             check.disabled = false;
           }
@@ -14605,10 +14614,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         modal.close();
         serverForm();
       }));
-      const current = () => valid2(captured) && modal.isConnected;
+      const current2 = () => valid3(captured) && modal.isConnected;
       try {
         const result2 = await api.request("GET", "/api/workbench/ssh/aliases");
-        if (!current()) return;
+        if (!current2()) return;
         aliases.replaceChildren();
         for (const diagnostic of result2.diagnostics) info(aliases, diagnostic);
         if (!result2.aliases.length) {
@@ -14624,12 +14633,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           apply.disabled = true;
           try {
             await api.request("POST", "/api/workbench/servers/import-coordinator", { aliases: [...selected] });
-            if (current()) {
+            if (current2()) {
               modal.close();
               await refreshServerRegistry();
             }
           } catch (reason) {
-            if (current()) {
+            if (current2()) {
               error(aliases, reason);
               apply.disabled = !selected.size;
             }
@@ -14656,7 +14665,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         aliases.append(apply);
       } catch (reason) {
-        if (current()) {
+        if (current2()) {
           aliases.replaceChildren();
           error(aliases, reason);
         }
@@ -14678,13 +14687,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         const content2 = await file.text();
-        if (valid2(captured) && modal.isConnected) text.value = content2;
+        if (valid3(captured) && modal.isConnected) text.value = content2;
       });
       body.append(upload, text);
       text.addEventListener("input", () => preview.replaceChildren());
       if (options.importEditorSsh || api.importSshConfig) body.append(button(t("Scegli config dall\u2019editor", "Choose config in editor"), () => {
         void (options.importEditorSsh ?? api.importSshConfig)().then((content2) => {
-          if (content2 !== void 0 && valid2(captured) && modal.isConnected) text.value = content2;
+          if (content2 !== void 0 && valid3(captured) && modal.isConnected) text.value = content2;
         }).catch((reason) => error(preview, reason));
       }));
       body.append(button(t("Analizza alias", "Preview aliases"), () => {
@@ -14693,7 +14702,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const source = text.value;
           try {
             const result2 = await api.request("POST", "/api/workbench/ssh/import/preview", { text: source });
-            if (!valid2(captured) || !modal.isConnected) return;
+            if (!valid3(captured) || !modal.isConnected) return;
             for (const item of result2.diagnostics) info(preview, item);
             const selected = /* @__PURE__ */ new Set();
             for (const alias of result2.aliases) {
@@ -14715,12 +14724,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 apply.disabled = true;
                 try {
                   await api.request("POST", "/api/workbench/servers/import", { text: source, aliases: [...selected] });
-                  if (valid2(captured)) {
+                  if (valid3(captured)) {
                     modal.close();
                     await refreshServerRegistry();
                   }
                 } catch (reason) {
-                  if (valid2(captured)) error(preview, reason);
+                  if (valid3(captured)) error(preview, reason);
                 } finally {
                   apply.disabled = false;
                 }
@@ -14729,7 +14738,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             apply.disabled = !selected.size;
             preview.append(apply);
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected) error(preview, reason);
+            if (valid3(captured) && modal.isConnected) error(preview, reason);
           }
         })();
       }));
@@ -14751,7 +14760,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             void load(path.value.trim());
             return;
           }
-          const current = () => valid2(captured) && modal.isConnected && modal.open && sequence2 === request;
+          const current2 = () => valid3(captured) && modal.isConnected && modal.open && sequence2 === request;
           const form = el("form", void 0, "wb-folder-create"), name = el("input");
           const label2 = el("label", t("Nome della nuova cartella", "New folder name"), "wb-field");
           name.required = true;
@@ -14773,7 +14782,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           form.addEventListener("submit", (event) => {
             event.preventDefault();
             void (async () => {
-              if (!current() || submit.disabled) return;
+              if (!current2() || submit.disabled) return;
               problems.replaceChildren();
               if (!validFolderName(name.value)) {
                 error(problems, new Error(t("Inserisci un nome, senza percorso.", "Enter a folder name without a path.")));
@@ -14790,19 +14799,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                   { parent: parent.path, name: name.value, ...projectId ? { projectId } : {}, ...rebind ? { rebind: true } : {} }
                 );
                 if (created.targetId && created.targetId !== server.targetId) throw new Error(t("Il server della cartella non corrisponde alla selezione.", "The folder server does not match your selection."));
-                if (current()) await load(created.path);
+                if (current2()) await load(created.path);
               } catch (reason) {
-                if (current()) error(problems, reason);
+                if (current2()) error(problems, reason);
               } finally {
                 submit.disabled = cancel.disabled = false;
-                if (current()) choose.disabled = createFolder.disabled = !selectedServer().canBind;
+                if (current2()) choose.disabled = createFolder.disabled = !selectedServer().canBind;
               }
             })();
           });
         };
         var showFolderForm = showFolderForm2;
         const available = await getServers();
-        if (!valid2(captured) || !modal.isConnected) return;
+        if (!valid3(captured) || !modal.isConnected) return;
         body.replaceChildren();
         const select = el("select"), path = el("input"), explorer = el("div", void 0, "wb-folder-browser"), feedback = el("div");
         select.setAttribute("aria-label", t("Server", "Server"));
@@ -14891,9 +14900,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               const proof = await api.request("POST", base + "/verify", picker.browse && absolutePath ? { path: absolutePath } : {});
               if (!absolutePath || absolutePath === server.rootPath) absolutePath = proof.path;
             }
-            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid3(captured) || !modal.isConnected || sequence2 !== request) return;
             const result2 = await api.request("GET", `${base}/tree?${new URLSearchParams({ ...absolutePath ? { path: absolutePath } : {}, ...append2 && listing?.nextCursor ? { cursor: listing.nextCursor } : {} })}`);
-            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid3(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.connect && server.kind === "ssh") {
               connected = server.id;
               const label2 = directoryNames.registration(server.id) ?? server.label;
@@ -14909,10 +14918,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (listing.parent !== void 0 && listing.path !== picker.chatRoot) explorer.append(button(t("Cartella superiore", "Parent folder"), () => {
               void load(listing.parent);
             }, "folder"));
-            const current = listing;
-            renderTree(tree, current, (entry) => {
+            const current2 = listing;
+            renderTree(tree, current2, (entry) => {
               if (entry.kind === "directory") void load(entry.path);
-              else if ((picker.connect || picker.browse) && entry.kind === "file") void previewFile(base, entry, current);
+              else if ((picker.connect || picker.browse) && entry.kind === "file") void previewFile(base, entry, current2);
               else {
                 feedback.replaceChildren();
                 info(feedback, t("Seleziona una cartella, non un file.", "Choose a folder, not a file."));
@@ -14927,7 +14936,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 void copy(entry.path);
               } },
               { icon: "copy", group: "copy", label: t("Copia percorso dalla root", "Copy path from root"), action: () => {
-                void copy(relativePath(entry.path, current.rootPath) || ".");
+                void copy(relativePath(entry.path, current2.rootPath) || ".");
               } },
               ...entry.kind === "directory" ? [{ icon: "folder", group: "open", label: t("Apri cartella", "Open folder"), action: () => {
                 void load(entry.path);
@@ -14940,7 +14949,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             choose.disabled = createFolder.disabled = !selectedServer().canBind;
             if (choose.disabled && !picker.browse) info(feedback, t("Accesso in lettura: il titolare deve autorizzare l\u2019associazione del progetto.", "Read-only access: a server owner must authorize project binding."));
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected && sequence2 === request) {
+            if (valid3(captured) && modal.isConnected && sequence2 === request) {
               connected = "";
               explorer.replaceChildren();
               error(explorer, reason);
@@ -14949,24 +14958,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               }));
             }
           } finally {
-            if (valid2(captured) && modal.isConnected && sequence2 === request) path.disabled = go.disabled = false;
+            if (valid3(captured) && modal.isConnected && sequence2 === request) path.disabled = go.disabled = false;
           }
         }
-        async function previewFile(base, entry, current) {
+        async function previewFile(base, entry, current2) {
           const sequence2 = ++request;
           choose.disabled = createFolder.disabled = true;
           try {
             const file = await api.request("GET", base + "/file?path=" + encodeURIComponent(entry.path));
-            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid3(captured) || !modal.isConnected || sequence2 !== request) return;
             explorer.replaceChildren(
               button(t("Torna alla cartella", "Back to folder"), () => {
-                void load(current.path);
+                void load(current2.path);
               }),
               el("p", file.path, "wb-help"),
               filePreview(doc, file, t)
             );
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected && sequence2 === request) error(feedback, reason);
+            if (valid3(captured) && modal.isConnected && sequence2 === request) error(feedback, reason);
           }
         }
         async function selectFolder() {
@@ -14990,7 +14999,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             info(feedback, t("Controllo della cartella\u2026", "Checking the folder\u2026"));
             const base = `/api/projects/${encodeURIComponent(picker.projectId)}/workspace`;
             const proof = await api.request("POST", base + "/preview", { serverId: selection.serverId, path: selection.path, ...picker.editor ? { editor: picker.editor } : {} });
-            if (!valid2(captured) || !modal.isConnected || sequence2 !== request) return;
+            if (!valid3(captured) || !modal.isConnected || sequence2 !== request) return;
             if (picker.editor && proof.editorMatch !== true) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
             confirmation = true;
             for (const element of [select, controls, explorer]) element.hidden = true;
@@ -15014,12 +15023,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 try {
                   if (picker.editor) {
                     const currentEditor = await api.editorFolder?.();
-                    if (!valid2(captured) || !modal.isConnected) return;
+                    if (!valid3(captured) || !modal.isConnected) return;
                     if (!currentEditor || currentEditor.machineIdentity !== picker.editor.machineIdentity || currentEditor.path !== picker.editor.path)
                       throw new Error(t("La cartella dell\u2019editor \xE8 cambiata. Riapri l\u2019associazione.", "The editor folder changed. Reopen the binding."));
                   }
                   await api.request("POST", base + "/bind", { previewId: proof.id });
-                  if (!valid2(captured)) return;
+                  if (!valid3(captured)) return;
                   picker.onSelect?.({ ...selection, relativePath: proof.relativePath });
                   modal.close();
                   await options.refresh();
@@ -15027,7 +15036,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                   treePages.clear();
                   renderActivity();
                 } catch (reason) {
-                  if (valid2(captured) && modal.isConnected) {
+                  if (valid3(captured) && modal.isConnected) {
                     error(feedback, reason);
                     confirm.disabled = back.disabled = false;
                   }
@@ -15039,7 +15048,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             dialogBack.hidden = false;
             confirm.focus({ preventScroll: true });
           } catch (reason) {
-            if (valid2(captured) && modal.isConnected && sequence2 === request) {
+            if (valid3(captured) && modal.isConnected && sequence2 === request) {
               feedback.replaceChildren();
               error(feedback, reason);
             }
@@ -15050,7 +15059,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         await load((picker.browse ? picker.initialPath ?? initial.defaultPath ?? initial.rootPath : picker.initialPath) ?? (picker.projectId === project2?.id && initial.targetId === project2?.targetId && !picker.serverId ? projectPath() : initial.rootPath));
         if (picker.repository && listing && !choose.disabled) await selectFolder();
       } catch (reason) {
-        if (valid2(captured) && modal.isConnected) {
+        if (valid3(captured) && modal.isConnected) {
           body.replaceChildren();
           error(body, reason);
         }
@@ -15059,17 +15068,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async function openEditorFolderPicker(picker = {}) {
       const captured = epoch;
       const { dialog: modal, body } = dialog(t("Associa cartella dell\u2019editor", "Bind editor folder"));
-      const current = () => valid2(captured) && modal.isConnected && modal.open;
+      const current2 = () => valid3(captured) && modal.isConnected && modal.open;
       body.append(el("p", t("Lettura cartella dell\u2019editor\u2026", "Reading editor folder\u2026"), "fine-print"));
       try {
         const editor2 = picker.editor ?? await api.editorFolder?.();
-        if (!current()) return;
+        if (!current2()) return;
         if (!editor2) {
           body.replaceChildren(el("p", t("Apri una cartella in VS Code e ripeti l\u2019associazione. Nessun progetto \xE8 stato modificato.", "Open a folder in VS Code and repeat binding. No project has been changed."), "fine-print"));
           return;
         }
         const available = await getServers();
-        if (!current()) return;
+        if (!current2()) return;
         body.replaceChildren();
         const path = el("code", editor2.path, "native-binding-path");
         const select = el("select");
@@ -15119,9 +15128,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           feedback.replaceChildren();
           try {
             await currentEditor();
-            if (!current() || sequence2 !== request) return;
+            if (!current2() || sequence2 !== request) return;
             const proof = picker.projectId ? await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/preview`, { serverId: selected.id, path: editor2.path, editor: editor2 }) : await api.request("POST", `/api/workbench/servers/${encodeURIComponent(selected.id)}/verify`, { path: editor2.path });
-            if (!current() || sequence2 !== request) return;
+            if (!current2() || sequence2 !== request) return;
             const absolutePath = "absolutePath" in proof ? proof.absolutePath : proof.path;
             if (proof.machineIdentity !== editor2.machineIdentity || absolutePath !== editor2.path || picker.projectId && (!("id" in proof) || typeof proof.id !== "string" || proof.editorMatch !== true)) throw new Error(t("La cartella dell\u2019editor non corrisponde al server verificato.", "The editor folder does not match the verified server."));
             feedback.append(el("strong", t("Macchina e cartella corrispondono", "Machine and folder match")), el("code", absolutePath), el("p", proof.machineIdentity, "fine-print"));
@@ -15135,27 +15144,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               confirm.disabled = true;
               try {
                 await currentEditor();
-                if (!current() || sequence2 !== request) return;
+                if (!current2() || sequence2 !== request) return;
                 if ("id" in proof) await api.request("POST", `/api/projects/${encodeURIComponent(picker.projectId)}/workspace/bind`, { previewId: proof.id });
-                if (!current() || sequence2 !== request) return;
+                if (!current2() || sequence2 !== request) return;
                 const selection = { serverId: selected.id, targetId: selected.targetId, path: absolutePath, relativePath: proof.relativePath, editor: editor2 };
                 picker.onSelect?.(selection);
                 modal.close();
                 if (picker.projectId) await options.refresh();
               } catch (reason) {
-                if (current() && sequence2 === request) error(feedback, reason);
+                if (current2() && sequence2 === request) error(feedback, reason);
               } finally {
-                if (current() && sequence2 === request) confirm.disabled = false;
+                if (current2() && sequence2 === request) confirm.disabled = false;
               }
             }
           } catch (reason) {
-            if (current() && sequence2 === request) error(feedback, reason);
+            if (current2() && sequence2 === request) error(feedback, reason);
           } finally {
-            if (current() && sequence2 === request) choose.disabled = false;
+            if (current2() && sequence2 === request) choose.disabled = false;
           }
         }
       } catch (reason) {
-        if (current()) {
+        if (current2()) {
           body.replaceChildren();
           error(body, reason);
         }
@@ -15674,9 +15683,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return group;
     };
     let start = 0, lastPosition = -1, previousUpdate;
-    const valid2 = (end) => end !== void 0 && Number.isSafeInteger(end) && end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end - 1]));
+    const valid3 = (end) => end !== void 0 && Number.isSafeInteger(end) && end >= start && end <= text.length && !(end > 0 && /[\ud800-\udbff]/u.test(text[end - 1]));
     for (const { action, ordinal } of calls) {
-      if (valid2(action.progressOffset)) {
+      if (valid3(action.progressOffset)) {
         start = action.progressOffset;
         lastPosition = ordinal;
       }
@@ -15690,7 +15699,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     for (const { action, ordinal } of calls) {
       if (ordinal > lastPosition) remaining();
       const offset2 = action.progressOffset;
-      const end = valid2(offset2) ? offset2 : start;
+      const end = valid3(offset2) ? offset2 : start;
       const linked = end > start ? blocks(ui, text.slice(start, end)) : [];
       start = end;
       const info = describeAction(action, live);
@@ -16816,20 +16825,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/chat/history-window.ts
-  function mergeWindows(older, current) {
-    if (!older.messageWindow || !current.messageWindow || !older.messages.length || !current.messages.length) return;
-    const a = older.messageWindow.before, b = current.messageWindow.before;
-    const endA = a + older.messages.length, endB = b + current.messages.length;
+  function mergeWindows(older, current2) {
+    if (!older.messageWindow || !current2.messageWindow || !older.messages.length || !current2.messages.length) return;
+    const a = older.messageWindow.before, b = current2.messageWindow.before;
+    const endA = a + older.messages.length, endB = b + current2.messages.length;
     if (endA < b || endB < a) return;
     for (let index = Math.max(a, b); index < Math.min(endA, endB); index++) {
-      if (older.messages[index - a].id !== current.messages[index - b].id) return;
+      if (older.messages[index - a].id !== current2.messages[index - b].id) return;
     }
     const start = Math.min(a, b), end = Math.max(endA, endB);
     const messages2 = Array.from({ length: end - start }, (_2, offset2) => {
       const index = start + offset2;
-      return index >= b && index < endB ? current.messages[index - b] : older.messages[index - a];
+      return index >= b && index < endB ? current2.messages[index - b] : older.messages[index - a];
     });
-    return { messages: messages2, messageWindow: { total: current.messageWindow.total, before: start } };
+    return { messages: messages2, messageWindow: { total: current2.messageWindow.total, before: start } };
   }
   var MessageHistory = class {
     api;
@@ -16883,27 +16892,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const work = request.then((page) => {
         if (generation !== this.generation) return;
         if (!page) throw new Error(this.context.invalid());
-        const current = this.context.current(chat.id);
-        if (!current || current.ownerId !== chat.ownerId || current.projectId !== chat.projectId) return;
-        if ((current.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current;
+        const current2 = this.context.current(chat.id);
+        if (!current2 || current2.ownerId !== chat.ownerId || current2.projectId !== chat.projectId) return;
+        if ((current2.historyRevision ?? 0) !== revision || (page.historyRevision ?? 0) !== revision) return current2;
         const window2 = page.messageWindow;
         if (page.id !== chat.id || page.ownerId !== chat.ownerId || page.projectId !== chat.projectId || !window2 || !Number.isSafeInteger(window2.before) || window2.before < 0 || window2.before >= before || window2.total < before || window2.before + page.messages.length !== before || new Set(page.messages.map((message) => message.id)).size !== page.messages.length) throw new Error(this.context.invalid());
-        if (!current.messageWindow) return current;
+        if (!current2.messageWindow) return current2;
         let result2;
-        if (!current.messages.length && current.messageWindow.before === before) {
+        if (!current2.messages.length && current2.messageWindow.before === before) {
           result2 = page;
           const previous = this.previous.get(chat.id);
           if (previous?.messageWindow && previous.messageWindow.total <= window2.total) result2 = mergeWindows(previous, page) ?? page;
-        } else result2 = mergeWindows(page, current);
-        if (!result2) return current;
-        current.messages = result2.messages;
-        current.messageWindow = result2.messageWindow;
+        } else result2 = mergeWindows(page, current2);
+        if (!result2) return current2;
+        current2.messages = result2.messages;
+        current2.messageWindow = result2.messageWindow;
         this.previous.delete(chat.id);
         this.failures.delete(chat.id);
-        return current;
+        return current2;
       }).catch((error) => {
-        const current = this.context.current(chat.id);
-        if (generation === this.generation && current && (current.historyRevision ?? 0) === revision) {
+        const current2 = this.context.current(chat.id);
+        if (generation === this.generation && current2 && (current2.historyRevision ?? 0) === revision) {
           this.failures.add(chat.id);
           this.context.error(chat.id, error);
         }
@@ -17739,8 +17748,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
   var mounted = /* @__PURE__ */ new WeakMap();
   function renderSettingsTools(page, api, english, identity2, openStudio, copy, commands, mode = "tools", switchDirectory) {
-    const current = page.firstElementChild && mounted.get(page.firstElementChild);
-    if (current?.identity === identity2 && current.mode === mode && current.english === english) return;
+    const current2 = page.firstElementChild && mounted.get(page.firstElementChild);
+    if (current2?.identity === identity2 && current2.mode === mode && current2.english === english) return;
     const mcp = mode === "mcp";
     const doc = page.ownerDocument;
     const t = (it2, en) => english ? en : it2;
@@ -18140,9 +18149,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return [...groups2.values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, english ? "en" : "it"));
   }
-  function showStudio(dialog, body, api, english, current, destination) {
+  function showStudio(dialog, body, api, english, current2, destination) {
     const t = (it2, en) => english ? en : it2;
-    const live = () => dialog.open && current();
+    const live = () => dialog.open && current2();
     const add = (parent, tag, value = "", cls = "") => {
       const child = body.ownerDocument.createElement(tag);
       child.className = cls;
@@ -18363,6 +18372,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/chat/status-dialog.ts
   var activityPresent = (a) => !!a && !!(a.mine.length || a.others || a.queued || a.gateway || a.gatewayQueued);
+  function quotaNotice(account, hasData, t) {
+    const check = account.usageCheck;
+    if (check === "verification-required") return t("Completa la verifica di Google in Connessioni.", "Complete Google verification in Connections.");
+    if (check === "sign-in-required") return t("Verifica l\u2019accesso al profilo in Connessioni.", "Check account access in Connections.");
+    if (check === "unsupported") return t("Aggiorna la CLI sul coordinatore per leggere le quote.", "Update the coordinator CLI to read usage limits.");
+    if (check === "unavailable" || check === "invalid-response") return hasData ? t("Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.", "Refresh failed. Showing the last available data.") : t("Lettura quote non riuscita. Il coordinatore riprover\xE0 automaticamente.", "Usage check failed. The coordinator will retry automatically.");
+    if (!hasData && !account.local) return check === "pending" ? t("In attesa delle quote del profilo\u2026", "Waiting for account usage\u2026") : t("Quota non comunicata dal provider", "Quota not reported by the provider");
+  }
   function showChatStatus(dialog, body, api, context) {
     const doc = body.ownerDocument;
     const win = doc.defaultView;
@@ -18494,12 +18511,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const check = account.usageCheck;
       if (grid.childElementCount) block.append(grid);
-      if (check === "verification-required") block.append(note(t("Completa la verifica di Google in Connessioni.", "Complete Google verification in Connections.")));
-      else if (check === "sign-in-required") block.append(note(t("Verifica l\u2019accesso al profilo in Connessioni.", "Check account access in Connections.")));
-      else if (check === "unsupported") block.append(note(t("Aggiorna la CLI sul coordinatore per leggere le quote.", "Update the coordinator CLI to read usage limits.")));
-      else if (check === "unavailable" || check === "invalid-response")
-        block.append(note(grid.childElementCount ? t("Aggiornamento non riuscito. Vedi gli ultimi dati disponibili.", "Refresh failed. Showing the last available data.") : t("Lettura quote non riuscita. Il coordinatore riprover\xE0 automaticamente.", "Usage check failed. The coordinator will retry automatically.")));
-      else if (!grid.childElementCount && !account.local) block.append(note(check === "pending" ? t("In attesa delle quote del profilo\u2026", "Waiting for account usage\u2026") : t("Quota non comunicata dal provider", "Quota not reported by the provider")));
+      const notice = quotaNotice(account, !!grid.childElementCount, t);
+      if (notice) block.append(note(notice));
       if (q2?.cooldownUntil && Date.parse(q2.cooldownUntil) > now)
         block.append(note(t("Nuovo tentativo dal ", "Retry from ") + when(q2.cooldownUntil)));
       if (q2?.observedAt && grid.childElementCount && account.quotaFresh) {
@@ -18737,6 +18750,238 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }, { once: true });
     void update();
   }
+
+  // web/chat/model-quota.ts
+  var valid2 = (date) => Number.isFinite(Date.parse(date ?? ""));
+  var sharedBuckets = /* @__PURE__ */ new Set(["antigravity-gemini", "antigravity-third-party", "codex", "claude-subscription"]);
+  var current = (reset, now) => reset === void 0 || Date.parse(reset) > now;
+  var measured = (w2) => typeof w2.usedPercent === "number" && w2.usedPercent >= 0 && w2.usedPercent <= 100;
+  var fresh = (date, now) => Date.parse(date) <= now && now - Date.parse(date) <= 3e5;
+  var ModelQuotaIndicator = class {
+    root;
+    button;
+    api;
+    all;
+    selection;
+    timer;
+    pending = false;
+    snapshot;
+    received = 0;
+    detail;
+    constructor(root, api, all) {
+      this.root = root;
+      this.button = root.querySelector("#model-quota");
+      this.api = api;
+      this.all = all;
+      this.button.addEventListener("click", this.open);
+      root.ownerDocument.addEventListener("visibilitychange", this.visibility);
+    }
+    get doc() {
+      return this.root.ownerDocument;
+    }
+    get win() {
+      return this.doc.defaultView;
+    }
+    t(it2, en) {
+      return this.selection?.language === "en" ? en : it2;
+    }
+    visibility = () => {
+      this.win.clearTimeout(this.timer);
+      if (!this.doc.hidden && this.selection) void this.refresh();
+    };
+    dispose() {
+      this.button.removeEventListener("click", this.open);
+      this.doc.removeEventListener("visibilitychange", this.visibility);
+      this.select();
+    }
+    select(next) {
+      const prev = this.selection;
+      if (prev && next && prev.id === next.id && prev.owner === next.owner && prev.providerId === next.providerId && prev.accountId === next.accountId && prev.model === next.model && prev.label === next.label && prev.language === next.language) return;
+      if (!prev && !next) return;
+      this.selection = next;
+      this.detail?.dialog.close();
+      this.detail = void 0;
+      this.win.clearTimeout(this.timer);
+      this.pending = false;
+      this.snapshot = void 0;
+      this.button.hidden = !next;
+      this.button.replaceChildren();
+      this.button.removeAttribute("aria-label");
+      this.button.removeAttribute("title");
+      if (next) {
+        void this.refresh();
+        this.render();
+      }
+    }
+    async refresh() {
+      const selected = this.selection;
+      if (!selected || this.pending || this.doc.hidden) return;
+      this.win.clearTimeout(this.timer);
+      this.pending = true;
+      this.detail?.refresh.setAttribute("aria-disabled", "true");
+      try {
+        const data = await this.api.request("GET", "/api/chat-status/quota/" + encodeURIComponent(selected.id));
+        if (this.selection !== selected) return;
+        this.snapshot = Array.isArray(data?.accounts) && Array.isArray(data.models) && valid2(data.observedAt) ? data : void 0;
+        this.received = Date.now();
+      } catch {
+        if (this.selection === selected) this.snapshot = void 0;
+      } finally {
+        if (this.selection === selected) {
+          this.pending = false;
+          this.detail?.refresh.removeAttribute("aria-disabled");
+          this.render();
+          if (!this.doc.hidden) this.timer = this.win.setTimeout(
+            () => void this.refresh(),
+            this.snapshot?.accounts[0]?.usageCheck === "pending" ? 5e3 : this.detail ? 15e3 : 6e4
+          );
+        }
+      }
+    }
+    open = () => {
+      const selected = this.selection;
+      if (!selected || this.detail) return;
+      const { dialog, body } = openDialog(this.root, {
+        title: this.t("Consumo e quote", "Usage and quotas"),
+        className: "model-quota-dialog",
+        closeLabel: this.t("Chiudi", "Close")
+      });
+      const content2 = this.doc.createElement("div");
+      content2.className = "quota-details";
+      const footer = this.doc.createElement("div");
+      footer.className = "status-toolbar";
+      const all = this.doc.createElement("button");
+      all.type = "button";
+      all.className = "button small subtle quota-all-status";
+      all.textContent = this.t("Stato di tutti i modelli", "All model statuses");
+      all.addEventListener("click", () => {
+        dialog.close();
+        this.all();
+      });
+      const refresh = this.doc.createElement("button");
+      refresh.type = "button";
+      refresh.className = "icon-button status-refresh";
+      refresh.title = this.t("Aggiorna quote", "Refresh quotas");
+      refresh.setAttribute("aria-label", refresh.title);
+      refresh.append(createIcon(this.doc, "refresh"));
+      refresh.addEventListener("click", () => void this.refresh());
+      footer.append(all, refresh);
+      body.append(content2, footer);
+      this.detail = { dialog, content: content2, refresh };
+      dialog.addEventListener("close", () => {
+        if (this.detail?.dialog === dialog) this.detail = void 0;
+      }, { once: true });
+      this.render();
+      if (!this.snapshot || Date.now() - this.received > 15e3) void this.refresh();
+    };
+    render() {
+      const selected = this.selection;
+      if (!selected) return;
+      const t = (it2, en) => this.t(it2, en);
+      const fmt = new Intl.NumberFormat(selected.language, { maximumFractionDigits: 1 });
+      const percent = (n) => (n > 0 && n < 0.1 ? "<" + fmt.format(0.1) : n > 99.9 && n < 100 ? ">" + fmt.format(99.9) : fmt.format(n)) + "%";
+      const date = new Intl.DateTimeFormat(selected.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      const stamp = (at2) => date.format(Date.parse(at2));
+      const data = this.snapshot;
+      const account = data?.accounts.find((a) => !a.local && a.id === selected.accountId && a.providerId === selected.providerId);
+      const models = account ? data.models.filter((m) => m.accountId === account.id && m.providerId === account.providerId) : [];
+      const model = models.find((m) => m.id === selected.id && m.model === selected.model);
+      const quota = model && account?.quota;
+      const now = data && valid2(data.observedAt) ? Date.parse(data.observedAt) + Math.max(0, Date.now() - this.received) : Date.now();
+      const windows = quota?.windows ?? [];
+      const relevant = (bucket) => !!bucket && !!model?.quotaBucketIds?.includes(bucket);
+      const dominant = windows.filter((w2) => relevant(w2.bucketId) && measured(w2) && fresh(w2.observedAt ?? quota.observedAt, now) && current(w2.resetAt, now)).sort((a, b) => b.usedPercent - a.usedPercent)[0];
+      const counters = quota ? [
+        [t("Richieste residue", "Requests left"), quota.remainingRequests, quota.requestResetAt],
+        [t("Token residui", "Tokens left"), quota.remainingTokens, quota.tokenResetAt],
+        [t("Token progetto residui", "Project tokens left"), quota.remainingProjectTokens, quota.projectTokenResetAt]
+      ].flatMap(([label2, value, reset]) => value !== void 0 && Number.isFinite(value) && value >= 0 ? [{ label: label2, value, reset: reset ?? quota.resetAt }] : []) : [];
+      const counter = counters.find((c2) => current(c2.reset, now) && fresh(quota.observedAt, now));
+      const period = (w2) => quotaWindowLabel(w2, selected.language);
+      const used = t("usato", "used");
+      const doc = this.doc;
+      function el(tag, cls, text) {
+        const node = doc.createElement(tag);
+        node.className = cls;
+        if (text !== void 0) node.textContent = text;
+        return node;
+      }
+      const note = (text) => el("div", "status-note", text);
+      const caption = t("Consumo e quote", "Usage and quotas") + " \xB7 " + selected.label;
+      const amount = dominant ? percent(dominant.usedPercent) : counter ? new Intl.NumberFormat(selected.language, { notation: "compact" }).format(counter.value) : "\u2014";
+      const hint = dominant ? period(dominant) + " \xB7 " + amount + " " + used : counter ? counter.label + " \xB7 " + fmt.format(counter.value) : !data && this.pending ? t("Lettura quote\u2026", "Reading quotas\u2026") : t("Consumo non disponibile", "Usage unavailable");
+      this.button.title = caption + " \xB7 " + hint;
+      this.button.setAttribute("aria-label", this.button.title);
+      this.button.classList.toggle("quota-low", !!dominant && dominant.usedPercent >= 90 || counter?.value === 0 && !dominant);
+      this.button.replaceChildren(createIcon(doc, "activity"), el("span", "quota-amount", dominant || counter ? amount : "Quota"));
+      if (dominant || counter) this.button.append(el("span", "quota-caption", dominant ? used : t("residui", "left")));
+      if (!this.detail) return;
+      const content2 = this.detail.content;
+      const unavailable = t("Quote non disponibili per questa selezione.", "Quotas unavailable for this selection.");
+      if (!account || !model) {
+        content2.replaceChildren(note(!data && this.pending ? t("Lettura quote\u2026", "Reading quotas\u2026") : unavailable));
+        return;
+      }
+      const source = catalogProvider(account.kind) ?? account.providerLabel;
+      const title = el("div", "quota-heading");
+      title.append(el("strong", "", selected.label), note([.../* @__PURE__ */ new Set([source, account.label])].join(" \xB7 ")));
+      const parts = [title];
+      const notice = quotaNotice(account, !!windows.length || !!counters.length, t);
+      if (notice) parts.push(note(notice));
+      if (windows.length && !windows.some((w2) => relevant(w2.bucketId)) && !counters.length)
+        parts.push(note(t("Il provider non indica una quota per questo modello.", "The provider reports no quota for this model.")));
+      if (quota?.cooldownUntil && Date.parse(quota.cooldownUntil) > now)
+        parts.push(note(t("Nuovo tentativo dal ", "Retry from ") + stamp(quota.cooldownUntil)));
+      function windowCard(label2, value, seen, reset, n) {
+        const row = el("div", "status-window");
+        const heading = el("div", "status-row");
+        heading.append(el("span", "", label2));
+        row.append(heading);
+        if (!current(reset, now) || !valid2(seen) || Date.parse(seen) > now) {
+          row.append(note(t("In attesa di nuovi dati", "Awaiting new data")));
+          return row;
+        }
+        const old = !fresh(seen, now);
+        heading.append(el("strong", "", value));
+        if (n !== void 0) {
+          const progress = el("progress", old ? "old" : n >= 90 ? "low" : "");
+          progress.setAttribute("aria-label", label2 + " \xB7 " + used);
+          progress.max = 100;
+          progress.value = n;
+          row.append(progress, note(percent(100 - n) + t(" residuo", " left")));
+        }
+        if (reset) row.append(note(t("Rinnovo ", "Resets ") + stamp(reset)));
+        if (old || seen !== quota?.observedAt) row.append(note(t("Ultimo dato ", "Last reported ") + stamp(seen)));
+        return row;
+      }
+      const groups2 = [...new Set(windows.map((w2) => w2.bucketId))].sort((a, b) => Number(relevant(b)) - Number(relevant(a)));
+      for (const id of groups2) {
+        const block = el("section", "quota-group");
+        block.dataset.selected = String(relevant(id));
+        const names = models.filter((m) => id && m.quotaBucketIds?.includes(id)).sort((a, b) => Number(b.id === model.id) - Number(a.id === model.id)).map((m) => m.id === model.id ? selected.label : m.label || m.model);
+        const heading = el("div", "quota-models");
+        const shared = names.length > 1 || !!id && sharedBuckets.has(id);
+        heading.append(el("strong", "", shared ? t("Quota condivisa", "Shared quota") : t("Quota del provider", "Provider quota")));
+        if (names.length) heading.append(note([...new Set(names)].join(" \xB7 ")));
+        const grid = el("div", "status-windows");
+        for (const w2 of windows.filter((w3) => w3.bucketId === id).sort((a, b) => (a.windowMinutes ?? 0) - (b.windowMinutes ?? 0))) {
+          const n = measured(w2) ? w2.usedPercent : void 0;
+          grid.append(windowCard(period(w2), n === void 0 ? "\u2014" : percent(n) + " " + used, w2.observedAt ?? quota.observedAt, w2.resetAt, n));
+        }
+        block.append(heading, grid);
+        parts.push(block);
+      }
+      if (counters.length) {
+        const section = el("section", "quota-group");
+        const grid = el("div", "status-windows");
+        for (const c2 of counters) grid.append(windowCard(c2.label, fmt.format(c2.value), quota.observedAt, c2.reset));
+        section.append(el("strong", "quota-models", t("Quota account", "Account quota")), grid);
+        parts.push(section);
+      }
+      if (quota && valid2(quota.observedAt)) parts.push(note(t("Rilevazione del provider \xB7 ", "Provider sample \xB7 ") + stamp(quota.observedAt)));
+      content2.replaceChildren(...parts);
+    }
+  };
 
   // src/shared/preview-query.ts
   function previewDigest(value) {
@@ -19976,6 +20221,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     homeHistory;
     editorLookup;
     identityEpoch = 0;
+    modelQuota;
     composerShortcuts;
     conversationHistory;
     liveAnswers = new LiveAnswers();
@@ -20036,12 +20282,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const c2 = findConversation(id);
         if (c2) this.conversationDetails(c2);
       });
+      this.modelQuota = new ModelQuotaIndicator(root, api, () => this.chatCommands().find((command) => command.name === "status")?.open());
+      this.disposers.push(() => this.modelQuota.dispose());
       this.composerShortcuts = new ComposerShortcuts(this.q("#message-input"), this.q("#composer-commands"), () => this.chatCommands(), () => {
-        const current = this.conversation;
-        const owned = this.canWrite && !!current && current.ownerId === this.data?.user.id && current.projectId === this.project?.id;
+        const current2 = this.conversation;
+        const owned = this.canWrite && !!current2 && current2.ownerId === this.data?.user.id && current2.projectId === this.project?.id;
         return {
-          scope: owned ? [current.ownerId, current.projectId, current.id, current.historyRevision ?? 0].join("/") : "",
-          requests: owned ? current.messages.filter((message) => message.role === "user" && message.text.trim()) : []
+          scope: owned ? [current2.ownerId, current2.projectId, current2.id, current2.historyRevision ?? 0].join("/") : "",
+          requests: owned ? current2.messages.filter((message) => message.role === "user" && message.text.trim()) : []
         };
       });
       this.installIcons();
@@ -20510,8 +20758,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const route = this.route(this.routeId);
         if (this.automaticModel || !route || !this.projectId || !this.canWrite || this.readingSharedChat) return;
         if (value && !this.reasoningLevels(route).includes(value)) return;
-        const current = this.drafts.get(this.routingKey);
-        this.drafts.set(this.routingKey, { text: "", attachmentIds: [], ...current, routeId: route.id, reasoningEffort: value || null });
+        const current2 = this.drafts.get(this.routingKey);
+        this.drafts.set(this.routingKey, { text: "", attachmentIds: [], ...current2, routeId: route.id, reasoningEffort: value || null });
         this.saveDraft();
       });
       this.q("#stop").addEventListener("click", () => {
@@ -20642,9 +20890,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       shell.classList.toggle(state, open);
       this.syncNavigation();
       if (open) {
-        const current = panel === "sidebar" ? this.root.querySelector('.sidebar [aria-current="page"]') : void 0;
+        const current2 = panel === "sidebar" ? this.root.querySelector('.sidebar [aria-current="page"]') : void 0;
         const close = this.q(panel === "sidebar" ? "#close-navigation" : "#close-team");
-        (current && !current.closest("[hidden]") ? current : close).focus();
+        (current2 && !current2.closest("[hidden]") ? current2 : close).focus();
       } else {
         const source = this.panelTriggers[panel];
         const fallback = () => this.root.querySelector(panel === "sidebar" ? "#wb-toggle-sidebar" : "#wb-toggle-team");
@@ -21607,16 +21855,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           open(thread);
         } else if (!thread && this.data?.chatArchive?.ids.includes(conversationId)) {
           const epoch = this.identityEpoch, link = this.win.location.hash;
-          const current = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
+          const current2 = () => !this.disposed && epoch === this.identityEpoch && this.win.location.hash === link;
           this.selectHomeServer(serverId, false);
           void this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window").then((saved) => {
-            if (!current()) return;
+            if (!current2()) return;
             if (saved.id !== conversationId || !dest.ids.includes(this.serverIdForConversation(saved))) throw new Error();
             if (!this.data?.chatArchive?.ids.includes(saved.id)) throw new Error();
             if (!this.data.conversations.some((item) => item.id === saved.id)) this.data.conversations.push(saved);
             open(saved);
           }).catch(() => {
-            if (current()) this.showBanner(this.t("Conversazione non disponibile."), true);
+            if (current2()) this.showBanner(this.t("Conversazione non disponibile."), true);
           });
         } else {
           this.selectHomeServer(serverId, false);
@@ -21760,16 +22008,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       const epoch = this.identityEpoch, hash = this.win.location.hash;
-      const current = () => !this.disposed && epoch === this.identityEpoch && hash === this.win.location.hash && this.projectId === project2.id;
+      const current2 = () => !this.disposed && epoch === this.identityEpoch && hash === this.win.location.hash && this.projectId === project2.id;
       try {
         if (!data.chatArchive?.ids.includes(conversationId)) throw new Error();
         const chat = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(conversationId) + "/window");
-        if (!current()) return;
+        if (!current2()) return;
         if (chat?.id !== conversationId || chat.projectId !== project2.id || !this.data?.chatArchive?.ids.includes(conversationId)) throw new Error();
         if (!this.data.conversations.some((item) => item.id === chat.id)) this.data.conversations.push(chat);
         this.selectConversation(chat);
       } catch {
-        if (current()) this.showBanner(this.t("Conversazione non disponibile."), true);
+        if (current2()) this.showBanner(this.t("Conversazione non disponibile."), true);
       }
     }
     setShortcutScope(pinned) {
@@ -22389,8 +22637,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       button.type = "button";
       button.append(this.icon("info"));
       button.addEventListener("click", () => {
-        const current = this.data?.projects.find((item) => item.id === project2.id);
-        if (current) this.workingFolderDetails(current);
+        const current2 = this.data?.projects.find((item) => item.id === project2.id);
+        if (current2) this.workingFolderDetails(current2);
       });
       button.dataset.folderDetails = project2.id;
       button.setAttribute("aria-label", this.workingFolderInfoLabel(project2));
@@ -22421,13 +22669,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const epoch = this.identityEpoch;
       const { dialog, body } = this.modal(this.t(this.serverConversationMode() ? "Server di questa finestra" : "Progetto per questa finestra"), "");
-      const current = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
+      const current2 = () => !this.disposed && epoch === this.identityEpoch && dialog.open;
       try {
         const waiting = this.el("p", "fine-print", this.t(this.serverConversationMode() ? "Cerco il server associato\u2026" : "Cerco il progetto associato\u2026"));
         waiting.setAttribute("role", "status");
         body.append(waiting);
         const found = await this.api.request("POST", "/api/workbench/editor", { editor: null, discover: true });
-        if (!current()) return;
+        if (!current2()) return;
         if (this.serverConversationMode()) {
           const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find((project2) => project2.id === found.projectId));
           if (found.binding && found.editor?.machineIdentity === this.host?.editorMachineIdentity && found.binding.path === this.editorHostFolder()?.path) {
@@ -22481,10 +22729,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           event.preventDefault();
           void this.formAction(submit, error, async () => {
             if (!name.value.trim()) throw new Error(this.t("Inserisci il nome del progetto."));
-            if (!current()) return;
+            if (!current2()) return;
             const checkFolder = async () => {
               const folder = await this.api.editorFolder?.(false);
-              if (!current() || !folder || folder.path !== observed?.path || folder.machineIdentity !== observed.machineIdentity)
+              if (!current2() || !folder || folder.path !== observed?.path || folder.machineIdentity !== observed.machineIdentity)
                 throw new Error(this.english ? "The open folder changed. Reopen this action from the current folder." : "La cartella aperta \xE8 cambiata. Ripeti l\u2019azione dalla cartella corrente.");
             };
             if (binding) await checkFolder();
@@ -22503,14 +22751,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
             await this.loading;
             await this.refresh();
-            if (current()) {
+            if (current2()) {
               dialog.close();
               this.selectProject(saved.id, true);
             }
           });
         });
       } catch (error) {
-        if (current()) body.replaceChildren(this.el("p", "form-error", this.errorMessage(error)));
+        if (current2()) body.replaceChildren(this.el("p", "form-error", this.errorMessage(error)));
       }
     }
     renderConnection() {
@@ -22923,7 +23171,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.savePosition();
     }
     visibilityDialog(chat, origin) {
-      const current = chat.visibility ?? "private", shared = current === "project";
+      const current2 = chat.visibility ?? "private", shared = current2 === "project";
       const owner = chat.ownerId === this.data?.user.id && this.canWrite;
       const { dialog, body } = this.modal(this.english ? "Conversation visibility" : "Visibilit\xE0 conversazione", shortConversationTitle(chat.title));
       this.enableConversationBack(dialog, origin);
@@ -23107,10 +23355,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           void this.formAction(save, error, async () => {
             const changed = await this.api.request("PATCH", path, { title: input.value.trim(), expectedTitle: original.title });
             if (this.disposed || this.identityEpoch !== epoch) return;
-            const current = latest();
-            if (current) {
-              current.title = changed.title;
-              current.updatedAt = changed.updatedAt;
+            const current2 = latest();
+            if (current2) {
+              current2.title = changed.title;
+              current2.updatedAt = changed.updatedAt;
             }
             this.render();
             dialog.close();
@@ -23259,15 +23507,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       restoreFocus();
     }
     async readPage(chat, latest) {
-      const current = await this.messageHistory.read(chat, latest);
-      if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
+      const current2 = await this.messageHistory.read(chat, latest);
+      if (current2 && this.conversation === current2) this.messageLimit = Math.max(this.messageLimit, current2.messages.length);
     }
     async expandChat(chat) {
       try {
-        const current = await this.messageHistory.read(chat);
-        if (current && this.conversation === current) {
+        const current2 = await this.messageHistory.read(chat);
+        if (current2 && this.conversation === current2) {
           if (this.data) this.liveAnswers.reconcile(this.data);
-          this.messageLimit = Math.max(this.messageLimit, current.messages.length);
+          this.messageLimit = Math.max(this.messageLimit, current2.messages.length);
           this.renderMessages();
         }
       } catch {
@@ -23547,9 +23795,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
       if (this.media.jobs.some(activeMedia)) {
-        const current = new Map(this.media.jobs.map((job) => [job.job_id, job]));
+        const current2 = new Map(this.media.jobs.map((job) => [job.job_id, job]));
         for (const card of messages2.querySelectorAll(".media-job[data-job-id]")) {
-          const job = current.get(card.dataset.jobId);
+          const job = current2.get(card.dataset.jobId);
           if (job && activeMedia(job)) updateMediaProgress(card, job, this.english);
         }
       }
@@ -23565,9 +23813,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         prompt: job.params.prompt,
         key: mediaRevision(job, this.english, reuse, save),
         render: (embedded) => {
-          const current = this.media.jobs.find((item) => item.job_id === job.job_id && item.conversationId === this.conversationId && item.runId === job.runId && item.actionId === job.actionId);
-          if (!current) return this.el("span", "fine-print", this.t("File non pi\xF9 disponibile"));
-          const element = mediaCard(current, this.viewControls(), this.api, {
+          const current2 = this.media.jobs.find((item) => item.job_id === job.job_id && item.conversationId === this.conversationId && item.runId === job.runId && item.actionId === job.actionId);
+          if (!current2) return this.el("span", "fine-print", this.t("File non pi\xF9 disponibile"));
+          const element = mediaCard(current2, this.viewControls(), this.api, {
             embedded,
             refresh: () => this.media.refresh(),
             reuse: reuse ? (item) => this.reuseMediaSeed(item) : void 0,
@@ -23618,10 +23866,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         state.error = this.errorMessage(error);
       }).finally(() => {
         if (this.disposed || epoch !== this.identityEpoch || this.deliveryState !== state || this.conversationId !== conversation.id) return;
-        const current = messages2.querySelector(".thread-deliveries");
-        if (!current) return;
+        const current2 = messages2.querySelector(".thread-deliveries");
+        if (!current2) return;
         const atBottom = messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
-        this.showThreadDeliveries(current, state);
+        this.showThreadDeliveries(current2, state);
         if (atBottom) messages2.scrollTop = messages2.scrollHeight;
       });
     }
@@ -23717,13 +23965,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
     }
     async openChatFile(target, ref, origin, messageId) {
-      const current = () => !this.disposed && this.view === "control" && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
-      if (!current() || origin.hasAttribute("aria-busy")) return;
+      const current2 = () => !this.disposed && this.view === "control" && JSON.stringify(this.chatFileTarget()) === JSON.stringify(target);
+      if (!current2() || origin.hasAttribute("aria-busy")) return;
       origin.setAttribute("aria-busy", "true");
       try {
         await this.workbench.openChatFile(target, ref, origin, messageId);
       } catch (error) {
-        if (!current()) return;
+        if (!current2()) return;
         const messages2 = {
           chat_file: "Could not open the file. Try again.",
           chat_file_access: "This file or folder is inaccessible in this chat.",
@@ -24015,20 +24263,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return run.spec.editorWorkspace?.sessionId && !this.api.native ? "editor" : "ready";
     }
     async changeStoppedTurn(run, action) {
-      const chat = this.conversation, current = this.data?.runs.find((item) => item.id === run.id);
-      if (!chat || chat.id !== run.conversationId || !current || current.updatedAt !== run.updatedAt || current.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current) || (action === "resume" ? this.chatResumeAvailability(current) !== "ready" : this.stoppedChat?.id !== run.id)) return;
+      const chat = this.conversation, current2 = this.data?.runs.find((item) => item.id === run.id);
+      if (!chat || chat.id !== run.conversationId || !current2 || current2.updatedAt !== run.updatedAt || current2.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current2) || (action === "resume" ? this.chatResumeAvailability(current2) !== "ready" : this.stoppedChat?.id !== run.id)) return;
       const epoch = this.identityEpoch;
       const signedIn = () => !this.disposed && epoch === this.identityEpoch;
-      const editor = this.api.native && !!current.spec?.editorWorkspace?.sessionId;
+      const editor = this.api.native && !!current2.spec?.editorWorkspace?.sessionId;
       const approval = this.approvalPermissions;
-      const permissions = { write: current.permissions.write && approval.write, commands: current.permissions.commands && approval.commands };
-      const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current.spec?.terminal) : void 0;
-      const body = action === "cancel" ? this.controlRevision(current) : {
-        expectedUpdatedAt: current.updatedAt,
+      const permissions = { write: current2.permissions.write && approval.write, commands: current2.permissions.commands && approval.commands };
+      const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current2.spec?.terminal) : void 0;
+      const body = action === "cancel" ? this.controlRevision(current2) : {
+        expectedUpdatedAt: current2.updatedAt,
         permissions,
         ...editor ? {
           editorScope: null,
-          editorProjectId: current.projectId,
+          editorProjectId: current2.projectId,
           editorConversationId: chat.id,
           ...editorAutomatic ? { editorAutomatic } : {}
         } : {}
@@ -24038,9 +24286,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         if (action === "resume") {
           this.liveAnswers.forget(chat, this.data);
-          for (const task of current.tasks) this.taskProgress.delete(task.id);
+          for (const task of current2.tasks) this.taskProgress.delete(task.id);
         }
-        await this.api.request("POST", "/api/runs/" + encodeURIComponent(current.id) + "/" + action, body);
+        await this.api.request("POST", "/api/runs/" + encodeURIComponent(current2.id) + "/" + action, body);
         if (signedIn()) await this.refreshThreads(chat.id);
       } catch (error) {
         if (signedIn()) await this.refreshThreads(chat.id);
@@ -24166,21 +24414,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const chatId = this.conversationId, epoch = this.identityEpoch;
       const queue = this.data?.followupQueues?.[chatId];
       const path = "/api/conversations/" + encodeURIComponent(chatId) + "/queue";
-      const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
+      const current2 = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === chatId;
       const stopped = this.stoppedChat;
       renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
         button: (label2, action) => this.button(label2, action, { className: "button small subtle", disabled: !this.canWrite }),
         edit: async (id) => {
           const url = path + "/" + encodeURIComponent(id);
           const item = await this.api.request("GET", url);
-          if (!current()) return;
+          if (!current2()) return;
           const { dialog, body } = this.modal(this.english ? "Edit queued message" : "Modifica messaggio in coda");
           const text = this.el("textarea");
           text.value = item.text;
           text.rows = 7;
           text.setAttribute("aria-label", this.english ? "Message" : "Messaggio");
           body.append(text, this.button(this.english ? "Save" : "Salva", async () => {
-            if (!current()) return;
+            if (!current2()) return;
             await this.api.request("PATCH", url, { text: text.value, revision: item.revision });
             dialog.close();
             await this.refreshThreads();
@@ -24188,12 +24436,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           text.focus();
         },
         remove: async (id, revision) => {
-          if (!current()) return;
+          if (!current2()) return;
           await this.api.request("DELETE", path + "/" + encodeURIComponent(id), { revision });
           await this.refreshThreads();
         },
         resume: stopped ? void 0 : async () => {
-          if (!current()) return;
+          if (!current2()) return;
           await this.api.request("POST", path + "/resume", {});
           await this.refreshThreads();
         }
@@ -24250,6 +24498,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.composerBlockerKey = blockerKey;
     }
+    updateModelQuota() {
+      const route = this.route(this.routeId);
+      const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
+      const user = this.data?.user;
+      this.modelQuota.select(user && this.view === "control" && !this.choosingHome && this.project && this.canWrite && !this.readingSharedChat && !this.automaticModel && route?.enabled && !route.archived && provider?.enabled && route.discoveryStatus !== "missing" && account && account.providerId === provider.id && !account.removedAt && !account.accessIssue && (account.status === "ready" || account.status === "cooldown") && inferenceOrigin(provider) === "cloud" ? {
+        owner: user.id,
+        id: route.id,
+        providerId: route.providerId,
+        accountId: route.accountId,
+        model: route.model,
+        label: this.q("#model-label").textContent || route.label,
+        language: this.english ? "en" : "it"
+      } : void 0);
+    }
     updateComposer() {
       if (this.mediaChoice?.key !== this.routingKey || !this.canWrite || this.readingSharedChat || this.choosingHome)
         this.mediaChoice = void 0;
@@ -24305,6 +24567,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(" \xB7 ") : modelName;
       modelLabel.textContent = automatic ? this.t("Modello automatico") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
       modelPicker.title = modelLabel.textContent;
+      this.updateModelQuota();
       const media = this.q("#media-choice");
       media.hidden = !this.mediaChoice;
       const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find((model) => model.id === choice?.id)?.name ?? choice?.id;
@@ -24421,17 +24684,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const runningChat = stopped ? void 0 : this.openChat;
       const workspace = this.chatWorkspace();
       if (workspace?.blocked) return { text: workspace.notice, label: "" };
-      const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
-      if (!editing && text.trim() && current && draft?.expectedWorkspace && draft.expectedWorkspace !== current) {
+      const key = this.routingKey, draft = this.drafts.get(key), current2 = this.turnWorkspace();
+      if (!editing && text.trim() && current2 && draft?.expectedWorkspace && draft.expectedWorkspace !== current2) {
         return {
           text: draft.expectedWorkspace === "unverified" ? this.english ? "This draft has no recorded workspace. Check the server and folder above." : "Questa bozza non ha un workspace registrato. Controlla server e cartella nella testata." : this.english ? "The workspace changed after you started this draft. Check the server and folder above." : "Il workspace \xE8 cambiato dopo la creazione della bozza. Controlla server e cartella nella testata.",
           label: this.english ? "Use the displayed workspace" : "Usa il workspace mostrato",
           action: () => {
-            if (this.routingKey !== key || this.turnWorkspace() !== current) {
+            if (this.routingKey !== key || this.turnWorkspace() !== current2) {
               this.updateComposer();
               return;
             }
-            this.drafts.set(key, { ...draft, expectedWorkspace: current });
+            this.drafts.set(key, { ...draft, expectedWorkspace: current2 });
             this.saveDraft();
             this.updateComposer();
           }
@@ -24881,6 +25144,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.serverConversationMode() && view === "journey" && !this.teamThread && !this.teamRun && this.conversation && !this.readingSharedChat)
         this.teamThread = this.conversation.id;
       this.view = view;
+      this.updateModelQuota();
       this.q("#folder-options").open = false;
       const closeSidebar = this.win.innerWidth <= 720 && this.q("#shell").classList.contains("sidebar-open");
       this.syncView();
@@ -25487,12 +25751,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const editor = this.button(this.t("Editor VS Code"), () => pick(true));
       const saved = this.button(this.t("Cartella salvata"), () => pick(false));
       const render = () => {
-        const current = this.usesEditorWorkspace && !background();
-        const destination = this.workspaceDestination(this.project ?? project2, current);
+        const current2 = this.usesEditorWorkspace && !background();
+        const destination = this.workspaceDestination(this.project ?? project2, current2);
         const text = background() ? this.t`Background · ${destination.text}` : destination.text;
         detail.textContent = [text, destination.path].filter(Boolean).join(" \xB7 ");
-        editor.setAttribute("aria-pressed", String(current));
-        saved.setAttribute("aria-pressed", String(!current));
+        editor.setAttribute("aria-pressed", String(current2));
+        saved.setAttribute("aria-pressed", String(!current2));
         editor.disabled = saved.disabled = !!background() || this.sending;
       };
       choices.append(editor, saved);
@@ -25542,27 +25806,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      const current = () => !this.disposed && dialog.open && this.identityEpoch === epoch;
+      const current2 = () => !this.disposed && dialog.open && this.identityEpoch === epoch;
       let folder, busy = false;
       const operation = async (action2) => {
-        if (!current() || busy) return;
+        if (!current2() || busy) return;
         busy = true;
         choose.disabled = create.disabled = open.disabled = true;
         try {
           error.hidden = true;
           const selected = await transfer(project2.id, action2);
-          if (!current()) return;
+          if (!current2()) return;
           folder = selected;
           status.textContent = folder ?? (this.english ? "Select a folder on this PC." : "Scegli una cartella su questo PC.");
           if (folder && action2 === "open") dialog.close();
         } catch (reason) {
-          if (current()) {
+          if (current2()) {
             error.textContent = this.errorMessage(reason);
             error.hidden = false;
           }
         } finally {
           busy = false;
-          if (current()) {
+          if (current2()) {
             choose.disabled = create.disabled = false;
             open.disabled = !folder;
           }
@@ -25681,8 +25945,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         void this.formAction(save, error, async () => {
           const saved = await this.api.request("PATCH", "/api/projects/" + encodeURIComponent(projectId), { name: name.value.trim() });
           if (this.disposed || this.identityEpoch !== epoch) return;
-          const current = this.data?.projects.find((entry) => entry.id === projectId);
-          if (current) current.name = saved.name;
+          const current2 = this.data?.projects.find((entry) => entry.id === projectId);
+          if (current2) current2.name = saved.name;
           if (dialog.open) dialog.close();
           this.render();
           this.toast(this.t("Nome in YED1Z aggiornato."));
@@ -25727,7 +25991,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.teamJourney?.key !== key) {
         const epoch = this.identityEpoch;
         const thread = singleThread ? this.teamThread : void 0, origin = this.conversationId;
-        const current = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project2.id && (!thread || this.view === "journey" && this.conversationId === origin && this.teamThread === thread);
+        const current2 = () => !this.disposed && epoch === this.identityEpoch && this.project?.id === project2.id && (!thread || this.view === "journey" && this.conversationId === origin && this.teamThread === thread);
         this.teamJourney?.panel.dispose();
         const panel2 = new ProjectJourney(this.document, this.api, project2, this.english, {
           ownerId: data.user.id,
@@ -25746,22 +26010,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           ),
           publish: (thread2) => this.shareHandoffDialog(project2, thread2),
           myChat: (id) => {
-            if (current()) void this.openChatShortcut(project2, id);
+            if (current2()) void this.openChatShortcut(project2, id);
           },
           myRun: async (id) => {
             try {
               const run = this.data?.runs.find((run2) => run2.id === id) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(id));
-              if (current() && run.id === id && run.projectId === project2.id && run.conversationId === this.teamThread) {
+              if (current2() && run.id === id && run.projectId === project2.id && run.conversationId === this.teamThread) {
                 if (!this.data.runs.some((item) => item.id === id)) this.data.runs.push(run);
                 this.openRun(run, "journey");
               }
             } catch (e) {
-              if (current()) this.showBanner(this.errorMessage(e), true);
+              if (current2()) this.showBanner(this.errorMessage(e), true);
             }
           },
           continued: async (conversation) => {
             await this.refresh();
-            if (!current()) return;
+            if (!current2()) return;
             const chat = this.data?.conversations.find((c2) => c2.id === conversation.id && c2.projectId === project2.id);
             if (chat) {
               this.selectConversation(chat);
@@ -26366,7 +26630,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     composerContextDialog() {
       const chat = this.conversation;
       if (!chat) return;
-      const current = this.contextStillVisible(chat.id), task = this.latestChatContext();
+      const current2 = this.contextStillVisible(chat.id), task = this.latestChatContext();
       const { dialog, body } = this.modal(this.english ? "Conversation context" : "Contesto della chat", void 0, "context-source chat-context-dialog");
       const automatic = this.automaticModel;
       const route = automatic ? void 0 : this.route(this.routeId);
@@ -26422,12 +26686,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       feedback.setAttribute("role", "status");
       const lastId = chat.messages.at(-1)?.id;
       const compact = this.button(this.english ? "Compact context" : "Compatta contesto", async () => {
-        if (!current() || !lastId) return;
+        if (!current2() || !lastId) return;
         const endpoint2 = "/api/conversations/" + encodeURIComponent(chat.id);
         const checkpoint = await this.api.request("GET", endpoint2 + "/checkpoint");
-        if (!current() || !dialog.open) return;
+        if (!current2() || !dialog.open) return;
         const result2 = await this.api.request("POST", endpoint2 + "/compact", { lastMessageId: lastId, expectedRevision: checkpoint?.revision ?? 0 });
-        if (!current() || !dialog.open) return;
+        if (!current2() || !dialog.open) return;
         feedback.textContent = result2.replyCount ? this.english ? `${result2.replyCount} replies compacted. Estimated history reduction: ${this.formatNumber(result2.estimatedTokensSaved)} tokens. The meter updates with the next assembled prompt.` : `Risposte compattate: ${result2.replyCount}. Riduzione stimata della cronologia: ${this.formatNumber(result2.estimatedTokensSaved)} token. La percentuale si aggiorna al prossimo prompt assemblato.` : this.english ? "The history is already compact. There are no additional long replies." : "La cronologia \xE8 gi\xE0 compatta. Non ci sono altre risposte lunghe.";
       }, { className: "button primary", icon: "layers", disabled: !lastId || !!this.openChat || !!this.activeMission });
       if (this.openChat || this.activeMission) feedback.textContent = this.english ? "Available when the current activity finishes." : "Disponibile al termine dell\u2019attivit\xE0 in corso.";
@@ -26435,9 +26699,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       actions.prepend(controls);
     }
     async manifestsDialog(run) {
-      const current = this.runStillVisible(run);
+      const current2 = this.runStillVisible(run);
       const manifests = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/context`);
-      if (!current()) return;
+      if (!current2()) return;
       const { body } = this.modal(this.t("Contesto passato a ogni modello"), this.t("Ogni tentativo conserva la sua versione, la scelta di routing e il digest del prompt."), "context-source");
       if (!manifests?.length) {
         body.append(this.el("p", "empty", this.t("Nessun manifest registrato per questa missione precedente.")));
@@ -26458,9 +26722,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async checkpointDialog() {
       if (!this.conversationId) return;
       const conversationId = this.conversationId;
-      const current = this.contextStillVisible(conversationId);
+      const current2 = this.contextStillVisible(conversationId);
       const checkpoint = await this.api.request("GET", `/api/conversations/${encodeURIComponent(conversationId)}/checkpoint`);
-      if (!current()) return;
+      if (!current2()) return;
       const { dialog, body } = this.modal(this.t("Stato del lavoro"), this.t("Resta associato a questa conversazione e alle sue fonti quando cambi modello, account o interfaccia."), "context-source");
       if (checkpoint) body.append(this.el("p", "fine-print", this.t`Revisione ${checkpoint.revision} · ${checkpoint.messageRefs.length} messaggi con provenienza · ${checkpoint.method === "extractive" ? this.t("Intenti originali, senza sintesi inventate") : this.t("Obiettivo e decisioni confermati")}`));
       const form = this.el("form"), objective = this.el("textarea");
@@ -26531,9 +26795,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }, { className: "button small subtle", icon: "file" }));
       buttons.append(this.button(this.t("Dossier consegna"), async () => {
-        const current = this.runStillVisible(run);
+        const current2 = this.runStillVisible(run);
         const dossier = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/dossier`);
-        if (current()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
+        if (current2()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
       }, { className: "button small subtle", icon: "download" }));
       if (this.canControlRun(run) && !closedRunStatuses.has(run.status) && !(run.mode === "chat" && ["paused", "interrupted"].includes(run.status))) {
         const paused = ["paused", "interrupted"].includes(run.status);
@@ -26856,12 +27120,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async openBranchOrigin(childId, branch) {
       const epoch = this.identityEpoch, projectId = this.projectId;
-      const current = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === childId && this.projectId === projectId;
+      const current2 = () => !this.disposed && this.identityEpoch === epoch && this.conversationId === childId && this.projectId === projectId;
       let parent = this.data?.conversations.find((item) => item.id === branch.conversationId);
       if (!parent) {
         if (!this.data?.chatArchive?.ids.includes(branch.conversationId)) return;
         const page = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(branch.conversationId) + "/window");
-        if (!current() || !this.data?.chatArchive?.ids.includes(branch.conversationId)) return;
+        if (!current2() || !this.data?.chatArchive?.ids.includes(branch.conversationId)) return;
         if (page.id !== branch.conversationId || page.projectId !== projectId || page.ownerId !== this.data.user.id) throw new Error(this.t("Conversazione non disponibile."));
         parent = this.data.conversations.find((item) => item.id === page.id);
         if (!parent) {
@@ -26872,7 +27136,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       while (!parent.messages.some((message2) => message2.id === branch.messageId) && parent.messageWindow?.before) {
         const before = parent.messageWindow.before;
         const page = await this.messageHistory.read(parent);
-        if (!current() || !page) return;
+        if (!current2() || !page) return;
         parent = page;
         if (page.messageWindow && page.messageWindow.before >= before) break;
       }
@@ -28754,6 +29018,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.conversationScope = "mine";
       this.historyArchived = false;
       this.gitIdentity.update(void 0);
+      this.modelQuota.select();
       this.homeServerId = "";
       this.desktopChoice = void 0;
       this.identityEpoch++;
@@ -29497,9 +29762,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const verifyEditorSelection = async () => {
             guard();
             if (!selection?.editor) return;
-            const current = await this.api.editorFolder?.();
+            const current2 = await this.api.editorFolder?.();
             guard();
-            if (!current || current.path !== selection.editor.path || current.machineIdentity !== selection.editor.machineIdentity)
+            if (!current2 || current2.path !== selection.editor.path || current2.machineIdentity !== selection.editor.machineIdentity)
               throw new Error(this.english ? "The editor folder changed. Select and verify it again before saving." : "La cartella dell\u2019editor \xE8 cambiata. Selezionala e verificala di nuovo prima di salvare.");
           };
           guard();
@@ -29737,7 +30002,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         showPane(1);
         return invalid.reportValidity();
       };
-      const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
+      const current2 = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
       let selectionPending = false;
       const selectModel = (model, button, feedback = error, accessDialog, automatic = false, activate = false) => {
         if (!task && this.choosingHome && !this.project) {
@@ -29746,7 +30011,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.openHome();
           return;
         }
-        if (!current() || selectionPending) return;
+        if (!current2() || selectionPending) return;
         if (!validateRouting()) {
           accessDialog?.close();
           return;
@@ -29762,14 +30027,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const route = this.route(model.id);
             if (!route || route.accountId !== accountId || accountModelReason(route, true)) throw new Error(this.english ? "This model can no longer be activated. Refresh this account\u2019s catalogue." : "Questo modello non pu\xF2 pi\xF9 essere attivato. Aggiorna il catalogo di questo account.");
             await this.api.request("PATCH", `/api/models/${encodeURIComponent(route.id)}`, { enabled: true });
-            if (!current()) return;
+            if (!current2()) return;
             await this.refresh();
-            if (!current()) return;
+            if (!current2()) return;
             const updated = this.route(route.id);
             if (!updated || accountModelReason(updated) || !this.usableRoute(updated, false, true)) throw new Error(this.english ? "Model updated. Its availability changed before selection; review the account." : "Modello aggiornato. La disponibilit\xE0 \xE8 cambiata prima della selezione: verifica l\u2019account.");
             model = updated;
           }
-          if (!current()) return;
+          if (!current2()) return;
           const pinned = Boolean(accountId) || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
           const { accountSelection: _2, ...pinnedPolicy } = pendingPolicy;
           const policy = pinned ? { ...pinnedPolicy, strategy: "pinned" } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
@@ -29801,7 +30066,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.renderActivity();
         }).finally(() => {
           selectionPending = false;
-          if (current()) render();
+          if (current2()) render();
         });
       };
       const compatibilityReason = (model) => {
@@ -29879,7 +30144,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           button.append(text);
           button.addEventListener("click", () => {
             if (button.disabled) return;
-            if (recover && current()) {
+            if (recover && current2()) {
               opened.dialog.close();
               dialog.close();
               this.modelDialog(void 0, model.accountId);
@@ -29895,7 +30160,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const openGroups = /* @__PURE__ */ new Set();
       let lastQuery = "";
       const render = () => {
-        if (!this.data || !current()) return;
+        if (!this.data || !current2()) return;
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = catalogue.hidden ? catalogueScroll : list.scrollTop;
         const query = search.value.toLocaleLowerCase().trim();
@@ -30046,11 +30311,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           option.append(description);
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
-              if (!current() || !validateRouting()) return;
+              if (!current2() || !validateRouting()) return;
               const policy = { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", intentRouting: true, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
               if (defaultCheck.checked && this.project && this.canWrite) {
                 const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
-                if (!current() || this.project?.id !== saved.id) return;
+                if (!current2() || this.project?.id !== saved.id) return;
                 this.project.routing = saved.routing;
               }
               this.routingOverrides.set(this.routingKey, policy);
@@ -30128,8 +30393,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               const profiles = personalChoices.length === 1 ? this.english ? "1 personal profile" : "1 profilo personale" : this.english ? `${personalChoices.length} personal profiles` : `${personalChoices.length} profili personali`;
               facts.push(profiles);
               if (personalChoices.some((item) => item.archivedCatalogueEntry)) facts.push(this.english ? "activation required" : "da attivare");
-              const current2 = personalChoices.find((item) => item.ids.includes(this.routeId));
-              if (current2) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current2.model.accountId)?.label);
+              const current3 = personalChoices.find((item) => item.ids.includes(this.routeId));
+              if (current3) facts.push((this.english ? "Current profile: " : "Profilo attuale: ") + this.account(current3.model.accountId)?.label);
               if (choice.busy) facts.push(this.t("Occupato"));
             } else if (claude || direct) {
               if (directTeam) facts.push(this.english ? "Team subscription" : "Abbonamento del team");
@@ -30230,7 +30495,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               option.append(check);
             }
             option.addEventListener("click", () => {
-              if (!current() || option.disabled || selectionPending || this.sending) return;
+              if (!current2() || option.disabled || selectionPending || this.sending) return;
               this.mediaChoice = selected ? void 0 : { key: this.routingKey, id: model.id };
               dialog.close();
               this.updateComposer();
@@ -30265,7 +30530,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         actions.append(this.button(this.t("Scegli un modello"), () => showPane(0, true), { className: "button subtle", icon: "back" }));
         if (!changingPersonalModel && this.route(this.routeId)) {
           actions.append(this.button(this.t("Applica alla chat"), () => {
-            if (!current() || !validateRouting()) return;
+            if (!current2() || !validateRouting()) return;
             this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
             this.saveDraft();
             dialog.close();
@@ -30281,13 +30546,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const scopedAccount = this.account(accountId), scopedProvider = this.provider(scopedAccount?.providerId);
       if (scopedAccount && scopedProvider && canEditInferenceAccount(this.data, scopedAccount, scopedProvider)) {
         const refresh = this.button(this.t("Aggiorna catalogo"), () => this.formAction(refresh, error, async () => {
-          if (!current() || !canEditInferenceAccount(this.data, this.account(scopedAccount.id), scopedProvider)) return;
+          if (!current2() || !canEditInferenceAccount(this.data, this.account(scopedAccount.id), scopedProvider)) return;
           await this.refreshCatalog(scopedAccount);
-          if (current()) render();
+          if (current2()) render();
         }), { className: "button small subtle", icon: "refresh" });
         const details = this.el("details", "advanced");
         details.append(this.el("summary", "", this.english ? "Account options" : "Opzioni account"), refresh, this.button(this.t("Modifica"), () => {
-          if (current()) this.editAccountDialog(scopedProvider, scopedAccount);
+          if (current2()) this.editAccountDialog(scopedProvider, scopedAccount);
         }, { className: "button small subtle" }));
         footer.append(details);
       } else if (!accountId && this.canWrite) footerActions.append(this.button(this.t("Collega un account"), () => {
@@ -30304,7 +30569,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (hasRouting && !providerFilter && this.canWrite && !this.readingSharedChat) {
         const currentChat = this.conversationId ? "?conversationId=" + encodeURIComponent(this.conversationId) : "";
         void this.api.request("GET", "/api/media" + currentChat).then(({ models }) => {
-          if (!current() || !this.data || !Array.isArray(models) || JSON.stringify(this.data.mediaModels ?? []) === JSON.stringify(models)) return;
+          if (!current2() || !this.data || !Array.isArray(models) || JSON.stringify(this.data.mediaModels ?? []) === JSON.stringify(models)) return;
           this.data.mediaModels = models;
           this.updateComposer();
           render();
@@ -31439,7 +31704,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const scope = this.uploadScope(destination, edit);
       const selectedFiles = () => edit?.files ?? this.selectedAttachments;
       const key = this.routingKey;
-      const valid2 = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!edit || edit.current() && !edit.busy) && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
+      const valid3 = () => !this.disposed && scope.epoch === this.identityEpoch && this.projectId === scope.projectId && this.canWrite && (!edit || edit.current() && !edit.busy) && (!scope.attach || this.routingKey === key && !this.readingSharedChat);
       const { dialog, body } = this.modal(
         scope.attach ? this.t("Allega file") : this.t("Carica file"),
         scope.attach ? "" : this.t("I file restano privati. Puoi usarli nelle tue chat di quest\u2019area di lavoro."),
@@ -31450,7 +31715,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const full = scope.attach && selectedFiles().length >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
-        if (!valid2()) return;
+        if (!valid3()) return;
         const input = edit?.fileInput ?? this.q("#file-input");
         input.onchange = () => {
           const files2 = Array.from(input.files ?? []);
@@ -31462,7 +31727,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }, { className: "button primary full", icon: "upload", disabled: full }));
       if (scope.attach && this.api.native && this.api.attachSelection) actions.append(this.button(this.t("Allega la selezione di VS Code"), () => {
         dialog.close();
-        if (!valid2()) return;
+        if (!valid3()) return;
         const id = this.win.crypto.randomUUID();
         this.requestedSelection = { id, key, epoch: scope.epoch, edit };
         if (edit) {
@@ -31504,13 +31769,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           seen.add(identity2);
           const selected = () => selectedFiles().some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
           list.append(this.button(file.name, () => {
-            if (!valid2() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
-            const current = this.draftAttachments([file.id])[0];
-            if (!current) {
+            if (!valid3() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
+            const current2 = this.draftAttachments([file.id])[0];
+            if (!current2) {
               dialog.close();
               return;
             }
-            selectedFiles().push(current);
+            selectedFiles().push(current2);
             if (edit) {
               edit.problem("");
               edit.render();
@@ -31707,7 +31972,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async openArtifact(id, diff = false) {
       const epoch = this.identityEpoch;
-      const current = () => !this.disposed && epoch === this.identityEpoch;
+      const current2 = () => !this.disposed && epoch === this.identityEpoch;
       const metadata = this.data?.artifacts.find((file) => file.id === id);
       if (metadata?.encoding === "base64") {
         await this.downloadArtifact(metadata);
@@ -31717,10 +31982,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         artifact = await this.api.request("GET", `/api/artifacts/${encodeURIComponent(id)}`);
       } catch (error) {
-        if (current()) throw error;
+        if (current2()) throw error;
         return;
       }
-      if (!current()) return;
+      if (!current2()) return;
       if (artifact.encoding === "base64") {
         await this.downloadArtifact(artifact);
         return;
@@ -31783,9 +32048,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!this.data || !this.operator) return;
       const { id, role: currentRole } = this.data.user;
       const admin = currentRole === "admin", epoch = this.identityEpoch;
-      const current = () => !this.disposed && epoch === this.identityEpoch && this.data?.user.id === id && this.data.user.role === currentRole;
+      const current2 = () => !this.disposed && epoch === this.identityEpoch && this.data?.user.id === id && this.data.user.role === currentRole;
       const result2 = await this.api.request("GET", admin ? "/api/users" : "/api/workbench/server-members");
-      if (!current() || this.view !== "connections") return;
+      if (!current2() || this.view !== "connections") return;
       const users = [...Array.isArray(result2) ? result2 : result2.users];
       users.sort((a, b) => Number(b.id === id) - Number(a.id === id) || a.name.localeCompare(b.name, this.english ? "en" : "it"));
       const { dialog, body } = this.modal(
@@ -31833,10 +32098,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(create);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (!current() || !dialog.open) return;
+        if (!current2() || !dialog.open) return;
         void this.formAction(submit, error, async () => {
           const created = await this.api.request("POST", "/api/users", { name: name.value, role: role.value });
-          if (!current()) return;
+          if (!current2()) return;
           dialog.close();
           const secret = this.modal(this.t("Chiave del nuovo utente"), this.t`Chiave di ${created.user.name}. Copiala ora e consegnala alla persona tramite un canale appropriato.`);
           const input = this.input("text", created.token);
@@ -31849,20 +32114,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async startAccountLogin(accountId, options) {
       const attempt = this.beginAccountLogin(accountId, options);
-      const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
+      const current2 = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
       this.renderLoginSnapshot({ accountId, status: "starting" });
       const loginPath = `/api/accounts/${encodeURIComponent(accountId)}/login`;
       try {
         const pending = await this.api.request("GET", loginPath);
-        if (!current()) return;
+        if (!current2()) return;
         if (pending.status === "starting" || pending.status === "pending") {
           this.renderLoginSnapshot(pending);
           return;
         }
         const login = await this.api.request("POST", loginPath, {});
-        if (current() && typeof login.status === "string") this.renderLoginSnapshot(login);
+        if (current2() && typeof login.status === "string") this.renderLoginSnapshot(login);
       } catch (error) {
-        if (current()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
+        if (current2()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
       }
     }
     beginAccountLogin(accountId, options) {
@@ -31879,7 +32144,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async checkAntigravityVerification(accountId, stayInChat = false) {
       const attempt = this.beginAccountLogin(accountId, { verification: true, stayInChat });
-      const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
+      const current2 = () => this.loginAttempt === attempt && this.loginAccountId === accountId;
       this.renderLoginSnapshot({ accountId, status: "checking-verification" });
       try {
         const result2 = await this.api.request(
@@ -31887,9 +32152,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           `/api/accounts/${encodeURIComponent(accountId)}/verification`,
           {}
         );
-        if (current()) this.renderLoginSnapshot({ ...result2, accountId, status: "complete" });
+        if (current2()) this.renderLoginSnapshot({ ...result2, accountId, status: "complete" });
       } catch (error) {
-        if (current()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
+        if (current2()) this.renderLoginSnapshot({ accountId, status: "error", message: this.errorMessage(error) });
       }
     }
     loginEvent(event) {
@@ -32068,15 +32333,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.loginTimer) clearTimeout(this.loginTimer);
       const attempt = this.loginAttempt;
       if (accountId) this.loginTimer = setTimeout(() => {
-        const current = () => this.loginAttempt === attempt && this.loginAccountId === accountId && !this.disposed;
-        if (!current()) return;
+        const current2 = () => this.loginAttempt === attempt && this.loginAccountId === accountId && !this.disposed;
+        if (!current2()) return;
         void this.api.request("GET", `/api/accounts/${encodeURIComponent(accountId)}/login`).then((snapshot) => {
-          if (!current()) return;
+          if (!current2()) return;
           if (snapshot.status === "idle" && this.currentLoginOperation) this.renderLoginSnapshot({ accountId, status: "error", message: this.english ? "This authorization has expired. Start a new sign-in to get a new code." : "L\u2019autorizzazione \xE8 scaduta. Avvia un nuovo accesso per ottenere un altro codice." });
           else if (["starting", "pending", "error", "cancelled", "complete"].includes(String(snapshot.status))) this.renderLoginSnapshot(snapshot);
           else this.scheduleLoginCheck(accountId);
         }).catch(() => {
-          if (current()) this.scheduleLoginCheck(accountId);
+          if (current2()) this.scheduleLoginCheck(accountId);
         });
       }, 3e3);
     }
@@ -32174,19 +32439,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         notice.remove();
       }
     }
-    updateDeliveryNotices(previous, current) {
+    updateDeliveryNotices(previous, current2) {
       const verified = (run) => run.mode === "mission" && run.verificationPassed === true && (run.status === "succeeded" || run.status === "awaiting_release") && !!run.verification?.outputFiles?.length;
       const notices = this.q("#toasts");
       const before = new Map(previous.map((run) => [run.id, run]));
       const durable = this.data?.pendingDeliveries;
-      const rows = durable ?? current.filter((run) => {
+      const rows = durable ?? current2.filter((run) => {
         if (!verified(run)) return false;
         const last = before.get(run.id);
         return last ? !verified(last) : this.events.some((event) => event.runId === run.id && event.type === "verification.recorded");
       }).map((run) => ({ runId: run.id, projectId: run.projectId, goal: run.goal, digest: run.verification.digest }));
       for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
         const key = notice.dataset.deliveryNotice ? this.deliveryNoticeKey(notice.dataset.deliveryNotice, notice.dataset.digest ?? "") : "";
-        const keep = (!key || !this.dismissedDeliveryNotices.has(key)) && (durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current.some((run) => run.id === notice.dataset.deliveryNotice && verified(run)));
+        const keep = (!key || !this.dismissedDeliveryNotices.has(key)) && (durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current2.some((run) => run.id === notice.dataset.deliveryNotice && verified(run)));
         if (!keep) notice.remove();
       }
       const epoch = this.identityEpoch;

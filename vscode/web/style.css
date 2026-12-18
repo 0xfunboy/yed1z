@@ -8883,6 +8883,39 @@ code.chat-folder-path {
   .status-window:only-child { grid-column: 1 / -1; }
 }
 
+/* Quota is the selected provider's usage. The adjacent context meter is
+   the separate input budget for a single conversation. */
+#model-quota { color: var(--accent); }
+#model-quota .icon { width: 14px; height: 14px; }
+#model-quota.quota-low { color: var(--amber); }
+#model-quota .quota-caption { color: var(--muted); }
+#model-quota .quota-amount { font-weight: 600; }
+:root[data-theme] .control-room-shell .composer-models:has(#model-quota:not([hidden])) .model-button { flex: 0 1 auto; }
+.composer-models:has(#model-quota:not([hidden])) #composer-context { margin-inline-start: auto; }
+@container room-composer (max-width: 780px) {
+  :root[data-theme] .control-room-shell .composer-tools:has(#model-quota:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'models models' 'options submit';
+  }
+}
+@container room-composer (max-width: 340px) {
+  #model-quota .quota-caption { display: none; }
+}
+@container room-composer (max-width: 430px) {
+  #model-quota, .composer-models:has(#model-quota:not([hidden])) #composer-context { padding-inline: 4px; gap: 2px; }
+  .composer-models:has(#model-quota:not([hidden])) { gap: 3px; }
+}
+.dialog.model-quota-dialog { inline-size: min(590px, calc(100vw - 24px)); }
+.model-quota-dialog .dialog-body { container: status-pane / inline-size; }
+.quota-details { display: grid; min-width: 0; gap: var(--room-group-gap); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.quota-heading, .quota-models { display: grid; gap: 4px; }
+.quota-heading { font-size: 15px; }
+.quota-group { border: 1px solid var(--room-divider); background: var(--panel); }
+.quota-group[data-selected=true] { border-inline-start: 2px solid var(--accent); }
+.quota-group > * { padding: 10px var(--room-group-gap); }
+.quota-models { font-size: 13px; background: var(--raised); border-block-end: 1px solid var(--room-divider); }
+.quota-group[data-selected=true] .quota-models { background: var(--room-selection); }
+.quota-details + .status-toolbar { margin: 0; padding-block-start: var(--room-group-gap); border-block-start: 1px solid var(--room-divider); }
+
 .wb-folder-view {
   flex: 1;
   display: flex;

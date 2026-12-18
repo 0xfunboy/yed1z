@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T18:07:57+00:00",
-  "revision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
-  "qualificationRevision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
-  "sourceRevision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
-  "sourceTree": "d54475a59d2d1d75e4d72943cc50c14baed4cc7b",
+  "generatedAt": "2026-12-18T18:41:28.672Z",
+  "revision": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
+  "qualificationRevision": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
+  "sourceRevision": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
+  "sourceTree": "73f0528dd1f9c54ff8b5d1c562ff8eea5ec495ef",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+  "runtimeArtifactDigest": "6719465160fac3ddcfc2fbcf3835cf3491f0d0654aa1e13453f1ea562f3fe04e",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "8767e0ad635e7ac00d2c562fbe4dec78aebab25b40ad985104e1903dc3d85150",
-  "vsixBytes": 2015512,
+  "vsixSha256": "fd002f87b00b637f30a966393bef4f161752355b6b27dd9603b21e61b7b84f51",
+  "vsixBytes": 2020179,
   "validation": {
     "tests": {
-      "tests": 2129,
-      "pass": 2129,
+      "tests": 2149,
+      "pass": 2149,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-parallel-2026-12-18/validation.json"
+    "detail": "release/evidence/yed1z-objectives-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
+    "head": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-parallel-2026-12-18/validation.json"
+    "release/evidence/yed1z-objectives-2026-12-18/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-parallel-2026-12-18",
-  "operationalIncrement": "Strumenti eseguiti in parallelo, consultazioni tra agenti e aggiornamenti del VSIX",
+  "evidenceDirectory": "release/evidence/yed1z-objectives-2026-12-18",
+  "operationalIncrement": "Verifica del completamento delle richieste, controllo dei file e quote cloud in chat",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-parallel-2026-12-18/validation.json",
+  "verification": "release/evidence/yed1z-objectives-2026-12-18/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "44b15ee38cb695e593aad80550b95964fb569002",
-    "runtimeArtifactDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
-    "vsixSha256": "3949b0ae597be1264e5e081614413911145babc00572dd5417c7d727ae0687be",
-    "evidence": "release/evidence/yed1z-continuity-2026-12-18/validation.json"
+    "sourceRevision": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
+    "runtimeArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
+    "vsixSha256": "8767e0ad635e7ac00d2c562fbe4dec78aebab25b40ad985104e1903dc3d85150",
+    "evidence": "release/evidence/yed1z-parallel-2026-12-18/validation.json"
   },
   "limits": [
-    "Sul nodo reale la prova di concorrenza del runner riguarda due scritture di file di testo distinti.",
-    "I test automatici del client di aggiornamento usano risposte e installazioni simulate. Una prova di avvio in VS Code riguarda il pacchetto installato nella finestra di test.",
+    "Sul nodo reale il runner scrive due file di testo distinti e ne controlla gli hash con inspect_file.",
+    "Le prove delle quote cloud usano dati simulati e verificano l’associazione fra finestre e modelli. Una percentuale condivisa rappresenta l’intero gruppo.",
     "I controlli su Chromium e VS Code per Linux usano profili isolati e dati di prova.",
-    "Le verifiche degli assistenti usano risposte simulate. Il ripristino di SQLite è verificato su un database temporaneo."
+    "I test di completamento usano risposte simulate del modello. Il ripristino di SQLite è verificato su un database temporaneo."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "fa2814e36ac3a864cad83c4758c1ea5e03033655",
+    "sourceCommit": "52fd2e95edbf562c91b2ec688b6349d0e46cea44",
     "status": "qualified",
-    "runtimeArtifactDigest": "9ccca6d62263d63e1656030197d543158b8892e2a3c0b77c5400d6abea8673d9",
-    "commit": "d04d9ee1ff690f7804e1a1ce70d1684fc76d8a33"
+    "runtimeArtifactDigest": "6719465160fac3ddcfc2fbcf3835cf3491f0d0654aa1e13453f1ea562f3fe04e"
   },
   "ci": {
-    "status": "success",
-    "commit": "d04d9ee1ff690f7804e1a1ce70d1684fc76d8a33",
-    "observedAt": "2026-12-18T18:07:57+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50356090688"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "parallel-tools-and-extension-updates",
+  "qualificationScope": "objective-completion-and-cloud-usage",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

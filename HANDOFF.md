@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**18 dicembre 2026 · Consegne verificate e quote cloud**
+
+Quando le stesse operazioni smettono di produrre risultati, il coordinatore invita il modello a cambiare strategia con gli strumenti ancora disponibili. Prima di accettare una consegna parziale confronta gli elementi richiesti con le ricevute. Su un runner compatibile inspect_file verifica dimensione e SHA-256 nel server di esecuzione. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)
+
+Accanto al modello cloud compare il consumo disponibile per l’account selezionato. Il dettaglio distingue le finestre condivise, il rinnovo e i valori non disponibili.
+
+Il candidato `6719465160fa` dai sorgenti `52fd2e95edbf` ha superato 2149 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-objectives-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **18 dicembre 2026 · Strumenti in parallelo e aggiornamenti VS Code**
 
 Il coordinatore avvia insieme le azioni indipendenti e attende le ricevute prima di usare i risultati. Le consultazioni di gruppo distribuiscono analisi, proposte e verifiche agli assistenti autorizzati. Le letture in VS Code possono sovrapporsi quando entrambi gli host supportano il nuovo protocollo. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)
