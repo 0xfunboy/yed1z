@@ -21,6 +21,7 @@ const outcomes = new Map<string,[string,string]>([
 ]);
 
 const toolNames = new Map<string, [string,string]>([
+    ['consult_agents',['Consultazione parallela','Parallel consultation']],
     ['ask_model',['Consultazione modello','Model consultation']],
     ['ask_models',['Confronto tra modelli','Model comparison']],
     ['get_task',['Stato della delega','Delegation status']],

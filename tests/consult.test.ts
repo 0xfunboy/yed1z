@@ -330,3 +330,124 @@ test('assistant scheduling runs two independent questions at once, releases capa
     assert.equal(active,0);
     assert.deepEqual(JSON.parse(reply.output).answers.map((answer:{index:number})=>answer.index),[0,1,2]);
 });
+
+test('assistant groups fill authorized slots and queue overflow without dropping work', {timeout:8000},async t=>{
+    let active=0,peak=0;
+    const ready=Promise.withResolvers<void>();
+    const {app,ctx,route,project,calls}=await fixture(t,1,async()=>{
+        peak=Math.max(peak,++active);
+        if (active===4) ready.resolve();
+        await ready.promise;
+        active--;
+    });
+    const cloud=app.catalog.models(ctx.user).find(r=>r.model==='review')!;
+    ctx.run.routing={strategy:'auto',fallbackRouteIds:[cloud.id]};
+    app.store.put('project',{...project,consultation:{dataPolicy:'cloud-allowed',maxCalls:8,maxTokens:100_000}});
+    const questions=['analysis','planning','testing','code','review','planning','analysis']
+        .map((category,index)=>({question:'Subtask '+index,category}));
+    const output=await consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions}});
+    const {answers}=JSON.parse(output.output);
+    assert.deepEqual(answers.map((answer:{category:string})=>answer.category),questions.map(q=>q.category));
+    assert.ok(answers.every((answer:{ok:boolean})=>answer.ok),output.output);
+    assert.equal(peak,4);
+    assert.equal(active,0);
+    assert.equal(calls.length,7);
+    assert.equal(ctx.run.budget.callsUsed,7);
+    assert.equal(calls.slice(0,4).filter(call=>call.model.id===cloud.model).length,2);
+});
+
+test('each local agent sees only the assigned verified snapshot and sensitive files stay blocked',async t=>{
+    const {app,ctx,route,calls,proof}=await fixture(t);
+    const reads:string[]=[];
+    ctx.readFile=async path=>{reads.push(path);return 'export const name = "'+path+'";';};
+    const request=(files:string[])=>({files,question:'Suggest tests.'});
+    const questions=[request(['a.ts']),request(['b.ts']),request(['a.ts']),request(['.env']),request(['../a.ts'])];
+    const reply=await consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions}});
+    const {answers}=JSON.parse(reply.output);
+    assert.deepEqual(answers.map((answer:{status:string})=>answer.status),['succeeded','succeeded','duplicate','denied','denied']);
+    assert.deepEqual(reads,['a.ts','b.ts']);
+    assert.equal(calls.length,2);
+    for(const [index,name] of reads.entries()) {
+        const input=calls.find(call=>JSON.stringify(call.messages).includes(name))!;
+        assert.deepEqual(input.tools,[]);
+        assert.doesNotMatch(JSON.stringify(input.messages),/Private original request/);
+        assert.equal(JSON.stringify(input.messages).includes(reads[1-index]),false);
+        const info=JSON.parse(proof(answers[index].evidenceId).output);
+        assert.deepEqual(info.files,[{path:name,sha256:hash('export const name = "'+name+'";')}]);
+    }
+});
+
+test('explicit cloud consultations require separate consent and never receive local agent snapshots',async t=>{
+    const {app,ctx,calls,project}=await fixture(t);
+    const cloud=app.catalog.models(ctx.user).find(r=>r.model==='review')!;
+    const approvals:string[]=[];
+    let reads=0;
+    ctx.readFile=async()=>{reads++;return 'text';};
+    ctx.approveCloud=async detail=>{approvals.push(detail);return detail.includes('accept');};
+    const questions=[{question:'reject'}, {question:'accept'}, {question:'read file',files:['notes.txt']}];
+    const reply=await consultAgents({...ctx,host:app.orchestrator,routeId:cloud.id,args:{questions}});
+    assert.deepEqual(JSON.parse(reply.output).answers.map((r:{status:string})=>r.status),['denied','succeeded','unavailable']);
+    assert.equal(approvals.length,2);
+    assert.equal(calls.length,1);
+    assert.match(JSON.stringify(calls[0].messages),/accept/);
+    app.store.put('project',{...project,consultation:{dataPolicy:'cloud-allowed',maxCalls:5,maxTokens:100_000}});
+    const blocked=await consultAgents({...ctx,host:app.orchestrator,routeId:cloud.id,args:{questions:[questions[2]]}});
+    assert.equal(blocked.ok,false);
+    assert.equal(reads,0);
+    assert.equal(calls.length,1);
+});
+
+test('project concurrency, role tools and the consultation budget bound independent assistant jobs',async t=>{
+    let active=0,peak=0;
+    const {app,ctx,calls,project,route}=await fixture(t,1,async()=>{
+        peak=Math.max(peak,++active);
+        await new Promise<void>(resolve=>setImmediate(resolve));
+        active--;
+    });
+    const team=projectTeamProfile(project);
+    team.source='configured';
+    team.limits.maxParallel=1;
+    team.roles=[{...team.roles[0],modelRouteIds:[route.id],tools:[]}];
+    app.store.put('project',{...project,teamProfile:team,consultation:{dataPolicy:'local-only',maxCalls:2,maxTokens:100_000}});
+    const questions=[{question:'Read this file',files:['index.ts']},{question:'Analyze'},{question:'Plan',category:'planning'},
+        {question:'Over budget'},{question:'Write',category:'code'}];
+    const reply=await consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions}});
+    assert.deepEqual(JSON.parse(reply.output).answers.map((r:{status:string})=>r.status),
+        ['unavailable','succeeded','succeeded','denied','unavailable']);
+    assert.equal(calls.length,2);
+    assert.equal(peak,1);
+});
+
+test('a visual subtask selects only a local vision-capable assistant for images in the active conversation',async t=>{
+    const {app,ctx,route,calls,chat,project}=await fixture(t);
+    const localB=app.catalog.models(ctx.user).find(r=>r.model==='local-b' && r.providerId===route.providerId)!;
+    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const artifact=app.knowledge.addBinaryArtifact(ctx.user,project.id,'art.png',
+        {bytes:Buffer.from(png,'base64'),mime:'image/png'},{attachmentScope:'chat',conversationId:chat.id});
+    const questions=[{question:'Describe the image.',images:[artifact.id]}];
+    const dispatch=()=>consultAgents({...ctx,host:app.orchestrator,routeId:localB.id,args:{questions}});
+    ctx.run.routing={strategy:'auto',fallbackRouteIds:[route.id]};
+    assert.equal((await dispatch()).ok,false);
+    app.store.put('conversation',{...chat,messages:[{role:'user',attachmentIds:[artifact.id],runId:ctx.run.id}]});
+    assert.equal((await dispatch()).ok,true);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].model.id,route.model);
+    assert.match(JSON.stringify(calls[0].messages),/image_url/);
+});
+
+test('assistant reservations respect native web output in flight and leave space for the parent answer',async t=>{
+    const {app,ctx,route,calls}=await fixture(t);
+    const {run,task}=ctx;
+    run.budget.maxOutputTokens=1200+512+256;
+    run.budget.maxModelCalls=3;
+    assert.equal(app.orchestrator.reserveOutput(run,1200,task),1200);
+    app.orchestrator.reserveCall(run,task);
+    const dispatch=(difficulty:string)=>consultAgents({...ctx,host:app.orchestrator,routeId:route.id,
+        args:{questions:[{question:'Plan the interfaces.',difficulty}]}});
+    assert.equal((await dispatch('medium')).ok,false);
+    assert.equal(calls.length,0);
+    assert.equal((await dispatch('easy')).ok,true);
+    assert.equal(run.budget.callsUsed,2);
+    assert.equal(run.budget.outputTokensUsed,7);
+    assert.equal(calls.length,1);
+});

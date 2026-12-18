@@ -63,11 +63,23 @@ L’operatore abilita `workspaceDownloadHosts` nella definizione SSH del coordin
 
 Il download crea un nuovo file nella cartella esistente senza sovrascrivere o avviare programmi. La ricevuta distingue il digest calcolato da quello verificato usando uno SHA-256 fornito o il digest LFS pubblicato da Hugging Face.
 
-La chat può avviare due trasferimenti verso file distinti mentre prosegue con ricerche, letture indipendenti e consultazioni. Il coordinatore attende le ricevute prima di usare i risultati o chiudere la risposta. Un comando con effetti non delimitati aspetta il completamento dei trasferimenti. Nei server SSH abilitati il coordinatore riserva il percorso di ogni scrittura, così altre chat possono continuare a leggere.
-
 **Annulla** chiede al runner di interrompere il trasferimento e di confermare la pulizia del file temporaneo. In caso di connessione persa, il coordinatore verifica la ricevuta al termine del turno e al riavvio. Il nodo controlla richiesta, processo e destinazione. Per confermare un file pubblicato senza risposta serve anche lo SHA-256 atteso. In assenza di prova la chat resta disponibile. Le scritture incompatibili restano protette. **Chiudi turno** o un nuovo messaggio mantengono la cronologia e il pulsante **Verifica esito**.
 
-Per domande indipendenti lo strumento `consult_agents` può richiedere fino a tre pareri su analisi, codice o revisione, due alla volta. Ogni agente riceve solo la domanda pubblica e lavora senza accesso ai file. La selezione rispetta profilo, modello fissato, alternative autorizzate, disponibilità e politica dei dati. Le risposte sono suggerimenti da verificare. Per incarichi esecutivi con dipendenze si usa il piano della squadra.
+### Strumenti in parallelo
+
+Il modello raggruppa le azioni indipendenti nello stesso passaggio. Il coordinatore valida la proposta prima di avviare il gruppo. Gestisce sia le chiamate native sia i gruppi JSON da 2 a 32 azioni nei turni di lavoro. Ogni elemento di `batch` specifica `tool`, `arguments_json` e l’eventuale `publicUpdate`. Le ricevute restano associate alle chiamate originali anche quando arrivano in ordine diverso.
+
+Possono partire fino a sei operazioni compatibili per volta. Le azioni lunghe hanno precedenza tra quelle pronte. Per esempio, una generazione senza salvataggio, una verifica da terminale, una ricerca web e un gruppo di agenti senza accesso a file possono lavorare insieme. Il terminale può toccare l’intera macchina di lavoro, quindi le operazioni su quel filesystem aspettano la sua conclusione. I lettori possono condividere lo stesso file. Scritture sullo stesso percorso, operazioni sulle relative cartelle e strumenti senza un perimetro noto rispettano l’ordine della proposta.
+
+La chat può continuare con lavoro indipendente durante trasferimenti, generazioni e comandi lunghi. Prima di chiudere il turno attende le ricevute. Il limite simultaneo è di due trasferimenti, due scritture ordinarie, due generazioni e tre operazioni web per gruppo di lavoro. Le disponibilità effettive possono essere inferiori. I runner SSH compatibili negoziano le prenotazioni per singolo file. In VS Code il protocollo aggiornato permette fino a quattro letture simultanee e mantiene le modifiche in esclusiva. I client precedenti mantengono le protezioni più ampie.
+
+### Lavorare con più agenti in chat
+
+Puoi chiedere «Usa più agenti per preparare un piano di implementazione, proporre il codice e progettare i test». Con `consult_agents` YED1Z può raggruppare fino a 16 incarichi indipendenti di analisi, pianificazione, sviluppo, test o revisione. Il coordinatore rispetta i limiti della squadra, i budget del turno e i posti disponibili sugli account e sulle macchine. Se due attività della stessa richiesta competono per l’ultimo posto, una attende mentre le altre proseguono. Le risposte conservano l’ordine della richiesta e ciascuna ha una ricevuta.
+
+Con un modello fisso la scelta rimane vincolata. Con **Alternativa autorizzata** il coordinatore può distribuire il lavoro tra i modelli consentiti, considerando ruolo, difficoltà e disponibilità. Il cloud segue la politica di consultazione del progetto. Quando serve il consenso, l’invio al cloud è proposto solo per richieste esplicite di consultazione. In assenza di assistenti disponibili il modello principale può continuare da solo.
+
+Ogni agente riceve la propria domanda pubblica. Soltanto agli assistenti locali si possono allegare copie di file di testo autorizzati e non sensibili della cartella o immagini già presenti nella chat. Gli agenti lavorano senza cronologia, strumenti o facoltà di delegare. Il modello principale verifica le proposte e raccoglie le ricevute delle operazioni necessarie. Per affidare incarichi esecutivi con dipendenze si usa il piano della squadra.
 
 ### Archivio modelli per macchina
 

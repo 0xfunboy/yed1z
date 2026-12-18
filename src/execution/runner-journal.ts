@@ -35,10 +35,10 @@ export interface RunnerReceipt {
 export { validOperationId };
 function error(code: string, message: string): Error { return Object.assign(new Error(message), { code, effectDispatched: false }); }
 
-/** Downloads and bounded mkdir each have one non-overwriting publication
+/** Downloads and bounded file/directory changes each have one publication
  * point. Every unbounded mutation still conflicts with all child paths. */
 export function runnerReservation(target:ExecutionTarget, resource:WorkspaceResource, operation:Operation):WorkspaceResource {
-  if (operation.kind === 'create-directory' && operation.boundedPath) {
+  if ((operation.kind === 'create-directory' || operation.kind==='write') && operation.boundedPath) {
     const leaf=boundedWritePath(operation);
     if (leaf) return {...resource,path:path.join(resource.path,leaf)};
   }

@@ -9,6 +9,14 @@ export function editorOperation(operation: Operation | AssetExportOperation): op
     return operations.has(operation.kind);
 }
 
+// Negotiated only for work that cannot request an editor confirmation.
+// Older clients and all commands retain the single-job contract.
+export const EDITOR_READ_LIMIT=4;
+const readOperations=new Set(['browse-directory','search-workbench-text','read','read-output','inspect-workbench-entry','inspect-terminal','scan-workbench']);
+export function concurrentEditorRead(operation:EditorOperation) {
+    return readOperations.has(operation.kind);
+}
+
 export interface EditorChatFolder {
     path: string; workspace: string; directoryIdentity: string; rootIdentity: string;
 }

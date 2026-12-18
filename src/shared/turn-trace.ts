@@ -137,7 +137,7 @@ const workspaceParameters: Record<string, string[]> = {
     studio_assets: ['offset'],
     studio_manifest: ['recipe'],
     export_asset: ['jobId','outputIndex','path'],
-    ask_model: ['modelId','source','reasoning','responseFormat'], ask_models: ['responseFormat'],
+    ask_model: ['modelId','source','reasoning','responseFormat'], ask_models: ['responseFormat'], consult_agents: [],
     embed: ['modelId','source'], get_task: ['taskId','waitMs'],
     open_web_source: ['source','url','query','startLine','render'],
     list_files: ['directory'],

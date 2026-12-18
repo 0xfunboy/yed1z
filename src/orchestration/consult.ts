@@ -7,6 +7,7 @@ import {
     ConsultError, consultTools, requireConsult, responseDecoder
 } from './consult-contract.ts';
 import { consultInput, type ConsultInput, publicText } from './consult-input.ts';
+import { availableToolBudget } from './chat-budget.ts';
 import { consultModel, selectModel, type SelectedModel } from './consult-model.ts';
 
 export { consultTools, type ConsultContext, type ConsultResult };
@@ -54,11 +55,11 @@ function ledger(ctx:ConsultContext) {
 
 function checkBudget(ctx:ConsultContext,policy:ConsultationPolicy,models:SelectedModel[],inputTokens=0) {
     const {prior,key,digest}=ledger(ctx);
-    const {budget}=ctx.run;
+    const available=availableToolBudget(ctx.orchestrator,ctx.run,ctx.task);
     const output=models.reduce((sum,m)=>sum+m.maximum,0);
     const tokens=inputTokens*models.length+output;
     requireConsult(prior.calls+models.length<=policy.maxCalls && prior.tokens+tokens<=policy.maxTokens &&
-        budget.callsUsed+models.length<budget.maxModelCalls && budget.outputTokensUsed+output+256<=budget.maxOutputTokens,
+        models.length<=available.calls && output<=available.outputTokens,
         'Budget di consultazione del turno esaurito. Riduci il numero di modelli o il limite di risposta.');
     return {prior,key,digest,output,tokens};
 }

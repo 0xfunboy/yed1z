@@ -443,3 +443,29 @@ test('editor channel requires a negotiated sandbox, rechecks heartbeat authority
     execution.abort(new Error('Current authority revoked'));await rejected;
     editor.revoke(project.id);
 });
+
+test('editor reads negotiate concurrency, return in reverse order and revoke together',linux,async t=>{
+    const {user,key,session,project,editor}=await editorChannel(t);
+    const auth={key,session,parallelReads:true};
+    const signal=AbortSignal.timeout(6000);
+    await editor.poll(user,project.id,{...auth,wait:false},signal);
+    const target=editor.target(project,session)!;
+    const read=(name:string)=>executeTool({name:'read_file',arguments:{path:name}},
+        {target,signal,approve:async()=>assert.fail('read only')},true,true,false,true);
+    const both=Promise.all([read('alpha.txt'),read('beta.txt')]);
+    const one=await editor.poll(user,project.id,auth,signal);
+    const two=await editor.poll(user,project.id,auth,signal);
+    assert.ok(one && two && one.id!==two.id);
+    for(const job of [two,one]){
+        assert.ok(job.operation.kind==='read');
+        const input={...auth,jobId:job.id,value:{result:{ok:true,output:job.operation.path,evidence:[]}}};
+        editor.complete(user,project.id,input);
+        assert.throws(()=>editor.complete(user,project.id,input),{code:'EDITOR_JOB'});
+    }
+    assert.deepEqual((await both).map(result=>result.output),['alpha.txt','beta.txt']);
+    const cancelled=Promise.allSettled([read('pending.txt'),read('other.txt')]);
+    assert.ok(await editor.poll(user,project.id,auth,signal));
+    assert.ok(await editor.poll(user,project.id,auth,signal));
+    editor.revoke(project.id);
+    for(const result of await cancelled) assert.ok(result.status==='rejected' && result.reason.code==='EDITOR_OFFLINE');
+});

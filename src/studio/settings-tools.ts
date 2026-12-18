@@ -3,6 +3,7 @@ import type { MediaType, SettingsTool, User } from '../contracts.ts';
 import { agentCommandRecipes, toolDefinitions } from '../execution/index.ts';
 import { infrastructureReads, resourceNames, type InfrastructureTool } from '../execution/infrastructure-policy.ts';
 import type { ExecutionTarget, ToolDefinition } from '../execution/types.ts';
+import { consultAgentsTool } from '../orchestration/consult-agents.ts';
 import { consultationTools } from '../orchestration/chat-consultation.ts';
 import { mediaTools } from '../orchestration/chat-media.ts';
 import { modelListTool } from '../orchestration/chat-models.ts';
@@ -33,7 +34,7 @@ export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {mod
     const operator = user.role === 'admin' || user.role === 'operator';
     add('mcp', studioMcpTools);
     if (operator) add('studio', [studioFileTool]);
-    add('models', [modelListTool, ...consultationTools]);
+    add('models', [modelListTool, consultAgentsTool, ...consultationTools]);
     if (media.length) {
         const models = media.map(({modelId, types}) => ({id:modelId, types}));
         // Include conditional argument names for chats with attached inputs.

@@ -1,4 +1,5 @@
-import type { Run } from '../contracts.ts';
+import type { AgentTask, Run } from '../contracts.ts';
+import type { Orchestrator } from '../orchestrator.ts';
 import type { ChatLimits, TeamProfile } from '../team-contracts.ts';
 
 // A direct chat can use many serial tool rounds. A mission has a separate
@@ -40,5 +41,19 @@ export function resumedChatBudget(run: Run, profile?: TeamProfile): Run['budget'
         maxDurationMs: Math.min(old.maxDurationMs ?? captured.maxDurationMs, captured.maxDurationMs, current.maxDurationMs),
         maxModelCalls: allowance(old.callsUsed, old.maxModelCalls, Math.min(captured.maxModelCalls, current.maxModelCalls), 1),
         maxOutputTokens: allowance(old.outputTokensUsed, old.maxOutputTokens, Math.min(captured.maxOutputTokens, current.maxOutputTokens), 128)
+    };
+}
+
+/** Keep a final answer available to the parent. Callers must reserve
+ * synchronously after this check. Charges for other agents are already
+ * in run.budget, but native web calls hold output separately until settled. */
+export function availableToolBudget(host:Orchestrator,run:Run,task:AgentTask) {
+    const {budget,taskCallReservations={}}=run;
+    const owner=task.id===run.checkpoint?.reviewTaskId ? '$review' : task.id;
+    const other=Object.entries(taskCallReservations).reduce((sum,[key,value])=>key===owner ? sum : sum+value,0);
+    const reserved=host.outputReservations.get(run.id)??0;
+    return {
+        calls:Math.max(0,budget.maxModelCalls-budget.callsUsed-other-1),
+        outputTokens:Math.max(0,budget.maxOutputTokens-budget.outputTokensUsed-reserved-other*128-256)
     };
 }

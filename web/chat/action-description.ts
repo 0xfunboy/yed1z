@@ -7,6 +7,7 @@ export function describeAction(action: ChatMessageAction, live: boolean) {
     const listing = action.invocation?.startsWith('browse-directory(') ? action.invocation : undefined;
     const command = action.terminal || action.proposedCommand || action.kind === 'command';
     const tool = listing ? 'list_files' : command ? 'run_command'
+        : name === 'Consultazione parallela' ? 'consult_agents'
         : name === 'Ricevuta' || name === 'Indice ricevute della revisione' ? 'read_turn_evidence'
         : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
     const status = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
@@ -95,6 +96,7 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         if (args.get('inspection') === 'directory') return ['Verifico la cartella di lavoro del terminale', 'verificare la cartella di lavoro del terminale', 'check the terminal’s working directory'];
     }
     switch (tool) {
+        case 'consult_agents': return ['Affido le attività indipendenti agli agenti','affidare le attività indipendenti agli agenti','assign independent tasks to agents'];
         case 'ask_model': return ['Chiedo un parere al modello indicato','chiedere un parere al modello indicato','consult the requested model'];
         case 'ask_models': return ['Consulto i modelli in parallelo','consultare i modelli in parallelo','consult models in parallel'];
         case 'get_task': return ['Controllo il lavoro delegato','controllare il lavoro delegato','check the delegated task'];

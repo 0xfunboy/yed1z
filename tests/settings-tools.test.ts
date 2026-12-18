@@ -35,6 +35,7 @@ test('Settings exposes registered contracts and authorized host tools without ta
   assert.doesNotMatch(JSON.stringify([tools,admin]),/internal|description|enum/);
   assert.deepEqual(settingsTools({...actor,role:'viewer'}, [], [target]),[]);
   assert.deepEqual(settingsTools({...actor,id:'guest'}, [], [target]),[]);
+  assert.deepEqual(admin.find(tool=>tool.name==='consult_agents'),{kind:'models',name:'consult_agents',required:['questions'],optional:[]});
   assert.deepEqual(admin.filter(tool=>tool.name==='delegate_task').map(tool=>[tool.kind,tool.required]),[
     ['models',['modelId','prompt']], ['team',['roleId','title','instruction','idempotencyKey']]
   ]);

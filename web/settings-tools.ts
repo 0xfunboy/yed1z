@@ -20,6 +20,7 @@ const examples: Record<string, Copy> = {
   generate_asset: ['Genera un’anteprima di un bosco al tramonto per il mio gioco.', 'Generate a preview of a forest at sunset for my game.'],
   export_asset: ['Salva l’immagine appena generata in assets/bosco.png.', 'Save the image you just generated to assets/forest.png.'],
   list_models: ['Quali modelli, generatori e strumenti puoi usare in questa chat?', 'Which models, generators and tools can you use in this chat?'],
+  consult_agents: ['Usa più agenti per proporre in parallelo il codice e i test del sistema di salvataggio.', 'Use multiple agents to propose implementation code and tests for the save system in parallel.'],
   ask_model: ['Chiedi a un altro modello locale un secondo parere sulla soluzione.', 'Ask another local model for a second opinion on the solution.'],
   ask_models: ['Confronta le proposte di due modelli locali per il sistema di salvataggio.', 'Compare two local models’ proposals for a save system.'],
   embed: ['Calcola gli embedding di «mare» e «oceano» con un modello locale.', 'Calculate embeddings for “sea” and “ocean” using a local model.'],

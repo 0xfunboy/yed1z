@@ -19,7 +19,8 @@
     "workspace"
   ],
   "activationEvents": [
-    "onView:haloforge.chat"
+    "onView:haloforge.chat",
+    "onStartupFinished"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -34,6 +35,12 @@
     "configuration": {
       "title": "YED1Z",
       "properties": {
+        "yed1z.autoUpdate": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Cerca e installa le versioni verificate di YED1Z da GitHub all’avvio e ogni quattro ore nelle finestre attendibili. Rispetta le impostazioni generali degli aggiornamenti di VS Code. Scegli tu quando ricaricare la finestra."
+        },
         "yed1z.enableFolderGuard": {
           "type": "boolean",
           "scope": "machine",
@@ -60,6 +67,10 @@
       {
         "command": "haloforge.open",
         "title": "YED1Z: Apri Control Room"
+      },
+      {
+        "command": "yed1z.update",
+        "title": "YED1Z: Cerca e installa aggiornamenti"
       },
       {
         "command": "yed1z.configure",

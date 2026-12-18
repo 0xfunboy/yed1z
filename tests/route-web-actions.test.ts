@@ -10,7 +10,8 @@ import type { InferenceRequest, InferenceResult } from '../src/adapters/types.ts
 import { AppError, id, now } from '../src/util.ts';
 import { publicToolResearchQuery } from '../src/shared/web-research.ts';
 import { fetchPublicDocument, publicDocumentTransport } from '../src/public-web-fetch.ts';
-import { observedWebCompletion, openTurnSource, webSourceTool } from '../src/orchestration/route-web-research.ts';
+import { observedWebCompletion, openTurnSource, searchWithRoute, webSourceTool } from '../src/orchestration/route-web-research.ts';
+import type { RouteReservation } from '../src/routing.ts';
 import { validateActionArguments } from '../src/action-validation.ts';
 import { classifyRequest } from '../src/shared/intent.ts';
 import { namedWorkspacePaths } from '../src/shared/workspace-lookup.ts';
@@ -744,4 +745,86 @@ test('exhausted local page correction stops a required read before unrelated inf
     assert.equal(fetched,1);
     assert.equal(f.calls.length,3);
     assert.equal(observedWebCompletion(f.app.store,run).pageObserved,false);
+});
+
+test('parallel direct reads keep distinct ordinals and a later batch merges all selected pages without changing the offered receipt',async t=>{
+    const urls=['https://docs.example.org/first','https://docs.example.org/second'];
+    const reads=new Map<string,number>();
+    let simultaneous=false;
+    const secondStarted=Promise.withResolvers<void>();
+    t.mock.method(publicDocumentTransport,'fetch',async input=>{
+        const url=String(input), n=(reads.get(url)??0)+1;
+        reads.set(url,n);
+        if(n===1 && url===urls[0]) {
+            const timer=setTimeout(()=>secondStarted.resolve(),3000);
+            try { await secondStarted.promise; simultaneous=reads.has(urls[1]); }
+            finally { clearTimeout(timer); }
+        } else if (url===urls[1]) secondStarted.resolve();
+        return {url,response:new Response('Verified public document '+url+' visit '+n,{headers:{'Content-Type':'text/plain'}})};
+    });
+    let parent:Evidence|undefined;
+    const f=await fixture(t,async request=>{
+        const results=request.messages.filter(item=>item.role==='tool').map(item=>JSON.parse(item.content));
+        if(!results.length)return {...answer(''),toolCalls:urls.map((url,i)=>({name:'open_web_source',id:'direct-'+i,arguments:JSON.stringify({url})}))};
+        if(results.length===2) {
+            assert.deepEqual(results.map(item=>item.url),urls,'tool results stay ordered by proposal');
+            assert.deepEqual(results.map(item=>item.source).sort(),[1,2]);
+            const id=results.find(item=>item.source===2)!.evidenceId;
+            parent=f.app.store.require<Evidence>('evidence',id);
+            return {...answer(''),toolCalls:[1,2].map(source=>({name:'open_web_source',id:'source-'+source,
+                arguments:JSON.stringify({source,...(source===1 && {evidenceId:id})})}))};
+        }
+        assert.equal(results.length,4);
+        return answer('Both documents were retrieved.');
+    });
+    const run=await f.send();
+    assert.equal(run.status,'succeeded',run.error);
+    assert.ok(simultaneous);
+    assert.equal(run.webResearch?.sources.length,2);
+    for(const source of run.webResearch!.sources) assert.match(source.excerpt,/visit 2/);
+    assert.ok(parent);
+    for(const source of (parent.details!.webResearch as WebResearch).sources) assert.match(source.excerpt,/visit 1/);
+    assert.deepEqual(f.app.store.require<Evidence>('evidence',parent.id),parent);
+});
+
+test('two parallel URL opens share the last available source slot',async t=>{
+    t.mock.method(publicDocumentTransport,'fetch',async input=>({url:String(input),
+        response:new Response('Public page at capacity.',{headers:{'Content-Type':'text/plain'}})}));
+    const f=await fixture(t,async()=>answer('Ready.'));
+    const run=await f.send(),task=run.tasks[0];
+    const search:WebResearch={provider:'Documentation',observedAt:now(),query:'public topic',sources:Array.from({length:19},(_,i)=>
+        ({url:'https://docs.example.org/document-'+i,title:'Document '+i,excerpt:'Search result'}))};
+    const origin=f.app.orchestrator.evidence(run,task,'tool','search_web',true,'Observed.',{webResearch:search});
+    run.webResearch={...search,evidenceId:origin.id};
+    const results=await Promise.all(['one','two'].map(key=>openTurnSource.call(f.app.orchestrator,run,task,
+        JSON.stringify({url:'https://docs.example.org/'+key}),new AbortController().signal).then(text=>JSON.parse(text))));
+    assert.deepEqual(results.map(r=>r.ok?r.source:r.code).sort(),[20,'WEB_SOURCE_LIMIT']);
+    assert.equal(run.webResearch?.sources.length,20);
+    assert.equal(search.sources.length,19);
+});
+
+test('native search accounts for concurrent reservations and leaves a call and 256 tokens for the final answer',async t=>{
+    const f=await fixture(t,async()=>answer('Ready.'));
+    const run=await f.send(),host=f.app.orchestrator;
+    run.webQuery='public topic';
+    const used=run.budget.callsUsed;
+    run.budget.maxModelCalls=used+1;
+    run.budget.maxOutputTokens=run.budget.outputTokensUsed+512;
+    const reservations:number[]=[];
+    const selected={route:f.route,connection:{kind:'claude-cli'},invoke:async()=>{
+        reservations.push(host.outputReservations.get(run.id)!);
+        return answer('Public response.');
+    }} as unknown as RouteReservation;
+    const lookup=()=>searchWithRoute.call(host,selected,run,run.tasks[0],new AbortController().signal);
+    assert.equal((await lookup())?.diagnostics?.reason,'native-search-budget-reserved');
+    run.budget.maxModelCalls++;
+    host.outputReservations.set(run.id,129);
+    assert.equal((await lookup())?.diagnostics?.reason,'native-search-budget-reserved');
+    assert.equal(run.budget.callsUsed,used);
+    assert.deepEqual(reservations,[]);
+    host.outputReservations.set(run.id,128);
+    await lookup();
+    assert.equal(run.budget.callsUsed,used+1);
+    assert.deepEqual(reservations,[256]);
+    assert.equal(host.outputReservations.get(run.id),128);
 });

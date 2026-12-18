@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { harnessFormat } from '../src/server/harness-format.ts';
+import { consultAgentsTool } from '../src/orchestration/consult-agents.ts';
 import { Application } from '../src/server.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
 import { toolDefinitions } from '../src/execution/index.ts';
@@ -52,4 +54,20 @@ test('chat API bridges bounded YED1Z proposals only to a qualified pinned endpoi
     const oversized=await post(schema,{max_tokens:8100});
     assert.equal((await oversized.json()).code,'CONTEXT');
     assert.equal(calls.length,1);
+});
+
+test('pinned harness accepts the original and compact group formats, never a modified grammar',()=>{
+    const format=(schema:unknown)=>({type:'json_schema',json_schema:{name:'yed1z_harness_action',strict:true,schema}});
+    for (const includeBatch of [true,false]) {
+        const schema=workspaceProposalSchema([consultAgentsTool,searchWebTool],false,includeBatch);
+        assert.deepEqual(harnessFormat(format(schema)),schema);
+        if (!includeBatch) continue;
+        const branches=schema.anyOf as Array<{properties:{batch:{maxItems:number;items:{properties:{tool:{enum:string[]}}}}}}>;
+        const group=branches.at(-2)!.properties.batch;
+        group.maxItems=33;
+        assert.throws(()=>harnessFormat(format(schema)),{code:'HARNESS_FORMAT'});
+        group.maxItems=32;
+        group.items.properties.tool.enum.push('unoffered');
+        assert.throws(()=>harnessFormat(format(schema)),{code:'HARNESS_FORMAT'});
+    }
 });

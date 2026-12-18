@@ -18,7 +18,8 @@ async function eventually(predicate:()=>boolean) {
     while(!predicate()){assert.ok(Date.now()<until,'Expected state did not appear.');await new Promise(resolve=>setTimeout(resolve,5));}
 }
 
-for(const streaming of [false,true]) test(`configured JSON proposals preserve exact whitespace, CRLF and Unicode through ${streaming?'SSE':'JSON'}, approval and disk`,async t=>{
+for(const [streaming,grouped] of [[false,false],[true,false],[true,true]]) test(`configured JSON proposals preserve exact whitespace, CRLF and Unicode through ${streaming?'SSE':'JSON'}${grouped?' batch':''}, approval and disk`,async t=>{
+    const readUpdate='Leggo il file di riferimento.';
     const expected='  leading space\r\nUnicode 東京 🧪\n\n';
     const publicUpdate='Preparo il file di prova per verificare la codifica e i ritorni a capo.\nIl contenuto include caratteri Unicode e spazi significativi. Confronterò i byte registrati con quelli attesi per controllare che il passaggio dal modello al file preservi anche questi dettagli.';
     assert.ok(publicUpdate.length>240);
@@ -40,7 +41,11 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
         assert.equal(request.response_format?.json_schema?.strict,true);
         const schema=request.response_format.json_schema.schema;
         const observed=request.messages.some((message:{content:string})=>message.content.includes('"workspaceResult"'));
-        const value=observed ? {answer:'File verificato.'} : {tool:'write_file',arguments:{path:'exact.txt',content:expected},publicUpdate};
+        const write={tool:'write_file',arguments:{path:'exact.txt',content:expected},publicUpdate};
+        const value=observed ? {answer:'File verificato.'} : grouped ? {batch:[
+            {tool:write.tool,arguments_json:JSON.stringify(write.arguments),publicUpdate},
+            {tool:'read_file',arguments_json:JSON.stringify({path:'reference.txt'}),publicUpdate:readUpdate},
+        ]} : write;
         validateActionArguments({name:'structured-response',parameters:schema},value);
         const content=JSON.stringify(value);
         if(!streaming){
@@ -56,6 +61,7 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     t.after(async()=>{engine.closeAllConnections();await new Promise<void>(resolve=>engine.close(()=>resolve()));});
     const address=engine.address();assert.ok(address&&typeof address!=='string');
     const root=await mkdtemp(path.join(os.tmpdir(),'harness-transport-')),workspace=path.join(root,'workspace');await mkdir(workspace);
+    if (grouped) await writeFile(path.join(workspace,'reference.txt'),'Reference text.');
     const config:Config={...defaultConfig(),port:0,telemetryIntervalMs:300000,providers:[{id:'qualified-provider',label:'Qualified fixture',kind:'openai-compatible',
         baseUrl:'http://127.0.0.1:'+address.port+'/v1',enabled:true,nodeIds:[],resourceGroupIds:[],models:[{model:'byte-model',label:'Bytes',
             contextWindow:32768,capabilities:['chat','tools'],harnessToolTransport:'json-proposals'}]}],
@@ -92,6 +98,12 @@ for(const streaming of [false,true]) test(`configured JSON proposals preserve ex
     assert.equal(run.status,'succeeded',run.error);
     const saved=app.store.require<import('../src/contracts.ts').Conversation>('conversation',opened.data.conversation.id).messages.at(-1)!;
     assert.equal(saved.actions?.[0].publicUpdate, publicUpdate);
+    if (grouped) {
+        assert.deepEqual(saved.actions?.map(action=>action.publicUpdate),[publicUpdate,readUpdate]);
+        assert.equal(JSON.stringify(calls).includes(readUpdate),false);
+        const receipts=calls[1].messages.filter((message:{content:string})=>message.content.includes('"workspaceResult"'));
+        assert.equal(receipts.length,2);
+    }
     assert.equal(saved.text,'File verificato.');
     for (const paragraph of publicUpdate.split('\n'))
         assert.ok(!JSON.stringify(calls).includes(paragraph),'Public descriptions stay out of subsequent model prompts.');

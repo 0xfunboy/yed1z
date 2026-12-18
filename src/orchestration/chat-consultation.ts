@@ -17,7 +17,8 @@ export function requestsConsultation(goal:string, catalog:readonly {name:string}
     const text=goal.toLowerCase();
     if (/\b(?:chied\w*|consulta|coinvolgi|interroga|confronta|affida|ask|consult|compare|delegate)\b/iu.test(goal)
         && catalog.some(({name})=>name.length>2 && text.includes(name.toLowerCase()))) return true;
-    return /\b(?:ask_models?|delegate_task|get_task|cancel_task|embed|embeddings?|consult_[a-f0-9]{64}|delega(?:re|to|ta|ti|te|tion)?|delegate|sotto[ -]?agent[ei]|sub[ -]?agents?|second[oa] (?:parere|opinione)|second opinion|review incrociat[ae]|cross[ -]?review)\b/iu.test(goal) ||
+    if (/\b(?:usa|coinvolgi|attiva|use|spawn|con|fra|tra|across|with) (?:[0-9]+ |più |multiple |several |lo |un |an? )?(?:agent swarm|swarm|multi[ -]?agent[ei]?|agent[is])\b/iu.test(goal)) return true;
+    return /\b(?:ask_models?|consult_agents|delegate_task|get_task|cancel_task|embed|embeddings?|consult_[a-f0-9]{64}|delega(?:re|to|ta|ti|te|tion)?|delegate|sotto[ -]?agent[ei]|sub[ -]?agents?|second[oa] (?:parere|opinione)|second opinion|review incrociat[ae]|cross[ -]?review)\b/iu.test(goal) ||
         /\b(?:chied\w*|sent[ia]|consult\w*|usa|confront\w*|coinvolg\w*|interrog\w*|affid\w*|ask|compare|use|check with)\b.{0,90}\b(?:modell[oi]|models?|claude|codex|antigravity|gemini|gpt|qwen|deepseek|glm|minilm)\b/iu.test(goal);
 }
 

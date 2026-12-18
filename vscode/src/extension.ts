@@ -16,6 +16,7 @@ import { desktopFiles, desktopImage, desktopPreview, desktopText } from './deskt
 import { ChatFiles, chatFileFailure } from './chat-file.ts';
 import { desktopGit } from './desktop-git.ts';
 import { saveMedia } from './media.ts';
+import { registerUpdates } from './updates.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
@@ -582,5 +583,6 @@ export function activate(context:vscode.ExtensionContext){
     vscode.commands.registerCommand('yed1z.configure',()=>view.configure()),
     vscode.commands.registerCommand('yed1z.customGateway',()=>view.configure('custom')),
     vscode.commands.registerCommand('haloforge.addSelection',()=>view.addSelection()),vscode.commands.registerCommand('yed1z.openPortal',()=>view.openPortal()));
+  registerUpdates(vscode,context);
 }
 export function deactivate(){}

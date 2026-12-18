@@ -10,7 +10,7 @@ import { assetApproval, type AssetExportRequest } from './execution/asset-export
 import { sha256 } from './execution/workspace.ts';
 import { RemoteExecutionUncertainError } from './execution/remote.ts';
 import { AppError, assert, object, str } from './util.ts';
-import { EDITOR_NATIVE_CONSENT_MS, editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
+import { EDITOR_READ_LIMIT, concurrentEditorRead, EDITOR_NATIVE_CONSENT_MS, editorOperation, type EditorChatFolder, type EditorJob, type EditorJobResult, type EditorMount } from './editor-workspace-protocol.ts';
 import { workspaceResourcesOverlap } from './resource-quarantine.ts';
 import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { editorNativeAvailable, validEditorShell } from './execution/command-capability.ts';
@@ -39,7 +39,8 @@ interface Channel {
     turns?: Map<string, EditorAutomaticTurn & { mode:string; directoryIdentity:string; path:string }>;
     filenameSearch?: boolean;
     assetExport?: boolean;
-    pending?: Pending;
+    parallelReads?: boolean;
+    pending: Map<string,Pending>;
     wake?: () => void;
 }
 type BoundMount = EditorMount & { id: string; projectId: string; ownerId: string };
@@ -118,9 +119,9 @@ export class EditorWorkspaces {
     async poll(user: User, projectId: string, input: Record<string, unknown>, signal: AbortSignal): Promise<EditorJob | null> {
         const id = this.authorize(user,projectId,input);
         const previous = this.channels.get(projectId);
-        assert(!previous || previous.id === id || (Date.now() - previous.seen > freshness && !previous.pending),
+        assert(!previous || previous.id === id || (Date.now() - previous.seen > freshness && !previous.pending.size),
             409,'EDITOR_BUSY','Il progetto è già collegato da un’altra finestra di VS Code.');
-        const channel = previous?.id === id ? previous : {id,seen:Date.now()};
+        const channel:Channel = previous?.id === id ? previous : {id,seen:Date.now(),pending:new Map(),parallelReads:input.parallelReads===true};
         assert(!channel.wake,409,'EDITOR_BUSY','La sessione sta già attendendo un’operazione.');
         this.channels.set(projectId,channel);
         const mount=this.store.require<BoundMount>('editor-mount',mountId(projectId));
@@ -130,7 +131,8 @@ export class EditorWorkspaces {
         channel.assetExport=input.assetExport===true;
         if ('filenameSearch' in input) channel.filenameSearch=input.filenameSearch===true;
         channel.seen = Date.now();
-        if (input.wait !== false && (!channel.pending || channel.pending.claimed)) {
+        const next=()=>Array.from(channel.pending.values()).find(item=>!item.claimed);
+        if (input.wait !== false && !next()) {
             await new Promise<void>(resolve => {
                 const done = () => {
                     clearTimeout(timer);
@@ -148,16 +150,17 @@ export class EditorWorkspaces {
         this.authorize(user,projectId,input);
         assert(this.channels.get(projectId)===channel,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata.');
         channel.seen = Date.now();
-        if (!channel.pending || channel.pending.claimed) return null;
-        try { channel.pending.verifyCommand?.(); }
-        catch (error) { channel.pending.reject(error); throw error; }
-        channel.pending.claimed = true;
-        return channel.pending.job;
+        const item=next();
+        if (!item) return null;
+        try { item.verifyCommand?.(); }
+        catch (error) { item.reject(error); throw error; }
+        item.claimed=true;
+        return item.job;
     }
 
     complete(user: User, projectId: string, input: Record<string, unknown>): void {
         const id = this.authorize(user,projectId,input);
-        const channel = this.channels.get(projectId), pending = channel?.pending;
+        const channel = this.channels.get(projectId), pending = channel?.pending.get(input.jobId as string);
         assert(channel?.id === id && pending?.claimed && pending.job.id === input.jobId,409,'EDITOR_JOB','L’operazione è scaduta.');
         const value = object(input.value);
         assert(typeof value.error === 'string' || value.result && typeof value.result === 'object' &&
@@ -170,7 +173,7 @@ export class EditorWorkspaces {
 
     async confirm(user: User, projectId: string, input: Record<string, unknown>): Promise<void> {
         const id = this.authorize(user,projectId,input);
-        const channel = this.channels.get(projectId), pending = channel?.pending;
+        const channel = this.channels.get(projectId), pending = channel?.pending.get(input.jobId as string);
         const heartbeat=input.heartbeat===true;
         const waiting=input.awaitingConsent===true;
         if (waiting) {
@@ -194,7 +197,7 @@ export class EditorWorkspaces {
         await pending.authorizeWrite?.();
         this.authorize(user,projectId,input);
         pending.verifyCommand?.();
-        assert(channel.pending === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) &&
+        assert(channel.pending.get(pending.job.id) === pending && (heartbeat ? pending.confirmed===true : !pending.confirmed) &&
             Date.now() < (pending.consentUntil ?? pending.job.expiresAt),409,'EDITOR_JOB','L’approvazione è scaduta.');
         if (!heartbeat) pending.beginExecution?.();
         pending.consentUntil = undefined;
@@ -211,7 +214,7 @@ export class EditorWorkspaces {
         const channel = this.channels.get(projectId);
         if (!channel) return;
         this.channels.delete(projectId);
-        channel.pending?.reject(new AppError(409,'EDITOR_OFFLINE','La finestra di VS Code è stata scollegata.'));
+        for (const item of channel.pending.values()) item.reject(new AppError(409,'EDITOR_OFFLINE','La finestra di VS Code è stata scollegata.'));
         channel.wake?.();
     }
 
@@ -324,8 +327,10 @@ export class EditorWorkspaces {
             const channel = this.channels.get(projectId);
             assert(channel && channel.id === session && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code è cambiata o si è interrotta.');
             if(operation.kind==='export-asset')assert(channel.assetExport,409,'EDITOR_OFFLINE','Aggiorna l’estensione per esportare questo file.');
-            while (channel.pending) {
-                await channel.pending.finished;
+            const shared=channel.parallelReads && concurrentEditorRead(operation) && !approvalDigest;
+            while (channel.pending.size && (!shared || channel.pending.size>=EDITOR_READ_LIMIT ||
+                [...channel.pending.values()].some(p=>!concurrentEditorRead(p.job.operation)))) {
+                await Promise.race([...channel.pending.values()].map(item=>item.finished));
                 request.signal.throwIfAborted();
                 assert(this.channels.get(projectId) === channel && Date.now() - channel.seen <= freshness,409,'EDITOR_OFFLINE','La sessione di VS Code si è interrotta.');
             }
@@ -335,11 +340,11 @@ export class EditorWorkspaces {
                 const finished = new Promise<void>(done=>{ settle=done; });
                 const finish = () => {
                     clearTimeout(timer);request.signal.removeEventListener('abort',abort);
-                    channel.pending = undefined;
+                    channel.pending.delete(job.id);
                     settle();
                 };
                 const fail = (error: unknown) => {
-                    const uncertain = !!approvalDigest && channel.pending?.confirmed;
+                    const uncertain = !!approvalDigest && item.confirmed;
                     finish();
                     if (uncertain) reject(new RemoteExecutionUncertainError('Operazione confermata, esito non verificabile. Controlla il PC prima di riprovare.',request.operationId));
                     else if (nativeCommand || approvalDigest && automatic) reject(new AppError(409,'EDITOR_COMMAND_NOT_STARTED',
@@ -353,10 +358,10 @@ export class EditorWorkspaces {
                 const job:EditorJob={id:randomUUID(),operation,...(folder ? {folder} : {}),operationId:request.operationId,
                     approvalDigest,...(consentMs ? {consentMs} : {}),...(approvalDigest && automatic ? {automaticTurn:automatic} : {}),
                     expiresAt:Date.now()+consentMs+lifetime};
-                const expire=()=>fail(new AppError(409,'EDITOR_OFFLINE',consentMs && !channel.pending?.confirmed
+                const expire=()=>fail(new AppError(409,'EDITOR_OFFLINE',consentMs && !item.confirmed
                     ? 'Conferma di VS Code scaduta.' : 'La sessione di VS Code non risponde.'));
                 let timer = setTimeout(expire,deadline).unref();
-                channel.pending = {job,consentUntil:consentMs ? job.expiresAt-lifetime : undefined,beginExecution:consentMs ? ()=>{
+                const item:Pending = {job,consentUntil:consentMs ? job.expiresAt-lifetime : undefined,beginExecution:consentMs ? ()=>{
                         clearTimeout(timer);
                         job.expiresAt=Date.now()+lifetime;
                         timer=setTimeout(expire,lifetime).unref();
@@ -364,7 +369,7 @@ export class EditorWorkspaces {
                     finished,authorizeWrite:request.assertWritable,claimed:false,verifyCommand,
                     resolve:value=>{
                         if ('error' in value) { fail(new AppError(409,'EDITOR_FILE',value.error.slice(0,500)));return; }
-                        if (operation.kind==='export-asset' && value.result.ok && !channel.pending?.confirmed) {
+                        if (operation.kind==='export-asset' && value.result.ok && !item.confirmed) {
                             fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di esportazione senza conferma dell’editor.'));return;
                         }
                         // The only non-denial before confirmation is a failed
@@ -375,17 +380,18 @@ export class EditorWorkspaces {
                             }
                             finish();resolve(value);return;
                         }
-                        if (verifyCommand && !channel.pending?.confirmed &&
+                        if (verifyCommand && !item.confirmed &&
                             (value.result.ok || value.result.denied!==true || value.result.evidence.length)) {
                             fail(new AppError(409,'EDITOR_APPROVAL','Ricevuta di comando senza conferma dell’editor.'));return;
                         }
-                        if (nativeCommand && channel.pending?.confirmed && (value.result.denied || !value.result.evidence.some(entry =>
+                        if (nativeCommand && item.confirmed && (value.result.denied || !value.result.evidence.some(entry =>
                             entry?.kind==='process' && entry.operationId===request.operationId && entry.targetId===request.target.id &&
                             entry.workspace===(folder?.workspace ?? '.') && entry.terminal?.command && entry.terminal.cwd))) {
                             fail(new AppError(409,'EDITOR_RECEIPT','Ricevuta del processo mancante.'));return;
                         }
                         finish();resolve(value);
                     },reject:fail};
+                channel.pending.set(job.id,item);
                 request.signal.addEventListener('abort',abort,{once:true});
                 channel.wake?.();
             });

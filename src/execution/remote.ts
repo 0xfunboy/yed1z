@@ -1,3 +1,4 @@
+import { fileReservationCapability, observeFileReservations, supportsFileReservations } from './runner-capabilities.ts';
 import { checkDownload, downloadApproval, DOWNLOAD_DURATION_MS } from './download.ts';
 import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
@@ -73,7 +74,10 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
   if (request.operation.kind === 'scan-workbench' && request.operation.path) requiredCapabilities.push('workbench-scan-path-v1');
   if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
   if (infrastructure) requiredCapabilities.push('infrastructure-v1');
-  if ((request.operation.kind === 'write' || request.operation.kind === 'create-directory') && request.operation.boundedPath) requiredCapabilities.push('bounded-workbench-write-v1');
+  if ((request.operation.kind === 'write' || request.operation.kind === 'create-directory') && request.operation.boundedPath) {
+    requiredCapabilities.push('bounded-workbench-write-v1');
+    if (supportsFileReservations(request.target)) requiredCapabilities.push(fileReservationCapability);
+  }
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
   const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
@@ -141,8 +145,10 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid remote protocol frame.');
       const value=data as Record<string,unknown>;
       if(value.type==='hello'){
-        if(!negotiated && value.protocol===2 && value.generation===generation && Array.isArray(value.capabilities))
+        if(!negotiated && value.protocol===2 && value.generation===generation && Array.isArray(value.capabilities)) {
           observeAssetSupport(request.target,value.capabilities);
+          observeFileReservations(request.target,value.capabilities);
+        }
         if(negotiated||value.protocol!==2||value.generation!==generation||!Array.isArray(value.capabilities)||!requiredCapabilities.every(capability=>(value.capabilities as unknown[]).includes(capability)))throw new Error('Runner capabilities do not satisfy protocol 2. Upgrade the node before dispatch.');
         if (infrastructure && value.infrastructureBinding !== infrastructureBinding) throw new Error('Infrastructure target or policy mismatch.');
         if(value.capabilities.includes(APPROVAL_CAPABILITY))maxWaitMs=CHAT_APPROVAL_MS;

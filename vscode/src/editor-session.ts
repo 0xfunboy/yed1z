@@ -5,7 +5,7 @@ import { homedir, hostname } from 'node:os';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
-import { EDITOR_NATIVE_CONSENT_MS, type EditorChatFolder, type EditorMount, type EditorJob } from '../../src/editor-workspace-protocol.ts';
+import { EDITOR_READ_LIMIT, concurrentEditorRead, EDITOR_NATIVE_CONSENT_MS, type EditorChatFolder, type EditorMount, type EditorJob } from '../../src/editor-workspace-protocol.ts';
 import { desktopWorkingRoot, editorChatDirectory, executeEditorJob, selectedDirectory } from '../../src/execution/editor-files.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { sha256 } from '../../src/execution/workspace.ts';
@@ -472,76 +472,90 @@ export class EditorSessions {
         if(concurrent)return reuse(concurrent);
         const id = randomBytes(16).toString('hex'), stop = new AbortController();
         const auth = {key,session:id,commandSandbox:mount.commandSandbox??null,nativeShell:mount.nativeShell??null,filenameSearch:true,assetExport:true};
-        const poll={...auth,automaticCommands:true};
+        const poll={...auth,automaticCommands:true,parallelReads:true};
         const ready = client.editorRequest(projectId,'poll',{...poll,wait:false},stop.signal).then(()=>{});
         const connection:Connection = {id,key,stop,ready,endpoint:client.endpoint,mount,turns:new Map()};
         this.connections.set(projectId,connection);
+        const reads=new Set<Promise<void>>();
+        const execute=async (job:EditorJob)=>{
+            const processJob=job.operation.kind==='process',jobStop=new AbortController();
+            const consentMs=processJob && job.automaticTurn===undefined && job.approvalDigest && mount.nativeShell && job.consentMs &&
+                Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
+            const lifetime=job.operation.kind==='export-asset' ? 175000 : job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
+            const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
+            const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(Math.min(lifetime,remaining))]);
+            let confirmed=false,checking=false,awaitingConsent=false;
+            const pulse=processJob || job.operation.kind==='export-asset' ? setInterval(()=>{
+                if(checking || (!confirmed && !awaitingConsent) || signal.aborted)return;
+                const duringPrompt=awaitingConsent;
+                checking=true;
+                void (async()=>{
+                    if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
+                    await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true,
+                        ...(duringPrompt ? {awaitingConsent:true} : {})},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
+                })().catch(error=>{
+                    // A pending check can come back after the authoritative confirmation.
+                    if(!duringPrompt || awaitingConsent)jobStop.abort(error);
+                }).finally(()=>{checking=false;});
+            },4000):undefined;
+            let value;
+            try {
+                value = await executeEditorJob(mount,projectId,job,signal,async (proposal,recheck)=>{
+                    assertCurrent();
+                    if(job.automaticTurn!==undefined) {
+                        if(!matchesAutomaticTurn(connection,job))return false as const;
+                    } else if(processJob && mount.nativeShell) {
+                        awaitingConsent=consentMs>0;
+                        try {
+                            if(!await nativeConsent(proposal.detail,signal,consentMs||lifetime))return false as const;
+                        } finally { awaitingConsent=false; }
+                    }
+                    signal.throwIfAborted();
+                    assertCurrent();
+                    await recheck();
+                    await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
+                    signal.throwIfAborted();
+                    assertCurrent();
+                    if(job.automaticTurn!==undefined && !matchesAutomaticTurn(connection,job))return false as const;
+                    confirmed=true;
+                },guardSettings,async operation=>{
+                    const endpoint='/api/media/'+operation.jobId+'/files/'+operation.file.name;
+                    if(!isMediaFile(endpoint) || !confirmed)throw new Error('Esportazione non autorizzata.');
+                    assertCurrent();
+                    const response=await client.request('GET',endpoint,undefined,signal);
+                    if(!response.ok){await response.body?.cancel();throw new Error('File generato non disponibile.');}
+                    const bytes=await downloadBytes(response);
+                    assertCurrent();
+                    // Revalidate after a possibly long transfer, before staging bytes.
+                    await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true},signal);
+                    assertCurrent();
+                    return Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+                });
+            } finally { if(pulse)clearInterval(pulse); }
+            await client.editorRequest(projectId,'complete',{...auth,jobId:job.id,value},stop.signal);
+        };
         void ready.then(async()=>{
             while (!stop.signal.aborted && vscode.workspace.isTrusted) {
                 try {
                     const {job} = await client.editorRequest<{job:EditorJob|null}>(projectId,'poll',poll,stop.signal);
                     if (!job) continue;
-                    const processJob=job.operation.kind==='process',jobStop=new AbortController();
-                    const consentMs=processJob && job.automaticTurn===undefined && job.approvalDigest && mount.nativeShell && job.consentMs &&
-                        Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
-                    const lifetime=job.operation.kind==='export-asset' ? 175000 : job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
-                    const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
-                    const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(Math.min(lifetime,remaining))]);
-                    let confirmed=false,checking=false,awaitingConsent=false;
-                    const pulse=processJob || job.operation.kind==='export-asset' ? setInterval(()=>{
-                        if(checking || (!confirmed && !awaitingConsent) || signal.aborted)return;
-                        const duringPrompt=awaitingConsent;
-                        checking=true;
-                        void (async()=>{
-                            if(!vscode.workspace.isTrusted)throw new Error('La finestra di VS Code non è più attendibile.');
-                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true,
-                                ...(duringPrompt ? {awaitingConsent:true} : {})},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
-                        })().catch(error=>{
-                            // A pending check can come back after the authoritative confirmation.
-                            if(!duringPrompt || awaitingConsent)jobStop.abort(error);
-                        }).finally(()=>{checking=false;});
-                    },4000):undefined;
-                    let value;
-                    try {
-                        value = await executeEditorJob(mount,projectId,job,signal,async (proposal,recheck)=>{
-                            assertCurrent();
-                            if(job.automaticTurn!==undefined) {
-                                if(!matchesAutomaticTurn(connection,job))return false as const;
-                            } else if(processJob && mount.nativeShell) {
-                                awaitingConsent=consentMs>0;
-                                try {
-                                    if(!await nativeConsent(proposal.detail,signal,consentMs||lifetime))return false as const;
-                                } finally { awaitingConsent=false; }
-                            }
-                            signal.throwIfAborted();
-                            assertCurrent();
-                            await recheck();
-                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id},signal);
-                            signal.throwIfAborted();
-                            assertCurrent();
-                            if(job.automaticTurn!==undefined && !matchesAutomaticTurn(connection,job))return false as const;
-                            confirmed=true;
-                        },guardSettings,async operation=>{
-                            const endpoint='/api/media/'+operation.jobId+'/files/'+operation.file.name;
-                            if(!isMediaFile(endpoint) || !confirmed)throw new Error('Esportazione non autorizzata.');
-                            assertCurrent();
-                            const response=await client.request('GET',endpoint,undefined,signal);
-                            if(!response.ok){await response.body?.cancel();throw new Error('File generato non disponibile.');}
-                            const bytes=await downloadBytes(response);
-                            assertCurrent();
-                            // Revalidate after a possibly long transfer, before staging bytes.
-                            await client.editorRequest(projectId,'confirm',{...auth,jobId:job.id,heartbeat:true},signal);
-                            assertCurrent();
-                            return Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-                        });
-                    } finally { if(pulse)clearInterval(pulse); }
-                    await client.editorRequest(projectId,'complete',{...auth,jobId:job.id,value},stop.signal);
+                    if (concurrentEditorRead(job.operation) && !job.approvalDigest) {
+                        const work=execute(job).catch(error=>{
+                            if (error instanceof EditorConnectionDenied) stop.abort(error);
+                        }).finally(()=>{reads.delete(work);});
+                        reads.add(work);
+                        if (reads.size>=EDITOR_READ_LIMIT) await Promise.race(reads);
+                    } else {
+                        await Promise.all(reads);
+                        await execute(job);
+                    }
                 } catch (error) {
                     if (stop.signal.aborted || error instanceof EditorConnectionDenied) break;
                     await delay(1000,undefined,{signal:stop.signal}).catch(()=>{});
                 }
             }
         }).catch(()=>{}).finally(()=>{
+            stop.abort();
             connection.turns.clear();
             if (this.connections.get(projectId) === connection) this.connections.delete(projectId);
             void client.editorRequest(projectId,'disconnect',auth,AbortSignal.timeout(4000)).catch(()=>{});

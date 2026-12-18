@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { ToolDefinition } from '../adapters/types.ts';
 import { toolDefinitions } from '../execution/index.ts';
 import { infrastructureReads } from '../execution/infrastructure-policy.ts';
+import { consultAgentsTool } from '../orchestration/consult-agents.ts';
+import { modelListTool } from '../orchestration/chat-models.ts';
 import { workspaceProposalSchema } from '../orchestration/text-workspace-tools.ts';
 import { searchWebTool, webSourceTool } from '../orchestration/route-web-research.ts';
 import { historicalEvidenceTool } from '../turn-evidence.ts';
@@ -24,7 +26,7 @@ function fileContracts(recipes:string[]=[],proposals=true,editor=false) {
         commandSandbox:'linux-bwrap-v1',commands:recipes.map(id=>({id,label:id,argv:[]}))},
         false,editor,true,false,proposals);
 }
-const known=[downloadTool,...fileContracts(),...fileContracts([],false,true),searchWebTool,historicalEvidenceTool,...webSourceTool(undefined,[],true)];
+const known=[downloadTool,consultAgentsTool,modelListTool,...fileContracts(),...fileContracts([],false,true),searchWebTool,historicalEvidenceTool,...webSourceTool(undefined,[],true)];
 const infra=new Set<string>([...infrastructureReads,'service_restart']);
 
 function parameters(name:string, input:unknown):Record<string,unknown> {
@@ -69,16 +71,20 @@ export function harnessFormat(input:unknown):Record<string,unknown>|undefined {
     try {
         if (Buffer.byteLength(JSON.stringify(input))>32*1024) return invalid();
         const branches=record(record(record(input).json_schema).schema).anyOf;
-        if (!Array.isArray(branches) || !branches.length || branches.length>32) return invalid();
+        if (!Array.isArray(branches) || !branches.length || branches.length>33) return invalid();
+        // Keep accepting single-call clients and cap each inventory at the
+        // original 31 tools. Only the exact coordinator batch branch is valid.
+        const hasBatch=branches.length>1 && Object.hasOwn(record(record(branches.at(-2)).properties),'batch');
+        if (!hasBatch && branches.length>32) return invalid();
         const seen=new Set<string>();
-        const tools:ToolDefinition[]=branches.slice(0,-1).map(branch=>{
+        const tools:ToolDefinition[]=branches.slice(0,hasBatch ? -2 : -1).map(branch=>{
             const properties=record(record(branch).properties);
             const [name]=labels(record(properties.tool).enum);
             if (seen.has(name)) return invalid();
             seen.add(name);
             return {name,description:'',parameters:parameters(name,properties.arguments)};
         });
-        const schema=workspaceProposalSchema(tools,false);
+        const schema=workspaceProposalSchema(tools,false,hasBatch);
         if (!isDeepStrictEqual(input,{type:'json_schema',json_schema:{name:'yed1z_harness_action',strict:true,schema}})) return invalid();
         return schema;
     } catch { return invalid(); }

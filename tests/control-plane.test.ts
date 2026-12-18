@@ -649,7 +649,7 @@ test('direct workspace inspection feeds verified file output to the chosen local
   const marker = 'observed fixture version 42';
   const f = await fixture(t, { completion: async request => {
     prompts.push(request);
-    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','find_files','query_typescript','search_web','open_web_source']);
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','search_files','find_files','query_typescript','consult_agents','search_web','open_web_source']);
     const observed = request.messages.find(message => message.role === 'tool');
     if (observed) {
       assert.equal(observed.toolCallId, 'open-readme');
@@ -3843,4 +3843,60 @@ test('legacy SSH download inspection binds the approval and retires a stopped ch
   assert.equal(previous.actions?.[0].status,'failed');
   await host.assertWorkspaceWritable(project);
   assert.deepEqual(await import('node:fs/promises').then(fs=>fs.readdir(path.join(root,workspace,'packs'))),[]);
+});
+
+test('chat assigns distinct workspace snapshots to isolated agents and records a single ordered group receipt',async t=>{
+  const assistants:InferenceRequest[]=[],parents:InferenceRequest[]=[];
+  const questions=[
+    {question:'Plan interfaces.',category:'planning',files:['design.md']},
+    {question:'Suggest tests.',category:'testing',files:['helper.ts']}
+  ];
+  const f=await fixture(t,{completion:async input=>{
+    if (!input.tools?.length) {
+      assistants.push(input);
+      return result('Proposta '+assistants.length);
+    }
+    parents.push(input);
+    if (parents.length===1) return {...result(''),finishReason:'tool_calls',toolCalls:[
+      {id:'group',name:'consult_agents',arguments:JSON.stringify({questions})},
+      {id:'read',name:'read_file',arguments:JSON.stringify({path:'notes.md'})}
+    ]};
+    return result('Ho raccolto le proposte.');
+  }});
+  await writeFile(path.join(f.workspace,'design.md'),'design-snapshot');
+  await writeFile(path.join(f.workspace,'helper.ts'),'helper-snapshot');
+  await writeFile(path.join(f.workspace,'notes.md'),'parent-only');
+  const routeId=f.routes.coder.id;
+  const chat=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId}});
+  assert.equal(chat.status,201,JSON.stringify(chat.data));
+  const key=chat.data.conversation.id;
+  const turn=await f.api('/api/conversations/'+key+'/messages',{body:{
+    text:'Usa più agenti per progettare la modifica e preparare i test in parallelo.',routeId,webSearch:false
+  }});
+  assert.equal(turn.status,202,JSON.stringify(turn.data));
+  await f.app.orchestrator.idle(turn.data.id);
+  const run=f.app.store.require<Run>('run',turn.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.ok(parents[0].tools?.some(tool=>tool.name==='consult_agents'));
+  assert.equal(parents.length,2);
+  const results=parents[1].messages.filter(message=>message.role==='tool');
+  assert.deepEqual(results.map(message=>message.toolCallId),['group','read']);
+  const group=JSON.parse(results[0].content);
+  assert.equal(assistants.length,2,JSON.stringify(group));
+  assert.deepEqual(group.answers.map((item:{category:string})=>item.category),['planning','testing']);
+  for (const [index,question] of questions.entries()) {
+    const child=assistants.find(input=>JSON.stringify(input.messages).includes(question.question))!;
+    assert.equal(child.tools?.length,0);
+    const prompt=JSON.stringify(child.messages);
+    assert.ok(prompt.includes(index===0 ? 'design-snapshot' : 'helper-snapshot'));
+    assert.ok(!prompt.includes(index===0 ? 'helper-snapshot' : 'design-snapshot'));
+    assert.doesNotMatch(prompt,/parent-only|Usa più agenti/);
+    const proof=f.app.store.require<Evidence>('evidence',group.answers[index].evidenceId);
+    assert.equal(proof.runId,run.id);
+    assert.equal(proof.ok,true);
+  }
+  assert.match(results[1].content,/parent-only/);
+  const reply=f.app.store.require<Conversation>('conversation',key).messages.at(-1)!;
+  assert.equal(reply.actions?.filter(step=>step.invocation==='consult_agents(…)').length,1);
+  assert.doesNotMatch(JSON.stringify(reply.actions?.map(step=>step.invocation)),/Plan interfaces|Suggest tests/);
 });

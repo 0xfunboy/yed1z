@@ -692,10 +692,14 @@ for(const approved of [false,true]) test(`independent output paths reflect both 
     const f=await fixture(t,async request=>request.messages.some(m=>m.role==='tool')?response('Done.'):
         response('',['one.txt','two.txt'].map(name=>({id:name,name:'write_file',arguments:JSON.stringify({path:name,content:name})}))));
     const accepted=await f.send('Create two files one.txt and two.txt.');
-    const pending=()=>f.app.store.all<Approval>('approval').find(item=>item.runId===accepted.id&&item.status==='pending');
-    for(const allow of [true,approved]) {
-        await eventually(()=>!!pending());
-        assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:allow})).status,200);
+    const pending=()=>f.app.store.all<Approval>('approval').filter(item=>item.runId===accepted.id&&item.status==='pending');
+    // Approval arrival order depends on the executor. Decide by resource,
+    // resolving the second request first while the first is still pending.
+    await eventually(()=>pending().length===2);
+    for(const [file,allow] of [['two.txt',approved],['one.txt',true]] as const) {
+        const request=pending().find(item=>item.detail.includes(file));
+        assert.ok(request);
+        assert.equal((await f.api('/api/approvals/'+request.id,{approved:allow})).status,200);
     }
     const run=await f.done(accepted);
     assert.equal(run.status,approved?'succeeded':'failed',run.error);
