@@ -398,7 +398,7 @@ test('registered chat lists and locates from receipts across models and keeps th
   assert.equal(first.evidence[0]?.title,'list_files');
   assert.equal(first.evidence[0]?.details?.requestedBy,'coordinator');
   const names = calls[0].tools!.map(tool=>tool.name);
-  assert.deepEqual(names,['list_files','read_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','search_web','open_web_source']);
+  assert.deepEqual(names,['list_files','read_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','consult_agents','search_web','open_web_source']);
   assert.doesNotMatch(calls[0].messages.filter(message=>message.role==='system').map(message=>message.content).join(' '),/use create_directory/u);
   const repeat = await send(chat,"si fammi l'elenco",f.routes.planner.id);
   assert.equal(repeat.answer.text,first.answer.text);
@@ -3654,7 +3654,7 @@ async function checkNativeTimeout(t:test.TestContext,consent:'manual'|'automatic
 test('confirmed native timeout keeps the partial receipt, suppresses replay and admits the next chat turn',{timeout:20000},t=>checkNativeTimeout(t,'manual'));
 test('automatic native timeout retains editor confirmation and does not replay a failed command',{timeout:20000},t=>checkNativeTimeout(t,'automatic'));
 
-test('legacy native timeout without stop confirmation still requires manual reconciliation',{timeout:20000},async t=>{
+test('legacy native timeout can be closed before reconciliation, which preserves the closed turn',{timeout:20000},async t=>{
   const {f,run,action,calls,continueChat,disconnect,reconnect}=await nativeChatTurn(t,'legacy');
   assert.equal(calls.length,1);
   assert.equal(action.status,'uncertain');
@@ -3663,17 +3663,75 @@ test('legacy native timeout without stop confirmation still requires manual reco
   assert.equal(operation?.state,'uncertain');
   await disconnect();
   const closeTurn=()=>f.api('/api/runs/'+run.id+'/cancel',{body:{}});
-  assert.equal((await closeTurn()).data.code,'RECONCILIATION_REQUIRED');
-  const reconcile=(executorStopped:boolean)=>f.api('/api/runs/'+run.id+'/reconcile',{body:{
-    operationId:operation.id,outcome:'applied',executorStopped,note:'Inspected proof.txt and confirmed the local executor stopped.'
+  assert.equal((await closeTurn()).status,200);
+  const saved=()=>f.app.store.require<Run>('run',run.id);
+  assert.equal(saved().status,'cancelled');
+  assert.equal(saved().operations?.[0].state,'uncertain');
+  const reconcile=(executorStopped:boolean,note='Inspected proof.txt and confirmed the local executor stopped.')=>f.api('/api/runs/'+run.id+'/reconcile',{body:{
+    operationId:operation.id,outcome:'applied',executorStopped,note
   }});
   assert.equal((await reconcile(false)).data.code,'EXECUTOR_STOP_REQUIRED');
+  for(const note of ['bho','    1234567    ']){
+    const invalid=await reconcile(true,note);
+    assert.equal(invalid.status,400);
+    assert.equal(invalid.data.code,'RECONCILIATION_NOTE');
+    assert.equal(saved().operations?.[0].state,'uncertain');
+  }
   assert.equal((await reconcile(true)).status,200);
-  assert.equal(f.app.store.require<Run>('run',run.id).operations?.[0].state,'reconciled');
-  assert.equal((await closeTurn()).status,200);
-  assert.equal(f.app.store.require<Run>('run',run.id).status,'cancelled');
+  assert.equal(saved().operations?.[0].state,'reconciled');
+  assert.equal(saved().status,'cancelled');
+  assert.equal(calls.length,1);
   await reconnect();
   await continueChat();
+});
+
+test('a fresh editor chat can supersede an uncertain turn without replaying its native command',{timeout:20000},async t=>{
+  const {f,run,action,calls,continueChat}=await nativeChatTurn(t,'legacy');
+  assert.equal(run.status,'interrupted');
+  assert.equal(calls.length,1);
+  const proof=path.join(action.terminal!.cwd!,'proof.txt');
+  await continueChat();
+  assert.equal(calls.length,2);
+  assert.equal(await readFile(proof,'utf8'),'checked');
+  const previous=f.app.store.require<Run>('run',run.id);
+  assert.equal(previous.status,'cancelled');
+  assert.deepEqual(previous.operations,run.operations);
+  assert.equal(previous.operations![0].state,'uncertain');
+  assert.equal(previous.tasks[0].actions?.[0].status,'uncertain');
+});
+
+test('independent server reads continue while superseded writes keep the same resource quarantined',async t=>{
+  let calls=0;
+  const f=await fixture(t,{completion:async request=>{
+    ++calls;
+    if(calls===1)return {...result(''),toolCalls:[{id:'proof',name:'read_file',arguments:'{"path":"marker.txt"}'}],finishReason:'tool_calls'};
+    const receipt=request.messages.find(m=>m.role==='tool'&&m.toolCallId==='proof');
+    assert.match(receipt?.content??'',/marker-content/);
+    return result('Contenuto verificato nel file marker.txt.');
+  }});
+  await writeFile(path.join(f.workspace,'marker.txt'),'marker-content');
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const chat=made.data.conversation as Conversation;
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const prior=persistedRun(project,chat,f.routes.coder.id);
+  prior.mode='chat';prior.status='interrupted';prior.errorCode='EXECUTION_UNCERTAIN';
+  prior.spec=f.app.orchestrator.runSpec(project);
+  prior.operations=[{id:'lost-effect',taskId:'old-task',kind:'write',label:'download_file',digest:'a'.repeat(64),state:'uncertain',startedAt:now()}];
+  f.app.store.put('run',prior);
+  const checkBlocked=()=>assert.rejects(f.app.orchestrator.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
+  await checkBlocked();
+  const accepted=await f.api('/api/conversations/'+chat.id+'/messages',{body:{text:'Qual è il prossimo passo per verificare il lavoro?',mode:'chat',routeId:f.routes.coder.id}});
+  assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+  assert.notEqual(accepted.data.id,prior.id);
+  await f.app.orchestrator.idle(accepted.data.id);
+  const current=f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(current.status,'succeeded',current.error);
+  assert.deepEqual(current.tasks[0].actions?.map(action=>[action.title,action.status]),[['read_file · marker.txt','succeeded']]);
+  assert.equal(calls,2);
+  const previous=f.app.store.require<Run>('run',prior.id);
+  assert.equal(previous.status,'cancelled');
+  assert.deepEqual(previous.operations,prior.operations);
+  await checkBlocked();
 });
 
 test('automatic editor commands require a separate installation decision and never replay a denied install', {timeout:20000}, async t=>{
@@ -3730,4 +3788,59 @@ test('a missing editor executable can be replaced without retrying the original 
   assert.equal(run.status,'succeeded',run.error);
   assert.deepEqual(run.operations?.map(o=>o.state),['failed','succeeded']);
   assert.equal(await readFile(path.join(pc,'proof.txt'),'utf8'),'checked');
+});
+
+test('legacy SSH download inspection binds the approval and retires a stopped chat without replay',async t=>{
+  const {sshAssetHost}=await import('./ssh-asset-fixture.ts');
+  const {RunnerJournal}=await import('../src/execution/runner-journal.ts');
+  const {downloadPolicy,downloadApproval}=await import('../src/execution/download.ts');
+  const {canonicalWorkspaceResource}=await import('../src/resource-quarantine.ts');
+  const {root,target}=await sshAssetHost(t,['huggingface.co']);
+  const f=await fixture(t,{completion:async()=>{throw new Error('No model call on recovery');}});
+  f.app.config.targets.push(target);
+  const local={...target,kind:'local' as const};
+  const journal=new RunnerJournal(target.runnerStateDirectory!,[]);
+  t.after(()=>journal.close());
+  const workspace='inference/project';
+  await mkdir(path.join(root,workspace,'packs'),{recursive:true});
+  const project={...f.project,targetId:target.id,workspace};
+  f.app.store.put('project',project);
+  const host=f.app.orchestrator;
+  const conversation=f.conversation();
+  const run=persistedRun(project,conversation,f.routes.planner.id);
+  run.mode='chat';
+  run.status='interrupted';
+  run.spec={...host.runSpec(project),workspaceActions:true,definitionDigest:'old-runner'};
+  const key=id('op'),approvalId=id('apr');
+  const download={kind:'download' as const,url:'https://huggingface.co/files/m.gguf',path:'packs/m.gguf',
+      sha256:'1'.repeat(64),policyDigest:downloadPolicy(target)};
+  const workspaceResource=await canonicalWorkspaceResource(local,workspace);
+  journal.admit(key,local,workspace,download,workspaceResource,1);
+  const old=journal.finish(key,undefined,new Error('connection lost'));
+  old.runnerPid=2_147_483_647;
+  old.resource=workspaceResource;
+  journal.db.prepare('UPDATE receipts SET body=?,workspace_path=? WHERE operation_id=?').run(JSON.stringify(old),old.resource.path,key);
+  const approval={...downloadApproval(target,workspace,download),id:approvalId,kind:'write' as const,ownerId:run.ownerId,
+      projectId:run.projectId,runId:run.id,taskId:'previous-task',operationId:key,status:'approved' as const,createdAt:now(),expiresAt:now()};
+  run.operations=[{id:key,taskId:approval.taskId,kind:'write',state:'uncertain',label:'download_file · '+download.path,
+      startedAt:now(),digest:'d'.repeat(64),approvalIds:[approvalId],remoteOperationId:key,resource:await canonicalWorkspaceResource(target,workspace)}];
+  conversation.messages.push({id:id('msg'),role:'assistant',runId:run.id,createdAt:now(),status:'error',text:'Prior notes',
+      actions:[{id:key,title:'download_file',kind:'tool',status:'uncertain'}]});
+  host.store.put('conversation',conversation);
+  host.store.put('run',run);
+  host.store.put('approval',{...approval,detail:approval.detail.replace('packs/m.gguf','other.gguf')});
+  await host.checkDownloads([run]);
+  assert.equal(journal.get(key)?.state,'uncertain');
+  await assert.rejects(host.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
+  host.store.put('approval',approval);
+  await host.checkDownloads([run]);
+  assert.equal(journal.get(key)?.reconciliation?.outcome,'not_applied');
+  const observed=host.store.require<Run>('run',run.id);
+  assert.equal(observed.status,'cancelled');
+  assert.equal(observed.operations?.[0].reconciliation?.outcome,'not_applied');
+  const previous=host.store.require<Conversation>('conversation',conversation.id).messages.at(-1)!;
+  assert.equal(previous.text,'Prior notes');
+  assert.equal(previous.actions?.[0].status,'failed');
+  await host.assertWorkspaceWritable(project);
+  assert.deepEqual(await import('node:fs/promises').then(fs=>fs.readdir(path.join(root,workspace,'packs'))),[]);
 });

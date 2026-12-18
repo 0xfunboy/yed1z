@@ -42,7 +42,8 @@ export function selectModel(ctx:ConsultContext,target:Target,embedding:boolean,a
     const router=new RouteRouter(catalog);
     requireConsult(user.role!=='viewer' && publicText(target.modelId) && !/@|:\/\/|^(?:[a-z]:)?[\\/]|[\p{Cc}\p{Cf}]/iu.test(target.modelId),
         'Scegli un modello dal catalogo autorizzato.');
-    const candidates=catalog.models(user).filter(route=>route.model===target.modelId && route.enabled &&
+    const candidates=catalog.models(user).filter(route=>(!ctx.exactRouteId || route.id===ctx.exactRouteId) &&
+        route.model===target.modelId && route.enabled &&
         !route.archived && route.discoveryStatus!=='missing').map(route=>{
             const provider=store.require<Provider>('provider',route.providerId);
             return {route,provider,source:inferenceOrigin(provider)==='local' ? 'local' : provider.kind};

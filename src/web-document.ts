@@ -1,6 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes as Html } from 'parse5';
 import { publicDocumentUrl } from './public-web-fetch.ts';
 import type { WebSource } from './shared/web-research.ts';
+import { AppError } from './util.ts';
 
 export interface DocumentReadOptions { query?: string; startLine?: number; render?: 'auto' | 'static' | 'javascript'; }
 const maximumExcerpt=12*1024, maximumLines=160, maximumLinks=32;
@@ -69,12 +70,24 @@ function windowed(lines:string[],url:string,options:DocumentReadOptions,anchors:
             .sort((a,b)=>b.score-a.score||a.index-b.index).slice(0,maximumLinks).map(item=>item.link)};
 }
 
-function appendLines(lines:string[],text:string){
-    for(const line of text.replace(/\r\n?/gu,'\n').split('\n')){
-        if(!line.trim()){if(lines.length&&lines.at(-1)!=='')lines.push('');continue;}
+function appendLines(lines:string[],text:string,code=false){
+    // Bound the line index independently of the response byte cap. This is
+    // also the upper bound supported by open_web_source.startLine.
+    const maximumRows = 262144;
+    const rows = text.replace(/\r\n?/gu,'\n').split('\n',maximumRows+2);
+    if(code&&rows.at(-1)==='')rows.pop();
+    if(rows.length>maximumRows)throw new AppError(413,'WEB_SOURCE_LIMIT','La fonte contiene troppe righe. Scegli un file più specifico.');
+    for(const line of rows){
+        if(!line.trim()){if(code || lines.length&&lines.at(-1)!=='')lines.push('');continue;}
         // These are extracted-document lines, not source HTML line numbers.
-        for(let offset=0;offset<line.length;offset+=1000)lines.push(line.slice(offset,offset+1000));
+        for(let offset=0;offset<line.length;){
+            let end=offset+1000;
+            if(end<line.length && /[\ud800-\udbff]/u.test(line[end-1]!))end--;
+            lines.push(line.slice(offset,end));
+            offset=end;
+        }
     }
+    if(lines.length>maximumRows)throw new AppError(413,'WEB_SOURCE_LIMIT','La fonte contiene troppe righe. Scegli un file più specifico.');
 }
 
 /** WHATWG HTML parsing only: no scripts, resources, browser or network. */
@@ -127,12 +140,31 @@ export function htmlDocument(html:string,url:string,options:DocumentReadOptions=
     return {title:title||new URL(url).hostname,...windowed(lines,url,options,anchors,links)};
 }
 
-export function textDocument(text:string,url:string,options:DocumentReadOptions={}):Pick<WebSource,'excerpt'|'readWindow'|'links'> {
-    const lines:string[]=[];appendLines(lines,text);
+// A CLI flag can first occur in an import comment thousands of lines before
+// the corresponding definition. Prefer the declaration, then a literal hit,
+// then the usual keyword ranking. Explicit pagination always has precedence.
+function codeSelection(lines:string[], options:DocumentReadOptions):DocumentReadOptions {
+    const query=options.query?.trim().toLowerCase();
+    if(!query || options.startLine!==undefined)return options;
+    const identifier=query.replace(/^--?/u,'').replaceAll('-','_');
+    if(/^[a-z_]\w*$/u.test(identifier)){
+        const definition=lines.findIndex(line=>
+            /^\s*(?:export\s+)?(?:async\s+)?(?:def|class|function|func|fn|interface|struct|const|let|var)\s+(\w+)/u.exec(line)?.[1]?.toLowerCase()===identifier);
+        if(definition>=0)return {...options,startLine:definition+1};
+    }
+    const hit=lines.findIndex(line=>line.toLowerCase().includes(query));
+    return hit<0 ? options : {...options,startLine:Math.max(1,hit-2)};
+}
+
+export function textDocument(text:string,url:string,options:DocumentReadOptions={},code=false):Pick<WebSource,'excerpt'|'readWindow'|'links'> {
+    const lines:string[]=[];appendLines(lines,text,code);
     const links:NonNullable<WebSource['links']>=[],seen=new Set<string>();
-    for(const [,title,href]of text.matchAll(/\[([^\]\n]+)\]\(([^\s)]+)\)/gu)){
+    let inspected=0;
+    for(const [,title,href]of text.matchAll(/\[([^\[\]\n]{1,200})\]\(([^\s)]{1,2000})\)/gu)){
+        if(++inspected>maximumLinks*8)break;
         const link=publicLink(href!,url);
         if(link&&!seen.has(link)){seen.add(link);links.push({title:title!.slice(0,200),url:link});}
+        if(links.length>=maximumLinks*4)break;
     }
-    return windowed(lines,url,options,new Map(),links);
+    return windowed(lines,url,code?codeSelection(lines,options):options,new Map(),links);
 }

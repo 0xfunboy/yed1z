@@ -105,3 +105,17 @@ test('interrupted body resumes only from a validated range of the same version',
     assert.equal(result.ok,true,result.output);
     assert.equal(await readFile(path.join(root,'model.gguf'),'utf8'),'abcdef');
 });
+
+test('cancel after progress removes staging and reports a terminal pre-publication failure',async t=>{
+    const {root,req,run}=await fixture(t);
+    const stop=new AbortController();
+    req.signal=stop.signal;
+    let progress='';
+    req.onEvent=e=>{progress=e.message;stop.abort();};
+    const result=await run(async()=>new Response(new Uint8Array(600*1024),{headers:{'content-length':String(1024**2)}}));
+    assert.match(progress,/58\.6%/);
+    assert.deepEqual(result.evidence,[]);
+    assert.equal(result.ok,false);
+    assert.match(result.output,/Nessun file creato/);
+    assert.deepEqual(await readdir(root),[]);
+});

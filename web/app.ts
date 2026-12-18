@@ -107,6 +107,16 @@ interface ChatWorkspace {
   machineKey?: string;
 }
 
+interface ComposerNotice {
+  text: string;
+  label: string;
+  action?: () => void;
+  key?: string;
+  turn?: boolean;
+  resume?: () => Promise<void>;
+  verify?: () => void;
+}
+
 /** An edit is a separate, short-lived selection. Never route it through draft persistence. */
 interface MessageAttachmentEdit {
   dialog: HTMLDialogElement;
@@ -863,7 +873,8 @@ export class ControlRoom {
   }
   private get activeMission(): Run | undefined { return this.latestRun('mission'); }
   private get openChat(): Run | undefined { return this.latestRun('chat'); }
-  // An interrupted turn still reserves the conversation but cannot drain a queue.
+  // Only a live turn can drain a queue. An unresolved effect belongs to its
+  // original turn even after the owner closes it or sends another request.
   private get stoppedChat(): Run | undefined {
     const run = this.openChat;
     return run && !activeRunStatuses.has(run.status) ? run : undefined;
@@ -3337,7 +3348,10 @@ export class ControlRoom {
         const workspace = run?.spec?.editorWorkspace
           ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
           : workspaceLabel;
-        const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, this.document.documentElement.lang, this.canWrite,
+        const verifyLater = !reader && run?.mode === 'chat' && closedRunStatuses.has(run.status) &&
+          lastTurnByRun.get(run.id) === message.id && this.operator && run.ownerId === this.data?.user.id
+          ? run.operations?.find(item => item.state === 'uncertain') : undefined;
+        const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, verifyLater?.id, this.document.documentElement.lang, this.canWrite,
           this.data?.workbenchFeatures?.projectJourney, this.data?.workbenchFeatures?.messageEditing, route?.label, provider?.label, inferenceOrigin(provider),
           workspace, workspaceLabel, messageLinks && target, resume, resume && run?.updatedAt, reader,
           message.role === 'assistant' ? activityKey : undefined, media?.map(item=>item.key),
@@ -3350,6 +3364,11 @@ export class ControlRoom {
           rendered.text = message.text;
         } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
           const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume, media, messageLinks);
+          if (verifyLater && run) {
+            const heading = element.querySelector('.message-operation-summary') ?? element;
+            heading.append(this.button(this.english ? 'Verify outcome' : 'Verifica esito', () => this.reconcileDialog(run, verifyLater),
+              {className:'message-footer-action operation-summary-details chat-turn-verify', icon:'check'}));
+          }
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
         }
@@ -4042,19 +4061,22 @@ export class ControlRoom {
     const disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
     const next = this.q('#composer-next');
-    const hidden = !blocker || this.data?.user.id === 'guest';
+    const notice = blocker ?? (!guide && !this.readingSharedChat ? this.uncertainTurnNotice() : undefined);
+    const hidden = !notice || this.data?.user.id === 'guest';
     if (next.hidden !== hidden) next.hidden = hidden;
-    const blockerKey = blocker ? JSON.stringify([this.routingKey, this.turnWorkspace(), blocker.text, blocker.label, blocker.key]) : '';
+    const blockerKey = notice ? JSON.stringify([this.routingKey, this.turnWorkspace(), notice.text, notice.label, notice.key]) : '';
     if (this.composerBlockerKey !== blockerKey) {
       next.replaceChildren();
-      if (blocker) next.append(this.el('span', '', blocker.text));
-      next.classList.toggle('has-turn-actions',!!blocker?.resume);
-      if (blocker?.action && blocker.turn) {
+      if (notice) next.append(this.el('span', '', notice.text));
+      next.classList.toggle('has-turn-actions',!!(notice?.resume || notice?.verify));
+      if (notice?.turn && (notice.action || notice.verify)) {
         const actions = this.el('div','chat-turn-actions');
-        if (blocker.resume) actions.append(resumeButton(this.viewControls(),this.english,blocker.resume));
-        actions.append(this.button(blocker.label,blocker.action,{className:'button small subtle chat-turn-close',icon:'close'}));
+        if (notice.resume) actions.append(resumeButton(this.viewControls(),this.english,notice.resume));
+        if (notice.verify) actions.append(this.button(this.english ? 'Verify outcome' : 'Verifica esito', notice.verify,
+          {className:'button small subtle chat-turn-verify',icon:'check'}));
+        if (notice.action) actions.append(this.button(notice.label,notice.action,{className:'button small subtle chat-turn-close',icon:'close'}));
         next.append(actions);
-      } else if (blocker?.action) next.append(this.button(blocker.label, blocker.action, { className: 'button small subtle' }));
+      } else if (notice?.action) next.append(this.button(notice.label, notice.action, { className: 'button small subtle' }));
     }
     this.composerBlockerKey = blockerKey;
   }
@@ -4199,7 +4221,24 @@ export class ControlRoom {
     });
   }
 
-  private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): { text: string; label: string; action?: () => void; key?: string; turn?: boolean; resume?: () => Promise<void> } | undefined {
+  private uncertainTurnNotice(): ComposerNotice | undefined {
+    const run = this.stoppedChat;
+    const operation = run?.operations?.find(item => item.state === 'uncertain');
+    if (!run || !operation) return;
+    const canVerify = this.operator && run.ownerId === this.data?.user.id;
+    const canClose = this.canControlRun(run);
+    return {
+      turn:true,
+      text: this.english ? 'Outcome unknown. You can send a new request. Check the operation before retrying it.'
+        : 'Esito incerto. Puoi inviare una nuova richiesta. Verifica l’operazione prima di ripeterla.',
+      label:this.english ? 'Close turn' : 'Chiudi turno',
+      key:JSON.stringify([run.id, operation.id, run.updatedAt, canVerify, canClose]),
+      verify:canVerify ? () => this.reconcileDialog(run, operation) : undefined,
+      action:canClose ? () => this.changeStoppedTurn(run,'cancel') : undefined
+    };
+  }
+
+  private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): ComposerNotice | undefined {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
     if (!editing && this.uploadingDraft) return { text:this.english ? 'Adding files…' : 'Aggiunta file in corso…', label:'' };
     if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
@@ -4209,19 +4248,7 @@ export class ControlRoom {
       ? (this.english ? 'Resuming turn…' : 'Ripresa del turno in corso…')
       : (this.english ? 'Closing turn…' : 'Chiusura del turno in corso…'), label:'' };
     const stopped = this.stoppedChat;
-    if (stopped && !guide && !this.readingSharedChat) {
-      const operation = stopped.operations?.find(item => item.state === 'uncertain');
-      if (operation) {
-        if (!this.operator || stopped.ownerId !== this.data?.user.id) return {
-          text: this.english ? 'The owner needs operator access to verify the interrupted turn.' : 'Per verificare il turno interrotto, il titolare deve avere il ruolo di operatore.', label: ''
-        };
-        return {
-          text: this.english ? 'Turn interrupted. Check the operation on the target before continuing.' : 'Turno interrotto. Verifica l’esito sulla macchina prima di continuare.',
-          label: this.english ? 'Verify outcome' : 'Verifica esito',
-          key: JSON.stringify([stopped.id, operation.id, stopped.updatedAt]),
-          action: () => this.reconcileDialog(stopped, operation)
-        };
-      }
+    if (stopped && !guide && !this.readingSharedChat && !stopped.operations?.some(item => item.state === 'uncertain')) {
       const resume = this.chatResumeAvailability(stopped);
       const canClose = this.canControlRun(stopped);
       return {
@@ -4234,6 +4261,7 @@ export class ControlRoom {
         action: canClose ? () => this.changeStoppedTurn(stopped,'cancel') : undefined
       };
     }
+    const runningChat = stopped ? undefined : this.openChat;
     const workspace = this.chatWorkspace();
     if (workspace?.blocked) return {text:workspace.notice!,label:''};
     const key = this.routingKey, draft = this.drafts.get(key), current = this.turnWorkspace();
@@ -4288,7 +4316,7 @@ export class ControlRoom {
     if (intent.terminal?.kind === 'trash') {
       if (!this.operator || this.data?.user.role !== 'admin' && this.project.ownerId !== this.data?.user.id)
         return {text:this.english ? 'The workspace owner or an administrator can move files to trash.' : 'Il titolare della cartella o un amministratore può spostare file nel cestino.',label:''};
-      if (!this.queueAvailable && this.openChat) return {text:this.t('Una risposta è già in corso in questa conversazione.'),label:''};
+      if (!this.queueAvailable && runningChat) return {text:this.t('Una risposta è già in corso in questa conversazione.'),label:''};
       return;
     }
     if (intent.mode === 'mission' && !useEditor && this.project.editorFolder && !this.project.targetId)
@@ -4299,12 +4327,12 @@ export class ControlRoom {
       return { text: !this.project.targetId ? this.t('Scegli dove eseguire la missione.') : this.t('Scegli almeno una verifica per avviare la missione.'),
         label: this.t('Configura workspace e verifiche'), action: () => this.projectDialog(this.project, 'execution') };
     }
-    if ((!this.queueAvailable || !text.trim()) && intent.mode === 'chat' && this.openChat?.phase.startsWith('Attesa modello') && this.openChat.tasks.some(task => task.status === 'queued')) {
-      const active = this.openChat;
+    if ((!this.queueAvailable || !text.trim()) && intent.mode === 'chat' && runningChat?.phase.startsWith('Attesa modello') && runningChat.tasks.some(task => task.status === 'queued')) {
+      const active = runningChat;
       return {text: active.phase, label: this.t('Annulla attesa e scegli modello'), action: () => { void this.changeQueuedChatModel(active); }};
     }
     if (this.automaticModel && this.data?.models.some(model => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
-      if (!this.queueAvailable && intent.mode === 'chat' && this.openChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(this.openChat!, 'control') };
+      if (!this.queueAvailable && intent.mode === 'chat' && runningChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(runningChat, 'control') };
       if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
       return;
     }
@@ -4327,7 +4355,7 @@ export class ControlRoom {
         this.root.querySelector<HTMLSelectElement>('#agent-pick-reviewer')?.focus();
       }};
     }
-    if (!this.queueAvailable && intent.mode === 'chat' && this.openChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: '' };
+    if (!this.queueAvailable && intent.mode === 'chat' && runningChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: '' };
     const currentProvider = this.provider(route.providerId);
     const familyIsCompatible = this.routing.accountSelection === 'same-model' && currentProvider && this.data?.models.some(other => {
       const provider = this.provider(other.providerId);
@@ -6233,6 +6261,18 @@ export class ControlRoom {
   private reconcileDialog(run: Run, operation: RunOperation): void {
     const { dialog, body } = this.modal(this.t('Riconcilia l’effetto'), this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
     if (run.mode === 'chat') {
+      body.append(this.el('p','fine-print',this.english
+        ? 'If you are unsure, verify later. You can continue chatting without repeating this operation.'
+        : 'Se hai dubbi, rimanda la verifica. Puoi continuare in chat senza ripetere l’operazione.'));
+      const others = run.operations?.filter(item => item.state === 'uncertain' && item.id !== operation.id);
+      if (others?.length) {
+        const list = this.el('details');
+        list.append(this.el('summary','',this.english ? 'Other operations to verify' : 'Altre operazioni da verificare'));
+        for (const other of others) list.append(this.button(other.label, () => {
+          dialog.close(); this.reconcileDialog(run, other);
+        }, {className:'button small subtle'}));
+        body.append(list);
+      }
       const workspace = this.observedRunWorkspace(run);
       body.append(this.el('p', 'fine-print', [workspace, this.dateTime(operation.startedAt)].filter(Boolean).join(' · ')));
       const action = run.tasks.find(task => task.id === operation.taskId)?.actions?.find(item => item.id === operation.id);
@@ -6245,17 +6285,38 @@ export class ControlRoom {
       }
     }
     const form = this.el('form');
+    form.noValidate = true; // Validate trimmed text and show errors in the app language.
     const outcome = this.select([{ value: '', label: this.t('Scegli un esito') }, ...(['applied', 'not_applied', 'rolled_back'] as const).map(value => ({ value, label: this.reconciliationLabel(value) }))], '');
     outcome.required = true;
-    const note = this.el('textarea'); note.required = true; note.maxLength = 4000; note.rows = 4;
+    const note = this.el('textarea'); note.required = true; note.minLength = 8; note.maxLength = 4000; note.rows = 4;
     const stopped = this.input('checkbox'); stopped.required = true;
     const error = this.el('p', 'form-error'); error.hidden = true; error.setAttribute('role', 'alert');
     const save = this.el('button', 'button primary', this.t('Registra esito')); save.type = 'submit';
-    form.append(this.field(this.t('Esito verificato'), outcome), this.field(this.t('Evidenza osservata'), note, this.t('Indica ciò che hai controllato sul target.')), this.field(this.t('Ho verificato che il vecchio esecutore sia terminato o non possa più modificare la risorsa'), stopped), error, save); body.append(form);
+    const controls = this.el('div','row');
+    controls.append(save, this.button(this.english ? 'Verify later' : 'Verifica più tardi', () => dialog.close(), {className:'button subtle'}));
+    const noteHint = this.english ? 'Describe what you checked on the target (at least 8 characters).' : 'Descrivi cosa hai verificato sulla macchina (almeno 8 caratteri).';
+    form.append(this.field(this.t('Esito verificato'), outcome), this.field(this.t('Evidenza osservata'), note, noteHint), this.field(this.t('Ho verificato che il vecchio esecutore sia terminato o non possa più modificare la risorsa'), stopped), error, controls); body.append(form);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (save.disabled) return;
+      const invalid = (field: HTMLElement, message: string) => {
+        error.textContent = message;
+        error.hidden = false;
+        field.focus();
+      };
+      if (!outcome.value) return invalid(outcome, this.t('Scegli un esito'));
+      if (note.value.trim().length < note.minLength) return invalid(note, noteHint);
+      if (!stopped.checked) return invalid(stopped, this.english ? 'Check that the previous executor can no longer modify the resource.' : 'Verifica che il vecchio esecutore non possa più modificare la risorsa.');
       void this.formAction(save, error, async () => {
-        await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
+        try {
+          await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
+        } catch (reason) {
+          if (reason instanceof ApiError && reason.code === 'RUNNER_STILL_RUNNING')
+            throw new Error(this.english ? 'The operation is still running. Check again when it stops.' : 'L’operazione è ancora in corso. Verifica di nuovo quando termina.');
+          if (reason instanceof ApiError && reason.status >= 500)
+            throw new Error(this.english ? 'Outcome not confirmed. Refresh the turn before retrying the verification.' : 'Esito non confermato. Aggiorna il turno prima di riprovare la verifica.');
+          throw reason;
+        }
         dialog.close(); await this.refresh();
       });
     });
@@ -9789,7 +9850,7 @@ export class ControlRoom {
           ...(media && intent.kind !== 'service' && intent.mode === 'chat' ? {mediaModelId:media.id} : {}),
           ...(workspaceIsolation ? { workspaceIsolation } : {}), ...(parentRunId ? { parentRunId } : {}) };
         const path = `/api/conversations/${encodeURIComponent(thread)}/messages`;
-        const waiting = !!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length;
+        const waiting = !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length);
         if (this.queueAvailable && thread === originalThread)
           submission = followupRequest(this.win, this.data!.user.id + '/' + thread, request, waiting, this.openChat?.id);
         if (submission) await this.api.request('POST', path, {...request, queue:submission.queue});

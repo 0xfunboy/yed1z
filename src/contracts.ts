@@ -523,6 +523,9 @@ export interface RunOperation {
     fileChangesUnavailable?: boolean;
     resource?: { machineId: string; path: string };
     remoteOperationId?: string;
+    executionWorkspace?: string;
+    /** Approved public, query-free source. Internal only, for receipt verification. */
+    download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation };
     steps?: import('./execution/types.ts').ExecutionStepReceipt[];
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }

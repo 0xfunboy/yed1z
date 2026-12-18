@@ -10,7 +10,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { executeLocal } from './local.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
-import { RunnerJournal, validOperationId } from './runner-journal.ts';
+import { inspectDownload } from './download-receipt.ts';
+import { RunnerJournal, validOperationId, runnerReservation } from './runner-journal.ts';
 import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionRequest, ExecutionResult } from './types.ts';
 import { ASSET_TRANSFER, AssetReceiver } from './asset-transfer.ts';
 import { publishAsset } from './asset-export.ts';
@@ -50,7 +51,9 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const send = (frame: unknown) => process.stdout.write(JSON.stringify(frame) + '\n');
   const cancel = () => { controller.abort(new Error('Control-plane connection closed.')); for (const resolve of pending.values()) resolve(false); pending.clear(); };
-  process.once('SIGTERM', cancel); process.once('SIGINT', cancel);
+  process.once('SIGTERM', cancel); process.once('SIGINT', cancel); process.once('SIGHUP', cancel);
+  // A dropped SSH channel can make a progress write fail before stdin closes.
+  process.stdout.once('error', cancel);
   rl.on('close', () => { if (!finished) cancel(); });
   let journal: RunnerJournal | undefined;
   const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).filter(item=>item.workspaceSubdirectoriesOnly!==true).map(item => item.workspaceRoot));
@@ -80,7 +83,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -89,12 +92,18 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
         const operation = frame.operation as Operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_download'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
         }
+        let downloadApproved=false;
         const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
           const id = randomUUID();
-          const cleanup = (allowed: boolean) => { clearTimeout(timer); pending.delete(id); controller.signal.removeEventListener('abort', abort); approvalResolve(allowed && !controller.signal.aborted); };
+          const cleanup = (allowed: boolean) => {
+            clearTimeout(timer); pending.delete(id); controller.signal.removeEventListener('abort', abort);
+            const granted=allowed && !controller.signal.aborted;
+            if (operation.kind==='download' && granted) downloadApproved=true;
+            approvalResolve(granted);
+          };
           const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), RUNNER_APPROVAL_MS);
           pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: 'approval', id, approval });
           if (controller.signal.aborted) abort();
@@ -106,8 +115,10 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               throw Object.assign(new Error('Invalid infrastructure frame.'), {code:'RUNNER_REQUEST',effectDispatched:false});
             requireInfrastructureOperation(operation,target.infrastructure);
           }
-          if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt') {
-            const receipt = operation.kind === 'receipt' ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
+          if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt' || operation.kind === 'inspect_download') {
+            const receipt = operation.kind === 'inspect_download'
+              ? await inspectDownload(getJournal(), target, workspace, operation, generation, controller.signal)
+              : operation.kind === 'receipt' ? getJournal().get(operation.operationId) : getJournal().reconcile(operation,generation);
             complete({ ok: Boolean(receipt), output: receipt ? `Operation ${receipt.operationId}: ${receipt.state}` : 'Operation receipt not found.', data: receipt ?? null, evidence: [] }); return;
           }
           let admitted = false, publishingAsset = false;
@@ -128,9 +139,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                 getJournal().assertWorkspaceScope(target,resource,operation);
                 if(admitted && operationId) {
                   const original=getJournal().get(operationId)?.resource;
-                  if(!original || original.machineId!==resource.machineId || original.path!==resource.path) throw Object.assign(new Error('Workspace identity changed after node admission.'),{code:'WORKSPACE_CHANGED'});
+                  const reserved=runnerReservation(target,resource,operation);
+                  if(!original || original.machineId!==reserved.machineId || original.path!==reserved.path) throw Object.assign(new Error('Workspace identity changed after node admission.'),{code:'WORKSPACE_CHANGED'});
                 }
               } : undefined,
+              recordDownloadParent: admitted && operation.kind==='download'
+                ? identity => getJournal().downloadParent(operationId!,identity) : undefined,
               recordStep: admitted ? async step => { getJournal().step(operationId!, step); } : undefined,
               recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
               onEvent: event => send({ type: 'event', event }),
@@ -151,6 +165,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             if (admitted) {
               // No filesystem mutation before the verified delivery. A rejected
               // path, stale receipt or corrupt chunk must not quarantine the host.
+              if (operation.kind==='download' && !downloadApproved && getJournal().get(operationId!)?.state==='running') {
+                const result={ok:false,evidence:[],output:'Download non avviato. Verifica la cartella e le autorizzazioni.'};
+                getJournal().finish(operationId!,result);
+                complete(result);
+                return;
+              }
               if (operation.kind==='receive-asset' && !publishingAsset) {
                 const result={ok:false,evidence:[],output:error instanceof Error?error.message:'Asset transfer failed.'};
                 getJournal().finish(operationId!,result);
@@ -166,7 +186,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
       });
     });
   } finally {
-    process.removeListener('SIGTERM', cancel); process.removeListener('SIGINT', cancel);
+    process.removeListener('SIGTERM', cancel); process.removeListener('SIGINT', cancel); process.removeListener('SIGHUP', cancel);
+    process.stdout.removeListener('error', cancel);
     journal?.close();
   }
 }

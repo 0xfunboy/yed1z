@@ -61,7 +61,7 @@ export async function fetchPublicDocument(input: string | URL, signal: AbortSign
         if (visited.has(url.href)) throw new AppError(502, 'WEB_SOURCE_REDIRECT', 'La fonte contiene un ciclo di reindirizzamenti.');
         visited.add(url.href);
         const response = await send(url, { redirect: 'manual', signal: deadline,
-            headers: { Accept: dependencies.accept ?? 'text/html, application/xhtml+xml, text/plain;q=0.8, text/markdown;q=0.8', 'User-Agent': 'YED1Z-public-research' } }, { resolve: resolvePublic });
+            headers: { Accept: dependencies.accept ?? 'text/html, application/xhtml+xml, text/plain;q=0.8, text/markdown;q=0.8', 'User-Agent': 'YED1Z-public-research' } }, { resolve: resolvePublic, boundedBody:true });
         if (![301, 302, 303, 307, 308].includes(response.status) || dependencies.followRedirects === false) return {response, url:url.href};
         const location = response.headers.get('location');
         await response.body?.cancel().catch(() => {});

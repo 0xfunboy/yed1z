@@ -1904,6 +1904,7 @@ export class Application {
         recoverDelegations(this.store);
         this.media?.recover();
         this.acceptingRequests = true;
+        void this.orchestrator.checkDownloads(this.store.all<Run>('run'));
         this.orchestrator.resumeBackgroundMissions();
         void this.refreshEngines();
         this.timer = setInterval(() => {
@@ -1946,6 +1947,7 @@ export class Application {
         if (this.loadTimer) clearInterval(this.loadTimer);
         if (this.catalogTimer) clearInterval(this.catalogTimer);
         this.shutdown.abort();
+        this.orchestrator.inspectionShutdown.abort();
         await stopDelegations(this.store);
         await this.catalogRefresh;
         await Promise.allSettled(this.engineSwitches);

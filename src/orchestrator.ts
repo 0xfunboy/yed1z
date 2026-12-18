@@ -62,7 +62,16 @@ import { AppError, assert, id, now, safeError, str } from './util.ts';
 import type { WorkbenchServers } from './workbench-servers.ts';
 import { executeWorkspaceTerminal, resolveTerminalRequest } from './orchestration/workspace-terminal.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
+import { inspectStoppedDownload, needsDownloadCheck } from './orchestration/download-recovery.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
+function reconciliationError(error:unknown):never {
+    const code=(error as NodeJS.ErrnoException)?.code;
+    const message=code==='RUNNER_STILL_RUNNING' ? 'L’esecutore è ancora attivo. Attendi che termini prima di verificare.' :
+        code==='RUNNER_RECEIPT_STATE' ? 'L’esito indicato è in conflitto con la ricevuta del server.' :
+        code==='RUNNER_NOT_FOUND' ? 'Ricevuta assente sul server originale. Controlla la destinazione.' :
+        'Il server non ha confermato la verifica. L’operazione resta protetta. Puoi proseguire con attività indipendenti.';
+    throw new AppError(409,'REMOTE_RECONCILIATION',message);
+}
 const legacyRequestTitle = (text: string) => text.replace(/\s+/gu, ' ').trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/u, '');
 // Request the search, optionally repair its format, then answer with the result.
 interface Active {
@@ -379,9 +388,18 @@ export class Orchestrator {
                 routing = { ...(routing ?? resolvedRouting), fallbackRouteIds: intent.mode === 'chat' ? resolvedRouting.fallbackRouteIds : [] };
             }
         }
+        // A new explicit message may retire an interrupted chat. Never replay
+        // pending tools, promote a queued follow-up or discard an unresolved receipt.
+        const retired:Run[]=[];
         if (!intent.service) {
             assert(this.active.size < 32 && [...this.active.values()].filter(a => a.run.ownerId === user.id).length < 4, 429, 'CONCURRENCY', 'Sono già attive quattro richieste per questo utente o il coordinator ha raggiunto il limite.');
-            assert(!this.store.all<Run>('run').some(r => r.conversationId === conversationId && r.mode === intent.mode && !terminal.has(r.status)), 409, 'ACTIVE_RUN', 'La conversazione ha già una richiesta aperta di questo tipo.');
+            for (const prior of this.store.all<Run>('run')) {
+                if (prior.conversationId!==conversationId || prior.mode!==intent.mode || terminal.has(prior.status)) continue;
+                assert(prior.mode==='chat' && prior.ownerId===user.id && !this.active.has(prior.id) &&
+                    ['interrupted','paused'].includes(prior.status) && prior.operations?.some(op=>op.state==='uncertain'),
+                    409,'ACTIVE_RUN','La conversazione ha già una richiesta aperta di questo tipo.');
+                retired.push(prior);
+            }
             if (!trash) {
                 assert(routeId, 409, 'MODEL_REQUIRED', 'Collega un modello per questa domanda. Saluti e stato del servizio sono già disponibili.');
                 assert(route, 404, 'NOT_FOUND', editorRoot ? 'Scegli un modello HTTP per lavorare nella root aperta in VS Code.' : 'Modello non disponibile.');
@@ -492,6 +510,12 @@ export class Orchestrator {
         conversation.messages.push({ id: sourceMessageId, role: 'user', authorLabel: user.name, text, createdAt: now(), ...(routeId ? { routeId } : {}),
             ...(reasoningEffort ? { reasoningEffort } : {}), runId: run.id, attachmentIds: input.attachmentIds, status: 'complete' });
         const persist = () => this.store.transaction(() => {
+            for (const prior of retired) {
+                prior.status='cancelled';
+                prior.phase='Turno chiuso. L’operazione incerta resta da verificare.';
+                prior.updatedAt=now();
+                this.store.put('run',prior);
+            }
             for (const file of attachments) {
                 if (file.conversationId === 'new') this.store.put('artifact', { ...file, conversationId });
             }
@@ -520,6 +544,10 @@ export class Orchestrator {
         }
         try { persist(); }
         catch (error) { this.editorWorkspaces?.releaseAutomaticTurn(run); throw error; }
+        for (const prior of retired) {
+            this.editorWorkspaces?.releaseAutomaticTurn(prior);
+            this.emit(prior,'run.updated',prior.phase,{status:prior.status,supersededBy:run.id});
+        }
         this.emit(run, 'request.classified', intent.reason, { mode: run.mode, requestedMode: run.requestedMode, intent: run.intent, sourceMessageId, parentRunId: parentRun?.id });
         if (workspaceWriter) this.emit(run, 'request.workspace_model', 'Il modello selezionato esegue il lavoro nel workspace.', {routeId});
         if (workload && selection) this.emit(run, 'request.model_preselected', 'Modello scelto per il tipo di richiesta.', { workload, routeId, source: input.classifierWorkload ? 'local-classifier' : 'rules', policy: selection.policy });
@@ -602,7 +630,27 @@ export class Orchestrator {
             if (terminal.has(run.status)) this.editorWorkspaces?.releaseAutomaticTurn(run);
             this.active.delete(run.id);
             this.onTurnSettled?.(run);
+            if (run.mode==='chat' && run.operations?.some(needsDownloadCheck)) void this.checkDownloads([run]);
         });
+    }
+    private readonly checkingDownloads=new Set<string>();
+    readonly inspectionShutdown=new AbortController();
+    async checkDownloads(runs:Run[]):Promise<void> {
+        for (const run of runs) {
+            if (run.mode!=='chat' || this.active.has(run.id)) continue;
+            for (const op of run.operations?.filter(needsDownloadCheck) ?? []) {
+                if (this.inspectionShutdown.signal.aborted) return;
+                if (this.checkingDownloads.has(op.id)) continue;
+                this.checkingDownloads.add(op.id);
+                try {
+                    await inspectStoppedDownload(this,run,op,AbortSignal.any([this.inspectionShutdown.signal,AbortSignal.timeout(600_000)]));
+                } catch (error) {
+                    if (!this.inspectionShutdown.signal.aborted)
+                        this.emit(run,'download.verification_pending','Verifica automatica non conclusa. Puoi continuare le attività indipendenti.',
+                            {operationId:op.id,code:(error as NodeJS.ErrnoException).code},op.taskId);
+                } finally { this.checkingDownloads.delete(op.id); }
+            }
+        }
     }
     target(project: Project & { editorSessionId?: string; editorChatFolder?: Conversation['editorChatFolder'] }): ExecutionTarget {
         const target = project.targetId === editorTargetId(project.id) ? this.editorWorkspaces?.target(project,project.editorSessionId,project.editorChatFolder)
@@ -711,6 +759,12 @@ export class Orchestrator {
             release();
         }
     }
+    // SSH workbench chats with an atomic download runner reserve each effect
+    // separately. An idle model or a transfer must not exclude unrelated reads.
+    perActionLease(run:Run,target:ExecutionTarget):boolean {
+        return run.mode==='chat' && !!run.spec?.workspaceActions && !run.spec.terminal && !!run.spec.serverScope &&
+            target.kind==='ssh' && !!target.workspaceDownloadHosts?.length;
+    }
     async drive(user: User, run: Run, signal: AbortSignal): Promise<void> {
         this.assertExecutionAuthority(run);
         const project = this.effectiveProject(user, run);
@@ -767,9 +821,12 @@ export class Orchestrator {
                 if (run.spec?.workspaceActions) {
                     run.phase = 'Attesa del workspace per il turno';
                     this.save(run);
-                    releaseWorkspace = await acquireWorkspace(this.target(project),project.workspace ?? '.',signal);
+                    const target=this.target(project);
+                    if (!this.perActionLease(run,target)) releaseWorkspace = await acquireWorkspace(target,project.workspace ?? '.',signal);
                     await confirmEditorWorkspace();
-                    await this.assertExecutionWritable(project,run);
+                    // Admission for the conversation is independent of permission
+                    // to mutate. Commands and writes still recheck at dispatch.
+                    this.assertExecutionAuthority(run);
                     await this.captureResource(project,run);
                 }
                 await this.chat(user, project, run, signal);
@@ -1538,8 +1595,8 @@ export class Orchestrator {
             if (attempt?.status === 'running') this.finishAttempt(run, task, attempt, status, reason);
         }
     }
-    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string, prefix: 'op' | 'trash' = 'op'): RunOperation {
-        const operation: RunOperation = { id: id(prefix), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: task.worktree?.resource ? structuredClone(task.worktree.resource) : run.spec?.resource ? structuredClone(run.spec.resource) : undefined, state: 'dispatched', startedAt: now() };
+    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string, prefix: 'op' | 'trash' = 'op', resource?:RunOperation['resource']): RunOperation {
+        const operation: RunOperation = { id: id(prefix), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: structuredClone(resource ?? task.worktree?.resource ?? run.spec?.resource), state: 'dispatched', startedAt: now() };
         const targetId = run.spec?.targetId ?? this.store.get<Project>('project', run.projectId)?.targetId;
         if (['write', 'command', 'verify', 'deploy','promotion','cleanup'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
         (run.operations ??= []).push(operation);
@@ -1924,7 +1981,7 @@ export class Orchestrator {
         }
         else {
             assert(!terminal.has(run.status), 409, 'STATE', 'Task già concluso.');
-            assert(!run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di chiudere la missione.');
+            assert(run.mode==='chat' && action==='cancel' || !run.operations?.some(op => op.state === 'uncertain'), 409, 'RECONCILIATION_REQUIRED', 'Riconcilia le operazioni incerte prima di chiudere la missione.');
             run.status = action === 'cancel' ? 'cancelled' : 'paused';
             if (action === 'cancel') this.editorWorkspaces?.releaseAutomaticTurn(run);
             run.phase = action === 'cancel' ? 'Annullato' : 'In pausa';
@@ -1937,8 +1994,10 @@ export class Orchestrator {
         assert(executorStopped === true, 409, 'EXECUTOR_STOP_REQUIRED', 'Conferma con evidenza che il vecchio esecutore sia terminato o non possa più modificare la risorsa.');
         assert(['admin', 'operator'].includes(user.role), 403, 'TRUSTED_EXECUTION', 'La riconciliazione richiede un operatore.');
         assert(!this.active.has(key), 409, 'STATE', 'Attendi che la missione sia ferma prima di riconciliare.');
-        const run = this.store.own<Run>(user, 'run', key);
-        const operation = run.operations?.find(op => op.id === operationId);
+        let run = this.store.own<Run>(user, 'run', key);
+        let operation = run.operations?.find(op => op.id === operationId);
+        note=note.trim();
+        assert(note.length>=8 && note.length<=12000,400,'RECONCILIATION_NOTE','Descrivi cosa hai verificato sul server con almeno 8 caratteri.');
         assert(operation?.state === 'uncertain', 409, 'STATE', 'L’operazione selezionata non ha un esito incerto.');
         if (operation.kind === 'promotion' || operation.kind === 'cleanup') {
             const project = this.effectiveProject(user, run), target = this.target(project);
@@ -1953,7 +2012,7 @@ export class Orchestrator {
                 const observed = await inspectWorktreeEffect(target, project.workspace, worktree, current.id, gitOperation.kind, signal);
                 assert(observed.applied === (outcome === 'applied'), 409, 'WORKTREE_OUTCOME', 'L’esito indicato non coincide con il riferimento Git e lo stato del worktree.');
                 if (target.kind==='ssh' && gitOperation.remoteOperationId) {
-                    const remote=await execute({target,workspace:project.workspace,operation:{kind:'reconcile_receipt',operationId:gitOperation.remoteOperationId,outcome,note,executorStopped:true,actorId:user.id},signal,approve:async()=>false});
+                    const remote=await execute({target,workspace:project.workspace,operation:{kind:'reconcile_receipt',operationId:gitOperation.remoteOperationId,outcome,note,executorStopped:true,actorId:user.id},signal,approve:async()=>false}).catch(reconciliationError);
                     assert(remote.ok,409,'REMOTE_RECONCILIATION','Il runner non ha confermato la riconciliazione.');
                 }
                 const at = now();
@@ -1980,7 +2039,10 @@ export class Orchestrator {
         }
         const project = this.executionProject(this.effectiveProject(user, run), run), target = this.target(project);
         if (target.kind === 'ssh' && operation.remoteOperationId) {
-            const receipt = await execute({ target, workspace: project.workspace, operation: { kind: 'reconcile_receipt', operationId: operation.remoteOperationId, outcome, note, executorStopped: true, actorId: user.id }, signal: AbortSignal.timeout(30000), approve: async () => false });
+            const receipt = await execute({ target, workspace: operation.executionWorkspace ?? operation.download?.workspace ?? project.workspace, operation: { kind: 'reconcile_receipt', operationId: operation.remoteOperationId, outcome, note, executorStopped: true, actorId: user.id }, signal: AbortSignal.timeout(30000), approve: async () => false }).catch(reconciliationError);
+            run=this.store.own<Run>(user,'run',key);
+            operation=run.operations?.find(op=>op.id===operationId);
+            assert(!this.active.has(key) && operation?.state==='uncertain',409,'STATE','Esito già aggiornato. Ricarica il turno.');
             assert(receipt.ok, 409, 'REMOTE_RECONCILIATION', 'Il runner non ha confermato la riconciliazione. La risorsa resta in quarantena.');
         }
         operation.reconciliation = { outcome, note, actorId: user.id, decidedAt: now(), executorStopped: true,
@@ -1988,7 +2050,11 @@ export class Orchestrator {
         this.updateOperation(run, operation, 'reconciled');
         this.emit(run, 'operation.reconciled', note, { operationId, outcome, actorId: user.id }, operation.taskId);
         if (!run.operations?.some(op => op.state === 'uncertain')) {
-            if (operation.kind === 'deploy' && outcome === 'applied') {
+            if (run.mode==='chat' && terminal.has(run.status)) {
+                run.phase='Turno chiuso · esito verificato';
+                delete run.error;
+                delete run.errorCode;
+            } else if (operation.kind === 'deploy' && outcome === 'applied') {
                 run.status = 'failed';
                 run.phase = 'Rilascio confermato sul target · health check non attestato';
                 run.error = run.phase;
@@ -2003,7 +2069,7 @@ export class Orchestrator {
             }
         }
         this.save(run);
-        return run;
+        return presentRun(this.store,user,run);
     }
     setTaskRoute(user: User, key: string, routeId: string, accountSelection?: 'same-model'): Run {
         const saved = this.store.all<Run>('run').find(run => run.tasks.some(task => task.id === key));

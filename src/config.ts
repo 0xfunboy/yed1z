@@ -1,4 +1,5 @@
 import { downloadPolicy } from './execution/download.ts';
+import { workbenchProtectedPath } from './execution/workbench-fs.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRoute, NetworkLink, NodeConfig, Provider, ResourceGroup } from './contracts.ts';
@@ -85,6 +86,8 @@ export interface Config {
     publicDashboard?: boolean;
     telemetryIntervalMs: number;
     nodes: NodeConfig[];
+    /** Shared model store per execution node. Declares layout only, never grants access. */
+    modelRoots?: Record<string, string | {path:string; examples:string[]}>;
     links: NetworkLink[];
     resourceGroups: ResourceGroup[];
     targets: ExecutionTarget[];
@@ -176,6 +179,20 @@ export function loadConfig(file: string): Config {
     unique(cfg.targets);
     unique(cfg.providers);
     const nodes = new Set(cfg.nodes.map(n => n.id));
+    if (cfg.modelRoots !== undefined) {
+        for (const [nodeId, rawRoot] of Object.entries(object(cfg.modelRoots))) {
+            const layout = typeof rawRoot === 'string' ? undefined : object(rawRoot);
+            const root = str(layout?.path ?? rawRoot, 'Archivio modelli', 1024);
+            assert(cfg.nodes.some(node => node.id === nodeId && node.kind !== 'cloud') &&
+                path.posix.isAbsolute(root) && root === root.trim() && !/[\\\x00-\x1f\x7f]/u.test(root) &&
+                root.split('/').slice(1).every(part => part && !part.startsWith('.') && Buffer.byteLength(part) <= 255) &&
+                !workbenchProtectedPath(root), 400, 'CONFIG', 'Specifica un nodo locale e un percorso assoluto valido per il suo archivio modelli.');
+            if (layout) assert(Object.keys(layout).length === 2 && Array.isArray(layout.examples) && layout.examples.length <= 16 &&
+                layout.examples.every(item => typeof item === 'string' && item.length <= 160 &&
+                    item.split('/').every(part => /^[a-z0-9][a-z0-9_.+-]*$/iu.test(part)) && !workbenchProtectedPath(item)),
+                400,'CONFIG','Usa percorsi relativi all’archivio modelli per gli esempi di cartelle.');
+        }
+    }
     const groups = new Set(cfg.resourceGroups.map(g => g.id));
     for (const g of cfg.resourceGroups) {
         g.capacity = integer(g.capacity, 1, 1, 64);

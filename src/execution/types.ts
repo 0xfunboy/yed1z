@@ -101,6 +101,7 @@ export type Operation =
   | { kind: 'process'; executable: string; args: string[]; cwd?: string; timeoutMs?: number; observeChanges?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
+  | { kind: 'inspect_download'; operationId: string; actorId: string; download: import('./download.ts').DownloadOperation }
   | { kind: 'receipt'; operationId: string }
   | { kind: 'reconcile_receipt'; operationId: string; outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: boolean; actorId: string }
   | { kind: 'telemetry' }
@@ -184,6 +185,8 @@ export interface ExecutionRequest {
   assertWritable?: () => Promise<void>;
   /** Persisted before each release step is dispatched, and again after completion. */
   recordStep?: (step: ExecutionStepReceipt) => Promise<void>;
+  /** Node-owned directory identity, persisted before a download can stage. */
+  recordDownloadParent?: (identity:string) => void;
   /** Node journal writes synchronously before the gated child can execute. */
   recordProcess?: (process: { pid: number; state: 'started' | 'closed' }) => void;
   onEvent?: (event: { type: 'execution'; targetId: string; kind: string; message: string }) => void;

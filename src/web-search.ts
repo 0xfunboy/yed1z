@@ -8,10 +8,10 @@ import { AppError, now } from './util.ts';
 import { htmlDocument, textDocument, type DocumentReadOptions } from './web-document.ts';
 
 const maximumResponseBytes = 256 * 1024;
-// Full HTML references can include a great deal of navigation and markup.
-// Match the rendered HTML limit while preserving the smaller index and text
-// budgets and the existing per-excerpt limit passed on to the model.
 const maximumHtmlBytes = 2 * 1024 * 1024;
+// Search indexes and untargeted prose keep their smaller budget. A targeted
+// read can scan a larger file but still only returns one 12 KiB window.
+const maximumTextScanBytes = 4 * 1024 * 1024;
 const maximumSources = 5;
 const duckDuckGoEndpoint = 'https://html.duckduckgo.com/html/';
 const commonWords = new Set(`about also and any are but can could does for from get how into its look most new now only our please search should some tell than that the their them then these this through use using was web were what when where which who why will with would you your
@@ -186,17 +186,19 @@ async function documentPage(url: string, signal: AbortSignal, options: DocumentR
         return extracted.excerpt?{title:selection.hostname+selection.pathname,url:received.url,...extracted,retrieval:'page',
             document:{method:'pdf',contentSha256:hash(original),extractedSha256:hash(extracted.excerpt),bytes:original.length}}:undefined;
     }
-    if(!response.ok||!/^(?:text\/(?:plain|markdown|html)|application\/xhtml\+xml)\b/iu.test(type)){
+    const plain = /^text\/(?:plain|markdown|x-python|x-script\.python)\s*(?:;|$)/iu.test(type);
+    if(!response.ok||!plain&&!/^(?:text\/html|application\/xhtml\+xml)\b/iu.test(type)){
         await response.body?.cancel().catch(()=>{});throw new AppError(502,'WEB_SOURCE_UNAVAILABLE','La fonte non ha restituito un documento leggibile.');
     }
-    const plain = /^text\/(?:plain|markdown)\b/iu.test(type);
-    const original=await publicDocumentBytes(response,plain ? maximumResponseBytes : maximumHtmlBytes,signal),decoded=original.toString('utf8');
     if (plain) {
-        const document = textDocument(decoded,selection.href,options);
+        const code = /^text\/x-/iu.test(type) || /\.(?:pyi?|[cm]?[jt]sx?|rs|go|java|cpp|hpp|[ch]|cs|rb|sh|gd)$/iu.test(selection.pathname);
+        const targeted = code || options.startLine !== undefined || options.query?.trim();
+        const original = await publicDocumentBytes(response,targeted ? maximumTextScanBytes : maximumResponseBytes,signal);
+        const document = textDocument(original.toString('utf8'),selection.href,options,code);
         return document.excerpt ? {title:selection.hostname+selection.pathname,url:received.url,...document,retrieval:'page',
             document:{method:'static',contentSha256:hash(original),extractedSha256:hash(document.excerpt),bytes:original.length}} : undefined;
     }
-    const html = decoded;
+    const original=await publicDocumentBytes(response,maximumHtmlBytes,signal),html=original.toString('utf8');
     const document = htmlDocument(html,selection.href,options);
     // Sparse HTML shells are rendered automatically. An explicit JavaScript read
     // is also available when meaningful server-rendered text coexists with an app.

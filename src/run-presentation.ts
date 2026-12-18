@@ -67,6 +67,7 @@ export function presentTask(store: Store, user: User, run: Run, task: AgentTask)
 export function presentRun(store: Store, user: User, run: Run): Run {
     const projected = structuredClone(run);
     if (projected.spec) delete projected.spec.omittedAttachmentIds;
+    for (const operation of projected.operations ?? []) delete operation.download;
     for (const task of projected.tasks ?? []) {
         delete task.thinking;
         delete task.chatResume;

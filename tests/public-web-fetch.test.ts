@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { fetchPublicDocument, isPublicDocumentAddress, publicDocumentTransport, publicDocumentUrl } from '../src/public-web-fetch.ts';
 import { pinnedLookup, type pinnedFetch } from '../src/adapters/vendor/providers/transport.ts';
 import { openWebSource, searchWeb } from '../src/web-search.ts';
@@ -26,6 +27,7 @@ test('public DNS records are validated together and the reused transport pins on
     const fetch: typeof pinnedFetch = async (input, init, transport) => {
         assert.equal(new URL(input).hostname, 'docs.example.com');
         assert.equal(init?.redirect, 'manual');
+        assert.equal(transport?.boundedBody, true);
         assert.equal(new Headers(init?.headers).has('Authorization'), false);
         const pinned = pinnedLookup(transport!.resolve);
         const addresses = () => new Promise<unknown>((resolve, reject) => pinned('docs.example.com', {all:true}, (error, rows) => error ? reject(error) : resolve(rows)));
@@ -119,4 +121,50 @@ test('public document byte limit and unsupported content cannot be reported as a
     await assert.rejects(openWebSource('https://docs.example.com/reference',signal()),{code:'WEB_SOURCE_LIMIT'});
     mock.mock.mockImplementation(async(input:string|URL)=>({url:String(input),response:new Response('synthetic binary',{headers:{'Content-Type':'application/pdf'}})}));
     await assert.rejects(openWebSource('https://docs.example.com/reference.pdf',signal()),{code:'WEB_SOURCE_PDF'});
+});
+
+test('a CLI query reads a late Python declaration in a large source, with bounded, verifiable pagination', async t => {
+    const url='https://docs.example.com/source/cli.py';
+    const code='# --import-model mentioned in a comment\r\n\r\n'+('# '+'x'.repeat(210)+'\r\n').repeat(5100)+
+        '\r\ndef import_model(args):\r\n'+Array.from({length:400},(_,i)=>'    process('+i+')').join('\r\n');
+    const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
+    const bytes=Buffer.byteLength(code);
+    assert.ok(bytes>1024*1024);
+    const headers=new Headers({'Content-Type':'text/plain; charset=utf-8','Content-Length':String(bytes)});
+    t.mock.method(publicDocumentTransport,'fetch',async()=>({url,response:new Response(code,{headers})}));
+    const page=await openWebSource(url,signal(),{query:'import-model',render:'static'});
+    assert.match(page.excerpt,/^def import_model\(args\):/u);
+    assert.ok(Buffer.byteLength(page.excerpt)<=12*1024);
+    assert.deepEqual(page.readWindow,{startLine:5104,endLine:5263,totalLines:5504,truncated:true,nextLine:5264});
+    assert.deepEqual(page.document,{method:'static',bytes,contentSha256:hash(code),extractedSha256:hash(page.excerpt)});
+    headers.delete('Content-Length');
+    headers.set('Content-Type','text/x-python');
+    const next=await openWebSource(url,signal(),{query:'import-model',startLine:page.readWindow!.nextLine});
+    assert.equal(next.readWindow?.startLine,5264);
+    assert.match(next.excerpt,/^process\(159\)/u);
+    assert.equal(next.document?.contentSha256,page.document?.contentSha256);
+    assert.equal(next.document?.extractedSha256,hash(next.excerpt));
+});
+
+test('targeted large text reads support late hits but cancel declared and streamed oversize sources', async t => {
+    const url='https://docs.example.com/reference.txt';
+    const headers=new Headers({'Content-Type':'text/plain'});
+    const text='line of unrelated text\n'.repeat(14000)+'a unique keyword here';
+    const mock=t.mock.method(publicDocumentTransport,'fetch',async()=>({url,response:new Response(text,{headers})}));
+    const page=await openWebSource(url,signal(),{query:'keyword'});
+    assert.match(page.excerpt,/unique keyword/u);
+    assert.equal(page.readWindow?.truncated,true);
+    assert.equal(page.readWindow?.endLine,14001);
+    for (const declared of [true,false]) {
+        let cancelled=false;
+        if (declared) headers.set('Content-Length',String(4*1024*1024+1));
+        else headers.delete('Content-Length');
+        const body=new ReadableStream<Uint8Array>({
+            pull(controller){controller.enqueue(new Uint8Array(512*1024));},
+            cancel(){cancelled=true;},
+        });
+        mock.mock.mockImplementation(async()=>({url,response:new Response(body,{headers})}));
+        await assert.rejects(openWebSource(url,signal(),{query:'keyword'}),{code:'WEB_SOURCE_LIMIT'});
+        assert.equal(cancelled,true);
+    }
 });

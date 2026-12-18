@@ -1,4 +1,4 @@
-import { checkDownload, downloadApproval } from './download.ts';
+import { checkDownload, downloadApproval, DOWNLOAD_DURATION_MS } from './download.ts';
 import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -63,6 +63,10 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
     checkDownload(request.target,download);
     requiredCapabilities.push('workspace-download-v1');
   }
+  if (request.operation.kind === 'inspect_download') {
+    checkDownload(request.target,request.operation.download);
+    requiredCapabilities.push('inspect-download-v1');
+  }
   if (asset) requiredCapabilities.push(ASSET_TRANSFER);
   if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
   if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');
@@ -90,9 +94,22 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
     };
     const stop=()=>{if(stopping)return;stopping=true;const pid=child.pid;if(pid&&process.platform!=='win32'){try{process.kill(-pid,'SIGTERM');}catch{}const timer=setTimeout(()=>{try{process.kill(-pid,'SIGKILL');}catch{}},500);timer.unref();}else child.kill('SIGKILL');};
     const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();stop();reject(uncertain(error));};
-    const onAbort=()=>fail(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
+    // EOF cancels the GET on the node without destroying its reply channel.
+    // Wait briefly for the durable terminal receipt. A broken transport still
+    // leaves an uncertain operation for the download-only inspection protocol.
+    let draining=false;
+    const interrupt=(error:Error)=>{
+      if (!download || !dispatched) return fail(error);
+      if (draining || settled) return;
+      draining=true;
+      approvalChannel.abort();
+      clearTimeout(timer);
+      timer=setTimeout(()=>fail(error),4_000);
+      if (!child.stdin.writableEnded) child.stdin.end();
+    };
+    const onAbort=()=>interrupt(new Error('Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
     const timeoutMs = infrastructure?.kind === 'inspect-infrastructure' ? 45_000 : infrastructure ? 375_000 : 1_800_000;
-    const expire=()=>fail(new Error('Remote runner deadline exceeded. Inspect the workspace before retrying.'));
+    const expire=()=>interrupt(new Error('Remote runner deadline exceeded. Inspect the workspace before retrying.'));
     let timer=setTimeout(expire,timeoutMs), deadline=Date.now()+timeoutMs;
     let maxWaitMs=LEGACY_REMOTE_APPROVAL_MS;
     const approvalChannel=new AbortController();
@@ -107,7 +124,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         return await request.approve(proposal,{maxWaitMs,signal:approvalChannel.signal})===true &&
           !request.signal.aborted && !approvalChannel.signal.aborted;
       } finally {
-        if(!settled) {
+        if(!settled && !draining) {
           clearTimeout(timer);
           deadline=Date.now()+remaining;
           timer=setTimeout(expire,remaining);
@@ -164,13 +181,15 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
             if (infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed during approval.');
             restartApproved = allowed;
           }
-          request.signal.throwIfAborted();
+          if (!draining) request.signal.throwIfAborted();
+        }catch(error){
+          if (!draining) throw error;
         }finally{pending.delete(value.id);}
-        if(!settled&&!done){
+        if(!settled&&!done&&!draining){
           if(allowed && request.operation.kind==='download'){
-            // Transfers can last a full day. The runner separately bounds idle streams.
+            // Long transfers use the runner's deadline plus a receipt grace period.
             clearTimeout(timer);
-            timer=setTimeout(expire,86_400_000+60_000);
+            timer=setTimeout(expire,DOWNLOAD_DURATION_MS+60_000);
           }
           child.stdin.write(JSON.stringify({type:'approval',id:value.id,approved:allowed})+'\n');
         }
@@ -192,7 +211,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         if (infrastructure) validateInfrastructureResult({...request,operationId},infrastructure,result,restartApproved);
         if (asset && result.ok && (!asset.confirmed || result.denied)) throw new Error('Unconfirmed asset receipt.');
         if (inventoryBinding) missing = value.missing;
-        done=result;approvalChannel.abort();child.stdin.end();
+        done=result;approvalChannel.abort();if(!child.stdin.writableEnded)child.stdin.end();
       }else if(value.type==='error'){
         const code = typeof value.code==='string' && (!infrastructure || safeCodes.has(value.code)) ? value.code : undefined;
         const message = infrastructure ? (code === 'INFRA_POLICY' ? 'Infrastructure target or policy mismatch.' : 'Remote infrastructure operation failed.')

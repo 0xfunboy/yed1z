@@ -12,6 +12,8 @@ export interface ConsultContext {
     checkAuthority:()=>void;
     readFile?:(path:string)=>Promise<string>;
     approveCloud?:(summary:string,digest:string)=>Promise<boolean>;
+    /** Coordinator-only constraint for a preselected assistant. Never a model-supplied argument. */
+    exactRouteId?:string;
     digest?:string;
     background?:boolean;
     onStart?:()=>void;

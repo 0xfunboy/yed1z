@@ -11,12 +11,14 @@ import { defaultConfig } from '../src/config.ts';
 import type { AgentTask, Conversation, Evidence, ModelRoute, Project, Run } from '../src/contracts.ts';
 import { consult, prepareConsult, type ConsultContext } from '../src/orchestration/consult.ts';
 import { chatModelDirectory } from '../src/orchestration/chat-models.ts';
+import { projectTeamProfile } from '../src/team-profile.ts';
+import { consultAgents } from '../src/orchestration/consult-agents.ts';
 import { RouteRouter } from '../src/routing.ts';
 import { Application } from '../src/server.ts';
 import { hash, id, now } from '../src/util.ts';
 
 const ask={modelId:'local-a',prompt:'Review the collision function.'};
-async function fixture(t:test.TestContext,port=1) {
+async function fixture(t:test.TestContext,port=1,onCall?:()=>Promise<void>) {
     const directory=await mkdtemp(path.join(tmpdir(),'yed1z-consult-'));
     const calls:InferenceRequest[]=[];
     const next:Partial<InferenceResult>={text:'Looks good.'};
@@ -32,6 +34,7 @@ async function fixture(t:test.TestContext,port=1) {
             {model:'local-b',label:'B',capabilities:['chat']},{model:'review',label:'Cloud',capabilities:['chat']}]}]},
         complete:async input=>{
             calls.push(input);
+            if (onCall) await onCall();
             return {text:'',toolCalls:[],usage:{inputTokens:16,outputTokens:7},
                 quota:{state:'unknown',observedAt:now(),source:'unknown'},
                 metrics:{totalMs:10,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}},...next};
@@ -257,4 +260,73 @@ test('catalog indicates delegation access only on demand and approval includes c
         system:'B'.repeat(1000)+'system end',responseFormat:'json',jsonSchema:{type:'string',description:'schema end'}});
     assert.equal(result.status,'denied');
     for (const suffix of ['prompt end','system end','schema end']) assert.ok(approval.includes(suffix));
+});
+
+test('independent assistants use only selected or authorized routes, share the budget and keep tools and history private',async t=>{
+    const {app,ctx,route,calls,project}=await fixture(t);
+    const localB=app.catalog.models(ctx.user).find(r=>r.model==='local-b' && r.providerId===route.providerId)!;
+    app.store.put('project',{...project,routes:{...project.routes,coder:localB.id}});
+    const questions=[
+        {question:'Describe linear interpolation.',category:'analysis',difficulty:'easy'},
+        {question:'Give a scalar interpolation formula.',category:'code',difficulty:'hard'}
+    ];
+    const run=(batch:typeof questions)=>consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions:batch}});
+    ctx.run.routing={strategy:'pinned',fallbackRouteIds:[localB.id]};
+    const pinned=await run([questions[1]]);
+    assert.ok(pinned.ok,pinned.output);
+    assert.equal(calls[0].model.id,route.model);
+    assert.equal(ctx.run.budget.callsUsed,1);
+    ctx.run.routing.strategy='auto';
+    const batch=[questions[0],{...questions[1],question:'Write the interpolation formula in TypeScript.'}];
+    const result=await run(batch);
+    assert.ok(result.ok,result.output);
+    assert.equal(JSON.parse(result.output).untrusted,true);
+    assert.deepEqual(JSON.parse(result.output).answers.map((answer:{model:{modelId:string}})=>answer.model.modelId),['local-a','local-b']);
+    assert.equal(ctx.run.budget.callsUsed,3);
+    assert.equal(ctx.run.budget.outputTokensUsed,21);
+    assert.equal(ctx.task.routeId,route.id);
+    for(const input of calls) {
+        assert.deepEqual(input.tools,[]);
+        assert.doesNotMatch(JSON.stringify(input.messages),/Private original request/);
+        assert.equal(input.messages.length,2);
+    }
+    const duplicate=await run(batch);
+    assert.equal(duplicate.ok,false);
+    assert.equal(calls.length,3);
+});
+
+test('assistant routing rejects private data, automatic cloud dispatch under ask policy, unauthorized team role and exhausted budget',async t=>{
+    const {app,ctx,route,calls,project}=await fixture(t);
+    const cloud=app.catalog.models(ctx.user).find(r=>r.model==='review')!;
+    const run=(question:string,routeId=route.id)=>consultAgents({...ctx,host:app.orchestrator,routeId,
+        args:{questions:[{question,category:'review',difficulty:'medium'}]}});
+    assert.equal((await run('Authorization: example')).ok,false);
+    assert.equal((await run('Public question',cloud.id)).ok,false);
+    ctx.run.infrastructurePrivate=true;
+    assert.equal((await run('Private context')).ok,false);
+    delete ctx.run.infrastructurePrivate;
+    app.store.put('project',{...project,teamProfile:{...projectTeamProfile(project),source:'configured',roles:[]}});
+    assert.equal((await run('Denied role')).ok,false);
+    app.store.put('project',project);
+    ctx.run.budget.maxModelCalls=1;
+    assert.equal((await run('Exhausted quota')).ok,false);
+    assert.equal(calls.length,0);
+});
+
+test('assistant scheduling runs two independent questions at once, releases capacity and preserves request order', {timeout:8000},async t=>{
+    let active=0,peak=0;
+    const ready=Promise.withResolvers<void>();
+    const {app,ctx,route,calls}=await fixture(t,1,async()=>{
+        peak=Math.max(peak,++active);
+        if (active===2) ready.resolve();
+        await ready.promise;
+        active--;
+    });
+    const questions=['First','Second','Third'].map(question=>({question,category:'code',difficulty:'medium'}));
+    const reply=await consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions}});
+    assert.equal(reply.ok,true);
+    assert.equal(peak,2);
+    assert.equal(calls.length,3);
+    assert.equal(active,0);
+    assert.deepEqual(JSON.parse(reply.output).answers.map((answer:{index:number})=>answer.index),[0,1,2]);
 });

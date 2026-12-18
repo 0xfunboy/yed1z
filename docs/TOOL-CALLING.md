@@ -38,7 +38,7 @@ Scegli il modello principale come sempre. Quando vuoi un secondo parere chiedilo
 | `delegate_task` | Avvia una consultazione in background e restituisce un `taskId`. La disponibilità delle risorse è coordinata con gli altri utenti. |
 | `get_task` e `cancel_task` | Leggono o annullano il lavoro nella chat di origine. Specifica il relativo `taskId`. Un riavvio interrompe le deleghe pendenti senza rilanciarle. |
 | `embed` | Calcola vettori da testi o file, fino a 16 blocchi, con un modello di embedding autorizzato. |
-| `download_file` | Scarica un file HTTPS pubblico da un dominio abilitato nella sottocartella SSH selezionata. |
+| `download_file` | Scarica un file HTTPS pubblico da un dominio abilitato nella sottocartella SSH selezionata o nell’archivio modelli autorizzato. |
 | `export_asset` | Salva un risultato multimediale riuscito della stessa chat in un nuovo file del progetto. |
 
 Il modello consultato riceve la richiesta specifica, fino a 8 file di testo verificabili per 64.000 byte complessivi e, se supportate, fino a 4 immagini per 5 MiB totali. Le letture usano i permessi della cartella e richiedono il testo completo verificato tramite SHA-256. I profili riservati all’uso interattivo restano esclusi dalle deleghe. Il consulente lavora senza storico, strumenti, scritture o altre deleghe. Il modello principale riceve il risultato come dato da verificare. Una consultazione normale ha un tempo predefinito di 5 minuti, una delega di un’ora.
@@ -59,6 +59,36 @@ Il coordinatore, l’estensione aggiornata e i runner SSH con `asset-export-v1` 
 
 Apri la sottocartella di lavoro e chiedi «Scarica il file dal link HTTPS che ti ho dato in modelli/config.json. Crea prima la cartella se manca e riporta il suo SHA-256». Per un modello specifica la revisione e le varianti desiderate. I file vengono trasferiti direttamente sul server, uno per chiamata. Il terminale isolato resta senza rete. In **Manuale** controlla l’origine e la destinazione prima di approvare. In **Automatica** vale il permesso di scrittura del turno. Se scade un’approvazione, invia una nuova richiesta.
 
-L’operatore abilita `workspaceDownloadHosts` nella definizione SSH del coordinatore e del runner Linux, con gli stessi nomi HTTPS esatti per la fonte e per i suoi eventuali reindirizzamenti. La configurazione predefinita lascia disabilitato lo strumento. Il link iniziale deve essere pubblico, senza credenziali, parametri o frammenti. Il runner accetta solo indirizzi pubblici e controlla ogni reindirizzamento. Mantiene almeno 4 GiB di margine all’avvio e limita ogni file a 256 GiB e 24 ore, entro la durata del turno. Dopo un’interruzione può riprovare al massimo due volte nella stessa chiamata. Per riprendere i byte già ricevuti serve una versione verificabile e una risposta Range coerente.
+L’operatore abilita `workspaceDownloadHosts` nella definizione SSH del coordinatore e del runner Linux, con gli stessi nomi HTTPS esatti per la fonte e per i suoi eventuali reindirizzamenti. La configurazione predefinita lascia disabilitato lo strumento. Il link iniziale deve essere pubblico, senza credenziali, parametri o frammenti. Il runner accetta solo indirizzi pubblici e controlla ogni reindirizzamento. Ricontrolla lo spazio ogni 64 MiB con una riserva di 4 GiB. Limita ogni file a 256 GiB e sette giorni, entro la durata del turno. Dopo un’interruzione può riprovare al massimo due volte nella stessa chiamata. Per riprendere i byte già ricevuti serve una versione verificabile e una risposta Range coerente.
 
 Il download crea un nuovo file nella cartella esistente senza sovrascrivere o avviare programmi. La ricevuta distingue il digest calcolato da quello verificato usando uno SHA-256 fornito o il digest LFS pubblicato da Hugging Face.
+
+La chat può avviare due trasferimenti verso file distinti mentre prosegue con ricerche, letture indipendenti e consultazioni. Il coordinatore attende le ricevute prima di usare i risultati o chiudere la risposta. Un comando con effetti non delimitati aspetta il completamento dei trasferimenti. Nei server SSH abilitati il coordinatore riserva il percorso di ogni scrittura, così altre chat possono continuare a leggere.
+
+**Annulla** chiede al runner di interrompere il trasferimento e di confermare la pulizia del file temporaneo. In caso di connessione persa, il coordinatore verifica la ricevuta al termine del turno e al riavvio. Il nodo controlla richiesta, processo e destinazione. Per confermare un file pubblicato senza risposta serve anche lo SHA-256 atteso. In assenza di prova la chat resta disponibile. Le scritture incompatibili restano protette. **Chiudi turno** o un nuovo messaggio mantengono la cronologia e il pulsante **Verifica esito**.
+
+Per domande indipendenti lo strumento `consult_agents` può richiedere fino a tre pareri su analisi, codice o revisione, due alla volta. Ogni agente riceve solo la domanda pubblica e lavora senza accesso ai file. La selezione rispetta profilo, modello fissato, alternative autorizzate, disponibilità e politica dei dati. Le risposte sono suggerimenti da verificare. Per incarichi esecutivi con dipendenze si usa il piano della squadra.
+
+### Archivio modelli per macchina
+
+L’operatore può aggiungere `modelRoots` alla configurazione del coordinatore. La chiave è il `nodeId` del server su cui si lavora, indipendentemente dal modello che risponde e dal PC usato per la chat. Il valore può essere il percorso assoluto oppure un oggetto con percorso ed esempi di cartelle.
+
+```json
+{
+  "modelRoots": {
+    "aireward": {
+      "path": "/home/funboy/MODELS",
+      "examples": [
+        "DEEPSEEK-V4.1-FLASH/IQ2_XXS",
+        "DEEPSEEK-V4.1-FLASH/PACK-MAYA",
+        "DEEPSEEK-V4.1-FLASH/deepseek-v4.1-flash-shared",
+        "QWEN3.8-27B/Q5-XL"
+      ]
+    }
+  }
+}
+```
+
+Le chat ricevono queste convenzioni per separare i pesi dal codice dei motori e distinguere le varianti. Prima di riutilizzare i file verifica revisione e digest. Gli esempi possono restare in configurazione anche se i file sono cambiati.
+
+Quando lavori in una sottocartella di un server SSH configurato con `workspaceSubdirectoriesOnly` e download abilitati, `download_file` e `create_directory` possono offrire `destination="models"` con un percorso relativo all’archivio. Il coordinatore verifica l’accesso in scrittura, la macchina e la cartella. Per scrivere in un archivio separato dalla cartella della chat serve una conferma esplicita anche in **Automatica**. La destinazione predefinita resta la cartella della chat. Se hai già selezionato l’archivio, usa i percorsi relativi alla cartella aperta.

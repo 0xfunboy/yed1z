@@ -1,0 +1,89 @@
+import { posix } from 'node:path';
+import type { Approval, Run, RunOperation, Conversation } from '../contracts.ts';
+import { execute } from '../execution/index.ts';
+import { checkDownload, downloadApproval, downloadPolicy } from '../execution/download.ts';
+import type { RunnerReceipt } from '../execution/runner-journal.ts';
+import type { ExecutionTarget } from '../execution/types.ts';
+import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
+import type { Orchestrator } from '../orchestrator.ts';
+import { currentActor } from './authority.ts';
+import { now } from '../util.ts';
+
+const inspector = 'system:download-inspector';
+
+// Pre-upgrade turns retained the approved intent, but not a structured copy.
+// Require the entire original approval to round-trip, never infer from a label.
+export function approvedDownload(target:ExecutionTarget, run:Run, op:RunOperation, approval:Approval) {
+    if (approval.operationId!==op.id || approval.runId!==run.id || approval.ownerId!==run.ownerId ||
+        approval.kind!=='write' || approval.status!=='approved') return;
+    const workspace=run.spec?.workspace;
+    const parts=approval.detail.split('\n');
+    if (!workspace || parts.length!==6) return;
+    const request={kind:'download' as const,url:parts[2].slice('Origine '.length),path:parts[3].slice('Nuovo file '.length),
+        sha256:parts[4].slice('SHA-256 '.length),policyDigest:downloadPolicy(target)};
+    const expected=downloadApproval(target,workspace,request);
+    if (approval.detail===expected.detail && approval.digest===expected.digest && approval.title===expected.title &&
+        op.label==='download_file · '+request.path) return {workspace,request};
+}
+
+export function needsDownloadCheck(op:RunOperation) {
+    return op.kind==='write' && op.state==='uncertain' && op.remoteOperationId===op.id &&
+        (!!op.download || op.label.startsWith('download_file · '));
+}
+
+/** The node must match its durable request digest and check the executor,
+ * parent identity and actual file. A missing reply never authorizes a retry. */
+export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOperation,signal:AbortSignal) {
+    if (run.mode!=='chat' || !needsDownloadCheck(op) || host.active.has(run.id) || !op.resource) return;
+    const actor=currentActor(host.store,run.ownerId,{projectId:run.projectId,trustedExecution:true});
+    const project=host.assertRunScope(actor,host.store.projectFor(actor,run.projectId),run);
+    const target=host.target(project);
+    if (target.kind!=='ssh' || target.id!==run.spec?.targetId || project.workspace!==run.spec.workspace) return;
+    const intent=op.download ?? op.approvalIds?.map(key=>host.store.get<Approval>('approval',key))
+        .flatMap(a=>a ? approvedDownload(target,run,op,a) ?? [] : [])[0];
+    if (!intent) return;
+    const {workspace,request}=intent;
+    checkDownload(target,request);
+    const resource=await canonicalWorkspaceResource(target,workspace);
+    if (resource.machineId!==op.resource.machineId || op.resource.path!==posix.join(resource.path,request.path) &&
+        (op.download || op.resource.path!==resource.path)) return;
+    const result=await execute({target,workspace,operation:{kind:'inspect_download',operationId:op.id,actorId:inspector,download:request},
+        signal,approve:async()=>false});
+    const receipt=result.data as RunnerReceipt|undefined;
+    if (!result.ok || !receipt || receipt.protocol!==2 || receipt.operationId!==op.id ||
+        receipt.resource.path!==op.resource.path ||
+        (target.resourceMachineId ? receipt.resource.machineId!==op.resource.machineId :
+            !receipt.resource.machineId.startsWith('local:') && receipt.resource.machineId!==op.resource.machineId)) return;
+    const observed=receipt.state==='reconciled' && receipt.reconciliation?.executorStopped && receipt.reconciliation ||
+        (['failed','denied','succeeded'].includes(receipt.state) && receipt.result && receipt.result.ok===(receipt.state==='succeeded') &&
+            {outcome:receipt.result.ok?'applied' as const:'not_applied' as const,note:'Ricevuta definitiva del download sul server · '+receipt.state,actorId:inspector});
+    if (!observed || signal.aborted || host.active.has(run.id)) return;
+    const latest=host.store.require<Run>('run',run.id);
+    const operation=latest.operations?.find(o=>o.id===op.id);
+    if (!operation || !needsDownloadCheck(operation) || operation.digest!==op.digest) return;
+    const applied=observed.outcome==='applied';
+    const actionText=applied?'Download verificato sul server.':'Download interrotto. Nessun file pubblicato.';
+    operation.reconciliation={outcome:observed.outcome,note:observed.note,actorId:observed.actorId,
+        decidedAt:now(),executorStopped:true,evidence:actionText};
+    const chat=host.store.require<Conversation>('conversation',run.conversationId);
+    const replies=chat.messages.filter(m=>m.runId===run.id && m.role==='assistant');
+    for (const row of [...latest.tasks,...replies]) {
+        const action=row.actions?.find(a=>a.id===op.id);
+        if (action) {action.status=applied?'succeeded':'failed'; action.output=actionText+' '+observed.note;}
+    }
+    operation.state='reconciled';
+    if (!latest.operations!.some(o=>o.state==='uncertain')) {
+        latest.phase=actionText+' Puoi continuare in chat.';
+        delete latest.error;
+        delete latest.errorCode;
+        if (latest.status==='interrupted') latest.status='cancelled';
+        if (latest.status==='cancelled') for (const message of replies) if (message.status==='error') message.status='cancelled';
+    }
+    chat.updatedAt=new Date(Math.max(Date.now(),Date.parse(chat.updatedAt)+1)).toISOString();
+    host.store.transaction(()=>{
+        host.store.put('conversation',chat);
+        host.store.put('run',latest);
+    });
+    host.emit(latest,'operation.reconciled',observed.note,{operationId:op.id,outcome:observed.outcome,actorId:observed.actorId},op.taskId);
+    host.save(latest);
+}

@@ -1,3 +1,4 @@
+import { checkDownload } from './download.ts';
 import { boundedWritePath } from './workspace-scope.ts';
 import { gitIntent, isRemoteGit, type RemoteGitOperation } from './remote-git-types.ts';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,6 +17,8 @@ export interface RunnerReceipt {
   resource: WorkspaceResource;
   /** Locks the same service across different aliases and workspaces on this node. */
   serviceDigest?: string;
+  /** Captured before staging to protect recovery from a replaced directory. */
+  downloadParentIdentity?: string;
   generation: number;
   state: 'running' | 'succeeded' | 'failed' | 'denied' | 'uncertain' | 'reconciled';
   runnerPid: number;
@@ -32,9 +35,27 @@ export interface RunnerReceipt {
 export { validOperationId };
 function error(code: string, message: string): Error { return Object.assign(new Error(message), { code, effectDispatched: false }); }
 
+/** Downloads and bounded mkdir each have one non-overwriting publication
+ * point. Every unbounded mutation still conflicts with all child paths. */
+export function runnerReservation(target:ExecutionTarget, resource:WorkspaceResource, operation:Operation):WorkspaceResource {
+  if (operation.kind === 'create-directory' && operation.boundedPath) {
+    const leaf=boundedWritePath(operation);
+    if (leaf) return {...resource,path:path.join(resource.path,leaf)};
+  }
+  if (operation.kind !== 'download') return resource;
+  try { checkDownload(target,operation); }
+  catch { throw error('RUNNER_REQUEST','Download origin, path or policy does not match the authorized target.'); }
+  return {...resource,path:path.join(resource.path,operation.path)};
+}
+
+export function runnerRequestDigest(target:ExecutionTarget, workspace:string, intent:unknown, generation:number):string {
+  // Retain the protocol 2 encoding to match receipts from earlier runners.
+  return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
+}
+
 /** One journal is shared by all one-shot runners on a node. BEGIN IMMEDIATE
  * makes admission atomic across processes; a dead connection never expires a
- * receipt or frees its workspace. Operators must reconcile it explicitly. */
+ * receipt or frees its workspace. Reconciliation requires durable evidence. */
 export class RunnerJournal {
   readonly db: DatabaseSync;
   readonly directory: string;
@@ -105,7 +126,8 @@ export class RunnerJournal {
     const serviceDigest = service ? sha256(JSON.stringify([service.user === true, service.unit])) : undefined;
     const intent = isRemoteGit(operation.kind) ? gitIntent(operation as RemoteGitOperation)
       : service ? [operation, infrastructurePolicyDigest(target.infrastructure)] : operation;
-    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
+    const requestDigest = runnerRequestDigest(target, workspace, intent, generation);
+    resource = runnerReservation(target, resource, operation);
     return this.transaction(() => {
       this.fence(generation);
       const existing = this.get(operationId);
@@ -125,6 +147,17 @@ export class RunnerJournal {
       const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
       if (serviceDigest) receipt.serviceDigest = serviceDigest;
       this.put(receipt); return { receipt, replay: false };
+    });
+  }
+  downloadParent(operationId:string,identity:string):void {
+    this.transaction(()=>{
+      const receipt=this.get(operationId);
+      if (!receipt || receipt.state!=='running' || receipt.downloadParentIdentity)
+        throw error('RUNNER_RECEIPT_STATE','Missing or duplicate download admission.');
+      this.fence(receipt.generation);
+      receipt.downloadParentIdentity=identity;
+      receipt.updatedAt=new Date().toISOString();
+      this.put(receipt);
     });
   }
   process(operationId: string, event: {pid:number;state:'started'|'closed'}): void {
@@ -162,9 +195,10 @@ export class RunnerJournal {
       this.put(receipt); return receipt;
     });
   }
-  reconcile(operation: Extract<Operation, { kind: 'reconcile_receipt' }>): RunnerReceipt {
+  reconcile(operation: Extract<Operation, { kind: 'reconcile_receipt' }>, generation?:number): RunnerReceipt {
     if (operation.executorStopped !== true || !['applied', 'not_applied', 'rolled_back'].includes(operation.outcome) || !operation.actorId || typeof operation.note !== 'string' || operation.note.trim().length < 8 || operation.note.length > 12000) throw error('RUNNER_RECONCILIATION', 'Explicit executor stop confirmation, actor and observed evidence are required.');
     return this.transaction(() => {
+      if (generation!==undefined) this.fence(generation);
       const receipt = this.get(operation.operationId); if (!receipt) throw error('RUNNER_NOT_FOUND', 'No receipt exists for that operation.');
       if (receipt.state === 'reconciled') {
         if (receipt.reconciliation?.outcome === operation.outcome) return receipt;

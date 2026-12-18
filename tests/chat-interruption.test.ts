@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
+import { ApiError } from '../web/api.ts';
 
-for (const native of [false, true]) test('interrupted chat requires explicit reconciliation and closure without replay in ' + (native ? 'VS Code' : 'Web'), async t => {
+for (const native of [false, true]) test('uncertain effects can be verified without blocking new requests in ' + (native ? 'VS Code' : 'Web'), async t => {
     const api = new FixtureApi();
     api.native = native;
     api.state.followupQueues = {c1:{items:[]}};
@@ -42,11 +43,12 @@ for (const native of [false, true]) test('interrupted chat requires explicit rec
     assert.equal(stop.hidden, true);
     assert.equal(queue.hidden, true);
     assert.doesNotMatch(send.title, /accoda/i);
-    assert.equal(send.disabled, true);
+    assert.equal(send.disabled, false);
     assert.equal(next.hidden, false);
-    assert.equal(root.querySelector('.chat-turn-resume, .chat-turn-close'),null);
+    assert.equal(root.querySelector('.chat-turn-resume'),null);
+    assert.ok(next.querySelector('.chat-turn-close'));
+    assert.match(next.textContent!,/Puoi inviare una nuova richiesta/);
     assert.match(root.querySelector('.message-operation-summary')!.textContent!, /Esito incerto.*Turno interrotto/);
-    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit', {cancelable:true}));
     stop.click();
     await flush();
     assert.ok(!api.calls.some(call => call.path.endsWith('/messages') || call.path.endsWith('/cancel')));
@@ -66,16 +68,27 @@ for (const native of [false, true]) test('interrupted chat requires explicit rec
         assert.ok(dialog.textContent!.includes('C:\\work\\project'));
         assert.equal(dialog.querySelector('.trace-tool-preview')!.textContent, 'Get-Item ' + id);
         const confirm = buttonText('Registra esito', dialog);
+        assert.equal(dialog.querySelector('select')!.value,'');
         confirm.click();
+        assert.match(dialog.querySelector('[role=alert]')!.textContent!,/Scegli un esito/);
         assert.equal(api.calls.some(call => call.body?.operationId === id), false);
         dialog.querySelector('select')!.value = 'not_applied';
+        dialog.querySelector('textarea')!.value = '    bho    ';
+        dialog.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
+        confirm.click();
+        assert.match(dialog.querySelector('[role=alert]')!.textContent!,/almeno 8 caratteri/);
+        assert.equal(api.calls.some(call => call.body?.operationId === id), false);
         dialog.querySelector('textarea')!.value = 'Verifica sul PC completata';
+        dialog.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = false;
+        confirm.click();
+        assert.match(dialog.querySelector('[role=alert]')!.textContent!,/esecutore/);
+        assert.equal(api.calls.some(call => call.body?.operationId === id), false);
         dialog.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
         confirm.click();
         await flush();
         assert.deepEqual(api.calls.find(call => call.body?.operationId === id)?.body,
             {operationId:id, outcome:'not_applied', note:'Verifica sul PC completata', executorStopped:true});
-        assert.equal(send.disabled, true);
+        assert.equal(send.disabled, id === 'op2');
     }
     const summary = root.querySelector('.message-operation-summary')!;
     assert.match(summary.textContent!, /Esito verificato/);
@@ -113,6 +126,110 @@ function stoppedFixture(native: boolean, status: 'failed'|'paused'|'interrupted'
     Object.assign(answer!, {runId:run.id,text:'Analisi parziale del file.',status:'error',source:'model',actions:run.tasks[0]!.actions});
     return {api,run,thread,answer:answer!};
 }
+
+function interruptedDownload(native:boolean) {
+    const fixture = stoppedFixture(native,'interrupted');
+    const {api,run,answer} = fixture;
+    const task = run.tasks[0]!;
+    const label='download_file(path="models/model.gguf")';
+    run.errorCode='EXECUTION_UNCERTAIN';
+    run.error='Esito del download da verificare';
+    run.operations=[{id:'d1',taskId:task.id,state:'uncertain',kind:'write',label,digest:'d1',startedAt:now}];
+    task.actions=[{id:'d1',kind:'tool',title:'download_file',status:'uncertain',invocation:label}];
+    answer.actions=task.actions;
+    api.state.followupQueues={c1:{items:[]}};
+    return fixture;
+}
+
+for (const native of [false,true]) test('a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in '+(native?'VS Code':'Web'), async t=>{
+    const {api,run} = interruptedDownload(native);
+    if (native) delete api.state.followupQueues;
+    const {root,dom,flush,buttonText} = await setup(t,api);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='Controlla lo stato delle altre attività.';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    buttonText('Verifica esito',root.querySelector('#composer-next')!).click();
+    const dialog=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    buttonText('Verifica più tardi',dialog).click();
+    await flush();
+    assert.equal(root.querySelector('dialog[open]'),null);
+    const send=root.querySelector<HTMLButtonElement>('#send')!;
+    assert.equal(send.disabled,false);
+    send.click();
+    await flush();
+    const posts=api.calls.filter(c=>c.method==='POST' && /\/(resume|cancel|reconcile|messages)$/.test(c.path));
+    assert.equal(posts.length,1);
+    assert.equal(posts[0]!.path,'/api/conversations/c1/messages');
+    assert.equal(posts[0]!.body.text,'Controlla lo stato delle altre attività.');
+    assert.equal(posts[0]!.body.queue,undefined);
+    assert.equal(run.operations![0]!.state,'uncertain');
+});
+
+for (const native of [false,true]) test('close keeps the download verifiable in history after a runner error in '+(native?'VS Code':'Web'), async t=>{
+    const {api,run} = interruptedDownload(native);
+    const {root,dom,flush,buttonText} = await setup(t,api);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='Bozza per dopo';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    let busy=true;
+    api.fault=(method,path)=>{
+        if(method==='POST' && path.endsWith('/cancel'))run.status='cancelled';
+        if(method==='POST' && path.endsWith('/reconcile')){
+            if(busy)return new ApiError('Errore interno',409,'RUNNER_STILL_RUNNING');
+            run.operations![0]!.state='reconciled';
+        }
+        return undefined;
+    };
+    const next=root.querySelector<HTMLElement>('#composer-next')!;
+    buttonText('Verifica esito',next).click();
+    const before=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    before.querySelector('select')!.value='not_applied';
+    before.querySelector('textarea')!.value='File assente sul server';
+    before.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked=true;
+    buttonText('Registra esito',before).click();
+    await flush();
+    assert.match(before.querySelector('[role=alert]')!.textContent!,/ancora in corso/);
+    buttonText('Verifica più tardi',before).click();
+    await flush();
+    buttonText('Chiudi turno',next).click();
+    await flush();
+    assert.equal(run.status,'cancelled');
+    assert.equal(run.operations![0]!.state,'uncertain');
+    assert.equal(next.hidden,true);
+    assert.equal(input.value,'Bozza per dopo');
+    assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+    busy=false;
+    buttonText('Verifica esito',root.querySelector('.message-operation-summary')!).click();
+    const after=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    assert.equal(after.querySelector('select')!.value,'');
+    after.querySelector('select')!.value='not_applied';
+    after.querySelector('textarea')!.value='File assente e processo terminato';
+    after.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked=true;
+    buttonText('Registra esito',after).click();
+    await flush();
+    assert.equal(root.querySelector('.chat-turn-verify,dialog[open]'),null);
+    assert.equal(run.operations![0]!.state,'reconciled');
+    assert.ok(!api.calls.some(call=>call.path.endsWith('/messages') || call.path.endsWith('/resume')));
+});
+
+test('download progress updates in the same expanded action while the task is running',async t=>{
+    const {api,run,answer}=interruptedDownload(false);
+    run.status='executing';delete run.error;delete run.errorCode;
+    answer.status='streaming';
+    run.operations![0]!.state='running';
+    run.tasks[0]!.status='running';
+    const action=run.tasks[0]!.actions![0]!;
+    action.status='running';action.output='1 GiB / 4 GiB';
+    const {root,app,flush}=await setup(t,api);
+    const card=root.querySelector<HTMLDetailsElement>('details.trace-tool')!;
+    card.querySelector('summary')!.click();
+    await flush();
+    assert.equal(card.querySelector('.trace-output')?.textContent,'1 GiB / 4 GiB');
+    action.output='2 GiB / 4 GiB';
+    await app.refresh();
+    assert.equal(root.querySelector('details.trace-tool[open] .trace-output')?.textContent,'2 GiB / 4 GiB');
+    assert.equal(root.querySelectorAll('details.trace-tool').length,1);
+});
 
 for (const native of [false,true]) test('explicit resume continues one reply, keeps actions and draft in '+(native?'VS Code':'Web'), async t=>{
     const {api,run,answer} = stoppedFixture(native, native ? 'interrupted' : 'paused');

@@ -187,7 +187,8 @@ export class FollowupQueues {
         const queue = this.store.require<Queue>(kind, queueId(chatId));
         if (!queue.paused) return;
         const prior = queue.afterRunId && this.store.get<Run>('run', queue.afterRunId);
-        assert((!queue.afterRunId || !!prior) && (!prior || !['interrupted','paused','blocked'].includes(prior.status) && !prior.operations?.some(op => op.state === 'uncertain')),
+        assert((!queue.afterRunId || !!prior) && (!prior || prior.mode==='chat' && prior.status==='cancelled' ||
+            !['interrupted','paused','blocked'].includes(prior.status) && !prior.operations?.some(op => op.state === 'uncertain')),
             409, 'QUEUE_PREDECESSOR', 'Concludi o annulla il turno precedente prima di riprendere la coda.');
         if (prior && ['failed','cancelled'].includes(prior.status)) delete queue.afterRunId;
         delete queue.paused;
