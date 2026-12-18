@@ -8,6 +8,8 @@ Accanto al modello cloud compare il consumo disponibile per l’account selezion
 
 Il candidato `6719465160fa` dai sorgenti `52fd2e95edbf` ha superato 2149 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-objectives-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `6719465160fa` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha gestito due scritture su file distinti con approvazioni simultanee. Le ricevute e i contenuti sono stati verificati e inspect_file ha confermato entrambi gli hash. Per le finestre già aperte basta **Developer: Reload Window**.
+
 **18 dicembre 2026 · Strumenti in parallelo e aggiornamenti VS Code**
 
 Il coordinatore avvia insieme le azioni indipendenti e attende le ricevute prima di usare i risultati. Le consultazioni di gruppo distribuiscono analisi, proposte e verifiche agli assistenti autorizzati. Le letture in VS Code possono sovrapporsi quando entrambi gli host supportano il nuovo protocollo. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)
@@ -16,7 +18,7 @@ Dopo la prima installazione di questo VSIX, il comando **YED1Z: Cerca e installa
 
 Il candidato `9ccca6d62263` dai sorgenti `fa2814e36ac3` ha superato 2129 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-parallel-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
-Il runtime `9ccca6d62263` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha gestito due scritture su file distinti con approvazioni simultanee. Entrambe le ricevute e i contenuti sono stati verificati. Per le finestre già aperte basta **Developer: Reload Window**.
+Il runtime `9ccca6d62263` era attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Sul nodo GPU il runner ha gestito due scritture su file distinti con approvazioni simultanee. Entrambe le ricevute e i contenuti sono stati verificati. Per le finestre già aperte basta **Developer: Reload Window**.
 
 **18 dicembre 2026 · Continuità della chat e dei download**
 
