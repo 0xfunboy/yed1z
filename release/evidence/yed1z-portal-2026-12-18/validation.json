@@ -1,0 +1,437 @@
+{
+  "scope": "vscode-portal",
+  "qualifiedAt": "2026-12-18T10:43:44.166Z",
+  "sourceRevision": "7e3f619f191d143fbfeb4771958433668ed169f7",
+  "sourceTree": "b3d6c0c3b57632921e09b2e1a3a6f96391f64c83",
+  "sourceTests": {
+    "tests": 2069,
+    "pass": 2069,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+  "declaredLimits": [
+    "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
+    "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
+    "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
+    "Le verifiche di accesso del pannello usano un profilo nuovo e una connessione locale simulata che smette di rispondere. Il portale pubblico non riceve chiavi di prova."
+  ],
+  "portalLogin": [
+    {
+      "stage": "candidate",
+      "profile": "temporary fresh user and extension directory, no key, no workspace",
+      "editor": "1.146.0",
+      "action": "Accedi a yed1z.ai",
+      "protectedField": true,
+      "addressRequired": false,
+      "cancelKeepsView": true,
+      "verifiedAssetHashes": true
+    },
+    {
+      "stage": "candidate-stale",
+      "profile": "temporary profile, synthetic loopback endpoint now offline, no workspace",
+      "editor": "1.146.0",
+      "action": "Accedi a yed1z.ai",
+      "protectedField": true,
+      "addressRequired": false,
+      "cancelKeepsView": true,
+      "verifiedAssetHashes": true
+    }
+  ],
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 1998049,
+  "vsixSha256": "e6cee8bc1c213f8394292f606273a93d9d3b687ec6491d29dff78e6633d6f707",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "Gateways without key verification must identify a non-guest user before sign-in",
+    "Remote SSH starts on the shared portal using only its saved key, without an address prompt",
+    "Remote SSH can recover a failed loopback gateway with one protected portal prompt",
+    "Portal sign-in reuses a saved portal key and never replaces an existing connection on cancel or guest response",
+    "completed Antigravity login confirms OAuth separately, then opens the catalogue on request",
+    "Add account on an Antigravity provider opens the dedicated enrollment and login for the new profile",
+    "guided device login forwards ephemeral official URL/code and requires authenticated confirmation",
+    "guided login rejects unofficial verification URLs",
+    "Antigravity text namespace hides the project, protects the working directory and isolates host loopback",
+    "status separates personal and team conversations, peer models and gateway waits from engine samples",
+    "cancelled gateway wait and repeated release leave no phantom calls or leaked reservations",
+    "Claude expiry is read passively from the native login without generating a response",
+    "Claude /usage refuses a mismatched or expired login and skips malformed usage data",
+    "Antigravity auth-required disables stale routes and offers verified terminal instructions without claiming login success",
+    "Codex login reports an owner-only pending device challenge and clears it on cancellation",
+    "Google guided login uses one private process and rediscovers only that account after operator consent",
+    "Windows shell retains the profile and Path without forwarding editor or gateway configuration",
+    "discovery exposes provider errors without logging out the portal user and preserves rate-limit cooldown and ownership errors",
+    "original Gateway import preserves exact owners and private aggregate usage, and can be run twice",
+    "Gateway migration rolls back an earlier write on owner collision or malformed input",
+    "GitHub detection discards late login after a YED1Z account switch",
+    "inference accepts gateway keys in either header and preserves roles, revocation and session boundaries",
+    "loopback JSON-RPC is method-bound, validates chain identity, and observes head movement",
+    "browser loopback login and cookie mutations work alongside a configured public origin; untrusted origins remain blocked",
+    "starting official sign-in revokes a mission grant before invoking the login flow",
+    "team operator sees edit and archive actions granted by the gateway in Web",
+    "team operator sees edit and archive actions granted by the gateway in VS Code",
+    "native workspace delegates fixed IDE views and contextual portal links without loading filesystem or gateway Git credentials",
+    "VS Code pages notes and can publish and retract a handoff through the shared gateway transport",
+    "a guest background refresh preserves an unfinished login and keyboard focus",
+    "chat file context uses bootstrap only when an older gateway lacks the route",
+    "webview loads local shared UI under restrictive CSP and never embeds the gateway token",
+    "signing out of the webview forgets only the active gateway key",
+    "Codex opens a personal terminal using the editor host and rejects API login and injected arguments",
+    "the editor forwards folder creation for an encoded configured server through its authenticated gateway",
+    "local project folders use the native selection and stay scoped to the gateway user and project",
+    "native portal handoff preserves project context using only the configured origin without credentials, arbitrary views or URLs",
+    "one-step connection secret prompt stays in the extension host and reaches only the configured gateway body",
+    "guided Antigravity code remains in the host and reaches only the chosen login request",
+    "editor opens Control Room, classic hardware and fleet at their distinct gateway addresses",
+    "GitHub login uses the granted VS Code identity and never forwards a session token or an untrusted login",
+    "Web logout removes private execution location from visible and hidden DOM while retaining the login",
+    "Web session expiration removes private execution location and keeps access prompt",
+    "VS Code session expiration removes private execution location and keeps access prompt",
+    "il login usa le preferenze esistenti senza modificare il coordinator",
+    "la Control Room apre direttamente il login e dopo l’accesso appare la Home",
+    "Web mostra un errore recuperabile e apre la Home solo dopo il nuovo collegamento",
+    "VS Code mostra un errore recuperabile e apre la Home solo dopo il nuovo collegamento",
+    "Antigravity protegge la risposta di login e invia il codice solo per la richiesta attiva",
+    "model links choose a visible route and pin an explicit chat only after login",
+    "key login keeps the app hidden when the browser session returns another user",
+    "legacy coordinator: login cookie, progetto member, memoria e conversazione attraversano API/SSE/SQLite",
+    "legacy gateway keys and their backups stay outside the shared workbench and project tools",
+    "desktop Explorer previews local Windows images before opening a chat, without a gateway file request"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-18T10:43:32.406Z",
+    "modelCalls": 0,
+    "passed": 80,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "0fb3ca6d6840d733cac54f9ee4b1ad9c5e3cba8c80b607e813dd82f22a279e33",
+      "style.css": "c0b60ff917fd80c624c77ff554b886d501ce9e0f222b7d30720b19628bb112b3",
+      "index.html": "fd766d5bf7402fdde2967ce1e262df5b42bd207a7b6453494453d18bc7ad5cf1"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "e6cee8bc1c213f8394292f606273a93d9d3b687ec6491d29dff78e6633d6f707",
+    "artifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

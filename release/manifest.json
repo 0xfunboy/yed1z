@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T10:23:15+00:00",
-  "revision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
-  "qualificationRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
-  "sourceRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
-  "sourceTree": "0cbe2e81a0f318bc741d48b0b80445aaefead992",
+  "generatedAt": "2026-12-18T10:43:44.166Z",
+  "revision": "7e3f619f191d143fbfeb4771958433668ed169f7",
+  "qualificationRevision": "7e3f619f191d143fbfeb4771958433668ed169f7",
+  "sourceRevision": "7e3f619f191d143fbfeb4771958433668ed169f7",
+  "sourceTree": "b3d6c0c3b57632921e09b2e1a3a6f96391f64c83",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+  "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "94f13394830b524e56b9d376f2dd44713bd65cef44e4ee300bf8c5e0955b2acd",
-  "vsixBytes": 1996786,
+  "vsixSha256": "e6cee8bc1c213f8394292f606273a93d9d3b687ec6491d29dff78e6633d6f707",
+  "vsixBytes": 1998049,
   "validation": {
     "tests": {
-      "tests": 2065,
-      "pass": 2065,
+      "tests": 2069,
+      "pass": 2069,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,42 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json"
+    "detail": "release/evidence/yed1z-portal-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
+    "head": "7e3f619f191d143fbfeb4771958433668ed169f7",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json"
+    "release/evidence/yed1z-portal-2026-12-18/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-gpu-workspace-2026-12-18",
-  "operationalIncrement": "Cartella Remote SSH, approvazioni e trasferimenti su Server-Prod-GPU",
+  "evidenceDirectory": "release/evidence/yed1z-portal-2026-12-18",
+  "operationalIncrement": "Accesso diretto a yed1z.ai da VS Code e Remote SSH",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json",
+  "verification": "release/evidence/yed1z-portal-2026-12-18/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "bfce2083240ed5992f0e83bc396c65a22bfd5155",
-    "runtimeArtifactDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
-    "vsixSha256": "f23763816a00770e8cb0d5a909e3d4afeee116e54ff7c8f1cf89ae1c1ca59499",
-    "evidence": "release/evidence/yed1z-creative-2026-12-17/validation.json"
+    "sourceRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
+    "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "vsixSha256": "94f13394830b524e56b9d376f2dd44713bd65cef44e4ee300bf8c5e0955b2acd",
+    "evidence": "release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json"
   },
   "limits": [
     "Le verifiche automatiche su Chromium e VS Code per Linux usano profili isolati, cartelle temporanee e dati di prova. Il ricaricamento è verificato su una finestra di test.",
     "Explorer di VS Code seleziona le voci nelle cartelle aperte nell’editor. Le risorse dei server esterni vengono mostrate in sola lettura.",
     "Il ripristino è verificato su SQLite temporaneo. Le prove in VS Code su Linux non attestano una sessione dal PC Windows dell’utente.",
-    "La verifica sul server reale usa una sottocartella temporanea, un file di testo e un JSON pubblico con revisione fissata. Non include lo scaricamento dei pesi del modello.",
-    "I test di trasporto nativo e JSON usano un modello simulato e un runner reale in un ambiente temporaneo. Il test di Remote SSH del client usa un host simulato."
+    "Le verifiche di accesso del pannello usano un profilo nuovo e una connessione locale simulata che smette di rispondere. Il portale pubblico non riceve chiavi di prova."
   ],
   "priorArchive": {
     "historical": true,
@@ -122,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
+    "sourceCommit": "7e3f619f191d143fbfeb4771958433668ed169f7",
     "status": "qualified",
-    "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
-    "commit": "b6bcbc9d8c262202d294e324f837d64a0ff47a9a"
+    "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf"
   },
   "ci": {
-    "status": "pending-at-publication",
-    "commit": "b6bcbc9d8c262202d294e324f837d64a0ff47a9a",
-    "observedAt": "2026-12-18T10:23:15+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50274773671"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "gpu-workspace",
+  "qualificationScope": "vscode-portal",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

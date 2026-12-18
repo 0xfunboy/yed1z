@@ -554,6 +554,24 @@ var GatewayClient = class {
     this.endpoint = gatewayUrl(endpoint2);
     this.token = token;
   }
+  /** A guest bootstrap can succeed without a key. Verify the bearer identity instead. */
+  async verifyKey() {
+    const signal = AbortSignal.timeout(15e3);
+    let response = await this.request("POST", "/api/auth/verify", {}, signal);
+    const legacy = response.status === 404 || response.status === 405;
+    if (legacy) {
+      await response.body?.cancel();
+      response = await this.request("GET", "/api/bootstrap?threads=index&limit=1", void 0, signal);
+    }
+    const data = await boundedJson(response).catch(() => void 0);
+    if (response.status === 401 || response.status === 403) return false;
+    if (response.status === 429) throw new Error("Troppi tentativi. Attendi un minuto e riprova.");
+    if (!response.ok) throw new Error("Il gateway non ha potuto verificare la chiave (HTTP " + response.status + "). Riprova.");
+    if (!data?.user || typeof data.user.id !== "string" || !data.user.id || !legacy && data.ok !== true) {
+      throw new Error("La risposta del gateway non \xE8 valida. Controlla la connessione.");
+    }
+    return data.user.id !== "guest";
+  }
   /** Validate one destination afresh without loading messages, evidence or
    * model data. Only an unsupported route on an older gateway uses bootstrap. */
   async fileContext(conversationId) {
@@ -7268,9 +7286,16 @@ async function saveMedia(client, manifest, signal) {
 }
 
 // vscode/src/extension.ts
+var portal = "https://yed1z.ai";
 var keyName = (endpoint2) => "yed1z.gateway." + (0, import_node_crypto19.createHash)("sha256").update(endpoint2).digest("hex");
 var GatewayNotConfigured = class extends Error {
 };
+function connectionProblem(endpoint2) {
+  if (vscode9.env.remoteName && /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(new URL(endpoint2).hostname)) {
+    return "Il gateway locale non risponde sulla macchina remota. Puoi collegarti direttamente a yed1z.ai.";
+  }
+  return endpoint2 === portal ? "VS Code non riesce a raggiungere yed1z.ai. Controlla la connessione e riprova." : "Il gateway configurato non risponde. Riprova o scegli un\u2019altra connessione.";
+}
 var CommandView = class {
   view;
   requests = /* @__PURE__ */ new Map();
@@ -7312,7 +7337,7 @@ var CommandView = class {
     if (secretChanges) context.subscriptions.push(secretChanges);
   }
   endpoint() {
-    return this.context.globalState.get("yed1z.endpoint", "http://127.0.0.1:8081");
+    return this.context.globalState.get("yed1z.endpoint", portal);
   }
   post(message) {
     return this.view?.webview.postMessage(message);
@@ -7377,7 +7402,7 @@ var CommandView = class {
   }
   async client() {
     const endpoint2 = this.endpoint(), token = await this.context.secrets.get(keyName(endpoint2));
-    if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
+    if (!token) throw new GatewayNotConfigured("Accedi a YED1Z con la tua chiave personale.");
     return new GatewayClient(endpoint2, token);
   }
   async openDesktopRoot(path28) {
@@ -7405,7 +7430,7 @@ var CommandView = class {
     if (!supportsLocalProjectFolders()) throw new Error("Apri YED1Z in una finestra VS Code locale per scegliere una cartella del PC.");
     if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) || typeof action !== "string" || !["get", "choose", "create", "open"].includes(action)) throw new Error("Progetto o azione non valida.");
     const endpoint2 = this.endpoint(), authKey = keyName(endpoint2), token = await this.context.secrets.get(authKey);
-    if (!token) throw new GatewayNotConfigured("Collega il gateway con URL e chiave.");
+    if (!token) throw new GatewayNotConfigured("Accedi a YED1Z con la tua chiave personale.");
     const response = await new GatewayClient(endpoint2, token).request(
       "GET",
       `/api/projects/${projectId}/local-editor`,
@@ -7436,7 +7461,7 @@ var CommandView = class {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     const message = raw;
     if (message.type === "configure") {
-      await this.configure();
+      await this.configure(message.portal === true ? "portal" : "custom");
       return;
     }
     if (message.type === "host-context") {
@@ -7793,7 +7818,10 @@ var CommandView = class {
         delete response2.requestCode;
         body = response2;
       }
-      const response = await client.request(method, endpointPath, body, controller.signal);
+      const response = await client.request(method, endpointPath, body, controller.signal).catch((error) => {
+        if (controller.signal.aborted || endpointPath.split("?")[0] !== "/api/bootstrap") throw error;
+        throw new Error(connectionProblem(client.endpoint));
+      });
       let data;
       try {
         data = await boundedJson(response);
@@ -7857,53 +7885,76 @@ var CommandView = class {
       });
     }
   }
-  async configure() {
+  async configure(mode = "portal") {
     if (this.configurePromise) return this.configurePromise;
-    this.configurePromise = this.doConfigure();
+    this.configurePromise = this.doConfigure(mode);
     try {
       await this.configurePromise;
+    } catch (error) {
+      void vscode9.window.showErrorMessage(error instanceof Error ? error.message : "Collegamento a YED1Z non riuscito.");
     } finally {
       this.configurePromise = void 0;
     }
   }
-  async doConfigure() {
-    const saved = this.context.globalState.get("yed1z.endpoints", []);
-    let value2;
-    if (saved.length && typeof vscode9.window.showQuickPick === "function") {
-      const choices = saved.map((endpoint3) => ({ label: endpoint3, description: endpoint3 === this.endpoint() ? "Gateway in uso" : "Gateway salvato", endpoint: endpoint3 }));
+  async customEndpoint(saved) {
+    if (saved.length) {
+      const choices = saved.map((endpoint2) => ({ label: endpoint2, description: endpoint2 === this.endpoint() ? "Gateway in uso" : "Gateway salvato", endpoint: endpoint2 }));
       const pick = await vscode9.window.showQuickPick([...choices, { label: "Aggiungi un gateway", description: "", endpoint: "" }], { title: "YED1Z \xB7 Gateway dell\u2019editor" });
       if (!pick) return;
-      value2 = pick.endpoint || void 0;
+      if (pick.endpoint) return gatewayUrl(pick.endpoint);
     }
-    if (!value2) value2 = await vscode9.window.showInputBox({ title: "YED1Z \xB7 Collega Control Room", value: this.endpoint(), prompt: "Indirizzo del portale YED1Z. In Remote SSH, localhost indica l\u2019host remoto dell\u2019estensione.", ignoreFocusOut: true, validateInput: (value3) => {
-      try {
-        gatewayUrl(value3);
-        return null;
-      } catch (error) {
-        return error.message;
+    const value2 = await vscode9.window.showInputBox({
+      title: "YED1Z \xB7 Collega Control Room",
+      value: this.endpoint(),
+      ignoreFocusOut: true,
+      prompt: "Indirizzo del gateway personalizzato. In Remote SSH, localhost indica la macchina remota.",
+      validateInput: (value3) => {
+        try {
+          gatewayUrl(value3);
+          return null;
+        } catch (error) {
+          return error.message;
+        }
       }
-    } });
-    if (!value2) return;
-    const endpoint2 = gatewayUrl(value2), previous = await this.context.secrets.get(keyName(endpoint2));
-    const entered = await vscode9.window.showInputBox({ title: "YED1Z \xB7 Chiave personale", password: true, ignoreFocusOut: true, prompt: previous ? "Lascia vuoto per conservare la chiave salvata." : "La chiave resta in VS Code SecretStorage." });
-    if (entered === void 0) return;
-    const token = entered || previous;
-    if (!token) return;
-    try {
-      const response = await new GatewayClient(endpoint2, token).request("GET", "/api/bootstrap?threads=index&limit=1", void 0, AbortSignal.timeout(15e3));
-      if (!response.ok) throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);
-      await boundedJson(response);
-      this.editorSessions.dispose();
-      this.abortAll();
-      await this.context.secrets.store(keyName(endpoint2), token);
-      await this.context.globalState.update("yed1z.endpoint", endpoint2);
-      await this.context.globalState.update("yed1z.endpoints", [endpoint2, ...saved.filter((item) => item !== endpoint2)].slice(0, 25));
-      await this.postHost();
-      await this.post({ type: "configured" });
-      void vscode9.window.showInformationMessage("YED1Z \xE8 collegato. Progetti, conversazioni e squadre sono condivisi con il portale.");
-    } catch (error) {
-      void vscode9.window.showErrorMessage(error instanceof Error ? error.message : "Gateway non raggiungibile.");
+    });
+    return value2 ? gatewayUrl(value2) : void 0;
+  }
+  async doConfigure(mode) {
+    const saved = this.context.globalState.get("yed1z.endpoints", []);
+    const endpoint2 = mode === "portal" ? portal : await this.customEndpoint(saved);
+    if (!endpoint2) return;
+    const key2 = keyName(endpoint2);
+    const previous = await this.context.secrets.get(key2);
+    const verify = async (token2) => {
+      const client = new GatewayClient(endpoint2, token2);
+      return client.verifyKey().catch((error) => {
+        if (error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") throw new Error(connectionProblem(endpoint2));
+        throw error;
+      });
+    };
+    let token = previous;
+    if (mode === "custom" || !token || !await verify(token)) {
+      const keep = mode === "custom" ? previous : void 0;
+      const entered = await vscode9.window.showInputBox({
+        title: "YED1Z \xB7 Chiave personale",
+        password: true,
+        ignoreFocusOut: true,
+        prompt: keep ? endpoint2 + " \xB7 Lascia vuoto per conservare la chiave salvata." : endpoint2 + " \xB7 Inserisci la chiave personale che usi sul portale. VS Code la ricorder\xE0.",
+        validateInput: (value2) => value2.trim() || keep ? null : "Inserisci la chiave personale."
+      });
+      if (entered === void 0) return;
+      token = entered.trim() || keep;
+      if (!token) return;
+      if (!await verify(token)) throw new Error("Chiave non valida per " + endpoint2 + ". Verifica la chiave personale e riprova.");
     }
+    if (token !== previous) await this.context.secrets.store(key2, token);
+    await this.context.globalState.update("yed1z.endpoint", endpoint2);
+    this.editorSessions.dispose();
+    this.abortAll();
+    await this.context.globalState.update("yed1z.endpoints", [endpoint2, ...saved.filter((item) => item !== endpoint2)].slice(0, 25));
+    await this.postHost();
+    await this.post({ type: "configured" });
+    if (!this.view) await vscode9.commands.executeCommand("haloforge.chat.focus");
   }
   async addSelection(requestId) {
     const missing = async () => {
@@ -7945,6 +7996,7 @@ function activate(context) {
     vscode9.window.registerWebviewViewProvider("haloforge.chat", view, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode9.commands.registerCommand("haloforge.open", () => vscode9.commands.executeCommand("haloforge.chat.focus")),
     vscode9.commands.registerCommand("yed1z.configure", () => view.configure()),
+    vscode9.commands.registerCommand("yed1z.customGateway", () => view.configure("custom")),
     vscode9.commands.registerCommand("haloforge.addSelection", () => view.addSelection()),
     vscode9.commands.registerCommand("yed1z.openPortal", () => view.openPortal())
   );

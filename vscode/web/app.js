@@ -1278,7 +1278,12 @@
     "Collega un modello": "Connect a model",
     "Impostazioni della cartella di lavoro": "Working folder settings",
     "Apri squadra": "Open team",
+    "Accedi a yed1z.ai": "Sign in to yed1z.ai",
     "Configura connessione": "Configure connection",
+    "Usa la tua chiave personale. VS Code la ricorder\xE0 per i prossimi accessi.": "Use your personal key. VS Code will remember it for future sign-ins.",
+    "Il gateway locale non risponde sulla macchina remota. Puoi collegarti direttamente a yed1z.ai.": "The local gateway is unavailable on the remote machine. You can connect directly to yed1z.ai.",
+    "VS Code non riesce a raggiungere yed1z.ai. Controlla la connessione e riprova.": "VS Code cannot reach yed1z.ai. Check your connection and try again.",
+    "Il gateway configurato non risponde. Riprova o scegli un\u2019altra connessione.": "The configured gateway is unavailable. Try again or choose another connection.",
     "Il contesto sar\xE0 visibile dopo la prima chiamata a un agente.": "Context will appear after the first agent call.",
     "Preferenze attive qui. Il salvataggio sul tuo account non \xE8 riuscito.": "Preferences are active here. Saving them to your account failed.",
     Aspetto: "Appearance",
@@ -1778,7 +1783,6 @@
     "Nessun dato disponibile.": "No data available.",
     Chiudi: "Close",
     "Accedi alla Control Room": "Sign in to the Control Room",
-    "Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.": "Set the gateway address and key in the secure VS Code window.",
     "Chiave personale del gateway": "Personal gateway key",
     "La sessione non corrisponde alla chiave inserita. Accedi di nuovo.": "The session does not match the key you entered. Sign in again.",
     "Chiave di accesso": "Access key",
@@ -2929,7 +2933,7 @@
           if (!events.size) host.postMessage({ type: "unsubscribe" });
         };
       },
-      configure: () => host.postMessage({ type: "configure" }),
+      configure: (mode) => host.postMessage({ type: "configure", portal: mode === "portal" }),
       attachSelection: (requestId) => host.postMessage({ type: "attachSelection", requestId }),
       openAuth: (url) => host.postMessage({ type: "openAuth", url }),
       openCockpit: (path) => host.postMessage({ type: "openCockpit", path }),
@@ -7961,7 +7965,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       action: c("Apri il thread", "Open the thread"),
       keywords: "VS Code VSIX editor Remote SSH conflict draft bozza handoff checkpoint token finestra context manifest",
       summary: c("Continua lo stesso progetto e thread con la stessa identit\xE0. I checkpoint registrano vincoli attuali, correzioni e lavoro aperto.", "Continue the same project and thread with the same identity. Checkpoints record current constraints, corrections and open work."),
-      steps: [c("Apri Contesto vicino al modello. Controlla la finestra della prossima richiesta e, sotto, il consumo dell\u2019ultimo prompt. Auto decide all\u2019invio. All\u201985% del budget di contesto YED1Z riduce le vecchie risposte lunghe. Puoi anticipare questa operazione con \xABCompatta contesto\xBB. Gli originali restano nella chat.", "Open Context next to the model. Check the window for the next request and the last prompt usage below it. Auto chooses at send time. At 85% of the context budget YED1Z shortens older long replies. Choose \u201CCompact context\u201D to do this earlier. Originals stay in the chat."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code esegui \u201CYED1Z: Collega il gateway\u201D con la stessa origine e chiave personale. In Remote SSH considera la raggiungibilit\xE0 dal contesto dell\u2019estensione.", "Install the VSIX. In VS Code run \u201CYED1Z: Collega il gateway\u201D with the same origin and personal key. With Remote SSH check reachability from the extension host."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. Nella chat l\u2019icona della cartella cambia percorso. Apri i tre puntini della conversazione per trovare Agenti e Conoscenza in Strumenti della cartella, secondo i tuoi permessi. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. In a chat, the folder icon changes the working path. Open the three dots for Folder tools, including Agents and Knowledge depending on your permissions. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
+      steps: [c("Apri Contesto vicino al modello. Controlla la finestra della prossima richiesta e, sotto, il consumo dell\u2019ultimo prompt. Auto decide all\u2019invio. All\u201985% del budget di contesto YED1Z riduce le vecchie risposte lunghe. Puoi anticipare questa operazione con \xABCompatta contesto\xBB. Gli originali restano nella chat.", "Open Context next to the model. Check the window for the next request and the last prompt usage below it. Auto chooses at send time. At 85% of the context budget YED1Z shortens older long replies. Choose \u201CCompact context\u201D to do this earlier. Originals stay in the chat."), c("Nel rapporto del contesto apri Stato del lavoro. Descrivi il vincolo vigente e la decisione superata. Quando cambi modello, rileggi il budget e le omissioni nel nuovo manifest.", "Open Work state from the context report. Record the current constraint and superseded decision. On a model change check the budget and omissions in the new manifest."), c("Installa il VSIX. In VS Code scegli \u201CAccedi a yed1z.ai\u201D e usa la chiave personale se richiesta. Per un altro gateway scegli \u201CConfigura connessione\u201D.", "Install the VSIX. In VS Code choose \u201CSign in to yed1z.ai\u201D and enter your personal key if prompted. For another gateway choose \u201CConfigure connection\u201D."), c("Riapri progetto e thread. Confronta le versioni se due finestre modificano la stessa bozza. Dal menu dell\u2019editor puoi aggiungere una selezione al contesto del progetto.", "Reopen the project and thread. Compare versions if two windows edit the same draft. From the editor menu you can add a selection to the project context."), c("Sul sito e in VS Code, l\u2019ingranaggio apre le Impostazioni app. Nella chat l\u2019icona della cartella cambia percorso. Apri i tre puntini della conversazione per trovare Agenti e Conoscenza in Strumenti della cartella, secondo i tuoi permessi. In tema Sistema, il pannello segue il tema di VS Code.", "On the website and in VS Code, the gear opens App settings. In a chat, the folder icon changes the working path. Open the three dots for Folder tools, including Agents and Knowledge depending on your permissions. With System appearance, the panel follows the VS Code theme."), c("In Cartella e Git, apri Integrazione con VS Code per accedere alle viste native di Explorer, Source Control e Remote Explorer. Aggiorna viste dell\u2019editor verifica quali comandi sono disponibili.", "In Folder and Git, open VS Code integration to access the native Explorer, Source Control, and Remote Explorer views. Refresh editor views checks which commands are available."), c("Associa cartella dell\u2019editor confronta macchina e percorso con il server del progetto. Entrambi i client gestiscono server e profili Git del gateway. Le credenziali dell\u2019editor seguono la configurazione di VS Code.", "Bind editor folder compares the machine and directory with the project server. Both clients manage gateway servers and Git profiles. Editor credentials follow the VS Code configuration.")],
       check: c("Il manifest registra il prompt assemblato per il tentativo. L\u2019utente pu\xF2 controllare ci\xF2 che \xE8 entrato nella nuova finestra del modello.", "The manifest records the prompt assembled for an attempt. It lets you inspect what was included in the new model window.")
     },
     {
@@ -20195,6 +20199,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.interface.inert = !showInterface || !this.preparation.indicator.hidden;
       if (showInterface) this.scrollOpenedThread(this.q("#messages"));
     }
+    editorSignIn(retry) {
+      const actions = this.el("div", "editor-sign-in");
+      actions.append(this.button(this.t("Accedi a yed1z.ai"), () => this.api.configure?.("portal"), { className: "button primary full", icon: "login" }));
+      if (retry) actions.append(retry);
+      actions.append(this.button(this.t("Configura connessione"), () => this.api.configure?.("custom"), { className: "button subtle full", icon: "plug" }));
+      return actions;
+    }
     startupError(error) {
       this.boot.removeAttribute("role");
       this.boot.removeAttribute("aria-label");
@@ -20204,8 +20215,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.beginStartup();
         return this.refresh(true);
       }, { icon: "refresh" });
-      this.boot.replaceChildren(message, retry);
-      if (this.api.configure) this.boot.append(this.button(this.t("Configura connessione"), () => this.api.configure?.(), { icon: "plug" }));
+      if (this.api.native && this.api.configure) {
+        const card = this.el("section", "editor-reconnect");
+        const logo = this.el("div", "login-symbol product-logo");
+        logo.setAttribute("aria-hidden", "true");
+        card.append(logo, this.el("h1", "", this.t("Accedi alla Control Room")), message, this.editorSignIn(retry));
+        this.boot.replaceChildren(card);
+      } else this.boot.replaceChildren(message, retry);
       this.boot.hidden = false;
     }
     errorMessage(error) {
@@ -28620,7 +28636,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       dialog.setAttribute("closedby", "none");
       dialog.addEventListener("cancel", (event) => event.preventDefault());
       if (this.api.native) {
-        body.append(this.el("p", "fine-print", this.t("Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.")), this.button(this.t("Configura connessione"), () => this.api.configure?.(), { className: "button primary full", icon: "plug" }));
+        body.append(this.el("p", "fine-print", this.t("Usa la tua chiave personale. VS Code la ricorder\xE0 per i prossimi accessi.")), this.editorSignIn());
         return;
       }
       const form = this.el("form");
