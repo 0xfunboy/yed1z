@@ -469,14 +469,27 @@ export class ControlRoom {
     if (showInterface) this.scrollOpenedThread(this.q('#messages'));
   }
 
+  private editorSignIn(retry?: HTMLButtonElement): HTMLElement {
+    const actions = this.el('div', 'editor-sign-in');
+    actions.append(this.button(this.t('Accedi a yed1z.ai'), () => this.api.configure?.('portal'), { className:'button primary full', icon:'login' }));
+    if (retry) actions.append(retry);
+    actions.append(this.button(this.t('Configura connessione'), () => this.api.configure?.('custom'), { className:'button subtle full', icon:'plug' }));
+    return actions;
+  }
+
   private startupError(error: unknown): void {
     this.boot.removeAttribute('role');
     this.boot.removeAttribute('aria-label');
     const message = this.el('p', '', this.errorMessage(error));
     message.setAttribute('role', 'alert');
     const retry = this.button(this.t('Riprova'), () => { this.beginStartup(); return this.refresh(true); }, { icon: 'refresh' });
-    this.boot.replaceChildren(message, retry);
-    if (this.api.configure) this.boot.append(this.button(this.t('Configura connessione'), () => this.api.configure?.(), { icon: 'plug' }));
+    if (this.api.native && this.api.configure) {
+      const card = this.el('section', 'editor-reconnect');
+      const logo = this.el('div', 'login-symbol product-logo');
+      logo.setAttribute('aria-hidden', 'true');
+      card.append(logo, this.el('h1', '', this.t('Accedi alla Control Room')), message, this.editorSignIn(retry));
+      this.boot.replaceChildren(card);
+    } else this.boot.replaceChildren(message, retry);
     this.boot.hidden = false;
   }
 
@@ -7827,7 +7840,8 @@ export class ControlRoom {
     dialog.setAttribute('closedby', 'none');
     dialog.addEventListener('cancel', event => event.preventDefault());
     if (this.api.native) {
-      body.append(this.el('p', 'fine-print', this.t('Indirizzo e chiave del gateway si configurano nella finestra sicura di VS Code.')), this.button(this.t('Configura connessione'), () => this.api.configure?.(), { className: 'button primary full', icon: 'plug' })); return;
+      body.append(this.el('p', 'fine-print', this.t('Usa la tua chiave personale. VS Code la ricorderà per i prossimi accessi.')), this.editorSignIn());
+      return;
     }
     const form = this.el('form'); const token = this.input('password', '', this.t('Chiave personale del gateway')); token.autocomplete = 'off'; token.required = true;
     const submit = this.el('button', 'button primary full', this.t('Accedi')); submit.type = 'submit';

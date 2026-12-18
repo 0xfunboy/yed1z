@@ -1665,6 +1665,19 @@ button.chat-file-link:focus-visible { outline: 1px solid var(--accent); outline-
 .login-dialog .dialog-body {
   padding: 32px;
 }
+.editor-reconnect {
+  width: min(100%, 380px);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.editor-reconnect p { line-height: 1.5; }
+.editor-sign-in {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.editor-sign-in .button { white-space: normal; min-width: 0; height: auto; overflow-wrap: anywhere; }
+.editor-reconnect h1,
 .login-dialog h1 {
   font-size: 23px;
   letter-spacing: -.7px;

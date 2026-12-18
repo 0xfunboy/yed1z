@@ -36,7 +36,7 @@ node dist/server.mjs
 
 Al primo avvio, `init` mostra la chiave dell’amministratore una sola volta. Usala su `http://127.0.0.1:8081/control`. Il monitor hardware è disponibile su `http://127.0.0.1:8081/`. Le operazioni CLI che aprono lo stato richiedono il coordinatore fermo. [Configurazione, backup e comandi CLI](docs/RIFERIMENTO-CLI.md)
 
-Per VS Code installa il VSIX indicato nel manifest, poi esegui **YED1Z: Collega il gateway** e **YED1Z: Apri Control Room** dalla palette. In Remote SSH, verifica in quale extension host è installato il pacchetto. [Istruzioni dell’estensione](vscode/README.md) · [Pacchetto qualificato e checksum](release/manifest.json)
+Per VS Code installa il VSIX indicato nel manifest, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Al primo accesso basta la chiave personale. Per un altro indirizzo usa **Configura connessione**. In Remote SSH, verifica in quale extension host è installato il pacchetto. [Istruzioni dell’estensione](vscode/README.md) · [Pacchetto qualificato e checksum](release/manifest.json)
 
 ## Sviluppare e verificare
 

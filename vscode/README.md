@@ -1,6 +1,8 @@
 # YED1Z per VS Code
 
-Installa il VSIX della stessa release del coordinator, poi scegli **YED1Z: Collega il gateway** e inserisci l’origine e la tua chiave personale. Per il servizio condiviso usa `https://yed1z.ai`. Per un’origine già salvata puoi conservare la chiave lasciando vuoto il relativo campo.
+Installa il VSIX, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Anche in Remote SSH l’indirizzo è già impostato. VS Code ti chiede la chiave personale del portale solo quando manca o non è più valida. Puoi usare anche il comando **YED1Z: Collega il gateway**.
+
+Se il vecchio gateway locale non risponde, premi **Accedi a yed1z.ai** nella schermata di errore. Per un altro server scegli **Configura connessione**. Ogni indirizzo conserva la propria chiave. Il cambio di connessione avviene solo dopo la verifica.
 
 Apri **YED1Z: Apri Control Room** dalla palette. Dalla Home scegli un server per vedere le sue conversazioni e il suo albero dei file. In una finestra desktop locale attendibile, **Questo PC** mostra il nome della macchina e la cartella utente, ad esempio `C:\Users\Ada` o `/home/ada`. Al primo accesso premi **Usa questa cartella** o **Scegli cartella…**. VS Code ricorda la scelta per le nuove chat su quel PC anche dopo il riavvio, per il tuo profilo e account sul gateway. Se la cartella è stata spostata o sostituita dovrai sceglierla di nuovo. Puoi usare **Cambia cartella** sopra la cronologia in qualsiasi momento. Nell’Explorer locale, fai clic sul percorso per aprirlo in VS Code. Le icone accanto al percorso servono ad aggiornare, creare file e cartelle, copiare il percorso e aprire il terminale. Ogni chat già creata mantiene la propria cartella. Per cambiarla usa **Cartella della chat**. Apri **Pannello laterale** per vedere le conversazioni e **Squadra** per i task. In **Workspace e Git**, la sezione **Integrazione con VS Code** apre le viste native dell’editor. L’identificativo dell’estensione è `funboy.haloforge`.
 

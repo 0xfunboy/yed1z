@@ -149,3 +149,17 @@ test('chat file context uses bootstrap only when an older gateway lacks the rout
   assert.deepEqual(paths,['/api/conversations/removed/file-context','/api/conversations/forbidden/file-context',
     '/api/conversations/legacy/file-context','/api/bootstrap?threads=index&limit=1&selected=legacy']);
 });
+
+test('Gateways without key verification must identify a non-guest user before sign-in', async t => {
+  const calls:string[] = [];
+  let id='guest';
+  t.mock.method(globalThis,'fetch',async (url:string, init:RequestInit)=>{
+    calls.push(init.method+' '+new URL(url).pathname);
+    return init.method==='POST' ? new Response(null,{status:404}) : Response.json({user:{id},projects:[]});
+  });
+  const client = new GatewayClient('https://custom.example.test','fixture-key');
+  assert.equal(await client.verifyKey(),false);
+  id='operator';
+  assert.equal(await client.verifyKey(),true);
+  assert.deepEqual(calls,['POST /api/auth/verify','GET /api/bootstrap','POST /api/auth/verify','GET /api/bootstrap']);
+});

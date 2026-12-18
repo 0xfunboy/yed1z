@@ -72,7 +72,7 @@ try{
     const activation=JSON.parse(await ssh('cat '+remote+'/qa-workspace/extension-host-proof.json'));assert(activation.active && activation.registeredCommands.includes('yed1z.configure'));
     proof.extension={version:activation.version,editorVersion:activation.editorVersion,remoteAuthority:activation.remoteType,commands:activation.registeredCommands};
     proof.remoteHostname=await ssh('hostname');proof.panelWidth=await frame.evaluate(()=>innerWidth);
-    await page.keyboard.press('F1');await page.waitForTimeout(400);await page.keyboard.type('YED1Z: Collega il gateway');await page.waitForTimeout(350);await page.keyboard.press('Enter');
+    await page.keyboard.press('F1');await page.waitForTimeout(400);await page.keyboard.type('YED1Z: Configura connessione personalizzata');await page.waitForTimeout(350);await page.keyboard.press('Enter');
     const quick=page.locator('.quick-input-widget input:visible').first();
     await quick.waitFor({state:'visible',timeout:8000});await quick.fill('http://127.0.0.1:'+endpointPort);await quick.press('Enter');
     await page.locator('.quick-input-widget input[type=password]:visible').waitFor({timeout:8000});await quick.fill(user.token);await quick.press('Enter');

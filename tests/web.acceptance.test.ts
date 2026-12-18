@@ -174,7 +174,13 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} session 
   const login = root.querySelector<HTMLDialogElement>('dialog.login-dialog[open]')!; assert.ok(login);
   login.dispatchEvent(new dom.window.Event('cancel', { cancelable: true }));
   assert.equal(login.open, true);
-  if (native) assert.match(login.textContent!, /Configura connessione/);
+  if (native) {
+    assert.match(login.textContent!, /Configura connessione/);
+    assert.equal(login.querySelector('input'),null);
+    const configure = t.mock.method(api, 'configure');
+    login.querySelector<HTMLButtonElement>('.editor-sign-in .primary')!.click();
+    assert.deepEqual(configure.mock.calls[0]?.arguments,['portal']);
+  }
   else assert.ok(login.querySelector('input[type="password"]'));
 });
 
@@ -1067,6 +1073,12 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(shell.inert, true);
   assert.equal(loader.hidden, false);
   assert.equal(loader.querySelector('[role=alert]')?.textContent, 'Gateway non raggiungibile');
+  if (native) {
+    const configure = t.mock.method(api, 'configure');
+    buttonText('Accedi a yed1z.ai', loader).click();
+    buttonText('Configura connessione', loader).click();
+    assert.deepEqual(configure.mock.calls.map(call=>call.arguments),[['portal'],['custom']]);
+  } else assert.equal(loader.querySelector('.editor-sign-in'),null);
   api.fault = undefined;
   buttonText('Riprova', loader).click(); await flush();
   assert.equal(loader.hidden, true);

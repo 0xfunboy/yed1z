@@ -19,8 +19,17 @@ import { saveMedia } from './media.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
+const portal = 'https://yed1z.ai';
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
+
+function connectionProblem(endpoint: string): string {
+  if (vscode.env.remoteName && /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(new URL(endpoint).hostname)) {
+    return 'Il gateway locale non risponde sulla macchina remota. Puoi collegarti direttamente a yed1z.ai.';
+  }
+  return endpoint === portal ? 'VS Code non riesce a raggiungere yed1z.ai. Controlla la connessione e riprova.'
+    : 'Il gateway configurato non risponde. Riprova o scegli un’altra connessione.';
+}
 
 export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable{
   private view?:vscode.WebviewView;
@@ -53,7 +62,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     });
     if (secretChanges) context.subscriptions.push(secretChanges);
   }
-  private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint','http://127.0.0.1:8081');}
+  private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint',portal);}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
   private async postHost(){
     const folders = (vscode.workspace.workspaceFolders ?? []).map(folder => ({
@@ -90,7 +99,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
   }
   private abortAll(){this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
-  private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');return new GatewayClient(endpoint,token);}
+  private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');return new GatewayClient(endpoint,token);}
   private async openDesktopRoot(path: unknown) {
     const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
     if (opened === 'unchanged') await vscode.commands.executeCommand('workbench.view.explorer');
@@ -113,7 +122,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if (typeof projectId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) ||
         typeof action !== 'string' || !['get','choose','create','open'].includes(action)) throw new Error('Progetto o azione non valida.');
     const endpoint = this.endpoint(), authKey = keyName(endpoint), token = await this.context.secrets.get(authKey);
-    if (!token) throw new GatewayNotConfigured('Collega il gateway con URL e chiave.');
+    if (!token) throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');
     const response = await new GatewayClient(endpoint,token).request('GET', `/api/projects/${projectId}/local-editor`,
       undefined,AbortSignal.timeout(15000));
     const access = await boundedJson(response) as { userId?:string; canChoose?:boolean; error?:string } | null;
@@ -138,7 +147,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private async message(raw:unknown):Promise<void>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
-    if(message.type==='configure'){await this.configure();return;}
+    if(message.type==='configure'){await this.configure(message.portal === true ? 'portal' : 'custom');return;}
     if(message.type==='host-context'){await this.postHost();return;}
     if (message.type === 'chooseEditorProjectFolder' && typeof message.id === 'string' && message.id.length <= 120) {
       try {
@@ -448,7 +457,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         delete response.requestCode;
         body = response;
       }
-      const response=await client.request(method,endpointPath,body,controller.signal);
+      const response=await client.request(method,endpointPath,body,controller.signal).catch(error => {
+        if (controller.signal.aborted || endpointPath.split('?')[0] !== '/api/bootstrap') throw error;
+        throw new Error(connectionProblem(client.endpoint));
+      });
       let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
       finishAutomatic?.(response.ok ? data : undefined);
       finishAutomatic=undefined;
@@ -489,27 +501,66 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       await new Promise<void>(resolve=>{const timer=setTimeout(done,2500);function done(){controller.signal.removeEventListener('abort',abort);resolve();}function abort(){clearTimeout(timer);done();}controller.signal.addEventListener('abort',abort,{once:true});});
     }
   }
-  async configure(){if(this.configurePromise)return this.configurePromise;this.configurePromise=this.doConfigure();try{await this.configurePromise;}finally{this.configurePromise=undefined;}}
-  private async doConfigure(){
-    const saved = this.context.globalState.get<string[]>('yed1z.endpoints', []);
-    let value: string | undefined;
-    if (saved.length && typeof vscode.window.showQuickPick === 'function') {
+  async configure(mode: 'portal' | 'custom' = 'portal') {
+    if (this.configurePromise) return this.configurePromise;
+    this.configurePromise = this.doConfigure(mode);
+    try { await this.configurePromise; }
+    catch (error) {
+      void vscode.window.showErrorMessage(error instanceof Error ? error.message : 'Collegamento a YED1Z non riuscito.');
+    } finally { this.configurePromise = undefined; }
+  }
+
+  private async customEndpoint(saved: string[]) {
+    if (saved.length) {
       const choices = saved.map(endpoint => ({ label: endpoint, description: endpoint === this.endpoint() ? 'Gateway in uso' : 'Gateway salvato', endpoint }));
-      const pick = await vscode.window.showQuickPick([...choices, { label: 'Aggiungi un gateway', description: '', endpoint: '' }], { title: 'YED1Z · Gateway dell’editor' });
+      const pick = await vscode.window.showQuickPick([...choices, { label:'Aggiungi un gateway', description:'', endpoint:'' }], { title:'YED1Z · Gateway dell’editor' });
       if (!pick) return;
-      value = pick.endpoint || undefined;
+      if (pick.endpoint) return gatewayUrl(pick.endpoint);
     }
-    if (!value) value=await vscode.window.showInputBox({title:'YED1Z · Collega Control Room',value:this.endpoint(),prompt:'Indirizzo del portale YED1Z. In Remote SSH, localhost indica l’host remoto dell’estensione.',ignoreFocusOut:true,validateInput:value=>{try{gatewayUrl(value);return null;}catch(error){return(error as Error).message;}}});
-    if(!value)return;const endpoint=gatewayUrl(value),previous=await this.context.secrets.get(keyName(endpoint));
-    const entered=await vscode.window.showInputBox({title:'YED1Z · Chiave personale',password:true,ignoreFocusOut:true,prompt:previous?'Lascia vuoto per conservare la chiave salvata.':'La chiave resta in VS Code SecretStorage.'});
-    if(entered===undefined)return;const token=entered||previous;if(!token)return;
-    try{
-      const response=await new GatewayClient(endpoint,token).request('GET','/api/bootstrap?threads=index&limit=1',undefined,AbortSignal.timeout(15_000));if(!response.ok)throw new Error(`Connessione HTTP ${response.status}. Verifica URL e chiave.`);await boundedJson(response);
-      this.editorSessions.dispose();this.abortAll();await this.context.secrets.store(keyName(endpoint),token);await this.context.globalState.update('yed1z.endpoint',endpoint);
-      await this.context.globalState.update('yed1z.endpoints',[endpoint,...saved.filter(item => item !== endpoint)].slice(0, 25));
-      await this.postHost();await this.post({type:'configured'});
-      void vscode.window.showInformationMessage('YED1Z è collegato. Progetti, conversazioni e squadre sono condivisi con il portale.');
-    }catch(error){void vscode.window.showErrorMessage(error instanceof Error?error.message:'Gateway non raggiungibile.');}
+    const value = await vscode.window.showInputBox({
+      title:'YED1Z · Collega Control Room', value:this.endpoint(), ignoreFocusOut:true,
+      prompt:'Indirizzo del gateway personalizzato. In Remote SSH, localhost indica la macchina remota.',
+      validateInput:value => { try { gatewayUrl(value); return null; } catch (error) { return (error as Error).message; } },
+    });
+    return value ? gatewayUrl(value) : undefined;
+  }
+
+  private async doConfigure(mode: 'portal' | 'custom') {
+    const saved = this.context.globalState.get<string[]>('yed1z.endpoints', []);
+    const endpoint = mode === 'portal' ? portal : await this.customEndpoint(saved);
+    if (!endpoint) return;
+    const key = keyName(endpoint);
+    const previous = await this.context.secrets.get(key);
+    // Never use a key from the previous host when switching to the shared portal.
+    const verify = async (token: string) => {
+      const client = new GatewayClient(endpoint,token);
+      return client.verifyKey().catch(error => {
+        if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) throw new Error(connectionProblem(endpoint));
+        throw error;
+      });
+    };
+    let token = previous;
+    if (mode === 'custom' || !token || !await verify(token)) {
+      const keep = mode === 'custom' ? previous : undefined;
+      const entered = await vscode.window.showInputBox({
+        title:'YED1Z · Chiave personale', password:true, ignoreFocusOut:true,
+        prompt:keep ? endpoint + ' · Lascia vuoto per conservare la chiave salvata.'
+          : endpoint + ' · Inserisci la chiave personale che usi sul portale. VS Code la ricorderà.',
+        validateInput:value => value.trim() || keep ? null : 'Inserisci la chiave personale.',
+      });
+      if (entered === undefined) return;
+      token = entered.trim() || keep;
+      if (!token) return;
+      if (!await verify(token)) throw new Error('Chiave non valida per ' + endpoint + '. Verifica la chiave personale e riprova.');
+    }
+    if (token !== previous) await this.context.secrets.store(key,token);
+    await this.context.globalState.update('yed1z.endpoint',endpoint);
+    this.editorSessions.dispose();
+    this.abortAll();
+    await this.context.globalState.update('yed1z.endpoints',[endpoint,...saved.filter(item => item !== endpoint)].slice(0,25));
+    await this.postHost();
+    await this.post({type:'configured'});
+    if (!this.view) await vscode.commands.executeCommand('haloforge.chat.focus');
   }
   async addSelection(requestId?: string){
     const missing = async () => {
@@ -528,6 +579,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),
     vscode.commands.registerCommand('haloforge.open',()=>vscode.commands.executeCommand('haloforge.chat.focus')),
-    vscode.commands.registerCommand('yed1z.configure',()=>view.configure()),vscode.commands.registerCommand('haloforge.addSelection',()=>view.addSelection()),vscode.commands.registerCommand('yed1z.openPortal',()=>view.openPortal()));
+    vscode.commands.registerCommand('yed1z.configure',()=>view.configure()),
+    vscode.commands.registerCommand('yed1z.customGateway',()=>view.configure('custom')),
+    vscode.commands.registerCommand('haloforge.addSelection',()=>view.addSelection()),vscode.commands.registerCommand('yed1z.openPortal',()=>view.openPortal()));
 }
 export function deactivate(){}

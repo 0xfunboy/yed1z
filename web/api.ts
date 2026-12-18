@@ -41,7 +41,7 @@ export interface ClientApi {
   saveLanguage?(language: Language): void;
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
   subscribe(onEvent: (event: RunEvent) => void, onState?: (connected: boolean) => void): () => void;
-  configure?(): void;
+  configure?(mode?: 'portal' | 'custom'): void;
   attachSelection?(requestId: string): void;
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
@@ -270,7 +270,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       host.postMessage({ type: 'subscribe' });
       return () => { events.delete(onEvent); if (onState) states.delete(onState); if (!events.size) host.postMessage({ type: 'unsubscribe' }); };
     },
-    configure: () => host.postMessage({ type: 'configure' }),
+    configure: mode => host.postMessage({ type: 'configure', portal:mode === 'portal' }),
     attachSelection: requestId => host.postMessage({ type: 'attachSelection', requestId }),
     openAuth: url => host.postMessage({ type: 'openAuth', url }),
     openCockpit: path => host.postMessage({ type: 'openCockpit', path }),

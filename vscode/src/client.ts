@@ -112,6 +112,25 @@ export function secureEditorEndpoint(endpoint: string): void {
 export class GatewayClient{
   readonly endpoint:string;private readonly token:string;
   constructor(endpoint:string,token:string){this.endpoint=gatewayUrl(endpoint);this.token=token;}
+  /** A guest bootstrap can succeed without a key. Verify the bearer identity instead. */
+  async verifyKey(): Promise<boolean> {
+    const signal = AbortSignal.timeout(15_000);
+    let response = await this.request('POST','/api/auth/verify',{},signal);
+    // Older self-hosted gateways may only support bootstrap.
+    const legacy = response.status === 404 || response.status === 405;
+    if (legacy) {
+      await response.body?.cancel();
+      response = await this.request('GET','/api/bootstrap?threads=index&limit=1',undefined,signal);
+    }
+    const data = await boundedJson(response).catch(() => undefined) as {ok?:unknown;user?:{id?:unknown}} | undefined;
+    if (response.status === 401 || response.status === 403) return false;
+    if (response.status === 429) throw new Error('Troppi tentativi. Attendi un minuto e riprova.');
+    if (!response.ok) throw new Error('Il gateway non ha potuto verificare la chiave (HTTP ' + response.status + '). Riprova.');
+    if (!data?.user || typeof data.user.id !== 'string' || !data.user.id || (!legacy && data.ok !== true)) {
+      throw new Error('La risposta del gateway non è valida. Controlla la connessione.');
+    }
+    return data.user.id !== 'guest';
+  }
   /** Validate one destination afresh without loading messages, evidence or
    * model data. Only an unsupported route on an older gateway uses bootstrap. */
   async fileContext(conversationId?: string): Promise<ChatFileContext | undefined> {

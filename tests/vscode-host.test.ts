@@ -12,7 +12,7 @@ import {directoryIdentity,machineFingerprint} from '../src/execution/workbench-f
 import type {EditorJob, EditorJobResult, EditorMount} from '../src/editor-workspace-protocol.ts';
 
 const require=createRequire(import.meta.url);
-interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure():Promise<void>;addSelection():Promise<void>;dispose():void;}
+interface HostView {resolveWebviewView(view:unknown):Promise<void>;configure(mode?:'custom'|'portal'):Promise<void>;addSelection():Promise<void>;dispose():void;}
 async function host(t:test.TestContext, noLinuxSandbox=false){
   const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-vscode-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const {build}=require('esbuild') as {build:(options:unknown)=>Promise<unknown>};
@@ -1425,8 +1425,85 @@ test('Git credentials are prompted only in the trusted extension host, with expl
   assert.equal((await h.send({type:'api',id:'git-untrusted',method:'POST',path:'/api/git-profiles',body:{requestSecret:true}})).ok,false);
   assert.equal(h.inputs[0],'must-not-be-read');assert.equal(calls.length,2);
 });
+test('Remote SSH starts on the shared portal using only its saved key, without an address prompt', async t => {
+  const h = await host(t);
+  h.vscode.env.remoteName = 'ssh-remote';
+  h.connect('https://yed1z.ai','known-portal-key');
+  h.state.delete('yed1z.endpoint'); // A new remote host can have no saved gateway choice.
+  const calls: string[] = [];
+  t.mock.method(globalThis,'fetch',async (url:string, init: RequestInit) => {
+    calls.push(url);
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer known-portal-key');
+    return Response.json({user:{id:'fixture'},projects:[]});
+  });
+  const result = await h.send({type:'api',id:'portal-bootstrap',method:'GET',path:'/api/bootstrap'});
+  assert.equal(result.ok,true);
+  assert.deepEqual(calls,['https://yed1z.ai/api/bootstrap']);
+  assert.doesNotMatch(JSON.stringify(h.posts),/known-portal-key/);
+});
+
+test('Remote SSH can recover a failed loopback gateway with one protected portal prompt',async t=>{
+  const h=await host(t);
+  h.vscode.env.remoteName='ssh-remote';
+  const loopback='http://127.0.0.1:8081';
+  h.connect(loopback,'unrelated-key');
+  h.state.set('yed1z.endpoints',[loopback]);
+  const sent: string[] = [];
+  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+    if (url === loopback+'/api/bootstrap') throw new TypeError('fetch failed');
+    assert.equal(url,'https://yed1z.ai/api/auth/verify');
+    assert.equal(init.redirect,'error');
+    assert.equal(init.method,'POST');
+    sent.push(new Headers(init.headers).get('authorization')!);
+    return Response.json({ok:true,user:{id:'operator'}});
+  });
+  const result = await h.send({type:'api',id:'broken',method:'GET',path:'/api/bootstrap'});
+  assert.equal(result.status,502);
+  assert.match(JSON.stringify(result.data),/macchina remota/);
+  assert.doesNotMatch(JSON.stringify(result.data),/fetch failed/);
+  const prompt = t.mock.method(h.vscode.window,'showInputBox',async (options:{prompt:string;password:boolean})=>{
+    assert.equal(options.password,true);
+    assert.match(options.prompt,/https:\/\/yed1z\.ai/);
+    return '  correct-portal-key  ';
+  });
+  h.receive({type:'configure',portal:true,endpoint:'https://ignored.invalid'});
+  await h.wait(()=>h.posts.some(post=>post.type==='configured'));
+  assert.equal(prompt.mock.callCount(),1);
+  assert.deepEqual(sent,['Bearer correct-portal-key']);
+  assert.deepEqual(h.state.get('yed1z.endpoints'),['https://yed1z.ai',loopback]);
+  assert.deepEqual([...h.secrets.values()],['unrelated-key','correct-portal-key']);
+  assert.doesNotMatch(JSON.stringify(h.posts),/correct-portal-key|unrelated-key/);
+});
+
+test('Portal sign-in reuses a saved portal key and never replaces an existing connection on cancel or guest response',async t=>{
+  const h=await host(t);
+  const other='https://other.example.test';
+  h.connect('https://yed1z.ai','old-portal-key');
+  h.connect(other,'other-key');
+  let authorized=false;
+  const sent:string[]=[];
+  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+    assert.equal(url,'https://yed1z.ai/api/auth/verify');
+    sent.push(new Headers(init.headers).get('authorization')!);
+    return Response.json({ok:true,user:{id:authorized?'member':'guest'}});
+  });
+  h.inputs.push(undefined,'rejected','unused');
+  await h.instance.configure();
+  assert.equal(h.state.get('yed1z.endpoint'),other);
+  assert.equal(h.errors.length,0);
+  await h.instance.configure();
+  assert.equal(h.errors.length,1);
+  assert.equal(h.state.get('yed1z.endpoint'),other);
+  assert.deepEqual([...h.secrets.values()],['old-portal-key','other-key']);
+  authorized=true;
+  await h.instance.configure();
+  assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');
+  assert.deepEqual(sent,['Bearer old-portal-key','Bearer old-portal-key','Bearer rejected','Bearer old-portal-key']);
+  assert.deepEqual(h.inputs,['unused']);
+});
+
 test('configure validates the server before changing saved endpoint and key',async t=>{
-  const h=await host(t),endpoint=await server(t,(_req,res)=>{res.statusCode=401;res.end('{"error":"unauthorized"}');});h.connect('https://yed1z.ai','old-key');h.inputs.push(endpoint,'bad-key');await h.instance.configure();assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');assert.equal(h.errors.length,1);assert.equal([...h.secrets.values()].includes('bad-key'),false);
+  const h=await host(t),endpoint=await server(t,(_req,res)=>{res.statusCode=401;res.end('{"error":"unauthorized"}');});h.connect('https://yed1z.ai','old-key');h.inputs.push(endpoint,'bad-key');await h.instance.configure('custom');assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');assert.equal(h.errors.length,1);assert.equal([...h.secrets.values()].includes('bad-key'),false);
 });
 test('selected editor context is explicit and trust-gated',async t=>{
   const h=await host(t);h.vscode.window.activeTextEditor={selection:{isEmpty:false},document:{getText:()=> 'const answer = 42;',uri:{path:'src/example.ts'}}};h.vscode.workspace.isTrusted=false;await h.instance.addSelection();assert.equal(h.posts.length,0);

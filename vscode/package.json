@@ -66,6 +66,10 @@
         "title": "YED1Z: Collega il gateway"
       },
       {
+        "command": "yed1z.customGateway",
+        "title": "YED1Z: Configura connessione personalizzata"
+      },
+      {
         "command": "haloforge.addSelection",
         "title": "YED1Z: Aggiungi selezione al contesto"
       },
