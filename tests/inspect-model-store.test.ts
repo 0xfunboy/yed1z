@@ -74,7 +74,11 @@ for (const json of [false,true]) test('SSH model store checks an existing shard 
     assert.match(registry,/list_files/);
     assert.match(registry,/destination/);
     assert.ok(JSON.stringify(prompts[0]).includes(modelRoot));
-    assert.equal(prompts.length,3,JSON.stringify(finished.tasks[0].actions));
+    // A slow host can cross the pipeline's foreground grace period. Only
+    // that pending hash permits a fourth call, after the real receipt settles.
+    const pending=JSON.stringify(prompts[2]).includes('Operation queued or in progress');
+    assert.equal(prompts.length,pending ? 4 : 3,JSON.stringify(finished.tasks[0].actions));
+    assert.doesNotMatch(JSON.stringify(prompts.at(-1)),/Operation queued or in progress/);
     const receipts=app.store.all<Evidence>('evidence').filter(e=>e.runId===run.id && e.kind==='tool');
     assert.equal(receipts.length,2);
     const listing=receipts.find(e=>e.title==='list_files');
@@ -86,7 +90,8 @@ for (const json of [false,true]) test('SSH model store checks an existing shard 
     assert.deepEqual(listing.details?.readScope,{directory:'.',destination:'models'});
     assert.deepEqual(inspection.details?.readScope,{path:file,destination:'models'});
     assert.deepEqual(JSON.parse(inspection.output),{path:file,bytes:bytes.length,sha256,matches:true});
-    assert.ok(JSON.stringify(prompts[2]).includes(sha256));
+    assert.ok(JSON.stringify(prompts.at(-1)).includes(inspection.id));
+    assert.ok(JSON.stringify(prompts.at(-1)).includes(sha256));
     assert.doesNotMatch(JSON.stringify(prompts),/private-binary-payload/);
     assert.equal(finished.operations?.length ?? 0,0);
     assert.equal(app.store.all<Approval>('approval').filter(a=>a.runId===run.id).length,0);
