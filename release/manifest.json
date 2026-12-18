@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T10:18:49.466Z",
+  "generatedAt": "2026-12-18T10:23:15+00:00",
   "revision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
   "qualificationRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
   "sourceRevision": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "a288937a8714632699dbead4dea848f6bbc4bb5042390e3f840223bf0f9952ab",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -124,10 +124,14 @@
   "artifactPublication": {
     "sourceCommit": "61c873c086ec69ac26f7ce58f8b866f3033f170b",
     "status": "qualified",
-    "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848"
+    "runtimeArtifactDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
+    "commit": "b6bcbc9d8c262202d294e324f837d64a0ff47a9a"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "pending-at-publication",
+    "commit": "b6bcbc9d8c262202d294e324f837d64a0ff47a9a",
+    "observedAt": "2026-12-18T10:23:15+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50274773671"
   },
   "qualificationScope": "gpu-workspace",
   "historicalOperationalConfiguration": {

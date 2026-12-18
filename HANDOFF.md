@@ -6,13 +6,15 @@ Il candidato `ce520b3ff7a8` dai sorgenti `61c873c086ec` ha superato 2065 test, 8
 
 In Remote SSH le nuove chat possono usare la cartella attiva verificata. Le chat esistenti conservano la propria destinazione. Il runner aggiornato distingue le approvazioni scadute e riceve i file generati. Per le origini abilitate, `download_file` scarica direttamente nella sottocartella scelta. Sul server GPU il candidato ha creato e riletto un file, esportato un PNG di prova e scaricato un JSON pubblico con revisione fissata. I dati temporanei sono stati rimossi. [Dettagli operativi](docs/TOOL-CALLING.md)
 
+Il runtime `ce520b3ff7a8` è attivo sul coordinatore. Server-Prod-GPU usa il runner aggiornato sulle due radici esistenti, con lo stesso journal. Il VSIX in GitHub corrisponde ai 29 file installati sul VS Code Server del nodo GPU. Una finestra Linux isolata ha avviato e ricaricato il pacchetto recuperato da quel nodo. Quattro prove HTTP con modello simulato hanno scaricato un file reale sul server via SSH, in modalità manuale e automatica. Per una finestra Remote SSH già aperta serve **Developer: Reload Window**.
+
 **17 dicembre 2026 · Chat e codice · Studio creativo**
 
 Il candidato `a288937a8714` dai sorgenti `bfce2083240e` ha superato 2047 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-creative-2026-12-17/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 Il selettore, il catalogo, /status e /studio condividono le sezioni **Chat e codice** e **Studio creativo**. La ricerca combina macchina, modello e capacità. In Modelli e strumenti, **Strumenti** e **Integrazioni MCP** hanno pagine dedicate. Il controllo sul registro autorizzato di EVO02 ha classificato sei generatori. Le prove interattive usano dati isolati.
 
-Il runtime `a288937a8714` è attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato i gruppi nel selettore e nel catalogo, la pagina MCP e la selezione dei file in Explorer nativo. Il runner SSH è rimasto invariato. Il confronto con il backup conferma che la missione già interrotta è rimasta intatta.
+Il runtime `a288937a8714` era attivo sul coordinatore. Il pacchetto scaricato da GitHub corrisponde al VSIX installato sul server. Dopo l’installazione, una finestra di prova di VS Code su Linux ha ricaricato i file della nuova estensione e verificato i gruppi nel selettore e nel catalogo, la pagina MCP e la selezione dei file in Explorer nativo. Il runner SSH è rimasto invariato. Il confronto con il backup conferma che la missione già interrotta è rimasta intatta.
 
 **17 dicembre 2026 · Catalogo dei modelli e strumenti nelle impostazioni**
 
