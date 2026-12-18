@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-18T10:43:44.166Z",
+  "generatedAt": "2026-12-18T10:48:11+00:00",
   "revision": "7e3f619f191d143fbfeb4771958433668ed169f7",
   "qualificationRevision": "7e3f619f191d143fbfeb4771958433668ed169f7",
   "sourceRevision": "7e3f619f191d143fbfeb4771958433668ed169f7",
@@ -44,9 +44,9 @@
     "detail": "release/evidence/yed1z-portal-2026-12-18/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "ce520b3ff7a89146116837741a1a6d284c573d0123284931e461f2af56447848",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,10 +123,14 @@
   "artifactPublication": {
     "sourceCommit": "7e3f619f191d143fbfeb4771958433668ed169f7",
     "status": "qualified",
-    "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf"
+    "runtimeArtifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
+    "commit": "9051a670876cf61a45929dc87302c9c3ee93efc2"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "9051a670876cf61a45929dc87302c9c3ee93efc2",
+    "observedAt": "2026-12-18T10:48:11+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50278750690"
   },
   "qualificationScope": "vscode-portal",
   "historicalOperationalConfiguration": {

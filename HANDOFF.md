@@ -6,13 +6,15 @@ L’estensione apre il portale condiviso su `https://yed1z.ai`. **Accedi a yed1z
 
 Il candidato `46571045c129` dai sorgenti `7e3f619f191d` ha superato 2069 test e 80 verifiche in Chromium. In VS Code per Linux sono stati verificati primo accesso, recupero da gateway irraggiungibile, annullamento, connessione personalizzata e riapertura. [Verbale](release/evidence/yed1z-portal-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
+Il runtime `46571045c129` è attivo sul coordinatore. Il pacchetto pubblicato e installato su Server-Prod-GPU è stato verificato file per file. Il runtime Node di VS Code Server ha raggiunto il portale. Per le finestre già aperte basta **Developer: Reload Window**.
+
 **18 dicembre 2026 · Cartella, approvazioni e download su Remote SSH**
 
 Il candidato `ce520b3ff7a8` dai sorgenti `61c873c086ec` ha superato 2065 test, 80 controlli in Chromium e il collaudo con VS Code su Linux. [Verbale](release/evidence/yed1z-gpu-workspace-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
 
 In Remote SSH le nuove chat possono usare la cartella attiva verificata. Le chat esistenti conservano la propria destinazione. Il runner aggiornato distingue le approvazioni scadute e riceve i file generati. Per le origini abilitate, `download_file` scarica direttamente nella sottocartella scelta. Sul server GPU il candidato ha creato e riletto un file, esportato un PNG di prova e scaricato un JSON pubblico con revisione fissata. I dati temporanei sono stati rimossi. [Dettagli operativi](docs/TOOL-CALLING.md)
 
-Il runtime `ce520b3ff7a8` è attivo sul coordinatore. Server-Prod-GPU usa il runner aggiornato sulle due radici esistenti, con lo stesso journal. Il VSIX in GitHub corrisponde ai 29 file installati sul VS Code Server del nodo GPU. Una finestra Linux isolata ha avviato e ricaricato il pacchetto recuperato da quel nodo. Quattro prove HTTP con modello simulato hanno scaricato un file reale sul server via SSH, in modalità manuale e automatica. Per una finestra Remote SSH già aperta serve **Developer: Reload Window**.
+Il runtime `ce520b3ff7a8` era attivo sul coordinatore. Server-Prod-GPU usa il runner aggiornato sulle due radici esistenti, con lo stesso journal. Il VSIX in GitHub corrisponde ai 29 file installati sul VS Code Server del nodo GPU. Una finestra Linux isolata ha avviato e ricaricato il pacchetto recuperato da quel nodo. Quattro prove HTTP con modello simulato hanno scaricato un file reale sul server via SSH, in modalità manuale e automatica. Per una finestra Remote SSH già aperta serve **Developer: Reload Window**.
 
 **17 dicembre 2026 · Chat e codice · Studio creativo**
 
