@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Continuità della chat e dei download](evidence/yed1z-continuity-2026-12-18/validation.json) | Esiti incerti e verifica differita, download su SSH, archivio per i modelli, assistenti e lettura mirata di sorgenti di grandi dimensioni. |
 | [Accesso diretto da VS Code](evidence/yed1z-portal-2026-12-18/validation.json) | Primo accesso, recupero di una connessione locale non raggiungibile, chiavi distinte per indirizzo e gateway personalizzati. |
 | [Cartella e download su Remote SSH](evidence/yed1z-gpu-workspace-2026-12-18/validation.json) | Cartella attiva, scadenze delle approvazioni, scrittura, download HTTPS ed esportazione dei file generati. |
 | [Chat e codice · Studio creativo](evidence/yed1z-creative-2026-12-17/validation.json) | Gruppi condivisi nel selettore, nelle impostazioni e nei comandi /status e /studio. Pagine dedicate a strumenti e integrazioni MCP. |

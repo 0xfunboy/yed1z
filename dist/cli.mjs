@@ -8867,7 +8867,8 @@ async function readWorkbench(request2) {
 }
 
 // src/execution/download.ts
-var maxBytes = 256 * 1024 ** 3;
+var DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
+var DOWNLOAD_DURATION_MS = 7 * 24 * 36e5;
 var reserve = 4 * 1024 ** 3;
 var hex = /^[a-f0-9]{64}$/u;
 var DownloadError = class extends Error {
@@ -8920,7 +8921,16 @@ async function resolvePublic(host) {
 }
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = createHash5("sha256");
-  const deadline = AbortSignal.timeout(24 * 36e5);
+  const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+  const buffer = Buffer.allocUnsafe(512 * 1024);
+  let used = 0;
+  const flush = async () => {
+    if (!used) return;
+    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+      throw new DownloadError("Scrittura sul disco non riuscita.");
+    });
+    used = 0;
+  };
   let bytes = 0, expected2 = op.sha256, total, validator, lastEvent = 0;
   for (let attempt = 0; ; attempt++) {
     const idle = new AbortController();
@@ -8959,11 +8969,12 @@ async function transfer(request2, op, handle, folder, send) {
         validator = etag && /^"[^"]+"$/u.test(etag) ? etag : void 0;
       }
       const disk = await statfs2(folder);
-      const limit = Math.min(maxBytes, bytes + disk.bavail * disk.bsize - reserve);
+      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes + disk.bavail * disk.bsize - reserve);
       check(
         limit > bytes && (total === void 0 || Number.isSafeInteger(total) && total > 0 && total <= limit),
         "File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi."
       );
+      let nextSpaceCheck = bytes + 64 * 1024 ** 2;
       const reader = response.body.getReader();
       try {
         for (; ; ) {
@@ -8972,9 +8983,19 @@ async function transfer(request2, op, handle, folder, send) {
           timer.refresh();
           signal.throwIfAborted();
           check(bytes + chunk.byteLength <= (total ?? limit), "La risposta supera la dimensione consentita.");
-          await handle.writeFile(chunk).catch(() => {
-            throw new DownloadError("Scrittura sul disco non riuscita.");
-          });
+          if (bytes >= nextSpaceCheck) {
+            const space = await statfs2(folder);
+            const pending = used + Math.min((total ?? limit) - bytes, 64 * 1024 ** 2);
+            check(space.bavail * space.bsize >= reserve + pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
+            nextSpaceCheck = bytes + 64 * 1024 ** 2;
+          }
+          for (let offset = 0; offset < chunk.byteLength; ) {
+            const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
+            buffer.set(chunk.subarray(offset, offset + length2), used);
+            used += length2;
+            offset += length2;
+            if (used === buffer.length) await flush();
+          }
           hash2.update(chunk);
           bytes += chunk.byteLength;
           if (Date.now() - lastEvent >= 15e3) {
@@ -8983,7 +9004,7 @@ async function transfer(request2, op, handle, folder, send) {
               type: "execution",
               targetId: request2.target.id,
               kind: "download",
-              message: "Download " + op.path + " \xB7 " + bytes + (total ? " / " + total : "") + " byte"
+              message: "Download " + op.path + " \xB7 " + (bytes / 1024 ** 2).toFixed(1) + " MiB" + (total ? " / " + (total / 1024 ** 2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "")
             });
           }
         }
@@ -8991,6 +9012,7 @@ async function transfer(request2, op, handle, folder, send) {
         reader.releaseLock();
       }
       if (total && bytes !== total) throw new Error("Incomplete body");
+      await flush();
       const digest2 = hash2.digest("hex");
       check(bytes > 0 && (!expected2 || digest2 === expected2), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
       return { bytes, sha256: digest2, verified: !!expected2, beforeSha256: null };
@@ -9012,6 +9034,7 @@ async function transfer(request2, op, handle, folder, send) {
 async function executeDownload(request2, workspace, op, send = pinnedFetch) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const relative = request2.workspace ?? ".";
+  let publishing = false, cleanupFailed = false;
   try {
     checkDownload(request2.target, op);
     check(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && relative !== "." && path10.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative), "Scegli una sottocartella autorizzata sul server Linux.");
@@ -9034,9 +9057,12 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
         );
       };
       await validate();
-      if (!await request2.approve(downloadApproval(request2.target, relative, op)))
+      const approved = await request2.approve(downloadApproval(request2.target, relative, op));
+      request2.signal.throwIfAborted();
+      if (!approved)
         return { ok: false, denied: true, output: "Download non autorizzato. Non ripetere la richiesta.", evidence: [] };
       await validate();
+      request2.recordDownloadParent?.(identity);
       const temp = path10.join(pinned, ".yed1z-download-" + randomUUID5());
       const handle = await open3(temp, "wx", 384);
       try {
@@ -9049,6 +9075,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
           "File temporaneo cambiato durante il download."
         );
         request2.signal.throwIfAborted();
+        publishing = true;
         await link(temp, destination);
         const output2 = "Scaricato " + op.path + " \xB7 " + data.bytes + " byte \xB7 SHA-256 " + data.sha256 + (data.verified ? " verificato" : " calcolato");
         return { ok: true, output: output2, data, changedFiles: [op.path], evidence: [{
@@ -9062,7 +9089,11 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
       } finally {
         await handle.close().catch(() => {
         });
-        await unlink(temp).catch(() => {
+        await unlink(temp).catch((error) => {
+          if (error.code !== "ENOENT") {
+            cleanupFailed = true;
+            throw new Error("Pulizia del download temporaneo non confermata.");
+          }
         });
       }
     } finally {
@@ -9070,8 +9101,8 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
       });
     }
   } catch (error) {
-    request2.signal.throwIfAborted();
-    const output2 = error instanceof DownloadError ? error.message : error?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
+    if (cleanupFailed || publishing && error?.code !== "EEXIST") throw error;
+    const output2 = request2.signal.aborted ? "Download interrotto prima della pubblicazione. Nessun file creato." : error instanceof DownloadError ? error.message : error?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
     return { ok: false, output: output2, evidence: [] };
   }
 }
@@ -11769,6 +11800,10 @@ async function executeRemote(request2, asset) {
     checkDownload(request2.target, download);
     requiredCapabilities.push("workspace-download-v1");
   }
+  if (request2.operation.kind === "inspect_download") {
+    checkDownload(request2.target, request2.operation.download);
+    requiredCapabilities.push("inspect-download-v1");
+  }
   if (asset) requiredCapabilities.push(ASSET_TRANSFER);
   if (request2.operation.kind === "process") requiredCapabilities.push("controlled-process-v1");
   if (request2.operation.kind === "command-capability") requiredCapabilities.push("command-capability-v1");
@@ -11818,9 +11853,19 @@ async function executeRemote(request2, asset) {
       stop();
       reject(uncertain(error));
     };
-    const onAbort = () => fail(new Error("Remote execution interrupted. Side effects may have occurred; verify before retrying."));
+    let draining = false;
+    const interrupt = (error) => {
+      if (!download || !dispatched) return fail(error);
+      if (draining || settled) return;
+      draining = true;
+      approvalChannel.abort();
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(error), 4e3);
+      if (!child.stdin.writableEnded) child.stdin.end();
+    };
+    const onAbort = () => interrupt(new Error("Remote execution interrupted. Side effects may have occurred; verify before retrying."));
     const timeoutMs = infrastructure?.kind === "inspect-infrastructure" ? 45e3 : infrastructure ? 375e3 : 18e5;
-    const expire = () => fail(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying."));
+    const expire = () => interrupt(new Error("Remote runner deadline exceeded. Inspect the workspace before retrying."));
     let timer = setTimeout(expire, timeoutMs), deadline = Date.now() + timeoutMs;
     let maxWaitMs = LEGACY_REMOTE_APPROVAL_MS;
     const approvalChannel = new AbortController();
@@ -11832,7 +11877,7 @@ async function executeRemote(request2, asset) {
       try {
         return await request2.approve(proposal, { maxWaitMs, signal: approvalChannel.signal }) === true && !request2.signal.aborted && !approvalChannel.signal.aborted;
       } finally {
-        if (!settled) {
+        if (!settled && !draining) {
           clearTimeout(timer);
           deadline = Date.now() + remaining;
           timer = setTimeout(expire, remaining);
@@ -11898,14 +11943,16 @@ async function executeRemote(request2, asset) {
             if (infrastructureAgreement(request2.target) !== infrastructureBinding) throw new Error("Infrastructure policy changed during approval.");
             restartApproved = allowed;
           }
-          request2.signal.throwIfAborted();
+          if (!draining) request2.signal.throwIfAborted();
+        } catch (error) {
+          if (!draining) throw error;
         } finally {
           pending.delete(value2.id);
         }
-        if (!settled && !done) {
+        if (!settled && !done && !draining) {
           if (allowed && request2.operation.kind === "download") {
             clearTimeout(timer);
-            timer = setTimeout(expire, 864e5 + 6e4);
+            timer = setTimeout(expire, DOWNLOAD_DURATION_MS + 6e4);
           }
           child.stdin.write(JSON.stringify({ type: "approval", id: value2.id, approved: allowed }) + "\n");
         }
@@ -11927,7 +11974,7 @@ async function executeRemote(request2, asset) {
         if (inventoryBinding) missing2 = value2.missing;
         done = result3;
         approvalChannel.abort();
-        child.stdin.end();
+        if (!child.stdin.writableEnded) child.stdin.end();
       } else if (value2.type === "error") {
         const code = typeof value2.code === "string" && (!infrastructure || safeCodes.has(value2.code)) ? value2.code : void 0;
         const message = infrastructure ? code === "INFRA_POLICY" ? "Infrastructure target or policy mismatch." : "Remote infrastructure operation failed." : typeof value2.error === "string" ? value2.error.slice(0, 1e3) : "Remote execution failed.";
@@ -13001,6 +13048,19 @@ function loadConfig(file) {
   unique(cfg.targets);
   unique(cfg.providers);
   const nodes = new Set(cfg.nodes.map((n) => n.id));
+  if (cfg.modelRoots !== void 0) {
+    for (const [nodeId, rawRoot] of Object.entries(object(cfg.modelRoots))) {
+      const layout = typeof rawRoot === "string" ? void 0 : object(rawRoot);
+      const root = str(layout?.path ?? rawRoot, "Archivio modelli", 1024);
+      assert(cfg.nodes.some((node) => node.id === nodeId && node.kind !== "cloud") && path19.posix.isAbsolute(root) && root === root.trim() && !/[\\\x00-\x1f\x7f]/u.test(root) && root.split("/").slice(1).every((part) => part && !part.startsWith(".") && Buffer.byteLength(part) <= 255) && !workbenchProtectedPath(root), 400, "CONFIG", "Specifica un nodo locale e un percorso assoluto valido per il suo archivio modelli.");
+      if (layout) assert(
+        Object.keys(layout).length === 2 && Array.isArray(layout.examples) && layout.examples.length <= 16 && layout.examples.every((item) => typeof item === "string" && item.length <= 160 && item.split("/").every((part) => /^[a-z0-9][a-z0-9_.+-]*$/iu.test(part)) && !workbenchProtectedPath(item)),
+        400,
+        "CONFIG",
+        "Usa percorsi relativi all\u2019archivio modelli per gli esempi di cartelle."
+      );
+    }
+  }
   const groups = new Set(cfg.resourceGroups.map((g) => g.id));
   for (const g of cfg.resourceGroups) {
     g.capacity = integer2(g.capacity, 1, 1, 64);
@@ -15327,6 +15387,7 @@ function contextPresentation(store, user, run2, report) {
 function presentRun(store, user, run2) {
   const projected = structuredClone(run2);
   if (projected.spec) delete projected.spec.omittedAttachmentIds;
+  for (const operation of projected.operations ?? []) delete operation.download;
   for (const task of projected.tasks ?? []) {
     delete task.thinking;
     delete task.chatResume;

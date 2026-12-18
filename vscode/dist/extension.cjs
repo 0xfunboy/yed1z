@@ -2104,7 +2104,8 @@ function publicDocumentUrl(input) {
 }
 
 // src/execution/download.ts
-var maxBytes = 256 * 1024 ** 3;
+var DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
+var DOWNLOAD_DURATION_MS = 7 * 24 * 36e5;
 var reserve = 4 * 1024 ** 3;
 var hex = /^[a-f0-9]{64}$/u;
 var DownloadError = class extends Error {
@@ -2157,7 +2158,16 @@ async function resolvePublic(host2) {
 }
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = (0, import_node_crypto5.createHash)("sha256");
-  const deadline = AbortSignal.timeout(24 * 36e5);
+  const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+  const buffer = Buffer.allocUnsafe(512 * 1024);
+  let used = 0;
+  const flush = async () => {
+    if (!used) return;
+    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+      throw new DownloadError("Scrittura sul disco non riuscita.");
+    });
+    used = 0;
+  };
   let bytes = 0, expected = op.sha256, total, validator, lastEvent = 0;
   for (let attempt = 0; ; attempt++) {
     const idle = new AbortController();
@@ -2196,11 +2206,12 @@ async function transfer(request2, op, handle, folder, send) {
         validator = etag && /^"[^"]+"$/u.test(etag) ? etag : void 0;
       }
       const disk = await (0, import_promises10.statfs)(folder);
-      const limit = Math.min(maxBytes, bytes + disk.bavail * disk.bsize - reserve);
+      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes + disk.bavail * disk.bsize - reserve);
       check(
         limit > bytes && (total === void 0 || Number.isSafeInteger(total) && total > 0 && total <= limit),
         "File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi."
       );
+      let nextSpaceCheck = bytes + 64 * 1024 ** 2;
       const reader = response.body.getReader();
       try {
         for (; ; ) {
@@ -2209,9 +2220,19 @@ async function transfer(request2, op, handle, folder, send) {
           timer.refresh();
           signal.throwIfAborted();
           check(bytes + chunk.byteLength <= (total ?? limit), "La risposta supera la dimensione consentita.");
-          await handle.writeFile(chunk).catch(() => {
-            throw new DownloadError("Scrittura sul disco non riuscita.");
-          });
+          if (bytes >= nextSpaceCheck) {
+            const space = await (0, import_promises10.statfs)(folder);
+            const pending = used + Math.min((total ?? limit) - bytes, 64 * 1024 ** 2);
+            check(space.bavail * space.bsize >= reserve + pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
+            nextSpaceCheck = bytes + 64 * 1024 ** 2;
+          }
+          for (let offset = 0; offset < chunk.byteLength; ) {
+            const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
+            buffer.set(chunk.subarray(offset, offset + length2), used);
+            used += length2;
+            offset += length2;
+            if (used === buffer.length) await flush();
+          }
           hash2.update(chunk);
           bytes += chunk.byteLength;
           if (Date.now() - lastEvent >= 15e3) {
@@ -2220,7 +2241,7 @@ async function transfer(request2, op, handle, folder, send) {
               type: "execution",
               targetId: request2.target.id,
               kind: "download",
-              message: "Download " + op.path + " \xB7 " + bytes + (total ? " / " + total : "") + " byte"
+              message: "Download " + op.path + " \xB7 " + (bytes / 1024 ** 2).toFixed(1) + " MiB" + (total ? " / " + (total / 1024 ** 2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "")
             });
           }
         }
@@ -2228,6 +2249,7 @@ async function transfer(request2, op, handle, folder, send) {
         reader.releaseLock();
       }
       if (total && bytes !== total) throw new Error("Incomplete body");
+      await flush();
       const digest3 = hash2.digest("hex");
       check(bytes > 0 && (!expected || digest3 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
       return { bytes, sha256: digest3, verified: !!expected, beforeSha256: null };
@@ -2249,6 +2271,7 @@ async function transfer(request2, op, handle, folder, send) {
 async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const relative = request2.workspace ?? ".";
+  let publishing = false, cleanupFailed = false;
   try {
     checkDownload(request2.target, op);
     check(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && relative !== "." && import_node_path8.default.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative), "Scegli una sottocartella autorizzata sul server Linux.");
@@ -2271,9 +2294,12 @@ async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
         );
       };
       await validate();
-      if (!await request2.approve(downloadApproval(request2.target, relative, op)))
+      const approved = await request2.approve(downloadApproval(request2.target, relative, op));
+      request2.signal.throwIfAborted();
+      if (!approved)
         return { ok: false, denied: true, output: "Download non autorizzato. Non ripetere la richiesta.", evidence: [] };
       await validate();
+      request2.recordDownloadParent?.(identity);
       const temp = import_node_path8.default.join(pinned, ".yed1z-download-" + (0, import_node_crypto5.randomUUID)());
       const handle = await (0, import_promises10.open)(temp, "wx", 384);
       try {
@@ -2286,6 +2312,7 @@ async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
           "File temporaneo cambiato durante il download."
         );
         request2.signal.throwIfAborted();
+        publishing = true;
         await (0, import_promises10.link)(temp, destination);
         const output2 = "Scaricato " + op.path + " \xB7 " + data.bytes + " byte \xB7 SHA-256 " + data.sha256 + (data.verified ? " verificato" : " calcolato");
         return { ok: true, output: output2, data, changedFiles: [op.path], evidence: [{
@@ -2299,7 +2326,11 @@ async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
       } finally {
         await handle.close().catch(() => {
         });
-        await (0, import_promises10.unlink)(temp).catch(() => {
+        await (0, import_promises10.unlink)(temp).catch((error) => {
+          if (error.code !== "ENOENT") {
+            cleanupFailed = true;
+            throw new Error("Pulizia del download temporaneo non confermata.");
+          }
         });
       }
     } finally {
@@ -2307,8 +2338,8 @@ async function executeDownload(request2, workspace8, op, send = pinnedFetch) {
       });
     }
   } catch (error) {
-    request2.signal.throwIfAborted();
-    const output2 = error instanceof DownloadError ? error.message : error?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
+    if (cleanupFailed || publishing && error?.code !== "EEXIST") throw error;
+    const output2 = request2.signal.aborted ? "Download interrotto prima della pubblicazione. Nessun file creato." : error instanceof DownloadError ? error.message : error?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
     return { ok: false, output: output2, evidence: [] };
   }
 }

@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 846800,
-      "sha256": "b17f3f0ea47d3d860352ddf526ac68a5974f79ba7758689587a300f71bf3b184"
+      "bytes": 850328,
+      "sha256": "d1ac0f890854e7f08787daf371ba4fdaa51b996d5c57966aeb2a4925667de67c"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -57,13 +57,13 @@
     },
     {
       "name": "runner.mjs",
-      "bytes": 241146,
-      "sha256": "1f873b5a3ae6d58ac0c8f3e82707218a4ad2d645ec912f6a9940aa68e41b6306"
+      "bytes": 250198,
+      "sha256": "8d5e21e0fcaae55642577cc0264dcc57ec402619ab30db941ea555d7f008ac8a"
     },
     {
       "name": "server.mjs",
-      "bytes": 2852635,
-      "sha256": "100b56e1de51ce5b19aa253afc34cd624d96fbdeb79f6ae398909a4e41fa96fa"
+      "bytes": 2890946,
+      "sha256": "f34b0d50a0cac927bd10e663a370967b2b8636257a56c9294b23708b44772025"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 1992849,
-      "sha256": "0fb3ca6d6840d733cac54f9ee4b1ad9c5e3cba8c80b607e813dd82f22a279e33"
+      "bytes": 1996658,
+      "sha256": "cdf1f9c2ce59feef4ee5a4658e751d2ce2759066a91549ca95005144382d5b5c"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "fd766d5bf7402fdde2967ce1e262df5b42bd207a7b6453494453d18bc7ad5cf1"
+      "sha256": "ea7b2011b918ccc57fc66f1e7acd4a50e7b970a42250979efe8b81c6dc7c98e3"
     },
     {
       "name": "web/logo.png",
@@ -211,7 +211,7 @@
       "sha256": "c0b60ff917fd80c624c77ff554b886d501ce9e0f222b7d30720b19628bb112b3"
     }
   ],
-  "artifactDigest": "46571045c1297a60904bb2402d892cf66fae63ed9f4b7a79da04d8932a8cfacf",
+  "artifactDigest": "a9653d801079bebb7b9f7b8badee51655cb69795d90eff4a3ae3c6785133e7ea",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

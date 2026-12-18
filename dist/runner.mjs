@@ -509,8 +509,8 @@ function localMounts(table) {
   }
   return mounts;
 }
-async function usage(path16) {
-  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path16);
+async function usage(path17) {
+  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path17);
   return { totalBytes: blocks * bsize, usedBytes: (blocks - bfree) * bsize, availableBytes: bavail * bsize };
 }
 async function diskUsage(root, signal) {
@@ -1233,7 +1233,7 @@ function missingPrerequisites() {
 import { readFile as readFile3 } from "node:fs/promises";
 import { randomUUID as randomUUID7 } from "node:crypto";
 import { createInterface } from "node:readline";
-import path15 from "node:path";
+import path16 from "node:path";
 import os5 from "node:os";
 
 // src/execution/download.ts
@@ -1753,7 +1753,8 @@ async function readWorkbench(request2) {
 }
 
 // src/execution/download.ts
-var maxBytes = 256 * 1024 ** 3;
+var DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
+var DOWNLOAD_DURATION_MS = 7 * 24 * 36e5;
 var reserve = 4 * 1024 ** 3;
 var hex = /^[a-f0-9]{64}$/u;
 var DownloadError = class extends Error {
@@ -1806,7 +1807,16 @@ async function resolvePublic(host) {
 }
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = createHash6("sha256");
-  const deadline = AbortSignal.timeout(24 * 36e5);
+  const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+  const buffer = Buffer.allocUnsafe(512 * 1024);
+  let used = 0;
+  const flush = async () => {
+    if (!used) return;
+    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+      throw new DownloadError("Scrittura sul disco non riuscita.");
+    });
+    used = 0;
+  };
   let bytes = 0, expected = op.sha256, total, validator, lastEvent = 0;
   for (let attempt = 0; ; attempt++) {
     const idle = new AbortController();
@@ -1845,11 +1855,12 @@ async function transfer(request2, op, handle, folder, send) {
         validator = etag && /^"[^"]+"$/u.test(etag) ? etag : void 0;
       }
       const disk = await statfs2(folder);
-      const limit = Math.min(maxBytes, bytes + disk.bavail * disk.bsize - reserve);
+      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes + disk.bavail * disk.bsize - reserve);
       check2(
         limit > bytes && (total === void 0 || Number.isSafeInteger(total) && total > 0 && total <= limit),
         "File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi."
       );
+      let nextSpaceCheck = bytes + 64 * 1024 ** 2;
       const reader = response.body.getReader();
       try {
         for (; ; ) {
@@ -1858,9 +1869,19 @@ async function transfer(request2, op, handle, folder, send) {
           timer.refresh();
           signal.throwIfAborted();
           check2(bytes + chunk.byteLength <= (total ?? limit), "La risposta supera la dimensione consentita.");
-          await handle.writeFile(chunk).catch(() => {
-            throw new DownloadError("Scrittura sul disco non riuscita.");
-          });
+          if (bytes >= nextSpaceCheck) {
+            const space = await statfs2(folder);
+            const pending = used + Math.min((total ?? limit) - bytes, 64 * 1024 ** 2);
+            check2(space.bavail * space.bsize >= reserve + pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
+            nextSpaceCheck = bytes + 64 * 1024 ** 2;
+          }
+          for (let offset = 0; offset < chunk.byteLength; ) {
+            const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
+            buffer.set(chunk.subarray(offset, offset + length2), used);
+            used += length2;
+            offset += length2;
+            if (used === buffer.length) await flush();
+          }
           hash2.update(chunk);
           bytes += chunk.byteLength;
           if (Date.now() - lastEvent >= 15e3) {
@@ -1869,7 +1890,7 @@ async function transfer(request2, op, handle, folder, send) {
               type: "execution",
               targetId: request2.target.id,
               kind: "download",
-              message: "Download " + op.path + " \xB7 " + bytes + (total ? " / " + total : "") + " byte"
+              message: "Download " + op.path + " \xB7 " + (bytes / 1024 ** 2).toFixed(1) + " MiB" + (total ? " / " + (total / 1024 ** 2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "")
             });
           }
         }
@@ -1877,6 +1898,7 @@ async function transfer(request2, op, handle, folder, send) {
         reader.releaseLock();
       }
       if (total && bytes !== total) throw new Error("Incomplete body");
+      await flush();
       const digest2 = hash2.digest("hex");
       check2(bytes > 0 && (!expected || digest2 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
       return { bytes, sha256: digest2, verified: !!expected, beforeSha256: null };
@@ -1898,6 +1920,7 @@ async function transfer(request2, op, handle, folder, send) {
 async function executeDownload(request2, workspace, op, send = pinnedFetch) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const relative = request2.workspace ?? ".";
+  let publishing = false, cleanupFailed = false;
   try {
     checkDownload(request2.target, op);
     check2(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && relative !== "." && path4.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative), "Scegli una sottocartella autorizzata sul server Linux.");
@@ -1920,9 +1943,12 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
         );
       };
       await validate();
-      if (!await request2.approve(downloadApproval(request2.target, relative, op)))
+      const approved = await request2.approve(downloadApproval(request2.target, relative, op));
+      request2.signal.throwIfAborted();
+      if (!approved)
         return { ok: false, denied: true, output: "Download non autorizzato. Non ripetere la richiesta.", evidence: [] };
       await validate();
+      request2.recordDownloadParent?.(identity);
       const temp = path4.join(pinned, ".yed1z-download-" + randomUUID2());
       const handle = await open3(temp, "wx", 384);
       try {
@@ -1935,6 +1961,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
           "File temporaneo cambiato durante il download."
         );
         request2.signal.throwIfAborted();
+        publishing = true;
         await link(temp, destination);
         const output2 = "Scaricato " + op.path + " \xB7 " + data.bytes + " byte \xB7 SHA-256 " + data.sha256 + (data.verified ? " verificato" : " calcolato");
         return { ok: true, output: output2, data, changedFiles: [op.path], evidence: [{
@@ -1948,7 +1975,11 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
       } finally {
         await handle.close().catch(() => {
         });
-        await unlink(temp).catch(() => {
+        await unlink(temp).catch((error2) => {
+          if (error2.code !== "ENOENT") {
+            cleanupFailed = true;
+            throw new Error("Pulizia del download temporaneo non confermata.");
+          }
         });
       }
     } finally {
@@ -1956,8 +1987,8 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
       });
     }
   } catch (error2) {
-    request2.signal.throwIfAborted();
-    const output2 = error2 instanceof DownloadError ? error2.message : error2?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
+    if (cleanupFailed || publishing && error2?.code !== "EEXIST") throw error2;
+    const output2 = request2.signal.aborted ? "Download interrotto prima della pubblicazione. Nessun file creato." : error2 instanceof DownloadError ? error2.message : error2?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
     return { ok: false, output: output2, evidence: [] };
   }
 }
@@ -2004,10 +2035,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path16, before, after) {
+function writePatch(path17, before, after) {
   const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(before ?? ""), next = lines(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path16) ? JSON.stringify(prefix + path16) : prefix + path16;
+  const name = (prefix) => /[\s"\\]/.test(path17) ? JSON.stringify(prefix + path17) : prefix + path17;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -2042,7 +2073,7 @@ function writePatch(path16, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path16 };
+  return { text: patch, truncated, path: path17 };
 }
 
 // src/execution/file-changes.ts
@@ -2054,12 +2085,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path16, sha2562] of after) {
-    const previous = before.get(path16);
-    if (previous !== sha2562) changes.push({ path: path16, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path17, sha2562] of after) {
+    const previous = before.get(path17);
+    if (previous !== sha2562) changes.push({ path: path17, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path16, beforeSha256] of before) {
-    if (!after.has(path16)) changes.push({ path: path16, beforeSha256, sha256: null });
+  for (const [path17, beforeSha256] of before) {
+    if (!after.has(path17)) changes.push({ path: path17, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -2068,12 +2099,12 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path16, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path16),
-    rememberText: (path16, content) => {
+    canRememberText: (path17, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path17),
+    rememberText: (path17, content) => {
       if (content.includes(0)) return;
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path16, text);
+        texts.set(path17, text);
         bytes += content.length;
       } catch {
       }
@@ -3843,10 +3874,11 @@ ${rollbackHealth.output}`);
   }
 }
 
-// src/execution/runner-journal.ts
-import { DatabaseSync } from "node:sqlite";
-import { chmodSync, mkdirSync, realpathSync } from "node:fs";
-import path13 from "node:path";
+// src/execution/download-receipt.ts
+import path14 from "node:path";
+import { constants as constants6 } from "node:fs";
+import { lstat as lstat9, open as open6 } from "node:fs/promises";
+import { createHash as createHash9 } from "node:crypto";
 
 // src/execution/process-identity.ts
 import { readFileSync, readdirSync } from "node:fs";
@@ -3891,8 +3923,27 @@ function processGroupStillRunning(groupId) {
 }
 
 // src/execution/runner-journal.ts
+import { DatabaseSync } from "node:sqlite";
+import { chmodSync, mkdirSync, realpathSync } from "node:fs";
+import path13 from "node:path";
 function error(code, message) {
   return Object.assign(new Error(message), { code, effectDispatched: false });
+}
+function runnerReservation(target, resource, operation) {
+  if (operation.kind === "create-directory" && operation.boundedPath) {
+    const leaf = boundedWritePath(operation);
+    if (leaf) return { ...resource, path: path13.join(resource.path, leaf) };
+  }
+  if (operation.kind !== "download") return resource;
+  try {
+    checkDownload(target, operation);
+  } catch {
+    throw error("RUNNER_REQUEST", "Download origin, path or policy does not match the authorized target.");
+  }
+  return { ...resource, path: path13.join(resource.path, operation.path) };
+}
+function runnerRequestDigest(target, workspace, intent, generation) {
+  return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation, ...target.workspaceSubdirectoriesOnly === true ? ["subdirectories-only"] : []]));
 }
 var RunnerJournal = class {
   db;
@@ -3971,7 +4022,8 @@ var RunnerJournal = class {
     const service = operation.kind === "restart-service" && target.infrastructure?.services?.[operation.resource];
     const serviceDigest = service ? sha256(JSON.stringify([service.user === true, service.unit])) : void 0;
     const intent = isRemoteGit(operation.kind) ? gitIntent(operation) : service ? [operation, infrastructurePolicyDigest(target.infrastructure)] : operation;
-    const requestDigest = sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation, ...target.workspaceSubdirectoriesOnly === true ? ["subdirectories-only"] : []]));
+    const requestDigest = runnerRequestDigest(target, workspace, intent, generation);
+    resource = runnerReservation(target, resource, operation);
     return this.transaction(() => {
       this.fence(generation);
       const existing = this.get(operationId);
@@ -3991,6 +4043,17 @@ var RunnerJournal = class {
       if (serviceDigest) receipt2.serviceDigest = serviceDigest;
       this.put(receipt2);
       return { receipt: receipt2, replay: false };
+    });
+  }
+  downloadParent(operationId, identity) {
+    this.transaction(() => {
+      const receipt2 = this.get(operationId);
+      if (!receipt2 || receipt2.state !== "running" || receipt2.downloadParentIdentity)
+        throw error("RUNNER_RECEIPT_STATE", "Missing or duplicate download admission.");
+      this.fence(receipt2.generation);
+      receipt2.downloadParentIdentity = identity;
+      receipt2.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      this.put(receipt2);
     });
   }
   process(operationId, event) {
@@ -4037,9 +4100,10 @@ var RunnerJournal = class {
       return receipt2;
     });
   }
-  reconcile(operation) {
+  reconcile(operation, generation) {
     if (operation.executorStopped !== true || !["applied", "not_applied", "rolled_back"].includes(operation.outcome) || !operation.actorId || typeof operation.note !== "string" || operation.note.trim().length < 8 || operation.note.length > 12e3) throw error("RUNNER_RECONCILIATION", "Explicit executor stop confirmation, actor and observed evidence are required.");
     return this.transaction(() => {
+      if (generation !== void 0) this.fence(generation);
       const receipt2 = this.get(operation.operationId);
       if (!receipt2) throw error("RUNNER_NOT_FOUND", "No receipt exists for that operation.");
       if (receipt2.state === "reconciled") {
@@ -4056,6 +4120,86 @@ var RunnerJournal = class {
     });
   }
 };
+
+// src/execution/download-receipt.ts
+function requireProof(condition, message, code = "RUNNER_RECONCILIATION") {
+  if (!condition) throw Object.assign(new Error(message), { code, effectDispatched: false });
+}
+function sameFile(original, current) {
+  return current?.isFile() && current.nlink === 1 && original.dev === current.dev && original.ino === current.ino && original.ctimeMs === current.ctimeMs && original.mtimeMs === current.mtimeMs && original.size === current.size;
+}
+async function inspectDownload(journal, target, workspace, op, generation, signal) {
+  const { download, operationId, actorId } = op;
+  requireProof(process.platform === "linux" && target.kind === "local" && download?.kind === "download" && workspace && path14.normalize(workspace) !== "." && !workbenchProtectedPath(workspace) && typeof actorId === "string" && actorId.trim() && actorId.length <= 256, "Richiesta di verifica download non valida.");
+  checkDownload(target, download);
+  const receipt2 = journal.get(operationId);
+  requireProof(receipt2, "Ricevuta download non trovata.", "RUNNER_NOT_FOUND");
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  journal.assertWorkspaceScope(target, resource, download);
+  const destination = runnerReservation(target, resource, download);
+  const { url, path: file, sha256: sha2562, policyDigest } = download;
+  const matches = (intent) => receipt2.requestDigest === runnerRequestDigest(target, workspace, intent, receipt2.generation);
+  requireProof(
+    receipt2.resource.machineId === resource.machineId && (receipt2.resource.path === resource.path || receipt2.resource.path === destination.path) && (matches(download) || matches({ kind: "download", url, path: file, sha256: sha2562, policyDigest })),
+    "La richiesta non corrisponde al download registrato.",
+    "RUNNER_ID_CONFLICT"
+  );
+  if (receipt2.state !== "running" && receipt2.state !== "uncertain") return receipt2;
+  requireProof(
+    !receipt2.processes?.length && !receipt2.steps.length && !processStillRunning(receipt2.runnerPid, receipt2.processIdentity),
+    "Esecutore del download ancora attivo.",
+    "RUNNER_STILL_RUNNING"
+  );
+  const parent = path14.dirname(download.path);
+  const resolveParent = async () => {
+    const root = await workspaceRoot(target.workspaceRoot, workspace);
+    requireProof(root === resource.path, "Workspace del download cambiato.");
+    return new Workspace(root, signal).resolve(parent);
+  };
+  const dir = await open6(await resolveParent(), constants6.O_DIRECTORY | constants6.O_NOFOLLOW | constants6.O_RDONLY);
+  try {
+    const original = await dir.stat();
+    requireProof(receipt2.downloadParentIdentity ? receipt2.downloadParentIdentity === directoryIdentity(original) : original.birthtimeMs <= Date.parse(receipt2.startedAt) + 1, "La cartella del download \xE8 stata sostituita.");
+    const file2 = path14.join("/proc/self/fd/" + dir.fd, path14.basename(download.path));
+    const inspect2 = () => lstat9(file2).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return void 0;
+    });
+    const entry = await inspect2();
+    if (entry) {
+      requireProof(
+        download.sha256 && entry.isFile() && entry.nlink === 1 && entry.size > 0 && entry.size <= DOWNLOAD_MAX_BYTES,
+        "Esiste un file che non pu\xF2 essere verificato automaticamente."
+      );
+      const handle = await open6(file2, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK);
+      try {
+        requireProof(sameFile(entry, await handle.stat()), "File del download cambiato.");
+        const hash2 = createHash9("sha256");
+        for await (const chunk of handle.createReadStream({ signal, autoClose: false, highWaterMark: 1024 ** 2, end: entry.size - 1 })) hash2.update(chunk);
+        requireProof(hash2.digest("hex") === download.sha256, "SHA-256 del file diverso da quello richiesto.");
+      } finally {
+        await handle.close();
+      }
+    }
+    const current = await inspect2();
+    requireProof(
+      (entry ? sameFile(entry, current) : !current) && directoryIdentity(await lstat9(await resolveParent())) === directoryIdentity(original),
+      "Percorso del download cambiato durante la verifica."
+    );
+    signal.throwIfAborted();
+    const note = "Verifica automatica, esecutore terminato. " + download.path + (entry ? " \xB7 " + entry.size + " byte \xB7 SHA-256 verificato " + download.sha256 : " \xB7 destinazione assente, nessun file pubblicato.");
+    return journal.reconcile({
+      kind: "reconcile_receipt",
+      operationId,
+      actorId,
+      executorStopped: true,
+      outcome: entry ? "applied" : "not_applied",
+      note
+    }, generation);
+  } finally {
+    await dir.close();
+  }
+}
 
 // src/execution/asset-transfer.ts
 import { randomUUID as randomUUID6 } from "node:crypto";
@@ -4081,15 +4225,15 @@ function describeFile(name, bytes, input) {
 }
 
 // src/execution/asset-export.ts
-import path14 from "node:path";
-import { createHash as createHash9, randomUUID as randomUUID5 } from "node:crypto";
-import { constants as constants6 } from "node:fs";
-import { link as link2, lstat as lstat9, mkdir as mkdir6, open as open6, unlink as unlink2 } from "node:fs/promises";
+import path15 from "node:path";
+import { createHash as createHash10, randomUUID as randomUUID5 } from "node:crypto";
+import { constants as constants7 } from "node:fs";
+import { link as link2, lstat as lstat10, mkdir as mkdir6, open as open7, unlink as unlink2 } from "node:fs/promises";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 function assetDestination(destination, extension) {
   const name = relativePath(destination);
   assert(
-    name.length <= 2048 && path14.posix.normalize(name) === name && !workbenchProtectedPath(name) && path14.posix.extname(name).toLowerCase() === "." + extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
+    name.length <= 2048 && path15.posix.normalize(name) === name && !workbenchProtectedPath(name) && path15.posix.extname(name).toLowerCase() === "." + extension && !/[:<>?"|*\x00-\x1f\x7f]/u.test(name) && !name.split("/").some((part) => /[. ]$/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)),
     403,
     "WORKSPACE_PATH",
     "Scegli un percorso relativo valido e mantieni l\u2019estensione originale."
@@ -4103,7 +4247,7 @@ function outputs(op) {
     "MEDIA_OUTPUT",
     "Ricevuta multimediale non valida."
   );
-  const name = assetDestination(op.path, path14.posix.extname(op.file.name).slice(1));
+  const name = assetDestination(op.path, path15.posix.extname(op.file.name).slice(1));
   const manifestSha256 = op.kind === "receive-asset" ? op.manifestSha256 : op.manifest && sha256(op.manifest);
   return [{ path: name, beforeSha256: null, sha256: op.file.sha256 }, ...manifestSha256 ? [
     { path: name + ".manifest.json", beforeSha256: null, sha256: manifestSha256 }
@@ -4141,18 +4285,18 @@ async function publishAsset(request2, deliver, beforeEffect) {
   };
   await check3();
   const root = await workspaceRoot(target.workspaceRoot, request2.workspace), ws = new Workspace(root, signal);
-  const rootId = directoryIdentity(await lstat9(root));
-  const parent = path14.posix.dirname(op.path);
+  const rootId = directoryIdentity(await lstat10(root));
+  const parent = path15.posix.dirname(op.path);
   const inspect2 = async () => {
     assert(
-      await workspaceRoot(target.workspaceRoot, request2.workspace) === root && directoryIdentity(await lstat9(root)) === rootId,
+      await workspaceRoot(target.workspaceRoot, request2.workspace) === root && directoryIdentity(await lstat10(root)) === rootId,
       409,
       "MEDIA_FOLDER",
       "La cartella del progetto \xE8 cambiata."
     );
     for (const file of files) {
       const destination = await ws.resolve(file.path, true);
-      const stat = await lstat9(destination).catch((error2) => {
+      const stat = await lstat10(destination).catch((error2) => {
         if (error2.code !== "ENOENT") throw error2;
       });
       assert(!stat, 409, "MEDIA_EXISTS", "Destinazione gi\xE0 esistente. Scegli un nuovo nome per il file e il manifest.");
@@ -4160,12 +4304,12 @@ async function publishAsset(request2, deliver, beforeEffect) {
     let current = parent;
     while (true) {
       try {
-        const stat = await lstat9(await ws.resolve(current));
+        const stat = await lstat10(await ws.resolve(current));
         assert(stat.isDirectory(), 409, "MEDIA_FOLDER", "Scegli una cartella di destinazione.");
         return sha256(JSON.stringify([current, directoryIdentity(stat)]));
       } catch (error2) {
         if (current === "." || error2.code !== "ENOENT") throw error2;
-        current = path14.posix.dirname(current);
+        current = path15.posix.dirname(current);
       }
     }
   };
@@ -4186,15 +4330,15 @@ async function publishAsset(request2, deliver, beforeEffect) {
   signal.throwIfAborted();
   beforeEffect?.();
   await mkdir6(destinationFolder, { recursive: true, mode: 448 });
-  const folder = await ws.resolve(parent), folderId = directoryIdentity(await lstat9(folder));
+  const folder = await ws.resolve(parent), folderId = directoryIdentity(await lstat10(folder));
   const contents = [bytes, ...manifest ? [Buffer.from(manifest)] : []];
   const staged = [];
   try {
     for (const [index, file] of files.entries()) {
       signal.throwIfAborted();
       const destination = await ws.resolve(file.path, true);
-      const name = path14.join(folder, ".yed1z-" + randomUUID5() + ".tmp");
-      const handle = await open6(name, "wx", 384);
+      const name = path15.join(folder, ".yed1z-" + randomUUID5() + ".tmp");
+      const handle = await open7(name, "wx", 384);
       try {
         staged.push({ name, identity: directoryIdentity(await handle.stat()), destination });
         await handle.writeFile(contents[index], { signal });
@@ -4206,24 +4350,24 @@ async function publishAsset(request2, deliver, beforeEffect) {
     await check3();
     for (const file of staged) {
       signal.throwIfAborted();
-      const stat = await lstat9(file.name);
-      assert(await ws.resolve(parent) === folder && directoryIdentity(await lstat9(folder)) === folderId && directoryIdentity(stat) === file.identity && stat.nlink === 1 && stat.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
+      const stat = await lstat10(file.name);
+      assert(await ws.resolve(parent) === folder && directoryIdentity(await lstat10(folder)) === folderId && directoryIdentity(stat) === file.identity && stat.nlink === 1 && stat.isFile(), 409, "MEDIA_CHANGED", "Destinazione cambiata.");
       await link2(file.name, file.destination);
     }
   } finally {
     for (const file of staged) {
-      const stat = await lstat9(file.name).catch(() => void 0);
+      const stat = await lstat10(file.name).catch(() => void 0);
       if (stat && directoryIdentity(stat) === file.identity) await unlink2(file.name);
     }
   }
   for (const [index, file] of files.entries()) {
-    const handle = await open6(await ws.resolve(file.path), constants6.O_RDONLY | constants6.O_NONBLOCK | (constants6.O_NOFOLLOW ?? 0));
+    const handle = await open7(await ws.resolve(file.path), constants7.O_RDONLY | constants7.O_NONBLOCK | (constants7.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
       assert(stat.isFile() && stat.nlink === 1 && directoryIdentity(stat) === staged[index].identity && stat.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
-      const digest2 = createHash9("sha256");
+      const digest2 = createHash10("sha256");
       for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat.size - 1 })) digest2.update(chunk);
-      const saved = await lstat9(await ws.resolve(file.path));
+      const saved = await lstat10(await ws.resolve(file.path));
       assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat.ctimeMs && digest2.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
     } finally {
       await handle.close();
@@ -4295,8 +4439,8 @@ var AssetReceiver = class {
           const manifest = frame.manifest;
           if (frame.approved !== true || !bytes || offset !== size || manifest !== void 0 && typeof manifest !== "string")
             throw new Error("Incomplete asset transfer.");
-          const { file, path: path16, jobId } = operation;
-          const approved = assetApproval({ kind: "export-asset", file, path: path16, jobId, manifest }, target.id, workspace, identity);
+          const { file, path: path17, jobId } = operation;
+          const approved = assetApproval({ kind: "export-asset", file, path: path17, jobId, manifest }, target.id, workspace, identity);
           if (approved.digest !== frame.digest) throw new Error("Asset approval mismatch.");
           cleanup();
           resolve({ bytes, manifest });
@@ -4322,7 +4466,7 @@ async function startRunner(argv = process.argv.slice(2)) {
   const config = await loadConfig();
   const configured = config.targets?.find((target2) => target2.id === argv[targetIndex + 1]);
   if (!configured) throw new Error("Execution target not present in the node configuration.");
-  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path15.join(os5.homedir(), ".local", "share", "yed1z-runner") };
+  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path16.join(os5.homedir(), ".local", "share", "yed1z-runner") };
   const generation = configured.runnerGeneration ?? 1;
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Error("Invalid configured runner generation.");
   const controller = new AbortController();
@@ -4351,11 +4495,13 @@ async function startRunner(argv = process.argv.slice(2)) {
   };
   process.once("SIGTERM", cancel);
   process.once("SIGINT", cancel);
+  process.once("SIGHUP", cancel);
+  process.stdout.once("error", cancel);
   rl.on("close", () => {
     if (!finished) cancel();
   });
   let journal;
-  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path15.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path16.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
   try {
     await new Promise((resolve, reject) => {
       const complete = (result2, missing) => {
@@ -4410,7 +4556,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", "controlled-process-v1", "workbench-scan-path-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -4427,17 +4573,20 @@ async function startRunner(argv = process.argv.slice(2)) {
         }
         const operation = frame.operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
+        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt", "inspect_download"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error("Protocol 2 negotiation is required before mutations or receipt control. No effect was dispatched."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false }));
           return;
         }
+        let downloadApproved = false;
         const approve = (approval2) => new Promise((approvalResolve) => {
           const id = randomUUID7();
           const cleanup = (allowed) => {
             clearTimeout(timer);
             pending.delete(id);
             controller.signal.removeEventListener("abort", abort);
-            approvalResolve(allowed && !controller.signal.aborted);
+            const granted = allowed && !controller.signal.aborted;
+            if (operation.kind === "download" && granted) downloadApproved = true;
+            approvalResolve(granted);
           };
           const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), RUNNER_APPROVAL_MS);
           pending.set(id, cleanup);
@@ -4452,8 +4601,8 @@ async function startRunner(argv = process.argv.slice(2)) {
               throw Object.assign(new Error("Invalid infrastructure frame."), { code: "RUNNER_REQUEST", effectDispatched: false });
             requireInfrastructureOperation(operation, target.infrastructure);
           }
-          if (operation.kind === "receipt" || operation.kind === "reconcile_receipt") {
-            const receipt2 = operation.kind === "receipt" ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
+          if (operation.kind === "receipt" || operation.kind === "reconcile_receipt" || operation.kind === "inspect_download") {
+            const receipt2 = operation.kind === "inspect_download" ? await inspectDownload(getJournal(), target, workspace, operation, generation, controller.signal) : operation.kind === "receipt" ? getJournal().get(operation.operationId) : getJournal().reconcile(operation, generation);
             complete({ ok: Boolean(receipt2), output: receipt2 ? `Operation ${receipt2.operationId}: ${receipt2.state}` : "Operation receipt not found.", data: receipt2 ?? null, evidence: [] });
             return;
           }
@@ -4484,9 +4633,11 @@ async function startRunner(argv = process.argv.slice(2)) {
                 getJournal().assertWorkspaceScope(target, resource, operation);
                 if (admitted && operationId) {
                   const original = getJournal().get(operationId)?.resource;
-                  if (!original || original.machineId !== resource.machineId || original.path !== resource.path) throw Object.assign(new Error("Workspace identity changed after node admission."), { code: "WORKSPACE_CHANGED" });
+                  const reserved = runnerReservation(target, resource, operation);
+                  if (!original || original.machineId !== reserved.machineId || original.path !== reserved.path) throw Object.assign(new Error("Workspace identity changed after node admission."), { code: "WORKSPACE_CHANGED" });
                 }
               } : void 0,
+              recordDownloadParent: admitted && operation.kind === "download" ? (identity) => getJournal().downloadParent(operationId, identity) : void 0,
               recordStep: admitted ? async (step) => {
                 getJournal().step(operationId, step);
               } : void 0,
@@ -4510,6 +4661,12 @@ async function startRunner(argv = process.argv.slice(2)) {
             complete(result2, inventory ? missingPrerequisites() : void 0);
           } catch (error2) {
             if (admitted) {
+              if (operation.kind === "download" && !downloadApproved && getJournal().get(operationId)?.state === "running") {
+                const result2 = { ok: false, evidence: [], output: "Download non avviato. Verifica la cartella e le autorizzazioni." };
+                getJournal().finish(operationId, result2);
+                complete(result2);
+                return;
+              }
               if (operation.kind === "receive-asset" && !publishingAsset) {
                 const result2 = { ok: false, evidence: [], output: error2 instanceof Error ? error2.message : "Asset transfer failed." };
                 getJournal().finish(operationId, result2);
@@ -4527,6 +4684,8 @@ async function startRunner(argv = process.argv.slice(2)) {
   } finally {
     process.removeListener("SIGTERM", cancel);
     process.removeListener("SIGINT", cancel);
+    process.removeListener("SIGHUP", cancel);
+    process.stdout.removeListener("error", cancel);
     journal?.close();
   }
 }

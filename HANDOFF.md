@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**18 dicembre 2026 · Continuità della chat e dei download**
+
+Dopo un’operazione dall’esito incerto puoi inviare una nuova richiesta o scegliere **Chiudi turno**. La ricevuta resta nella conversazione e **Verifica esito** permette di completare il controllo in seguito. Le scritture incompatibili restano protette. I download mostrano l’avanzamento nel dettaglio dell’azione. Gli operatori possono configurare una cartella per i modelli su ciascuna macchina. La chat può consultare assistenti autorizzati per attività indipendenti e leggere estratti mirati da sorgenti di grandi dimensioni.
+
+Il candidato `a9653d801079` dai sorgenti `44b15ee38cb6` ha superato 2097 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-continuity-2026-12-18/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **18 dicembre 2026 · Accesso a YED1Z in VS Code**
 
 L’estensione apre il portale condiviso su `https://yed1z.ai`. **Accedi a yed1z.ai** chiede soltanto la chiave personale se manca o se è scaduta. Chi ha già scelto un altro gateway mantiene la configurazione. Se il vecchio indirizzo locale non risponde da Remote SSH, lo stesso pulsante consente di passare al portale senza trasferire chiavi tra indirizzi. **Configura connessione** conserva l’accesso agli altri gateway.
