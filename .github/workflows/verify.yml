@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      macos_intel:
+        description: Run the same macOS tests on Intel if the ARM pool is unavailable
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -12,7 +17,7 @@ concurrency:
 jobs:
   macos-editor:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
